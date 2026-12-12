@@ -1,5 +1,5 @@
 {
-  "name": "raptorxilef/dienstplan-zeiterfassung",
+  "name": "raptorxilef/dienstplan-und-zeiterfassung",
   "type": "project",
   "license": "proprietary",
   "description": "Dienstplanung und Zeiterfassung mit Symfony 7.4 LTS, VSA und DDD",
