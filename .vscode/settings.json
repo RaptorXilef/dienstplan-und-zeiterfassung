@@ -1,0 +1,82 @@
+{
+  "editor.formatOnSave": false,
+  "editor.tabSize": 4,
+  "editor.insertSpaces": true,
+  "editor.rulers": [120],
+  "editor.bracketPairColorization.enabled": true,
+  "editor.linkedEditing": true,
+  "files.eol": "\n",
+  "files.insertFinalNewline": true,
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 1000,
+  "gremlins.showInProblemPane": true,
+  "editor.formatOnType": false,
+  "editor.formatOnPaste": false,
+
+  "[php]": {
+    "editor.tabSize": 4,
+    "editor.defaultFormatter": "muuvmuuv.vscode-just-php-cs-fixer"
+  },
+  "[typescript]": {
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[javascript]": {
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[css]": {
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[json]": {
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+  "[jsonc]": {
+    "editor.tabSize": 2,
+    "editor.defaultFormatter": "biomejs.biome"
+  },
+
+  "intelephense.environment.phpVersion": "8.3.0",
+  "intelephense.files.exclude": ["**/.git/**", "**/node_modules/**", "**/var/**", "**/public/build/**"],
+
+  "files.exclude": {
+    "**/.git": true,
+    "**/.DS_Store": true,
+    "**/node_modules": false,
+    "dist/": false
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "**/vendor": true,
+    "**/var": true,
+    "**/public/build": true,
+    "**/public/bundles": true,
+    "**/.phpunit.cache": true
+  },
+  "files.watcherExclude": {
+    "**/.git/objects/**": true,
+    "**/node_modules/**": true,
+    "**/vendor/**": true,
+    "**/var/**": true,
+    "**/public/build/**": true,
+    "**/public/bundles/**": true
+  },
+
+  "diffEditor.ignoreTrimWhitespace": false,
+  "diffEditor.experimental.showMoves": true,
+  "diffEditor.codeLens": true,
+
+  "terminal.integrated.defaultProfile.windows": "Git Bash",
+
+  "workbench.iconTheme": "vira-icons-carbon",
+  "workbench.productIconTheme": "viraUIIcons",
+  "workbench.colorTheme": "Vira Carbon High Contrast",
+  "viraTheme.accent": "White",
+  "xml.workspaceIndex.enabled": true,
+
+  "php-cs-fixer.toolPath": "${workspaceFolder}/vendor/bin/php-cs-fixer.bat",
+  "intelephense.format.enable": false,
+  "php.suggest.basic": false
+}

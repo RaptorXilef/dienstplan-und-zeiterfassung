@@ -1,0 +1,50 @@
+# Projektregeln: Dienstplan & Zeiterfassung
+
+## Tech-Stack & Architektur
+
+- Backend: Symfony 7.4 LTS mit PHP 8.3 Kompatibilitaet (`config.platform.php: 8.3.0` fuer IONOS Webhosting, lokale Entwicklung auf PHP 8.6). Jede PHP-Datei beginnt zwingend mit `declare(strict_types=1);`.
+- Frontend: Vite 8 + `pentatrion/vite-bundle` + `vite-plugin-symfony` mit striktem TypeScript unter `assets/` (`erasableSyntaxOnly: true`, kein `any`, kein React/Vue/SCSS).
+- Styling: Natives CSS mit `@layer base, layout, components, modals;`, CSS-Nesting und `color-mix()`. Kein `!important` und keine absteigende Selektor-Spezifitaet.
+- Architekturprinzipien: KISS-Prinzip, Vertical Slice Architecture (VSA) und gezieltes Domain-Driven Design (DDD).
+- Vertical Slices unter `src/` nach Fachbereich gliedern (z. B. `src/StaffManagement/`, `src/ShiftPlanning/`, `src/TimeTracking/`, `src/Reporting/`, `src/WorkspaceStorage/`). Jeder Slice buendelt seine Use-Cases, DTOs, Controller und Validierung nah beieinander.
+- DDD nur dort einsetzen, wo echte Geschaeftsregeln stecken (z. B. Vertragsstunden, Schichten, Pausen, Ruhezeiten, Abwesenheiten, Soll-/Ist-Abgleich). Kein Over-Engineering fuer einfache CRUD-Masken.
+- Dual-Storage-Prinzip: Geschaeftslogik bleibt strikt von der Persistenz entkoppelt (Ports/Interfaces). Beide Modi muessen unterstuetzt werden:
+  1. Datenbank-Modus (Doctrine ORM / MariaDB oder MySQL auf IONOS, SQLite/PostgreSQL optional lokal).
+  2. Sitzungs- und Datei-Modus (arbeiten ohne dauerhafte Server-DB; Export einer versionierten Arbeitsdatei beim Speichern und erneuter Upload zum Weiterarbeiten).
+
+## Sicherheit, Datenschutz & UX
+
+- Strikte CSP: Niemals Inline-Event-Handler (`onclick=`, `oninput=`) in Twig-Templates oder dynamischem HTML verwenden.
+- Ausgabe in Twig immer ueber Standard-Auto-Escaping laufen lassen (`|raw` vermeiden).
+- Keine blockierenden `alert()`, `confirm()` oder `prompt()` verwenden - stattdessen zugangliche In-App-Dialoge (`<dialog>`) oder Toast-Meldungen einsetzen.
+- Datenschutz by Design: Keine echten personenbezogenen Mitarbeiterdaten in Tests, Fixtures, Logs oder im Repository speichern. Im Datei-Modus keine unnoetigen Daten serverseitig persistieren.
+- Keine Secrets, Passwoerter oder Server-Zugangsdaten in `.env`, `.env.dev` oder `.env.test` ablegen. Produktionswerte liegen ausschliesslich in `.env.prod.local` auf dem Server oder in GitHub Secrets.
+- Intuitive Nutzbarkeit fuer Kita, Hort und Schule: Klare Tastatur- und Mausbedienung, eindeutige Status- und Konflikthinweise, druck- und exportfreundliche Mitarbeiter-Zeiterfassung.
+
+## Hosting & Deployment (IONOS Webhosting)
+
+- Zielumgebung ist Shared Webhosting bei IONOS mit PHP 8.3 (kein Node.js auf dem Server, kein Docker auf dem Server).
+- Vite-Assets (`public/build/`) und Production-Vendor (`composer install --no-dev --optimize-autoloader`) werden vollstaendig in GitHub Actions gebaut und per FTPS/SFTP ausgerollt.
+- Der Document Root zeigt auf `public/`. Bestehende `.env.prod.local` auf dem Server darf durch Deployments niemals ueberschrieben oder geloescht werden.
+
+## Qualitaetssicherung nach jeder Aufgabe
+
+- Nach jeder Codeaenderung zwingend **einzeln nacheinander** ausfuehren und alle Fehler/Warnungen beheben:
+  1. `composer cs-fix`
+  2. `composer cs-check`
+  3. `composer analyse`
+  4. `composer test`
+  5. `npm run fix:biome`
+  6. `npm run chk:biome`
+  7. `npm run typecheck`
+  8. `npm run chk:unused`
+  9. `npm run build`
+- Neue Domaenenlogik (insbesondere Zeit-, Pausen-, Ueberstunden- und Schichtregeln) sowie Export-/Import-Roundtrips immer mit PHPUnit-Tests in `tests/` absichern.
+- Am Ende jeder Aufgabe eine Git-Commit-Message im Format `feat/fix/refactor(scope): ...` mit `[EN]`- und `[DE]`-Erklaerung vorschlagen.
+- Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich ASCII-Bindestriche (`-`) statt typografischer Gedankenstriche.
+- Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich gerade Anfuehrungszeichen (`"` oder `'`) statt typografischer Anfuehrungszeichen.
+
+## Console und Terminal
+
+- **Integrierte Tools bevorzugen:** Nutze fuer das Auflisten von Verzeichnissen, Lesen von Dateien und Durchsuchen von Code ausschliesslich deine integrierten File-Search-, Read- und Grep-Tools - niemals PowerShell- oder Shell-Befehle (`Get-ChildItem`, `Select-String`, `Get-Content`, `cat`, `ls`).
+- **Keine Befehlsverkettung:** Fuehre im Terminal immer nur **einen einzelnen Befehl pro Aufruf** aus. Verkette Befehle niemals mit `;`, `&&`, `||` oder Pipes (`|`), damit die Sicherheits-Allowlist zuverlaessig greift.

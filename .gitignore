@@ -1,0 +1,44 @@
+# Symfony & PHP
+/vendor/
+/var/
+/public/bundles/
+/public/build/
+.env.local
+.env.local.php
+.env.*.local
+!.env
+!.env.test
+
+# PHP Quality & Tests
+/.phpunit.cache/
+/.phpunit.result.cache
+/.php-cs-fixer.cache
+/coverage/
+
+# Node & Vite
+/node_modules/
+/dist/
+npm-debug.log*
+
+# Lokale Daten, Exporte & Excel-Arbeitskopien
+/data/
+*.xlsb
+*.xlsx
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Private Notizen & Hilfsdateien
+_export.js
+_export.cjs
+_Symphony-test.txt
+_Notizen/
+.notizen/
+notes.txt
+debug.txt
+projekt-uebersicht.md
+projekt-kontext.md
+https_dienstplan-und-zeiterfassung.local.url
+deptrac.yaml.txt

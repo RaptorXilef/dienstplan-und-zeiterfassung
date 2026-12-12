@@ -1,0 +1,97 @@
+name: Build and Deploy to IONOS
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Build & Deploy (PHP 8.3 + Vite -> IONOS)
+    runs-on: ubuntu-latest
+
+    env:
+      FORCE_JAVASCRIPT_ACTIONS_TO_NODE26: true # Behebt die Node-Warnung
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: ctype, iconv, intl, mbstring, pdo, pdo_mysql, xml
+          tools: composer:v2
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: Quality Checks (Tests & Analyse)
+        run: |
+          composer install --prefer-dist --no-progress --no-interaction
+          composer cs-check
+          composer analyse
+          composer test
+          npm ci
+          npm run chk:biome
+          npm run typecheck
+          npm run chk:unused
+
+      - name: Vite Production Assets bauen
+        run: npm run build
+
+      - name: Production Vendor bauen (ohne Dev-Pakete)
+        env:
+          APP_ENV: prod
+          APP_DEBUG: "0"
+        run: |
+          rm -rf vendor var/cache
+          composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts
+          php bin/console assets:install public --env=prod
+
+      - name: Deploy auf IONOS per FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          server-dir: ${{ secrets.SERVER_DIR }}
+          dangerous-clean-slate: false
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/.github/**
+            **/.husky/**
+            **/.vscode/**
+            **/node_modules/**
+            **/tests/**
+            **/var/**
+            **/data/**
+            **/.env.local
+            **/.env.*.local
+            **/.env.local.php
+            **/.env.dev
+            **/.env.test
+            **/.phpunit.cache/**
+            **/.php-cs-fixer.cache
+            **/phpstan.dist.neon
+            **/phpunit.dist.xml
+            **/tsconfig.json
+            **/biome.json
+            **/knip.json
+            **/commitlint.config.cjs
+            **/.release-it.js
+            **/package.json
+            **/package-lock.json
+            **/vite.config.ts
+            **/_*
+            **/SECURITY.md
+            **/CLA.md
+            **/CONTRIBUTING.md
+            **/.env.prod.local.example

@@ -1,0 +1,37 @@
+{
+  "name": "dienstplan-und-zeiterfassung",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dienstplanung und Zeiterfassung mit Symfony, Vite, VSA und DDD (DB- und Session-Datei-Modus)",
+  "type": "module",
+  "scripts": {
+    "//install": "npm install --include=optional",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "chk:biome": "biome check .",
+    "fix:biome": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "chk:unused": "knip",
+    "prepare": "husky",
+    "release": "release-it"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.6",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
+    "@release-it/conventional-changelog": "^12.0.2",
+    "@types/node": "^26.6.11",
+    "conventional-changelog-conventionalcommits": "^10.4.1",
+    "husky": "^9.1.7",
+    "knip": "^6.48.0",
+    "release-it": "^21.1.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-symfony": "^8.2.4"
+  },
+  "engines": {
+    "node": ">=26.0.0",
+    "npm": ">=11.0.0"
+  }
+}

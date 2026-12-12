@@ -1,0 +1,67 @@
+name: CI Quality Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality:
+    name: PHP 8.3 & Vite Quality Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repository auschecken
+        uses: actions/checkout@v4
+
+      - name: PHP 8.3 einrichten
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: ctype, iconv, intl, mbstring, pdo, pdo_mysql, pdo_sqlite, xml
+          tools: composer:v2
+
+      - name: Composer-Cache pruefen
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+
+      - name: Composer-Cache wiederherstellen
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: ${{ runner.os }}-composer-
+
+      - name: Composer-Abhaengigkeiten installieren
+        run: composer install --prefer-dist --no-progress --no-interaction
+
+      - name: PHP-CS-Fixer pruefen
+        run: composer cs-check
+
+      - name: PHPStan Analyse
+        run: composer analyse
+
+      - name: PHPUnit Tests
+        run: composer test
+
+      - name: Node.js einrichten
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+
+      - name: npm-Abhaengigkeiten installieren
+        run: npm ci
+
+      - name: Biome pruefen
+        run: npm run chk:biome
+
+      - name: TypeScript pruefen
+        run: npm run typecheck
+
+      - name: Knip (Unused Code) pruefen
+        run: npm run chk:unused
+
+      - name: Vite Production Build testen
+        run: npm run build

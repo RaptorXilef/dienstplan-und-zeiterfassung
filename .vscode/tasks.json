@@ -1,0 +1,58 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Symfony: Dev-Server starten (PHP 8000)",
+      "type": "shell",
+      "command": "php -S 127.0.0.1:8000 -t public",
+      "isBackground": true,
+      "problemMatcher": [],
+      "detail": "Startet den lokalen PHP-Entwicklungsserver fuer public/"
+    },
+    {
+      "label": "Vite: Dev-Server starten",
+      "type": "npm",
+      "script": "dev",
+      "isBackground": true,
+      "problemMatcher": [],
+      "detail": "Startet Vite HMR fuer assets/"
+    },
+    {
+      "label": "Vite: Production Build",
+      "type": "npm",
+      "script": "build",
+      "group": "build",
+      "problemMatcher": [],
+      "detail": "Baut die Frontend-Assets nach public/build/"
+    },
+    {
+      "label": "PHP: PHPUnit Tests",
+      "type": "shell",
+      "command": "composer test",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Fuehrt die PHPUnit-Testsuite aus"
+    },
+    {
+      "label": "PHP: PHPStan Analyse",
+      "type": "shell",
+      "command": "composer analyse",
+      "problemMatcher": [],
+      "detail": "Prueft PHP-Code mit PHPStan"
+    },
+    {
+      "label": "PHP: CS-Fixer Check",
+      "type": "shell",
+      "command": "composer cs-check",
+      "problemMatcher": [],
+      "detail": "Prueft PHP-Code-Style ohne Aenderungen"
+    },
+    {
+      "label": "Frontend: Biome Check",
+      "type": "npm",
+      "script": "chk:biome",
+      "problemMatcher": [],
+      "detail": "Prueft TS/JS/CSS/JSON mit Biome"
+    }
+  ]
+}

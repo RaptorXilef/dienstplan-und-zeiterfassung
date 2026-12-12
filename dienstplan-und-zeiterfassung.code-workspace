@@ -1,0 +1,17 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "gremlins.showInProblemPane": true,
+    "intelephense.environment.phpVersion": "8.3.0",
+    "terminal.integrated.defaultProfile.windows": "Git Bash",
+    "workbench.iconTheme": "vira-icons-carbon",
+    "workbench.productIconTheme": "viraUIIcons",
+    "workbench.colorTheme": "Vira Carbon High Contrast",
+    "viraTheme.accent": "White",
+    "xml.workspaceIndex.enabled": true
+  }
+}
