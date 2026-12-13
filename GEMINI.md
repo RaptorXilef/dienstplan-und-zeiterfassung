@@ -48,3 +48,7 @@
 
 - **Integrierte Tools bevorzugen:** Nutze fuer das Auflisten von Verzeichnissen, Lesen von Dateien und Durchsuchen von Code ausschliesslich deine integrierten File-Search-, Read- und Grep-Tools - niemals PowerShell- oder Shell-Befehle (`Get-ChildItem`, `Select-String`, `Get-Content`, `cat`, `ls`).
 - **Keine Befehlsverkettung:** Fuehre im Terminal immer nur **einen einzelnen Befehl pro Aufruf** aus. Verkette Befehle niemals mit `;`, `&&`, `||` oder Pipes (`|`), damit die Sicherheits-Allowlist zuverlaessig greift.
+
+## Himweis
+
+- Lies niemals Dateien aus `.notizen/` oder `_Notizen`

@@ -1,0 +1,27 @@
+# Abhaengigkeiten, Caches & Build-Artefakte
+vendor/
+node_modules/
+var/
+public/build/
+public/bundles/
+.cache/
+.phpunit.cache/
+coverage/
+
+# Grosse Rohdaten & Excel-Analysen (nur noch die kompakten docs/todo/ lesen)
+data/
+*.xlsx
+*.xlsb
+_Notizen/
+.notizen/
+docs/excel-analyse/
+docs/archiv/
+
+# Snapshots & Lockfiles (nur bei Bedarf manuell erwaehnen)
+composer.lock
+package-lock.json
+symfony.lock
+config/reference.php
+projekt-kontext.md
+
+*.lnk
