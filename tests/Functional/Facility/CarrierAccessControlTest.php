@@ -148,7 +148,7 @@ final class CarrierAccessControlTest extends DatabaseWebTestCase
             plainPassword: 'AdminPassword123!',
             role: UserRole::Admin,
         );
-        $this->client->loginUser($admin);
+        $this->loginUserWithMfa($admin);
 
         $crawler = $this->client->request('GET', sprintf('/accounts/%s/edit', $carrierUserA->getIdString()));
         self::assertResponseIsSuccessful();

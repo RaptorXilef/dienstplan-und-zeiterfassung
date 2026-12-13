@@ -75,6 +75,21 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     #[ORM\Column(name: 'is_active', type: Types::BOOLEAN)]
     private bool $isActive;
 
+    #[ORM\Column(name: 'totp_enabled', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $totpEnabled = false;
+
+    #[ORM\Column(name: 'totp_secret_encrypted', type: Types::TEXT, nullable: true)]
+    private ?string $totpSecretEncrypted = null;
+
+    #[ORM\Column(name: 'last_totp_time_slice', type: Types::INTEGER, nullable: true)]
+    private ?int $lastTotpTimeSlice = null;
+
+    /**
+     * @var list<string>
+     */
+    #[ORM\Column(name: 'recovery_code_hashes', type: Types::JSON)]
+    private array $recoveryCodeHashes = [];
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -289,6 +304,79 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         return $this->isActive;
     }
 
+    public function isTotpEnabled(): bool
+    {
+        return $this->totpEnabled;
+    }
+
+    public function getTotpSecretEncrypted(): ?string
+    {
+        return $this->totpSecretEncrypted;
+    }
+
+    public function getLastTotpTimeSlice(): ?int
+    {
+        return $this->lastTotpTimeSlice;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getRecoveryCodeHashes(): array
+    {
+        return $this->recoveryCodeHashes;
+    }
+
+    public function remainingRecoveryCodeCount(): int
+    {
+        return count($this->recoveryCodeHashes);
+    }
+
+    /**
+     * @param list<string> $recoveryCodeHashes
+     */
+    public function enableTotp(string $encryptedSecret, array $recoveryCodeHashes, ?int $initialTimeSlice = null): void
+    {
+        if (trim($encryptedSecret) === '') {
+            throw new \InvalidArgumentException('Encrypted TOTP secret must not be empty.');
+        }
+
+        $this->totpEnabled = true;
+        $this->totpSecretEncrypted = $encryptedSecret;
+        $this->lastTotpTimeSlice = $initialTimeSlice;
+        $this->recoveryCodeHashes = $recoveryCodeHashes;
+    }
+
+    public function recordTotpTimeSlice(int $timeSlice): void
+    {
+        if ($timeSlice < 0) {
+            throw new \InvalidArgumentException('Time slice must not be negative.');
+        }
+
+        $this->lastTotpTimeSlice = $timeSlice;
+    }
+
+    /**
+     * @param list<string> $recoveryCodeHashes
+     */
+    public function replaceRecoveryCodeHashes(array $recoveryCodeHashes): void
+    {
+        $this->recoveryCodeHashes = $recoveryCodeHashes;
+    }
+
+    public function disableTotp(): void
+    {
+        $this->totpEnabled = false;
+        $this->totpSecretEncrypted = null;
+        $this->lastTotpTimeSlice = null;
+        $this->recoveryCodeHashes = [];
+    }
+
+    public function resetMfaState(): void
+    {
+        $this->disableTotp();
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -419,6 +507,8 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     {
         $data = (array) $this;
         $data["\0".self::class."\0passwordHash"] = hash('crc32c', $this->passwordHash);
+        $data["\0".self::class."\0totpSecretEncrypted"] = null;
+        $data["\0".self::class."\0recoveryCodeHashes"] = [];
 
         return $data;
     }

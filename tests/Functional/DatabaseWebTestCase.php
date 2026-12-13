@@ -16,6 +16,12 @@ use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
+use App\Identity\Application\Port\SecretCipherInterface;
+use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
+use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\Security\MfaEnforcementPolicy;
+use App\Identity\Domain\Security\RecoveryCodeGenerator;
+use App\Identity\Domain\Security\TotpService;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -25,6 +31,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 
 abstract class DatabaseWebTestCase extends WebTestCase
 {
@@ -119,5 +126,64 @@ abstract class DatabaseWebTestCase extends WebTestCase
         ]);
 
         $this->client->submit($form);
+    }
+
+    /**
+     * Seeds TOTP MFA on a user fixture and returns the plaintext Base32 secret.
+     */
+    protected function enrollTotpForUser(UserEntity $user, ?string $plainSecret = null): string
+    {
+        /** @var TotpService $totpService */
+        $totpService = static::getContainer()->get(TotpService::class);
+        /** @var SecretCipherInterface $cipher */
+        $cipher = static::getContainer()->get(SecretCipherInterface::class);
+        /** @var RecoveryCodeGenerator $recoveryGenerator */
+        $recoveryGenerator = static::getContainer()->get(RecoveryCodeGenerator::class);
+        /** @var UserRepositoryInterface $userRepository */
+        $userRepository = static::getContainer()->get(UserRepositoryInterface::class);
+
+        $managed = $userRepository->findById($user->getId()) ?? $user;
+        $secret = $plainSecret ?? $totpService->generateSecret();
+        $recoveryHashes = $recoveryGenerator->hashCodes($recoveryGenerator->generateSet());
+
+        $managed->enableTotp($cipher->encrypt($secret), $recoveryHashes);
+        $userRepository->save($managed);
+
+        return $secret;
+    }
+
+    /**
+     * Logs in a user fixture for non-MFA feature tests, enrolling TOTP if the role requires MFA
+     * and marking the test browser session as MFA-verified.
+     */
+    protected function loginUserWithMfa(UserEntity $user): void
+    {
+        $policy = new MfaEnforcementPolicy();
+        /** @var UserRepositoryInterface $userRepository */
+        $userRepository = static::getContainer()->get(UserRepositoryInterface::class);
+        /** @var UserPasskeyRepositoryInterface $passkeyRepository */
+        $passkeyRepository = static::getContainer()->get(UserPasskeyRepositoryInterface::class);
+
+        $managed = $userRepository->findById($user->getId()) ?? $user;
+        $hasMfa = $managed->isTotpEnabled() || $passkeyRepository->countByUserId($managed->getId()) > 0;
+
+        if ($policy->isMfaMandatory($managed->highestRole()) && !$hasMfa) {
+            $this->enrollTotpForUser($managed);
+            $managed = $userRepository->findById($managed->getId()) ?? $managed;
+        }
+
+        $this->client->loginUser($managed);
+
+        /** @var SessionFactoryInterface $sessionFactory */
+        $sessionFactory = static::getContainer()->get('session.factory');
+        $session = $sessionFactory->createSession();
+        $cookie = $this->client->getCookieJar()->get($session->getName());
+        if ($cookie !== null) {
+            $session->setId($cookie->getValue());
+        }
+        $session->start();
+        $session->set('_identity_mfa.verified_user_id', $managed->getIdString());
+        $session->set('_identity_mfa.setup_required', false);
+        $session->save();
     }
 }

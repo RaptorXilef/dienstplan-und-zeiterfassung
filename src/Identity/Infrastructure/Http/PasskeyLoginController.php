@@ -1,0 +1,112 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Identity\Infrastructure\Http;
+
+use App\Identity\Domain\Security\PasskeyVerificationException;
+use App\Identity\Infrastructure\Security\MfaSessionState;
+use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+
+final class PasskeyLoginController extends AbstractController
+{
+    public const string LOGIN_PASSKEY_CSRF_TOKEN_ID = 'identity_login_passkey';
+    private const string WEBAUTHN_PURPOSE_LOGIN = 'login';
+
+    public function __construct(
+        private readonly WebAuthnPasskeyService $passkeyService,
+        private readonly Security $security,
+        private readonly MfaSessionState $mfaSessionState,
+        private readonly CsrfTokenManagerInterface $csrfTokenManager,
+    ) {
+    }
+
+    #[Route('/login/passkey/options', name: 'identity_login_passkey_options', methods: ['POST'])]
+    public function options(Request $request): JsonResponse
+    {
+        $this->assertValidHeaderCsrf($request, self::LOGIN_PASSKEY_CSRF_TOKEN_ID);
+
+        $options = $this->passkeyService->createAuthenticationOptions(null, $request, self::WEBAUTHN_PURPOSE_LOGIN);
+
+        return new JsonResponse($options, Response::HTTP_OK);
+    }
+
+    #[Route('/login/passkey/verify', name: 'identity_login_passkey_verify', methods: ['POST'])]
+    public function verify(Request $request): JsonResponse
+    {
+        $this->assertValidHeaderCsrf($request, self::LOGIN_PASSKEY_CSRF_TOKEN_ID);
+
+        $payload = $this->decodeJsonBody($request);
+        $credential = $payload['credential'] ?? $payload;
+        if (!is_array($credential)) {
+            return new JsonResponse(['error' => 'Fehlende Passkey-Daten.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $credentialJson = json_encode($credential, JSON_THROW_ON_ERROR);
+            $result = $this->passkeyService->verifyAuthentication(
+                $credentialJson,
+                $request,
+                self::WEBAUTHN_PURPOSE_LOGIN,
+                null,
+            );
+        } catch (CustomUserMessageAccountStatusException $exception) {
+            return new JsonResponse(['error' => $exception->getMessageKey()], Response::HTTP_FORBIDDEN);
+        } catch (PasskeyVerificationException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $this->security->login($result->user, 'form_login', 'main');
+
+        if ($result->userVerified) {
+            $this->mfaSessionState->markVerified($result->user->getId());
+            $redirect = $this->generateUrl('app_facility_index');
+        } elseif ($result->user->isTotpEnabled()) {
+            $redirect = $this->generateUrl('identity_mfa_verify');
+        } else {
+            $this->mfaSessionState->markVerified($result->user->getId());
+            $redirect = $this->generateUrl('app_facility_index');
+        }
+
+        return new JsonResponse([
+            'redirect' => $redirect,
+        ], Response::HTTP_OK);
+    }
+
+    private function assertValidHeaderCsrf(Request $request, string $tokenId): void
+    {
+        $token = (string) $request->headers->get('X-CSRF-Token', '');
+        if ($token === '' || !$this->csrfTokenManager->isTokenValid(new CsrfToken($tokenId, $token))) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeJsonBody(Request $request): array
+    {
+        try {
+            $decoded = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        }
+
+        if (!is_array($decoded)) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        }
+
+        /* @var array<string, mixed> $decoded */
+        return $decoded;
+    }
+}

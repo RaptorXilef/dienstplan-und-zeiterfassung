@@ -46,5 +46,21 @@
                 <button type="submit" class="btn btn-primary">Anmelden</button>
             </div>
         </form>
+
+        <div class="auth-divider" aria-hidden="true"><span>oder</span></div>
+
+        <div class="passkey-block" data-passkey-section>
+            <button
+                type="button"
+                class="btn btn-secondary btn-full"
+                data-passkey-login-btn
+                data-options-url="{{ path('identity_login_passkey_options') }}"
+                data-verify-url="{{ path('identity_login_passkey_verify') }}"
+                data-csrf-token="{{ csrf_token('identity_login_passkey') }}"
+            >
+                Mit Passkey anmelden
+            </button>
+            <div class="passkey-status" data-passkey-status role="status" aria-live="polite" hidden></div>
+        </div>
     </section>
 {% endblock %}

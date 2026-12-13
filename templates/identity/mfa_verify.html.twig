@@ -1,0 +1,100 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Zwei-Faktor-Bestaetigung - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}
+    <header class="app-header">
+        <div class="app-header-inner">
+            <span class="app-brand">Dienstplan &amp; Zeiterfassung</span>
+            <div class="app-user-bar">
+                <span class="app-user-meta">{{ user.displayName }}</span>
+                <form method="post" action="{{ path('app_logout') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                    <button type="submit" class="btn btn-secondary">Abmelden</button>
+                </form>
+            </div>
+        </div>
+    </header>
+{% endblock %}
+
+{% block body %}
+    <section class="auth-container card">
+        <h1>Zwei-Faktor-Bestaetigung</h1>
+        <p class="text-muted">
+            Bestaetigen Sie Ihre Anmeldung mit Ihrem zweiten Faktor. Verbleibende Versuche: {{ remainingAttempts }}.
+        </p>
+
+        {% if totpEnabled %}
+            <form method="post" action="{{ path('identity_mfa_verify') }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('identity_mfa_verify') }}">
+                <input type="hidden" name="mode" value="totp">
+
+                <div class="form-field">
+                    <label for="mfa-totp-code">6-stelliger Authenticator-Code</label>
+                    <input
+                        id="mfa-totp-code"
+                        name="code"
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="one-time-code"
+                        pattern="[0-9\s-]{6,10}"
+                        maxlength="10"
+                        required
+                        autofocus
+                        placeholder="123456"
+                    >
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Code bestaetigen</button>
+                </div>
+            </form>
+        {% endif %}
+
+        {% if hasPasskeys %}
+            {% if totpEnabled %}
+                <div class="auth-divider" aria-hidden="true"><span>oder</span></div>
+            {% endif %}
+            <div class="passkey-block" data-passkey-section>
+                <button
+                    type="button"
+                    class="btn {{ totpEnabled ? 'btn-secondary' : 'btn-primary' }} btn-full"
+                    data-passkey-mfa-btn
+                    data-options-url="{{ path('identity_mfa_passkey_options') }}"
+                    data-verify-url="{{ path('identity_mfa_passkey_verify') }}"
+                    data-csrf-token="{{ passkeyCsrfToken }}"
+                >
+                    Mit Passkey bestaetigen
+                </button>
+                <div class="passkey-status" data-passkey-status role="status" aria-live="polite" hidden></div>
+            </div>
+        {% endif %}
+
+        {% if hasRecoveryCodes %}
+            <details class="mfa-recovery-details">
+                <summary>Stattdessen Einmal-Wiederherstellungscode verwenden</summary>
+                <form method="post" action="{{ path('identity_mfa_verify') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_mfa_verify') }}">
+                    <input type="hidden" name="mode" value="recovery">
+
+                    <div class="form-field">
+                        <label for="mfa-recovery-code">Wiederherstellungscode</label>
+                        <input
+                            id="mfa-recovery-code"
+                            name="recovery_code"
+                            type="text"
+                            autocomplete="off"
+                            maxlength="32"
+                            required
+                            placeholder="ABCD-EFGH-JKLM"
+                        >
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-secondary">Wiederherstellungscode einloesen</button>
+                    </div>
+                </form>
+            </details>
+        {% endif %}
+    </section>
+{% endblock %}

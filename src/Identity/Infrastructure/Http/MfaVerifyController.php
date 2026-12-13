@@ -1,0 +1,304 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Identity\Infrastructure\Http;
+
+use App\Identity\Application\Audit\SecurityAuditLogger;
+use App\Identity\Application\Port\SecretCipherInterface;
+use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
+use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\Security\MfaEnforcementPolicy;
+use App\Identity\Domain\Security\PasskeyVerificationException;
+use App\Identity\Domain\Security\RecoveryCodeGenerator;
+use App\Identity\Domain\Security\SecretCipherException;
+use App\Identity\Domain\Security\TotpService;
+use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Identity\Infrastructure\Security\MfaSessionState;
+use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Exception\CustomUserMessageAccountStatusException;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+
+final class MfaVerifyController extends AbstractController
+{
+    public const string PASSKEY_MFA_CSRF_TOKEN_ID = 'identity_mfa_passkey';
+    private const string WEBAUTHN_PURPOSE_MFA = 'mfa';
+
+    public function __construct(
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly UserPasskeyRepositoryInterface $passkeyRepository,
+        private readonly TotpService $totpService,
+        private readonly RecoveryCodeGenerator $recoveryCodeGenerator,
+        private readonly SecretCipherInterface $secretCipher,
+        private readonly WebAuthnPasskeyService $passkeyService,
+        private readonly MfaSessionState $mfaSessionState,
+        private readonly SecurityAuditLogger $auditLogger,
+        private readonly TokenStorageInterface $tokenStorage,
+        private readonly CsrfTokenManagerInterface $csrfTokenManager,
+        private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
+    ) {
+    }
+
+    #[Route('/mfa/verify', name: 'identity_mfa_verify', methods: ['GET', 'POST'])]
+    public function verify(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $passkeyCount = $this->passkeyRepository->countByUserId($user->getId());
+        $hasMfa = $user->isTotpEnabled() || $passkeyCount > 0;
+
+        if ($this->mfaSessionState->isVerifiedFor($user->getId())) {
+            return $this->redirectToRoute('app_facility_index');
+        }
+
+        if (!$hasMfa) {
+            if ($this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole())) {
+                return $this->redirectToRoute('identity_security_index');
+            }
+
+            return $this->redirectToRoute('app_facility_index');
+        }
+
+        if ($request->isMethod('POST')) {
+            if (!$this->isCsrfTokenValid('identity_mfa_verify', $request->request->getString('_token'))) {
+                throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+            }
+
+            $mode = $request->request->getString('mode', 'totp');
+
+            if ($mode === 'recovery') {
+                return $this->handleRecoveryCodeVerification($user, $request);
+            }
+
+            return $this->handleTotpVerification($user, $request);
+        }
+
+        return $this->render('identity/mfa_verify.html.twig', [
+            'user' => $user,
+            'totpEnabled' => $user->isTotpEnabled(),
+            'hasPasskeys' => $passkeyCount > 0,
+            'hasRecoveryCodes' => $user->remainingRecoveryCodeCount() > 0,
+            'remainingAttempts' => max(0, MfaSessionState::MAX_FAILED_ATTEMPTS - $this->mfaSessionState->getFailedAttempts()),
+            'passkeyCsrfToken' => $this->csrfTokenManager->getToken(self::PASSKEY_MFA_CSRF_TOKEN_ID)->getValue(),
+        ]);
+    }
+
+    #[Route('/mfa/passkey/options', name: 'identity_mfa_passkey_options', methods: ['POST'])]
+    public function passkeyOptions(Request $request): JsonResponse
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidHeaderCsrf($request, self::PASSKEY_MFA_CSRF_TOKEN_ID);
+
+        $options = $this->passkeyService->createAuthenticationOptions($user, $request, self::WEBAUTHN_PURPOSE_MFA);
+
+        return new JsonResponse($options, Response::HTTP_OK);
+    }
+
+    #[Route('/mfa/passkey/verify', name: 'identity_mfa_passkey_verify', methods: ['POST'])]
+    public function passkeyVerify(Request $request): JsonResponse
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidHeaderCsrf($request, self::PASSKEY_MFA_CSRF_TOKEN_ID);
+
+        $payload = $this->decodeJsonBody($request);
+        $credential = $payload['credential'] ?? $payload;
+        if (!is_array($credential)) {
+            return new JsonResponse(['error' => 'Fehlende Passkey-Daten.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $credentialJson = json_encode($credential, JSON_THROW_ON_ERROR);
+            $this->passkeyService->verifyAuthentication($credentialJson, $request, self::WEBAUTHN_PURPOSE_MFA, $user);
+        } catch (CustomUserMessageAccountStatusException $exception) {
+            $this->terminateSession($request);
+
+            return new JsonResponse([
+                'error' => $exception->getMessageKey(),
+                'redirect' => $this->generateUrl('app_login'),
+            ], Response::HTTP_FORBIDDEN);
+        } catch (PasskeyVerificationException $exception) {
+            $attempts = $this->mfaSessionState->incrementFailedAttempts();
+            $this->auditLogger->record(
+                actor: $user,
+                action: SecurityAuditAction::MfaVerificationFailed,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: [
+                    'mode' => 'passkey',
+                    'attempts' => $attempts,
+                ],
+            );
+
+            if ($attempts >= MfaSessionState::MAX_FAILED_ATTEMPTS) {
+                $this->terminateSession($request);
+
+                return new JsonResponse([
+                    'error' => 'Zu viele fehlgeschlagene MFA-Versuche. Bitte melden Sie sich erneut an.',
+                    'redirect' => $this->generateUrl('app_login'),
+                ], Response::HTTP_UNAUTHORIZED);
+            }
+
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $targetUrl = $this->completeVerification($user, $request);
+
+        return new JsonResponse(['redirect' => $targetUrl], Response::HTTP_OK);
+    }
+
+    private function handleTotpVerification(UserEntity $user, Request $request): RedirectResponse
+    {
+        $encryptedSecret = $user->getTotpSecretEncrypted();
+        if (!$user->isTotpEnabled() || $encryptedSecret === null) {
+            return $this->handleFailedAttempt($user, $request, 'totp');
+        }
+
+        try {
+            $secret = $this->secretCipher->decrypt($encryptedSecret);
+        } catch (SecretCipherException) {
+            return $this->handleFailedAttempt($user, $request, 'totp');
+        }
+
+        $code = $request->request->getString('code');
+        $matchedSlice = $this->totpService->verifyCode($secret, $code, $user->getLastTotpTimeSlice());
+        if ($matchedSlice === null) {
+            return $this->handleFailedAttempt($user, $request, 'totp');
+        }
+
+        $user->recordTotpTimeSlice($matchedSlice);
+        $this->userRepository->save($user);
+
+        return new RedirectResponse($this->completeVerification($user, $request));
+    }
+
+    private function handleRecoveryCodeVerification(UserEntity $user, Request $request): RedirectResponse
+    {
+        $recoveryCode = $request->request->getString('recovery_code');
+        $remainingHashes = $this->recoveryCodeGenerator->verifyAndConsume(
+            $recoveryCode,
+            $user->getRecoveryCodeHashes(),
+        );
+
+        if ($remainingHashes === null) {
+            return $this->handleFailedAttempt($user, $request, 'recovery');
+        }
+
+        $user->replaceRecoveryCodeHashes($remainingHashes);
+        $this->userRepository->save($user);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::MfaRecoveryCodeUsed,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'remaining_codes' => count($remainingHashes),
+            ],
+        );
+
+        if (count($remainingHashes) <= 2) {
+            $this->addFlash(
+                'error',
+                sprintf(
+                    'Hinweis: Sie haben nur noch %d Wiederherstellungscode(s) uebrig. Bitte erzeugen Sie unter Kontosicherheit neue Codes.',
+                    count($remainingHashes),
+                ),
+            );
+        }
+
+        return new RedirectResponse($this->completeVerification($user, $request));
+    }
+
+    private function handleFailedAttempt(UserEntity $user, Request $request, string $mode): RedirectResponse
+    {
+        $attempts = $this->mfaSessionState->incrementFailedAttempts();
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::MfaVerificationFailed,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'mode' => $mode,
+                'attempts' => $attempts,
+            ],
+        );
+
+        if ($attempts >= MfaSessionState::MAX_FAILED_ATTEMPTS) {
+            $this->terminateSession($request);
+            $this->addFlash('error', 'Zu viele fehlgeschlagene Bestaetigungsversuche. Ihre Sitzung wurde beendet. Bitte melden Sie sich erneut an.');
+
+            return $this->redirectToRoute('app_login');
+        }
+
+        $this->addFlash('error', 'Ungueltiger Bestaetigungscode. Bitte versuchen Sie es erneut.');
+
+        return $this->redirectToRoute('identity_mfa_verify');
+    }
+
+    private function completeVerification(UserEntity $user, Request $request): string
+    {
+        $targetPath = $this->mfaSessionState->consumeTargetPath();
+        if ($request->hasSession()) {
+            $request->getSession()->migrate(true);
+        }
+        $this->mfaSessionState->markVerified($user->getId());
+
+        return $targetPath ?? $this->generateUrl('app_facility_index');
+    }
+
+    private function terminateSession(Request $request): void
+    {
+        $this->tokenStorage->setToken(null);
+        if ($request->hasSession()) {
+            $request->getSession()->invalidate();
+        }
+    }
+
+    private function requireAuthenticatedUser(): UserEntity
+    {
+        $user = $this->getUser();
+        if (!$user instanceof UserEntity) {
+            throw new AccessDeniedHttpException('Anmeldung erforderlich.');
+        }
+
+        return $user;
+    }
+
+    private function assertValidHeaderCsrf(Request $request, string $tokenId): void
+    {
+        $token = (string) $request->headers->get('X-CSRF-Token', '');
+        if ($token === '' || !$this->csrfTokenManager->isTokenValid(new CsrfToken($tokenId, $token))) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeJsonBody(Request $request): array
+    {
+        try {
+            $decoded = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        }
+
+        if (!is_array($decoded)) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        }
+
+        /* @var array<string, mixed> $decoded */
+        return $decoded;
+    }
+}

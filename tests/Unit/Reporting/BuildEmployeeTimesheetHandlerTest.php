@@ -347,6 +347,11 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
             {
                 return new \DateTimeImmutable($this->isoDate.' 00:00:00', new \DateTimeZone('UTC'));
             }
+
+            public function now(): \DateTimeImmutable
+            {
+                return new \DateTimeImmutable($this->isoDate.' 12:00:00', new \DateTimeZone('UTC'));
+            }
         };
     }
 

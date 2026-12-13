@@ -188,7 +188,7 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
             role: UserRole::Admin,
         );
 
-        $this->client->loginUser($admin);
+        $this->loginUserWithMfa($admin);
 
         $this->client->request('GET', '/facilities');
         self::assertResponseIsSuccessful();

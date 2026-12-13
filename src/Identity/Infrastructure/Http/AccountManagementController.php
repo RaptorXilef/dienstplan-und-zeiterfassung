@@ -16,7 +16,10 @@ use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
 use App\Identity\Application\DeleteUser\DeleteUserCommand;
 use App\Identity\Application\DeleteUser\DeleteUserHandler;
+use App\Identity\Application\Mfa\ResetUserMfaCommand;
+use App\Identity\Application\Mfa\ResetUserMfaHandler;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
+use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveCommand;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveHandler;
@@ -24,6 +27,7 @@ use App\Identity\Application\UpdateUser\UpdateUserCommand;
 use App\Identity\Application\UpdateUser\UpdateUserHandler;
 use App\Identity\Domain\LastSuperAdminProtectionException;
 use App\Identity\Domain\PrivilegeEscalationException;
+use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\UserManagementPolicy;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -50,7 +54,10 @@ final class AccountManagementController extends AbstractController
         private readonly UpdateUserHandler $updateUserHandler,
         private readonly ToggleUserActiveHandler $toggleUserActiveHandler,
         private readonly DeleteUserHandler $deleteUserHandler,
+        private readonly ResetUserMfaHandler $resetUserMfaHandler,
+        private readonly UserPasskeyRepositoryInterface $passkeyRepository,
         private readonly UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
+        private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
     ) {
     }
 
@@ -140,11 +147,25 @@ final class AccountManagementController extends AbstractController
         }
 
         $manageableUserIds = [];
+        $resettableMfaUserIds = [];
+        $mfaStatusByUserId = [];
         foreach ($users as $user) {
             $userFacility = $user->getFacilityIdString() !== null
                 ? ($facilitiesById[$user->getFacilityIdString()] ?? $this->facilityDirectory->findSummaryById($user->getFacilityId()))
                 : null;
             $manageableUserIds[$user->getIdString()] = $this->userManagementPolicy->canManageUser($actor, $user, $userFacility);
+            $resettableMfaUserIds[$user->getIdString()] = $this->mfaEnforcementPolicy->canResetTargetUserMfa(
+                $actor,
+                $user->getId(),
+                $user->highestRole(),
+            );
+            $passkeyCount = $this->passkeyRepository->countByUserId($user->getId());
+            $mfaStatusByUserId[$user->getIdString()] = [
+                'totpEnabled' => $user->isTotpEnabled(),
+                'passkeyCount' => $passkeyCount,
+                'hasAnyMfa' => $user->isTotpEnabled() || $passkeyCount > 0,
+                'isMandatory' => $this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole()),
+            ];
         }
 
         $permissionGroups = $actor->isSystemAdmin()
@@ -155,6 +176,8 @@ final class AccountManagementController extends AbstractController
             'actor' => $actor,
             'users' => $users,
             'manageableUserIds' => $manageableUserIds,
+            'resettableMfaUserIds' => $resettableMfaUserIds,
+            'mfaStatusByUserId' => $mfaStatusByUserId,
             'facilities' => $facilities,
             'facilityNamesById' => $facilityNamesById,
             'carriers' => $carriers,
@@ -424,6 +447,41 @@ final class AccountManagementController extends AbstractController
         } catch (LastSuperAdminProtectionException|\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
+
+        return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
+    }
+
+    #[Route('/accounts/{id}/reset-mfa', name: 'app_identity_users_reset_mfa', methods: ['POST'])]
+    public function resetMfa(string $id, Request $request): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetUserId = $this->parseUserId($id);
+
+        $targetUser = $this->userRepository->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new NotFoundHttpException('Benutzerkonto wurde nicht gefunden.');
+        }
+
+        if (!$this->mfaEnforcementPolicy->canResetUserMfa($actor, $targetUser->highestRole())) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Zuruecksetzen der MFA fuer dieses Benutzerkonto.');
+        }
+
+        $this->assertValidCsrfToken('identity_user_reset_mfa_'.$targetUserId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->resetUserMfaHandler->handle(new ResetUserMfaCommand(
+                targetUserId: $targetUserId,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', sprintf('MFA fuer "%s" wurde zurueckgesetzt.', $targetUser->getDisplayName()));
+        } catch (PrivilegeEscalationException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        $targetFacilityId = $targetUser->getFacilityId();
 
         return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
     }

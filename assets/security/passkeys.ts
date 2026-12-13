@@ -1,0 +1,357 @@
+interface PublicKeyCredentialDescriptorJson {
+  type: PublicKeyCredentialType;
+  id: string;
+  transports?: AuthenticatorTransport[];
+}
+
+interface CreationOptionsJson {
+  rp: PublicKeyCredentialRpEntity;
+  user: {
+    id: string;
+    name: string;
+    displayName: string;
+  };
+  challenge: string;
+  pubKeyCredParams: PublicKeyCredentialParameters[];
+  timeout?: number;
+  excludeCredentials?: PublicKeyCredentialDescriptorJson[];
+  authenticatorSelection?: AuthenticatorSelectionCriteria;
+  attestation?: AttestationConveyancePreference;
+}
+
+interface RequestOptionsJson {
+  challenge: string;
+  timeout?: number;
+  rpId?: string;
+  allowCredentials?: PublicKeyCredentialDescriptorJson[];
+  userVerification?: UserVerificationRequirement;
+}
+
+interface PasskeyApiResponse {
+  error?: string;
+  redirect?: string;
+}
+
+function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+  const padded = base64Url.replaceAll('-', '+').replaceAll('_', '/');
+  const paddingLength = (4 - (padded.length % 4)) % 4;
+  const binary = window.atob(padded + '='.repeat(paddingLength));
+  const buffer = new ArrayBuffer(binary.length);
+  const bytes = new Uint8Array(buffer);
+
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return bytes;
+}
+
+function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i] ?? 0);
+  }
+
+  return window.btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+function mapDescriptors(
+  descriptors: PublicKeyCredentialDescriptorJson[] | undefined
+): PublicKeyCredentialDescriptor[] | undefined {
+  if (!descriptors || descriptors.length === 0) {
+    return undefined;
+  }
+
+  return descriptors.map((descriptor) => ({
+    type: descriptor.type,
+    id: base64UrlToUint8Array(descriptor.id),
+    ...(descriptor.transports ? { transports: descriptor.transports } : {}),
+  }));
+}
+
+function setStatus(container: HTMLElement | null, message: string, isError: boolean): void {
+  if (!container) {
+    return;
+  }
+
+  container.textContent = message;
+  container.hidden = false;
+  container.classList.toggle('passkey-status-error', isError);
+  container.classList.toggle('passkey-status-info', !isError);
+}
+
+async function postJson<T>(url: string, csrfToken: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
+  const response = await window.fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-CSRF-Token': csrfToken,
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+
+  let data: unknown = {};
+  try {
+    data = await response.json();
+  } catch {
+    data = {};
+  }
+
+  return { ok: response.ok, data: data as T };
+}
+
+function extractErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof DOMException && error.name === 'NotAllowedError') {
+    return 'Der Passkey-Vorgang wurde abgebrochen oder ist abgelaufen.';
+  }
+
+  if (error instanceof Error && error.message.trim() !== '') {
+    return error.message;
+  }
+
+  return fallback;
+}
+
+async function handlePasskeyRegistration(button: HTMLButtonElement, statusBox: HTMLElement | null): Promise<void> {
+  const optionsUrl = button.dataset.optionsUrl;
+  const verifyUrl = button.dataset.verifyUrl;
+  const csrfToken = button.dataset.csrfToken;
+
+  if (!optionsUrl || !verifyUrl || !csrfToken) {
+    return;
+  }
+
+  const labelInput = document.querySelector<HTMLInputElement>('[data-passkey-label-input]');
+  const label = labelInput?.value.trim() || 'Passkey';
+
+  button.disabled = true;
+  setStatus(statusBox, 'Bitte bestaetigen Sie den neuen Passkey auf Ihrem Geraet...', false);
+
+  try {
+    const optionsResult = await postJson<CreationOptionsJson & PasskeyApiResponse>(optionsUrl, csrfToken);
+    if (!optionsResult.ok) {
+      setStatus(statusBox, optionsResult.data.error ?? 'Optionen konnten nicht geladen werden.', true);
+      return;
+    }
+
+    const opts = optionsResult.data;
+    const publicKey: PublicKeyCredentialCreationOptions = {
+      rp: opts.rp,
+      user: {
+        id: base64UrlToUint8Array(opts.user.id),
+        name: opts.user.name,
+        displayName: opts.user.displayName,
+      },
+      challenge: base64UrlToUint8Array(opts.challenge),
+      pubKeyCredParams: opts.pubKeyCredParams,
+      ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
+      ...(opts.authenticatorSelection ? { authenticatorSelection: opts.authenticatorSelection } : {}),
+      ...(opts.attestation ? { attestation: opts.attestation } : {}),
+    };
+
+    const excludeCredentials = mapDescriptors(opts.excludeCredentials);
+    if (excludeCredentials) {
+      publicKey.excludeCredentials = excludeCredentials;
+    }
+
+    const created = await navigator.credentials.create({ publicKey });
+    if (!(created instanceof PublicKeyCredential) || !(created.response instanceof AuthenticatorAttestationResponse)) {
+      setStatus(statusBox, 'Ungueltige Passkey-Antwort vom Browser erhalten.', true);
+      return;
+    }
+
+    const transports = typeof created.response.getTransports === 'function' ? created.response.getTransports() : [];
+
+    const credentialPayload = {
+      id: created.id,
+      rawId: arrayBufferToBase64Url(created.rawId),
+      type: created.type,
+      response: {
+        clientDataJSON: arrayBufferToBase64Url(created.response.clientDataJSON),
+        attestationObject: arrayBufferToBase64Url(created.response.attestationObject),
+        transports,
+      },
+    };
+
+    const verifyResult = await postJson<PasskeyApiResponse>(verifyUrl, csrfToken, {
+      label,
+      credential: credentialPayload,
+    });
+
+    if (!verifyResult.ok) {
+      setStatus(statusBox, verifyResult.data.error ?? 'Passkey konnte nicht gespeichert werden.', true);
+      return;
+    }
+
+    window.location.assign(verifyResult.data.redirect ?? '/account/security');
+  } catch (error: unknown) {
+    setStatus(statusBox, extractErrorMessage(error, 'Passkey-Registrierung fehlgeschlagen.'), true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function handlePasskeyAssertion(button: HTMLButtonElement, statusBox: HTMLElement | null): Promise<void> {
+  const optionsUrl = button.dataset.optionsUrl;
+  const verifyUrl = button.dataset.verifyUrl;
+  const csrfToken = button.dataset.csrfToken;
+
+  if (!optionsUrl || !verifyUrl || !csrfToken) {
+    return;
+  }
+
+  button.disabled = true;
+  setStatus(statusBox, 'Bitte bestaetigen Sie Ihren Passkey auf Ihrem Geraet...', false);
+
+  try {
+    const optionsResult = await postJson<RequestOptionsJson & PasskeyApiResponse>(optionsUrl, csrfToken);
+    if (!optionsResult.ok) {
+      setStatus(statusBox, optionsResult.data.error ?? 'Anmelde-Optionen konnten nicht geladen werden.', true);
+      return;
+    }
+
+    const opts = optionsResult.data;
+    const publicKey: PublicKeyCredentialRequestOptions = {
+      challenge: base64UrlToUint8Array(opts.challenge),
+      ...(opts.timeout !== undefined ? { timeout: opts.timeout } : {}),
+      ...(opts.rpId ? { rpId: opts.rpId } : {}),
+      ...(opts.userVerification ? { userVerification: opts.userVerification } : {}),
+    };
+
+    const allowCredentials = mapDescriptors(opts.allowCredentials);
+    if (allowCredentials) {
+      publicKey.allowCredentials = allowCredentials;
+    }
+
+    const assertion = await navigator.credentials.get({ publicKey });
+    if (
+      !(assertion instanceof PublicKeyCredential) ||
+      !(assertion.response instanceof AuthenticatorAssertionResponse)
+    ) {
+      setStatus(statusBox, 'Ungueltige Passkey-Antwort vom Browser erhalten.', true);
+      return;
+    }
+
+    const credentialPayload = {
+      id: assertion.id,
+      rawId: arrayBufferToBase64Url(assertion.rawId),
+      type: assertion.type,
+      response: {
+        clientDataJSON: arrayBufferToBase64Url(assertion.response.clientDataJSON),
+        authenticatorData: arrayBufferToBase64Url(assertion.response.authenticatorData),
+        signature: arrayBufferToBase64Url(assertion.response.signature),
+        userHandle: assertion.response.userHandle ? arrayBufferToBase64Url(assertion.response.userHandle) : null,
+      },
+    };
+
+    const verifyResult = await postJson<PasskeyApiResponse>(verifyUrl, csrfToken, {
+      credential: credentialPayload,
+    });
+
+    if (!verifyResult.ok) {
+      setStatus(statusBox, verifyResult.data.error ?? 'Passkey-Anmeldung fehlgeschlagen.', true);
+      if (verifyResult.data.redirect) {
+        window.location.assign(verifyResult.data.redirect);
+      }
+      return;
+    }
+
+    window.location.assign(verifyResult.data.redirect ?? '/facilities');
+  } catch (error: unknown) {
+    setStatus(statusBox, extractErrorMessage(error, 'Passkey-Anmeldung fehlgeschlagen.'), true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function initCopyRecoveryCodes(): void {
+  const copyButton = document.querySelector<HTMLButtonElement>('[data-copy-recovery-codes]');
+  const list = document.querySelector<HTMLElement>('[data-recovery-codes-list]');
+  const status = document.querySelector<HTMLElement>('[data-copy-recovery-status]');
+
+  if (!copyButton || !list) {
+    return;
+  }
+
+  copyButton.addEventListener('click', () => {
+    const codes = Array.from(list.querySelectorAll('code'))
+      .map((el) => el.textContent?.trim() ?? '')
+      .filter((code) => code !== '')
+      .join('\n');
+
+    if (codes === '' || !navigator.clipboard) {
+      if (status) {
+        status.textContent = 'Kopieren nicht verfuegbar - bitte Codes manuell markieren.';
+      }
+      return;
+    }
+
+    void navigator.clipboard.writeText(codes).then(
+      () => {
+        if (status) {
+          status.textContent = 'Wiederherstellungscodes in die Zwischenablage kopiert.';
+        }
+      },
+      () => {
+        if (status) {
+          status.textContent = 'Kopieren fehlgeschlagen - bitte Codes manuell markieren.';
+        }
+      }
+    );
+  });
+}
+
+export function initPasskeyControls(): void {
+  initCopyRecoveryCodes();
+
+  const registerBtn = document.querySelector<HTMLButtonElement>('[data-passkey-register-btn]');
+  const loginBtn = document.querySelector<HTMLButtonElement>('[data-passkey-login-btn]');
+  const mfaBtn = document.querySelector<HTMLButtonElement>('[data-passkey-mfa-btn]');
+
+  if (!registerBtn && !loginBtn && !mfaBtn) {
+    return;
+  }
+
+  const supported = typeof window.PublicKeyCredential !== 'undefined' && typeof navigator.credentials !== 'undefined';
+
+  if (!supported) {
+    const sections = document.querySelectorAll<HTMLElement>('[data-passkey-section]');
+    for (const section of sections) {
+      const status = section.querySelector<HTMLElement>('[data-passkey-status]');
+      const buttons = section.querySelectorAll<HTMLButtonElement>('button[data-options-url]');
+      for (const btn of buttons) {
+        btn.disabled = true;
+      }
+      setStatus(status, 'Dieser Browser unterstuetzt keine WebAuthn-Passkeys.', true);
+    }
+    return;
+  }
+
+  if (registerBtn) {
+    const status =
+      registerBtn.closest('[data-passkey-section]')?.querySelector<HTMLElement>('[data-passkey-status]') ?? null;
+    registerBtn.addEventListener('click', () => {
+      void handlePasskeyRegistration(registerBtn, status);
+    });
+  }
+
+  if (loginBtn) {
+    const status =
+      loginBtn.closest('[data-passkey-section]')?.querySelector<HTMLElement>('[data-passkey-status]') ?? null;
+    loginBtn.addEventListener('click', () => {
+      void handlePasskeyAssertion(loginBtn, status);
+    });
+  }
+
+  if (mfaBtn) {
+    const status =
+      mfaBtn.closest('[data-passkey-section]')?.querySelector<HTMLElement>('[data-passkey-status]') ?? null;
+    mfaBtn.addEventListener('click', () => {
+      void handlePasskeyAssertion(mfaBtn, status);
+    });
+  }
+}

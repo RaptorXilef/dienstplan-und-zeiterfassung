@@ -145,6 +145,7 @@
                             <th>Rolle</th>
                             <th>Zuordnung</th>
                             <th>Gruppe / Delegation</th>
+                            <th>MFA</th>
                             <th>Status</th>
                             <th>Aktion</th>
                         </tr>
@@ -152,6 +153,8 @@
                     <tbody>
                         {% for user in users %}
                             {% set canManage = manageableUserIds[user.idString] ?? false %}
+                            {% set canResetMfa = resettableMfaUserIds[user.idString] ?? false %}
+                            {% set mfaStatus = mfaStatusByUserId[user.idString] ?? {'totpEnabled': false, 'passkeyCount': 0, 'hasAnyMfa': false, 'isMandatory': false} %}
                             <tr>
                                 <td>{{ user.displayName }}</td>
                                 <td>{{ user.email }}</td>
@@ -177,6 +180,19 @@
                                         <span class="text-muted">Standard</span>
                                     {% endif %}
                                 </td>
+                                <td>
+                                    {% if mfaStatus.totpEnabled %}
+                                        <span class="badge">TOTP</span>
+                                    {% endif %}
+                                    {% if mfaStatus.passkeyCount > 0 %}
+                                        <span class="badge">{{ mfaStatus.passkeyCount }} Passkey{{ mfaStatus.passkeyCount == 1 ? '' : 's' }}</span>
+                                    {% endif %}
+                                    {% if not mfaStatus.hasAnyMfa %}
+                                        <span class="badge {{ mfaStatus.isMandatory ? 'badge-warning' : 'badge-muted' }}">
+                                            {{ mfaStatus.isMandatory ? 'Ausstehend' : 'Aus' }}
+                                        </span>
+                                    {% endif %}
+                                </td>
                                 <td>{{ user.active ? 'Aktiv' : 'Deaktiviert' }}</td>
                                 <td>
                                     {% if user.idString == actor.actorUserId.toString %}
@@ -191,8 +207,27 @@
                                                     {{ user.active ? 'Deaktivieren' : 'Aktivieren' }}
                                                 </button>
                                             </form>
+                                            {% if canResetMfa and mfaStatus.hasAnyMfa %}
+                                                <button type="button" class="btn btn-secondary" data-dialog-open="reset-mfa-{{ user.idString }}">MFA zuruecksetzen</button>
+                                            {% endif %}
                                             <button type="button" class="btn btn-danger" data-dialog-open="delete-user-{{ user.idString }}">Loeschen</button>
                                         </div>
+                                        {% if canResetMfa and mfaStatus.hasAnyMfa %}
+                                            <dialog id="reset-mfa-{{ user.idString }}" class="app-dialog" aria-labelledby="reset-mfa-title-{{ user.idString }}">
+                                                <h3 id="reset-mfa-title-{{ user.idString }}">MFA zuruecksetzen?</h3>
+                                                <p>
+                                                    Sollen Authenticator-App, Wiederherstellungscodes und alle Passkeys fuer
+                                                    <strong>{{ user.displayName }}</strong> ({{ user.email }}) entfernt werden?
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_identity_users_reset_mfa', {id: user.idString}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('identity_user_reset_mfa_' ~ user.idString) }}">
+                                                        <button type="submit" class="btn btn-danger">MFA jetzt zuruecksetzen</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        {% endif %}
                                         <dialog id="delete-user-{{ user.idString }}" class="app-dialog" aria-labelledby="delete-user-title-{{ user.idString }}">
                                             <h3 id="delete-user-title-{{ user.idString }}">Benutzerkonto loeschen?</h3>
                                             <p>

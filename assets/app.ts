@@ -3,6 +3,7 @@ import './styles/schedule.css';
 import './styles/print.css';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
+import { initPasskeyControls } from './security/passkeys.ts';
 
 function initDialogs(): void {
   const openTriggers = document.querySelectorAll<HTMLElement>('[data-dialog-open]');
@@ -45,6 +46,7 @@ function initWorkspace(): void {
   root.dataset.appReady = 'true';
   initDialogs();
   initReportingControls();
+  initPasskeyControls();
 
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {

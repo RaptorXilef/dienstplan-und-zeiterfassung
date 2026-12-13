@@ -9,7 +9,9 @@
     "php": ">=8.3",
     "ext-ctype": "*",
     "ext-iconv": "*",
+    "ext-openssl": "*",
     "ext-zip": "*",
+    "chillerlan/php-qrcode": "^6.0",
     "doctrine/doctrine-bundle": "^2.18",
     "doctrine/doctrine-migrations-bundle": "^3.7",
     "doctrine/orm": "^3.3",
@@ -24,7 +26,8 @@
     "symfony/twig-bundle": "7.4.*",
     "symfony/uid": "7.4.*",
     "symfony/validator": "7.4.*",
-    "symfony/yaml": "7.4.*"
+    "symfony/yaml": "7.4.*",
+    "web-auth/webauthn-lib": "^5.3"
   },
   "require-dev": {
     "deptrac/deptrac": "^4.7",

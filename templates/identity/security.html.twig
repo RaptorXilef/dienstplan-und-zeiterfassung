@@ -1,0 +1,293 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Kontosicherheit &amp; MFA - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Kontosicherheit &amp; Zwei-Faktor-Authentifizierung</h1>
+            <p class="text-muted">Schuetzen Sie Ihr Konto mit einer Authenticator-App (TOTP) und/oder WebAuthn-Passkeys.</p>
+        </div>
+        {% if not setupRequired %}
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+        {% endif %}
+    </section>
+
+    {% if setupRequired %}
+        <div class="banner banner-warning" role="alert">
+            <div>
+                <strong>Verpflichtende MFA-Einrichtung fuer {{ user.highestRole.label }}</strong>
+                <p class="text-muted">
+                    Fuer Ihre Rolle ist mindestens eine aktive Zwei-Faktor-Methode (Authenticator-App oder Passkey) vorgeschrieben.
+                    Bitte richten Sie jetzt eine Methode ein, um die Anwendung nutzen zu koennen.
+                </p>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if flashedRecoveryCodes is not empty %}
+        <section class="card recovery-codes-panel" aria-labelledby="recovery-codes-heading">
+            <h2 id="recovery-codes-heading">Ihre Einmal-Wiederherstellungscodes (nur einmal sichtbar)</h2>
+            <p class="text-muted">
+                Speichern Sie diese 8 Codes sicher (z. B. im Passwortmanager oder ausgedruckt im Tresor).
+                Jeder Code kann genau einmal verwendet werden, falls Ihre Authenticator-App nicht verfuegbar ist.
+            </p>
+            <ul class="recovery-codes-grid" data-recovery-codes-list>
+                {% for code in flashedRecoveryCodes %}
+                    <li><code>{{ code }}</code></li>
+                {% endfor %}
+            </ul>
+            <div class="form-actions">
+                <button type="button" class="btn btn-secondary" data-copy-recovery-codes>Codes kopieren</button>
+                <span class="text-muted" data-copy-recovery-status role="status" aria-live="polite"></span>
+            </div>
+        </section>
+    {% endif %}
+
+    <section class="card">
+        <div class="card-header">
+            <h2>Aktueller Sicherheitsstatus</h2>
+            <div class="badge-group">
+                {% if isMfaMandatory %}
+                    <span class="badge badge-warning">MFA verpflichtend</span>
+                {% else %}
+                    <span class="badge badge-muted">MFA optional</span>
+                {% endif %}
+                {% if totpEnabled %}
+                    <span class="badge">Authenticator-App aktiv</span>
+                {% else %}
+                    <span class="badge badge-muted">Authenticator-App inaktiv</span>
+                {% endif %}
+                <span class="badge {{ passkeyCount > 0 ? '' : 'badge-muted' }}">
+                    {{ passkeyCount }} Passkey{{ passkeyCount == 1 ? '' : 's' }}
+                </span>
+            </div>
+        </div>
+        <dl class="meta-list">
+            <div>
+                <dt>Konto</dt>
+                <dd>{{ user.displayName }} ({{ user.email }})</dd>
+            </div>
+            <div>
+                <dt>Rolle</dt>
+                <dd>{{ user.highestRole.label }}</dd>
+            </div>
+            <div>
+                <dt>Verbleibende Wiederherstellungscodes</dt>
+                <dd>{{ totpEnabled ? remainingRecoveryCodes : 0 }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    <div class="settings-grid">
+        <section class="card">
+            <h2>Authenticator-App (TOTP)</h2>
+
+            {% if not totpEnabled and pendingTotpSecret is null %}
+                <p class="text-muted">
+                    Nutzen Sie eine gaengige Authenticator-App (z. B. Aegis, Bitwarden, Google Authenticator, Apple Passwoerter),
+                    um 6-stellige Einmalcodes zu erzeugen.
+                </p>
+                <form method="post" action="{{ path('identity_security_totp_start') }}" class="form-actions">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_start') }}">
+                    <button type="submit" class="btn btn-primary">Authenticator-App einrichten</button>
+                </form>
+            {% elseif not totpEnabled and pendingTotpSecret is not null %}
+                <p class="text-muted">
+                    1. Scannen Sie den QR-Code mit Ihrer Authenticator-App oder geben Sie den Schluessel manuell ein.<br>
+                    2. Geben Sie den angezeigten 6-stelligen Code zur Bestaetigung ein.
+                </p>
+                <div class="mfa-qr-box">
+                    <img
+                        class="mfa-qr-image"
+                        src="{{ path('identity_security_totp_qr') }}"
+                        alt="TOTP QR-Code"
+                        width="220"
+                        height="220"
+                    >
+                    <div class="mfa-secret-manual">
+                        <span class="text-muted">Manueller Schluessel (Base32):</span>
+                        <code class="mfa-secret-code">{{ pendingTotpSecret }}</code>
+                    </div>
+                </div>
+
+                <form method="post" action="{{ path('identity_security_totp_confirm') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_confirm') }}">
+                    <div class="form-field">
+                        <label for="totp-confirm-code">6-stelliger Bestaetigungscode</label>
+                        <input
+                            id="totp-confirm-code"
+                            name="code"
+                            type="text"
+                            inputmode="numeric"
+                            autocomplete="one-time-code"
+                            pattern="[0-9\s-]{6,10}"
+                            maxlength="10"
+                            required
+                            placeholder="123456"
+                        >
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Aktivieren &amp; Codes erzeugen</button>
+                    </div>
+                </form>
+
+                <form method="post" action="{{ path('identity_security_totp_cancel') }}" class="mfa-cancel-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_cancel') }}">
+                    <button type="submit" class="btn btn-secondary">Einrichtung abbrechen</button>
+                </form>
+            {% else %}
+                <p class="text-muted">
+                    Ihre Authenticator-App ist aktiv. Verbleibende Einmal-Wiederherstellungscodes:
+                    <strong>{{ remainingRecoveryCodes }}</strong>.
+                </p>
+
+                <div class="mfa-subaction">
+                    <h3>Wiederherstellungscodes neu erzeugen</h3>
+                    <p class="text-muted">Alle bisherigen Wiederherstellungscodes werden dabei sofort ungueltig.</p>
+                    <form method="post" action="{{ path('identity_security_recovery_codes_regenerate') }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_recovery_codes_regenerate') }}">
+                        <div class="form-field">
+                            <label for="regen-password">Aktuelles Passwort zur Bestaetigung</label>
+                            <input id="regen-password" name="current_password" type="password" autocomplete="current-password" required>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-secondary">8 neue Codes erzeugen</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="mfa-subaction">
+                    <h3>Authenticator-App deaktivieren</h3>
+                    {% if not canDisableTotp %}
+                        <p class="text-muted">
+                            Fuer Ihre Rolle muss mindestens eine MFA-Methode aktiv bleiben. Registrieren Sie zuerst mindestens einen Passkey,
+                            bevor Sie die Authenticator-App deaktivieren koennen.
+                        </p>
+                    {% endif %}
+                    <form method="post" action="{{ path('identity_security_totp_disable') }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_disable') }}">
+                        <div class="form-field">
+                            <label for="disable-totp-password">Aktuelles Passwort zur Bestaetigung</label>
+                            <input
+                                id="disable-totp-password"
+                                name="current_password"
+                                type="password"
+                                autocomplete="current-password"
+                                required
+                                {% if not canDisableTotp %}disabled{% endif %}
+                            >
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-danger" {% if not canDisableTotp %}disabled{% endif %}>
+                                Authenticator-App deaktivieren
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            {% endif %}
+        </section>
+
+        <section class="card" data-passkey-section>
+            <h2>WebAuthn Passkeys</h2>
+            <p class="text-muted">
+                Passkeys (z. B. Windows Hello, Touch ID, Face ID oder FIDO2-Sicherheitsschluessel) ermoeglichen
+                eine passwortlose Anmeldung sowie die Bestaetigung als zweiter Faktor.
+            </p>
+
+            <div class="form-stack" data-passkey-register-form>
+                <div class="form-field">
+                    <label for="passkey-label">Bezeichnung fuer den neuen Passkey</label>
+                    <input
+                        id="passkey-label"
+                        type="text"
+                        maxlength="100"
+                        placeholder="z. B. Windows Hello oder YubiKey"
+                        data-passkey-label-input
+                    >
+                </div>
+                <div class="form-actions">
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        data-passkey-register-btn
+                        data-options-url="{{ path('identity_security_passkeys_options') }}"
+                        data-verify-url="{{ path('identity_security_passkeys_verify') }}"
+                        data-csrf-token="{{ passkeyCsrfToken }}"
+                    >
+                        Neuen Passkey registrieren
+                    </button>
+                </div>
+                <div class="passkey-status" data-passkey-status role="status" aria-live="polite" hidden></div>
+            </div>
+
+            <div class="mfa-subaction">
+                <h3>Registrierte Passkeys</h3>
+                {% if passkeys is empty %}
+                    <p class="text-muted">Es sind noch keine Passkeys registriert.</p>
+                {% else %}
+                    {% if not canDeleteSinglePasskey %}
+                        <p class="text-muted">
+                            Der letzte Passkey kann fuer Ihre Rolle erst geloescht werden, wenn die Authenticator-App aktiv ist
+                            oder ein weiterer Passkey registriert wurde.
+                        </p>
+                    {% endif %}
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Bezeichnung</th>
+                                    <th>Erstellt</th>
+                                    <th>Zuletzt verwendet</th>
+                                    <th>Aktion</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for passkey in passkeys %}
+                                    <tr>
+                                        <td>{{ passkey.label }}</td>
+                                        <td>{{ passkey.createdAt|date('d.m.Y H:i') }}</td>
+                                        <td>
+                                            {% if passkey.lastUsedAt %}
+                                                {{ passkey.lastUsedAt|date('d.m.Y H:i') }}
+                                            {% else %}
+                                                <span class="text-muted">Noch nicht verwendet</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <button
+                                                type="button"
+                                                class="btn btn-danger"
+                                                data-dialog-open="delete-passkey-{{ passkey.id }}"
+                                                {% if not canDeleteSinglePasskey %}disabled{% endif %}
+                                            >
+                                                Entfernen
+                                            </button>
+                                            <dialog
+                                                id="delete-passkey-{{ passkey.id }}"
+                                                class="app-dialog"
+                                                aria-labelledby="delete-passkey-title-{{ passkey.id }}"
+                                            >
+                                                <h3 id="delete-passkey-title-{{ passkey.id }}">Passkey entfernen?</h3>
+                                                <p>
+                                                    Soll der Passkey <strong>{{ passkey.label }}</strong> dauerhaft aus Ihrem Konto entfernt werden?
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('identity_security_passkeys_delete', {id: passkey.id}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_passkey_delete_' ~ passkey.id) }}">
+                                                        <button type="submit" class="btn btn-danger">Passkey entfernen</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+{% endblock %}

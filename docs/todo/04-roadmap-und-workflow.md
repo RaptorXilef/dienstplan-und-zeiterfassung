@@ -46,13 +46,27 @@
 - [ ] Print-CSS (`@media print`) fuer sauberen Quer-/Hochformat-Druck + optional PDF-Download
 - [ ] Jahreswechsel-Assistent (Salden-Uebertrag ins Folgejahr)
 
-### Phase 5: Vorlagen & Planungsautomatisierung (Antigravity Meilenstein 5+)
+### Phase 4.5C: Account Self-Service, TOTP-Optionen & Key-Rotation
 
-- [ ] `Automation/` Slice (nutzt dieselben Domain-Validatoren aus `ShiftPlanning/Domain/`)
-- [ ] Wochenvorlagen speichern und auf Zielwochen kopieren
-- [ ] Wiederkehrende Mitarbeiter-Muster (z. B. feste Tage/Zeiten)
-- [ ] Rollende Dienste (z. B. rotierender Frueh- und Spaetdienst ueber Kalenderwochen)
-- [ ] Mindestbesetzungs-Pruefung pro Zeitfenster und Bereich/Etage (Ampel/Warnung bei Unterdeckung)
+- [ ] TOTP-Konfiguration (RFC 6238 Hinweis, Algorithmus SHA-1/SHA-256/SHA-512, Codelänge 6/8, Periode 30s; global konfigurierbar durch Superadmin, pro Nutzer bei Einrichtung gespeichert)
+- [ ] Self-Service unter `/account/security`: eigenes Passwort aendern & eigene E-Mail-Adresse aendern
+- [ ] Trennung `APP_ENCRYPTION_KEY` von `APP_SECRET`, versionierter Ciphertext (`v1:`) + CLI `app:security:rotate-encryption-key` und `app:security:emergency-breach-reset`
+
+### Phase 5A: Schichttypen, Vorlagen, Muster, Rollende Dienste & Besetzungspruefung
+
+- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 1
+
+### Phase 5B: Regelbasierter Auto-Scheduler (Automatische Dienstplan-Generierung)
+
+- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 2
+
+### Phase 6: Optionale Ist-Zeiterfassung (Stempeluhr) & Mitarbeiter-Bestaetigung
+
+- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 3
+
+### Phase 7: Self-Service Antraege (Zeitkorrektur, Urlaub) & Krankmeldungs-Assistent
+
+- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 4
 
 ## 2. Arbeitsregeln fuer Antigravity & neue Chats
 

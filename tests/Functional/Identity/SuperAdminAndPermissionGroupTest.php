@@ -66,7 +66,7 @@ final class SuperAdminAndPermissionGroupTest extends DatabaseWebTestCase
         );
 
         // 1. ROLE_ADMIN gets 403 on /admin/permission-groups and /admin/audit-log
-        $this->client->loginUser($admin);
+        $this->loginUserWithMfa($admin);
 
         $this->client->request('GET', '/admin/permission-groups');
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
@@ -100,7 +100,7 @@ final class SuperAdminAndPermissionGroupTest extends DatabaseWebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
         // 3. ROLE_SUPER_ADMIN can create, update, and delete custom permission groups & view audit log
-        $this->client->loginUser($superAdmin);
+        $this->loginUserWithMfa($superAdmin);
 
         $crawler = $this->client->request('GET', '/admin/permission-groups');
         self::assertResponseIsSuccessful();
@@ -183,7 +183,7 @@ final class SuperAdminAndPermissionGroupTest extends DatabaseWebTestCase
             role: UserRole::SuperAdmin,
         );
 
-        $this->client->loginUser($super1);
+        $this->loginUserWithMfa($super1);
 
         // Attempting to demote the sole active SuperAdmin over HTTP must be blocked with clear flash error
         $crawler = $this->client->request('GET', sprintf('/accounts/%s/edit', $super1->getIdString()));

@@ -1,0 +1,395 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Identity\Infrastructure\Http;
+
+use App\Identity\Application\Audit\SecurityAuditLogger;
+use App\Identity\Application\Port\SecretCipherInterface;
+use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
+use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\Security\MfaEnforcementPolicy;
+use App\Identity\Domain\Security\PasskeyVerificationException;
+use App\Identity\Domain\Security\RecoveryCodeGenerator;
+use App\Identity\Domain\Security\TotpService;
+use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Identity\Infrastructure\Security\MfaSessionState;
+use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
+use chillerlan\QRCode\Common\EccLevel;
+use chillerlan\QRCode\Output\QRMarkupSVG;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Csrf\CsrfToken;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
+
+final class AccountSecurityController extends AbstractController
+{
+    public const string PASSKEY_CSRF_TOKEN_ID = 'identity_passkey_manage';
+
+    public function __construct(
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly UserPasskeyRepositoryInterface $passkeyRepository,
+        private readonly TotpService $totpService,
+        private readonly RecoveryCodeGenerator $recoveryCodeGenerator,
+        private readonly SecretCipherInterface $secretCipher,
+        private readonly WebAuthnPasskeyService $passkeyService,
+        private readonly MfaSessionState $mfaSessionState,
+        private readonly SecurityAuditLogger $auditLogger,
+        private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly CsrfTokenManagerInterface $csrfTokenManager,
+        private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
+    ) {
+    }
+
+    #[Route('/account/security', name: 'identity_security_index', methods: ['GET'])]
+    public function index(): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $passkeys = $this->passkeyRepository->findByUserId($user->getId());
+        $passkeyCount = count($passkeys);
+        $isMandatory = $this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole());
+        $hasAnyMfa = $user->isTotpEnabled() || $passkeyCount > 0;
+        $pendingSecret = $this->mfaSessionState->getPendingTotpSecret($user->getId());
+        $flashedRecoveryCodes = $this->mfaSessionState->consumeFlashedRecoveryCodes();
+
+        return $this->render('identity/security.html.twig', [
+            'user' => $user,
+            'isMfaMandatory' => $isMandatory,
+            'setupRequired' => $isMandatory && !$hasAnyMfa,
+            'totpEnabled' => $user->isTotpEnabled(),
+            'remainingRecoveryCodes' => $user->remainingRecoveryCodeCount(),
+            'passkeys' => $passkeys,
+            'passkeyCount' => $passkeyCount,
+            'canDisableTotp' => $this->mfaEnforcementPolicy->canDisableTotp($user->highestRole(), $passkeyCount),
+            'canDeleteSinglePasskey' => $this->mfaEnforcementPolicy->canDeletePasskey(
+                $user->highestRole(),
+                $user->isTotpEnabled(),
+                max(0, $passkeyCount - 1),
+            ),
+            'pendingTotpSecret' => $pendingSecret,
+            'flashedRecoveryCodes' => $flashedRecoveryCodes,
+            'passkeyCsrfToken' => $this->csrfTokenManager->getToken(self::PASSKEY_CSRF_TOKEN_ID)->getValue(),
+        ]);
+    }
+
+    #[Route('/account/security/totp/start', name: 'identity_security_totp_start', methods: ['POST'])]
+    public function startTotp(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_totp_start', $request->request->getString('_token'));
+
+        if ($user->isTotpEnabled()) {
+            $this->addFlash('error', 'Eine Authenticator-App ist bereits aktiviert.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $secret = $this->totpService->generateSecret();
+        $this->mfaSessionState->storePendingTotpSecret($user->getId(), $secret);
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/totp/cancel', name: 'identity_security_totp_cancel', methods: ['POST'])]
+    public function cancelTotp(Request $request): Response
+    {
+        $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_totp_cancel', $request->request->getString('_token'));
+
+        $this->mfaSessionState->clearPendingTotpSecret();
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/totp/qr', name: 'identity_security_totp_qr', methods: ['GET'])]
+    public function totpQr(): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $pendingSecret = $this->mfaSessionState->getPendingTotpSecret($user->getId());
+        if ($pendingSecret === null) {
+            throw new NotFoundHttpException('Keine laufende TOTP-Einrichtung vorhanden.');
+        }
+
+        $uri = $this->totpService->buildProvisioningUri($pendingSecret, $user->getEmail());
+        $options = new QROptions([
+            'outputInterface' => QRMarkupSVG::class,
+            'outputBase64' => false,
+            'svgAddXmlHeader' => true,
+            'eccLevel' => EccLevel::M,
+        ]);
+
+        $rendered = (new QRCode($options))->render($uri);
+        $svg = is_string($rendered) ? $rendered : '';
+
+        return new Response($svg, Response::HTTP_OK, [
+            'Content-Type' => 'image/svg+xml; charset=utf-8',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, private',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    #[Route('/account/security/totp/confirm', name: 'identity_security_totp_confirm', methods: ['POST'])]
+    public function confirmTotp(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_totp_confirm', $request->request->getString('_token'));
+
+        $pendingSecret = $this->mfaSessionState->getPendingTotpSecret($user->getId());
+        if ($pendingSecret === null) {
+            $this->addFlash('error', 'Keine laufende Authenticator-Einrichtung gefunden. Bitte starten Sie erneut.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $code = $request->request->getString('code');
+        $matchedSlice = $this->totpService->verifyCode($pendingSecret, $code);
+        if ($matchedSlice === null) {
+            $this->addFlash('error', 'Der eingegebene 6-stellige Code ist ungueltig. Bitte pruefen Sie Uhrzeit und Code.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $encryptedSecret = $this->secretCipher->encrypt($pendingSecret);
+        $plainRecoveryCodes = $this->recoveryCodeGenerator->generateSet();
+        $hashedRecoveryCodes = $this->recoveryCodeGenerator->hashCodes($plainRecoveryCodes);
+
+        $user->enableTotp($encryptedSecret, $hashedRecoveryCodes, $matchedSlice);
+        $this->userRepository->save($user);
+
+        $this->mfaSessionState->clearPendingTotpSecret();
+        $this->mfaSessionState->markVerified($user->getId());
+        $this->mfaSessionState->flashRecoveryCodes($plainRecoveryCodes);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::MfaTotpEnabled,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'recovery_codes_count' => count($plainRecoveryCodes),
+            ],
+        );
+
+        $this->addFlash('success', 'Authenticator-App wurde aktiviert. Bitte sichern Sie jetzt Ihre 8 Wiederherstellungscodes.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/recovery-codes/regenerate', name: 'identity_security_recovery_codes_regenerate', methods: ['POST'])]
+    public function regenerateRecoveryCodes(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_recovery_codes_regenerate', $request->request->getString('_token'));
+
+        if (!$user->isTotpEnabled()) {
+            $this->addFlash('error', 'Wiederherstellungscodes sind nur verfuegbar, wenn die Authenticator-App aktiv ist.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $currentPassword = $request->request->getString('current_password');
+        if (!$this->passwordHasher->isPasswordValid($user, $currentPassword)) {
+            $this->addFlash('error', 'Das eingegebene aktuelle Passwort ist nicht korrekt.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $plainRecoveryCodes = $this->recoveryCodeGenerator->generateSet();
+        $hashedRecoveryCodes = $this->recoveryCodeGenerator->hashCodes($plainRecoveryCodes);
+
+        $user->replaceRecoveryCodeHashes($hashedRecoveryCodes);
+        $this->userRepository->save($user);
+
+        $this->mfaSessionState->flashRecoveryCodes($plainRecoveryCodes);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::MfaRecoveryCodesRegenerated,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'recovery_codes_count' => count($plainRecoveryCodes),
+            ],
+        );
+
+        $this->addFlash('success', 'Neue Wiederherstellungscodes wurden erzeugt. Bisherige Codes sind ungueltig.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/totp/disable', name: 'identity_security_totp_disable', methods: ['POST'])]
+    public function disableTotp(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_totp_disable', $request->request->getString('_token'));
+
+        $passkeyCount = $this->passkeyRepository->countByUserId($user->getId());
+        if (!$this->mfaEnforcementPolicy->canDisableTotp($user->highestRole(), $passkeyCount)) {
+            throw new AccessDeniedHttpException('Fuer Ihre Rolle muss mindestens eine MFA-Methode (Authenticator-App oder Passkey) aktiv bleiben.');
+        }
+
+        if (!$user->isTotpEnabled()) {
+            $this->addFlash('error', 'Die Authenticator-App ist nicht aktiviert.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $currentPassword = $request->request->getString('current_password');
+        if (!$this->passwordHasher->isPasswordValid($user, $currentPassword)) {
+            $this->addFlash('error', 'Das eingegebene aktuelle Passwort ist nicht korrekt.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $user->disableTotp();
+        $this->userRepository->save($user);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::MfaTotpDisabled,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'remaining_passkeys' => $passkeyCount,
+            ],
+        );
+
+        $this->addFlash('success', 'Authenticator-App wurde deaktiviert.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/passkeys/options', name: 'identity_security_passkeys_options', methods: ['POST'])]
+    public function passkeyRegistrationOptions(Request $request): JsonResponse
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidHeaderCsrf($request, self::PASSKEY_CSRF_TOKEN_ID);
+
+        $existing = $this->passkeyRepository->findByUserId($user->getId());
+        $options = $this->passkeyService->createRegistrationOptions($user, $existing, $request);
+
+        return new JsonResponse($options, Response::HTTP_OK);
+    }
+
+    #[Route('/account/security/passkeys/verify', name: 'identity_security_passkeys_verify', methods: ['POST'])]
+    public function passkeyRegistrationVerify(Request $request): JsonResponse
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidHeaderCsrf($request, self::PASSKEY_CSRF_TOKEN_ID);
+
+        $payload = $this->decodeJsonBody($request);
+        $label = is_string($payload['label'] ?? null) ? $payload['label'] : 'Passkey';
+        $credential = $payload['credential'] ?? null;
+
+        if (!is_array($credential)) {
+            return new JsonResponse(['error' => 'Fehlende Passkey-Daten.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $credentialJson = json_encode($credential, JSON_THROW_ON_ERROR);
+            $passkey = $this->passkeyService->verifyAndStoreRegistration($user, $credentialJson, $label, $request);
+        } catch (PasskeyVerificationException|\InvalidArgumentException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_BAD_REQUEST);
+        }
+
+        return new JsonResponse([
+            'id' => $passkey->getId(),
+            'label' => $passkey->getLabel(),
+            'createdAt' => $passkey->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            'redirect' => $this->generateUrl('identity_security_index'),
+        ], Response::HTTP_CREATED);
+    }
+
+    #[Route('/account/security/passkeys/{id}/delete', name: 'identity_security_passkeys_delete', methods: ['POST'])]
+    public function deletePasskey(string $id, Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_passkey_delete_'.$id, $request->request->getString('_token'));
+
+        $passkey = $this->passkeyRepository->findById($id);
+        if ($passkey === null || !$passkey->getUserId()->equals($user->getId())) {
+            throw new NotFoundHttpException('Passkey wurde nicht gefunden.');
+        }
+
+        $currentCount = $this->passkeyRepository->countByUserId($user->getId());
+        $remainingAfterDelete = max(0, $currentCount - 1);
+
+        if (!$this->mfaEnforcementPolicy->canDeletePasskey($user->highestRole(), $user->isTotpEnabled(), $remainingAfterDelete)) {
+            throw new AccessDeniedHttpException('Der letzte Passkey kann nicht geloescht werden, solange keine Authenticator-App aktiv ist.');
+        }
+
+        $label = $passkey->getLabel();
+        $passkeyId = $passkey->getId();
+        $this->passkeyRepository->delete($passkey);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::PasskeyDeleted,
+            targetType: 'user_passkey',
+            targetId: $passkeyId,
+            metadata: [
+                'user_id' => $user->getIdString(),
+                'label' => $label,
+            ],
+        );
+
+        $this->addFlash('success', sprintf('Passkey "%s" wurde entfernt.', $label));
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    private function requireAuthenticatedUser(): UserEntity
+    {
+        $user = $this->getUser();
+        if (!$user instanceof UserEntity) {
+            throw new AccessDeniedHttpException('Anmeldung erforderlich.');
+        }
+
+        return $user;
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+
+    private function assertValidHeaderCsrf(Request $request, string $tokenId): void
+    {
+        $token = (string) $request->headers->get('X-CSRF-Token', '');
+        if ($token === '' || !$this->csrfTokenManager->isTokenValid(new CsrfToken($tokenId, $token))) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function decodeJsonBody(Request $request): array
+    {
+        try {
+            $decoded = json_decode($request->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        }
+
+        if (!is_array($decoded)) {
+            throw new BadRequestHttpException('Ungueltiger JSON-Request.');
+        }
+
+        /* @var array<string, mixed> $decoded */
+        return $decoded;
+    }
+}

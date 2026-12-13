@@ -12,4 +12,9 @@ final readonly class SystemClock implements ClockInterface
     {
         return new \DateTimeImmutable('today');
     }
+
+    public function now(): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
 }

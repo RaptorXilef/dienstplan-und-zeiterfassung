@@ -17,6 +17,15 @@ enum SecurityAuditAction: string
     case PermissionGroupDeleted = 'permission_group.deleted';
     case CliSuperAdminCreated = 'cli.superadmin_created';
     case CliAdminCreated = 'cli.admin_created';
+    case MfaTotpEnabled = 'mfa.totp_enabled';
+    case MfaTotpDisabled = 'mfa.totp_disabled';
+    case MfaRecoveryCodesRegenerated = 'mfa.recovery_codes_regenerated';
+    case MfaRecoveryCodeUsed = 'mfa.recovery_code_used';
+    case MfaVerificationFailed = 'mfa.verification_failed';
+    case MfaAdminReset = 'mfa.admin_reset';
+    case PasskeyRegistered = 'passkey.registered';
+    case PasskeyDeleted = 'passkey.deleted';
+    case PasskeyLoginSucceeded = 'passkey.login_succeeded';
 
     public function label(): string
     {
@@ -32,6 +41,15 @@ enum SecurityAuditAction: string
             self::PermissionGroupDeleted => 'Berechtigungsgruppe geloescht',
             self::CliSuperAdminCreated => 'Superadmin per CLI angelegt',
             self::CliAdminCreated => 'System-Admin per CLI angelegt',
+            self::MfaTotpEnabled => 'MFA (Authenticator-App) aktiviert',
+            self::MfaTotpDisabled => 'MFA (Authenticator-App) deaktiviert',
+            self::MfaRecoveryCodesRegenerated => 'Wiederherstellungscodes neu erzeugt',
+            self::MfaRecoveryCodeUsed => 'Wiederherstellungscode verwendet',
+            self::MfaVerificationFailed => 'MFA-Pruefung fehlgeschlagen',
+            self::MfaAdminReset => 'MFA durch Administration zurueckgesetzt',
+            self::PasskeyRegistered => 'Passkey registriert',
+            self::PasskeyDeleted => 'Passkey geloescht',
+            self::PasskeyLoginSucceeded => 'Anmeldung per Passkey erfolgreich',
         };
     }
 }
