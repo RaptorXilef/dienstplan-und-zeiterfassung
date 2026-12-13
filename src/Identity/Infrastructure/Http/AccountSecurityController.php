@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http;
 
+use App\Identity\Application\AccountSelfService\ChangeOwnEmailCommand;
+use App\Identity\Application\AccountSelfService\ChangeOwnEmailHandler;
+use App\Identity\Application\AccountSelfService\ChangeOwnPasswordCommand;
+use App\Identity\Application\AccountSelfService\ChangeOwnPasswordHandler;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\SecretCipherInterface;
+use App\Identity\Application\Port\SystemSecuritySettingsRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\Security\PasskeyVerificationException;
 use App\Identity\Domain\Security\RecoveryCodeGenerator;
+use App\Identity\Domain\Security\TotpAlgorithm;
+use App\Identity\Domain\Security\TotpConfig;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
@@ -29,6 +36,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
@@ -39,6 +47,7 @@ final class AccountSecurityController extends AbstractController
     public function __construct(
         private readonly UserRepositoryInterface $userRepository,
         private readonly UserPasskeyRepositoryInterface $passkeyRepository,
+        private readonly SystemSecuritySettingsRepositoryInterface $systemSecuritySettingsRepository,
         private readonly TotpService $totpService,
         private readonly RecoveryCodeGenerator $recoveryCodeGenerator,
         private readonly SecretCipherInterface $secretCipher,
@@ -47,6 +56,9 @@ final class AccountSecurityController extends AbstractController
         private readonly SecurityAuditLogger $auditLogger,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly CsrfTokenManagerInterface $csrfTokenManager,
+        private readonly TokenStorageInterface $tokenStorage,
+        private readonly ChangeOwnPasswordHandler $changeOwnPasswordHandler,
+        private readonly ChangeOwnEmailHandler $changeOwnEmailHandler,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
     ) {
     }
@@ -60,13 +72,19 @@ final class AccountSecurityController extends AbstractController
         $isMandatory = $this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole());
         $hasAnyMfa = $user->isTotpEnabled() || $passkeyCount > 0;
         $pendingSecret = $this->mfaSessionState->getPendingTotpSecret($user->getId());
+        $pendingTotpConfig = $this->mfaSessionState->getPendingTotpConfig($user->getId());
         $flashedRecoveryCodes = $this->mfaSessionState->consumeFlashedRecoveryCodes();
+        $systemSecuritySettings = $this->systemSecuritySettingsRepository->get();
 
         return $this->render('identity/security.html.twig', [
             'user' => $user,
             'isMfaMandatory' => $isMandatory,
             'setupRequired' => $isMandatory && !$hasAnyMfa,
             'totpEnabled' => $user->isTotpEnabled(),
+            'activeTotpConfig' => $user->getTotpConfig(),
+            'systemSecuritySettings' => $systemSecuritySettings,
+            'totpAlgorithms' => TotpAlgorithm::cases(),
+            'allowedTotpDigits' => TotpConfig::ALLOWED_DIGITS,
             'remainingRecoveryCodes' => $user->remainingRecoveryCodeCount(),
             'passkeys' => $passkeys,
             'passkeyCount' => $passkeyCount,
@@ -77,7 +95,9 @@ final class AccountSecurityController extends AbstractController
                 max(0, $passkeyCount - 1),
             ),
             'pendingTotpSecret' => $pendingSecret,
+            'pendingTotpConfig' => $pendingTotpConfig,
             'flashedRecoveryCodes' => $flashedRecoveryCodes,
+            'minPasswordLength' => ChangeOwnPasswordHandler::MIN_PASSWORD_LENGTH,
             'passkeyCsrfToken' => $this->csrfTokenManager->getToken(self::PASSKEY_CSRF_TOKEN_ID)->getValue(),
         ]);
     }
@@ -94,8 +114,25 @@ final class AccountSecurityController extends AbstractController
             return $this->redirectToRoute('identity_security_index');
         }
 
+        $settings = $this->systemSecuritySettingsRepository->get();
+        $defaultConfig = $settings->getDefaultTotpConfig();
+        $selectedConfig = $defaultConfig;
+
+        if ($settings->isAllowUserTotpOverride()) {
+            $rawAlgorithm = $request->request->getString('totp_algorithm', $defaultConfig->algorithm->value);
+            $rawDigits = $request->request->getInt('totp_digits', $defaultConfig->digits);
+
+            try {
+                $selectedConfig = TotpConfig::fromPrimitives($rawAlgorithm, $rawDigits, $defaultConfig->period);
+            } catch (\InvalidArgumentException $exception) {
+                $this->addFlash('error', $exception->getMessage());
+
+                return $this->redirectToRoute('identity_security_index');
+            }
+        }
+
         $secret = $this->totpService->generateSecret();
-        $this->mfaSessionState->storePendingTotpSecret($user->getId(), $secret);
+        $this->mfaSessionState->storePendingTotpSecret($user->getId(), $secret, $selectedConfig);
 
         return $this->redirectToRoute('identity_security_index');
     }
@@ -120,7 +157,8 @@ final class AccountSecurityController extends AbstractController
             throw new NotFoundHttpException('Keine laufende TOTP-Einrichtung vorhanden.');
         }
 
-        $uri = $this->totpService->buildProvisioningUri($pendingSecret, $user->getEmail());
+        $pendingConfig = $this->mfaSessionState->getPendingTotpConfig($user->getId()) ?? TotpConfig::default();
+        $uri = $this->totpService->buildProvisioningUri($pendingSecret, $user->getEmail(), config: $pendingConfig);
         $options = new QROptions([
             'outputInterface' => QRMarkupSVG::class,
             'outputBase64' => false,
@@ -152,10 +190,11 @@ final class AccountSecurityController extends AbstractController
             return $this->redirectToRoute('identity_security_index');
         }
 
+        $pendingConfig = $this->mfaSessionState->getPendingTotpConfig($user->getId()) ?? TotpConfig::default();
         $code = $request->request->getString('code');
-        $matchedSlice = $this->totpService->verifyCode($pendingSecret, $code);
+        $matchedSlice = $this->totpService->verifyCode($pendingSecret, $code, config: $pendingConfig);
         if ($matchedSlice === null) {
-            $this->addFlash('error', 'Der eingegebene 6-stellige Code ist ungueltig. Bitte pruefen Sie Uhrzeit und Code.');
+            $this->addFlash('error', sprintf('Der eingegebene %d-stellige Code ist ungueltig. Bitte pruefen Sie Uhrzeit und Code.', $pendingConfig->digits));
 
             return $this->redirectToRoute('identity_security_index');
         }
@@ -164,7 +203,7 @@ final class AccountSecurityController extends AbstractController
         $plainRecoveryCodes = $this->recoveryCodeGenerator->generateSet();
         $hashedRecoveryCodes = $this->recoveryCodeGenerator->hashCodes($plainRecoveryCodes);
 
-        $user->enableTotp($encryptedSecret, $hashedRecoveryCodes, $matchedSlice);
+        $user->enableTotp($encryptedSecret, $hashedRecoveryCodes, $matchedSlice, $pendingConfig);
         $this->userRepository->save($user);
 
         $this->mfaSessionState->clearPendingTotpSecret();
@@ -178,6 +217,9 @@ final class AccountSecurityController extends AbstractController
             targetId: $user->getIdString(),
             metadata: [
                 'recovery_codes_count' => count($plainRecoveryCodes),
+                'totp_algorithm' => $pendingConfig->algorithm->value,
+                'totp_digits' => $pendingConfig->digits,
+                'totp_period' => $pendingConfig->period,
             ],
         );
 
@@ -347,6 +389,64 @@ final class AccountSecurityController extends AbstractController
         $this->addFlash('success', sprintf('Passkey "%s" wurde entfernt.', $label));
 
         return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/password', name: 'identity_security_password_change', methods: ['POST'])]
+    public function changePassword(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_password_change', $request->request->getString('_token'));
+
+        try {
+            $this->changeOwnPasswordHandler->handle(new ChangeOwnPasswordCommand(
+                user: $user,
+                currentPassword: $request->request->getString('current_password'),
+                newPassword: $request->request->getString('new_password'),
+                confirmNewPassword: $request->request->getString('confirm_new_password'),
+            ));
+
+            $this->refreshSecuritySession($user, $request);
+            $this->addFlash('success', 'Ihr Passwort wurde erfolgreich geaendert.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/email', name: 'identity_security_email_change', methods: ['POST'])]
+    public function changeEmail(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_email_change', $request->request->getString('_token'));
+
+        try {
+            $this->changeOwnEmailHandler->handle(new ChangeOwnEmailCommand(
+                user: $user,
+                currentPassword: $request->request->getString('current_password'),
+                newEmail: $request->request->getString('new_email'),
+            ));
+
+            $this->refreshSecuritySession($user, $request);
+            $this->addFlash('success', sprintf('Ihre E-Mail-Adresse wurde auf "%s" geaendert.', $user->getEmail()));
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    private function refreshSecuritySession(UserEntity $user, Request $request): void
+    {
+        $token = $this->tokenStorage->getToken();
+        if ($token !== null) {
+            $token->setUser($user);
+            $this->tokenStorage->setToken($token);
+        }
+
+        if ($request->hasSession()) {
+            $request->getSession()->migrate(true);
+        }
     }
 
     private function requireAuthenticatedUser(): UserEntity

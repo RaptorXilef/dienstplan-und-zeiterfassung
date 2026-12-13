@@ -350,6 +350,14 @@ final class WebAuthnPasskeyServiceTest extends TestCase
                 return array_values($this->byId);
             }
 
+            public function findAllWithEncryptedTotpSecret(): array
+            {
+                return array_values(array_filter(
+                    $this->byId,
+                    static fn (UserEntity $user): bool => $user->getTotpSecretEncrypted() !== null,
+                ));
+            }
+
             public function countActiveSuperAdmins(): int
             {
                 return 1;

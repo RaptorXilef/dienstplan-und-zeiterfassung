@@ -23,44 +23,59 @@ final readonly class TotpService
         return $this->base32Encode(random_bytes(self::SECRET_BYTES));
     }
 
-    public function currentTimeSlice(?\DateTimeImmutable $at = null): int
+    public function currentTimeSlice(?\DateTimeImmutable $at = null, ?TotpConfig $config = null): int
     {
+        $effectiveConfig = $config ?? TotpConfig::default();
         $timestamp = ($at ?? $this->clock->now())->getTimestamp();
         if ($timestamp < 0) {
             throw new \InvalidArgumentException('Timestamp must not be negative.');
         }
 
-        return intdiv($timestamp, self::PERIOD_SECONDS);
+        return intdiv($timestamp, $effectiveConfig->period);
     }
 
-    public function computeCode(string $base32Secret, ?\DateTimeImmutable $at = null): string
-    {
-        return $this->computeCodeForTimeSlice($base32Secret, $this->currentTimeSlice($at));
+    public function computeCode(
+        string $base32Secret,
+        ?\DateTimeImmutable $at = null,
+        ?TotpConfig $config = null,
+    ): string {
+        $effectiveConfig = $config ?? TotpConfig::default();
+
+        return $this->computeCodeForTimeSlice(
+            $base32Secret,
+            $this->currentTimeSlice($at, $effectiveConfig),
+            $effectiveConfig,
+        );
     }
 
-    public function computeCodeForTimeSlice(string $base32Secret, int $timeSlice): string
-    {
+    public function computeCodeForTimeSlice(
+        string $base32Secret,
+        int $timeSlice,
+        ?TotpConfig $config = null,
+    ): string {
         if ($timeSlice < 0) {
             throw new \InvalidArgumentException('Time slice must not be negative.');
         }
 
+        $effectiveConfig = $config ?? TotpConfig::default();
         $rawSecret = $this->base32Decode($base32Secret);
         $counter = pack('J', $timeSlice);
-        $hash = hash_hmac('sha1', $counter, $rawSecret, true);
+        $hash = hash_hmac($effectiveConfig->algorithm->value, $counter, $rawSecret, true);
 
-        $offset = ord($hash[19]) & 0x0F;
+        $hashLength = strlen($hash);
+        $offset = ord($hash[$hashLength - 1]) & 0x0F;
         $binary = ((ord($hash[$offset]) & 0x7F) << 24)
             | ((ord($hash[$offset + 1]) & 0xFF) << 16)
             | ((ord($hash[$offset + 2]) & 0xFF) << 8)
             | (ord($hash[$offset + 3]) & 0xFF);
 
-        $otp = $binary % (10 ** self::DIGITS);
+        $otp = $binary % (10 ** $effectiveConfig->digits);
 
-        return str_pad((string) $otp, self::DIGITS, '0', STR_PAD_LEFT);
+        return str_pad((string) $otp, $effectiveConfig->digits, '0', STR_PAD_LEFT);
     }
 
     /**
-     * Verifies a 6-digit TOTP code with +/- $window time-step drift tolerance and optional replay protection.
+     * Verifies a TOTP code with +/- $window time-step drift tolerance and optional replay protection.
      *
      * Returns the matched integer time-slice when valid (and strictly greater than $lastUsedTimeSlice),
      * or null when invalid or replayed.
@@ -71,9 +86,13 @@ final readonly class TotpService
         ?int $lastUsedTimeSlice = null,
         int $window = 1,
         ?\DateTimeImmutable $at = null,
+        ?TotpConfig $config = null,
     ): ?int {
+        $effectiveConfig = $config ?? TotpConfig::default();
         $normalized = preg_replace('/[\s-]+/', '', trim($code));
-        if (!is_string($normalized) || preg_match('/^\d{6}$/', $normalized) !== 1) {
+        $pattern = sprintf('/^\d{%d}$/', $effectiveConfig->digits);
+
+        if (!is_string($normalized) || preg_match($pattern, $normalized) !== 1) {
             return null;
         }
 
@@ -81,7 +100,7 @@ final readonly class TotpService
             throw new \InvalidArgumentException('Drift window must not be negative.');
         }
 
-        $currentSlice = $this->currentTimeSlice($at);
+        $currentSlice = $this->currentTimeSlice($at, $effectiveConfig);
         $matchedSlice = null;
 
         for ($offset = -$window; $offset <= $window; ++$offset) {
@@ -90,7 +109,7 @@ final readonly class TotpService
                 continue;
             }
 
-            $expected = $this->computeCodeForTimeSlice($base32Secret, $candidateSlice);
+            $expected = $this->computeCodeForTimeSlice($base32Secret, $candidateSlice, $effectiveConfig);
             if (hash_equals($expected, $normalized) && $matchedSlice === null) {
                 $matchedSlice = $candidateSlice;
             }
@@ -111,7 +130,9 @@ final readonly class TotpService
         string $base32Secret,
         string $accountEmail,
         string $issuer = 'Dienstplan & Zeiterfassung',
+        ?TotpConfig $config = null,
     ): string {
+        $effectiveConfig = $config ?? TotpConfig::default();
         $normalizedSecret = $this->normalizeBase32($base32Secret);
         // Validate secret decodability
         $this->base32Decode($normalizedSecret);
@@ -124,13 +145,14 @@ final readonly class TotpService
         }
 
         return sprintf(
-            'otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=%d&period=%d',
+            'otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=%s&digits=%d&period=%d',
             rawurlencode($trimmedIssuer),
             rawurlencode($trimmedEmail),
             rawurlencode($normalizedSecret),
             rawurlencode($trimmedIssuer),
-            self::DIGITS,
-            self::PERIOD_SECONDS,
+            $effectiveConfig->algorithm->otpAuthLabel(),
+            $effectiveConfig->digits,
+            $effectiveConfig->period,
         );
     }
 

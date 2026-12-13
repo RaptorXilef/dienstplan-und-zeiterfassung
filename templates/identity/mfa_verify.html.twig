@@ -30,19 +30,22 @@
                 <input type="hidden" name="mode" value="totp">
 
                 <div class="form-field">
-                    <label for="mfa-totp-code">6-stelliger Authenticator-Code</label>
+                    <label for="mfa-totp-code">{{ totpDigits }}-stelliger Authenticator-Code</label>
                     <input
                         id="mfa-totp-code"
                         name="code"
                         type="text"
                         inputmode="numeric"
                         autocomplete="one-time-code"
-                        pattern="[0-9\s-]{6,10}"
-                        maxlength="10"
+                        pattern="[0-9\s-]{ {{- totpDigits -}},{{- totpDigits + 4 -}} }"
+                        maxlength="{{ totpDigits + 4 }}"
                         required
                         autofocus
-                        placeholder="123456"
+                        placeholder="{{ totpDigits == 8 ? '12345678' : '123456' }}"
                     >
+                    <span class="text-muted">
+                        Standard: TOTP (RFC 6238) - {{ totpConfig.algorithm.displayLabel }}, {{ totpConfig.digits }} Stellen, {{ totpConfig.period }} Sekunden
+                    </span>
                 </div>
 
                 <div class="form-actions">

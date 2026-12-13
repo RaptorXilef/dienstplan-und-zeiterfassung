@@ -86,6 +86,8 @@ final class MfaVerifyController extends AbstractController
         return $this->render('identity/mfa_verify.html.twig', [
             'user' => $user,
             'totpEnabled' => $user->isTotpEnabled(),
+            'totpConfig' => $user->getTotpConfig(),
+            'totpDigits' => $user->getTotpDigits(),
             'hasPasskeys' => $passkeyCount > 0,
             'hasRecoveryCodes' => $user->remainingRecoveryCodeCount() > 0,
             'remainingAttempts' => max(0, MfaSessionState::MAX_FAILED_ATTEMPTS - $this->mfaSessionState->getFailedAttempts()),
@@ -170,7 +172,12 @@ final class MfaVerifyController extends AbstractController
         }
 
         $code = $request->request->getString('code');
-        $matchedSlice = $this->totpService->verifyCode($secret, $code, $user->getLastTotpTimeSlice());
+        $matchedSlice = $this->totpService->verifyCode(
+            $secret,
+            $code,
+            $user->getLastTotpTimeSlice(),
+            config: $user->getTotpConfig(),
+        );
         if ($matchedSlice === null) {
             return $this->handleFailedAttempt($user, $request, 'totp');
         }

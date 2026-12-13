@@ -26,6 +26,11 @@ enum SecurityAuditAction: string
     case PasskeyRegistered = 'passkey.registered';
     case PasskeyDeleted = 'passkey.deleted';
     case PasskeyLoginSucceeded = 'passkey.login_succeeded';
+    case PasswordChanged = 'account.password_changed';
+    case EmailChanged = 'account.email_changed';
+    case SystemSecuritySettingsUpdated = 'security.system_settings_updated';
+    case EncryptionKeyRotated = 'security.encryption_key_rotated';
+    case EmergencyBreachMfaReset = 'security.emergency_breach_mfa_reset';
 
     public function label(): string
     {
@@ -50,6 +55,11 @@ enum SecurityAuditAction: string
             self::PasskeyRegistered => 'Passkey registriert',
             self::PasskeyDeleted => 'Passkey geloescht',
             self::PasskeyLoginSucceeded => 'Anmeldung per Passkey erfolgreich',
+            self::PasswordChanged => 'Eigenes Passwort geaendert',
+            self::EmailChanged => 'Eigene E-Mail-Adresse geaendert',
+            self::SystemSecuritySettingsUpdated => 'Globale Sicherheitsrichtlinie aktualisiert',
+            self::EncryptionKeyRotated => 'Verschluesselungsschluessel rotiert',
+            self::EmergencyBreachMfaReset => 'Notfall-MFA-Reset ausgefuehrt',
         };
     }
 }

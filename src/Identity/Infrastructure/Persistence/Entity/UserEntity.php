@@ -9,6 +9,8 @@ use App\Contracts\Security\DelegationCeiling;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Identity\Domain\EffectivePermissionResolver;
+use App\Identity\Domain\Security\TotpAlgorithm;
+use App\Identity\Domain\Security\TotpConfig;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -80,6 +82,15 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     #[ORM\Column(name: 'totp_secret_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $totpSecretEncrypted = null;
+
+    #[ORM\Column(name: 'totp_algorithm', type: Types::STRING, length: 16, options: ['default' => 'sha1'])]
+    private string $totpAlgorithm = TotpAlgorithm::Sha1->value;
+
+    #[ORM\Column(name: 'totp_digits', type: Types::INTEGER, options: ['default' => 6])]
+    private int $totpDigits = 6;
+
+    #[ORM\Column(name: 'totp_period', type: Types::INTEGER, options: ['default' => 30])]
+    private int $totpPeriod = 30;
 
     #[ORM\Column(name: 'last_totp_time_slice', type: Types::INTEGER, nullable: true)]
     private ?int $lastTotpTimeSlice = null;
@@ -314,6 +325,30 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         return $this->totpSecretEncrypted;
     }
 
+    public function getTotpConfig(): TotpConfig
+    {
+        $algorithm = TotpAlgorithm::tryFrom($this->totpAlgorithm) ?? TotpAlgorithm::Sha1;
+        $digits = in_array($this->totpDigits, TotpConfig::ALLOWED_DIGITS, true) ? $this->totpDigits : 6;
+        $period = in_array($this->totpPeriod, TotpConfig::ALLOWED_PERIODS, true) ? $this->totpPeriod : 30;
+
+        return new TotpConfig($algorithm, $digits, $period);
+    }
+
+    public function getTotpAlgorithm(): TotpAlgorithm
+    {
+        return $this->getTotpConfig()->algorithm;
+    }
+
+    public function getTotpDigits(): int
+    {
+        return $this->getTotpConfig()->digits;
+    }
+
+    public function getTotpPeriod(): int
+    {
+        return $this->getTotpConfig()->period;
+    }
+
     public function getLastTotpTimeSlice(): ?int
     {
         return $this->lastTotpTimeSlice;
@@ -335,16 +370,34 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     /**
      * @param list<string> $recoveryCodeHashes
      */
-    public function enableTotp(string $encryptedSecret, array $recoveryCodeHashes, ?int $initialTimeSlice = null): void
+    public function enableTotp(
+        string $encryptedSecret,
+        array $recoveryCodeHashes,
+        ?int $initialTimeSlice = null,
+        ?TotpConfig $config = null,
+    ): void {
+        if (trim($encryptedSecret) === '') {
+            throw new \InvalidArgumentException('Encrypted TOTP secret must not be empty.');
+        }
+
+        $effectiveConfig = $config ?? TotpConfig::default();
+
+        $this->totpEnabled = true;
+        $this->totpSecretEncrypted = $encryptedSecret;
+        $this->totpAlgorithm = $effectiveConfig->algorithm->value;
+        $this->totpDigits = $effectiveConfig->digits;
+        $this->totpPeriod = $effectiveConfig->period;
+        $this->lastTotpTimeSlice = $initialTimeSlice;
+        $this->recoveryCodeHashes = $recoveryCodeHashes;
+    }
+
+    public function replaceTotpSecretEncrypted(string $encryptedSecret): void
     {
         if (trim($encryptedSecret) === '') {
             throw new \InvalidArgumentException('Encrypted TOTP secret must not be empty.');
         }
 
-        $this->totpEnabled = true;
         $this->totpSecretEncrypted = $encryptedSecret;
-        $this->lastTotpTimeSlice = $initialTimeSlice;
-        $this->recoveryCodeHashes = $recoveryCodeHashes;
     }
 
     public function recordTotpTimeSlice(int $timeSlice): void
@@ -368,6 +421,9 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     {
         $this->totpEnabled = false;
         $this->totpSecretEncrypted = null;
+        $this->totpAlgorithm = TotpAlgorithm::Sha1->value;
+        $this->totpDigits = 6;
+        $this->totpPeriod = 30;
         $this->lastTotpTimeSlice = null;
         $this->recoveryCodeHashes = [];
     }
@@ -390,6 +446,11 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         }
 
         $this->displayName = $trimmed;
+    }
+
+    public function changeEmail(string $email): void
+    {
+        $this->email = self::normalizeEmail($email);
     }
 
     public function setPasswordHash(string $passwordHash): void

@@ -500,6 +500,33 @@
     margin-top: 0.75rem;
   }
 
+  .mfa-params-box {
+    margin-block: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background-color: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
+  }
+
+  .mfa-params-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.2rem;
+    font-size: 0.9rem;
+  }
+
+  .mfa-compat-note {
+    margin: 0;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-bg);
+    font-size: 0.88rem;
+    color: var(--color-muted);
+  }
+
   .mfa-subaction {
     margin-top: 1.5rem;
     padding-top: 1.25rem;

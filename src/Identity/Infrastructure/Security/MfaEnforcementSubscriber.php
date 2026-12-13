@@ -156,7 +156,8 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
     private function isAllowedDuringMandatorySetup(string $path): bool
     {
         return $path === '/account/security'
-            || str_starts_with($path, '/account/security/')
+            || str_starts_with($path, '/account/security/totp/')
+            || str_starts_with($path, '/account/security/passkeys/')
             || $path === '/logout';
     }
 

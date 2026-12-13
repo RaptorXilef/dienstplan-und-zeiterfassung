@@ -37,6 +37,11 @@ interface UserRepositoryInterface
      */
     public function findAllOrdered(): array;
 
+    /**
+     * @return list<UserEntity>
+     */
+    public function findAllWithEncryptedTotpSecret(): array;
+
     public function countActiveSuperAdmins(): int;
 
     public function clearPermissionGroup(string $permissionGroupId): void;

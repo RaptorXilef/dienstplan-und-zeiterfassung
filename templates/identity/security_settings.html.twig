@@ -1,0 +1,113 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Globale Sicherheitsrichtlinie - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Globale Sicherheitsrichtlinie (RFC 6238 TOTP)</h1>
+            <p class="text-muted">
+                Legen Sie die systemweiten Standardparameter fuer neue Authenticator-App-Einrichtungen fest.
+                Bestehende Benutzer-Einrichtungen speichern ihre Parameter individuell und bleiben stets gueltig.
+            </p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('identity_security_index') }}">Zu Kontosicherheit</a>
+    </section>
+
+    <section class="card">
+        <h2>Standard-Parameter fuer neue TOTP-Einrichtungen</h2>
+        <form method="post" action="{{ path('app_admin_security_settings_update') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_security_settings_update') }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="default-totp-algorithm">Standard-Algorithmus</label>
+                    <select id="default-totp-algorithm" name="default_totp_algorithm" required>
+                        {% for algorithm in algorithms %}
+                            <option
+                                value="{{ algorithm.value }}"
+                                {% if settings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
+                            >
+                                {{ algorithm.displayLabel }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="default-totp-digits">Standard-Codelänge</label>
+                    <select id="default-totp-digits" name="default_totp_digits" required>
+                        {% for digits in allowedDigits %}
+                            <option
+                                value="{{ digits }}"
+                                {% if settings.defaultTotpDigits == digits %}selected{% endif %}
+                            >
+                                {{ digits }} Stellen
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="default-totp-period">Standard-Intervall</label>
+                    <select id="default-totp-period" name="default_totp_period" required>
+                        {% for period in allowedPeriods %}
+                            <option
+                                value="{{ period }}"
+                                {% if settings.defaultTotpPeriod == period %}selected{% endif %}
+                            >
+                                {{ period }} Sekunden
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <label class="checkbox-field">
+                <input
+                    type="checkbox"
+                    name="allow_user_totp_override"
+                    value="1"
+                    {% if settings.allowUserTotpOverride %}checked{% endif %}
+                >
+                Benutzer duerfen Algorithmus und Codelänge bei der TOTP-Einrichtung innerhalb der erlaubten Optionen selbst waehlen
+            </label>
+
+            <p class="mfa-compat-note">
+                Kompatibilitaetshinweis: <strong>SHA-1 / 6 Stellen / 30 Sekunden</strong> bietet maximale Kompatibilitaet mit allen
+                aelteren Authenticator-Apps. Moderne Apps (z. B. Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzen
+                zusaetzlich <strong>SHA-256 / SHA-512</strong> sowie <strong>8 Stellen</strong>.
+            </p>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Sicherheitsrichtlinie speichern</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Aktuelle Richtlinie im Ueberblick</h2>
+        <dl class="meta-list">
+            <div>
+                <dt>Standard</dt>
+                <dd>TOTP (RFC 6238)</dd>
+            </div>
+            <div>
+                <dt>Algorithmus</dt>
+                <dd>{{ settings.defaultTotpAlgorithm.displayLabel }}</dd>
+            </div>
+            <div>
+                <dt>Codelänge</dt>
+                <dd>{{ settings.defaultTotpDigits }} Stellen</dd>
+            </div>
+            <div>
+                <dt>Intervall</dt>
+                <dd>{{ settings.defaultTotpPeriod }} Sekunden</dd>
+            </div>
+            <div>
+                <dt>Benutzer-Auswahl bei Einrichtung</dt>
+                <dd>{{ settings.allowUserTotpOverride ? 'Erlaubt' : 'Durch Systemrichtlinie festgelegt' }}</dd>
+            </div>
+        </dl>
+    </section>
+{% endblock %}

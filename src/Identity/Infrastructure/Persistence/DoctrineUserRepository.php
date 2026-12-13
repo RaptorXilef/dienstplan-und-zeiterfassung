@@ -115,6 +115,21 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         return $users;
     }
 
+    public function findAllWithEncryptedTotpSecret(): array
+    {
+        /** @var list<UserEntity> $users */
+        $users = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.totpSecretEncrypted IS NOT NULL')
+            ->orderBy('u.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $users;
+    }
+
     public function countActiveSuperAdmins(): int
     {
         /** @var list<UserEntity> $activeUsers */

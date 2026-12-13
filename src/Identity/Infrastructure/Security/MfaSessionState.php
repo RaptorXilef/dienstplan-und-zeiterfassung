@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Security;
 
+use App\Identity\Domain\Security\TotpConfig;
 use App\SharedKernel\Domain\UserId;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
@@ -19,6 +20,7 @@ final readonly class MfaSessionState
     private const string KEY_TARGET_PATH = '_identity_mfa.target_path';
     private const string KEY_PENDING_TOTP_SECRET = '_identity_mfa.pending_totp_secret';
     private const string KEY_PENDING_TOTP_USER_ID = '_identity_mfa.pending_totp_user_id';
+    private const string KEY_PENDING_TOTP_CONFIG = '_identity_mfa.pending_totp_config';
     private const string KEY_FLASH_RECOVERY_CODES = '_identity_mfa.flash_recovery_codes';
     private const string KEY_WEBAUTHN_CHALLENGE = '_identity_mfa.webauthn_challenge';
 
@@ -73,6 +75,7 @@ final readonly class MfaSessionState
         $session->set(self::KEY_FAILED_ATTEMPTS, 0);
         $session->remove(self::KEY_PENDING_TOTP_SECRET);
         $session->remove(self::KEY_PENDING_TOTP_USER_ID);
+        $session->remove(self::KEY_PENDING_TOTP_CONFIG);
         $session->remove(self::KEY_WEBAUTHN_CHALLENGE);
     }
 
@@ -156,15 +159,18 @@ final readonly class MfaSessionState
         return is_string($raw) ? self::sanitizeRelativePath($raw) : null;
     }
 
-    public function storePendingTotpSecret(UserId $userId, string $base32Secret): void
+    public function storePendingTotpSecret(UserId $userId, string $base32Secret, ?TotpConfig $config = null): void
     {
         $session = $this->session();
         if ($session === null) {
             return;
         }
 
+        $effectiveConfig = $config ?? TotpConfig::default();
+
         $session->set(self::KEY_PENDING_TOTP_USER_ID, $userId->toString());
         $session->set(self::KEY_PENDING_TOTP_SECRET, $base32Secret);
+        $session->set(self::KEY_PENDING_TOTP_CONFIG, $effectiveConfig->toArray());
     }
 
     public function getPendingTotpSecret(UserId $userId): ?string
@@ -184,6 +190,37 @@ final readonly class MfaSessionState
         return $secret !== '' ? $secret : null;
     }
 
+    public function getPendingTotpConfig(UserId $userId): ?TotpConfig
+    {
+        if ($this->getPendingTotpSecret($userId) === null) {
+            return null;
+        }
+
+        $session = $this->session();
+        if ($session === null) {
+            return null;
+        }
+
+        $raw = $session->get(self::KEY_PENDING_TOTP_CONFIG);
+        if (!is_array($raw)) {
+            return TotpConfig::default();
+        }
+
+        $algorithm = $raw['algorithm'] ?? null;
+        $digits = $raw['digits'] ?? null;
+        $period = $raw['period'] ?? null;
+
+        if (!is_string($algorithm) || !is_int($digits) || !is_int($period)) {
+            return TotpConfig::default();
+        }
+
+        try {
+            return TotpConfig::fromPrimitives($algorithm, $digits, $period);
+        } catch (\InvalidArgumentException) {
+            return TotpConfig::default();
+        }
+    }
+
     public function clearPendingTotpSecret(): void
     {
         $session = $this->session();
@@ -193,6 +230,7 @@ final readonly class MfaSessionState
 
         $session->remove(self::KEY_PENDING_TOTP_SECRET);
         $session->remove(self::KEY_PENDING_TOTP_USER_ID);
+        $session->remove(self::KEY_PENDING_TOTP_CONFIG);
     }
 
     /**

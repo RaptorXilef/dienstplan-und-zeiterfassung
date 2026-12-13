@@ -6,7 +6,7 @@
     <section class="page-header">
         <div>
             <h1>Kontosicherheit &amp; Zwei-Faktor-Authentifizierung</h1>
-            <p class="text-muted">Schuetzen Sie Ihr Konto mit einer Authenticator-App (TOTP) und/oder WebAuthn-Passkeys.</p>
+            <p class="text-muted">Schuetzen Sie Ihr Konto mit einer Authenticator-App (TOTP) und/oder WebAuthn-Passkeys und verwalten Sie Ihre Zugangsdaten.</p>
         </div>
         {% if not setupRequired %}
             <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
@@ -85,17 +85,68 @@
 
             {% if not totpEnabled and pendingTotpSecret is null %}
                 <p class="text-muted">
-                    Nutzen Sie eine gaengige Authenticator-App (z. B. Aegis, Bitwarden, Google Authenticator, Apple Passwoerter),
-                    um 6-stellige Einmalcodes zu erzeugen.
+                    Nutzen Sie eine gaengige Authenticator-App (z. B. Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass, Google Authenticator, Apple Passwoerter),
+                    um zeitbasierte Einmalcodes nach RFC 6238 zu erzeugen.
                 </p>
-                <form method="post" action="{{ path('identity_security_totp_start') }}" class="form-actions">
+
+                <form method="post" action="{{ path('identity_security_totp_start') }}" class="form-stack">
                     <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_start') }}">
-                    <button type="submit" class="btn btn-primary">Authenticator-App einrichten</button>
+
+                    {% if systemSecuritySettings.allowUserTotpOverride %}
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="totp-setup-algorithm">Algorithmus</label>
+                                <select id="totp-setup-algorithm" name="totp_algorithm">
+                                    {% for algorithm in totpAlgorithms %}
+                                        <option
+                                            value="{{ algorithm.value }}"
+                                            {% if systemSecuritySettings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
+                                        >
+                                            {{ algorithm.displayLabel }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="totp-setup-digits">Codelänge</label>
+                                <select id="totp-setup-digits" name="totp_digits">
+                                    {% for digits in allowedTotpDigits %}
+                                        <option
+                                            value="{{ digits }}"
+                                            {% if systemSecuritySettings.defaultTotpDigits == digits %}selected{% endif %}
+                                        >
+                                            {{ digits }} Stellen
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <p class="mfa-compat-note">
+                            Hinweis: Einige aeltere Authenticator-Apps unterstuetzen nur <strong>SHA-1 / 6 Stellen</strong>.
+                            Moderne Apps (z. B. Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzen auch
+                            <strong>SHA-256 / SHA-512</strong> und <strong>8 Stellen</strong>.
+                            Intervall gemaess Systemrichtlinie: <strong>{{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</strong>.
+                        </p>
+                    {% else %}
+                        <div class="mfa-params-box" data-totp-policy-summary>
+                            <ul class="mfa-params-list">
+                                <li>Standard: TOTP (RFC 6238)</li>
+                                <li>Algorithmus: {{ systemSecuritySettings.defaultTotpAlgorithm.displayLabel }}</li>
+                                <li>Codelänge: {{ systemSecuritySettings.defaultTotpDigits }} Stellen</li>
+                                <li>Intervall: {{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</li>
+                            </ul>
+                        </div>
+                    {% endif %}
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Authenticator-App einrichten</button>
+                    </div>
                 </form>
             {% elseif not totpEnabled and pendingTotpSecret is not null %}
+                {% set setupConfig = pendingTotpConfig ?? systemSecuritySettings.defaultTotpConfig %}
                 <p class="text-muted">
                     1. Scannen Sie den QR-Code mit Ihrer Authenticator-App oder geben Sie den Schluessel manuell ein.<br>
-                    2. Geben Sie den angezeigten 6-stelligen Code zur Bestaetigung ein.
+                    2. Geben Sie den angezeigten {{ setupConfig.digits }}-stelligen Code zur Bestaetigung ein.
                 </p>
                 <div class="mfa-qr-box">
                     <img
@@ -108,23 +159,31 @@
                     <div class="mfa-secret-manual">
                         <span class="text-muted">Manueller Schluessel (Base32):</span>
                         <code class="mfa-secret-code">{{ pendingTotpSecret }}</code>
+                        <div class="mfa-params-box" data-totp-setup-params>
+                            <ul class="mfa-params-list">
+                                <li>Standard: TOTP (RFC 6238)</li>
+                                <li>Algorithmus: {{ setupConfig.algorithm.displayLabel }}</li>
+                                <li>Codelänge: {{ setupConfig.digits }} Stellen</li>
+                                <li>Intervall: {{ setupConfig.period }} Sekunden</li>
+                            </ul>
+                        </div>
                     </div>
                 </div>
 
                 <form method="post" action="{{ path('identity_security_totp_confirm') }}" class="form-stack">
                     <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_confirm') }}">
                     <div class="form-field">
-                        <label for="totp-confirm-code">6-stelliger Bestaetigungscode</label>
+                        <label for="totp-confirm-code">{{ setupConfig.digits }}-stelliger Bestaetigungscode</label>
                         <input
                             id="totp-confirm-code"
                             name="code"
                             type="text"
                             inputmode="numeric"
                             autocomplete="one-time-code"
-                            pattern="[0-9\s-]{6,10}"
-                            maxlength="10"
+                            pattern="[0-9\s-]{ {{- setupConfig.digits -}},{{- setupConfig.digits + 4 -}} }"
+                            maxlength="{{ setupConfig.digits + 4 }}"
                             required
-                            placeholder="123456"
+                            placeholder="{{ setupConfig.digits == 8 ? '12345678' : '123456' }}"
                         >
                     </div>
                     <div class="form-actions">
@@ -141,6 +200,15 @@
                     Ihre Authenticator-App ist aktiv. Verbleibende Einmal-Wiederherstellungscodes:
                     <strong>{{ remainingRecoveryCodes }}</strong>.
                 </p>
+
+                <div class="mfa-params-box" data-totp-active-params>
+                    <ul class="mfa-params-list">
+                        <li>Standard: TOTP (RFC 6238)</li>
+                        <li>Algorithmus: {{ activeTotpConfig.algorithm.displayLabel }}</li>
+                        <li>Codelänge: {{ activeTotpConfig.digits }} Stellen</li>
+                        <li>Intervall: {{ activeTotpConfig.period }} Sekunden</li>
+                    </ul>
+                </div>
 
                 <div class="mfa-subaction">
                     <h3>Wiederherstellungscodes neu erzeugen</h3>
@@ -290,4 +358,88 @@
             </div>
         </section>
     </div>
+
+    {% if not setupRequired %}
+        <div class="settings-grid">
+            <section class="card">
+                <h2>Eigenes Passwort aendern</h2>
+                <p class="text-muted">
+                    Waehlen Sie ein sicheres Passwort mit mindestens {{ minPasswordLength }} Zeichen.
+                </p>
+                <form method="post" action="{{ path('identity_security_password_change') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_password_change') }}">
+                    <div class="form-field">
+                        <label for="change-pw-current">Aktuelles Passwort</label>
+                        <input
+                            id="change-pw-current"
+                            name="current_password"
+                            type="password"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+                    <div class="form-field">
+                        <label for="change-pw-new">Neues Passwort (mindestens {{ minPasswordLength }} Zeichen)</label>
+                        <input
+                            id="change-pw-new"
+                            name="new_password"
+                            type="password"
+                            autocomplete="new-password"
+                            minlength="{{ minPasswordLength }}"
+                            required
+                        >
+                    </div>
+                    <div class="form-field">
+                        <label for="change-pw-confirm">Neues Passwort bestaetigen</label>
+                        <input
+                            id="change-pw-confirm"
+                            name="confirm_new_password"
+                            type="password"
+                            autocomplete="new-password"
+                            minlength="{{ minPasswordLength }}"
+                            required
+                        >
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Passwort aendern</button>
+                    </div>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2>Eigene E-Mail-Adresse aendern</h2>
+                <p class="text-muted">
+                    Aktuelle E-Mail-Adresse: <strong>{{ user.email }}</strong>. Ihre E-Mail-Adresse dient gleichzeitig als Anmeldename.
+                </p>
+                <form method="post" action="{{ path('identity_security_email_change') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change') }}">
+                    <div class="form-field">
+                        <label for="change-email-current-pw">Aktuelles Passwort zur Bestaetigung</label>
+                        <input
+                            id="change-email-current-pw"
+                            name="current_password"
+                            type="password"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+                    <div class="form-field">
+                        <label for="change-email-new">Neue E-Mail-Adresse</label>
+                        <input
+                            id="change-email-new"
+                            name="new_email"
+                            type="email"
+                            autocomplete="email"
+                            maxlength="180"
+                            required
+                            placeholder="name@einrichtung.de"
+                        >
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">E-Mail-Adresse aendern</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    {% endif %}
 {% endblock %}
