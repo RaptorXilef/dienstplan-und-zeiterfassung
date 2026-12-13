@@ -1,0 +1,804 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application\ChangeProposal;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Application\ScheduleViewPolicy;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalStatus;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalValidationInput;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalValidator;
+use App\ShiftPlanning\Infrastructure\Persistence\Entity\ShiftChangeProposalEntity;
+
+final readonly class ShiftChangeProposalService
+{
+    public const string MASKED_SICK_COVERAGE_LABEL = 'Abwesend (Vertretung benoetigt)';
+
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private ShiftChangeProposalRepositoryInterface $proposalRepository,
+        private IdGeneratorInterface $idGenerator,
+        private ClockInterface $clock,
+        private ShiftChangeCoverageWarningFormatter $coverageWarningFormatter,
+        private ShiftChangeProposalValidator $validator = new ShiftChangeProposalValidator(),
+        private ShiftChangeApplier $applier = new ShiftChangeApplier(),
+        private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+    ) {
+    }
+
+    public function loadHub(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        ?string $selectedDateIso = null,
+    ): ShiftChangeHubView {
+        $facility = $this->requireFacility($facilityId);
+        $defaultDate = $this->resolveDefaultWorkDate($facility->planningYear, $selectedDateIso);
+        $defaultWeek = IsoWeek::fromDate($defaultDate);
+        $isPlannerOrManager = $this->policy->canEditAny($actor);
+        $linkedStaffId = $actor->getLinkedStaffId();
+
+        if ($facility->storageMode !== FacilityStorageMode::Database) {
+            return new ShiftChangeHubView(
+                facility: $facility,
+                isDatabaseMode: false,
+                workspaceLoaded: false,
+                isPlannerOrManager: $isPlannerOrManager,
+                hasLinkedStaff: $linkedStaffId !== null,
+                linkedStaffId: $linkedStaffId?->toString(),
+                linkedStaffName: null,
+                defaultDateIso: $defaultDate->format('Y-m-d'),
+                defaultIsoYear: $defaultWeek->year,
+                defaultIsoWeek: $defaultWeek->week,
+                staffOptions: [],
+                incomingForPartner: [],
+                plannerQueue: [],
+                ownProposals: [],
+                historyProposals: [],
+            );
+        }
+
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        if ($snapshot === null) {
+            return new ShiftChangeHubView(
+                facility: $facility,
+                isDatabaseMode: true,
+                workspaceLoaded: false,
+                isPlannerOrManager: $isPlannerOrManager,
+                hasLinkedStaff: $linkedStaffId !== null,
+                linkedStaffId: $linkedStaffId?->toString(),
+                linkedStaffName: null,
+                defaultDateIso: $defaultDate->format('Y-m-d'),
+                defaultIsoYear: $defaultWeek->year,
+                defaultIsoWeek: $defaultWeek->week,
+                staffOptions: [],
+                incomingForPartner: [],
+                plannerQueue: [],
+                ownProposals: [],
+                historyProposals: [],
+            );
+        }
+
+        $areaNamesById = [];
+        foreach ($snapshot->areas as $area) {
+            $areaNamesById[$area->id->toString()] = $area->name;
+        }
+
+        /** @var array<string, StaffMemberRecord> $staffById */
+        $staffById = [];
+        foreach ($snapshot->staffMembers as $member) {
+            $staffById[$member->id->toString()] = $member;
+        }
+
+        $linkedStaffName = $linkedStaffId !== null ? ($staffById[$linkedStaffId->toString()]->displayName ?? null) : null;
+
+        $staffOptions = [];
+        foreach ($snapshot->staffMembers as $member) {
+            if (!$member->isActive) {
+                continue;
+            }
+            $isOwn = $this->policy->isOwnStaffRow($actor, $member);
+            $dayEntry = $this->findDayEntry($snapshot, $member->id, $defaultDate);
+            $isSick = $dayEntry !== null && $this->absenceCatalog->isSickLeaveNote($dayEntry->dayNote);
+            $maskSensitive = $this->policy->shouldMaskSensitiveNote($actor, $member, $isOwn);
+            $statusHint = null;
+            if ($isSick) {
+                $statusHint = $maskSensitive
+                    ? self::MASKED_SICK_COVERAGE_LABEL
+                    : ($dayEntry->dayNote ?? 'Krank');
+            } elseif ($dayEntry !== null && $dayEntry->block1 !== null) {
+                $statusHint = $this->formatDaySummary($dayEntry, $maskSensitive);
+            }
+
+            $staffOptions[] = [
+                'id' => $member->id->toString(),
+                'displayName' => $member->displayName,
+                'areaName' => $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
+                'isOwn' => $isOwn,
+                'canEdit' => $this->policy->canEditStaffRow($actor, $member),
+                'statusHint' => $statusHint,
+                'isSickOnSelectedDate' => $isSick,
+            ];
+        }
+
+        $allProposals = $this->proposalRepository->findByFacility($facility->id);
+        $incomingForPartner = [];
+        $plannerQueue = [];
+        $ownProposals = [];
+        $historyProposals = [];
+
+        foreach ($allProposals as $proposal) {
+            $initiatorStaff = $staffById[$proposal->getInitiatorStaffIdString()] ?? null;
+            $partnerStaff = $proposal->getPartnerStaffIdString() !== null
+                ? ($staffById[$proposal->getPartnerStaffIdString()] ?? null)
+                : null;
+
+            $isInitiator = ($linkedStaffId !== null && $linkedStaffId->equals($proposal->getInitiatorStaffId()))
+                || $actor->getActorUserId()->equals($proposal->getInitiatorUserId());
+            $isPartner = $linkedStaffId !== null
+                && $proposal->getPartnerStaffId() !== null
+                && $linkedStaffId->equals($proposal->getPartnerStaffId());
+            $canManage = $this->canManageProposal($actor, $initiatorStaff, $partnerStaff);
+
+            if (!$isInitiator && !$isPartner && !$canManage) {
+                continue;
+            }
+
+            $view = $this->toProposalView(
+                proposal: $proposal,
+                actor: $actor,
+                initiatorStaff: $initiatorStaff,
+                partnerStaff: $partnerStaff,
+                isInitiator: $isInitiator,
+                isPartner: $isPartner,
+                canManage: $canManage,
+            );
+
+            if ($view->canPartnerAccept) {
+                $incomingForPartner[] = $view;
+            }
+
+            if ($proposal->getStatus()->isOpen() && $canManage) {
+                $plannerQueue[] = $view;
+            }
+
+            if ($isInitiator) {
+                $ownProposals[] = $view;
+            }
+
+            if (!$proposal->getStatus()->isOpen()) {
+                $historyProposals[] = $view;
+            }
+        }
+
+        return new ShiftChangeHubView(
+            facility: $facility,
+            isDatabaseMode: true,
+            workspaceLoaded: true,
+            isPlannerOrManager: $isPlannerOrManager,
+            hasLinkedStaff: $linkedStaffId !== null,
+            linkedStaffId: $linkedStaffId?->toString(),
+            linkedStaffName: $linkedStaffName,
+            defaultDateIso: $defaultDate->format('Y-m-d'),
+            defaultIsoYear: $defaultWeek->year,
+            defaultIsoWeek: $defaultWeek->week,
+            staffOptions: $staffOptions,
+            incomingForPartner: $incomingForPartner,
+            plannerQueue: $plannerQueue,
+            ownProposals: $ownProposals,
+            historyProposals: $historyProposals,
+        );
+    }
+
+    public function submitProposal(SubmitShiftChangeProposalCommand $command): ShiftChangeProposalEntity
+    {
+        $facility = $this->requireDatabaseFacility($command->facilityId);
+        $snapshot = $this->requireSnapshot($facility);
+        $workDate = $this->parseWorkDate($command->workDateIso, $facility->planningYear);
+
+        $isPlannerOrManager = $this->policy->canEditAny($command->actor);
+        $linkedStaffId = $command->actor->getLinkedStaffId();
+
+        if ($command->initiatorStaffId !== null) {
+            $initiatorStaffId = $command->initiatorStaffId;
+        } elseif ($linkedStaffId !== null) {
+            $initiatorStaffId = $linkedStaffId;
+        } else {
+            throw new ScheduleInputValidationException('Es wurde kein Mitarbeiter ausgewaehlt und Ihr Benutzerkonto ist keinem Mitarbeiterprofil zugeordnet.');
+        }
+
+        $initiatorStaff = $this->findStaffById($snapshot, $initiatorStaffId);
+        if ($initiatorStaff === null || !$initiatorStaff->isActive) {
+            throw new ScheduleInputValidationException('Der ausgewaehlte Mitarbeiter wurde nicht gefunden oder ist inaktiv.');
+        }
+
+        $isSelf = $linkedStaffId !== null && $linkedStaffId->equals($initiatorStaffId);
+        if (!$isSelf) {
+            if (!$isPlannerOrManager || !$this->policy->canEditStaffRow($command->actor, $initiatorStaff)) {
+                throw new ScheduleAccessDeniedException('Sie duerfen keinen Diensttausch oder eine Vertretung fuer andere Mitarbeitende ausserhalb Ihrer Freigabe einreichen.');
+            }
+        }
+
+        $partnerStaff = null;
+        if ($command->partnerStaffId !== null) {
+            $partnerStaff = $this->findStaffById($snapshot, $command->partnerStaffId);
+            if ($partnerStaff === null || !$partnerStaff->isActive) {
+                throw new ScheduleInputValidationException('Der ausgewaehlte Kollege wurde nicht gefunden oder ist inaktiv.');
+            }
+        }
+
+        $initiatorRange1 = $this->parseRequiredTimeRange($command->initiatorBlock1Start, $command->initiatorBlock1End, 'Neue Zeit (Block 1)');
+        $initiatorRange2 = $this->parseOptionalTimeRange($command->initiatorBlock2Start, $command->initiatorBlock2End, 'Neue Zeit (Block 2)');
+
+        $partnerRange1 = null;
+        $partnerRange2 = null;
+        if ($command->type === ShiftChangeProposalType::ShiftSwap) {
+            $partnerRange1 = $this->parseRequiredTimeRange(
+                $command->partnerBlock1Start ?? '',
+                $command->partnerBlock1End ?? '',
+                'Neue Zeit Tauschpartner (Block 1)',
+            );
+            $partnerRange2 = $this->parseOptionalTimeRange($command->partnerBlock2Start, $command->partnerBlock2End, 'Neue Zeit Tauschpartner (Block 2)');
+        }
+
+        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $workDate) : null;
+        $initiatorEntry = $this->findDayEntry($snapshot, $initiatorStaff->id, $workDate);
+
+        $canManageThisProposal = $this->canManageProposal($command->actor, $initiatorStaff, $partnerStaff);
+        $applyDirectly = $command->applyImmediately
+            && $command->type !== ShiftChangeProposalType::ShiftSwap;
+
+        if ($applyDirectly && !$canManageThisProposal) {
+            throw new ScheduleAccessDeniedException('Direkte Uebernahme erfordert Planungs- oder Leitungsberechtigung fuer die betroffenen Bereiche.');
+        }
+
+        try {
+            $this->validator->validate(new ShiftChangeProposalValidationInput(
+                type: $command->type,
+                workDate: $workDate,
+                initiatorStaffId: $initiatorStaff->id,
+                partnerStaffId: $partnerStaff?->id,
+                initiatorBlock1: $initiatorRange1,
+                initiatorBlock2: $initiatorRange2,
+                partnerBlock1: $partnerRange1,
+                partnerBlock2: $partnerRange2,
+                partnerExistingDayNote: $partnerEntry?->dayNote,
+                reason: $command->reason,
+                submittedByPlannerOrManager: $canManageThisProposal,
+            ));
+        } catch (\InvalidArgumentException $exception) {
+            throw new ScheduleInputValidationException($exception->getMessage(), previous: $exception);
+        }
+
+        $initiatorBlock1 = $this->rangeToBlock($initiatorRange1);
+        $initiatorBlock2 = $initiatorRange2 !== null ? $this->rangeToBlock($initiatorRange2) : null;
+        $partnerBlock1 = $partnerRange1 !== null ? $this->rangeToBlock($partnerRange1) : null;
+        $partnerBlock2 = $partnerRange2 !== null ? $this->rangeToBlock($partnerRange2) : null;
+
+        // Simulate resulting week to calculate non-blocking staffing coverage warnings
+        $simulatedSnapshot = $this->applier->apply(
+            snapshot: $snapshot,
+            type: $command->type,
+            workDate: $workDate,
+            initiatorStaffId: $initiatorStaff->id,
+            partnerStaffId: $partnerStaff?->id,
+            initiatorBlock1: $initiatorBlock1,
+            initiatorBlock2: $initiatorBlock2,
+            partnerBlock1: $partnerBlock1,
+            partnerBlock2: $partnerBlock2,
+        );
+        $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($simulatedSnapshot, $workDate);
+
+        $now = $this->clock->now();
+        $initialStatus = match ($command->type) {
+            ShiftChangeProposalType::ShiftSwap => ShiftChangeProposalStatus::PendingPartner,
+            ShiftChangeProposalType::SickCoverage,
+            ShiftChangeProposalType::ShiftExtension => ShiftChangeProposalStatus::PendingApproval,
+        };
+
+        $proposal = new ShiftChangeProposalEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            facilityId: $facility->id,
+            workDate: $workDate,
+            type: $command->type,
+            initialStatus: $initialStatus,
+            initiatorStaffId: $initiatorStaff->id,
+            initiatorUserId: $command->actor->getActorUserId(),
+            partnerStaffId: $partnerStaff?->id,
+            initiatorOriginalSummary: $this->formatDaySummary($initiatorEntry, false),
+            initiatorProposedBlock1: $initiatorBlock1,
+            initiatorProposedBlock2: $initiatorBlock2,
+            partnerOriginalSummary: $partnerStaff !== null ? $this->formatDaySummary($partnerEntry, false) : null,
+            partnerProposedBlock1: $partnerBlock1,
+            partnerProposedBlock2: $partnerBlock2,
+            reason: $command->reason,
+            coverageWarningSummary: $coverageWarning,
+            createdAt: $now,
+        );
+
+        if ($applyDirectly) {
+            $proposal->approveByPlannerOrManager(
+                approverUserId: $command->actor->getActorUserId(),
+                approverDisplayName: $command->actor->getDisplayName(),
+                decidedAt: $now,
+                decisionReason: 'Direkt durch Planung/Leitung uebernommen',
+                updatedCoverageWarningSummary: $coverageWarning,
+            );
+            $this->workspaceRepository->save($simulatedSnapshot);
+        }
+
+        $this->proposalRepository->save($proposal);
+        $this->proposalRepository->flush();
+
+        return $proposal;
+    }
+
+    public function acceptAsPartner(
+        FacilityId $facilityId,
+        string $proposalId,
+        AuthenticatedActorInterface $actor,
+    ): ShiftChangeProposalEntity {
+        $facility = $this->requireDatabaseFacility($facilityId);
+        $proposal = $this->requireProposal($facility->id, $proposalId);
+
+        if ($proposal->getType() !== ShiftChangeProposalType::ShiftSwap) {
+            throw new ScheduleInputValidationException('Nur Diensttausche koennen durch einen Tauschpartner bestaetigt werden.');
+        }
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+        $partnerStaffId = $proposal->getPartnerStaffId();
+        if ($linkedStaffId === null || $partnerStaffId === null || !$linkedStaffId->equals($partnerStaffId)) {
+            throw new ScheduleAccessDeniedException('Nur der angesprochene Tauschpartner darf diesem Diensttausch zustimmen.');
+        }
+
+        if ($proposal->getStatus() !== ShiftChangeProposalStatus::PendingPartner) {
+            throw new ScheduleInputValidationException('Dieser Diensttausch wartet nicht mehr auf die Zustimmung des Tauschpartners.');
+        }
+
+        $snapshot = $this->requireSnapshot($facility);
+        $updatedSnapshot = $this->applier->apply(
+            snapshot: $snapshot,
+            type: $proposal->getType(),
+            workDate: $proposal->getWorkDate(),
+            initiatorStaffId: $proposal->getInitiatorStaffId(),
+            partnerStaffId: $partnerStaffId,
+            initiatorBlock1: $proposal->getInitiatorProposedBlock1(),
+            initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
+            partnerBlock1: $proposal->getPartnerProposedBlock1(),
+            partnerBlock2: $proposal->getPartnerProposedBlock2(),
+        );
+        $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
+
+        $this->workspaceRepository->save($updatedSnapshot);
+        $proposal->acceptByPartnerAndApprove(
+            partnerUserId: $actor->getActorUserId(),
+            partnerDisplayName: $actor->getDisplayName(),
+            decidedAt: $this->clock->now(),
+            updatedCoverageWarningSummary: $coverageWarning,
+        );
+        $this->proposalRepository->flush();
+
+        return $proposal;
+    }
+
+    public function approveAsPlanner(
+        FacilityId $facilityId,
+        string $proposalId,
+        AuthenticatedActorInterface $actor,
+        ?string $decisionReason = null,
+    ): ShiftChangeProposalEntity {
+        $facility = $this->requireDatabaseFacility($facilityId);
+        $proposal = $this->requireProposal($facility->id, $proposalId);
+
+        if (!$proposal->getStatus()->isOpen()) {
+            throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
+        }
+
+        $snapshot = $this->requireSnapshot($facility);
+        $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+        $partnerStaff = $proposal->getPartnerStaffId() !== null
+            ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
+            : null;
+
+        if (!$this->canManageProposal($actor, $initiatorStaff, $partnerStaff)) {
+            throw new ScheduleAccessDeniedException('Keine Planungs- oder Leitungsberechtigung fuer die betroffenen Mitarbeitenden/Bereiche.');
+        }
+
+        $updatedSnapshot = $this->applier->apply(
+            snapshot: $snapshot,
+            type: $proposal->getType(),
+            workDate: $proposal->getWorkDate(),
+            initiatorStaffId: $proposal->getInitiatorStaffId(),
+            partnerStaffId: $proposal->getPartnerStaffId(),
+            initiatorBlock1: $proposal->getInitiatorProposedBlock1(),
+            initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
+            partnerBlock1: $proposal->getPartnerProposedBlock1(),
+            partnerBlock2: $proposal->getPartnerProposedBlock2(),
+        );
+        $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
+
+        $this->workspaceRepository->save($updatedSnapshot);
+        $proposal->approveByPlannerOrManager(
+            approverUserId: $actor->getActorUserId(),
+            approverDisplayName: $actor->getDisplayName(),
+            decidedAt: $this->clock->now(),
+            decisionReason: $decisionReason,
+            updatedCoverageWarningSummary: $coverageWarning,
+        );
+        $this->proposalRepository->flush();
+
+        return $proposal;
+    }
+
+    public function rejectProposal(
+        FacilityId $facilityId,
+        string $proposalId,
+        AuthenticatedActorInterface $actor,
+        ?string $decisionReason = null,
+    ): ShiftChangeProposalEntity {
+        $facility = $this->requireDatabaseFacility($facilityId);
+        $proposal = $this->requireProposal($facility->id, $proposalId);
+
+        if (!$proposal->getStatus()->isOpen()) {
+            throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
+        }
+
+        $snapshot = $this->requireSnapshot($facility);
+        $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+        $partnerStaff = $proposal->getPartnerStaffId() !== null
+            ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
+            : null;
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+        $isPartnerOnPendingSwap = $proposal->getType() === ShiftChangeProposalType::ShiftSwap
+            && $proposal->getStatus() === ShiftChangeProposalStatus::PendingPartner
+            && $linkedStaffId !== null
+            && $proposal->getPartnerStaffId() !== null
+            && $linkedStaffId->equals($proposal->getPartnerStaffId());
+
+        if (!$isPartnerOnPendingSwap && !$this->canManageProposal($actor, $initiatorStaff, $partnerStaff)) {
+            throw new ScheduleAccessDeniedException('Keine Berechtigung zum Ablehnen dieses Aenderungsvorschlags.');
+        }
+
+        $proposal->reject(
+            deciderUserId: $actor->getActorUserId(),
+            deciderDisplayName: $actor->getDisplayName(),
+            decidedAt: $this->clock->now(),
+            decisionReason: $decisionReason,
+        );
+        $this->proposalRepository->flush();
+
+        return $proposal;
+    }
+
+    public function cancelProposal(
+        FacilityId $facilityId,
+        string $proposalId,
+        AuthenticatedActorInterface $actor,
+    ): ShiftChangeProposalEntity {
+        $facility = $this->requireDatabaseFacility($facilityId);
+        $proposal = $this->requireProposal($facility->id, $proposalId);
+
+        if (!$proposal->getStatus()->isOpen()) {
+            throw new ScheduleInputValidationException('Nur offene Aenderungsvorschlaege koennen zurueckgezogen werden.');
+        }
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+        $isInitiator = $actor->getActorUserId()->equals($proposal->getInitiatorUserId())
+            || ($linkedStaffId !== null && $linkedStaffId->equals($proposal->getInitiatorStaffId()));
+
+        if (!$isInitiator) {
+            throw new ScheduleAccessDeniedException('Nur die einreichende Person darf diesen Vorschlag zurueckziehen.');
+        }
+
+        $proposal->cancel($this->clock->now());
+        $this->proposalRepository->flush();
+
+        return $proposal;
+    }
+
+    private function canManageProposal(
+        AuthenticatedActorInterface $actor,
+        ?StaffMemberRecord $initiatorStaff,
+        ?StaffMemberRecord $partnerStaff,
+    ): bool {
+        if (!$this->policy->canEditAny($actor) || $initiatorStaff === null) {
+            return false;
+        }
+
+        if (!$this->policy->canEditStaffRow($actor, $initiatorStaff)) {
+            return false;
+        }
+
+        if ($partnerStaff !== null && !$this->policy->canEditStaffRow($actor, $partnerStaff)) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function toProposalView(
+        ShiftChangeProposalEntity $proposal,
+        AuthenticatedActorInterface $actor,
+        ?StaffMemberRecord $initiatorStaff,
+        ?StaffMemberRecord $partnerStaff,
+        bool $isInitiator,
+        bool $isPartner,
+        bool $canManage,
+    ): ShiftChangeProposalView {
+        $isoWeek = IsoWeek::fromDate($proposal->getWorkDate());
+        $maskPartnerSensitive = $partnerStaff !== null
+            ? $this->policy->shouldMaskSensitiveNote($actor, $partnerStaff, $isPartner)
+            : !$this->policy->canViewSensitive($actor);
+
+        $partnerOriginalSummary = $proposal->getPartnerOriginalSummary();
+        if ($maskPartnerSensitive && $partnerOriginalSummary !== null && $this->containsSensitiveNote($partnerOriginalSummary)) {
+            $partnerOriginalSummary = self::MASKED_SICK_COVERAGE_LABEL;
+        }
+
+        $canPartnerAccept = $proposal->getType() === ShiftChangeProposalType::ShiftSwap
+            && $proposal->getStatus() === ShiftChangeProposalStatus::PendingPartner
+            && $isPartner;
+
+        $canPlannerApprove = $proposal->getStatus()->isOpen() && $canManage;
+        $canReject = $proposal->getStatus()->isOpen() && ($canPartnerAccept || $canManage);
+        $canCancel = $proposal->getStatus()->isOpen() && $isInitiator;
+
+        return new ShiftChangeProposalView(
+            id: $proposal->getId(),
+            workDateIso: $proposal->getWorkDateIso(),
+            workDateFormatted: $proposal->getWorkDate()->format('d.m.Y'),
+            isoYear: $isoWeek->year,
+            isoWeek: $isoWeek->week,
+            type: $proposal->getType(),
+            status: $proposal->getStatus(),
+            initiatorStaffId: $proposal->getInitiatorStaffIdString(),
+            initiatorName: $initiatorStaff->displayName ?? 'Unbekannt',
+            partnerStaffId: $proposal->getPartnerStaffIdString(),
+            partnerName: $partnerStaff?->displayName,
+            initiatorOriginalSummary: $proposal->getInitiatorOriginalSummary(),
+            initiatorProposedSummary: $this->formatProposedBlocks(
+                $proposal->getInitiatorProposedBlock1(),
+                $proposal->getInitiatorProposedBlock2(),
+            ),
+            partnerOriginalSummary: $partnerOriginalSummary,
+            partnerProposedSummary: $proposal->getPartnerProposedBlock1() !== null
+                ? $this->formatProposedBlocks($proposal->getPartnerProposedBlock1(), $proposal->getPartnerProposedBlock2())
+                : null,
+            reason: $proposal->getReason(),
+            coverageWarningSummary: $proposal->getCoverageWarningSummary(),
+            approvedByDisplayName: $proposal->getApprovedByDisplayName(),
+            decisionReason: $proposal->getDecisionReason(),
+            decidedAtFormatted: $proposal->getDecidedAt()?->format('d.m.Y H:i'),
+            createdAtFormatted: $proposal->getCreatedAt()->format('d.m.Y H:i'),
+            canPartnerAccept: $canPartnerAccept,
+            canPlannerApprove: $canPlannerApprove,
+            canReject: $canReject,
+            canCancel: $canCancel,
+        );
+    }
+
+    private function containsSensitiveNote(string $summary): bool
+    {
+        if ($this->absenceCatalog->isSensitiveAbsenceNote($summary)) {
+            return true;
+        }
+
+        foreach (explode('/', $summary) as $part) {
+            if ($this->absenceCatalog->isSensitiveAbsenceNote(trim($part))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function requireFacility(FacilityId $facilityId): FacilitySummary
+    {
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        if ($facility === null) {
+            throw ScheduleFacilityNotFoundException::forId($facilityId);
+        }
+
+        return $facility;
+    }
+
+    private function requireDatabaseFacility(FacilityId $facilityId): FacilitySummary
+    {
+        $facility = $this->requireFacility($facilityId);
+        if ($facility->storageMode !== FacilityStorageMode::Database) {
+            throw new ShiftChangeDatabaseRequiredException('Diensttausch- und Vertretungsvorschlaege sind nur im Datenbank-Modus verfuegbar.');
+        }
+
+        return $facility;
+    }
+
+    private function requireSnapshot(FacilitySummary $facility): WorkspaceSnapshot
+    {
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        if ($snapshot === null) {
+            throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
+        }
+
+        return $snapshot;
+    }
+
+    private function requireProposal(FacilityId $facilityId, string $proposalId): ShiftChangeProposalEntity
+    {
+        $proposal = $this->proposalRepository->findById($facilityId, $proposalId);
+        if ($proposal === null) {
+            throw new ShiftChangeNotFoundException('Aenderungsvorschlag wurde nicht gefunden.');
+        }
+
+        return $proposal;
+    }
+
+    private function findStaffById(WorkspaceSnapshot $snapshot, StaffId $staffId): ?StaffMemberRecord
+    {
+        foreach ($snapshot->staffMembers as $member) {
+            if ($member->id->equals($staffId)) {
+                return $member;
+            }
+        }
+
+        return null;
+    }
+
+    private function findDayEntry(WorkspaceSnapshot $snapshot, StaffId $staffId, \DateTimeImmutable $workDate): ?DayEntryRecord
+    {
+        $isoWeek = IsoWeek::fromDate($workDate);
+        if ($isoWeek->year !== $snapshot->planningYear) {
+            return null;
+        }
+
+        $dayOfWeek = (int) $workDate->format('N');
+        foreach ($snapshot->weeks as $week) {
+            if ($week->weekNumber !== $isoWeek->week) {
+                continue;
+            }
+            foreach ($week->employeeRows as $row) {
+                if ($row->staffId->equals($staffId)) {
+                    return $row->days[$dayOfWeek] ?? null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function formatDaySummary(?DayEntryRecord $entry, bool $maskSensitive): string
+    {
+        if ($entry === null) {
+            return 'Kein Dienst';
+        }
+
+        $parts = [];
+        if ($entry->block1 !== null) {
+            $parts[] = $this->formatBlock($entry->block1);
+        }
+        if ($entry->block2 !== null) {
+            $parts[] = $this->formatBlock($entry->block2);
+        }
+        if ($entry->dayNote !== null && trim($entry->dayNote) !== '') {
+            if ($maskSensitive && $this->absenceCatalog->isSensitiveAbsenceNote($entry->dayNote)) {
+                $parts[] = self::MASKED_SICK_COVERAGE_LABEL;
+            } else {
+                $parts[] = $entry->dayNote;
+            }
+        }
+
+        return $parts !== [] ? implode(' / ', $parts) : 'Kein Dienst';
+    }
+
+    private function formatProposedBlocks(ShiftBlockRecord $block1, ?ShiftBlockRecord $block2): string
+    {
+        if ($block2 === null) {
+            return $this->formatBlock($block1);
+        }
+
+        return $this->formatBlock($block1).' + '.$this->formatBlock($block2);
+    }
+
+    private function formatBlock(ShiftBlockRecord $block): string
+    {
+        return sprintf('%02d:%02d-%02d:%02d', $block->startHour, $block->startMinute, $block->endHour, $block->endMinute);
+    }
+
+    private function parseWorkDate(string $rawDate, int $planningYear): \DateTimeImmutable
+    {
+        $trimmed = trim($rawDate);
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed, new \DateTimeZone('UTC'));
+        if ($date === false || $date->format('Y-m-d') !== $trimmed) {
+            throw new ScheduleInputValidationException('Ungueltiges Datum (erwartet JJJJ-MM-TT).');
+        }
+
+        $isoWeek = IsoWeek::fromDate($date);
+        if ($isoWeek->year !== $planningYear) {
+            throw new ScheduleInputValidationException(sprintf('Das gewaehlte Datum muss im Planungsjahr %d liegen.', $planningYear));
+        }
+
+        return $date;
+    }
+
+    private function resolveDefaultWorkDate(int $planningYear, ?string $selectedDateIso): \DateTimeImmutable
+    {
+        if ($selectedDateIso !== null && trim($selectedDateIso) !== '') {
+            $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', trim($selectedDateIso), new \DateTimeZone('UTC'));
+            if ($parsed !== false && $parsed->format('Y-m-d') === trim($selectedDateIso) && IsoWeek::fromDate($parsed)->year === $planningYear) {
+                return $parsed;
+            }
+        }
+
+        $today = $this->clock->now()->setTime(0, 0, 0);
+        if (IsoWeek::fromDate($today)->year === $planningYear) {
+            $dow = (int) $today->format('N');
+            if ($dow <= 5) {
+                return $today;
+            }
+
+            return $today->modify('next monday');
+        }
+
+        return (new IsoWeek($planningYear, 1))->monday();
+    }
+
+    private function parseRequiredTimeRange(string $startRaw, string $endRaw, string $label): TimeRange
+    {
+        $startTrimmed = trim($startRaw);
+        $endTrimmed = trim($endRaw);
+        if ($startTrimmed === '' || $endTrimmed === '') {
+            throw new ScheduleInputValidationException(sprintf('%s: Start- und Enduhrzeit (HH:MM) sind erforderlich.', $label));
+        }
+
+        try {
+            return new TimeRange(TimeOfDay::fromString($startTrimmed), TimeOfDay::fromString($endTrimmed));
+        } catch (\InvalidArgumentException $exception) {
+            throw new ScheduleInputValidationException(sprintf('%s: %s', $label, $exception->getMessage()), previous: $exception);
+        }
+    }
+
+    private function parseOptionalTimeRange(?string $startRaw, ?string $endRaw, string $label): ?TimeRange
+    {
+        $startTrimmed = $startRaw !== null ? trim($startRaw) : '';
+        $endTrimmed = $endRaw !== null ? trim($endRaw) : '';
+
+        if ($startTrimmed === '' && $endTrimmed === '') {
+            return null;
+        }
+
+        return $this->parseRequiredTimeRange($startTrimmed, $endTrimmed, $label);
+    }
+
+    private function rangeToBlock(TimeRange $range): ShiftBlockRecord
+    {
+        return new ShiftBlockRecord(
+            startHour: $range->start->hour,
+            startMinute: $range->start->minute,
+            endHour: $range->end->hour,
+            endMinute: $range->end->minute,
+        );
+    }
+}

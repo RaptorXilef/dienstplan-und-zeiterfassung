@@ -24,6 +24,7 @@
         data-can-edit-overtime="{{ schedule.canEditOvertimeCorrections ? '1' : '0' }}"
         data-preview-url="{{ path('app_schedule_preview', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
         data-save-url="{{ path('app_schedule_save', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+        data-fill-remaining-url="{{ path('app_schedule_fill_remaining', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
         data-csrf-token="{{ csrf_token(csrfTokenId) }}"
         data-keyword-groups="{{ schedule.keywordColorGroups|json_encode }}"
     >
@@ -35,6 +36,7 @@
                 </p>
             </div>
             <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_schedule_changes', {facilityId: schedule.facilityId, date: schedule.weekdays[0].dateIso}) }}">Tausch &amp; Vertretung</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: schedule.facilityId, year: schedule.year}) }}">Berichte</a>
                 {% if canViewRequests %}
                     <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: schedule.facilityId}) }}">Antraege</a>
@@ -168,6 +170,9 @@
 
                 {% if schedule.canEditAny %}
                     <div class="schedule-save-bar">
+                        {% if schedule.rows is not empty %}
+                            <button type="button" class="btn btn-secondary" data-schedule-fill-remaining>Rest automatisch ergaenzen</button>
+                        {% endif %}
                         <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
                         <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
                         <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
@@ -177,6 +182,29 @@
 
             {% if schedule.coverageReport is not null %}
                 {% set cov = schedule.coverageReport %}
+                <div
+                    class="schedule-coverage-warning-banner"
+                    role="status"
+                    aria-live="polite"
+                    data-coverage-warning-banner
+                    {% if cov.violationCount == 0 %}hidden{% endif %}
+                >
+                    <div>
+                        <strong data-coverage-warning-title>
+                            Besetzungshinweis (nicht blockierend): {{ cov.violationCount }} Regelverstoss/-verstoesse in KW {{ schedule.weekNumber }}
+                        </strong>
+                        <ul class="schedule-coverage-warning-list" data-coverage-warning-list>
+                            {% for finding in cov.findings %}
+                                {% if finding.status.value == 'violation' %}
+                                    <li>
+                                        {{ schedule.weekdays[finding.dayOfWeek - 1].shortLabel }}: {{ finding.ruleName }} ({{ finding.scopeLabel }}, {{ finding.timeRangeLabel }}){% if finding.issues is not empty %} - {{ finding.issues[0].formatSummary }}{% endif %}
+                                    </li>
+                                {% endif %}
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    <span class="text-muted">Speichern und Weiterarbeiten bleiben jederzeit moeglich.</span>
+                </div>
                 <details
                     class="schedule-coverage-panel"
                     data-coverage-panel

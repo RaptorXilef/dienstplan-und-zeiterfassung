@@ -78,7 +78,7 @@
 
 ### Phase 7: Self-Service Antraege (Zeitkorrektur, Urlaub) & Krankmeldungs-Assistent
 
-- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 4
+- [x] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 4
 
 ## 2. Arbeitsregeln fuer Antigravity & neue Chats
 

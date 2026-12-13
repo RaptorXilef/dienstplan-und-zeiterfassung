@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application\ChangeProposal;
+
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Domain\AbsenceCategory;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
+
+/**
+ * Pure helper applying an approved shift swap, sick-leave coverage, or shift extension
+ * to a WorkspaceSnapshot for the target date.
+ *
+ * For SickCoverage and ShiftExtension, the covered sick colleague's schedule entry
+ * (including their sick note) is never touched.
+ */
+final readonly class ShiftChangeApplier
+{
+    public function __construct(
+        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+    ) {
+    }
+
+    public function apply(
+        WorkspaceSnapshot $snapshot,
+        ShiftChangeProposalType $type,
+        \DateTimeImmutable $workDate,
+        StaffId $initiatorStaffId,
+        ?StaffId $partnerStaffId,
+        ShiftBlockRecord $initiatorBlock1,
+        ?ShiftBlockRecord $initiatorBlock2 = null,
+        ?ShiftBlockRecord $partnerBlock1 = null,
+        ?ShiftBlockRecord $partnerBlock2 = null,
+    ): WorkspaceSnapshot {
+        $isoWeek = IsoWeek::fromDate($workDate);
+        if ($isoWeek->year !== $snapshot->planningYear) {
+            throw new \InvalidArgumentException(sprintf('Das Datum %s liegt in Planungsjahr %d (erwartet %d).', $workDate->format('d.m.Y'), $isoWeek->year, $snapshot->planningYear));
+        }
+
+        $dayOfWeek = (int) $workDate->format('N');
+        if ($dayOfWeek > 5) {
+            throw new \InvalidArgumentException('Dienstplan-Aenderungen sind nur fuer Werktage (Mo-Fr) moeglich.');
+        }
+
+        $targetWeekNumber = $isoWeek->week;
+        $existingWeek = null;
+        $otherWeeks = [];
+        foreach ($snapshot->weeks as $week) {
+            if ($week->weekNumber === $targetWeekNumber) {
+                $existingWeek = $week;
+            } else {
+                $otherWeeks[] = $week;
+            }
+        }
+
+        /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
+        $rowsByStaffId = [];
+        if ($existingWeek !== null) {
+            foreach ($existingWeek->employeeRows as $row) {
+                $rowsByStaffId[$row->staffId->toString()] = $row;
+            }
+        }
+
+        // Always update initiator's shift times on target day
+        $initiatorKey = $initiatorStaffId->toString();
+        $rowsByStaffId[$initiatorKey] = $this->replaceStaffDayBlocks(
+            existingRow: $rowsByStaffId[$initiatorKey] ?? null,
+            staffId: $initiatorStaffId,
+            dayOfWeek: $dayOfWeek,
+            block1: $initiatorBlock1,
+            block2: $initiatorBlock2,
+        );
+
+        // Only for ShiftSwap: also update partner's shift times on target day
+        if ($type === ShiftChangeProposalType::ShiftSwap) {
+            if ($partnerStaffId === null || $partnerBlock1 === null) {
+                throw new \InvalidArgumentException('Ein Diensttausch benoetigt Tauschpartner und dessen neue Dienstzeiten.');
+            }
+
+            $partnerKey = $partnerStaffId->toString();
+            $rowsByStaffId[$partnerKey] = $this->replaceStaffDayBlocks(
+                existingRow: $rowsByStaffId[$partnerKey] ?? null,
+                staffId: $partnerStaffId,
+                dayOfWeek: $dayOfWeek,
+                block1: $partnerBlock1,
+                block2: $partnerBlock2,
+            );
+        }
+
+        $updatedWeeks = $otherWeeks;
+        $updatedWeeks[] = new WeekScheduleRecord(
+            weekNumber: $targetWeekNumber,
+            facilityDayNotices: $existingWeek->facilityDayNotices ?? [],
+            employeeRows: array_values($rowsByStaffId),
+        );
+
+        return $snapshot->withWeeks($updatedWeeks);
+    }
+
+    private function replaceStaffDayBlocks(
+        ?EmployeeWeekRecord $existingRow,
+        StaffId $staffId,
+        int $dayOfWeek,
+        ShiftBlockRecord $block1,
+        ?ShiftBlockRecord $block2,
+    ): EmployeeWeekRecord {
+        $days = $existingRow !== null ? $existingRow->days : [];
+        $existingDay = $days[$dayOfWeek] ?? null;
+
+        $preservedNote = $existingDay?->dayNote;
+        if ($preservedNote !== null) {
+            $category = $this->absenceCatalog->classify($preservedNote);
+            if ($category === AbsenceCategory::FullPaid || $category === AbsenceCategory::UnpaidNoTargetReduction || $category === AbsenceCategory::NonWorkingDayTargetReduction) {
+                $preservedNote = null;
+            }
+        }
+
+        $days[$dayOfWeek] = new DayEntryRecord(
+            dayOfWeek: $dayOfWeek,
+            block1: $block1,
+            block2: $block2,
+            dayNote: $preservedNote,
+            manualBreakCorrectionMinutes: $existingDay->manualBreakCorrectionMinutes ?? 0,
+            manualOvertimeCorrectionDecimal: $existingDay->manualOvertimeCorrectionDecimal ?? 0.0,
+            manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
+            weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
+            timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+        );
+
+        return new EmployeeWeekRecord(
+            staffId: $staffId,
+            days: $days,
+            weeklyWorkDaysOverride: $existingRow?->weeklyWorkDaysOverride,
+            extraRowVisible: $existingRow->extraRowVisible ?? false,
+        );
+    }
+}

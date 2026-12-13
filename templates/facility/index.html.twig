@@ -63,6 +63,7 @@
                     <div class="card-actions">
                         {% if perms.viewSchedule %}
                             <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
+                            <a class="btn btn-secondary" href="{{ path('app_schedule_changes', {facilityId: facility.idString}) }}">Tausch &amp; Vertretung</a>
                             <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.idString}) }}">Berichte</a>
                         {% endif %}
                         {% if perms.viewTimeTracking %}

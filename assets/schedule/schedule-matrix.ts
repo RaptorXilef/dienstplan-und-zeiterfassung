@@ -8,6 +8,7 @@ import type {
   DayScheduleDto,
   EmployeeRowPayload,
   EmployeeWeekDto,
+  FillRemainingApiResponse,
   KeywordColorGroup,
   PreviewApiResponse,
   SaveApiResponse,
@@ -158,6 +159,7 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
 export function initScheduleMatrix(root: HTMLElement): void {
   const previewUrl = root.dataset.previewUrl ?? '';
   const saveUrl = root.dataset.saveUrl ?? '';
+  const fillRemainingUrl = root.dataset.fillRemainingUrl ?? '';
   const csrfToken = root.dataset.csrfToken ?? '';
   const canEditAny = root.dataset.canEditAny === '1';
   const canEditNotices = root.dataset.canEditNotices === '1';
@@ -168,11 +170,13 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
   const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
   const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
+  const fillRemainingButton = root.querySelector<HTMLButtonElement>('[data-schedule-fill-remaining]');
   const toastRegion = root.querySelector<HTMLElement>('[data-toast-region]');
   const dirtyBanner = root.querySelector<HTMLElement>('[data-dirty-banner]');
   const weekSelect = root.querySelector<HTMLSelectElement>('[data-week-select]');
   const filterForm = root.querySelector<HTMLFormElement>('[data-filter-form]');
   const coveragePanel = root.querySelector<HTMLDetailsElement>('[data-coverage-panel]');
+  const coverageWarningBanner = root.querySelector<HTMLElement>('[data-coverage-warning-banner]');
 
   const detailDialogElement = document.getElementById('day-detail-dialog');
   const detailDialogController =
@@ -657,11 +661,91 @@ export function initScheduleMatrix(root: HTMLElement): void {
     bodyContainer.replaceChildren(grid);
   }
 
+  function renderCoverageWarningBanner(report: WeekCoverageReportDto | null): void {
+    if (!coverageWarningBanner) {
+      return;
+    }
+
+    if (!report?.hasActiveRules || report.violationCount <= 0) {
+      coverageWarningBanner.hidden = true;
+      return;
+    }
+
+    const weekdayLabels: Record<number, string> = {
+      1: 'Mo',
+      2: 'Di',
+      3: 'Mi',
+      4: 'Do',
+      5: 'Fr',
+    };
+
+    const titleEl = coverageWarningBanner.querySelector<HTMLElement>('[data-coverage-warning-title]');
+    const listEl = coverageWarningBanner.querySelector<HTMLUListElement>('[data-coverage-warning-list]');
+
+    if (titleEl) {
+      titleEl.textContent = `Besetzungshinweis (nicht blockierend): ${report.violationCount} Regelverstoss/-verstoesse in KW ${report.weekNumber}`;
+    }
+
+    if (listEl) {
+      const items: HTMLLIElement[] = [];
+      for (const finding of report.findings) {
+        if (finding.status !== 'violation') {
+          continue;
+        }
+        const li = document.createElement('li');
+        const dayPrefix = weekdayLabels[finding.dayOfWeek] ?? `Tag ${finding.dayOfWeek}`;
+        const firstIssue = finding.issues[0]?.summary ?? '';
+        const suffix = firstIssue !== '' ? ` - ${firstIssue}` : '';
+        li.textContent = `${dayPrefix}: ${finding.ruleName} (${finding.scopeLabel}, ${finding.timeRangeLabel})${suffix}`;
+        items.push(li);
+      }
+      listEl.replaceChildren(...items);
+    }
+
+    coverageWarningBanner.hidden = false;
+  }
+
+  function populateFilledInputs(schedule: WeekScheduleDto): void {
+    for (const rowDto of schedule.rows) {
+      const rowElement = root.querySelector<HTMLTableRowElement>(
+        `[data-employee-row][data-staff-id="${CSS.escape(rowDto.staffId)}"]`
+      );
+      if (rowElement?.dataset.canEdit !== '1') {
+        continue;
+      }
+
+      for (let day = 1; day <= 5; day += 1) {
+        const dayDto: DayScheduleDto | undefined = rowDto.days[String(day)];
+        if (!dayDto?.block1) {
+          continue;
+        }
+
+        const cell = rowElement.querySelector<HTMLElement>(`[data-day-cell][data-day="${day}"]`);
+        if (!cell) {
+          continue;
+        }
+
+        const startInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
+        const endInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
+        if (!startInput || !endInput) {
+          continue;
+        }
+
+        // Only populate previously empty cells so manually typed entries remain untouched
+        if (startInput.value.trim() === '' && endInput.value.trim() === '') {
+          startInput.value = dayDto.block1.start ?? '';
+          endInput.value = dayDto.block1.end ?? '';
+        }
+      }
+    }
+  }
+
   function applyScheduleResponse(schedule: WeekScheduleDto): void {
     for (const rowDto of schedule.rows) {
       updateRowFromServer(rowDto);
     }
     renderCoverageReport(schedule.coverageReport);
+    renderCoverageWarningBanner(schedule.coverageReport);
   }
 
   async function runPreview(): Promise<void> {
@@ -786,6 +870,64 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   }
 
+  async function fillRemaining(): Promise<void> {
+    if (fillRemainingUrl === '' || !fillRemainingButton) {
+      return;
+    }
+
+    if (previewTimerId !== null) {
+      window.clearTimeout(previewTimerId);
+      previewTimerId = null;
+    }
+
+    fillRemainingButton.disabled = true;
+    setStatus('previewing', 'Ergaenze offene Dienste...');
+
+    try {
+      const response = await fetch(fillRemainingUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify(collectPayload()),
+      });
+
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const errorMessage =
+          typeof data === 'object' &&
+          data !== null &&
+          'error' in data &&
+          typeof (data as ApiErrorResponse).error === 'string'
+            ? (data as ApiErrorResponse).error
+            : 'Automatische Ergaenzung fehlgeschlagen.';
+        setStatus('error', 'Eingabe pruefen');
+        showToast(errorMessage, 'error');
+        return;
+      }
+
+      const typed = data as FillRemainingApiResponse;
+      populateFilledInputs(typed.schedule);
+      applyScheduleResponse(typed.schedule);
+
+      if (typed.assignedShiftsCount > 0) {
+        hasUnsavedEdits = true;
+        setStatus('unsaved', 'Entwurf pruefen & speichern');
+      } else {
+        setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
+      }
+
+      showToast(typed.summaryMessage, 'success');
+    } catch {
+      setStatus('error', 'Verbindungsfehler');
+      showToast('Verbindungsfehler bei der automatischen Ergaenzung.', 'error');
+    } finally {
+      fillRemainingButton.disabled = false;
+    }
+  }
+
   // Bind facility notice inputs
   const facilityNoticeInputs = root.querySelectorAll<HTMLInputElement>('[data-facility-notice-day]');
   for (const input of facilityNoticeInputs) {
@@ -852,6 +994,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
   if (saveButton) {
     saveButton.addEventListener('click', () => {
       void saveWeek();
+    });
+  }
+
+  if (fillRemainingButton) {
+    fillRemainingButton.addEventListener('click', () => {
+      void fillRemaining();
     });
   }
 }

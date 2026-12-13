@@ -101,6 +101,8 @@ final readonly class AutoScheduleSolver
         }
 
         [$lateWindowStart, $lateWindowEnd] = $this->resolveLateWindow($lateRules, $lateShiftType);
+        $earlyWindow = $this->resolvePhaseWindow($earlyRules, $earlyShiftType);
+        $lateGapWindow = $this->resolvePhaseWindow($lateGapRules, $lateGapShiftType);
         $fridayLateWeeksByStaff = $this->collectHistoricalFridayLateWeeks(
             weeksByNumber: $weeksByNumber,
             beforeWeek: $request->fromWeek,
@@ -132,7 +134,10 @@ final readonly class AutoScheduleSolver
             $prevWeekFridayEnds = $this->extractFridayEndMinutes($weeksByNumber[$weekNumber - 1] ?? null);
 
             $weekResult = $this->solveSingleWeek(
+                planningYear: $snapshot->planningYear,
                 weekNumber: $weekNumber,
+                toWeek: $request->toWeek,
+                weeksByNumber: $weeksByNumber,
                 existingWeek: $existingWeek,
                 activeStaff: $activeStaff,
                 allStaff: $snapshot->staffMembers,
@@ -153,6 +158,8 @@ final readonly class AutoScheduleSolver
                 prevWeekFridayEnds: $prevWeekFridayEnds,
                 lateWindowStart: $lateWindowStart,
                 lateWindowEnd: $lateWindowEnd,
+                earlyWindow: $earlyWindow,
+                lateGapWindow: $lateGapWindow,
             );
 
             $draftWeeks[] = $weekResult['draftWeek'];
@@ -199,6 +206,7 @@ final readonly class AutoScheduleSolver
     }
 
     /**
+     * @param array<int, WeekScheduleRecord>                 $weeksByNumber
      * @param list<StaffMemberRecord>                        $activeStaff
      * @param list<StaffMemberRecord>                        $allStaff
      * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
@@ -210,6 +218,8 @@ final readonly class AutoScheduleSolver
      * @param array<string, string>                          $areaNamesById
      * @param array<string, list<int>>                       $fridayLateWeeksByStaff
      * @param array<string, int>                             $prevWeekFridayEnds
+     * @param ?array{0: int, 1: int}                         $earlyWindow
+     * @param ?array{0: int, 1: int}                         $lateGapWindow
      *
      * @return array{
      *     draftWeek: AutoScheduleDraftWeek,
@@ -226,7 +236,10 @@ final readonly class AutoScheduleSolver
      * }
      */
     private function solveSingleWeek(
+        int $planningYear,
         int $weekNumber,
+        int $toWeek,
+        array $weeksByNumber,
         WeekScheduleRecord $existingWeek,
         array $activeStaff,
         array $allStaff,
@@ -247,6 +260,8 @@ final readonly class AutoScheduleSolver
         array $prevWeekFridayEnds,
         int $lateWindowStart,
         int $lateWindowEnd,
+        ?array $earlyWindow,
+        ?array $lateGapWindow,
     ): array {
         /** @var array<string, EmployeeWeekRecord> $existingRowsByStaff */
         $existingRowsByStaff = [];
@@ -374,6 +389,27 @@ final readonly class AutoScheduleSolver
         $lateCountByStaff = [];
         $earlyCountByStaff = [];
         $lateGapCountByStaff = [];
+
+        $targetIsoWeek = new IsoWeek($planningYear, $weekNumber);
+        /** @var array<int, string> $weekMonthKeys */
+        $weekMonthKeys = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $weekMonthKeys[$d] = $targetIsoWeek->weekday($d)->format('Y-m');
+        }
+
+        [$monthlyPhaseCounts, $monthlyWeekdayPhaseCounts] = $this->collectMonthlyPhaseCounts(
+            planningYear: $planningYear,
+            targetWeekNumber: $weekNumber,
+            toWeek: $toWeek,
+            conflictMode: $conflictMode,
+            touchedMonths: array_values(array_unique($weekMonthKeys)),
+            weeksByNumber: $weeksByNumber,
+            lateWindowStart: $lateWindowStart,
+            lateWindowEnd: $lateWindowEnd,
+            earlyWindow: $earlyWindow,
+            lateGapWindow: $lateGapWindow,
+        );
+
         foreach ($activeStaff as $staff) {
             $staffKey = $staff->id->toString();
             $lateCountByStaff[$staffKey] = 0;
@@ -385,14 +421,21 @@ final readonly class AutoScheduleSolver
                 if ($dayEntry === null || !$this->hasExistingShift($dayEntry)) {
                     continue;
                 }
+                $mKey = $weekMonthKeys[$d];
                 if ($this->entryCoversWindow($dayEntry, $lateWindowStart, $lateWindowEnd)) {
                     ++$lateCountByStaff[$staffKey];
+                    $monthlyPhaseCounts['late'][$mKey][$staffKey] = ($monthlyPhaseCounts['late'][$mKey][$staffKey] ?? 0) + 1;
+                    $monthlyWeekdayPhaseCounts['late'][$mKey][$d][$staffKey] = ($monthlyWeekdayPhaseCounts['late'][$mKey][$d][$staffKey] ?? 0) + 1;
                 }
-                if ($earlyShiftType !== null && $this->entryCoversWindow($dayEntry, $this->shiftTypeStart($earlyShiftType), $this->shiftTypeEnd($earlyShiftType))) {
+                if ($earlyWindow !== null && $this->entryCoversWindow($dayEntry, $earlyWindow[0], $earlyWindow[1])) {
                     ++$earlyCountByStaff[$staffKey];
+                    $monthlyPhaseCounts['early'][$mKey][$staffKey] = ($monthlyPhaseCounts['early'][$mKey][$staffKey] ?? 0) + 1;
+                    $monthlyWeekdayPhaseCounts['early'][$mKey][$d][$staffKey] = ($monthlyWeekdayPhaseCounts['early'][$mKey][$d][$staffKey] ?? 0) + 1;
                 }
-                if ($lateGapShiftType !== null && $this->entryCoversWindow($dayEntry, $this->shiftTypeStart($lateGapShiftType), $this->shiftTypeEnd($lateGapShiftType))) {
+                if ($lateGapWindow !== null && $this->entryCoversWindow($dayEntry, $lateGapWindow[0], $lateGapWindow[1])) {
                     ++$lateGapCountByStaff[$staffKey];
+                    $monthlyPhaseCounts['late_gap'][$mKey][$staffKey] = ($monthlyPhaseCounts['late_gap'][$mKey][$staffKey] ?? 0) + 1;
+                    $monthlyWeekdayPhaseCounts['late_gap'][$mKey][$d][$staffKey] = ($monthlyWeekdayPhaseCounts['late_gap'][$mKey][$d][$staffKey] ?? 0) + 1;
                 }
             }
         }
@@ -416,6 +459,7 @@ final readonly class AutoScheduleSolver
                     phase: 'late',
                     weekNumber: $weekNumber,
                     dayOfWeek: $dayOfWeek,
+                    monthKey: $weekMonthKeys[$dayOfWeek],
                     rule: $rule,
                     ruleStart: $ruleStart,
                     ruleEnd: $ruleEnd,
@@ -431,6 +475,8 @@ final readonly class AutoScheduleSolver
                     earlyCountByStaff: $earlyCountByStaff,
                     lateCountByStaff: $lateCountByStaff,
                     lateGapCountByStaff: $lateGapCountByStaff,
+                    monthlyPhaseCounts: $monthlyPhaseCounts,
+                    monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                     fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
                     prevWeekFridayEnds: $prevWeekFridayEnds,
                     fairnessWarnings: $fairnessWarnings,
@@ -458,6 +504,7 @@ final readonly class AutoScheduleSolver
                     phase: 'early',
                     weekNumber: $weekNumber,
                     dayOfWeek: $dayOfWeek,
+                    monthKey: $weekMonthKeys[$dayOfWeek],
                     rule: $rule,
                     ruleStart: $ruleStart,
                     ruleEnd: $ruleEnd,
@@ -473,6 +520,8 @@ final readonly class AutoScheduleSolver
                     earlyCountByStaff: $earlyCountByStaff,
                     lateCountByStaff: $lateCountByStaff,
                     lateGapCountByStaff: $lateGapCountByStaff,
+                    monthlyPhaseCounts: $monthlyPhaseCounts,
+                    monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                     fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
                     prevWeekFridayEnds: $prevWeekFridayEnds,
                     fairnessWarnings: $fairnessWarnings,
@@ -499,6 +548,7 @@ final readonly class AutoScheduleSolver
                     phase: 'late_gap',
                     weekNumber: $weekNumber,
                     dayOfWeek: $dayOfWeek,
+                    monthKey: $weekMonthKeys[$dayOfWeek],
                     rule: $rule,
                     ruleStart: $ruleStart,
                     ruleEnd: $ruleEnd,
@@ -514,6 +564,8 @@ final readonly class AutoScheduleSolver
                     earlyCountByStaff: $earlyCountByStaff,
                     lateCountByStaff: $lateCountByStaff,
                     lateGapCountByStaff: $lateGapCountByStaff,
+                    monthlyPhaseCounts: $monthlyPhaseCounts,
+                    monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                     fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
                     prevWeekFridayEnds: $prevWeekFridayEnds,
                     fairnessWarnings: $fairnessWarnings,
@@ -759,27 +811,30 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param 'early'|'late'|'late_gap'                      $phase
-     * @param list<StaffMemberRecord>                        $activeStaff
-     * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
-     * @param array<string, DailyShiftDuration>              $durationsByStaff
-     * @param list<StaffingRuleRecord>                       $activeRules
-     * @param array<string, array<int, DayEntryRecord>>      $workingDaysByStaff
-     * @param array<string, array<int, bool>>                $schedulable
-     * @param array<string, int>                             $remainingWorkdays
-     * @param array<string, int>                             $earlyCountByStaff
-     * @param array<string, int>                             $lateCountByStaff
-     * @param array<string, int>                             $lateGapCountByStaff
-     * @param array<string, list<int>>                       $fridayLateWeeksByStaff
-     * @param array<string, int>                             $prevWeekFridayEnds
-     * @param list<string>                                   $fairnessWarnings
-     * @param list<string>                                   $weekNotes
-     * @param array<string, int>                             $assignedAreasToday
+     * @param 'early'|'late'|'late_gap'                                                       $phase
+     * @param list<StaffMemberRecord>                                                         $activeStaff
+     * @param array<string, EmployeeSchedulingProfileRecord>                                  $profilesByStaff
+     * @param array<string, DailyShiftDuration>                                               $durationsByStaff
+     * @param list<StaffingRuleRecord>                                                        $activeRules
+     * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
+     * @param array<string, array<int, bool>>                                                 $schedulable
+     * @param array<string, int>                                                              $remainingWorkdays
+     * @param array<string, int>                                                              $earlyCountByStaff
+     * @param array<string, int>                                                              $lateCountByStaff
+     * @param array<string, int>                                                              $lateGapCountByStaff
+     * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
+     * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
+     * @param array<string, list<int>>                                                        $fridayLateWeeksByStaff
+     * @param array<string, int>                                                              $prevWeekFridayEnds
+     * @param list<string>                                                                    $fairnessWarnings
+     * @param list<string>                                                                    $weekNotes
+     * @param array<string, int>                                                              $assignedAreasToday
      */
     private function assignBoundaryRuleForDay(
         string $phase,
         int $weekNumber,
         int $dayOfWeek,
+        string $monthKey,
         StaffingRuleRecord $rule,
         int $ruleStart,
         int $ruleEnd,
@@ -795,6 +850,8 @@ final readonly class AutoScheduleSolver
         array &$earlyCountByStaff,
         array &$lateCountByStaff,
         array &$lateGapCountByStaff,
+        array &$monthlyPhaseCounts,
+        array &$monthlyWeekdayPhaseCounts,
         array $fridayLateWeeksByStaff,
         array $prevWeekFridayEnds,
         array &$fairnessWarnings,
@@ -829,10 +886,12 @@ final readonly class AutoScheduleSolver
             $mustBeQualified = $needQualified && ($rule->minQualifiedAdults - $presentQualified) >= $remainingSlotsBeforeMin;
             $mustBeKeyHolder = $needKeyHolder && $remainingSlotsBeforeMin <= 1;
 
+            $blockedByMonthlyCap = false;
             $bestCandidate = $this->selectBestBoundaryCandidate(
                 phase: $phase,
                 weekNumber: $weekNumber,
                 dayOfWeek: $dayOfWeek,
+                monthKey: $monthKey,
                 rule: $rule,
                 ruleStart: $ruleStart,
                 ruleEnd: $ruleEnd,
@@ -852,12 +911,26 @@ final readonly class AutoScheduleSolver
                 earlyCountByStaff: $earlyCountByStaff,
                 lateCountByStaff: $lateCountByStaff,
                 lateGapCountByStaff: $lateGapCountByStaff,
+                monthlyPhaseCounts: $monthlyPhaseCounts,
+                monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                 fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
                 prevWeekFridayEnds: $prevWeekFridayEnds,
                 assignedAreasToday: $assignedAreasToday,
+                blockedByMonthlyCap: $blockedByMonthlyCap,
             );
 
             if ($bestCandidate === null) {
+                if ($blockedByMonthlyCap) {
+                    $warning = sprintf(
+                        'KW %d %s - %s: Keine freie Person verfuegbar, da geeignete Mitarbeitende ihr Monats- oder Wochentags-Monatslimit (%s) erreicht haben.',
+                        $weekNumber,
+                        self::WEEKDAY_LABELS[$dayOfWeek],
+                        $rule->name,
+                        $monthKey,
+                    );
+                    $fairnessWarnings[] = $warning;
+                    $weekNotes[] = $warning;
+                }
                 break;
             }
 
@@ -891,6 +964,8 @@ final readonly class AutoScheduleSolver
             } else {
                 ++$lateGapCountByStaff[$staffKey];
             }
+            $monthlyPhaseCounts[$phase][$monthKey][$staffKey] = ($monthlyPhaseCounts[$phase][$monthKey][$staffKey] ?? 0) + 1;
+            $monthlyWeekdayPhaseCounts[$phase][$monthKey][$dayOfWeek][$staffKey] = ($monthlyWeekdayPhaseCounts[$phase][$monthKey][$dayOfWeek][$staffKey] ?? 0) + 1;
 
             if ($staff->areaId !== null) {
                 $areaKey = $staff->areaId->toString();
@@ -904,20 +979,22 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param 'early'|'late'|'late_gap'                      $phase
-     * @param list<StaffMemberRecord>                        $activeStaff
-     * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
-     * @param array<string, DailyShiftDuration>              $durationsByStaff
-     * @param list<StaffingRuleRecord>                       $activeRules
-     * @param array<string, array<int, DayEntryRecord>>      $workingDaysByStaff
-     * @param array<string, array<int, bool>>                $schedulable
-     * @param array<string, int>                             $remainingWorkdays
-     * @param array<string, int>                             $earlyCountByStaff
-     * @param array<string, int>                             $lateCountByStaff
-     * @param array<string, int>                             $lateGapCountByStaff
-     * @param array<string, list<int>>                       $fridayLateWeeksByStaff
-     * @param array<string, int>                             $prevWeekFridayEnds
-     * @param array<string, int>                             $assignedAreasToday
+     * @param 'early'|'late'|'late_gap'                                                       $phase
+     * @param list<StaffMemberRecord>                                                         $activeStaff
+     * @param array<string, EmployeeSchedulingProfileRecord>                                  $profilesByStaff
+     * @param array<string, DailyShiftDuration>                                               $durationsByStaff
+     * @param list<StaffingRuleRecord>                                                        $activeRules
+     * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
+     * @param array<string, array<int, bool>>                                                 $schedulable
+     * @param array<string, int>                                                              $remainingWorkdays
+     * @param array<string, int>                                                              $earlyCountByStaff
+     * @param array<string, int>                                                              $lateCountByStaff
+     * @param array<string, int>                                                              $lateGapCountByStaff
+     * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
+     * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
+     * @param array<string, list<int>>                                                        $fridayLateWeeksByStaff
+     * @param array<string, int>                                                              $prevWeekFridayEnds
+     * @param array<string, int>                                                              $assignedAreasToday
      *
      * @return ?array{staff: StaffMemberRecord, block: ShiftBlockRecord, violatesRollingFriday: bool}
      */
@@ -925,6 +1002,7 @@ final readonly class AutoScheduleSolver
         string $phase,
         int $weekNumber,
         int $dayOfWeek,
+        string $monthKey,
         StaffingRuleRecord $rule,
         int $ruleStart,
         int $ruleEnd,
@@ -944,9 +1022,12 @@ final readonly class AutoScheduleSolver
         array $earlyCountByStaff,
         array $lateCountByStaff,
         array $lateGapCountByStaff,
+        array $monthlyPhaseCounts,
+        array $monthlyWeekdayPhaseCounts,
         array $fridayLateWeeksByStaff,
         array $prevWeekFridayEnds,
         array $assignedAreasToday,
+        bool &$blockedByMonthlyCap,
     ): ?array {
         /** @var list<array{staff: StaffMemberRecord, block: ShiftBlockRecord, score: int, violatesRollingFriday: bool}> $compliant */
         $compliant = [];
@@ -1021,6 +1102,26 @@ final readonly class AutoScheduleSolver
                 }
             }
 
+            // Hard monthly and weekday-monthly caps per shift type (per-employee overrides facility-wide late default)
+            $effectiveMaxPerMonth = ($allowance !== null && $allowance->maxPerMonth !== null)
+                ? $allowance->maxPerMonth
+                : ($phase === 'late' ? $policy->defaultMaxLateShiftsPerMonth : null);
+            $effectiveMaxWeekdayInMonth = ($allowance !== null && $allowance->maxForWeekdayInMonth($dayOfWeek) !== null)
+                ? $allowance->maxForWeekdayInMonth($dayOfWeek)
+                : ($phase === 'late' ? $policy->defaultMaxLateShiftsForWeekdayInMonth($dayOfWeek) : null);
+
+            $currentMonthlyCount = $monthlyPhaseCounts[$phase][$monthKey][$staffKey] ?? 0;
+            $currentWeekdayMonthlyCount = $monthlyWeekdayPhaseCounts[$phase][$monthKey][$dayOfWeek][$staffKey] ?? 0;
+
+            if ($effectiveMaxPerMonth !== null && $currentMonthlyCount >= $effectiveMaxPerMonth) {
+                $blockedByMonthlyCap = true;
+                continue;
+            }
+            if ($effectiveMaxWeekdayInMonth !== null && $currentWeekdayMonthlyCount >= $effectiveMaxWeekdayInMonth) {
+                $blockedByMonthlyCap = true;
+                continue;
+            }
+
             // Enforce statutory rest period against adjacent days
             if (!$this->satisfiesRestPeriod(
                 dayOfWeek: $dayOfWeek,
@@ -1082,6 +1183,8 @@ final readonly class AutoScheduleSolver
             }
 
             $score -= $currentPhaseCount * 140;
+            $score -= $currentMonthlyCount * 20;
+            $score -= $currentWeekdayMonthlyCount * 15;
             $totalBoundaryCount = $earlyCountByStaff[$staffKey] + $lateCountByStaff[$staffKey] + $lateGapCountByStaff[$staffKey];
             $score -= $totalBoundaryCount * 35;
 
@@ -1859,6 +1962,113 @@ final readonly class AutoScheduleSolver
         }
 
         return [990, 1050]; // 16:30 - 17:30
+    }
+
+    /**
+     * @param list<StaffingRuleRecord> $rules
+     *
+     * @return ?array{0: int, 1: int}
+     */
+    private function resolvePhaseWindow(array $rules, ?ShiftTypeRecord $shiftType): ?array
+    {
+        if ($rules !== []) {
+            $start = \PHP_INT_MAX;
+            $end = 0;
+            foreach ($rules as $rule) {
+                $start = min($start, ($rule->startHour * 60) + $rule->startMinute);
+                $end = max($end, ($rule->endHour * 60) + $rule->endMinute);
+            }
+
+            return [$start, $end];
+        }
+
+        if ($shiftType !== null) {
+            return [$this->shiftTypeStart($shiftType), $this->shiftTypeEnd($shiftType)];
+        }
+
+        return null;
+    }
+
+    /**
+     * Scans all other weeks in the workspace belonging to the same calendar month(s)
+     * as the target week to compute monthly and weekday-monthly boundary shift counts.
+     *
+     * @param list<string>                   $touchedMonths
+     * @param array<int, WeekScheduleRecord> $weeksByNumber
+     * @param ?array{0: int, 1: int}         $earlyWindow
+     * @param ?array{0: int, 1: int}         $lateGapWindow
+     *
+     * @return array{
+     *     0: array<'early'|'late'|'late_gap', array<string, array<string, int>>>,
+     *     1: array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>>,
+     * }
+     */
+    private function collectMonthlyPhaseCounts(
+        int $planningYear,
+        int $targetWeekNumber,
+        int $toWeek,
+        ApplyConflictMode $conflictMode,
+        array $touchedMonths,
+        array $weeksByNumber,
+        int $lateWindowStart,
+        int $lateWindowEnd,
+        ?array $earlyWindow,
+        ?array $lateGapWindow,
+    ): array {
+        /** @var array<'early'|'late'|'late_gap', array<string, array<string, int>>> $monthly */
+        $monthly = ['early' => [], 'late' => [], 'late_gap' => []];
+        /** @var array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekday */
+        $monthlyWeekday = ['early' => [], 'late' => [], 'late_gap' => []];
+
+        $touchedSet = array_fill_keys($touchedMonths, true);
+
+        foreach ($weeksByNumber as $otherWeekNum => $otherWeek) {
+            if ($otherWeekNum === $targetWeekNumber) {
+                continue;
+            }
+            if ($conflictMode === ApplyConflictMode::PreserveAbsencesOnly && $otherWeekNum > $targetWeekNumber && $otherWeekNum <= $toWeek) {
+                continue;
+            }
+
+            $otherIsoWeek = new IsoWeek($planningYear, $otherWeekNum);
+            /** @var array<int, string> $matchingDayMonths */
+            $matchingDayMonths = [];
+            for ($d = 1; $d <= 5; ++$d) {
+                $mKey = $otherIsoWeek->weekday($d)->format('Y-m');
+                if (isset($touchedSet[$mKey])) {
+                    $matchingDayMonths[$d] = $mKey;
+                }
+            }
+
+            if ($matchingDayMonths === []) {
+                continue;
+            }
+
+            foreach ($otherWeek->employeeRows as $row) {
+                $staffKey = $row->staffId->toString();
+                foreach ($matchingDayMonths as $d => $mKey) {
+                    $dayEntry = $row->days[$d] ?? null;
+                    if ($dayEntry === null || !$this->hasExistingShift($dayEntry)) {
+                        continue;
+                    }
+
+                    if ($this->entryCoversWindow($dayEntry, $lateWindowStart, $lateWindowEnd)) {
+                        $monthly['late'][$mKey][$staffKey] = ($monthly['late'][$mKey][$staffKey] ?? 0) + 1;
+                        $monthlyWeekday['late'][$mKey][$d][$staffKey] = ($monthlyWeekday['late'][$mKey][$d][$staffKey] ?? 0) + 1;
+                    }
+                    if ($earlyWindow !== null && $this->entryCoversWindow($dayEntry, $earlyWindow[0], $earlyWindow[1])) {
+                        $monthly['early'][$mKey][$staffKey] = ($monthly['early'][$mKey][$staffKey] ?? 0) + 1;
+                        $monthlyWeekday['early'][$mKey][$d][$staffKey] = ($monthlyWeekday['early'][$mKey][$d][$staffKey] ?? 0) + 1;
+                    }
+                    if ($lateGapWindow !== null && $this->entryCoversWindow($dayEntry, $lateGapWindow[0], $lateGapWindow[1])) {
+                        $monthly['late_gap'][$mKey][$staffKey] = ($monthly['late_gap'][$mKey][$staffKey] ?? 0) + 1;
+                        $monthlyWeekday['late_gap'][$mKey][$d][$staffKey] = ($monthlyWeekday['late_gap'][$mKey][$d][$staffKey] ?? 0) + 1;
+                    }
+                }
+            }
+        }
+
+        return [$monthly, $monthlyWeekday];
     }
 
     /**

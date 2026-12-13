@@ -19,8 +19,16 @@ final readonly class EmployeeShiftAllowanceRecord
     public array $preferredWeekdays;
 
     /**
-     * @param list<int> $allowedWeekdays   Subset of 1..5; empty list means all allowed employee weekdays
-     * @param list<int> $preferredWeekdays Subset of 1..5; soft preference for assigning this shift type
+     * Keyed by weekday 1..5 -> max occurrences per calendar month for this shift type.
+     *
+     * @var array<int, int>
+     */
+    public array $maxPerWeekdayInMonth;
+
+    /**
+     * @param list<int>       $allowedWeekdays      Subset of 1..5; empty list means all allowed employee weekdays
+     * @param list<int>       $preferredWeekdays    Subset of 1..5; soft preference for assigning this shift type
+     * @param array<int, int> $maxPerWeekdayInMonth Optional per-weekday monthly caps (weekday 1..5 => 0..5)
      */
     public function __construct(
         string $shiftTypeId,
@@ -29,6 +37,8 @@ final readonly class EmployeeShiftAllowanceRecord
         public int $minPerWeek = 0,
         public int $targetPerWeek = 0,
         public int $maxPerWeek = 5,
+        public ?int $maxPerMonth = null,
+        array $maxPerWeekdayInMonth = [],
     ) {
         $trimmedShiftTypeId = trim($shiftTypeId);
         if ($trimmedShiftTypeId === '') {
@@ -55,9 +65,14 @@ final readonly class EmployeeShiftAllowanceRecord
             throw new \InvalidArgumentException('Zielanzahl pro Woche darf Maximalanzahl nicht ueberschreiten.');
         }
 
+        if ($this->maxPerMonth !== null && ($this->maxPerMonth < 0 || $this->maxPerMonth > 31)) {
+            throw new \InvalidArgumentException('Maximalanzahl pro Monat muss zwischen 0 und 31 liegen.');
+        }
+
         $this->shiftTypeId = $trimmedShiftTypeId;
         $this->allowedWeekdays = self::normalizeWeekdays($allowedWeekdays);
         $this->preferredWeekdays = self::normalizeWeekdays($preferredWeekdays);
+        $this->maxPerWeekdayInMonth = self::normalizeWeekdayMonthlyCaps($maxPerWeekdayInMonth);
     }
 
     public function allowsWeekday(int $dayOfWeek): bool
@@ -78,6 +93,11 @@ final readonly class EmployeeShiftAllowanceRecord
         return in_array($dayOfWeek, $this->preferredWeekdays, true);
     }
 
+    public function maxForWeekdayInMonth(int $dayOfWeek): ?int
+    {
+        return $this->maxPerWeekdayInMonth[$dayOfWeek] ?? null;
+    }
+
     /**
      * @param list<int> $weekdays
      *
@@ -96,5 +116,28 @@ final readonly class EmployeeShiftAllowanceRecord
         ksort($normalized);
 
         return array_values($normalized);
+    }
+
+    /**
+     * @param array<int, int> $caps
+     *
+     * @return array<int, int>
+     */
+    private static function normalizeWeekdayMonthlyCaps(array $caps): array
+    {
+        $normalized = [];
+        foreach ($caps as $day => $maxCount) {
+            if ($day < 1 || $day > 5) {
+                throw new \InvalidArgumentException(sprintf('Wochentag "%d" fuer Monatslimit muss zwischen 1 (Mo) und 5 (Fr) liegen.', $day));
+            }
+            if ($maxCount < 0 || $maxCount > 5) {
+                throw new \InvalidArgumentException(sprintf('Wochentags-Monatslimit "%d" muss zwischen 0 und 5 liegen.', $maxCount));
+            }
+            $normalized[$day] = $maxCount;
+        }
+
+        ksort($normalized);
+
+        return $normalized;
     }
 }

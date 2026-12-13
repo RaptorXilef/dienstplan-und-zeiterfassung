@@ -361,7 +361,7 @@ final readonly class WorkspaceSnapshotSerializer
                 $config->rollingRotations,
             ),
             'employee_profiles' => array_map(
-                static fn (EmployeeSchedulingProfileRecord $profile): array => [
+                fn (EmployeeSchedulingProfileRecord $profile): array => [
                     'staff_id' => $profile->staffId->toString(),
                     'auto_schedule_enabled' => $profile->autoScheduleEnabled,
                     'allowed_weekdays' => $profile->allowedWeekdays,
@@ -373,13 +373,15 @@ final readonly class WorkspaceSnapshotSerializer
                     'preferred_start_minute' => $profile->preferredStartMinute,
                     'allow_secondary_areas' => $profile->allowSecondaryAreas,
                     'shift_allowances' => array_map(
-                        static fn (EmployeeShiftAllowanceRecord $allowance): array => [
+                        fn (EmployeeShiftAllowanceRecord $allowance): array => [
                             'shift_type_id' => $allowance->shiftTypeId,
                             'allowed_weekdays' => $allowance->allowedWeekdays,
                             'preferred_weekdays' => $allowance->preferredWeekdays,
                             'min_per_week' => $allowance->minPerWeek,
                             'target_per_week' => $allowance->targetPerWeek,
                             'max_per_week' => $allowance->maxPerWeek,
+                            'max_per_month' => $allowance->maxPerMonth,
+                            'max_per_weekday_in_month' => $this->weekdayIntMapToArray($allowance->maxPerWeekdayInMonth),
                         ],
                         $profile->shiftAllowances,
                     ),
@@ -396,6 +398,8 @@ final readonly class WorkspaceSnapshotSerializer
                 'late_gap_shift_type_code' => $config->fairnessPolicy->lateGapShiftTypeCode,
                 'enforce_min_rest_period' => $config->fairnessPolicy->enforceMinRestPeriod,
                 'enforce_max_daily_work_time' => $config->fairnessPolicy->enforceMaxDailyWorkTime,
+                'default_max_late_shifts_per_month' => $config->fairnessPolicy->defaultMaxLateShiftsPerMonth,
+                'default_max_late_shifts_per_weekday_in_month' => $this->weekdayIntMapToArray($config->fairnessPolicy->defaultMaxLateShiftsPerWeekdayInMonth),
             ] : null,
         ];
     }
@@ -534,6 +538,8 @@ final readonly class WorkspaceSnapshotSerializer
                     minPerWeek: $this->optionalInt($allowanceRaw, 'min_per_week') ?? 0,
                     targetPerWeek: $this->optionalInt($allowanceRaw, 'target_per_week') ?? 0,
                     maxPerWeek: $this->optionalInt($allowanceRaw, 'max_per_week') ?? 5,
+                    maxPerMonth: $this->optionalInt($allowanceRaw, 'max_per_month'),
+                    maxPerWeekdayInMonth: $this->optionalWeekdayIntMap($allowanceRaw, 'max_per_weekday_in_month'),
                 );
             }
 
@@ -572,6 +578,8 @@ final readonly class WorkspaceSnapshotSerializer
                 lateGapShiftTypeCode: $this->optionalString($fpRaw, 'late_gap_shift_type_code') ?? 'spaetschicht',
                 enforceMinRestPeriod: $this->optionalBool($fpRaw, 'enforce_min_rest_period', true),
                 enforceMaxDailyWorkTime: $this->optionalBool($fpRaw, 'enforce_max_daily_work_time', true),
+                defaultMaxLateShiftsPerMonth: $this->optionalInt($fpRaw, 'default_max_late_shifts_per_month'),
+                defaultMaxLateShiftsPerWeekdayInMonth: $this->optionalWeekdayIntMap($fpRaw, 'default_max_late_shifts_per_weekday_in_month'),
             );
         }
 
@@ -862,5 +870,47 @@ final readonly class WorkspaceSnapshotSerializer
         }
 
         return $data[$key];
+    }
+
+    /**
+     * @param array<int, int> $map
+     *
+     * @return array<int, int>
+     */
+    private function weekdayIntMapToArray(array $map): array
+    {
+        $serialized = [];
+        foreach ($map as $day => $value) {
+            $serialized[$day] = $value;
+        }
+        ksort($serialized);
+
+        return $serialized;
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     *
+     * @return array<int, int>
+     */
+    private function optionalWeekdayIntMap(array $data, string $key): array
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return [];
+        }
+
+        if (!is_array($data[$key])) {
+            throw new InvalidWorkspaceArchiveException(sprintf('Feld "%s" muss ein Objekt/Array mit Wochentagen sein.', $key));
+        }
+
+        $result = [];
+        foreach ($data[$key] as $dayKey => $value) {
+            if ((!is_int($dayKey) && !ctype_digit((string) $dayKey)) || !is_int($value)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Eintrag in "%s".', $key));
+            }
+            $result[(int) $dayKey] = $value;
+        }
+
+        return $result;
     }
 }

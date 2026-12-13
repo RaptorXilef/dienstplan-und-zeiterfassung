@@ -79,6 +79,8 @@ final class AutoScheduleController extends AbstractController
                 lateGapShiftTypeCode: $request->request->getString('late_gap_shift_type_code', 'spaetschicht'),
                 enforceMinRestPeriod: $request->request->getBoolean('enforce_min_rest_period', false),
                 enforceMaxDailyWorkTime: $request->request->getBoolean('enforce_max_daily_work_time', false),
+                defaultMaxLateShiftsPerMonth: $this->parseOptionalNonNegativeInt($request->request->getString('default_max_late_shifts_per_month', ''), 'Standard-Max Spaetdienste/Monat'),
+                defaultMaxLateShiftsPerWeekdayInMonth: $this->parseWeekdayMonthlyCapMap($request->request->all('default_max_late_shifts_per_weekday'), 'Standard-Max Spaetdienste/Wochentag im Monat'),
             ));
             $this->addFlash('success', 'Fairness- und Ruhezeit-Regeln wurden gespeichert.');
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
@@ -285,6 +287,8 @@ final class AutoScheduleController extends AbstractController
         $minRaw = $request->request->all('allowance_min');
         $targetRaw = $request->request->all('allowance_target');
         $maxRaw = $request->request->all('allowance_max');
+        $maxPerMonthRaw = $request->request->all('allowance_max_per_month');
+        $maxPerWeekdayRaw = $request->request->all('allowance_max_per_weekday');
 
         $allowances = [];
         foreach ($enabledRaw as $shiftTypeId => $enabledFlag) {
@@ -302,6 +306,10 @@ final class AutoScheduleController extends AbstractController
             $minVal = $this->parseRequiredNonNegativeInt(is_scalar($minRaw[$shiftTypeId] ?? null) ? (string) $minRaw[$shiftTypeId] : '0', 'Min/Woche');
             $targetVal = $this->parseRequiredNonNegativeInt(is_scalar($targetRaw[$shiftTypeId] ?? null) ? (string) $targetRaw[$shiftTypeId] : '0', 'Ziel/Woche');
             $maxVal = $this->parseRequiredNonNegativeInt(is_scalar($maxRaw[$shiftTypeId] ?? null) ? (string) $maxRaw[$shiftTypeId] : '5', 'Max/Woche');
+            $maxMonthVal = $this->parseOptionalNonNegativeInt(is_scalar($maxPerMonthRaw[$shiftTypeId] ?? null) ? (string) $maxPerMonthRaw[$shiftTypeId] : '', 'Max/Monat');
+            $maxWeekdayMap = is_array($maxPerWeekdayRaw[$shiftTypeId] ?? null)
+                ? $this->parseWeekdayMonthlyCapMap($maxPerWeekdayRaw[$shiftTypeId], 'Max/Wochentag im Monat')
+                : [];
 
             $allowances[] = new EmployeeShiftAllowanceRecord(
                 shiftTypeId: $shiftTypeId,
@@ -310,6 +318,8 @@ final class AutoScheduleController extends AbstractController
                 minPerWeek: $minVal,
                 targetPerWeek: $targetVal,
                 maxPerWeek: $maxVal,
+                maxPerMonth: $maxMonthVal,
+                maxPerWeekdayInMonth: $maxWeekdayMap,
             );
         }
 
@@ -419,6 +429,42 @@ final class AutoScheduleController extends AbstractController
         }
 
         return (int) $trimmed;
+    }
+
+    private function parseOptionalNonNegativeInt(string $raw, string $label): ?int
+    {
+        $trimmed = trim($raw);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        return $this->parseRequiredNonNegativeInt($trimmed, $label);
+    }
+
+    /**
+     * @param array<array-key, mixed> $rawMap
+     *
+     * @return array<int, int>
+     */
+    private function parseWeekdayMonthlyCapMap(array $rawMap, string $label): array
+    {
+        $result = [];
+        foreach ($rawMap as $dayKey => $rawValue) {
+            if (!is_int($dayKey) && !ctype_digit((string) $dayKey)) {
+                continue;
+            }
+            $day = (int) $dayKey;
+            if ($day < 1 || $day > 5 || !is_scalar($rawValue)) {
+                continue;
+            }
+            $trimmed = trim((string) $rawValue);
+            if ($trimmed === '') {
+                continue;
+            }
+            $result[$day] = $this->parseRequiredNonNegativeInt($trimmed, sprintf('%s (%s)', $label, self::WEEKDAY_LABELS[$day]));
+        }
+
+        return $result;
     }
 
     private function parseFacilityId(string $id): FacilityId

@@ -941,6 +941,19 @@
 
                     <div class="form-row">
                         <div class="form-field">
+                            <label for="fp-max-late-month">Max. Spaetdienste / Monat (optional)</label>
+                            <input id="fp-max-late-month" name="default_max_late_shifts_per_month" type="number" min="0" max="31" placeholder="z. B. 5" value="{{ policy.defaultMaxLateShiftsPerMonth is not null ? policy.defaultMaxLateShiftsPerMonth : '' }}">
+                        </div>
+                        {% for dayNum, dayLabel in weekdayLabels %}
+                            <div class="form-field">
+                                <label for="fp-max-late-wd-{{ dayNum }}">Max. {{ dayLabel }} / Monat</label>
+                                <input id="fp-max-late-wd-{{ dayNum }}" name="default_max_late_shifts_per_weekday[{{ dayNum }}]" type="number" min="0" max="5" placeholder="z. B. 3" value="{{ policy.defaultMaxLateShiftsForWeekdayInMonth(dayNum) is not null ? policy.defaultMaxLateShiftsForWeekdayInMonth(dayNum) : '' }}">
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-field">
                             <label for="fp-early-code">Schichttyp-Code Fruehdienst</label>
                             <input id="fp-early-code" name="early_shift_type_code" type="text" maxlength="64" value="{{ policy.earlyShiftTypeCode }}">
                         </div>
@@ -974,6 +987,15 @@
                     <span class="badge">Ziel Spaetdienste/Woche: {{ policy.defaultTargetLateShiftsPerWeek }}</span>
                     <span class="badge">Max. Spaetdienste/Woche: {{ policy.defaultMaxLateShiftsPerWeek }}</span>
                     <span class="badge">Freitags-Spaetdienst: max. {{ policy.maxFridayLateShiftsPerRollingWeeks }}x in {{ policy.fridayLateShiftRollingWindowWeeks }} Wochen</span>
+                    {% if policy.defaultMaxLateShiftsPerMonth is not null %}
+                        <span class="badge">Max. Spaetdienste/Monat: {{ policy.defaultMaxLateShiftsPerMonth }}</span>
+                    {% endif %}
+                    {% if policy.defaultMaxLateShiftsPerWeekdayInMonth is not empty %}
+                        <span class="badge">
+                            Max./Wochentag im Monat:
+                            {% for d, cap in policy.defaultMaxLateShiftsPerWeekdayInMonth %}{{ weekdayLabels[d] }} {{ cap }}x{% if not loop.last %}, {% endif %}{% endfor %}
+                        </span>
+                    {% endif %}
                     <span class="badge badge-muted">Ruhezeit: {{ policy.enforceMinRestPeriod ? 'aktiv (11h/12h)' : 'aus' }}</span>
                     <span class="badge badge-muted">Max. Tagesarbeitszeit: {{ policy.enforceMaxDailyWorkTime ? 'aktiv (10h/8h)' : 'aus' }}</span>
                 </div>
@@ -1045,6 +1067,12 @@
                                                         Wunsch {% for d in allowance.preferredWeekdays %}{{ weekdayLabels[d] }}{% if not loop.last %}/{% endif %}{% endfor %},
                                                     {% endif %}
                                                     Min {{ allowance.minPerWeek }} / Ziel {{ allowance.targetPerWeek }} / Max {{ allowance.maxPerWeek }}
+                                                    {% if allowance.maxPerMonth is not null %}
+                                                        | Max/Monat {{ allowance.maxPerMonth }}
+                                                    {% endif %}
+                                                    {% if allowance.maxPerWeekdayInMonth is not empty %}
+                                                        | Monat/Tag: {% for d, cap in allowance.maxPerWeekdayInMonth %}{{ weekdayLabels[d] }} {{ cap }}x{% if not loop.last %}, {% endif %}{% endfor %}
+                                                    {% endif %}
                                                 </div>
                                             {% endfor %}
                                         {% endif %}
@@ -1147,6 +1175,21 @@
                                                 <div class="form-field">
                                                     <label for="al-max-{{ st.id }}">Max/Woche</label>
                                                     <input id="al-max-{{ st.id }}" name="allowance_max[{{ st.id }}]" type="number" min="0" max="5" value="2">
+                                                </div>
+                                                <div class="form-field">
+                                                    <label for="al-max-month-{{ st.id }}">Max/Monat (opt.)</label>
+                                                    <input id="al-max-month-{{ st.id }}" name="allowance_max_per_month[{{ st.id }}]" type="number" min="0" max="31" placeholder="z. B. 5">
+                                                </div>
+                                            </div>
+                                            <div class="form-field">
+                                                <span class="text-muted">Max. pro Wochentag im Monat (optional, z. B. Mo = 3):</span>
+                                                <div class="form-row">
+                                                    {% for dayNum, dayLabel in weekdayLabels %}
+                                                        <div class="form-field">
+                                                            <label for="al-wd-month-{{ st.id }}-{{ dayNum }}">{{ dayLabel }}</label>
+                                                            <input id="al-wd-month-{{ st.id }}-{{ dayNum }}" name="allowance_max_per_weekday[{{ st.id }}][{{ dayNum }}]" type="number" min="0" max="5" placeholder="-">
+                                                        </div>
+                                                    {% endfor %}
                                                 </div>
                                             </div>
                                             <div class="form-field">

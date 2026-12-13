@@ -42,6 +42,8 @@ final readonly class SaveFairnessPolicyHandler
             lateGapShiftTypeCode: $command->lateGapShiftTypeCode,
             enforceMinRestPeriod: $command->enforceMinRestPeriod,
             enforceMaxDailyWorkTime: $command->enforceMaxDailyWorkTime,
+            defaultMaxLateShiftsPerMonth: $command->defaultMaxLateShiftsPerMonth,
+            defaultMaxLateShiftsPerWeekdayInMonth: $command->defaultMaxLateShiftsPerWeekdayInMonth,
         );
 
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes($this->idGenerator);

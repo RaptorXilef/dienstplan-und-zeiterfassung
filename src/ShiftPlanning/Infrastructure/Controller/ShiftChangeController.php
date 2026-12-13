@@ -1,0 +1,266 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Infrastructure\Controller;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeDatabaseRequiredException;
+use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeNotFoundException;
+use App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalService;
+use App\ShiftPlanning\Application\ChangeProposal\SubmitShiftChangeProposalCommand;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalStatus;
+use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class ShiftChangeController extends AbstractController
+{
+    public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly ShiftChangeProposalService $proposalService,
+    ) {
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes', name: 'app_schedule_changes', methods: ['GET'])]
+    public function index(string $facilityId, Request $request): Response
+    {
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        $rawDate = trim($request->query->getString('date'));
+
+        try {
+            $hub = $this->proposalService->loadHub(
+                facilityId: $parsedFacilityId,
+                actor: $actor,
+                selectedDateIso: $rawDate !== '' ? $rawDate : null,
+            );
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        return $this->render('schedule/changes.html.twig', [
+            'hub' => $hub,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes/submit', name: 'app_schedule_changes_submit', methods: ['POST'])]
+    public function submit(string $facilityId, Request $request): Response
+    {
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        $this->assertValidCsrfToken('shift_change_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $rawType = trim($request->request->getString('type'));
+        $type = ShiftChangeProposalType::tryFrom($rawType);
+        $workDateIso = trim($request->request->getString('work_date'));
+
+        if ($type === null) {
+            $this->addFlash('error', 'Ungueltiger Vorschlagstyp.');
+
+            return $this->redirectToRoute('app_schedule_changes', ['facilityId' => $parsedFacilityId->toString()]);
+        }
+
+        try {
+            $rawInitiatorId = trim($request->request->getString('initiator_staff_id'));
+            $rawPartnerId = trim($request->request->getString('partner_staff_id'));
+
+            $proposal = $this->proposalService->submitProposal(new SubmitShiftChangeProposalCommand(
+                facilityId: $parsedFacilityId,
+                actor: $actor,
+                type: $type,
+                workDateIso: $workDateIso,
+                initiatorStaffId: $rawInitiatorId !== '' ? $this->parseStaffId($rawInitiatorId) : null,
+                partnerStaffId: $rawPartnerId !== '' ? $this->parseStaffId($rawPartnerId) : null,
+                initiatorBlock1Start: $request->request->getString('initiator_block1_start'),
+                initiatorBlock1End: $request->request->getString('initiator_block1_end'),
+                initiatorBlock2Start: $request->request->getString('initiator_block2_start') ?: null,
+                initiatorBlock2End: $request->request->getString('initiator_block2_end') ?: null,
+                partnerBlock1Start: $request->request->getString('partner_block1_start') ?: null,
+                partnerBlock1End: $request->request->getString('partner_block1_end') ?: null,
+                partnerBlock2Start: $request->request->getString('partner_block2_start') ?: null,
+                partnerBlock2End: $request->request->getString('partner_block2_end') ?: null,
+                reason: $request->request->getString('reason') ?: null,
+                applyImmediately: $request->request->getBoolean('apply_immediately', false),
+            ));
+
+            if ($proposal->getStatus() === ShiftChangeProposalStatus::Approved) {
+                $this->addFlash('success', sprintf('%s fuer %s wurde direkt bestaetigt und im Dienstplan uebernommen.', $proposal->getType()->label(), $proposal->getWorkDate()->format('d.m.Y')));
+            } elseif ($proposal->getStatus() === ShiftChangeProposalStatus::PendingPartner) {
+                $this->addFlash('success', sprintf('Diensttausch fuer %s wurde vorgeschlagen und wartet auf Zustimmung des Tauschpartners oder der Planung/Leitung.', $proposal->getWorkDate()->format('d.m.Y')));
+            } else {
+                $this->addFlash('success', sprintf('%s fuer %s wurde eingereicht und wartet auf Bestaetigung durch Dienstplaner/Leitung.', $proposal->getType()->label(), $proposal->getWorkDate()->format('d.m.Y')));
+            }
+
+            if ($proposal->getCoverageWarningSummary() !== null) {
+                $this->addFlash('warning', $proposal->getCoverageWarningSummary());
+            }
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_schedule_changes', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'date' => $workDateIso !== '' ? $workDateIso : null,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/accept-partner', name: 'app_schedule_changes_accept_partner', methods: ['POST'])]
+    public function acceptPartner(string $facilityId, string $proposalId, Request $request): Response
+    {
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        $this->assertValidCsrfToken('shift_change_accept_partner_'.$proposalId, $request->request->getString('_token'));
+
+        try {
+            $proposal = $this->proposalService->acceptAsPartner($parsedFacilityId, $proposalId, $actor);
+            $this->addFlash('success', sprintf(
+                'Diensttausch fuer %s wurde von beiden Mitarbeitenden bestaetigt und direkt in den Dienstplan uebernommen.',
+                $proposal->getWorkDate()->format('d.m.Y'),
+            ));
+            if ($proposal->getCoverageWarningSummary() !== null) {
+                $this->addFlash('warning', $proposal->getCoverageWarningSummary());
+            }
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage());
+        } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_schedule_changes', ['facilityId' => $parsedFacilityId->toString()]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/approve', name: 'app_schedule_changes_approve', methods: ['POST'])]
+    public function approve(string $facilityId, string $proposalId, Request $request): Response
+    {
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        $this->assertValidCsrfToken('shift_change_approve_'.$proposalId, $request->request->getString('_token'));
+
+        try {
+            $proposal = $this->proposalService->approveAsPlanner(
+                facilityId: $parsedFacilityId,
+                proposalId: $proposalId,
+                actor: $actor,
+                decisionReason: $request->request->getString('decision_reason') ?: null,
+            );
+            $this->addFlash('success', sprintf(
+                '%s fuer %s wurde bestaetigt und direkt in den Dienstplan uebernommen.',
+                $proposal->getType()->label(),
+                $proposal->getWorkDate()->format('d.m.Y'),
+            ));
+            if ($proposal->getCoverageWarningSummary() !== null) {
+                $this->addFlash('warning', $proposal->getCoverageWarningSummary());
+            }
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage());
+        } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_schedule_changes', ['facilityId' => $parsedFacilityId->toString()]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/reject', name: 'app_schedule_changes_reject', methods: ['POST'])]
+    public function reject(string $facilityId, string $proposalId, Request $request): Response
+    {
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        $this->assertValidCsrfToken('shift_change_reject_'.$proposalId, $request->request->getString('_token'));
+
+        try {
+            $proposal = $this->proposalService->rejectProposal(
+                facilityId: $parsedFacilityId,
+                proposalId: $proposalId,
+                actor: $actor,
+                decisionReason: $request->request->getString('decision_reason') ?: null,
+            );
+            $this->addFlash('success', sprintf('%s fuer %s wurde abgelehnt.', $proposal->getType()->label(), $proposal->getWorkDate()->format('d.m.Y')));
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage());
+        } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_schedule_changes', ['facilityId' => $parsedFacilityId->toString()]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes/{proposalId}/cancel', name: 'app_schedule_changes_cancel', methods: ['POST'])]
+    public function cancel(string $facilityId, string $proposalId, Request $request): Response
+    {
+        [$parsedFacilityId, $actor] = $this->resolveFacilityAndRequireAccess($facilityId);
+        $this->assertValidCsrfToken('shift_change_cancel_'.$proposalId, $request->request->getString('_token'));
+
+        try {
+            $proposal = $this->proposalService->cancelProposal($parsedFacilityId, $proposalId, $actor);
+            $this->addFlash('success', sprintf('%s fuer %s wurde zurueckgezogen.', $proposal->getType()->label(), $proposal->getWorkDate()->format('d.m.Y')));
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage());
+        } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_schedule_changes', ['facilityId' => $parsedFacilityId->toString()]);
+    }
+
+    /**
+     * @return array{0: FacilityId, 1: \App\Contracts\Security\AuthenticatedActorInterface}
+     */
+    private function resolveFacilityAndRequireAccess(string $rawFacilityId): array
+    {
+        $facilityId = $this->parseFacilityId($rawFacilityId);
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::ScheduleViewPublic->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId),
+        );
+
+        return [$facilityId, $this->actorProvider->requireCurrentActor()];
+    }
+
+    private function parseFacilityId(string $id): FacilityId
+    {
+        try {
+            return FacilityId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function parseStaffId(string $id): StaffId
+    {
+        try {
+            return StaffId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new ScheduleInputValidationException('Ungueltige Mitarbeiter-ID.');
+        }
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

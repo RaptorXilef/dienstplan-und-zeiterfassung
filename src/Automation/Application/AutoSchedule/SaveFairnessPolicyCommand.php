@@ -8,6 +8,9 @@ use App\SharedKernel\Domain\FacilityId;
 
 final readonly class SaveFairnessPolicyCommand
 {
+    /**
+     * @param array<int, int> $defaultMaxLateShiftsPerWeekdayInMonth
+     */
     public function __construct(
         public FacilityId $facilityId,
         public int $defaultTargetLateShiftsPerWeek,
@@ -19,6 +22,8 @@ final readonly class SaveFairnessPolicyCommand
         public string $lateGapShiftTypeCode,
         public bool $enforceMinRestPeriod,
         public bool $enforceMaxDailyWorkTime,
+        public ?int $defaultMaxLateShiftsPerMonth = null,
+        public array $defaultMaxLateShiftsPerWeekdayInMonth = [],
     ) {
     }
 }

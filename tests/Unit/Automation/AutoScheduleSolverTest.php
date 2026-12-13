@@ -369,6 +369,240 @@ final class AutoScheduleSolverTest extends TestCase
         );
     }
 
+    public function testEnforcesMonthlyShiftTypeLimitAcrossWeeksInSameMonth(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000901');
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000000911', 'A Cap', null, false, 40.0, 1);
+        $staffB = $this->makeStaff('0195b6a0-0000-7000-8000-000000000912', 'B Backup', null, false, 40.0, 2);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $lateTypeId = $baseConfig->shiftTypes[4]->id; // Spaetdienst 16:30-17:30
+
+        $config = $baseConfig
+            ->withStaffingRules([
+                new StaffingRuleRecord(
+                    id: 'rule-late-mon',
+                    name: 'Spaetdienst Montag',
+                    areaId: null,
+                    weekdays: [1],
+                    shiftTypeId: $lateTypeId,
+                    startHour: 16,
+                    startMinute: 30,
+                    endHour: 17,
+                    endMinute: 30,
+                    minStaff: 1,
+                    maxStaff: 1,
+                    minQualifiedAdults: 1,
+                ),
+            ])
+            ->withEmployeeProfiles([
+                new EmployeeSchedulingProfileRecord(
+                    staffId: $staffA->id,
+                    shiftAllowances: [
+                        new EmployeeShiftAllowanceRecord(
+                            shiftTypeId: $lateTypeId,
+                            allowedWeekdays: [1, 2, 3, 4, 5],
+                            preferredWeekdays: [1],
+                            minPerWeek: 0,
+                            targetPerWeek: 2,
+                            maxPerWeek: 5,
+                            maxPerMonth: 2,
+                        ),
+                    ],
+                ),
+            ])
+            ->withFairnessPolicy(new FairnessPolicyRecord(
+                defaultTargetLateShiftsPerWeek: 1,
+                defaultMaxLateShiftsPerWeek: 5,
+            ));
+
+        // KW 6 of 2026 is Feb 2 - Feb 6, 2026: Staff A already worked 2 late shifts in February
+        $kw6 = new WeekScheduleRecord(
+            weekNumber: 6,
+            employeeRows: [
+                new EmployeeWeekRecord(
+                    staffId: $staffA->id,
+                    days: [
+                        1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(9, 0, 17, 30)),
+                        2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(9, 0, 17, 30)),
+                    ],
+                ),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Monatslimit Test',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [],
+            staffMembers: [$staffA, $staffB],
+            weeks: [$kw6],
+            automationConfig: $config,
+        );
+
+        // Solve KW 7 (Feb 9 - Feb 13, 2026): Staff A already has 2/2 late shifts in Feb -> Staff B must get Monday late shift
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 7,
+            toWeek: 7,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        $rowsByStaff = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        $staffAMon = $rowsByStaff[$staffA->id->toString()]->days[1]->block1 ?? null;
+        $staffBMon = $rowsByStaff[$staffB->id->toString()]->days[1]->block1 ?? null;
+
+        self::assertNotNull($staffBMon);
+        self::assertSame(17, $staffBMon->endHour);
+        self::assertSame(30, $staffBMon->endMinute);
+
+        if ($staffAMon !== null) {
+            self::assertLessThan(17 * 60 + 30, ($staffAMon->endHour * 60) + $staffAMon->endMinute);
+        }
+
+        // Now verify diagnostic warning when ONLY Staff A exists and hits the monthly cap
+        $soloSnapshot = $snapshot->withStaffMembers([$staffA]);
+        $soloResult = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $soloSnapshot,
+            fromWeek: 7,
+            toWeek: 7,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        self::assertNotEmpty($soloResult->diagnostics->fairnessWarnings);
+        self::assertStringContainsString('Monats', implode(' ', $soloResult->diagnostics->fairnessWarnings));
+    }
+
+    public function testEnforcesWeekdayMonthlyLimitWhileAllowingOtherWeekdays(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000902');
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000000921', 'A Montag-Cap', null, false, 40.0, 1);
+        $staffB = $this->makeStaff('0195b6a0-0000-7000-8000-000000000922', 'B Kollege', null, false, 40.0, 2);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $lateTypeId = $baseConfig->shiftTypes[4]->id; // Spaetdienst 16:30-17:30
+
+        $config = $baseConfig
+            ->withStaffingRules([
+                new StaffingRuleRecord(
+                    id: 'rule-late-mon-tue',
+                    name: 'Spaetdienst Mo/Di',
+                    areaId: null,
+                    weekdays: [1, 2],
+                    shiftTypeId: $lateTypeId,
+                    startHour: 16,
+                    startMinute: 30,
+                    endHour: 17,
+                    endMinute: 30,
+                    minStaff: 1,
+                    maxStaff: 1,
+                    minQualifiedAdults: 1,
+                ),
+            ])
+            ->withEmployeeProfiles([
+                new EmployeeSchedulingProfileRecord(
+                    staffId: $staffA->id,
+                    shiftAllowances: [
+                        new EmployeeShiftAllowanceRecord(
+                            shiftTypeId: $lateTypeId,
+                            allowedWeekdays: [1, 2, 3, 4, 5],
+                            preferredWeekdays: [1, 2],
+                            minPerWeek: 0,
+                            targetPerWeek: 2,
+                            maxPerWeek: 5,
+                            maxPerMonth: 10,
+                            maxPerWeekdayInMonth: [1 => 2],
+                        ),
+                    ],
+                ),
+                new EmployeeSchedulingProfileRecord(
+                    staffId: $staffB->id,
+                    shiftAllowances: [
+                        new EmployeeShiftAllowanceRecord(
+                            shiftTypeId: $lateTypeId,
+                            allowedWeekdays: [1],
+                            preferredWeekdays: [],
+                            minPerWeek: 0,
+                            targetPerWeek: 1,
+                            maxPerWeek: 1,
+                        ),
+                    ],
+                ),
+            ])
+            ->withFairnessPolicy(new FairnessPolicyRecord(
+                defaultTargetLateShiftsPerWeek: 1,
+                defaultMaxLateShiftsPerWeek: 5,
+            ));
+
+        // KW 6 (Mon Feb 2) & KW 7 (Mon Feb 9): Staff A already worked 2 Monday late shifts in February 2026
+        $kw6 = new WeekScheduleRecord(
+            weekNumber: 6,
+            employeeRows: [
+                new EmployeeWeekRecord(
+                    staffId: $staffA->id,
+                    days: [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(9, 0, 17, 30))],
+                ),
+            ],
+        );
+        $kw7 = new WeekScheduleRecord(
+            weekNumber: 7,
+            employeeRows: [
+                new EmployeeWeekRecord(
+                    staffId: $staffA->id,
+                    days: [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(9, 0, 17, 30))],
+                ),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Wochentags-Monatslimit Test',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [],
+            staffMembers: [$staffA, $staffB],
+            weeks: [$kw6, $kw7],
+            automationConfig: $config,
+        );
+
+        // Solve KW 8 (Mon Feb 16 & Tue Feb 17, 2026):
+        // Staff A is blocked on Monday (2/2 Mondays in Feb), so Staff B takes Monday, while Staff A takes Tuesday!
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 8,
+            toWeek: 8,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        $rowsByStaff = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        $staffBMon = $rowsByStaff[$staffB->id->toString()]->days[1]->block1 ?? null;
+        $staffAMon = $rowsByStaff[$staffA->id->toString()]->days[1]->block1 ?? null;
+        $staffATue = $rowsByStaff[$staffA->id->toString()]->days[2]->block1 ?? null;
+
+        self::assertNotNull($staffBMon);
+        self::assertSame(17, $staffBMon->endHour);
+        self::assertSame(30, $staffBMon->endMinute);
+
+        if ($staffAMon !== null) {
+            self::assertLessThan(17 * 60 + 30, ($staffAMon->endHour * 60) + $staffAMon->endMinute);
+        }
+
+        self::assertNotNull($staffATue);
+        self::assertSame(17, $staffATue->endHour);
+        self::assertSame(30, $staffATue->endMinute);
+    }
+
     /**
      * Builds the realistic 3-area, 14-employee Kita/Hort reference scenario.
      *

@@ -1,0 +1,425 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Tausch &amp; Vertretung: {{ hub.facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    {% set facilityId = hub.facility.id.toString %}
+
+    <section class="page-header">
+        <div>
+            <h1>Diensttausch, Krankheitsvertretung &amp; Schichtverlaengerung</h1>
+            <p class="text-muted">{{ hub.facility.name }} - Planungsjahr {{ hub.facility.planningYear }}</p>
+        </div>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: hub.defaultIsoYear, week: hub.defaultIsoWeek}) }}">Zum Wochenplan (KW {{ hub.defaultIsoWeek }})</a>
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
+        </div>
+    </section>
+
+    {% if not hub.isDatabaseMode %}
+        <section class="card">
+            <h2>Datenbank-Modus erforderlich</h2>
+            <p>
+                Asynchrone Diensttausch- und Vertretungsvorschlaege zwischen Mitarbeitenden und Leitung stehen im <strong>Datenbank-Modus</strong> zur Verfuegung.
+            </p>
+            <p class="text-muted">
+                Im Datei-/ZIP-Modus koennen Dienstplaner und Leitung alle Aenderungen direkt im Wochenplan vornehmen und erhalten dabei sofort die nicht-blockierende Besetzungswarnung.
+            </p>
+            <div class="card-actions">
+                <a class="btn btn-primary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: hub.defaultIsoYear, week: hub.defaultIsoWeek}) }}">Direkt zum Wochenplan</a>
+            </div>
+        </section>
+    {% elseif not hub.workspaceLoaded %}
+        <section class="card empty-state">
+            <h2>Kein Arbeitsbereich geladen</h2>
+            <p class="text-muted">Fuer das Planungsjahr {{ hub.facility.planningYear }} liegen noch keine Dienstplandaten vor.</p>
+        </section>
+    {% else %}
+        {# ----------------------------------------------------------------- #}
+        {# 1. Offene Diensttausch-Anfragen an mich (Partner-Zustimmung)      #}
+        {# ----------------------------------------------------------------- #}
+        {% if hub.incomingForPartner is not empty %}
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Offene Tauschanfragen an Sie ({{ hub.incomingForPartner|length }})</h2>
+                        <p class="text-muted">Mit Ihrer Zustimmung sind beide Mitarbeitenden einverstanden und der Tausch wird sofort in den Dienstplan uebernommen.</p>
+                    </div>
+                </div>
+                <div class="change-proposal-list">
+                    {% for item in hub.incomingForPartner %}
+                        <article class="change-proposal-card">
+                            <div class="card-header">
+                                <div>
+                                    <strong>{{ item.type.label }} am {{ item.workDateFormatted }} (KW {{ item.isoWeek }})</strong>
+                                    <span class="badge badge-warning">{{ item.status.label }}</span>
+                                </div>
+                                <span class="text-muted">Eingereicht am {{ item.createdAtFormatted }}</span>
+                            </div>
+                            <p>
+                                <strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong><br>
+                                <strong>{{ item.partnerName }} (Sie):</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
+                            </p>
+                            {% if item.reason %}
+                                <p class="text-muted">Grund: {{ item.reason }}</p>
+                            {% endif %}
+                            {% if item.coverageWarningSummary %}
+                                <div class="change-proposal-warning" role="status">
+                                    {{ item.coverageWarningSummary }} (Zustimmung bleibt trotzdem moeglich.)
+                                </div>
+                            {% endif %}
+                            <div class="inline-form">
+                                <form method="post" action="{{ path('app_schedule_changes_accept_partner', {facilityId: facilityId, proposalId: item.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('shift_change_accept_partner_' ~ item.id) }}">
+                                    <button type="submit" class="btn btn-primary">Tausch zustimmen</button>
+                                </form>
+                                <button type="button" class="btn btn-danger" data-dialog-open="reject-partner-{{ item.id }}">Ablehnen</button>
+                            </div>
+                            <dialog id="reject-partner-{{ item.id }}" class="app-dialog" aria-labelledby="reject-partner-title-{{ item.id }}">
+                                <h3 id="reject-partner-title-{{ item.id }}">Diensttausch ablehnen</h3>
+                                <form method="post" action="{{ path('app_schedule_changes_reject', {facilityId: facilityId, proposalId: item.id}) }}" class="form-stack">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('shift_change_reject_' ~ item.id) }}">
+                                    <div class="form-field">
+                                        <label for="reject-partner-reason-{{ item.id }}">Begruendung (optional)</label>
+                                        <input id="reject-partner-reason-{{ item.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Privater Termin">
+                                    </div>
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-danger">Ablehnen</button>
+                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                    </div>
+                                </form>
+                            </dialog>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {# ----------------------------------------------------------------- #}
+        {# 2. Offene Vorschlaege fuer Dienstplaner / Leitung                 #}
+        {# ----------------------------------------------------------------- #}
+        {% if hub.isPlannerOrManager %}
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Offene Vorschlaege zur Bestaetigung ({{ hub.plannerQueue|length }})</h2>
+                        <p class="text-muted">Dienstplaner und Leitung koennen offene Diensttausche, Krankheitsvertretungen und Schichtverlaengerungen mit 1 Klick bestaetigen und uebernehmen.</p>
+                    </div>
+                </div>
+                {% if hub.plannerQueue is empty %}
+                    <p class="text-muted">Aktuell liegen keine offenen Vorschlaege zur Bestaetigung vor.</p>
+                {% else %}
+                    <div class="change-proposal-list">
+                        {% for item in hub.plannerQueue %}
+                            <article class="change-proposal-card">
+                                <div class="card-header">
+                                    <div>
+                                        <strong>{{ item.type.label }} am {{ item.workDateFormatted }} (KW {{ item.isoWeek }})</strong>
+                                        <span class="badge badge-warning">{{ item.status.label }}</span>
+                                    </div>
+                                    <span class="text-muted">Eingereicht am {{ item.createdAtFormatted }}</span>
+                                </div>
+                                <p>
+                                    <strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong>
+                                    {% if item.partnerName %}
+                                        <br>
+                                        {% if item.type.value == 'shift_swap' %}
+                                            <strong>{{ item.partnerName }}:</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
+                                        {% else %}
+                                            <strong>Vertretene Person:</strong> {{ item.partnerName }} ({{ item.partnerOriginalSummary ?? 'Abwesend' }} - Eintrag bleibt unveraendert)
+                                        {% endif %}
+                                    {% endif %}
+                                </p>
+                                {% if item.reason %}
+                                    <p class="text-muted">Grund: {{ item.reason }}</p>
+                                {% endif %}
+                                {% if item.coverageWarningSummary %}
+                                    <div class="change-proposal-warning" role="status">
+                                        {{ item.coverageWarningSummary }} (Bestaetigung bleibt trotzdem moeglich.)
+                                    </div>
+                                {% endif %}
+                                <div class="inline-form">
+                                    <form method="post" action="{{ path('app_schedule_changes_approve', {facilityId: facilityId, proposalId: item.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('shift_change_approve_' ~ item.id) }}">
+                                        <button type="submit" class="btn btn-primary">Bestaetigen &amp; Uebernehmen</button>
+                                    </form>
+                                    <button type="button" class="btn btn-danger" data-dialog-open="reject-planner-{{ item.id }}">Ablehnen</button>
+                                </div>
+                                <dialog id="reject-planner-{{ item.id }}" class="app-dialog" aria-labelledby="reject-planner-title-{{ item.id }}">
+                                    <h3 id="reject-planner-title-{{ item.id }}">Vorschlag ablehnen</h3>
+                                    <form method="post" action="{{ path('app_schedule_changes_reject', {facilityId: facilityId, proposalId: item.id}) }}" class="form-stack">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('shift_change_reject_' ~ item.id) }}">
+                                        <div class="form-field">
+                                            <label for="reject-planner-reason-{{ item.id }}">Begruendung (optional)</label>
+                                            <input id="reject-planner-reason-{{ item.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Besetzung bereits anderweitig geloest">
+                                        </div>
+                                        <div class="form-actions">
+                                            <button type="submit" class="btn btn-danger">Ablehnen</button>
+                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                        </div>
+                                    </form>
+                                </dialog>
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
+
+        {# ----------------------------------------------------------------- #}
+        {# 3. Neue Vorschlaege einreichen                                    #}
+        {# ----------------------------------------------------------------- #}
+        {% if hub.hasLinkedStaff or hub.isPlannerOrManager %}
+            <section class="change-forms-grid">
+                <article class="card">
+                    <h2>Diensttausch vorschlagen</h2>
+                    <p class="text-muted">
+                        Unterstuetzt auch unterschiedliche Wochenstunden: Geben Sie fuer beide Personen die jeweiligen neuen Zeiten an (z. B. 07:30-16:00 und 11:30-17:30).
+                    </p>
+                    <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: facilityId}) }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('shift_change_submit_' ~ facilityId) }}">
+                        <input type="hidden" name="type" value="shift_swap">
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="swap-date">Datum (Werktag Mo-Fr)</label>
+                                <input id="swap-date" name="work_date" type="date" required value="{{ hub.defaultDateIso }}">
+                            </div>
+                            {% if hub.isPlannerOrManager %}
+                                <div class="form-field">
+                                    <label for="swap-initiator">Person 1 (Initiator)</label>
+                                    <select id="swap-initiator" name="initiator_staff_id" required>
+                                        {% for member in hub.staffOptions %}
+                                            {% if member.canEdit or member.isOwn %}
+                                                <option value="{{ member.id }}" {% if member.isOwn %}selected{% endif %}>
+                                                    {{ member.displayName }}{% if member.areaName %} ({{ member.areaName }}){% endif %}
+                                                </option>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+                            <div class="form-field">
+                                <label for="swap-partner">Tauschpartner (Person 2)</label>
+                                <select id="swap-partner" name="partner_staff_id" required>
+                                    <option value="">Bitte waehlen...</option>
+                                    {% for member in hub.staffOptions %}
+                                        {% if not member.isOwn or hub.isPlannerOrManager %}
+                                            <option value="{{ member.id }}">
+                                                {{ member.displayName }}{% if member.areaName %} ({{ member.areaName }}){% endif %}{% if member.statusHint %} - {{ member.statusHint }}{% endif %}
+                                            </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="swap-init-start">Eigene neue Zeit von (HH:MM)</label>
+                                <input id="swap-init-start" name="initiator_block1_start" type="text" required placeholder="07:30">
+                            </div>
+                            <div class="form-field">
+                                <label for="swap-init-end">Eigene neue Zeit bis (HH:MM)</label>
+                                <input id="swap-init-end" name="initiator_block1_end" type="text" required placeholder="16:00">
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="swap-partner-start">Neue Zeit Tauschpartner von (HH:MM)</label>
+                                <input id="swap-partner-start" name="partner_block1_start" type="text" required placeholder="11:30">
+                            </div>
+                            <div class="form-field">
+                                <label for="swap-partner-end">Neue Zeit Tauschpartner bis (HH:MM)</label>
+                                <input id="swap-partner-end" name="partner_block1_end" type="text" required placeholder="17:30">
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="swap-reason">Grund / Hinweis (optional)</label>
+                            <input id="swap-reason" name="reason" type="text" maxlength="300" placeholder="z. B. Spaetdienst-Tausch wegen Arzttermin">
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Diensttausch vorschlagen</button>
+                        </div>
+                    </form>
+                </article>
+
+                <article class="card">
+                    <h2>Krankheitsvertretung / Schichtverlaengerung</h2>
+                    <p class="text-muted">
+                        Uebernahme eines Dienstes fuer eine krankgemeldete Person oder spontane Verlaengerung des eigenen Dienstes (z. B. 09:00-15:00 &rarr; 07:30-16:00).
+                    </p>
+                    <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: facilityId}) }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('shift_change_submit_' ~ facilityId) }}">
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="cov-type">Art der Aenderung</label>
+                                <select id="cov-type" name="type" required>
+                                    <option value="sick_coverage">Krankheitsvertretung</option>
+                                    <option value="shift_extension">Schichtverlaengerung</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="cov-date">Datum (Werktag Mo-Fr)</label>
+                                <input id="cov-date" name="work_date" type="date" required value="{{ hub.defaultDateIso }}">
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            {% if hub.isPlannerOrManager %}
+                                <div class="form-field">
+                                    <label for="cov-initiator">Vertretende Person</label>
+                                    <select id="cov-initiator" name="initiator_staff_id" required>
+                                        {% for member in hub.staffOptions %}
+                                            {% if member.canEdit or member.isOwn %}
+                                                <option value="{{ member.id }}" {% if member.isOwn %}selected{% endif %}>
+                                                    {{ member.displayName }}{% if member.areaName %} ({{ member.areaName }}){% endif %}
+                                                </option>
+                                            {% endif %}
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+                            <div class="form-field">
+                                <label for="cov-partner">Vertretene Person (bei Verlaengerung optional)</label>
+                                <select id="cov-partner" name="partner_staff_id">
+                                    <option value="">Keine / optional</option>
+                                    {% for member in hub.staffOptions %}
+                                        {% if not member.isOwn or hub.isPlannerOrManager %}
+                                            <option value="{{ member.id }}">
+                                                {{ member.displayName }}{% if member.areaName %} ({{ member.areaName }}){% endif %}{% if member.statusHint %} - {{ member.statusHint }}{% endif %}
+                                            </option>
+                                        {% endif %}
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="cov-start">Neue Dienstzeit von (HH:MM)</label>
+                                <input id="cov-start" name="initiator_block1_start" type="text" required placeholder="07:30">
+                            </div>
+                            <div class="form-field">
+                                <label for="cov-end">Neue Dienstzeit bis (HH:MM)</label>
+                                <input id="cov-end" name="initiator_block1_end" type="text" required placeholder="16:00">
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="cov-reason">Grund / Hinweis (optional)</label>
+                            <input id="cov-reason" name="reason" type="text" maxlength="300" placeholder="z. B. Uebernahme Spaetdienst fuer Gruppe 1">
+                        </div>
+
+                        {% if hub.isPlannerOrManager %}
+                            <label class="checkbox-field">
+                                <input type="checkbox" name="apply_immediately" value="1">
+                                <span>Direkt bestaetigen &amp; sofort in den Dienstplan uebernehmen</span>
+                            </label>
+                        {% endif %}
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Vertretung / Verlaengerung melden</button>
+                        </div>
+                    </form>
+                </article>
+            </section>
+        {% endif %}
+
+        {# ----------------------------------------------------------------- #}
+        {# 4. Eigene Vorschlaege & Verlauf                                   #}
+        {# ----------------------------------------------------------------- #}
+        {% if hub.ownProposals is not empty %}
+            <section class="card">
+                <h2>Meine eingereichten Vorschlaege</h2>
+                <div class="change-proposal-list">
+                    {% for item in hub.ownProposals %}
+                        <article class="change-proposal-card">
+                            <div class="card-header">
+                                <div>
+                                    <strong>{{ item.type.label }} am {{ item.workDateFormatted }} (KW {{ item.isoWeek }})</strong>
+                                    <span class="badge">{{ item.status.label }}</span>
+                                </div>
+                                <span class="text-muted">{{ item.createdAtFormatted }}</span>
+                            </div>
+                            <p>
+                                <strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong>
+                                {% if item.partnerName %}
+                                    <br>
+                                    {% if item.type.value == 'shift_swap' %}
+                                        <strong>{{ item.partnerName }}:</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
+                                    {% else %}
+                                        <strong>Vertretene Person:</strong> {{ item.partnerName }} ({{ item.partnerOriginalSummary ?? 'Abwesend' }})
+                                    {% endif %}
+                                {% endif %}
+                            </p>
+                            {% if item.coverageWarningSummary %}
+                                <div class="change-proposal-warning">{{ item.coverageWarningSummary }}</div>
+                            {% endif %}
+                            {% if item.canCancel %}
+                                <form method="post" action="{{ path('app_schedule_changes_cancel', {facilityId: facilityId, proposalId: item.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('shift_change_cancel_' ~ item.id) }}">
+                                    <button type="submit" class="btn btn-secondary">Vorschlag zurueckziehen</button>
+                                </form>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if hub.historyProposals is not empty %}
+            <section class="card">
+                <h2>Abgeschlossene Aenderungen</h2>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Datum</th>
+                                <th>Typ</th>
+                                <th>Beteiligte &amp; Zeiten</th>
+                                <th>Status</th>
+                                <th>Entscheidung</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in hub.historyProposals %}
+                                <tr>
+                                    <td>{{ item.workDateFormatted }} (KW {{ item.isoWeek }})</td>
+                                    <td>{{ item.type.label }}</td>
+                                    <td>
+                                        <div><strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; {{ item.initiatorProposedSummary }}</div>
+                                        {% if item.partnerName %}
+                                            {% if item.type.value == 'shift_swap' %}
+                                                <div><strong>{{ item.partnerName }}:</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; {{ item.partnerProposedSummary }}</div>
+                                            {% else %}
+                                                <div class="text-muted">Vertretung fuer {{ item.partnerName }} ({{ item.partnerOriginalSummary ?? 'Abwesend' }})</div>
+                                            {% endif %}
+                                        {% endif %}
+                                        {% if item.coverageWarningSummary %}
+                                            <div class="text-muted">{{ item.coverageWarningSummary }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td><span class="badge">{{ item.status.label }}</span></td>
+                                    <td>
+                                        {% if item.approvedByDisplayName %}
+                                            {{ item.approvedByDisplayName }}
+                                            {% if item.decidedAtFormatted %}({{ item.decidedAtFormatted }}){% endif %}
+                                        {% endif %}
+                                        {% if item.decisionReason %}
+                                            <div class="text-muted">{{ item.decisionReason }}</div>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        {% endif %}
+    {% endif %}
+{% endblock %}

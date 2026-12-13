@@ -162,6 +162,16 @@ export interface SaveApiResponse {
   schedule: WeekScheduleDto;
 }
 
+export interface FillRemainingApiResponse {
+  ok: true;
+  schedule: WeekScheduleDto;
+  assignedShiftsCount: number;
+  preservedManualShiftsCount: number;
+  preservedAbsencesCount: number;
+  diagnosticMessages: string[];
+  summaryMessage: string;
+}
+
 export interface ApiErrorResponse {
   error: string;
 }

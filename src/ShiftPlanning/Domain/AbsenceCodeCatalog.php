@@ -307,6 +307,19 @@ final readonly class AbsenceCodeCatalog
         return isset(self::SENSITIVE_ABSENCE_NOTES[$normalized]);
     }
 
+    public function isSickLeaveNote(?string $note): bool
+    {
+        $counterType = $this->annualCounterType($note);
+
+        return match ($counterType) {
+            AnnualCounterType::Krank,
+            AnnualCounterType::Kindkrank,
+            AnnualCounterType::KrankMitAttest,
+            AnnualCounterType::Karenztag => true,
+            default => false,
+        };
+    }
+
     /**
      * @return list<string>
      */

@@ -16,6 +16,8 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Application\FillRemainingWeekSchedule\FillRemainingWeekScheduleHandler;
+use App\ShiftPlanning\Application\FillRemainingWeekSchedule\FillRemainingWeekScheduleQuery;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleHandler;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleQuery;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
@@ -42,6 +44,7 @@ final class ScheduleController extends AbstractController
         private readonly LoadWeekScheduleHandler $loadHandler,
         private readonly PreviewWeekScheduleHandler $previewHandler,
         private readonly SaveWeekScheduleHandler $saveHandler,
+        private readonly FillRemainingWeekScheduleHandler $fillRemainingHandler,
     ) {
     }
 
@@ -220,6 +223,57 @@ final class ScheduleController extends AbstractController
             'saved' => true,
             'isDirty' => $result->isDirty,
             'schedule' => $result->schedule->toArray(),
+        ], Response::HTTP_OK);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/schedule/{year}/{week}/fill-remaining',
+        name: 'app_schedule_fill_remaining',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function fillRemaining(string $facilityId, int $year, int $week, Request $request): JsonResponse
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $this->assertValidIsoWeek($year, $week);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->denyUnlessCanEditAnyScope($parsedFacilityId, $actor);
+
+        if (!$this->isCsrfTokenValid($this->csrfTokenId($parsedFacilityId, $year, $week), (string) $request->headers->get('X-CSRF-Token', ''))) {
+            return new JsonResponse(['error' => 'Ungueltiges CSRF-Token.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $payload = $this->decodePayload($request);
+            $result = $this->fillRemainingHandler->handle(new FillRemainingWeekScheduleQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                actor: $actor,
+                facilityDayNotices: $payload['facilityDayNotices'],
+                employeeRows: $payload['employeeRows'],
+                filterAreaId: $payload['filterAreaId'],
+                requestedDetailLevel: $payload['requestedDetailLevel'],
+            ));
+        } catch (ScheduleFacilityNotFoundException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
+        } catch (ScheduleAccessDeniedException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (ScheduleInputValidationException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        } catch (WorkspaceNotLoadedException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        return new JsonResponse([
+            'ok' => true,
+            'schedule' => $result->schedule->toArray(),
+            'assignedShiftsCount' => $result->assignedShiftsCount,
+            'preservedManualShiftsCount' => $result->preservedManualShiftsCount,
+            'preservedAbsencesCount' => $result->preservedAbsencesCount,
+            'diagnosticMessages' => $result->diagnosticMessages,
+            'summaryMessage' => $result->summaryMessage,
         ], Response::HTTP_OK);
     }
 
