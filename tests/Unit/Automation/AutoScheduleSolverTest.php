@@ -1,0 +1,690 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Automation;
+
+use App\Automation\Domain\ApplyConflictMode;
+use App\Automation\Domain\AutoSchedule\AutoScheduleRequest;
+use App\Automation\Domain\AutoSchedule\AutoScheduleSolver;
+use App\Contracts\Automation\CoverageStatus;
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityType;
+use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
+use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\FairnessPolicyRecord;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use PHPUnit\Framework\TestCase;
+
+final class AutoScheduleSolverTest extends TestCase
+{
+    private AutoScheduleSolver $solver;
+
+    protected function setUp(): void
+    {
+        $this->solver = new AutoScheduleSolver();
+    }
+
+    public function testKitaHortReferenceScenarioZeroViolationsAndAllEmployeeRulesRespected(): void
+    {
+        [$snapshot, $staffHId, $staffFId] = $this->buildKitaHort14StaffSnapshot();
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 10,
+            toWeek: 10,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        self::assertCount(1, $result->weeks);
+        $draftWeek = $result->weeks[0];
+        $report = $draftWeek->coverageReport;
+
+        // 0 hard staffing violations across Mo-Fr!
+        self::assertSame(
+            0,
+            $report->violationCount,
+            'Expected 0 hard violations, got: '.implode(' | ', $result->diagnostics->coverageExplanations),
+        );
+
+        // Verify exact headcount rules across Mo-Fr
+        foreach ($report->findings as $finding) {
+            if ($finding->ruleName === 'Fruehdienst') {
+                self::assertSame(1, $finding->minObservedStaff);
+                self::assertSame(1, $finding->maxObservedStaff);
+                self::assertGreaterThanOrEqual(1, $finding->minObservedQualifiedAdults);
+            } elseif ($finding->ruleName === 'Spaetschicht') {
+                self::assertSame(3, $finding->minObservedStaff);
+                self::assertSame(3, $finding->maxObservedStaff);
+            } elseif ($finding->ruleName === 'Spaetdienst') {
+                self::assertSame(2, $finding->minObservedStaff);
+                self::assertSame(2, $finding->maxObservedStaff);
+            }
+        }
+
+        // Index rows by staffId
+        $rowsByStaff = [];
+        foreach ($draftWeek->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        // Verify Employee H: 25h/5d, late shift ONLY Tue/Thu, max 1x/week; otherwise 08:00-13:00
+        self::assertArrayHasKey($staffHId->toString(), $rowsByStaff);
+        $rowH = $rowsByStaff[$staffHId->toString()];
+        $hLateDays = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            self::assertArrayHasKey($d, $rowH->days);
+            $block = $rowH->days[$d]->block1;
+            self::assertNotNull($block);
+            $start = ($block->startHour * 60) + $block->startMinute;
+            $end = ($block->endHour * 60) + $block->endMinute;
+            self::assertSame(300, $end - $start, 'Employee H must work 5h00 gross');
+
+            if ($end >= 1050) {
+                $hLateDays[] = $d;
+                self::assertContains($d, [2, 4], 'Employee H may ONLY work late shift on Tue (2) or Thu (4)');
+            } else {
+                self::assertSame(480, $start, 'Employee H non-late shift must start at 08:00');
+                self::assertSame(780, $end, 'Employee H non-late shift must end at 13:00');
+            }
+        }
+        self::assertLessThanOrEqual(1, count($hLateDays), 'Employee H must have at most 1 late shift per week');
+
+        // Verify Employee F: 30h/5d, gets Monday late shift (11:30-17:30) when available, max 1x late/week
+        self::assertArrayHasKey($staffFId->toString(), $rowsByStaff);
+        $rowF = $rowsByStaff[$staffFId->toString()];
+        self::assertArrayHasKey(1, $rowF->days);
+        $fMonBlock = $rowF->days[1]->block1;
+        self::assertNotNull($fMonBlock);
+        self::assertSame(11, $fMonBlock->startHour);
+        self::assertSame(30, $fMonBlock->startMinute);
+        self::assertSame(17, $fMonBlock->endHour);
+        self::assertSame(30, $fMonBlock->endMinute);
+
+        $fLateCount = 0;
+        for ($d = 1; $d <= 5; ++$d) {
+            $b = $rowF->days[$d]->block1;
+            self::assertNotNull($b);
+            $end = ($b->endHour * 60) + $b->endMinute;
+            if ($end >= 1050) {
+                ++$fLateCount;
+            }
+        }
+        self::assertSame(1, $fLateCount);
+        self::assertGreaterThanOrEqual(1, $result->diagnostics->preferencesFulfilled);
+    }
+
+    public function testFourWeekRollingFridayLateShiftFairnessPreventsRepeatWithinWindow(): void
+    {
+        [$snapshot] = $this->buildKitaHort14StaffSnapshot();
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 1,
+            toWeek: 4,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        self::assertCount(4, $result->weeks);
+        self::assertSame(0, $result->totalViolationCount());
+        self::assertSame([], $result->diagnostics->fairnessWarnings);
+
+        /** @var array<string, int> $fridayLateCounts */
+        $fridayLateCounts = [];
+        foreach ($result->weeks as $draftWeek) {
+            $fridayLateThisWeek = 0;
+            foreach ($draftWeek->schedule->employeeRows as $row) {
+                $friday = $row->days[5] ?? null;
+                if ($friday === null || $friday->block1 === null) {
+                    continue;
+                }
+                $end = ($friday->block1->endHour * 60) + $friday->block1->endMinute;
+                if ($end >= 1050) {
+                    $key = $row->staffId->toString();
+                    $fridayLateCounts[$key] = ($fridayLateCounts[$key] ?? 0) + 1;
+                    ++$fridayLateThisWeek;
+                }
+            }
+            self::assertSame(2, $fridayLateThisWeek, sprintf('KW %d must have exactly 2 Friday late staff', $draftWeek->weekNumber));
+        }
+
+        // Across 4 weeks (8 Friday late slots across 12+ eligible staff), NO employee may work Friday late > 1x!
+        self::assertCount(8, $fridayLateCounts);
+        foreach ($fridayLateCounts as $staffId => $count) {
+            self::assertSame(1, $count, sprintf('Staff %s worked Friday late shift %d times in 4-week window', $staffId, $count));
+        }
+    }
+
+    public function testAbsencesAndHolidaysAreStrictlyUntouchedEvenInOverwriteMode(): void
+    {
+        [$snapshot, $staffHId, $staffFId] = $this->buildKitaHort14StaffSnapshot();
+
+        $seededWeek = new WeekScheduleRecord(
+            weekNumber: 12,
+            facilityDayNotices: [3 => 'Feiertag'],
+            employeeRows: [
+                new EmployeeWeekRecord($staffFId, [
+                    1 => new DayEntryRecord(1, dayNote: 'Urlaub'),
+                    2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(7, 30, 13, 30)),
+                ]),
+                new EmployeeWeekRecord($staffHId, [
+                    4 => new DayEntryRecord(4, dayNote: 'Krank'),
+                ]),
+            ],
+        );
+
+        $snapshotWithAbsences = $snapshot->withWeeks([$seededWeek]);
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshotWithAbsences,
+            fromWeek: 12,
+            toWeek: 12,
+            conflictMode: ApplyConflictMode::PreserveAbsencesOnly,
+        ));
+
+        $week = $result->weeks[0]->schedule;
+        self::assertSame('Feiertag', $week->facilityDayNotices[3] ?? null);
+        self::assertGreaterThanOrEqual(2, $result->diagnostics->preservedAbsences);
+        self::assertSame(1, $result->diagnostics->preservedHolidays);
+
+        $rowsByStaff = [];
+        foreach ($week->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        // Wednesday (Feiertag): no staff should have a generated shift block
+        foreach ($rowsByStaff as $row) {
+            $wed = $row->days[3] ?? null;
+            if ($wed !== null) {
+                self::assertNull($wed->block1, 'No shifts may be generated on facility Feiertag');
+            }
+        }
+
+        // Staff F Monday Urlaub untouched
+        $fMon = $rowsByStaff[$staffFId->toString()]->days[1] ?? null;
+        self::assertNotNull($fMon);
+        self::assertSame('Urlaub', $fMon->dayNote);
+        self::assertNull($fMon->block1);
+
+        // Staff H Thursday Krank untouched
+        $hThu = $rowsByStaff[$staffHId->toString()]->days[4] ?? null;
+        self::assertNotNull($hThu);
+        self::assertSame('Krank', $hThu->dayNote);
+        self::assertNull($hThu->block1);
+    }
+
+    public function testStatutoryRestPeriod11hAdultsAnd12hMinorsIsEnforced(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000001');
+        $adultLate = $this->makeStaff(
+            id: '0195b6a0-0000-7000-8000-000000000501',
+            displayName: 'Adult Late',
+            areaId: null,
+            isMinor: false,
+            weeklyHours: 40.0,
+            sortOrder: 1,
+        );
+        $adultFresh = $this->makeStaff(
+            id: '0195b6a0-0000-7000-8000-000000000502',
+            displayName: 'Adult Fresh',
+            areaId: null,
+            isMinor: false,
+            weeklyHours: 40.0,
+            sortOrder: 2,
+        );
+        $minorLate = $this->makeStaff(
+            id: '0195b6a0-0000-7000-8000-000000000503',
+            displayName: 'Minor Late',
+            areaId: null,
+            isMinor: true,
+            weeklyHours: 25.0,
+            sortOrder: 3,
+            qualification: StaffQualification::Auszubildender,
+            isKeyHolder: false,
+        );
+
+        // Adult Late ends Monday at 19:30 -> Tuesday 06:15 would only be 10h45 (< 11h!)
+        // Minor Late ends Monday at 18:30 -> Tuesday 06:15 would only be 11h45 (< 12h!)
+        $existingWeek = new WeekScheduleRecord(
+            weekNumber: 5,
+            employeeRows: [
+                new EmployeeWeekRecord($adultLate->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(11, 0, 19, 30)),
+                ]),
+                new EmployeeWeekRecord($minorLate->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(13, 0, 18, 30)),
+                ]),
+            ],
+        );
+
+        $config = AutomationConfigRecord::withDefaultShiftTypes()
+            ->withStaffingRules([
+                new StaffingRuleRecord(
+                    id: '0195b6a0-0000-7000-8000-000000002001',
+                    name: 'Fruehdienst',
+                    areaId: null,
+                    weekdays: [2],
+                    shiftTypeId: null,
+                    startHour: 6,
+                    startMinute: 15,
+                    endHour: 7,
+                    endMinute: 30,
+                    minStaff: 1,
+                    maxStaff: 1,
+                    minQualifiedAdults: 1,
+                ),
+            ])
+            ->withEmployeeProfiles([
+                new EmployeeSchedulingProfileRecord(
+                    staffId: $adultLate->id,
+                    earliestStartHour: 6,
+                    earliestStartMinute: 15,
+                    latestEndHour: 19,
+                    latestEndMinute: 30,
+                ),
+                new EmployeeSchedulingProfileRecord(
+                    staffId: $minorLate->id,
+                    earliestStartHour: 6,
+                    earliestStartMinute: 15,
+                    latestEndHour: 18,
+                    latestEndMinute: 30,
+                ),
+            ])
+            ->withFairnessPolicy(new FairnessPolicyRecord(enforceMinRestPeriod: true));
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Ruhezeit Test',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [],
+            staffMembers: [$adultLate, $adultFresh, $minorLate],
+            weeks: [$existingWeek],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 5,
+            toWeek: 5,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        $rowsByStaff = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        // Adult Fresh (not Adult Late) must cover Tuesday 06:15
+        $freshTue = $rowsByStaff[$adultFresh->id->toString()]->days[2]->block1 ?? null;
+        self::assertNotNull($freshTue);
+        self::assertSame(6, $freshTue->startHour);
+        self::assertSame(15, $freshTue->startMinute);
+
+        // Adult Late Tuesday start must provide >= 11h (660m) rest from 19:30 -> start >= 06:30 (390m)
+        $adultLateTue = $rowsByStaff[$adultLate->id->toString()]->days[2]->block1 ?? null;
+        self::assertNotNull($adultLateTue);
+        $adultRest = (1440 - 1170) + (($adultLateTue->startHour * 60) + $adultLateTue->startMinute);
+        self::assertGreaterThanOrEqual(660, $adultRest);
+
+        // Minor Late Tuesday start must provide >= 12h (720m) rest from 18:30 -> start >= 06:30 (390m)
+        $minorLateTue = $rowsByStaff[$minorLate->id->toString()]->days[2]->block1 ?? null;
+        self::assertNotNull($minorLateTue);
+        $minorRest = (1440 - 1110) + (($minorLateTue->startHour * 60) + $minorLateTue->startMinute);
+        self::assertGreaterThanOrEqual(720, $minorRest);
+    }
+
+    public function testSolverIsStrictlyDeterministicAcrossRepeatedRuns(): void
+    {
+        [$snapshot] = $this->buildKitaHort14StaffSnapshot();
+        $request = new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 10,
+            toWeek: 11,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        );
+
+        $firstRun = $this->solver->solve($request);
+        $secondRun = $this->solver->solve($request);
+
+        self::assertEquals($firstRun, $secondRun);
+        self::assertSame(0, $firstRun->totalViolationCount());
+        self::assertSame(
+            CoverageStatus::Optimal,
+            $firstRun->overallStatus(),
+            'Remaining explanations: '.implode(' | ', $firstRun->diagnostics->coverageExplanations),
+        );
+    }
+
+    /**
+     * Builds the realistic 3-area, 14-employee Kita/Hort reference scenario.
+     *
+     * @return array{0: WorkspaceSnapshot, 1: StaffId, 2: StaffId}
+     */
+    private function buildKitaHort14StaffSnapshot(): array
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000001');
+        $area1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000000011');
+        $area2 = AreaId::fromString('0195b6a0-0000-7000-8000-000000000012');
+        $area3 = AreaId::fromString('0195b6a0-0000-7000-8000-000000000013');
+
+        $areas = [
+            new FacilityAreaSummary($area1, $facilityId, 'Gruppe 1', 1),
+            new FacilityAreaSummary($area2, $facilityId, 'Gruppe 2', 2),
+            new FacilityAreaSummary($area3, $facilityId, 'Gruppe 3', 3),
+        ];
+
+        $staff = [];
+        // Gruppe 1: 4 staff (40h/5d)
+        for ($i = 1; $i <= 4; ++$i) {
+            $staff[] = $this->makeStaff(
+                id: sprintf('0195b6a0-0000-7000-8000-00000000010%d', $i),
+                displayName: sprintf('G1 MA %d', $i),
+                areaId: $area1,
+                isMinor: false,
+                weeklyHours: 40.0,
+                sortOrder: $i,
+            );
+        }
+
+        // Gruppe 2: 5 staff (Employee H 25h, Employee F 30h, 3x 40h)
+        $staffHId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000201');
+        $staffFId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000202');
+
+        $staff[] = $this->makeStaff(
+            id: $staffHId->toString(),
+            displayName: 'Mitarbeiterin H',
+            areaId: $area2,
+            isMinor: false,
+            weeklyHours: 25.0,
+            sortOrder: 5,
+        );
+        $staff[] = $this->makeStaff(
+            id: $staffFId->toString(),
+            displayName: 'Mitarbeiterin F',
+            areaId: $area2,
+            isMinor: false,
+            weeklyHours: 30.0,
+            sortOrder: 6,
+        );
+        for ($i = 3; $i <= 5; ++$i) {
+            $staff[] = $this->makeStaff(
+                id: sprintf('0195b6a0-0000-7000-8000-00000000020%d', $i),
+                displayName: sprintf('G2 MA %d', $i),
+                areaId: $area2,
+                isMinor: false,
+                weeklyHours: 40.0,
+                sortOrder: 4 + $i,
+            );
+        }
+
+        // Gruppe 3: 5 staff (40h/5d)
+        for ($i = 1; $i <= 5; ++$i) {
+            $staff[] = $this->makeStaff(
+                id: sprintf('0195b6a0-0000-7000-8000-00000000030%d', $i),
+                displayName: sprintf('G3 MA %d', $i),
+                areaId: $area3,
+                isMinor: false,
+                weeklyHours: 40.0,
+                sortOrder: 9 + $i,
+            );
+        }
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $earlyTypeId = $baseConfig->shiftTypes[0]->id; // FD 06:15-07:30
+        $lateTypeId = $baseConfig->shiftTypes[4]->id;  // SD 16:30-17:30
+
+        $rules = [
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001001',
+                name: 'Fruehdienst',
+                areaId: null,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: $earlyTypeId,
+                startHour: 6,
+                startMinute: 15,
+                endHour: 7,
+                endMinute: 30,
+                minStaff: 1,
+                idealStaff: null,
+                maxStaff: 1,
+                minQualifiedAdults: 1,
+                requireKeyHolder: true,
+            ),
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001002',
+                name: 'Spaetschicht',
+                areaId: null,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: $baseConfig->shiftTypes[3]->id,
+                startHour: 16,
+                startMinute: 0,
+                endHour: 16,
+                endMinute: 30,
+                minStaff: 3,
+                idealStaff: null,
+                maxStaff: 3,
+                minQualifiedAdults: 1,
+            ),
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001003',
+                name: 'Spaetdienst',
+                areaId: null,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: $lateTypeId,
+                startHour: 16,
+                startMinute: 30,
+                endHour: 17,
+                endMinute: 30,
+                minStaff: 2,
+                idealStaff: null,
+                maxStaff: 2,
+                minQualifiedAdults: 1,
+                requireKeyHolder: true,
+            ),
+            // Area main hours 07:30-16:00 (min 2, minQualifiedAdults 1)
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001011',
+                name: 'Hauptzeit Gruppe 1',
+                areaId: $area1,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: null,
+                startHour: 7,
+                startMinute: 30,
+                endHour: 16,
+                endMinute: 0,
+                minStaff: 2,
+                minQualifiedAdults: 1,
+            ),
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001012',
+                name: 'Hauptzeit Gruppe 2',
+                areaId: $area2,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: null,
+                startHour: 7,
+                startMinute: 30,
+                endHour: 16,
+                endMinute: 0,
+                minStaff: 2,
+                minQualifiedAdults: 1,
+            ),
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001013',
+                name: 'Hauptzeit Gruppe 3',
+                areaId: $area3,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: null,
+                startHour: 7,
+                startMinute: 30,
+                endHour: 16,
+                endMinute: 0,
+                minStaff: 2,
+                minQualifiedAdults: 1,
+            ),
+            // Core hours 09:00-14:00 (Area 1 min 2 ideal 3; Areas 2 & 3 min 2 ideal 4)
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001021',
+                name: 'Kernzeit Gruppe 1',
+                areaId: $area1,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: null,
+                startHour: 9,
+                startMinute: 0,
+                endHour: 14,
+                endMinute: 0,
+                minStaff: 2,
+                idealStaff: 3,
+                minQualifiedAdults: 1,
+            ),
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001022',
+                name: 'Kernzeit Gruppe 2',
+                areaId: $area2,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: null,
+                startHour: 9,
+                startMinute: 0,
+                endHour: 14,
+                endMinute: 0,
+                minStaff: 2,
+                idealStaff: 4,
+                minQualifiedAdults: 1,
+            ),
+            new StaffingRuleRecord(
+                id: '0195b6a0-0000-7000-8000-000000001023',
+                name: 'Kernzeit Gruppe 3',
+                areaId: $area3,
+                weekdays: [1, 2, 3, 4, 5],
+                shiftTypeId: null,
+                startHour: 9,
+                startMinute: 0,
+                endHour: 14,
+                endMinute: 0,
+                minStaff: 2,
+                idealStaff: 4,
+                minQualifiedAdults: 1,
+            ),
+        ];
+
+        $profiles = [
+            // Employee H: 25h/5d (08:00-13:00), late shift allowed ONLY Tue/Thu, max 1x/week
+            new EmployeeSchedulingProfileRecord(
+                staffId: $staffHId,
+                autoScheduleEnabled: true,
+                allowedWeekdays: [1, 2, 3, 4, 5],
+                earliestStartHour: 8,
+                earliestStartMinute: 0,
+                latestEndHour: 13,
+                latestEndMinute: 0,
+                preferredStartHour: 8,
+                preferredStartMinute: 0,
+                shiftAllowances: [
+                    new EmployeeShiftAllowanceRecord(
+                        shiftTypeId: $lateTypeId,
+                        allowedWeekdays: [2, 4],
+                        preferredWeekdays: [],
+                        minPerWeek: 0,
+                        targetPerWeek: 0,
+                        maxPerWeek: 1,
+                    ),
+                ],
+            ),
+            // Employee F: 30h/5d (07:30-15:30), 1x/week late shift with Monday preference, optional 1x/week early shift
+            new EmployeeSchedulingProfileRecord(
+                staffId: $staffFId,
+                autoScheduleEnabled: true,
+                allowedWeekdays: [1, 2, 3, 4, 5],
+                earliestStartHour: 7,
+                earliestStartMinute: 30,
+                latestEndHour: 15,
+                latestEndMinute: 30,
+                shiftAllowances: [
+                    new EmployeeShiftAllowanceRecord(
+                        shiftTypeId: $lateTypeId,
+                        allowedWeekdays: [1, 2, 3, 4, 5],
+                        preferredWeekdays: [1],
+                        minPerWeek: 0,
+                        targetPerWeek: 1,
+                        maxPerWeek: 1,
+                    ),
+                    new EmployeeShiftAllowanceRecord(
+                        shiftTypeId: $earlyTypeId,
+                        allowedWeekdays: [1, 2, 3, 4, 5],
+                        preferredWeekdays: [],
+                        minPerWeek: 0,
+                        targetPerWeek: 0,
+                        maxPerWeek: 1,
+                    ),
+                ],
+            ),
+        ];
+
+        $config = $baseConfig
+            ->withStaffingRules($rules)
+            ->withEmployeeProfiles($profiles)
+            ->withFairnessPolicy(new FairnessPolicyRecord(
+                defaultTargetLateShiftsPerWeek: 1,
+                defaultMaxLateShiftsPerWeek: 2,
+                maxFridayLateShiftsPerRollingWeeks: 1,
+                fridayLateShiftRollingWindowWeeks: 4,
+            ));
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Referenz Kita & Hort',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: $areas,
+            staffMembers: $staff,
+            weeks: [],
+            automationConfig: $config,
+        );
+
+        return [$snapshot, $staffHId, $staffFId];
+    }
+
+    private function makeStaff(
+        string $id,
+        string $displayName,
+        ?AreaId $areaId,
+        bool $isMinor,
+        float $weeklyHours,
+        int $sortOrder,
+        StaffQualification $qualification = StaffQualification::Fachkraft,
+        bool $isKeyHolder = true,
+    ): StaffMemberRecord {
+        return new StaffMemberRecord(
+            id: StaffId::fromString($id),
+            displayName: $displayName,
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: $isMinor,
+            weeklyWorkDays: 5,
+            weeklyHours: $weeklyHours,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: $sortOrder,
+            isActive: true,
+            qualification: $qualification,
+            isKeyHolder: $isKeyHolder,
+        );
+    }
+}

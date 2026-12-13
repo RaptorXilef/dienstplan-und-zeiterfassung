@@ -9,7 +9,10 @@ use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
+use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
@@ -269,6 +272,8 @@ final readonly class WorkspaceSnapshotSerializer
      *     week_templates: list<array<string, mixed>>,
      *     recurring_patterns: list<array<string, mixed>>,
      *     rolling_rotations: list<array<string, mixed>>,
+     *     employee_profiles: list<array<string, mixed>>,
+     *     fairness_policy: ?array<string, mixed>,
      * }
      */
     public function automationConfigToArray(AutomationConfigRecord $config): array
@@ -355,6 +360,43 @@ final readonly class WorkspaceSnapshotSerializer
                 ],
                 $config->rollingRotations,
             ),
+            'employee_profiles' => array_map(
+                static fn (EmployeeSchedulingProfileRecord $profile): array => [
+                    'staff_id' => $profile->staffId->toString(),
+                    'auto_schedule_enabled' => $profile->autoScheduleEnabled,
+                    'allowed_weekdays' => $profile->allowedWeekdays,
+                    'earliest_start_hour' => $profile->earliestStartHour,
+                    'earliest_start_minute' => $profile->earliestStartMinute,
+                    'latest_end_hour' => $profile->latestEndHour,
+                    'latest_end_minute' => $profile->latestEndMinute,
+                    'preferred_start_hour' => $profile->preferredStartHour,
+                    'preferred_start_minute' => $profile->preferredStartMinute,
+                    'allow_secondary_areas' => $profile->allowSecondaryAreas,
+                    'shift_allowances' => array_map(
+                        static fn (EmployeeShiftAllowanceRecord $allowance): array => [
+                            'shift_type_id' => $allowance->shiftTypeId,
+                            'allowed_weekdays' => $allowance->allowedWeekdays,
+                            'preferred_weekdays' => $allowance->preferredWeekdays,
+                            'min_per_week' => $allowance->minPerWeek,
+                            'target_per_week' => $allowance->targetPerWeek,
+                            'max_per_week' => $allowance->maxPerWeek,
+                        ],
+                        $profile->shiftAllowances,
+                    ),
+                ],
+                $config->employeeProfiles,
+            ),
+            'fairness_policy' => $config->fairnessPolicy !== null ? [
+                'default_target_late_shifts_per_week' => $config->fairnessPolicy->defaultTargetLateShiftsPerWeek,
+                'default_max_late_shifts_per_week' => $config->fairnessPolicy->defaultMaxLateShiftsPerWeek,
+                'max_friday_late_shifts_per_rolling_weeks' => $config->fairnessPolicy->maxFridayLateShiftsPerRollingWeeks,
+                'friday_late_shift_rolling_window_weeks' => $config->fairnessPolicy->fridayLateShiftRollingWindowWeeks,
+                'early_shift_type_code' => $config->fairnessPolicy->earlyShiftTypeCode,
+                'late_shift_type_code' => $config->fairnessPolicy->lateShiftTypeCode,
+                'late_gap_shift_type_code' => $config->fairnessPolicy->lateGapShiftTypeCode,
+                'enforce_min_rest_period' => $config->fairnessPolicy->enforceMinRestPeriod,
+                'enforce_max_daily_work_time' => $config->fairnessPolicy->enforceMaxDailyWorkTime,
+            ] : null,
         ];
     }
 
@@ -474,12 +516,73 @@ final readonly class WorkspaceSnapshotSerializer
             );
         }
 
+        $employeeProfiles = [];
+        foreach ($this->optionalList($data, 'employee_profiles') as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Planungsprofil #%d ist ungueltig.', $index));
+            }
+
+            $allowances = [];
+            foreach ($this->optionalList($raw, 'shift_allowances') as $allowanceIndex => $allowanceRaw) {
+                if (!is_array($allowanceRaw)) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Schichtfreigabe #%d in Planungsprofil #%d ist ungueltig.', $allowanceIndex, $index));
+                }
+                $allowances[] = new EmployeeShiftAllowanceRecord(
+                    shiftTypeId: $this->requireString($allowanceRaw, 'shift_type_id'),
+                    allowedWeekdays: $this->optionalIntList($allowanceRaw, 'allowed_weekdays'),
+                    preferredWeekdays: $this->optionalIntList($allowanceRaw, 'preferred_weekdays'),
+                    minPerWeek: $this->optionalInt($allowanceRaw, 'min_per_week') ?? 0,
+                    targetPerWeek: $this->optionalInt($allowanceRaw, 'target_per_week') ?? 0,
+                    maxPerWeek: $this->optionalInt($allowanceRaw, 'max_per_week') ?? 5,
+                );
+            }
+
+            $allowedWeekdays = array_key_exists('allowed_weekdays', $raw) && $raw['allowed_weekdays'] !== null
+                ? $this->requireIntList($raw, 'allowed_weekdays')
+                : [1, 2, 3, 4, 5];
+
+            $employeeProfiles[] = new EmployeeSchedulingProfileRecord(
+                staffId: StaffId::fromString($this->requireString($raw, 'staff_id')),
+                autoScheduleEnabled: $this->optionalBool($raw, 'auto_schedule_enabled', true),
+                allowedWeekdays: $allowedWeekdays,
+                earliestStartHour: $this->optionalInt($raw, 'earliest_start_hour') ?? EmployeeSchedulingProfileRecord::DEFAULT_EARLIEST_START_HOUR,
+                earliestStartMinute: $this->optionalInt($raw, 'earliest_start_minute') ?? EmployeeSchedulingProfileRecord::DEFAULT_EARLIEST_START_MINUTE,
+                latestEndHour: $this->optionalInt($raw, 'latest_end_hour') ?? EmployeeSchedulingProfileRecord::DEFAULT_LATEST_END_HOUR,
+                latestEndMinute: $this->optionalInt($raw, 'latest_end_minute') ?? EmployeeSchedulingProfileRecord::DEFAULT_LATEST_END_MINUTE,
+                preferredStartHour: $this->optionalInt($raw, 'preferred_start_hour'),
+                preferredStartMinute: $this->optionalInt($raw, 'preferred_start_minute'),
+                allowSecondaryAreas: $this->optionalBool($raw, 'allow_secondary_areas', true),
+                shiftAllowances: $allowances,
+            );
+        }
+
+        $fairnessPolicy = null;
+        if (array_key_exists('fairness_policy', $data) && $data['fairness_policy'] !== null) {
+            if (!is_array($data['fairness_policy'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "fairness_policy" muss ein Objekt oder null sein.');
+            }
+            $fpRaw = $data['fairness_policy'];
+            $fairnessPolicy = new FairnessPolicyRecord(
+                defaultTargetLateShiftsPerWeek: $this->optionalInt($fpRaw, 'default_target_late_shifts_per_week') ?? 1,
+                defaultMaxLateShiftsPerWeek: $this->optionalInt($fpRaw, 'default_max_late_shifts_per_week') ?? 2,
+                maxFridayLateShiftsPerRollingWeeks: $this->optionalInt($fpRaw, 'max_friday_late_shifts_per_rolling_weeks') ?? 1,
+                fridayLateShiftRollingWindowWeeks: $this->optionalInt($fpRaw, 'friday_late_shift_rolling_window_weeks') ?? 4,
+                earlyShiftTypeCode: $this->optionalString($fpRaw, 'early_shift_type_code') ?? 'fruehdienst',
+                lateShiftTypeCode: $this->optionalString($fpRaw, 'late_shift_type_code') ?? 'spaetdienst',
+                lateGapShiftTypeCode: $this->optionalString($fpRaw, 'late_gap_shift_type_code') ?? 'spaetschicht',
+                enforceMinRestPeriod: $this->optionalBool($fpRaw, 'enforce_min_rest_period', true),
+                enforceMaxDailyWorkTime: $this->optionalBool($fpRaw, 'enforce_max_daily_work_time', true),
+            );
+        }
+
         return new AutomationConfigRecord(
             shiftTypes: $shiftTypes,
             staffingRules: $staffingRules,
             weekTemplates: $weekTemplates,
             recurringPatterns: $recurringPatterns,
             rollingRotations: $rollingRotations,
+            employeeProfiles: $employeeProfiles,
+            fairnessPolicy: $fairnessPolicy,
         );
     }
 
@@ -729,6 +832,20 @@ final readonly class WorkspaceSnapshotSerializer
         }
 
         return $ints;
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     *
+     * @return list<int>
+     */
+    private function optionalIntList(array $data, string $key): array
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return [];
+        }
+
+        return $this->requireIntList($data, $key);
     }
 
     /**

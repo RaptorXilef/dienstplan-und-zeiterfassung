@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Contracts\Workspace;
+
+final readonly class EmployeeShiftAllowanceRecord
+{
+    public string $shiftTypeId;
+
+    /**
+     * @var list<int>
+     */
+    public array $allowedWeekdays;
+
+    /**
+     * @var list<int>
+     */
+    public array $preferredWeekdays;
+
+    /**
+     * @param list<int> $allowedWeekdays   Subset of 1..5; empty list means all allowed employee weekdays
+     * @param list<int> $preferredWeekdays Subset of 1..5; soft preference for assigning this shift type
+     */
+    public function __construct(
+        string $shiftTypeId,
+        array $allowedWeekdays = [],
+        array $preferredWeekdays = [],
+        public int $minPerWeek = 0,
+        public int $targetPerWeek = 0,
+        public int $maxPerWeek = 5,
+    ) {
+        $trimmedShiftTypeId = trim($shiftTypeId);
+        if ($trimmedShiftTypeId === '') {
+            throw new \InvalidArgumentException('Schichttyp-ID fuer Schichtfreigabe darf nicht leer sein.');
+        }
+
+        if ($this->minPerWeek < 0 || $this->minPerWeek > 5) {
+            throw new \InvalidArgumentException('Mindestanzahl pro Woche muss zwischen 0 und 5 liegen.');
+        }
+
+        if ($this->targetPerWeek < 0 || $this->targetPerWeek > 5) {
+            throw new \InvalidArgumentException('Zielanzahl pro Woche muss zwischen 0 und 5 liegen.');
+        }
+
+        if ($this->maxPerWeek < 0 || $this->maxPerWeek > 5) {
+            throw new \InvalidArgumentException('Maximalanzahl pro Woche muss zwischen 0 und 5 liegen.');
+        }
+
+        if ($this->minPerWeek > $this->maxPerWeek) {
+            throw new \InvalidArgumentException('Mindestanzahl pro Woche darf Maximalanzahl nicht ueberschreiten.');
+        }
+
+        if ($this->targetPerWeek > $this->maxPerWeek) {
+            throw new \InvalidArgumentException('Zielanzahl pro Woche darf Maximalanzahl nicht ueberschreiten.');
+        }
+
+        $this->shiftTypeId = $trimmedShiftTypeId;
+        $this->allowedWeekdays = self::normalizeWeekdays($allowedWeekdays);
+        $this->preferredWeekdays = self::normalizeWeekdays($preferredWeekdays);
+    }
+
+    public function allowsWeekday(int $dayOfWeek): bool
+    {
+        if ($this->maxPerWeek === 0) {
+            return false;
+        }
+
+        if ($this->allowedWeekdays === []) {
+            return $dayOfWeek >= 1 && $dayOfWeek <= 5;
+        }
+
+        return in_array($dayOfWeek, $this->allowedWeekdays, true);
+    }
+
+    public function prefersWeekday(int $dayOfWeek): bool
+    {
+        return in_array($dayOfWeek, $this->preferredWeekdays, true);
+    }
+
+    /**
+     * @param list<int> $weekdays
+     *
+     * @return list<int>
+     */
+    private static function normalizeWeekdays(array $weekdays): array
+    {
+        $normalized = [];
+        foreach ($weekdays as $day) {
+            if ($day < 1 || $day > 5) {
+                throw new \InvalidArgumentException(sprintf('Wochentag "%d" muss zwischen 1 (Mo) und 5 (Fr) liegen.', $day));
+            }
+            $normalized[$day] = $day;
+        }
+
+        ksort($normalized);
+
+        return array_values($normalized);
+    }
+}

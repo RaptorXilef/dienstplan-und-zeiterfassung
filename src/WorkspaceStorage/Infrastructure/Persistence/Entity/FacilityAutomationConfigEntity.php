@@ -54,6 +54,12 @@ class FacilityAutomationConfigEntity
     #[ORM\Column(name: 'rolling_rotations_json', type: Types::JSON)]
     private array $rollingRotationsJson = [];
 
+    /**
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(name: 'auto_scheduler_json', type: Types::JSON, nullable: true)]
+    private ?array $autoSchedulerJson = null;
+
     #[ORM\Column(name: 'updated_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $updatedAt;
 
@@ -63,6 +69,7 @@ class FacilityAutomationConfigEntity
      * @param list<array<string, mixed>> $weekTemplatesJson
      * @param list<array<string, mixed>> $recurringPatternsJson
      * @param list<array<string, mixed>> $rollingRotationsJson
+     * @param ?array<string, mixed>      $autoSchedulerJson
      */
     public function __construct(
         string $id,
@@ -73,6 +80,7 @@ class FacilityAutomationConfigEntity
         array $weekTemplatesJson = [],
         array $recurringPatternsJson = [],
         array $rollingRotationsJson = [],
+        ?array $autoSchedulerJson = null,
         ?\DateTimeImmutable $updatedAt = null,
     ) {
         $this->id = $id;
@@ -83,6 +91,7 @@ class FacilityAutomationConfigEntity
         $this->weekTemplatesJson = $weekTemplatesJson;
         $this->recurringPatternsJson = $recurringPatternsJson;
         $this->rollingRotationsJson = $rollingRotationsJson;
+        $this->autoSchedulerJson = $autoSchedulerJson;
         $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
@@ -112,6 +121,8 @@ class FacilityAutomationConfigEntity
             'week_templates' => $this->weekTemplatesJson,
             'recurring_patterns' => $this->recurringPatternsJson,
             'rolling_rotations' => $this->rollingRotationsJson,
+            'employee_profiles' => $this->autoSchedulerJson['employee_profiles'] ?? [],
+            'fairness_policy' => $this->autoSchedulerJson['fairness_policy'] ?? null,
         ];
     }
 
@@ -121,6 +132,7 @@ class FacilityAutomationConfigEntity
      * @param list<array<string, mixed>> $weekTemplatesJson
      * @param list<array<string, mixed>> $recurringPatternsJson
      * @param list<array<string, mixed>> $rollingRotationsJson
+     * @param ?array<string, mixed>      $autoSchedulerJson
      */
     public function updatePayload(
         array $shiftTypesJson,
@@ -128,6 +140,7 @@ class FacilityAutomationConfigEntity
         array $weekTemplatesJson,
         array $recurringPatternsJson,
         array $rollingRotationsJson,
+        ?array $autoSchedulerJson = null,
         ?\DateTimeImmutable $updatedAt = null,
     ): void {
         $this->shiftTypesJson = $shiftTypesJson;
@@ -135,6 +148,7 @@ class FacilityAutomationConfigEntity
         $this->weekTemplatesJson = $weekTemplatesJson;
         $this->recurringPatternsJson = $recurringPatternsJson;
         $this->rollingRotationsJson = $rollingRotationsJson;
+        $this->autoSchedulerJson = $autoSchedulerJson;
         $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 

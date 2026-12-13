@@ -351,6 +351,12 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         }
 
         $serialized = $this->serializer->automationConfigToArray($snapshot->automationConfig);
+        $autoSchedulerJson = ($serialized['employee_profiles'] !== [] || $serialized['fairness_policy'] !== null)
+            ? [
+                'employee_profiles' => $serialized['employee_profiles'],
+                'fairness_policy' => $serialized['fairness_policy'],
+            ]
+            : null;
 
         if ($existing !== null) {
             $existing->updatePayload(
@@ -359,6 +365,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
                 weekTemplatesJson: $serialized['week_templates'],
                 recurringPatternsJson: $serialized['recurring_patterns'],
                 rollingRotationsJson: $serialized['rolling_rotations'],
+                autoSchedulerJson: $autoSchedulerJson,
             );
 
             return;
@@ -373,6 +380,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             weekTemplatesJson: $serialized['week_templates'],
             recurringPatternsJson: $serialized['recurring_patterns'],
             rollingRotationsJson: $serialized['rolling_rotations'],
+            autoSchedulerJson: $autoSchedulerJson,
         ));
     }
 }

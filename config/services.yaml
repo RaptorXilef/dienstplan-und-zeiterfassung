@@ -18,4 +18,5 @@ services:
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
     App\Contracts\Workspace\WorkspaceArchiveCodecInterface: '@App\WorkspaceStorage\Infrastructure\Archive\ZipWorkspaceArchiveCodec'
     App\Contracts\Automation\StaffingCoverageEvaluatorInterface: '@App\Automation\Domain\StaffingCoverageEvaluator'
+    App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'

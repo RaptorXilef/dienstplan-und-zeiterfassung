@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Contracts\Workspace;
 
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\StaffId;
 
 final readonly class AutomationConfigRecord
 {
@@ -88,11 +89,19 @@ final readonly class AutomationConfigRecord
     public array $rollingRotations;
 
     /**
-     * @param list<ShiftTypeRecord>        $shiftTypes
-     * @param list<StaffingRuleRecord>     $staffingRules
-     * @param list<WeekTemplateRecord>     $weekTemplates
-     * @param list<RecurringPatternRecord> $recurringPatterns
-     * @param list<RollingRotationRecord>  $rollingRotations
+     * @var list<EmployeeSchedulingProfileRecord>
+     */
+    public array $employeeProfiles;
+
+    public ?FairnessPolicyRecord $fairnessPolicy;
+
+    /**
+     * @param list<ShiftTypeRecord>                 $shiftTypes
+     * @param list<StaffingRuleRecord>              $staffingRules
+     * @param list<WeekTemplateRecord>              $weekTemplates
+     * @param list<RecurringPatternRecord>          $recurringPatterns
+     * @param list<RollingRotationRecord>           $rollingRotations
+     * @param list<EmployeeSchedulingProfileRecord> $employeeProfiles
      */
     public function __construct(
         array $shiftTypes = [],
@@ -100,6 +109,8 @@ final readonly class AutomationConfigRecord
         array $weekTemplates = [],
         array $recurringPatterns = [],
         array $rollingRotations = [],
+        array $employeeProfiles = [],
+        ?FairnessPolicyRecord $fairnessPolicy = null,
     ) {
         $sortedShiftTypes = $shiftTypes;
         usort(
@@ -107,11 +118,19 @@ final readonly class AutomationConfigRecord
             static fn (ShiftTypeRecord $left, ShiftTypeRecord $right): int => [$left->sortOrder, $left->name, $left->id] <=> [$right->sortOrder, $right->name, $right->id],
         );
 
+        $dedupedProfiles = [];
+        foreach ($employeeProfiles as $profile) {
+            $dedupedProfiles[$profile->staffId->toString()] = $profile;
+        }
+        ksort($dedupedProfiles);
+
         $this->shiftTypes = $sortedShiftTypes;
         $this->staffingRules = $staffingRules;
         $this->weekTemplates = $weekTemplates;
         $this->recurringPatterns = $recurringPatterns;
         $this->rollingRotations = $rollingRotations;
+        $this->employeeProfiles = array_values($dedupedProfiles);
+        $this->fairnessPolicy = $fairnessPolicy;
     }
 
     public static function empty(): self
@@ -157,6 +176,8 @@ final readonly class AutomationConfigRecord
             weekTemplates: $this->weekTemplates,
             recurringPatterns: $this->recurringPatterns,
             rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
         );
     }
 
@@ -171,6 +192,8 @@ final readonly class AutomationConfigRecord
             weekTemplates: $this->weekTemplates,
             recurringPatterns: $this->recurringPatterns,
             rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
         );
     }
 
@@ -185,6 +208,8 @@ final readonly class AutomationConfigRecord
             weekTemplates: $weekTemplates,
             recurringPatterns: $this->recurringPatterns,
             rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
         );
     }
 
@@ -199,6 +224,8 @@ final readonly class AutomationConfigRecord
             weekTemplates: $this->weekTemplates,
             recurringPatterns: $recurringPatterns,
             rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
         );
     }
 
@@ -213,7 +240,54 @@ final readonly class AutomationConfigRecord
             weekTemplates: $this->weekTemplates,
             recurringPatterns: $this->recurringPatterns,
             rollingRotations: $rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
         );
+    }
+
+    /**
+     * @param list<EmployeeSchedulingProfileRecord> $employeeProfiles
+     */
+    public function withEmployeeProfiles(array $employeeProfiles): self
+    {
+        return new self(
+            shiftTypes: $this->shiftTypes,
+            staffingRules: $this->staffingRules,
+            weekTemplates: $this->weekTemplates,
+            recurringPatterns: $this->recurringPatterns,
+            rollingRotations: $this->rollingRotations,
+            employeeProfiles: $employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
+        );
+    }
+
+    public function withFairnessPolicy(?FairnessPolicyRecord $fairnessPolicy): self
+    {
+        return new self(
+            shiftTypes: $this->shiftTypes,
+            staffingRules: $this->staffingRules,
+            weekTemplates: $this->weekTemplates,
+            recurringPatterns: $this->recurringPatterns,
+            rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $fairnessPolicy,
+        );
+    }
+
+    public function findEmployeeProfile(StaffId $staffId): ?EmployeeSchedulingProfileRecord
+    {
+        foreach ($this->employeeProfiles as $profile) {
+            if ($profile->staffId->equals($staffId)) {
+                return $profile;
+            }
+        }
+
+        return null;
+    }
+
+    public function effectiveFairnessPolicy(): FairnessPolicyRecord
+    {
+        return $this->fairnessPolicy ?? FairnessPolicyRecord::default();
     }
 
     public function findShiftTypeById(string $id): ?ShiftTypeRecord

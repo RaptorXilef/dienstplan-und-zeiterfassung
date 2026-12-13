@@ -17,6 +17,11 @@ deptrac:
         - type: directory
           value: src/ShiftPlanning/Domain/.*
 
+    - name: AutomationDomain
+      collectors:
+        - type: directory
+          value: src/Automation/Domain/.*
+
     # Global shared layers
     - name: SharedKernel
       collectors:
@@ -71,8 +76,13 @@ deptrac:
 
     - name: Automation
       collectors:
-        - type: directory
-          value: src/Automation/.*
+        - type: bool
+          must:
+            - type: directory
+              value: src/Automation/.*
+          must_not:
+            - type: directory
+              value: src/Automation/Domain/.*
 
     # Application bootstrap
     - name: Bootstrap
@@ -107,6 +117,12 @@ deptrac:
 
     ShiftPlanningDomain:
       - SharedKernelDomain
+      - Vendor
+
+    AutomationDomain:
+      - SharedKernelDomain
+      - ShiftPlanningDomain
+      - Contracts
       - Vendor
 
     # ---------------------------------------------------------
@@ -178,6 +194,7 @@ deptrac:
 
     # Rule engine validates drafts against ShiftPlanningDomain
     Automation:
+      - AutomationDomain
       - SharedKernelDomain
       - SharedKernel
       - ShiftPlanningDomain

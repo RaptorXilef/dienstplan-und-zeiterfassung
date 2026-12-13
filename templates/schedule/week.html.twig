@@ -165,6 +165,7 @@
 
                 {% if schedule.canEditAny %}
                     <div class="schedule-save-bar">
+                        <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
                         <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
                         <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
                     </div>
