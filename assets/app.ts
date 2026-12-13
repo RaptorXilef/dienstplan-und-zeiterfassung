@@ -1,4 +1,6 @@
 import './styles/app.css';
+import './styles/schedule.css';
+import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 
 function initDialogs(): void {
   const openTriggers = document.querySelectorAll<HTMLElement>('[data-dialog-open]');
@@ -40,6 +42,11 @@ function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
   initDialogs();
+
+  const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
+  if (scheduleRoot) {
+    initScheduleMatrix(scheduleRoot);
+  }
 }
 
 if (document.readyState === 'loading') {

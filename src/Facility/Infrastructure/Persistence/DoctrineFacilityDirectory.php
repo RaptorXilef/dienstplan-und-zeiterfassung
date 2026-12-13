@@ -66,6 +66,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             storageMode: $facility->getStorageMode(),
             breakCalculationSetting: BreakCalculationSetting::tryFrom($facility->getBreakCalculationMode())
                 ?? BreakCalculationSetting::MinuteExact,
+            defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
+            keywordColorGroups: $facility->getKeywordColorGroups(),
         );
     }
 }

@@ -73,6 +73,7 @@ final class StaffController extends AbstractController
             'facility' => $facility,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'listResult' => $listResult,
+            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
             'canManageStaff' => $canManageStaff,
             'canAccessWorkspace' => $canAccessWorkspace,
             'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),

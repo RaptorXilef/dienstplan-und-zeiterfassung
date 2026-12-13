@@ -9,8 +9,11 @@
             <p class="text-muted">Einrichtungseinstellungen, Speichermodus und Bereiche</p>
         </div>
         <div class="card-actions">
+            {% if canViewSchedule %}
+                <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
+            {% endif %}
             {% if canViewStaff %}
-                <a class="btn btn-primary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
+                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
             {% endif %}
             {% if canAccessWorkspace %}
                 <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich / ZIP</a>

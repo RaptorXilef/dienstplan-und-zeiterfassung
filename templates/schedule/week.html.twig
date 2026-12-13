@@ -1,0 +1,572 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Wochenplan KW {{ schedule.weekNumber }}/{{ schedule.year }}: {{ schedule.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    {% set hasOwnRow = schedule.hasAnyOwnRow %}
+    {% set showBreakCol = schedule.detailLevel >= 2 or hasOwnRow %}
+    {% set showHoursCol = schedule.detailLevel >= 3 or hasOwnRow %}
+    {% set showBalanceCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 4) or hasOwnRow %}
+    {% set showAccountsCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 5) or hasOwnRow %}
+    {% set showCountersCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 6) or hasOwnRow %}
+
+    <div
+        class="schedule-page"
+        data-schedule-matrix
+        data-facility-id="{{ schedule.facilityId }}"
+        data-year="{{ schedule.year }}"
+        data-week="{{ schedule.weekNumber }}"
+        data-storage-mode="{{ schedule.storageMode.value }}"
+        data-selected-area-id="{{ schedule.selectedAreaId ?? '' }}"
+        data-detail-level="{{ schedule.detailLevel }}"
+        data-can-edit-any="{{ schedule.canEditAny ? '1' : '0' }}"
+        data-can-edit-notices="{{ schedule.canEditFacilityNotices ? '1' : '0' }}"
+        data-can-edit-overtime="{{ schedule.canEditOvertimeCorrections ? '1' : '0' }}"
+        data-preview-url="{{ path('app_schedule_preview', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+        data-save-url="{{ path('app_schedule_save', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+        data-csrf-token="{{ csrf_token(csrfTokenId) }}"
+        data-keyword-groups="{{ schedule.keywordColorGroups|json_encode }}"
+    >
+        <section class="page-header">
+            <div>
+                <h1>Wochenplan: {{ schedule.facilityName }}</h1>
+                <p class="text-muted">
+                    KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }}) - {{ schedule.storageMode.label }}
+                </p>
+            </div>
+            <div class="card-actions">
+                {% if canViewStaff %}
+                    <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: schedule.facilityId}) }}">Mitarbeitende</a>
+                {% endif %}
+                {% if canAccessWorkspace %}
+                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: schedule.facilityId}) }}">Arbeitsbereich / ZIP</a>
+                {% endif %}
+                {% if canManageSettings %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: schedule.facilityId}) }}">Einstellungen</a>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
+            </div>
+        </section>
+
+        {% if isFileZipMode and schedule.workspaceLoaded %}
+            <div
+                class="banner banner-warning"
+                role="status"
+                data-dirty-banner
+                {% if not schedule.isDirty %}hidden{% endif %}
+            >
+                <div>
+                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
+                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um den Stand lokal zu sichern.
+                </div>
+                <div class="inline-form">
+                    <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: schedule.facilityId}) }}">Arbeitsdatei (.zip) herunterladen</a>
+                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: schedule.facilityId}) }}">Zum Arbeitsbereich</a>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="schedule-toast-region" data-toast-region role="status" aria-live="polite"></div>
+
+        {% if not schedule.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ schedule.year }} ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+                </p>
+                {% if canAccessWorkspace %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: schedule.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <section class="schedule-toolbar" aria-label="Wochenplan-Steuerung">
+                <div class="schedule-toolbar-group">
+                    <a
+                        class="btn btn-secondary"
+                        data-nav-link
+                        href="{{ path('app_schedule_week', {
+                            facilityId: schedule.facilityId,
+                            year: schedule.previousYear,
+                            week: schedule.previousWeek,
+                            area: schedule.selectedAreaId,
+                            detail: schedule.detailLevel
+                        }) }}"
+                    >&larr; KW {{ schedule.previousWeek }}</a>
+
+                    <div class="schedule-filter-field">
+                        <label for="schedule-week-select">Kalenderwoche ({{ schedule.year }})</label>
+                        <select
+                            id="schedule-week-select"
+                            data-week-select
+                            data-base-url="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: 1}) }}"
+                        >
+                            {% for w in 1..schedule.weeksInYear %}
+                                <option
+                                    value="{{ w }}"
+                                    data-week-url="{{ path('app_schedule_week', {
+                                        facilityId: schedule.facilityId,
+                                        year: schedule.year,
+                                        week: w,
+                                        area: schedule.selectedAreaId,
+                                        detail: schedule.detailLevel
+                                    }) }}"
+                                    {% if w == schedule.weekNumber %}selected{% endif %}
+                                >KW {{ w }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <a
+                        class="btn btn-secondary"
+                        data-nav-link
+                        href="{{ path('app_schedule_week', {
+                            facilityId: schedule.facilityId,
+                            year: schedule.nextYear,
+                            week: schedule.nextWeek,
+                            area: schedule.selectedAreaId,
+                            detail: schedule.detailLevel
+                        }) }}"
+                    >KW {{ schedule.nextWeek }} &rarr;</a>
+                </div>
+
+                <form
+                    method="get"
+                    action="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+                    class="schedule-toolbar-group"
+                    data-filter-form
+                >
+                    <div class="schedule-filter-field">
+                        <label for="schedule-area-select">Bereich / Etage</label>
+                        <select id="schedule-area-select" name="area" data-auto-submit>
+                            <option value="">Alle Bereiche</option>
+                            {% for area in schedule.areas %}
+                                <option value="{{ area.id }}" {% if schedule.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="schedule-filter-field">
+                        <label for="schedule-detail-select">Detailgrad</label>
+                        <select id="schedule-detail-select" name="detail" data-auto-submit>
+                            {% for level, label in schedule.availableDetailLevels %}
+                                <option value="{{ level }}" {% if schedule.detailLevel == level %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <button type="submit" class="btn btn-secondary">Anwenden</button>
+                </form>
+
+                {% if schedule.canEditAny %}
+                    <div class="schedule-save-bar">
+                        <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
+                        <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
+                    </div>
+                {% endif %}
+            </section>
+
+            {% if schedule.rows is empty %}
+                <section class="card empty-state">
+                    <h2>Keine Mitarbeitenden in dieser Ansicht</h2>
+                    <p class="text-muted">
+                        Fuer die aktuelle Auswahl wurden keine Mitarbeitenden gefunden.
+                    </p>
+                    {% if canViewStaff %}
+                        <div class="card-actions">
+                            <a class="btn btn-primary" href="{{ path('app_staff_index', {id: schedule.facilityId}) }}">Mitarbeitende verwalten</a>
+                        </div>
+                    {% endif %}
+                </section>
+            {% else %}
+                <section class="schedule-matrix-card">
+                    <div class="schedule-matrix-scroll">
+                        <table class="schedule-table">
+                            <thead>
+                                <tr>
+                                    <th class="schedule-sticky-col" scope="col">Mitarbeitende</th>
+                                    {% for day in schedule.weekdays %}
+                                        <th scope="col">{{ day.shortLabel }} {{ day.dateLabel }}</th>
+                                    {% endfor %}
+                                    {% if showBreakCol %}
+                                        <th class="schedule-metric-col" scope="col">Pause</th>
+                                    {% endif %}
+                                    {% if showHoursCol %}
+                                        <th class="schedule-metric-col" scope="col">Ist / Soll</th>
+                                    {% endif %}
+                                    {% if showBalanceCol %}
+                                        <th class="schedule-metric-col" scope="col">Saldo (+/-)</th>
+                                    {% endif %}
+                                    {% if showAccountsCol %}
+                                        <th class="schedule-metric-col" scope="col">Urlaub / AZV / RT</th>
+                                    {% endif %}
+                                    {% if showCountersCol %}
+                                        <th scope="col">Zaehler (Jahr)</th>
+                                    {% endif %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="schedule-facility-notice-row">
+                                    <th class="schedule-sticky-col" scope="row">
+                                        <div class="schedule-emp-header">
+                                            <span class="schedule-emp-name">Einrichtungs-Info</span>
+                                            <span class="schedule-emp-contract">z. B. Feiertag oder Frei</span>
+                                        </div>
+                                    </th>
+                                    {% for day in schedule.weekdays %}
+                                        {% set noticeValue = schedule.facilityDayNotices[day.dayOfWeek] ?? '' %}
+                                        <td>
+                                            {% if schedule.canEditFacilityNotices %}
+                                                <label class="sr-only" for="facility-notice-{{ day.dayOfWeek }}">Einrichtungs-Info {{ day.shortLabel }}</label>
+                                                <input
+                                                    id="facility-notice-{{ day.dayOfWeek }}"
+                                                    class="schedule-facility-notice-input"
+                                                    type="text"
+                                                    list="facility-notice-suggestions"
+                                                    placeholder="z. B. Feiertag"
+                                                    data-facility-notice-day="{{ day.dayOfWeek }}"
+                                                    value="{{ noticeValue }}"
+                                                >
+                                            {% else %}
+                                                <span class="text-muted">{{ noticeValue != '' ? noticeValue : '-' }}</span>
+                                            {% endif %}
+                                        </td>
+                                    {% endfor %}
+                                    {% if showBreakCol %}<td></td>{% endif %}
+                                    {% if showHoursCol %}<td></td>{% endif %}
+                                    {% if showBalanceCol %}<td></td>{% endif %}
+                                    {% if showAccountsCol %}<td></td>{% endif %}
+                                    {% if showCountersCol %}<td></td>{% endif %}
+                                </tr>
+
+                                {% for row in schedule.rows %}
+                                    <tr
+                                        class="schedule-employee-row{% if row.isOwnRow %} schedule-row-own{% endif %}{% if row.validationErrors is not empty %} schedule-row-has-errors{% endif %}"
+                                        data-employee-row
+                                        data-staff-id="{{ row.staffId }}"
+                                        data-employee-name="{{ row.displayName }}"
+                                        data-can-edit="{{ row.canEdit ? '1' : '0' }}"
+                                        data-weekly-workdays-override="{{ row.weeklyWorkDaysOverride is not null ? row.weeklyWorkDaysOverride : '' }}"
+                                        data-extra-row-visible="{{ row.extraRowVisible ? '1' : '0' }}"
+                                    >
+                                        <th class="schedule-sticky-col" scope="row">
+                                            <div class="schedule-emp-header">
+                                                <span class="schedule-emp-name">{{ row.displayName }}</span>
+                                                <div class="schedule-emp-badges">
+                                                    {% if row.areaName %}
+                                                        <span class="badge">{{ row.areaName }}</span>
+                                                    {% endif %}
+                                                    {% if row.isOwnRow %}
+                                                        <span class="badge">Eigene Zeile</span>
+                                                    {% endif %}
+                                                    {% if row.isMinor is same as(true) %}
+                                                        <span class="badge badge-warning">Jugendlich</span>
+                                                    {% endif %}
+                                                    {% if not row.isActive %}
+                                                        <span class="badge badge-muted">Inaktiv</span>
+                                                    {% endif %}
+                                                </div>
+                                                {% if row.contractWeeklyHours is not null and row.contractWeeklyWorkDays is not null %}
+                                                    <span class="schedule-emp-contract">
+                                                        Vertrag: {{ row.contractWeeklyHours|number_format(1, ',', '.') }} h / {{ row.contractWeeklyWorkDays }} T
+                                                    </span>
+                                                {% endif %}
+                                                <div
+                                                    class="schedule-validation-box"
+                                                    data-validation-box
+                                                    {% if row.validationErrors is empty %}hidden{% endif %}
+                                                >
+                                                    <strong data-validation-count>{{ row.validationErrors|length }} Hinweis(e)</strong>
+                                                    <ul data-validation-list>
+                                                        {% for err in row.validationErrors %}
+                                                            <li>{{ err.message }}</li>
+                                                        {% endfor %}
+                                                    </ul>
+                                                </div>
+                                            </div>
+                                        </th>
+
+                                        {% for dayMeta in schedule.weekdays %}
+                                            {% set d = dayMeta.dayOfWeek %}
+                                            {% set day = row.days[d] %}
+                                            <td
+                                                class="schedule-day-cell"
+                                                data-day-cell
+                                                data-staff-id="{{ row.staffId }}"
+                                                data-day="{{ d }}"
+                                                data-weekday-label="{{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
+                                                data-block2-start="{{ day.block2 ? (day.block2.start ?? '') : '' }}"
+                                                data-block2-end="{{ day.block2 ? (day.block2.end ?? '') : '' }}"
+                                                data-manual-break="{{ day.manualBreakCorrectionMinutes ?? 0 }}"
+                                                data-overtime-decimal="{{ day.manualOvertimeCorrectionDecimal ?? 0 }}"
+                                                data-overtime-minutes="{{ day.manualOvertimeCorrectionMinutes ?? 0 }}"
+                                                data-weekly-hours-override="{{ day.weeklyHoursOverride is not null ? day.weeklyHoursOverride : '' }}"
+                                            >
+                                                {% if row.canEdit %}
+                                                    <div class="schedule-day-editor">
+                                                        <div class="schedule-time-pair">
+                                                            <input
+                                                                class="schedule-time-input"
+                                                                type="text"
+                                                                inputmode="numeric"
+                                                                maxlength="5"
+                                                                placeholder="von"
+                                                                aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 von"
+                                                                data-field="block1Start"
+                                                                value="{{ day.block1 ? (day.block1.start ?? '') : '' }}"
+                                                            >
+                                                            <span class="schedule-time-sep">-</span>
+                                                            <input
+                                                                class="schedule-time-input"
+                                                                type="text"
+                                                                inputmode="numeric"
+                                                                maxlength="5"
+                                                                placeholder="bis"
+                                                                aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 bis"
+                                                                data-field="block1End"
+                                                                value="{{ day.block1 ? (day.block1.end ?? '') : '' }}"
+                                                            >
+                                                        </div>
+
+                                                        <div
+                                                            class="schedule-block2-pill"
+                                                            data-block2-summary
+                                                            {% if day.block2 is null or (day.block2.start is null and day.block2.end is null) %}hidden{% endif %}
+                                                        >
+                                                            {% if day.block2 is not null %}
+                                                                B2: {{ day.block2.start ?? '' }}-{{ day.block2.end ?? '' }}
+                                                            {% endif %}
+                                                        </div>
+
+                                                        <div class="schedule-note-row">
+                                                            <input
+                                                                class="schedule-note-input"
+                                                                type="text"
+                                                                list="schedule-note-suggestions"
+                                                                placeholder="Notiz / Code"
+                                                                aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Tagesnotiz"
+                                                                data-field="dayNote"
+                                                                data-note-group="{{ day.colorKey ?? '' }}"
+                                                                data-note-color="{{ day.colorHex ?? '' }}"
+                                                                value="{{ day.dayNote ?? '' }}"
+                                                            >
+                                                            <button
+                                                                type="button"
+                                                                class="schedule-detail-btn{% if day.hasOverrides %} has-overrides{% endif %}"
+                                                                data-day-detail-open
+                                                                title="Block 2, Pausen- und Stundenkorrekturen bearbeiten"
+                                                                aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
+                                                            >...</button>
+                                                        </div>
+
+                                                        {% if showBreakCol or showHoursCol %}
+                                                            <div class="schedule-day-metrics">
+                                                                {% if showBreakCol %}
+                                                                    <span>P: <strong data-metric="dayBreak">{{ day.totalBreakMinutes ?? 0 }}</strong>m</span>
+                                                                {% endif %}
+                                                                {% if showHoursCol %}
+                                                                    <span>Netto: <strong data-metric="dayNet">{{ day.netFormatted ?? '00:00' }}</strong></span>
+                                                                {% endif %}
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                {% else %}
+                                                    <div class="schedule-readonly-blocks">
+                                                        {% if day.block1 is not null and (day.block1.start or day.block1.end) %}
+                                                            <span class="schedule-readonly-time">{{ day.block1.start ?? '' }} - {{ day.block1.end ?? '' }}</span>
+                                                        {% endif %}
+                                                        {% if day.block2 is not null and (day.block2.start or day.block2.end) %}
+                                                            <span class="schedule-block2-pill">B2: {{ day.block2.start ?? '' }} - {{ day.block2.end ?? '' }}</span>
+                                                        {% endif %}
+                                                        {% if day.dayNote %}
+                                                            <span
+                                                                class="schedule-readonly-note"
+                                                                data-note-group="{{ day.colorKey ?? '' }}"
+                                                                data-note-color="{{ day.colorHex ?? '' }}"
+                                                            >{{ day.dayNote }}</span>
+                                                        {% elseif day.block1 is null and day.block2 is null %}
+                                                            <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                        {% if (showBreakCol and day.totalBreakMinutes is not null) or (showHoursCol and day.netFormatted is not null) %}
+                                                            <div class="schedule-day-metrics">
+                                                                {% if showBreakCol and day.totalBreakMinutes is not null %}
+                                                                    <span>P: {{ day.totalBreakMinutes }}m</span>
+                                                                {% endif %}
+                                                                {% if showHoursCol and day.netFormatted is not null %}
+                                                                    <span>Netto: {{ day.netFormatted }}</span>
+                                                                {% endif %}
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                {% endif %}
+                                            </td>
+                                        {% endfor %}
+
+                                        {% if showBreakCol %}
+                                            <td class="schedule-metric-col">
+                                                {% if row.weeklyBreakMinutes is not null %}
+                                                    <span data-metric="weeklyBreak">{{ row.weeklyBreakMinutes }}</span> min
+                                                {% else %}
+                                                    <span class="text-muted">-</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+
+                                        {% if showHoursCol %}
+                                            <td class="schedule-metric-col">
+                                                {% if row.weeklyActualFormatted is not null and row.weeklyTargetFormatted is not null %}
+                                                    <div><strong data-metric="weeklyActual">{{ row.weeklyActualFormatted }}</strong></div>
+                                                    <div class="text-muted">Soll: <span data-metric="weeklyTarget">{{ row.weeklyTargetFormatted }}</span></div>
+                                                {% else %}
+                                                    <span class="text-muted">-</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+
+                                        {% if showBalanceCol %}
+                                            <td class="schedule-metric-col">
+                                                {% if row.overtimeBalanceMinutes is not null and row.overtimeBalanceFormatted is not null %}
+                                                    {% set balClass = row.overtimeBalanceMinutes > 0 ? 'schedule-balance-positive' : (row.overtimeBalanceMinutes < 0 ? 'schedule-balance-negative' : 'schedule-balance-neutral') %}
+                                                    <div class="{{ balClass }}" data-metric="overtimeBalance">{{ row.overtimeBalanceFormatted }}</div>
+                                                    {% if row.weeklyDeltaFormatted is not null %}
+                                                        <div class="text-muted">KW: <span data-metric="weeklyDelta">{{ row.weeklyDeltaFormatted }}</span></div>
+                                                    {% endif %}
+                                                {% else %}
+                                                    <span class="text-muted">-</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+
+                                        {% if showAccountsCol %}
+                                            <td class="schedule-metric-col">
+                                                {% if row.remainingLeaveDays is not null %}
+                                                    <div>U: <strong data-metric="remainingLeave">{{ row.remainingLeaveDays|number_format(2, ',', '.') }}</strong></div>
+                                                    <div class="text-muted">
+                                                        AZV: <span data-metric="remainingAzv">{{ row.remainingAzvDays|number_format(2, ',', '.') }}</span>
+                                                        / RT: <span data-metric="remainingRt">{{ row.remainingRegenerationDays|number_format(2, ',', '.') }}</span>
+                                                    </div>
+                                                {% else %}
+                                                    <span class="text-muted">-</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+
+                                        {% if showCountersCol %}
+                                            <td>
+                                                {% if row.annualCounters is not null %}
+                                                    <div class="schedule-counters-grid">
+                                                        <span class="schedule-counter-chip">BU: <strong data-metric="counterBu">{{ row.annualCounters.bildungsurlaub }}</strong></span>
+                                                        <span class="schedule-counter-chip">K: <strong data-metric="counterK">{{ row.annualCounters.krank }}</strong></span>
+                                                        <span class="schedule-counter-chip">KK: <strong data-metric="counterKk">{{ row.annualCounters.kindkrank }}</strong></span>
+                                                        <span class="schedule-counter-chip">KA: <strong data-metric="counterKa">{{ row.annualCounters.krankMitAttest }}</strong></span>
+                                                        <span class="schedule-counter-chip">KO: <strong data-metric="counterKo">{{ row.annualCounters.karenztag }}</strong></span>
+                                                    </div>
+                                                {% else %}
+                                                    <span class="text-muted">-</span>
+                                                {% endif %}
+                                            </td>
+                                        {% endif %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                {% if schedule.keywordColorGroups is not empty %}
+                    <section class="schedule-legend" aria-label="Farblegende fuer Tagesnotizen">
+                        <span>Farbcodes:</span>
+                        {% for group in schedule.keywordColorGroups %}
+                            <span
+                                class="schedule-legend-chip"
+                                data-note-group="{{ group.key }}"
+                                data-note-color="{{ group.color }}"
+                            >{{ group.label }} ({{ group.keywords|join(', ') }})</span>
+                        {% endfor %}
+                    </section>
+                {% endif %}
+            {% endif %}
+        {% endif %}
+    </div>
+
+    {% if schedule.canEditAny and schedule.workspaceLoaded %}
+        <datalist id="facility-notice-suggestions">
+            <option value="Feiertag"></option>
+            <option value="Frei"></option>
+            <option value="Schliesstag"></option>
+            <option value="Konzeptionstag"></option>
+        </datalist>
+
+        <datalist id="schedule-note-suggestions">
+            {% for note in schedule.suggestedNotes %}
+                <option value="{{ note }}"></option>
+            {% endfor %}
+        </datalist>
+
+        <dialog id="day-detail-dialog" class="app-dialog schedule-dialog" aria-labelledby="day-detail-dialog-title">
+            <h2 id="day-detail-dialog-title" data-dialog-heading>Tagesdetails bearbeiten</h2>
+            <p class="text-muted" data-dialog-subheading></p>
+
+            <div class="schedule-dialog-error" data-dialog-error hidden role="alert"></div>
+
+            <form method="dialog" class="form-stack" data-day-detail-form>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="dialog-block2-start">Dienstblock 2 von (HH:MM)</label>
+                        <input id="dialog-block2-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:00" data-dialog-field="block2Start">
+                    </div>
+                    <div class="form-field">
+                        <label for="dialog-block2-end">Dienstblock 2 bis (HH:MM)</label>
+                        <input id="dialog-block2-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 17:30" data-dialog-field="block2End">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="dialog-manual-break">Manuelle Pausenkorrektur (Minuten)</label>
+                        <input id="dialog-manual-break" type="number" min="-480" max="480" step="1" value="0" data-dialog-field="manualBreakCorrectionMinutes">
+                    </div>
+                    <div class="form-field">
+                        <label for="dialog-weekly-hours-override">Wochenstunden-Ueberschreibung (Tag)</label>
+                        <input id="dialog-weekly-hours-override" type="text" inputmode="decimal" placeholder="Vertragswert" data-dialog-field="weeklyHoursOverride">
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label for="dialog-weekly-workdays-override">Wochenarbeitstage-Ueberschreibung (Woche, 1-5)</label>
+                    <input id="dialog-weekly-workdays-override" type="number" min="1" max="5" step="1" placeholder="Vertragswert" data-dialog-field="weeklyWorkDaysOverride">
+                </div>
+
+                {% if schedule.canEditOvertimeCorrections %}
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-overtime-decimal">Mehrzeit-Korrektur (Dezimalstunden)</label>
+                            <input id="dialog-overtime-decimal" type="text" inputmode="decimal" value="0" data-dialog-field="manualOvertimeCorrectionDecimal">
+                        </div>
+                        <div class="form-field">
+                            <label for="dialog-overtime-time">Mehrzeit-Korrektur (HH:MM)</label>
+                            <input id="dialog-overtime-time" type="text" placeholder="z. B. +01:30 oder -00:30" value="00:00" data-dialog-field="manualOvertimeCorrectionTime">
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Uebernehmen</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="unsaved-navigation-dialog" class="app-dialog" aria-labelledby="unsaved-nav-title">
+            <h2 id="unsaved-nav-title">Ungespeicherte Aenderungen</h2>
+            <p>
+                Es gibt noch nicht gespeicherte Aenderungen in dieser Kalenderwoche. Moechten Sie die Ansicht wirklich verlassen?
+            </p>
+            <div class="form-actions">
+                <button type="button" class="btn btn-danger" data-confirm-leave>Ohne Speichern wechseln</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Hier bleiben</button>
+            </div>
+        </dialog>
+    {% endif %}
+{% endblock %}

@@ -72,6 +72,7 @@ final class WorkspaceController extends AbstractController
             'dbOperationalRowCount' => $dbOperationalRowCount,
             'canSwitchMode' => $canSwitchMode,
             'canOperateFileWorkspace' => $canOperateFileWorkspace,
+            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
             'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
             'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
         ]);

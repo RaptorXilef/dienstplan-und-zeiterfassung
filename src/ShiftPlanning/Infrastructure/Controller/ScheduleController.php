@@ -1,0 +1,488 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Infrastructure\Controller;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleHandler;
+use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleQuery;
+use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
+use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleQuery;
+use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
+use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
+use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleCommand;
+use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleHandler;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class ScheduleController extends AbstractController
+{
+    public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly LoadWeekScheduleHandler $loadHandler,
+        private readonly PreviewWeekScheduleHandler $previewHandler,
+        private readonly SaveWeekScheduleHandler $saveHandler,
+    ) {
+    }
+
+    #[Route('/facilities/{facilityId}/schedule', name: 'app_schedule_index', methods: ['GET'])]
+    public function index(string $facilityId): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::SCHEDULE_VIEW_PUBLIC,
+            FacilityAccessSubject::forFacility($parsedFacilityId),
+        );
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $todayWeek = IsoWeek::fromDate(new \DateTimeImmutable('today'));
+        $targetWeek = $todayWeek->year === $facility->planningYear ? $todayWeek->week : 1;
+
+        return $this->redirectToRoute('app_schedule_week', [
+            'facilityId' => $facility->id->toString(),
+            'year' => $facility->planningYear,
+            'week' => $targetWeek,
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/schedule/{year}/{week}',
+        name: 'app_schedule_week',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function week(string $facilityId, int $year, int $week, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $this->assertValidIsoWeek($year, $week);
+
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $rawArea = trim($request->query->getString('area'));
+        $areaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+
+        $rawDetail = trim($request->query->getString('detail'));
+        $requestedDetailLevel = ($rawDetail !== '' && ctype_digit($rawDetail)) ? (int) $rawDetail : null;
+
+        try {
+            $schedule = $this->loadHandler->handle(new LoadWeekScheduleQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                actor: $actor,
+                areaId: $areaId,
+                requestedDetailLevel: $requestedDetailLevel,
+            ));
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $canAccessWorkspace = $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
+            || $this->isGranted(Permission::STAFF_MANAGE, $subject)
+            || $this->hasAnyEditGrant($parsedFacilityId, $actor);
+
+        return $this->render('schedule/week.html.twig', [
+            'schedule' => $schedule,
+            'isFileZipMode' => $schedule->storageMode === FacilityStorageMode::FileZip,
+            'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
+            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
+            'canAccessWorkspace' => $canAccessWorkspace,
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/schedule/{year}/{week}/preview',
+        name: 'app_schedule_preview',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function preview(string $facilityId, int $year, int $week, Request $request): JsonResponse
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $this->assertValidIsoWeek($year, $week);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->denyUnlessCanEditAnyScope($parsedFacilityId, $actor);
+
+        if (!$this->isCsrfTokenValid($this->csrfTokenId($parsedFacilityId, $year, $week), (string) $request->headers->get('X-CSRF-Token', ''))) {
+            return new JsonResponse(['error' => 'Ungueltiges CSRF-Token.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $payload = $this->decodePayload($request);
+            $schedule = $this->previewHandler->handle(new PreviewWeekScheduleQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                actor: $actor,
+                facilityDayNotices: $payload['facilityDayNotices'],
+                employeeRows: $payload['employeeRows'],
+                filterAreaId: $payload['filterAreaId'],
+                requestedDetailLevel: $payload['requestedDetailLevel'],
+            ));
+        } catch (ScheduleFacilityNotFoundException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
+        } catch (ScheduleAccessDeniedException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (ScheduleInputValidationException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        } catch (WorkspaceNotLoadedException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        return new JsonResponse([
+            'ok' => true,
+            'schedule' => $schedule->toArray(),
+        ], Response::HTTP_OK);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/schedule/{year}/{week}/save',
+        name: 'app_schedule_save',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function save(string $facilityId, int $year, int $week, Request $request): JsonResponse
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $this->assertValidIsoWeek($year, $week);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->denyUnlessCanEditAnyScope($parsedFacilityId, $actor);
+
+        if (!$this->isCsrfTokenValid($this->csrfTokenId($parsedFacilityId, $year, $week), (string) $request->headers->get('X-CSRF-Token', ''))) {
+            return new JsonResponse(['error' => 'Ungueltiges CSRF-Token.'], Response::HTTP_BAD_REQUEST);
+        }
+
+        try {
+            $payload = $this->decodePayload($request);
+            $result = $this->saveHandler->handle(new SaveWeekScheduleCommand(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                actor: $actor,
+                facilityDayNotices: $payload['facilityDayNotices'],
+                employeeRows: $payload['employeeRows'],
+                filterAreaId: $payload['filterAreaId'],
+                requestedDetailLevel: $payload['requestedDetailLevel'],
+            ));
+        } catch (ScheduleFacilityNotFoundException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
+        } catch (ScheduleAccessDeniedException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_FORBIDDEN);
+        } catch (ScheduleInputValidationException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_UNPROCESSABLE_ENTITY);
+        } catch (WorkspaceNotLoadedException $exception) {
+            return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_CONFLICT);
+        }
+
+        return new JsonResponse([
+            'ok' => true,
+            'saved' => true,
+            'isDirty' => $result->isDirty,
+            'schedule' => $result->schedule->toArray(),
+        ], Response::HTTP_OK);
+    }
+
+    private function denyUnlessCanEditAnyScope(FacilityId $facilityId, AuthenticatedActorInterface $actor): void
+    {
+        $this->denyAccessUnlessGranted(
+            Permission::SCHEDULE_VIEW_PUBLIC,
+            FacilityAccessSubject::forFacility($facilityId),
+        );
+
+        if (!$this->hasAnyEditGrant($facilityId, $actor)) {
+            throw $this->createAccessDeniedException('Keine Bearbeitungsberechtigung fuer den Wochenplan.');
+        }
+    }
+
+    private function hasAnyEditGrant(FacilityId $facilityId, AuthenticatedActorInterface $actor): bool
+    {
+        if ($this->isGranted(Permission::SCHEDULE_EDIT, FacilityAccessSubject::forFacility($facilityId))) {
+            return true;
+        }
+
+        foreach ($actor->getAllowedAreaIds() as $allowedAreaId) {
+            if ($this->isGranted(Permission::SCHEDULE_EDIT, FacilityAccessSubject::forArea($facilityId, $allowedAreaId))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{
+     *     facilityDayNotices: ?array<int, string>,
+     *     employeeRows: list<EmployeeWeekInput>,
+     *     filterAreaId: ?AreaId,
+     *     requestedDetailLevel: ?int,
+     * }
+     */
+    private function decodePayload(Request $request): array
+    {
+        $rawContent = $request->getContent();
+        if ($rawContent === '') {
+            throw new ScheduleInputValidationException('Leerer JSON-Request.');
+        }
+
+        try {
+            $decoded = json_decode($rawContent, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $exception) {
+            throw new ScheduleInputValidationException('Ungueltiges JSON-Format.', previous: $exception);
+        }
+
+        if (!is_array($decoded)) {
+            throw new ScheduleInputValidationException('JSON-Payload muss ein Objekt sein.');
+        }
+
+        $facilityDayNotices = null;
+        if (array_key_exists('facilityDayNotices', $decoded) && $decoded['facilityDayNotices'] !== null) {
+            if (!is_array($decoded['facilityDayNotices'])) {
+                throw new ScheduleInputValidationException('Ungueltiges Format fuer facilityDayNotices.');
+            }
+
+            $facilityDayNotices = [];
+            foreach ($decoded['facilityDayNotices'] as $rawDay => $rawNotice) {
+                $day = (int) $rawDay;
+                if ($day < 1 || $day > 5) {
+                    throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d.', $day));
+                }
+
+                $facilityDayNotices[$day] = is_string($rawNotice) ? $rawNotice : '';
+            }
+        }
+
+        $filterAreaId = null;
+        if (isset($decoded['selectedAreaId']) && is_string($decoded['selectedAreaId']) && trim($decoded['selectedAreaId']) !== '') {
+            try {
+                $filterAreaId = AreaId::fromString(trim($decoded['selectedAreaId']));
+            } catch (\InvalidArgumentException $exception) {
+                throw new ScheduleInputValidationException('Ungueltige Bereichs-ID.', previous: $exception);
+            }
+        }
+
+        $requestedDetailLevel = null;
+        if (isset($decoded['detailLevel']) && is_int($decoded['detailLevel'])) {
+            $requestedDetailLevel = $decoded['detailLevel'];
+        } elseif (isset($decoded['detailLevel']) && is_string($decoded['detailLevel']) && ctype_digit($decoded['detailLevel'])) {
+            $requestedDetailLevel = (int) $decoded['detailLevel'];
+        }
+
+        /** @var list<EmployeeWeekInput> $employeeRows */
+        $employeeRows = [];
+        $rawRows = $decoded['rows'] ?? [];
+        if (!is_array($rawRows)) {
+            throw new ScheduleInputValidationException('Ungueltiges Format fuer rows.');
+        }
+
+        foreach ($rawRows as $rawRow) {
+            if (!is_array($rawRow) || !isset($rawRow['staffId']) || !is_string($rawRow['staffId'])) {
+                throw new ScheduleInputValidationException('Jede Mitarbeiterzeile benoetigt eine gueltige staffId.');
+            }
+
+            try {
+                $staffId = StaffId::fromString($rawRow['staffId']);
+            } catch (\InvalidArgumentException $exception) {
+                throw new ScheduleInputValidationException('Ungueltige Mitarbeiter-ID.', previous: $exception);
+            }
+
+            $weeklyWorkDaysOverride = null;
+            if (array_key_exists('weeklyWorkDaysOverride', $rawRow) && $rawRow['weeklyWorkDaysOverride'] !== null && $rawRow['weeklyWorkDaysOverride'] !== '') {
+                $weeklyWorkDaysOverride = $this->parseIntValue($rawRow['weeklyWorkDaysOverride'], 'Wochenarbeitstage');
+            }
+
+            $extraRowVisible = isset($rawRow['extraRowVisible']) && (bool) $rawRow['extraRowVisible'];
+
+            /** @var array<int, DayScheduleInput> $days */
+            $days = [];
+            $rawDays = $rawRow['days'] ?? [];
+            if (!is_array($rawDays)) {
+                throw new ScheduleInputValidationException('Ungueltiges Format fuer days.');
+            }
+
+            foreach ($rawDays as $rawDayKey => $rawDayData) {
+                if (!is_array($rawDayData)) {
+                    continue;
+                }
+
+                $dayOfWeek = isset($rawDayData['dayOfWeek']) ? (int) $rawDayData['dayOfWeek'] : (int) $rawDayKey;
+                if ($dayOfWeek < 1 || $dayOfWeek > 5) {
+                    throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d.', $dayOfWeek));
+                }
+
+                $days[$dayOfWeek] = new DayScheduleInput(
+                    dayOfWeek: $dayOfWeek,
+                    block1Start: $this->extractNullableString($rawDayData, 'block1Start'),
+                    block1End: $this->extractNullableString($rawDayData, 'block1End'),
+                    block2Start: $this->extractNullableString($rawDayData, 'block2Start'),
+                    block2End: $this->extractNullableString($rawDayData, 'block2End'),
+                    dayNote: $this->extractNullableString($rawDayData, 'dayNote'),
+                    manualBreakCorrectionMinutes: $this->parseIntValue($rawDayData['manualBreakCorrectionMinutes'] ?? 0, 'Pausenkorrektur'),
+                    manualOvertimeCorrectionDecimal: $this->parseFloatValue($rawDayData['manualOvertimeCorrectionDecimal'] ?? 0.0, 'Mehrzeit-Korrektur (Dezimal)'),
+                    manualOvertimeCorrectionMinutes: $this->parseOvertimeMinutes($rawDayData),
+                    weeklyHoursOverride: $this->parseNullableFloatValue($rawDayData['weeklyHoursOverride'] ?? null, 'Wochenstunden-Ueberschreibung'),
+                );
+            }
+
+            $employeeRows[] = new EmployeeWeekInput(
+                staffId: $staffId,
+                days: $days,
+                weeklyWorkDaysOverride: $weeklyWorkDaysOverride,
+                extraRowVisible: $extraRowVisible,
+            );
+        }
+
+        return [
+            'facilityDayNotices' => $facilityDayNotices,
+            'employeeRows' => $employeeRows,
+            'filterAreaId' => $filterAreaId,
+            'requestedDetailLevel' => $requestedDetailLevel,
+        ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     */
+    private function extractNullableString(array $data, string $key): ?string
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return null;
+        }
+
+        if (!is_string($data[$key])) {
+            throw new ScheduleInputValidationException(sprintf('Feld "%s" muss ein Text sein.', $key));
+        }
+
+        $trimmed = trim($data[$key]);
+
+        return $trimmed === '' ? null : $trimmed;
+    }
+
+    private function parseIntValue(mixed $value, string $label): int
+    {
+        if ($value === null || $value === '') {
+            return 0;
+        }
+
+        if (is_int($value)) {
+            return $value;
+        }
+
+        if (is_string($value) && preg_match('/^-?\d+$/', trim($value)) === 1) {
+            return (int) trim($value);
+        }
+
+        throw new ScheduleInputValidationException(sprintf('%s muss eine ganze Zahl sein.', $label));
+    }
+
+    private function parseFloatValue(mixed $value, string $label): float
+    {
+        if ($value === null || $value === '') {
+            return 0.0;
+        }
+
+        if (is_int($value) || is_float($value)) {
+            return (float) $value;
+        }
+
+        if (is_string($value)) {
+            $normalized = str_replace(',', '.', trim($value));
+            if (is_numeric($normalized)) {
+                return (float) $normalized;
+            }
+        }
+
+        throw new ScheduleInputValidationException(sprintf('%s muss eine gueltige Zahl sein.', $label));
+    }
+
+    private function parseNullableFloatValue(mixed $value, string $label): ?float
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return $this->parseFloatValue($value, $label);
+    }
+
+    /**
+     * @param array<array-key, mixed> $dayData
+     */
+    private function parseOvertimeMinutes(array $dayData): int
+    {
+        if (isset($dayData['manualOvertimeCorrectionTime']) && is_string($dayData['manualOvertimeCorrectionTime'])) {
+            $trimmed = trim($dayData['manualOvertimeCorrectionTime']);
+            if ($trimmed === '' || $trimmed === '00:00' || $trimmed === '0:00') {
+                return 0;
+            }
+
+            try {
+                return Minutes::fromFormatted($trimmed)->toInt();
+            } catch (\InvalidArgumentException $exception) {
+                throw new ScheduleInputValidationException(sprintf('Mehrzeit-Korrektur (HH:MM) ist ungueltig: "%s".', $trimmed), previous: $exception);
+            }
+        }
+
+        return $this->parseIntValue($dayData['manualOvertimeCorrectionMinutes'] ?? 0, 'Mehrzeit-Korrektur (Minuten)');
+    }
+
+    private function csrfTokenId(FacilityId $facilityId, int $year, int $week): string
+    {
+        return sprintf('schedule_week_%s_%d_%d', $facilityId->toString(), $year, $week);
+    }
+
+    private function parseFacilityId(string $id): FacilityId
+    {
+        try {
+            return FacilityId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function parseAreaId(string $id): AreaId
+    {
+        try {
+            return AreaId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Bereichs-ID.');
+        }
+    }
+
+    private function assertValidIsoWeek(int $year, int $week): void
+    {
+        try {
+            new IsoWeek($year, $week);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Kalenderwoche.');
+        }
+    }
+}

@@ -14,6 +14,9 @@
             {% if canManageStaff and listResult.workspaceLoaded %}
                 <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Mitarbeiter anlegen</a>
             {% endif %}
+            {% if canViewSchedule %}
+                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
+            {% endif %}
             {% if canAccessWorkspace %}
                 <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Arbeitsbereich / ZIP</a>
             {% endif %}

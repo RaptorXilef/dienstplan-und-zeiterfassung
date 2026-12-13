@@ -159,6 +159,65 @@ final readonly class AbsenceCodeCatalog
         'krank ohne attest' => AnnualCounterType::Karenztag,
     ];
 
+    /** @var array<string, true> */
+    private const array SENSITIVE_ABSENCE_NOTES = [
+        'krank' => true,
+        'k' => true,
+        'kindkrank' => true,
+        'kk' => true,
+        'krank kind' => true,
+        'krank mit attest' => true,
+        'ka' => true,
+        'karenztag' => true,
+        'ko' => true,
+        'krank ohne attest' => true,
+        'fehlt unentschuldigt' => true,
+    ];
+
+    /** @var list<string> */
+    private const array SUGGESTED_NOTES = [
+        'Urlaub',
+        'U',
+        'Urlaub 0,25',
+        'Urlaub 0,5',
+        'Urlaub 0,75',
+        'AZV',
+        'AZV 0,5',
+        'Regenerationstag',
+        'RT',
+        'Bildungsurlaub',
+        'BU',
+        'Krank',
+        'K',
+        'Kindkrank',
+        'KK',
+        'Krank mit Attest',
+        'KA',
+        'Karenztag',
+        'KO',
+        'Fortbildung',
+        'Fobi',
+        'Team-Fortbildung',
+        'Homeoffice',
+        'HO',
+        'Schule',
+        'S',
+        'BlockSchule',
+        'Frei',
+        'Feiertag',
+        'Mehrzeit',
+        'Ueberstunden',
+        'Fehlt unentschuldigt',
+        'ohne Pause',
+        'oP',
+        'Dienstberatung',
+        'DB',
+        'Team-Meeting',
+        'Vorbereitungszeit',
+        'Elterngespraech',
+        'MPA',
+    ];
+
     public function normalize(?string $note): string
     {
         if ($note === null) {
@@ -236,5 +295,23 @@ final readonly class AbsenceCodeCatalog
         }
 
         return self::ANNUAL_COUNTER_MAP[$normalized] ?? null;
+    }
+
+    public function isSensitiveAbsenceNote(?string $note): bool
+    {
+        $normalized = $this->normalize($note);
+        if ($normalized === '') {
+            return false;
+        }
+
+        return isset(self::SENSITIVE_ABSENCE_NOTES[$normalized]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function suggestedNotes(): array
+    {
+        return self::SUGGESTED_NOTES;
     }
 }

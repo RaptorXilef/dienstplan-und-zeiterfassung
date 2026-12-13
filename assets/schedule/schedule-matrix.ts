@@ -1,0 +1,711 @@
+import { DayDetailDialogController } from './day-detail-dialog.ts';
+import { attachTimeInputBehaviors, normalizeTimeInput } from './time-input.ts';
+import type {
+  ApiErrorResponse,
+  DayDetailState,
+  DayDraftPayload,
+  DayScheduleDto,
+  EmployeeRowPayload,
+  EmployeeWeekDto,
+  KeywordColorGroup,
+  PreviewApiResponse,
+  SaveApiResponse,
+  ScheduleRequestPayload,
+  WeekScheduleDto,
+} from './types.ts';
+
+function normalizeKeyword(value: string): string {
+  return value
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase()
+    .replace(/ä/g, 'ae')
+    .replace(/ö/g, 'oe')
+    .replace(/ü/g, 'ue')
+    .replace(/ß/g, 'ss');
+}
+
+function matchKeywordGroup(note: string, groups: KeywordColorGroup[]): KeywordColorGroup | null {
+  const normalizedNote = normalizeKeyword(note);
+  if (normalizedNote === '') {
+    return null;
+  }
+
+  for (const group of groups) {
+    for (const keyword of group.keywords) {
+      const normalizedKeyword = normalizeKeyword(keyword);
+      if (normalizedKeyword === '') {
+        continue;
+      }
+
+      if (normalizedNote === normalizedKeyword || normalizedNote.startsWith(`${normalizedKeyword} `)) {
+        return group;
+      }
+    }
+  }
+
+  return null;
+}
+
+function applyNoteTint(element: HTMLElement, colorKey: string | null, colorHex: string | null): void {
+  if (colorKey && colorKey !== '') {
+    element.dataset.noteGroup = colorKey;
+  } else {
+    delete element.dataset.noteGroup;
+  }
+
+  if (colorHex && /^#[0-9a-f]{6}$/i.test(colorHex)) {
+    element.dataset.noteColor = colorHex;
+    element.style.setProperty('--note-tint', colorHex);
+  } else {
+    delete element.dataset.noteColor;
+    element.style.removeProperty('--note-tint');
+  }
+}
+
+function formatGermanDecimal(value: number): string {
+  return value.toFixed(2).replace('.', ',');
+}
+
+function parseKeywordGroups(raw: string | undefined): KeywordColorGroup[] {
+  if (!raw) {
+    return [];
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    const groups: KeywordColorGroup[] = [];
+    for (const item of parsed) {
+      if (
+        typeof item === 'object' &&
+        item !== null &&
+        'key' in item &&
+        'label' in item &&
+        'color' in item &&
+        'keywords' in item &&
+        typeof item.key === 'string' &&
+        typeof item.label === 'string' &&
+        typeof item.color === 'string' &&
+        Array.isArray(item.keywords)
+      ) {
+        const keywords = item.keywords.filter((kw: unknown): kw is string => typeof kw === 'string');
+        groups.push({
+          key: item.key,
+          label: item.label,
+          color: item.color,
+          keywords,
+        });
+      }
+    }
+
+    return groups;
+  } catch {
+    return [];
+  }
+}
+
+function readCellDetailState(cell: HTMLElement): DayDetailState {
+  const manualBreak = Number.parseInt(cell.dataset.manualBreak ?? '0', 10);
+  const overtimeDecimal = Number.parseFloat(cell.dataset.overtimeDecimal ?? '0');
+  const overtimeMinutes = Number.parseInt(cell.dataset.overtimeMinutes ?? '0', 10);
+  const weeklyHoursRaw = cell.dataset.weeklyHoursOverride ?? '';
+  const weeklyHoursParsed = weeklyHoursRaw !== '' ? Number.parseFloat(weeklyHoursRaw) : Number.NaN;
+
+  return {
+    block2Start: cell.dataset.block2Start ?? '',
+    block2End: cell.dataset.block2End ?? '',
+    manualBreakCorrectionMinutes: Number.isInteger(manualBreak) ? manualBreak : 0,
+    manualOvertimeCorrectionDecimal: Number.isFinite(overtimeDecimal) ? overtimeDecimal : 0,
+    manualOvertimeCorrectionMinutes: Number.isInteger(overtimeMinutes) ? overtimeMinutes : 0,
+    weeklyHoursOverride: Number.isFinite(weeklyHoursParsed) ? weeklyHoursParsed : null,
+  };
+}
+
+function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
+  cell.dataset.block2Start = state.block2Start;
+  cell.dataset.block2End = state.block2End;
+  cell.dataset.manualBreak = String(state.manualBreakCorrectionMinutes);
+  cell.dataset.overtimeDecimal = String(state.manualOvertimeCorrectionDecimal);
+  cell.dataset.overtimeMinutes = String(state.manualOvertimeCorrectionMinutes);
+  cell.dataset.weeklyHoursOverride = state.weeklyHoursOverride !== null ? String(state.weeklyHoursOverride) : '';
+
+  const block2Summary = cell.querySelector<HTMLElement>('[data-block2-summary]');
+  if (block2Summary) {
+    const hasBlock2 = state.block2Start !== '' || state.block2End !== '';
+    block2Summary.hidden = !hasBlock2;
+    block2Summary.textContent = hasBlock2 ? `B2: ${state.block2Start}-${state.block2End}` : '';
+  }
+
+  const detailButton = cell.querySelector<HTMLButtonElement>('[data-day-detail-open]');
+  if (detailButton) {
+    const hasOverrides =
+      state.block2Start !== '' ||
+      state.block2End !== '' ||
+      state.manualBreakCorrectionMinutes !== 0 ||
+      state.manualOvertimeCorrectionDecimal !== 0 ||
+      state.manualOvertimeCorrectionMinutes !== 0 ||
+      state.weeklyHoursOverride !== null;
+    detailButton.classList.toggle('has-overrides', hasOverrides);
+  }
+}
+
+export function initScheduleMatrix(root: HTMLElement): void {
+  const previewUrl = root.dataset.previewUrl ?? '';
+  const saveUrl = root.dataset.saveUrl ?? '';
+  const csrfToken = root.dataset.csrfToken ?? '';
+  const canEditAny = root.dataset.canEditAny === '1';
+  const canEditNotices = root.dataset.canEditNotices === '1';
+  const canEditOvertime = root.dataset.canEditOvertime === '1';
+  const selectedAreaId = root.dataset.selectedAreaId ?? '';
+  const detailLevel = Number.parseInt(root.dataset.detailLevel ?? '1', 10) || 1;
+  const keywordGroups = parseKeywordGroups(root.dataset.keywordGroups);
+
+  const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
+  const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
+  const toastRegion = root.querySelector<HTMLElement>('[data-toast-region]');
+  const dirtyBanner = root.querySelector<HTMLElement>('[data-dirty-banner]');
+  const weekSelect = root.querySelector<HTMLSelectElement>('[data-week-select]');
+  const filterForm = root.querySelector<HTMLFormElement>('[data-filter-form]');
+
+  const detailDialogElement = document.getElementById('day-detail-dialog');
+  const detailDialogController =
+    detailDialogElement instanceof HTMLDialogElement ? new DayDetailDialogController(detailDialogElement) : null;
+
+  const unsavedDialogElement = document.getElementById('unsaved-navigation-dialog');
+  const unsavedDialog = unsavedDialogElement instanceof HTMLDialogElement ? unsavedDialogElement : null;
+  const confirmLeaveButton = unsavedDialog?.querySelector<HTMLButtonElement>('[data-confirm-leave]') ?? null;
+
+  let hasUnsavedEdits = false;
+  let previewTimerId: number | null = null;
+  let previewRequestCounter = 0;
+  let pendingNavigationAction: (() => void) | null = null;
+
+  // Apply initial keyword colors from server-rendered data attributes (no inline style in Twig)
+  const tintedElements = root.querySelectorAll<HTMLElement>('[data-note-color]');
+  for (const element of tintedElements) {
+    const color = element.dataset.noteColor ?? '';
+    if (/^#[0-9a-f]{6}$/i.test(color)) {
+      element.style.setProperty('--note-tint', color);
+    }
+  }
+
+  function setStatus(state: 'idle' | 'unsaved' | 'previewing' | 'saving' | 'saved' | 'error', label: string): void {
+    if (!statusPill) {
+      return;
+    }
+
+    statusPill.dataset.state = state;
+    statusPill.textContent = label;
+  }
+
+  function showToast(message: string, variant: 'success' | 'error'): void {
+    if (!toastRegion) {
+      return;
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `schedule-toast schedule-toast-${variant}`;
+    toast.textContent = message;
+    toastRegion.replaceChildren(toast);
+
+    window.setTimeout(() => {
+      if (toast.parentElement === toastRegion) {
+        toast.remove();
+      }
+    }, 5000);
+  }
+
+  function guardNavigation(action: () => void, resetAction?: () => void): void {
+    if (!hasUnsavedEdits || !unsavedDialog || !confirmLeaveButton) {
+      action();
+      return;
+    }
+
+    pendingNavigationAction = action;
+    if (resetAction) {
+      resetAction();
+    }
+    if (!unsavedDialog.open) {
+      unsavedDialog.showModal();
+    }
+  }
+
+  if (confirmLeaveButton && unsavedDialog) {
+    confirmLeaveButton.addEventListener('click', () => {
+      hasUnsavedEdits = false;
+      unsavedDialog.close();
+      const action = pendingNavigationAction;
+      pendingNavigationAction = null;
+      if (action) {
+        action();
+      }
+    });
+  }
+
+  if (weekSelect) {
+    const initialWeekValue = weekSelect.value;
+    weekSelect.addEventListener('change', () => {
+      const selectedOption = weekSelect.selectedOptions[0];
+      const targetUrl = selectedOption?.dataset.weekUrl;
+      if (!targetUrl) {
+        return;
+      }
+
+      guardNavigation(
+        () => {
+          window.location.assign(targetUrl);
+        },
+        () => {
+          weekSelect.value = initialWeekValue;
+        }
+      );
+    });
+  }
+
+  if (filterForm) {
+    const autoSubmits = filterForm.querySelectorAll<HTMLSelectElement>('[data-auto-submit]');
+    for (const select of autoSubmits) {
+      const initialValue = select.value;
+      select.addEventListener('change', () => {
+        guardNavigation(
+          () => {
+            filterForm.submit();
+          },
+          () => {
+            select.value = initialValue;
+          }
+        );
+      });
+    }
+  }
+
+  const navLinks = root.querySelectorAll<HTMLAnchorElement>('[data-nav-link]');
+  for (const link of navLinks) {
+    link.addEventListener('click', (event: MouseEvent) => {
+      if (!hasUnsavedEdits) {
+        return;
+      }
+
+      event.preventDefault();
+      const targetHref = link.href;
+      guardNavigation(() => {
+        window.location.assign(targetHref);
+      });
+    });
+  }
+
+  if (!canEditAny) {
+    return;
+  }
+
+  window.addEventListener('beforeunload', (event: BeforeUnloadEvent) => {
+    if (!hasUnsavedEdits) {
+      return;
+    }
+
+    event.preventDefault();
+  });
+
+  function collectPayload(): ScheduleRequestPayload {
+    const rows: EmployeeRowPayload[] = [];
+    const rowElements = root.querySelectorAll<HTMLTableRowElement>('[data-employee-row]');
+
+    for (const rowElement of rowElements) {
+      if (rowElement.dataset.canEdit !== '1') {
+        continue;
+      }
+
+      const staffId = rowElement.dataset.staffId ?? '';
+      if (staffId === '') {
+        continue;
+      }
+
+      const rawWorkDaysOverride = rowElement.dataset.weeklyWorkdaysOverride ?? '';
+      const parsedWorkDaysOverride = rawWorkDaysOverride !== '' ? Number.parseInt(rawWorkDaysOverride, 10) : Number.NaN;
+      const days: Record<string, DayDraftPayload> = {};
+
+      const dayCells = rowElement.querySelectorAll<HTMLElement>('[data-day-cell]');
+      for (const cell of dayCells) {
+        const dayOfWeek = Number.parseInt(cell.dataset.day ?? '0', 10);
+        if (dayOfWeek < 1 || dayOfWeek > 5) {
+          continue;
+        }
+
+        const block1StartInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
+        const block1EndInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
+        const dayNoteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
+        const detailState = readCellDetailState(cell);
+
+        const block1Start = normalizeTimeInput(block1StartInput?.value ?? '');
+        const block1End = normalizeTimeInput(block1EndInput?.value ?? '');
+        const dayNote = (dayNoteInput?.value ?? '').trim();
+
+        days[String(dayOfWeek)] = {
+          dayOfWeek,
+          block1Start: block1Start !== '' ? block1Start : null,
+          block1End: block1End !== '' ? block1End : null,
+          block2Start: detailState.block2Start !== '' ? detailState.block2Start : null,
+          block2End: detailState.block2End !== '' ? detailState.block2End : null,
+          dayNote: dayNote !== '' ? dayNote : null,
+          manualBreakCorrectionMinutes: detailState.manualBreakCorrectionMinutes,
+          manualOvertimeCorrectionDecimal: detailState.manualOvertimeCorrectionDecimal,
+          manualOvertimeCorrectionMinutes: detailState.manualOvertimeCorrectionMinutes,
+          weeklyHoursOverride: detailState.weeklyHoursOverride,
+        };
+      }
+
+      rows.push({
+        staffId,
+        weeklyWorkDaysOverride: Number.isInteger(parsedWorkDaysOverride) ? parsedWorkDaysOverride : null,
+        extraRowVisible: rowElement.dataset.extraRowVisible === '1',
+        days,
+      });
+    }
+
+    const payload: ScheduleRequestPayload = {
+      selectedAreaId: selectedAreaId !== '' ? selectedAreaId : null,
+      detailLevel,
+      rows,
+    };
+
+    if (canEditNotices) {
+      const facilityDayNotices: Record<string, string> = {};
+      const noticeInputs = root.querySelectorAll<HTMLInputElement>('[data-facility-notice-day]');
+      for (const input of noticeInputs) {
+        const day = input.dataset.facilityNoticeDay;
+        if (day) {
+          facilityDayNotices[day] = input.value.trim();
+        }
+      }
+      payload.facilityDayNotices = facilityDayNotices;
+    }
+
+    return payload;
+  }
+
+  function updateRowFromServer(rowDto: EmployeeWeekDto): void {
+    const rowElement = root.querySelector<HTMLTableRowElement>(
+      `[data-employee-row][data-staff-id="${CSS.escape(rowDto.staffId)}"]`
+    );
+    if (!rowElement) {
+      return;
+    }
+
+    rowElement.dataset.weeklyWorkdaysOverride =
+      rowDto.weeklyWorkDaysOverride !== null ? String(rowDto.weeklyWorkDaysOverride) : '';
+
+    // Validation messages
+    const validationBox = rowElement.querySelector<HTMLElement>('[data-validation-box]');
+    const validationCount = rowElement.querySelector<HTMLElement>('[data-validation-count]');
+    const validationList = rowElement.querySelector<HTMLUListElement>('[data-validation-list]');
+    const hasErrors = rowDto.validationErrors.length > 0;
+    rowElement.classList.toggle('schedule-row-has-errors', hasErrors);
+
+    if (validationBox && validationCount && validationList) {
+      validationBox.hidden = !hasErrors;
+      validationCount.textContent = `${rowDto.validationErrors.length} Hinweis(e)`;
+      validationList.replaceChildren(
+        ...rowDto.validationErrors.map((err) => {
+          const item = document.createElement('li');
+          item.textContent = err.message;
+          return item;
+        })
+      );
+    }
+
+    // Per-day metrics & note tint
+    for (let day = 1; day <= 5; day += 1) {
+      const dayDto: DayScheduleDto | undefined = rowDto.days[String(day)];
+      if (!dayDto) {
+        continue;
+      }
+
+      const cell = rowElement.querySelector<HTMLElement>(`[data-day-cell][data-day="${day}"]`);
+      if (!cell) {
+        continue;
+      }
+
+      const dayBreakEl = cell.querySelector<HTMLElement>('[data-metric="dayBreak"]');
+      if (dayBreakEl && dayDto.totalBreakMinutes !== null) {
+        dayBreakEl.textContent = String(dayDto.totalBreakMinutes);
+      }
+
+      const dayNetEl = cell.querySelector<HTMLElement>('[data-metric="dayNet"]');
+      if (dayNetEl && dayDto.netFormatted !== null) {
+        dayNetEl.textContent = dayDto.netFormatted;
+      }
+
+      const noteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
+      if (noteInput) {
+        applyNoteTint(noteInput, dayDto.colorKey, dayDto.colorHex);
+      }
+    }
+
+    // Weekly summary metrics
+    const weeklyBreakEl = rowElement.querySelector<HTMLElement>('[data-metric="weeklyBreak"]');
+    if (weeklyBreakEl && rowDto.weeklyBreakMinutes !== null) {
+      weeklyBreakEl.textContent = String(rowDto.weeklyBreakMinutes);
+    }
+
+    const weeklyActualEl = rowElement.querySelector<HTMLElement>('[data-metric="weeklyActual"]');
+    if (weeklyActualEl && rowDto.weeklyActualFormatted !== null) {
+      weeklyActualEl.textContent = rowDto.weeklyActualFormatted;
+    }
+
+    const weeklyTargetEl = rowElement.querySelector<HTMLElement>('[data-metric="weeklyTarget"]');
+    if (weeklyTargetEl && rowDto.weeklyTargetFormatted !== null) {
+      weeklyTargetEl.textContent = rowDto.weeklyTargetFormatted;
+    }
+
+    const weeklyDeltaEl = rowElement.querySelector<HTMLElement>('[data-metric="weeklyDelta"]');
+    if (weeklyDeltaEl && rowDto.weeklyDeltaFormatted !== null) {
+      weeklyDeltaEl.textContent = rowDto.weeklyDeltaFormatted;
+    }
+
+    const overtimeEl = rowElement.querySelector<HTMLElement>('[data-metric="overtimeBalance"]');
+    if (overtimeEl && rowDto.overtimeBalanceMinutes !== null && rowDto.overtimeBalanceFormatted !== null) {
+      overtimeEl.textContent = rowDto.overtimeBalanceFormatted;
+      overtimeEl.classList.remove('schedule-balance-positive', 'schedule-balance-negative', 'schedule-balance-neutral');
+      if (rowDto.overtimeBalanceMinutes > 0) {
+        overtimeEl.classList.add('schedule-balance-positive');
+      } else if (rowDto.overtimeBalanceMinutes < 0) {
+        overtimeEl.classList.add('schedule-balance-negative');
+      } else {
+        overtimeEl.classList.add('schedule-balance-neutral');
+      }
+    }
+
+    const leaveEl = rowElement.querySelector<HTMLElement>('[data-metric="remainingLeave"]');
+    if (leaveEl && rowDto.remainingLeaveDays !== null) {
+      leaveEl.textContent = formatGermanDecimal(rowDto.remainingLeaveDays);
+    }
+
+    const azvEl = rowElement.querySelector<HTMLElement>('[data-metric="remainingAzv"]');
+    if (azvEl && rowDto.remainingAzvDays !== null) {
+      azvEl.textContent = formatGermanDecimal(rowDto.remainingAzvDays);
+    }
+
+    const rtEl = rowElement.querySelector<HTMLElement>('[data-metric="remainingRt"]');
+    if (rtEl && rowDto.remainingRegenerationDays !== null) {
+      rtEl.textContent = formatGermanDecimal(rowDto.remainingRegenerationDays);
+    }
+
+    if (rowDto.annualCounters) {
+      const counterMap: Array<[string, number]> = [
+        ['counterBu', rowDto.annualCounters.bildungsurlaub],
+        ['counterK', rowDto.annualCounters.krank],
+        ['counterKk', rowDto.annualCounters.kindkrank],
+        ['counterKa', rowDto.annualCounters.krankMitAttest],
+        ['counterKo', rowDto.annualCounters.karenztag],
+      ];
+
+      for (const [metric, count] of counterMap) {
+        const el = rowElement.querySelector<HTMLElement>(`[data-metric="${metric}"]`);
+        if (el) {
+          el.textContent = String(count);
+        }
+      }
+    }
+  }
+
+  function applyScheduleResponse(schedule: WeekScheduleDto): void {
+    for (const rowDto of schedule.rows) {
+      updateRowFromServer(rowDto);
+    }
+  }
+
+  async function runPreview(): Promise<void> {
+    if (previewUrl === '') {
+      return;
+    }
+
+    const requestId = ++previewRequestCounter;
+    setStatus('previewing', 'Berechne...');
+
+    try {
+      const response = await fetch(previewUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify(collectPayload()),
+      });
+
+      if (requestId !== previewRequestCounter) {
+        return;
+      }
+
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const errorMessage =
+          typeof data === 'object' &&
+          data !== null &&
+          'error' in data &&
+          typeof (data as ApiErrorResponse).error === 'string'
+            ? (data as ApiErrorResponse).error
+            : 'Vorschau konnte nicht berechnet werden.';
+        setStatus('error', 'Eingabe pruefen');
+        showToast(errorMessage, 'error');
+        return;
+      }
+
+      const typed = data as PreviewApiResponse;
+      applyScheduleResponse(typed.schedule);
+      setStatus(hasUnsavedEdits ? 'unsaved' : 'idle', hasUnsavedEdits ? 'Ungespeichert' : 'Bereit');
+    } catch {
+      if (requestId === previewRequestCounter) {
+        setStatus('error', 'Verbindungsfehler');
+      }
+    }
+  }
+
+  function markEditedAndSchedulePreview(): void {
+    hasUnsavedEdits = true;
+    setStatus('unsaved', 'Ungespeichert');
+
+    if (previewTimerId !== null) {
+      window.clearTimeout(previewTimerId);
+    }
+
+    previewTimerId = window.setTimeout(() => {
+      previewTimerId = null;
+      void runPreview();
+    }, 250);
+  }
+
+  async function saveWeek(): Promise<void> {
+    if (saveUrl === '' || !saveButton) {
+      return;
+    }
+
+    if (previewTimerId !== null) {
+      window.clearTimeout(previewTimerId);
+      previewTimerId = null;
+    }
+
+    saveButton.disabled = true;
+    setStatus('saving', 'Speichere...');
+
+    try {
+      const response = await fetch(saveUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'X-CSRF-Token': csrfToken,
+        },
+        body: JSON.stringify(collectPayload()),
+      });
+
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        const errorMessage =
+          typeof data === 'object' &&
+          data !== null &&
+          'error' in data &&
+          typeof (data as ApiErrorResponse).error === 'string'
+            ? (data as ApiErrorResponse).error
+            : 'Speichern fehlgeschlagen.';
+        setStatus('error', 'Fehler beim Speichern');
+        showToast(errorMessage, 'error');
+        return;
+      }
+
+      const typed = data as SaveApiResponse;
+      applyScheduleResponse(typed.schedule);
+      hasUnsavedEdits = false;
+      setStatus('saved', 'Gespeichert');
+
+      if (dirtyBanner) {
+        dirtyBanner.hidden = !typed.isDirty;
+      }
+
+      showToast(
+        typed.isDirty
+          ? 'Wochenplan in der Sitzung gespeichert. Bitte .zip-Arbeitsdatei herunterladen.'
+          : 'Wochenplan wurde gespeichert.',
+        'success'
+      );
+    } catch {
+      setStatus('error', 'Verbindungsfehler');
+      showToast('Verbindungsfehler beim Speichern des Wochenplans.', 'error');
+    } finally {
+      saveButton.disabled = false;
+    }
+  }
+
+  // Bind facility notice inputs
+  const facilityNoticeInputs = root.querySelectorAll<HTMLInputElement>('[data-facility-notice-day]');
+  for (const input of facilityNoticeInputs) {
+    input.addEventListener('input', () => {
+      markEditedAndSchedulePreview();
+    });
+  }
+
+  // Bind editable time inputs & keyboard ergonomics
+  const allTimeInputs = Array.from(
+    root.querySelectorAll<HTMLInputElement>('[data-field="block1Start"], [data-field="block1End"]')
+  );
+  for (const input of allTimeInputs) {
+    attachTimeInputBehaviors(input, allTimeInputs, () => {
+      markEditedAndSchedulePreview();
+    });
+    input.addEventListener('input', () => {
+      markEditedAndSchedulePreview();
+    });
+  }
+
+  // Bind day note inputs with instant keyword color tinting
+  const noteInputs = root.querySelectorAll<HTMLInputElement>('[data-field="dayNote"]');
+  for (const noteInput of noteInputs) {
+    noteInput.addEventListener('input', () => {
+      const matched = matchKeywordGroup(noteInput.value, keywordGroups);
+      applyNoteTint(noteInput, matched?.key ?? null, matched?.color ?? null);
+      markEditedAndSchedulePreview();
+    });
+  }
+
+  // Bind detail dialog triggers
+  if (detailDialogController) {
+    const detailTriggers = root.querySelectorAll<HTMLButtonElement>('[data-day-detail-open]');
+    for (const trigger of detailTriggers) {
+      trigger.addEventListener('click', () => {
+        const cell = trigger.closest<HTMLElement>('[data-day-cell]');
+        const row = trigger.closest<HTMLTableRowElement>('[data-employee-row]');
+        if (!cell || !row) {
+          return;
+        }
+
+        const rawWorkDaysOverride = row.dataset.weeklyWorkdaysOverride ?? '';
+        const parsedWorkDaysOverride =
+          rawWorkDaysOverride !== '' ? Number.parseInt(rawWorkDaysOverride, 10) : Number.NaN;
+
+        detailDialogController.open({
+          employeeName: row.dataset.employeeName ?? '',
+          weekdayLabel: cell.dataset.weekdayLabel ?? '',
+          state: readCellDetailState(cell),
+          weeklyWorkDaysOverride: Number.isInteger(parsedWorkDaysOverride) ? parsedWorkDaysOverride : null,
+          canEditOvertime,
+          onApply: (nextState, nextWeeklyWorkDaysOverride) => {
+            writeCellDetailState(cell, nextState);
+            row.dataset.weeklyWorkdaysOverride =
+              nextWeeklyWorkDaysOverride !== null ? String(nextWeeklyWorkDaysOverride) : '';
+            markEditedAndSchedulePreview();
+          },
+        });
+      });
+    }
+  }
+
+  if (saveButton) {
+    saveButton.addEventListener('click', () => {
+      void saveWeek();
+    });
+  }
+}

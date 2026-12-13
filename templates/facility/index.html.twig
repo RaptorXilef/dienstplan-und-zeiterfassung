@@ -41,8 +41,11 @@
                         </div>
                     </dl>
                     <div class="card-actions">
+                        {% if perms.viewSchedule %}
+                            <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
+                        {% endif %}
                         {% if perms.viewStaff %}
-                            <a class="btn btn-primary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
+                            <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
                         {% endif %}
                         {% if perms.accessWorkspace %}
                             <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich / ZIP</a>

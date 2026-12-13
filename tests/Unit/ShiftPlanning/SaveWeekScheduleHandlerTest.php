@@ -1,0 +1,414 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\ShiftPlanning;
+
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\FacilityType;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\UserId;
+use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
+use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleQuery;
+use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
+use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
+use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleCommand;
+use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleHandler;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Domain\ShiftValidationErrorCode;
+use PHPUnit\Framework\TestCase;
+
+final class SaveWeekScheduleHandlerTest extends TestCase
+{
+    public function testSaveUpdatesShiftsSplitShiftsNoticesAndOverridesAndPreservesUntouchedRows(): void
+    {
+        $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000005');
+        $areaA = AreaId::fromString('01955c60-0000-7000-8000-000000000051');
+        $areaB = AreaId::fromString('01955c60-0000-7000-8000-000000000052');
+        $staffAId = StaffId::fromString('01955c60-0000-7000-8000-000000000501');
+        $staffBId = StaffId::fromString('01955c60-0000-7000-8000-000000000502');
+
+        $facility = new FacilitySummary($facilityId, 'Kita Speichern', FacilityType::Kita, 2026, FacilityStorageMode::Database, BreakCalculationSetting::MinuteExact);
+        $areas = [
+            new FacilityAreaSummary($areaA, $facilityId, 'Krippe', 0),
+            new FacilityAreaSummary($areaB, $facilityId, 'Elementar', 1),
+        ];
+
+        $initialSnapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+            staffMembers: [
+                new StaffMemberRecord($staffAId, 'Anna Plan', null, $areaA, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 0, true),
+                new StaffMemberRecord($staffBId, 'Ben Unberuehrt', null, $areaB, false, 5, 35.0, 30.0, 0.0, 0, 0.0, 0.0, 1, true),
+            ],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: 1,
+                    employeeRows: [
+                        new EmployeeWeekRecord($staffBId, [
+                            1 => new DayEntryRecord(1, new ShiftBlockRecord(9, 0, 15, 0)),
+                        ]),
+                    ],
+                ),
+            ],
+        );
+
+        $repo = $this->createInMemoryRepo($initialSnapshot);
+        $handler = new SaveWeekScheduleHandler($this->createDirectory($facility, $areas), $repo);
+
+        $leitung = $this->createActor(UserRole::Leitung, $facilityId);
+        $result = $handler->handle(new SaveWeekScheduleCommand(
+            facilityId: $facilityId,
+            year: 2026,
+            weekNumber: 1,
+            actor: $leitung,
+            facilityDayNotices: [5 => 'Feiertag'],
+            employeeRows: [
+                new EmployeeWeekInput(
+                    staffId: $staffAId,
+                    days: [
+                        1 => new DayScheduleInput(
+                            dayOfWeek: 1,
+                            block1Start: '08:00',
+                            block1End: '12:00',
+                            block2Start: '13:00',
+                            block2End: '17:00',
+                            dayNote: 'Team-Meeting',
+                            manualBreakCorrectionMinutes: 10,
+                            manualOvertimeCorrectionDecimal: 0.5,
+                            manualOvertimeCorrectionMinutes: 15,
+                            weeklyHoursOverride: 38.0,
+                        ),
+                    ],
+                    weeklyWorkDaysOverride: 4,
+                    extraRowVisible: true,
+                ),
+            ],
+            requestedDetailLevel: 6,
+        ));
+
+        self::assertSame(1, $repo->saveCount);
+        self::assertSame('Feiertag', $result->schedule->facilityDayNotices[5]);
+
+        $savedSnapshot = $repo->snapshot;
+        self::assertNotNull($savedSnapshot);
+        self::assertCount(1, $savedSnapshot->weeks);
+        self::assertSame([5 => 'Feiertag'], $savedSnapshot->weeks[0]->facilityDayNotices);
+        self::assertCount(2, $savedSnapshot->weeks[0]->employeeRows);
+
+        // Verify Anna's saved overrides & split shift
+        $annaRow = $result->schedule->rows[0];
+        self::assertSame('08:00', $annaRow->days[1]->block1?->start);
+        self::assertSame('12:00', $annaRow->days[1]->block1->end);
+        self::assertSame('13:00', $annaRow->days[1]->block2?->start);
+        self::assertSame('17:00', $annaRow->days[1]->block2->end);
+        self::assertSame('Team-Meeting', $annaRow->days[1]->dayNote);
+        self::assertSame(10, $annaRow->days[1]->manualBreakCorrectionMinutes);
+        self::assertSame(0.5, $annaRow->days[1]->manualOvertimeCorrectionDecimal);
+        self::assertSame(15, $annaRow->days[1]->manualOvertimeCorrectionMinutes);
+        self::assertSame(38.0, $annaRow->days[1]->weeklyHoursOverride);
+        self::assertSame(4, $annaRow->weeklyWorkDaysOverride);
+        self::assertTrue($annaRow->extraRowVisible);
+
+        // Verify Ben's untouched row was preserved
+        $benRow = $result->schedule->rows[1];
+        self::assertSame('09:00', $benRow->days[1]->block1?->start);
+        self::assertSame('15:00', $benRow->days[1]->block1->end);
+    }
+
+    public function testPlanerCannotEditStaffOutsideAllowedAreaIds(): void
+    {
+        $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000006');
+        $areaA = AreaId::fromString('01955c60-0000-7000-8000-000000000061');
+        $areaB = AreaId::fromString('01955c60-0000-7000-8000-000000000062');
+        $staffBId = StaffId::fromString('01955c60-0000-7000-8000-000000000602');
+
+        $facility = new FacilitySummary($facilityId, 'Kita Scope', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $areas = [
+            new FacilityAreaSummary($areaA, $facilityId, 'Bereich A', 0),
+            new FacilityAreaSummary($areaB, $facilityId, 'Bereich B', 1),
+        ];
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+            staffMembers: [
+                new StaffMemberRecord($staffBId, 'Clara Bereich B', null, $areaB, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 0, true),
+            ],
+        );
+
+        $repo = $this->createInMemoryRepo($snapshot);
+        $handler = new SaveWeekScheduleHandler($this->createDirectory($facility, $areas), $repo);
+        $planerAreaA = $this->createActor(UserRole::Planer, $facilityId, null, [$areaA]);
+
+        $this->expectException(ScheduleAccessDeniedException::class);
+
+        try {
+            $handler->handle(new SaveWeekScheduleCommand(
+                facilityId: $facilityId,
+                year: 2026,
+                weekNumber: 1,
+                actor: $planerAreaA,
+                employeeRows: [
+                    new EmployeeWeekInput($staffBId, [
+                        1 => new DayScheduleInput(1, '08:00', '16:00'),
+                    ]),
+                ],
+            ));
+        } finally {
+            self::assertSame(0, $repo->saveCount);
+        }
+    }
+
+    public function testAreaRestrictedPlanerCannotModifyFacilityDayNotices(): void
+    {
+        $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000007');
+        $areaA = AreaId::fromString('01955c60-0000-7000-8000-000000000071');
+
+        $facility = new FacilitySummary($facilityId, 'Kita Notices', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $areas = [new FacilityAreaSummary($areaA, $facilityId, 'Bereich A', 0)];
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+        );
+
+        $repo = $this->createInMemoryRepo($snapshot);
+        $handler = new SaveWeekScheduleHandler($this->createDirectory($facility, $areas), $repo);
+        $planerAreaA = $this->createActor(UserRole::Planer, $facilityId, null, [$areaA]);
+
+        $this->expectException(ScheduleAccessDeniedException::class);
+
+        $handler->handle(new SaveWeekScheduleCommand(
+            facilityId: $facilityId,
+            year: 2026,
+            weekNumber: 1,
+            actor: $planerAreaA,
+            facilityDayNotices: [1 => 'Feiertag'],
+        ));
+    }
+
+    public function testSaveRejectsIncompleteTimePairWhilePreviewReportsValidationErrorWithoutPersisting(): void
+    {
+        $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000008');
+        $staffId = StaffId::fromString('01955c60-0000-7000-8000-000000000801');
+
+        $facility = new FacilitySummary($facilityId, 'Kita Preview', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            staffMembers: [
+                new StaffMemberRecord($staffId, 'Dana Vorschau', null, null, false, 5, 40.0, 30.0, 0.0, 0, 0.0, 0.0, 0, true),
+            ],
+        );
+
+        $repo = $this->createInMemoryRepo($snapshot);
+        $directory = $this->createDirectory($facility, []);
+        $leitung = $this->createActor(UserRole::Leitung, $facilityId);
+
+        $previewHandler = new PreviewWeekScheduleHandler($directory, $repo);
+        $preview = $previewHandler->handle(new PreviewWeekScheduleQuery(
+            facilityId: $facilityId,
+            year: 2026,
+            weekNumber: 1,
+            actor: $leitung,
+            employeeRows: [
+                new EmployeeWeekInput($staffId, [
+                    1 => new DayScheduleInput(1, '08:00', null),
+                ]),
+            ],
+        ));
+
+        self::assertSame(0, $repo->saveCount);
+        self::assertCount(1, $preview->rows[0]->validationErrors);
+        self::assertSame(ShiftValidationErrorCode::IncompleteTimePair->value, $preview->rows[0]->validationErrors[0]->code);
+
+        $saveHandler = new SaveWeekScheduleHandler($directory, $repo);
+        $this->expectException(ScheduleInputValidationException::class);
+
+        $saveHandler->handle(new SaveWeekScheduleCommand(
+            facilityId: $facilityId,
+            year: 2026,
+            weekNumber: 1,
+            actor: $leitung,
+            employeeRows: [
+                new EmployeeWeekInput($staffId, [
+                    1 => new DayScheduleInput(1, '08:00', null),
+                ]),
+            ],
+        ));
+    }
+
+    /**
+     * @param list<FacilityAreaSummary> $areas
+     */
+    private function createDirectory(FacilitySummary $facility, array $areas): FacilityDirectoryInterface
+    {
+        return new class($facility, $areas) implements FacilityDirectoryInterface {
+            /**
+             * @param list<FacilityAreaSummary> $areas
+             */
+            public function __construct(
+                private readonly FacilitySummary $facility,
+                private readonly array $areas,
+            ) {
+            }
+
+            public function findSummaryById(FacilityId $facilityId): ?FacilitySummary
+            {
+                return $this->facility->id->equals($facilityId) ? $this->facility : null;
+            }
+
+            public function findAllSummaries(): array
+            {
+                return [$this->facility];
+            }
+
+            public function findAreasByFacilityId(FacilityId $facilityId): array
+            {
+                return $this->facility->id->equals($facilityId) ? $this->areas : [];
+            }
+        };
+    }
+
+    /**
+     * @return PlanningWorkspaceRepositoryInterface&object{snapshot: ?WorkspaceSnapshot, saveCount: int}
+     */
+    private function createInMemoryRepo(?WorkspaceSnapshot $snapshot): PlanningWorkspaceRepositoryInterface
+    {
+        return new class($snapshot) implements PlanningWorkspaceRepositoryInterface {
+            public ?WorkspaceSnapshot $snapshot;
+            public int $saveCount = 0;
+
+            public function __construct(?WorkspaceSnapshot $snapshot)
+            {
+                $this->snapshot = $snapshot;
+            }
+
+            public function load(FacilityId $facilityId, int $planningYear): ?WorkspaceSnapshot
+            {
+                return $this->snapshot;
+            }
+
+            public function save(WorkspaceSnapshot $snapshot): void
+            {
+                $this->snapshot = $snapshot;
+                ++$this->saveCount;
+            }
+
+            public function delete(FacilityId $facilityId, int $planningYear): void
+            {
+                $this->snapshot = null;
+            }
+
+            public function hasWorkspace(FacilityId $facilityId, int $planningYear): bool
+            {
+                return $this->snapshot !== null;
+            }
+
+            public function isDirty(FacilityId $facilityId, int $planningYear): bool
+            {
+                return false;
+            }
+        };
+    }
+
+    /**
+     * @param list<AreaId> $allowedAreaIds
+     */
+    private function createActor(
+        UserRole $role,
+        FacilityId $facilityId,
+        ?StaffId $linkedStaffId = null,
+        array $allowedAreaIds = [],
+    ): AuthenticatedActorInterface {
+        return new class($role, $facilityId, $linkedStaffId, $allowedAreaIds) implements AuthenticatedActorInterface {
+            /**
+             * @param list<AreaId> $allowedAreaIds
+             */
+            public function __construct(
+                private readonly UserRole $role,
+                private readonly FacilityId $facilityId,
+                private readonly ?StaffId $linkedStaffId,
+                private readonly array $allowedAreaIds,
+            ) {
+            }
+
+            public function getActorUserId(): UserId
+            {
+                return UserId::fromString('01955c60-0000-7000-8000-000000009998');
+            }
+
+            public function getEmail(): string
+            {
+                return 'editor@example.test';
+            }
+
+            public function getDisplayName(): string
+            {
+                return 'Editor';
+            }
+
+            public function getPrimaryRole(): UserRole
+            {
+                return $this->role;
+            }
+
+            public function getFacilityId(): ?FacilityId
+            {
+                return $this->role === UserRole::Admin ? null : $this->facilityId;
+            }
+
+            public function getLinkedStaffId(): ?StaffId
+            {
+                return $this->linkedStaffId;
+            }
+
+            public function getAllowedAreaIds(): array
+            {
+                return $this->allowedAreaIds;
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function isSystemAdmin(): bool
+            {
+                return $this->role === UserRole::Admin;
+            }
+        };
+    }
+}

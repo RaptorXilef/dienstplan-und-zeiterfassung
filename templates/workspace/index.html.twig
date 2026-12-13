@@ -11,8 +11,11 @@
             </p>
         </div>
         <div class="card-actions">
+            {% if canViewSchedule %}
+                <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
+            {% endif %}
             {% if canViewStaff %}
-                <a class="btn btn-primary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Mitarbeitende</a>
+                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Mitarbeitende</a>
             {% endif %}
             {% if canManageSettings %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString}) }}">Einstellungen</a>

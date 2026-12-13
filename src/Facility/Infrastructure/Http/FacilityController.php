@@ -68,6 +68,7 @@ final class FacilityController extends AbstractController
         foreach ($facilities as $facility) {
             $subject = FacilityAccessSubject::forFacility($facility->getId());
             $permissionsByFacility[$facility->getIdString()] = [
+                'viewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
                 'manageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
                 'switchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
                 'manageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
@@ -165,6 +166,7 @@ final class FacilityController extends AbstractController
             'facilityTypes' => FacilityType::cases(),
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
+            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
             'canSwitchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
             'canManageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
             'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),

@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application\View;
+
+final readonly class EmployeeWeekView
+{
+    /**
+     * @param array<int, DayScheduleView> $days
+     * @param list<ValidationErrorView>   $validationErrors
+     */
+    public function __construct(
+        public string $staffId,
+        public string $displayName,
+        public ?string $areaId,
+        public ?string $areaName,
+        public ?bool $isMinor,
+        public bool $isActive,
+        public bool $isOwnRow,
+        public bool $canEdit,
+        public ?int $contractWeeklyWorkDays,
+        public ?float $contractWeeklyHours,
+        public ?int $weeklyWorkDaysOverride,
+        public bool $extraRowVisible,
+        public array $days,
+        public ?int $effectiveWorkdays,
+        public ?int $weeklyBreakMinutes,
+        public ?int $weeklyTargetMinutes,
+        public ?string $weeklyTargetFormatted,
+        public ?int $weeklyActualMinutes,
+        public ?string $weeklyActualFormatted,
+        public ?int $weeklyDeltaMinutes,
+        public ?string $weeklyDeltaFormatted,
+        public ?int $overtimeBalanceMinutes,
+        public ?string $overtimeBalanceFormatted,
+        public ?float $remainingLeaveDays,
+        public ?float $remainingAzvDays,
+        public ?float $remainingRegenerationDays,
+        public ?AnnualCountersView $annualCounters,
+        public array $validationErrors,
+    ) {
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        $serializedDays = [];
+        foreach ($this->days as $dayOfWeek => $day) {
+            $serializedDays[(string) $dayOfWeek] = $day->toArray();
+        }
+
+        return [
+            'staffId' => $this->staffId,
+            'displayName' => $this->displayName,
+            'areaId' => $this->areaId,
+            'areaName' => $this->areaName,
+            'isMinor' => $this->isMinor,
+            'isActive' => $this->isActive,
+            'isOwnRow' => $this->isOwnRow,
+            'canEdit' => $this->canEdit,
+            'contractWeeklyWorkDays' => $this->contractWeeklyWorkDays,
+            'contractWeeklyHours' => $this->contractWeeklyHours,
+            'weeklyWorkDaysOverride' => $this->weeklyWorkDaysOverride,
+            'extraRowVisible' => $this->extraRowVisible,
+            'days' => $serializedDays,
+            'effectiveWorkdays' => $this->effectiveWorkdays,
+            'weeklyBreakMinutes' => $this->weeklyBreakMinutes,
+            'weeklyTargetMinutes' => $this->weeklyTargetMinutes,
+            'weeklyTargetFormatted' => $this->weeklyTargetFormatted,
+            'weeklyActualMinutes' => $this->weeklyActualMinutes,
+            'weeklyActualFormatted' => $this->weeklyActualFormatted,
+            'weeklyDeltaMinutes' => $this->weeklyDeltaMinutes,
+            'weeklyDeltaFormatted' => $this->weeklyDeltaFormatted,
+            'overtimeBalanceMinutes' => $this->overtimeBalanceMinutes,
+            'overtimeBalanceFormatted' => $this->overtimeBalanceFormatted,
+            'remainingLeaveDays' => $this->remainingLeaveDays,
+            'remainingAzvDays' => $this->remainingAzvDays,
+            'remainingRegenerationDays' => $this->remainingRegenerationDays,
+            'annualCounters' => $this->annualCounters?->toArray(),
+            'validationErrors' => array_map(
+                static fn (ValidationErrorView $error): array => $error->toArray(),
+                $this->validationErrors,
+            ),
+        ];
+    }
+}

@@ -1,0 +1,277 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application\SaveWeekSchedule;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\IsoWeek;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Application\ScheduleViewPolicy;
+use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
+use App\ShiftPlanning\Domain\ShiftBlockInput;
+
+final readonly class SaveWeekScheduleHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private WeekScheduleCalculatorService $calculatorService = new WeekScheduleCalculatorService(),
+        private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+    ) {
+    }
+
+    public function handle(SaveWeekScheduleCommand $command): SaveWeekScheduleResult
+    {
+        $isoWeek = new IsoWeek($command->year, $command->weekNumber);
+
+        if (!$this->policy->canEditAny($command->actor)) {
+            throw new ScheduleAccessDeniedException('Keine Bearbeitungsberechtigung fuer den Wochenplan.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw ScheduleFacilityNotFoundException::forId($command->facilityId);
+        }
+
+        $snapshot = $this->workspaceRepository->load($command->facilityId, $command->year);
+        if ($snapshot === null) {
+            throw WorkspaceNotLoadedException::forFacilityYear($command->facilityId, $command->year);
+        }
+
+        /** @var array<string, StaffMemberRecord> $staffById */
+        $staffById = [];
+        foreach ($snapshot->staffMembers as $member) {
+            $staffById[$member->id->toString()] = $member;
+        }
+
+        $existingWeek = null;
+        foreach ($snapshot->weeks as $weekRecord) {
+            if ($weekRecord->weekNumber === $command->weekNumber) {
+                $existingWeek = $weekRecord;
+                break;
+            }
+        }
+
+        $existingNotices = $existingWeek->facilityDayNotices ?? [];
+        $updatedNotices = $existingNotices;
+
+        if ($command->facilityDayNotices !== null) {
+            $normalizedNotices = $this->normalizeFacilityNotices($command->facilityDayNotices);
+            if ($normalizedNotices !== $existingNotices && !$this->policy->canEditFacilityNotices($command->actor)) {
+                throw new ScheduleAccessDeniedException('Keine Berechtigung zum Aendern einrichtungsweiter Tagesinfos.');
+            }
+
+            if ($this->policy->canEditFacilityNotices($command->actor)) {
+                $updatedNotices = $normalizedNotices;
+            }
+        }
+
+        /** @var array<string, EmployeeWeekRecord> $updatedRowsByStaffId */
+        $updatedRowsByStaffId = [];
+        if ($existingWeek !== null) {
+            foreach ($existingWeek->employeeRows as $existingRow) {
+                $updatedRowsByStaffId[$existingRow->staffId->toString()] = $existingRow;
+            }
+        }
+
+        $canEditOvertime = $this->policy->canEditOvertimeCorrections($command->actor);
+
+        foreach ($command->employeeRows as $rowInput) {
+            $staffIdString = $rowInput->staffId->toString();
+            $staff = $staffById[$staffIdString] ?? null;
+            if ($staff === null) {
+                throw new ScheduleInputValidationException(sprintf('Unbekannter Mitarbeiter "%s".', $staffIdString));
+            }
+
+            if (!$this->policy->canEditStaffRow($command->actor, $staff)) {
+                throw new ScheduleAccessDeniedException(sprintf('Keine Bearbeitungsberechtigung fuer "%s" in diesem Bereich.', $staff->displayName));
+            }
+
+            $existingRow = $updatedRowsByStaffId[$staffIdString] ?? null;
+            $newRecord = $this->buildEmployeeWeekRecord($rowInput, $existingRow, $staff->displayName, $canEditOvertime);
+
+            if ($newRecord === null) {
+                unset($updatedRowsByStaffId[$staffIdString]);
+            } else {
+                $updatedRowsByStaffId[$staffIdString] = $newRecord;
+            }
+        }
+
+        /** @var list<WeekScheduleRecord> $updatedWeeks */
+        $updatedWeeks = [];
+        foreach ($snapshot->weeks as $weekRecord) {
+            if ($weekRecord->weekNumber !== $command->weekNumber) {
+                $updatedWeeks[] = $weekRecord;
+            }
+        }
+
+        if ($updatedNotices !== [] || $updatedRowsByStaffId !== []) {
+            $updatedWeeks[] = new WeekScheduleRecord(
+                weekNumber: $command->weekNumber,
+                facilityDayNotices: $updatedNotices,
+                employeeRows: array_values($updatedRowsByStaffId),
+            );
+        }
+
+        $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
+        $this->workspaceRepository->save($updatedSnapshot);
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
+        $isDirty = $this->workspaceRepository->isDirty($command->facilityId, $command->year);
+
+        $view = $this->calculatorService->calculateWeekView(
+            facility: $facility,
+            areas: $areas,
+            snapshot: $updatedSnapshot,
+            isoWeek: $isoWeek,
+            actor: $command->actor,
+            selectedAreaId: $command->filterAreaId,
+            requestedDetailLevel: $command->requestedDetailLevel,
+            isDirty: $isDirty,
+        );
+
+        return new SaveWeekScheduleResult($view, $isDirty);
+    }
+
+    /**
+     * @param array<int, string> $rawNotices
+     *
+     * @return array<int, string>
+     */
+    private function normalizeFacilityNotices(array $rawNotices): array
+    {
+        $normalized = [];
+        foreach ($rawNotices as $day => $notice) {
+            if ($day < 1 || $day > 5) {
+                throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d fuer Tagesinfo.', $day));
+            }
+
+            $trimmed = trim($notice);
+            if ($trimmed !== '') {
+                $normalized[$day] = $trimmed;
+            }
+        }
+
+        ksort($normalized);
+
+        return $normalized;
+    }
+
+    private function buildEmployeeWeekRecord(
+        EmployeeWeekInput $input,
+        ?EmployeeWeekRecord $existingRow,
+        string $employeeName,
+        bool $canEditOvertime,
+    ): ?EmployeeWeekRecord {
+        if ($input->weeklyWorkDaysOverride !== null && ($input->weeklyWorkDaysOverride < 1 || $input->weeklyWorkDaysOverride > 5)) {
+            throw new ScheduleInputValidationException(sprintf('%s: Wochenarbeitstage muessen zwischen 1 und 5 liegen.', $employeeName));
+        }
+
+        /** @var array<int, DayEntryRecord> $days */
+        $days = [];
+        for ($day = 1; $day <= 5; ++$day) {
+            $dayInput = $input->days[$day] ?? null;
+            $existingDay = $existingRow?->days[$day] ?? null;
+
+            $block1 = $dayInput !== null
+                ? $this->parseCompleteBlock($dayInput->block1Start, $dayInput->block1End, $employeeName, $day, 1)
+                : null;
+            $block2 = $dayInput !== null
+                ? $this->parseCompleteBlock($dayInput->block2Start, $dayInput->block2End, $employeeName, $day, 2)
+                : null;
+
+            $rawNote = $dayInput?->dayNote;
+            $dayNote = ($rawNote !== null && trim($rawNote) !== '') ? trim($rawNote) : null;
+
+            $manualBreak = $dayInput->manualBreakCorrectionMinutes ?? 0;
+            if ($manualBreak < -480 || $manualBreak > 480) {
+                throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Pausenkorrektur muss zwischen -480 und 480 Minuten liegen.', $employeeName, $day));
+            }
+
+            $overtimeDecimal = $canEditOvertime
+                ? ($dayInput->manualOvertimeCorrectionDecimal ?? 0.0)
+                : ($existingDay->manualOvertimeCorrectionDecimal ?? 0.0);
+            $overtimeMinutes = $canEditOvertime
+                ? ($dayInput->manualOvertimeCorrectionMinutes ?? 0)
+                : ($existingDay->manualOvertimeCorrectionMinutes ?? 0);
+            $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
+
+            $isEmptyDay = $block1 === null
+                && $block2 === null
+                && $dayNote === null
+                && $manualBreak === 0
+                && $overtimeDecimal === 0.0
+                && $overtimeMinutes === 0
+                && $weeklyHoursOverride === null;
+
+            if ($isEmptyDay) {
+                continue;
+            }
+
+            try {
+                $days[$day] = new DayEntryRecord(
+                    dayOfWeek: $day,
+                    block1: $block1,
+                    block2: $block2,
+                    dayNote: $dayNote,
+                    manualBreakCorrectionMinutes: $manualBreak,
+                    manualOvertimeCorrectionDecimal: $overtimeDecimal,
+                    manualOvertimeCorrectionMinutes: $overtimeMinutes,
+                    weeklyHoursOverride: $weeklyHoursOverride,
+                );
+            } catch (\InvalidArgumentException $exception) {
+                throw new ScheduleInputValidationException(sprintf('%s, Tag %d: %s', $employeeName, $day, $exception->getMessage()), previous: $exception);
+            }
+        }
+
+        if ($days === [] && $input->weeklyWorkDaysOverride === null && !$input->extraRowVisible) {
+            return null;
+        }
+
+        return new EmployeeWeekRecord(
+            staffId: $input->staffId,
+            days: $days,
+            weeklyWorkDaysOverride: $input->weeklyWorkDaysOverride,
+            extraRowVisible: $input->extraRowVisible,
+        );
+    }
+
+    private function parseCompleteBlock(
+        ?string $start,
+        ?string $end,
+        string $employeeName,
+        int $dayOfWeek,
+        int $blockNumber,
+    ): ?ShiftBlockRecord {
+        try {
+            $blockInput = ShiftBlockInput::fromStrings($start, $end);
+        } catch (\InvalidArgumentException $exception) {
+            throw new ScheduleInputValidationException(sprintf('%s, Tag %d, Block %d: Ungueltige Zeitangabe (%s).', $employeeName, $dayOfWeek, $blockNumber, $exception->getMessage()), previous: $exception);
+        }
+
+        if ($blockInput->isEmpty()) {
+            return null;
+        }
+
+        if ($blockInput->isIncomplete() || $blockInput->start === null || $blockInput->end === null) {
+            throw new ScheduleInputValidationException(sprintf('%s, Tag %d, Block %d: Start- und Endzeit muessen zusammen angegeben werden.', $employeeName, $dayOfWeek, $blockNumber));
+        }
+
+        return new ShiftBlockRecord(
+            startHour: $blockInput->start->hour,
+            startMinute: $blockInput->start->minute,
+            endHour: $blockInput->end->hour,
+            endMinute: $blockInput->end->minute,
+        );
+    }
+}

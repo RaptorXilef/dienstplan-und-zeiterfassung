@@ -1,0 +1,706 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application;
+
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
+use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
+use App\ShiftPlanning\Application\View\AnnualCountersView;
+use App\ShiftPlanning\Application\View\DayScheduleView;
+use App\ShiftPlanning\Application\View\EmployeeWeekView;
+use App\ShiftPlanning\Application\View\ShiftBlockView;
+use App\ShiftPlanning\Application\View\ValidationErrorView;
+use App\ShiftPlanning\Application\View\WeekScheduleView;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\AnnualCounters;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\DailyShiftDraft;
+use App\ShiftPlanning\Domain\DailyShiftEntry;
+use App\ShiftPlanning\Domain\EmployeeWeekDraft;
+use App\ShiftPlanning\Domain\RollingAccounts;
+use App\ShiftPlanning\Domain\ShiftBlockInput;
+use App\ShiftPlanning\Domain\ShiftValidationError;
+use App\ShiftPlanning\Domain\ShiftValidator;
+use App\ShiftPlanning\Domain\WeeklyBalanceCalculator;
+use App\ShiftPlanning\Domain\WeeklyCalculationInput;
+
+/**
+ * @phpstan-import-type KeywordColorGroup from FacilitySummary
+ */
+final readonly class WeekScheduleCalculatorService
+{
+    /** @var array<int, string> */
+    private const array WEEKDAY_LABELS = [
+        1 => 'Mo',
+        2 => 'Di',
+        3 => 'Mi',
+        4 => 'Do',
+        5 => 'Fr',
+    ];
+
+    public function __construct(
+        private WeeklyBalanceCalculator $balanceCalculator = new WeeklyBalanceCalculator(),
+        private ShiftValidator $shiftValidator = new ShiftValidator(),
+        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+    ) {
+    }
+
+    /**
+     * @param list<FacilityAreaSummary> $areas
+     */
+    public function buildUnloadedView(
+        FacilitySummary $facility,
+        array $areas,
+        IsoWeek $isoWeek,
+        AuthenticatedActorInterface $actor,
+        ?AreaId $selectedAreaId,
+        ?int $requestedDetailLevel,
+    ): WeekScheduleView {
+        $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
+
+        return $this->createWeekScheduleView(
+            facility: $facility,
+            areas: $areas,
+            isoWeek: $isoWeek,
+            actor: $actor,
+            selectedAreaId: $selectedAreaId,
+            detailLevel: $detailLevel,
+            workspaceLoaded: false,
+            isDirty: false,
+            facilityDayNotices: [],
+            rows: [],
+        );
+    }
+
+    /**
+     * @param list<FacilityAreaSummary>        $areas
+     * @param array<int, string>|null          $overrideFacilityDayNotices
+     * @param array<string, EmployeeWeekInput> $overrideEmployeeInputs
+     */
+    public function calculateWeekView(
+        FacilitySummary $facility,
+        array $areas,
+        WorkspaceSnapshot $snapshot,
+        IsoWeek $isoWeek,
+        AuthenticatedActorInterface $actor,
+        ?AreaId $selectedAreaId,
+        ?int $requestedDetailLevel,
+        bool $isDirty,
+        ?array $overrideFacilityDayNotices = null,
+        array $overrideEmployeeInputs = [],
+    ): WeekScheduleView {
+        $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
+        $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
+
+        /** @var array<string, string> $areaNamesById */
+        $areaNamesById = [];
+        foreach ($areas as $area) {
+            $areaNamesById[$area->id->toString()] = $area->name;
+        }
+
+        /** @var array<int, WeekScheduleRecord> $weeksByNumber */
+        $weeksByNumber = [];
+        foreach ($snapshot->weeks as $weekRecord) {
+            $weeksByNumber[$weekRecord->weekNumber] = $weekRecord;
+        }
+
+        /** @var array<int, array<string, EmployeeWeekRecord>> $rowsByWeekAndStaff */
+        $rowsByWeekAndStaff = [];
+        foreach ($weeksByNumber as $weekNumber => $weekRecord) {
+            foreach ($weekRecord->employeeRows as $row) {
+                $rowsByWeekAndStaff[$weekNumber][$row->staffId->toString()] = $row;
+            }
+        }
+
+        $knownEmployeeNames = array_map(
+            static fn (StaffMemberRecord $member): string => $member->displayName,
+            $snapshot->staffMembers,
+        );
+
+        $targetWeekNumber = $isoWeek->week;
+        $targetNotices = $overrideFacilityDayNotices ?? ($weeksByNumber[$targetWeekNumber]->facilityDayNotices ?? []);
+        $workdays = $isoWeek->workdays();
+
+        /** @var list<EmployeeWeekView> $rows */
+        $rows = [];
+        foreach ($snapshot->staffMembers as $staff) {
+            $staffIdString = $staff->id->toString();
+            $targetPersistedRow = $rowsByWeekAndStaff[$targetWeekNumber][$staffIdString] ?? null;
+            $targetOverrideInput = $overrideEmployeeInputs[$staffIdString] ?? null;
+
+            if (!$staff->isActive && $targetPersistedRow === null && $targetOverrideInput === null) {
+                continue;
+            }
+
+            if ($selectedAreaId !== null && ($staff->areaId === null || !$staff->areaId->equals($selectedAreaId))) {
+                continue;
+            }
+
+            $overtimeBalance = Minutes::fromInt($staff->overtimeCarryoverMinutes);
+            $accounts = new RollingAccounts(
+                vacationDays: $staff->annualLeaveDays + $staff->carryoverLeaveDays,
+                azvDays: $staff->azvDays,
+                regenerationDays: $staff->regenerationDays,
+            );
+            $counters = new AnnualCounters();
+
+            // Chronological rolling calculation KW 1 .. target KW - 1
+            for ($w = 1; $w < $targetWeekNumber; ++$w) {
+                $weekNotices = $weeksByNumber[$w]->facilityDayNotices ?? [];
+                $weekRow = $rowsByWeekAndStaff[$w][$staffIdString] ?? null;
+
+                $weekResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
+                    baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $staff->weeklyWorkDays,
+                    contractWeeklyHours: $staff->weeklyHours,
+                    days: $this->buildPersistedDailyEntries($weekRow, $weekNotices),
+                    isYouth: $staff->isMinor,
+                    breakMode: $breakMode,
+                    previousOvertimeBalance: $overtimeBalance,
+                    previousAccounts: $accounts,
+                    previousCounters: $counters,
+                ));
+
+                $overtimeBalance = $weekResult->newOvertimeBalance;
+                $accounts = $weekResult->accounts;
+                $counters = $weekResult->annualCounters;
+            }
+
+            // Target week: either live preview override or persisted record
+            if ($targetOverrideInput !== null) {
+                $targetData = $this->buildOverrideWeekData(
+                    input: $targetOverrideInput,
+                    persistedRow: $targetPersistedRow,
+                    facilityDayNotices: $targetNotices,
+                    canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
+                );
+                $weeklyWorkDaysOverride = $targetOverrideInput->weeklyWorkDaysOverride;
+                $extraRowVisible = $targetOverrideInput->extraRowVisible;
+            } else {
+                $targetData = $this->buildPersistedWeekData($targetPersistedRow, $targetNotices);
+                $weeklyWorkDaysOverride = $targetPersistedRow?->weeklyWorkDaysOverride;
+                $extraRowVisible = $targetPersistedRow->extraRowVisible ?? false;
+            }
+
+            $targetResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
+                baseWorkdays: $weeklyWorkDaysOverride ?? $staff->weeklyWorkDays,
+                contractWeeklyHours: $staff->weeklyHours,
+                days: $targetData['entries'],
+                isYouth: $staff->isMinor,
+                breakMode: $breakMode,
+                previousOvertimeBalance: $overtimeBalance,
+                previousAccounts: $accounts,
+                previousCounters: $counters,
+            ));
+
+            $validationResult = $this->shiftValidator->validate(
+                new EmployeeWeekDraft($staff->displayName, $targetData['drafts']),
+                $knownEmployeeNames,
+            );
+
+            $rows[] = $this->buildEmployeeWeekView(
+                staff: $staff,
+                areaName: $staff->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null,
+                actor: $actor,
+                facility: $facility,
+                workdays: $workdays,
+                weeklyWorkDaysOverride: $weeklyWorkDaysOverride,
+                extraRowVisible: $extraRowVisible,
+                dayStates: $targetData['dayStates'],
+                balanceResult: $targetResult,
+                validationErrors: $validationResult->errors,
+            );
+        }
+
+        return $this->createWeekScheduleView(
+            facility: $facility,
+            areas: $areas,
+            isoWeek: $isoWeek,
+            actor: $actor,
+            selectedAreaId: $selectedAreaId,
+            detailLevel: $detailLevel,
+            workspaceLoaded: true,
+            isDirty: $isDirty,
+            facilityDayNotices: $targetNotices,
+            rows: $rows,
+        );
+    }
+
+    /**
+     * @param list<FacilityAreaSummary> $areas
+     * @param array<int, string>        $facilityDayNotices
+     * @param list<EmployeeWeekView>    $rows
+     */
+    private function createWeekScheduleView(
+        FacilitySummary $facility,
+        array $areas,
+        IsoWeek $isoWeek,
+        AuthenticatedActorInterface $actor,
+        ?AreaId $selectedAreaId,
+        int $detailLevel,
+        bool $workspaceLoaded,
+        bool $isDirty,
+        array $facilityDayNotices,
+        array $rows,
+    ): WeekScheduleView {
+        $previous = $isoWeek->previous();
+        $next = $isoWeek->next();
+        $workdays = $isoWeek->workdays();
+
+        $weekdays = [];
+        foreach ($workdays as $index => $date) {
+            $dayNumber = $index + 1;
+            $weekdays[] = [
+                'dayOfWeek' => $dayNumber,
+                'shortLabel' => self::WEEKDAY_LABELS[$dayNumber],
+                'dateLabel' => $date->format('d.m.'),
+                'dateIso' => $date->format('Y-m-d'),
+            ];
+        }
+
+        $monday = $isoWeek->monday();
+        $friday = $isoWeek->friday();
+        $weekRangeLabel = sprintf(
+            'Mo %s - Fr %s',
+            $monday->format('d.m.'),
+            $friday->format('d.m.Y'),
+        );
+
+        $normalizedNotices = [];
+        for ($day = 1; $day <= 5; ++$day) {
+            $normalizedNotices[$day] = trim($facilityDayNotices[$day] ?? '');
+        }
+
+        $areaList = array_map(
+            static fn (FacilityAreaSummary $area): array => [
+                'id' => $area->id->toString(),
+                'name' => $area->name,
+            ],
+            $areas,
+        );
+
+        return new WeekScheduleView(
+            facilityId: $facility->id->toString(),
+            facilityName: $facility->name,
+            storageMode: $facility->storageMode,
+            planningYear: $facility->planningYear,
+            year: $isoWeek->year,
+            weekNumber: $isoWeek->week,
+            weeksInYear: IsoWeek::weeksInYear($isoWeek->year),
+            previousYear: $previous->year,
+            previousWeek: $previous->week,
+            nextYear: $next->year,
+            nextWeek: $next->week,
+            weekRangeLabel: $weekRangeLabel,
+            weekdays: $weekdays,
+            workspaceLoaded: $workspaceLoaded,
+            isDirty: $isDirty,
+            detailLevel: $detailLevel,
+            maxDetailLevel: $this->policy->maxDetailLevelForActor($actor),
+            availableDetailLevels: $this->policy->availableDetailLevels($actor),
+            selectedAreaId: $selectedAreaId?->toString(),
+            areas: $areaList,
+            keywordColorGroups: $facility->keywordColorGroups,
+            suggestedNotes: $this->absenceCatalog->suggestedNotes(),
+            facilityDayNotices: $normalizedNotices,
+            canEditAny: $this->policy->canEditAny($actor),
+            canEditFacilityNotices: $this->policy->canEditFacilityNotices($actor),
+            canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
+            hasSensitiveAccess: $this->policy->canViewSensitive($actor),
+            rows: $rows,
+        );
+    }
+
+    /**
+     * @param array<int, string> $facilityDayNotices
+     *
+     * @return list<DailyShiftEntry>
+     */
+    private function buildPersistedDailyEntries(
+        ?EmployeeWeekRecord $weekRow,
+        array $facilityDayNotices,
+    ): array {
+        $entries = [];
+        for ($day = 1; $day <= 5; ++$day) {
+            $record = $weekRow?->days[$day] ?? null;
+            $entries[] = new DailyShiftEntry(
+                firstBlock: $this->blockRecordToRange($record?->block1),
+                secondBlock: $this->blockRecordToRange($record?->block2),
+                note: $record?->dayNote,
+                facilityDayInfo: $facilityDayNotices[$day] ?? null,
+                manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes ?? 0),
+                manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
+                manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
+                overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+            );
+        }
+
+        return $entries;
+    }
+
+    /**
+     * @param array<int, string> $facilityDayNotices
+     *
+     * @return array{
+     *     entries: list<DailyShiftEntry>,
+     *     drafts: list<DailyShiftDraft>,
+     *     dayStates: array<int, array{
+     *         block1: ?ShiftBlockView,
+     *         block2: ?ShiftBlockView,
+     *         dayNote: ?string,
+     *         manualBreakCorrectionMinutes: int,
+     *         manualOvertimeCorrectionDecimal: float,
+     *         manualOvertimeCorrectionMinutes: int,
+     *         weeklyHoursOverride: ?float,
+     *     }>,
+     * }
+     */
+    private function buildPersistedWeekData(
+        ?EmployeeWeekRecord $weekRow,
+        array $facilityDayNotices,
+    ): array {
+        $entries = [];
+        $drafts = [];
+        $dayStates = [];
+
+        for ($day = 1; $day <= 5; ++$day) {
+            $record = $weekRow?->days[$day] ?? null;
+            $firstRange = $this->blockRecordToRange($record?->block1);
+            $secondRange = $this->blockRecordToRange($record?->block2);
+
+            $entries[] = new DailyShiftEntry(
+                firstBlock: $firstRange,
+                secondBlock: $secondRange,
+                note: $record?->dayNote,
+                facilityDayInfo: $facilityDayNotices[$day] ?? null,
+                manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes ?? 0),
+                manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
+                manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
+                overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+            );
+
+            $drafts[] = new DailyShiftDraft(
+                firstBlock: $firstRange !== null ? ShiftBlockInput::fromTimeRange($firstRange) : null,
+                secondBlock: $secondRange !== null ? ShiftBlockInput::fromTimeRange($secondRange) : null,
+                note: $record?->dayNote,
+            );
+
+            $dayStates[$day] = [
+                'block1' => $firstRange !== null ? new ShiftBlockView($firstRange->start->format(), $firstRange->end->format()) : null,
+                'block2' => $secondRange !== null ? new ShiftBlockView($secondRange->start->format(), $secondRange->end->format()) : null,
+                'dayNote' => $record?->dayNote,
+                'manualBreakCorrectionMinutes' => $record->manualBreakCorrectionMinutes ?? 0,
+                'manualOvertimeCorrectionDecimal' => $record->manualOvertimeCorrectionDecimal ?? 0.0,
+                'manualOvertimeCorrectionMinutes' => $record->manualOvertimeCorrectionMinutes ?? 0,
+                'weeklyHoursOverride' => $record?->weeklyHoursOverride,
+            ];
+        }
+
+        return [
+            'entries' => $entries,
+            'drafts' => $drafts,
+            'dayStates' => $dayStates,
+        ];
+    }
+
+    /**
+     * @param array<int, string> $facilityDayNotices
+     *
+     * @return array{
+     *     entries: list<DailyShiftEntry>,
+     *     drafts: list<DailyShiftDraft>,
+     *     dayStates: array<int, array{
+     *         block1: ?ShiftBlockView,
+     *         block2: ?ShiftBlockView,
+     *         dayNote: ?string,
+     *         manualBreakCorrectionMinutes: int,
+     *         manualOvertimeCorrectionDecimal: float,
+     *         manualOvertimeCorrectionMinutes: int,
+     *         weeklyHoursOverride: ?float,
+     *     }>,
+     * }
+     */
+    private function buildOverrideWeekData(
+        EmployeeWeekInput $input,
+        ?EmployeeWeekRecord $persistedRow,
+        array $facilityDayNotices,
+        bool $canEditOvertimeCorrections,
+    ): array {
+        $entries = [];
+        $drafts = [];
+        $dayStates = [];
+
+        for ($day = 1; $day <= 5; ++$day) {
+            /** @var ?DayScheduleInput $dayInput */
+            $dayInput = $input->days[$day] ?? null;
+            /** @var ?DayEntryRecord $persistedDay */
+            $persistedDay = $persistedRow?->days[$day] ?? null;
+
+            $firstInput = $dayInput !== null
+                ? $this->parseShiftBlockInput($dayInput->block1Start, $dayInput->block1End, $day, 1)
+                : new ShiftBlockInput();
+
+            $secondInput = $dayInput !== null
+                ? $this->parseShiftBlockInput($dayInput->block2Start, $dayInput->block2End, $day, 2)
+                : new ShiftBlockInput();
+
+            $rawNote = $dayInput?->dayNote;
+            $trimmedNote = $rawNote !== null ? trim($rawNote) : null;
+            $normalizedNote = $trimmedNote === '' ? null : $trimmedNote;
+
+            $manualBreak = $dayInput->manualBreakCorrectionMinutes ?? 0;
+            $overtimeDecimal = $canEditOvertimeCorrections
+                ? ($dayInput->manualOvertimeCorrectionDecimal ?? 0.0)
+                : ($persistedDay->manualOvertimeCorrectionDecimal ?? 0.0);
+            $overtimeMinutes = $canEditOvertimeCorrections
+                ? ($dayInput->manualOvertimeCorrectionMinutes ?? 0)
+                : ($persistedDay->manualOvertimeCorrectionMinutes ?? 0);
+            $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
+
+            $entries[] = new DailyShiftEntry(
+                firstBlock: $firstInput->toTimeRange(),
+                secondBlock: $secondInput->toTimeRange(),
+                note: $normalizedNote,
+                facilityDayInfo: $facilityDayNotices[$day] ?? null,
+                manualBreakCorrection: Minutes::fromInt($manualBreak),
+                manualOvertimeCorrectionDecimalHours: $overtimeDecimal,
+                manualOvertimeCorrectionTime: Minutes::fromInt($overtimeMinutes),
+                overrideWeeklyTargetHours: $weeklyHoursOverride,
+            );
+
+            $drafts[] = new DailyShiftDraft(
+                firstBlock: $firstInput->isEmpty() ? null : $firstInput,
+                secondBlock: $secondInput->isEmpty() ? null : $secondInput,
+                note: $normalizedNote,
+            );
+
+            $dayStates[$day] = [
+                'block1' => $firstInput->isEmpty() ? null : new ShiftBlockView($firstInput->start?->format(), $firstInput->end?->format()),
+                'block2' => $secondInput->isEmpty() ? null : new ShiftBlockView($secondInput->start?->format(), $secondInput->end?->format()),
+                'dayNote' => $normalizedNote,
+                'manualBreakCorrectionMinutes' => $manualBreak,
+                'manualOvertimeCorrectionDecimal' => $overtimeDecimal,
+                'manualOvertimeCorrectionMinutes' => $overtimeMinutes,
+                'weeklyHoursOverride' => $weeklyHoursOverride,
+            ];
+        }
+
+        return [
+            'entries' => $entries,
+            'drafts' => $drafts,
+            'dayStates' => $dayStates,
+        ];
+    }
+
+    /**
+     * @param list<\DateTimeImmutable> $workdays
+     * @param array<int, array{
+     *     block1: ?ShiftBlockView,
+     *     block2: ?ShiftBlockView,
+     *     dayNote: ?string,
+     *     manualBreakCorrectionMinutes: int,
+     *     manualOvertimeCorrectionDecimal: float,
+     *     manualOvertimeCorrectionMinutes: int,
+     *     weeklyHoursOverride: ?float,
+     * }> $dayStates
+     * @param list<ShiftValidationError> $validationErrors
+     */
+    private function buildEmployeeWeekView(
+        StaffMemberRecord $staff,
+        ?string $areaName,
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        array $workdays,
+        ?int $weeklyWorkDaysOverride,
+        bool $extraRowVisible,
+        array $dayStates,
+        \App\ShiftPlanning\Domain\WeeklyBalanceResult $balanceResult,
+        array $validationErrors,
+    ): EmployeeWeekView {
+        $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
+        $canEdit = $this->policy->canEditStaffRow($actor, $staff);
+        $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow);
+        $canViewBalances = $this->policy->canViewBalances($actor, $isOwnRow);
+        $maskSensitiveNotes = $this->policy->shouldMaskSensitiveNote($actor, $staff, $isOwnRow);
+
+        /** @var array<int, DayScheduleView> $dayViews */
+        $dayViews = [];
+        $weeklyBreakMinutes = 0;
+
+        for ($day = 1; $day <= 5; ++$day) {
+            $state = $dayStates[$day];
+            $dayResult = $balanceResult->dailyResults[$day - 1];
+            $weeklyBreakMinutes += $dayResult->breakTime->toInt();
+
+            $visibleNote = $state['dayNote'];
+            if ($maskSensitiveNotes && $this->absenceCatalog->isSensitiveAbsenceNote($visibleNote)) {
+                $visibleNote = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+            }
+
+            $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups);
+            $overtimeCorrectionMinutes = $state['manualOvertimeCorrectionMinutes'];
+
+            $dayViews[$day] = new DayScheduleView(
+                dayOfWeek: $day,
+                dateIso: $workdays[$day - 1]->format('Y-m-d'),
+                block1: $state['block1'],
+                block2: $state['block2'],
+                dayNote: $visibleNote,
+                colorKey: $colorMatch['key'],
+                colorHex: $colorMatch['color'],
+                automaticBreakMinutes: $canViewPlanning ? $dayResult->automaticBreakTime->toInt() : null,
+                manualBreakCorrectionMinutes: $canViewPlanning ? $state['manualBreakCorrectionMinutes'] : null,
+                totalBreakMinutes: $canViewPlanning ? $dayResult->breakTime->toInt() : null,
+                workedMinutes: $canViewPlanning ? $dayResult->workedTime->toInt() : null,
+                grossMinutes: $canViewPlanning ? $dayResult->grossTime->toInt() : null,
+                netMinutes: $canViewPlanning ? $dayResult->netTime->toInt() : null,
+                netFormatted: $canViewPlanning ? $dayResult->netTime->format() : null,
+                manualOvertimeCorrectionDecimal: $canViewBalances ? $state['manualOvertimeCorrectionDecimal'] : null,
+                manualOvertimeCorrectionMinutes: $canViewBalances ? $overtimeCorrectionMinutes : null,
+                manualOvertimeCorrectionTimeFormatted: $canViewBalances
+                    ? ($overtimeCorrectionMinutes !== 0 ? Minutes::fromInt($overtimeCorrectionMinutes)->formatSigned() : '00:00')
+                    : null,
+                weeklyHoursOverride: $canViewPlanning ? $state['weeklyHoursOverride'] : null,
+            );
+        }
+
+        $visibleValidationErrors = $canViewPlanning
+            ? array_map(
+                static fn (ShiftValidationError $error): ValidationErrorView => new ValidationErrorView(
+                    code: $error->code->value,
+                    message: $error->message,
+                    dayOfWeek: $error->dayOfWeek,
+                    blockNumber: $error->blockNumber,
+                ),
+                $validationErrors,
+            )
+            : [];
+
+        $annualCounters = $canViewBalances
+            ? new AnnualCountersView(
+                bildungsurlaub: $balanceResult->annualCounters->bildungsurlaub,
+                krank: $balanceResult->annualCounters->krank,
+                kindkrank: $balanceResult->annualCounters->kindkrank,
+                krankMitAttest: $balanceResult->annualCounters->krankMitAttest,
+                karenztag: $balanceResult->annualCounters->karenztag,
+            )
+            : null;
+
+        return new EmployeeWeekView(
+            staffId: $staff->id->toString(),
+            displayName: $staff->displayName,
+            areaId: $staff->areaId?->toString(),
+            areaName: $areaName,
+            isMinor: $canViewPlanning ? $staff->isMinor : null,
+            isActive: $staff->isActive,
+            isOwnRow: $isOwnRow,
+            canEdit: $canEdit,
+            contractWeeklyWorkDays: $canViewPlanning ? $staff->weeklyWorkDays : null,
+            contractWeeklyHours: $canViewPlanning ? $staff->weeklyHours : null,
+            weeklyWorkDaysOverride: $canViewPlanning ? $weeklyWorkDaysOverride : null,
+            extraRowVisible: $extraRowVisible,
+            days: $dayViews,
+            effectiveWorkdays: $canViewPlanning ? $balanceResult->effectiveWorkdays : null,
+            weeklyBreakMinutes: $canViewPlanning ? $weeklyBreakMinutes : null,
+            weeklyTargetMinutes: $canViewPlanning ? $balanceResult->weeklyTarget->toInt() : null,
+            weeklyTargetFormatted: $canViewPlanning ? $balanceResult->weeklyTarget->format() : null,
+            weeklyActualMinutes: $canViewPlanning ? $balanceResult->weeklyActual->toInt() : null,
+            weeklyActualFormatted: $canViewPlanning ? $balanceResult->weeklyActual->format() : null,
+            weeklyDeltaMinutes: $canViewBalances ? $balanceResult->weeklyDelta->toInt() : null,
+            weeklyDeltaFormatted: $canViewBalances ? $balanceResult->weeklyDelta->formatSigned() : null,
+            overtimeBalanceMinutes: $canViewBalances ? $balanceResult->newOvertimeBalance->toInt() : null,
+            overtimeBalanceFormatted: $canViewBalances ? $balanceResult->newOvertimeBalance->formatSigned() : null,
+            remainingLeaveDays: $canViewBalances ? $balanceResult->accounts->vacationDays : null,
+            remainingAzvDays: $canViewBalances ? $balanceResult->accounts->azvDays : null,
+            remainingRegenerationDays: $canViewBalances ? $balanceResult->accounts->regenerationDays : null,
+            annualCounters: $annualCounters,
+            validationErrors: $visibleValidationErrors,
+        );
+    }
+
+    /**
+     * @param list<KeywordColorGroup> $keywordColorGroups
+     *
+     * @return array{key: ?string, color: ?string}
+     */
+    private function resolveKeywordColor(?string $note, array $keywordColorGroups): array
+    {
+        $normalizedNote = $this->absenceCatalog->normalize($note);
+        if ($normalizedNote === '') {
+            return ['key' => null, 'color' => null];
+        }
+
+        $expandedNote = $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($note));
+
+        foreach ($keywordColorGroups as $group) {
+            foreach ($group['keywords'] as $keyword) {
+                $normalizedKeyword = $this->absenceCatalog->normalize($keyword);
+                if ($normalizedKeyword === '') {
+                    continue;
+                }
+
+                if (
+                    $normalizedNote === $normalizedKeyword
+                    || str_starts_with($normalizedNote, $normalizedKeyword.' ')
+                ) {
+                    return ['key' => $group['key'], 'color' => $group['color']];
+                }
+
+                $expandedKeyword = $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($keyword));
+                if (
+                    $expandedKeyword !== ''
+                    && ($expandedNote === $expandedKeyword || str_starts_with($expandedNote, $expandedKeyword.' '))
+                ) {
+                    return ['key' => $group['key'], 'color' => $group['color']];
+                }
+            }
+        }
+
+        return ['key' => null, 'color' => null];
+    }
+
+    private function parseShiftBlockInput(?string $start, ?string $end, int $dayOfWeek, int $blockNumber): ShiftBlockInput
+    {
+        try {
+            return ShiftBlockInput::fromStrings($start, $end);
+        } catch (\InvalidArgumentException $exception) {
+            throw new ScheduleInputValidationException(sprintf('Tag %d, Block %d: Ungueltige Zeitangabe (%s).', $dayOfWeek, $blockNumber, $exception->getMessage()), previous: $exception);
+        }
+    }
+
+    private function blockRecordToRange(?ShiftBlockRecord $record): ?TimeRange
+    {
+        if ($record === null) {
+            return null;
+        }
+
+        return new TimeRange(
+            start: new TimeOfDay($record->startHour, $record->startMinute),
+            end: new TimeOfDay($record->endHour, $record->endMinute),
+        );
+    }
+
+    private function mapBreakMode(BreakCalculationSetting $setting): BreakCalculationMode
+    {
+        return match ($setting) {
+            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
+            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
+        };
+    }
+}

@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application\View;
+
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilitySummary;
+
+/**
+ * @phpstan-import-type KeywordColorGroup from FacilitySummary
+ */
+final readonly class WeekScheduleView
+{
+    /**
+     * @param list<array{dayOfWeek: int, shortLabel: string, dateLabel: string, dateIso: string}> $weekdays
+     * @param array<int, string>                                                                  $availableDetailLevels
+     * @param list<array{id: string, name: string}>                                               $areas
+     * @param list<KeywordColorGroup>                                                             $keywordColorGroups
+     * @param list<string>                                                                        $suggestedNotes
+     * @param array<int, string>                                                                  $facilityDayNotices
+     * @param list<EmployeeWeekView>                                                              $rows
+     */
+    public function __construct(
+        public string $facilityId,
+        public string $facilityName,
+        public FacilityStorageMode $storageMode,
+        public int $planningYear,
+        public int $year,
+        public int $weekNumber,
+        public int $weeksInYear,
+        public int $previousYear,
+        public int $previousWeek,
+        public int $nextYear,
+        public int $nextWeek,
+        public string $weekRangeLabel,
+        public array $weekdays,
+        public bool $workspaceLoaded,
+        public bool $isDirty,
+        public int $detailLevel,
+        public int $maxDetailLevel,
+        public array $availableDetailLevels,
+        public ?string $selectedAreaId,
+        public array $areas,
+        public array $keywordColorGroups,
+        public array $suggestedNotes,
+        public array $facilityDayNotices,
+        public bool $canEditAny,
+        public bool $canEditFacilityNotices,
+        public bool $canEditOvertimeCorrections,
+        public bool $hasSensitiveAccess,
+        public array $rows,
+    ) {
+    }
+
+    public function hasAnyOwnRow(): bool
+    {
+        foreach ($this->rows as $row) {
+            if ($row->isOwnRow) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(): array
+    {
+        $notices = [];
+        for ($day = 1; $day <= 5; ++$day) {
+            $notices[(string) $day] = $this->facilityDayNotices[$day] ?? '';
+        }
+
+        return [
+            'facilityId' => $this->facilityId,
+            'facilityName' => $this->facilityName,
+            'storageMode' => $this->storageMode->value,
+            'planningYear' => $this->planningYear,
+            'year' => $this->year,
+            'weekNumber' => $this->weekNumber,
+            'weeksInYear' => $this->weeksInYear,
+            'weekRangeLabel' => $this->weekRangeLabel,
+            'workspaceLoaded' => $this->workspaceLoaded,
+            'isDirty' => $this->isDirty,
+            'detailLevel' => $this->detailLevel,
+            'maxDetailLevel' => $this->maxDetailLevel,
+            'selectedAreaId' => $this->selectedAreaId,
+            'canEditAny' => $this->canEditAny,
+            'canEditFacilityNotices' => $this->canEditFacilityNotices,
+            'canEditOvertimeCorrections' => $this->canEditOvertimeCorrections,
+            'hasSensitiveAccess' => $this->hasSensitiveAccess,
+            'facilityDayNotices' => $notices,
+            'keywordColorGroups' => $this->keywordColorGroups,
+            'rows' => array_map(
+                static fn (EmployeeWeekView $row): array => $row->toArray(),
+                $this->rows,
+            ),
+        ];
+    }
+}

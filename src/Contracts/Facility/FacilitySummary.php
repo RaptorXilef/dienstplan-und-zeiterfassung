@@ -6,8 +6,14 @@ namespace App\Contracts\Facility;
 
 use App\SharedKernel\Domain\FacilityId;
 
+/**
+ * @phpstan-type KeywordColorGroup array{key: string, label: string, color: string, keywords: list<string>}
+ */
 final readonly class FacilitySummary
 {
+    /**
+     * @param list<KeywordColorGroup> $keywordColorGroups
+     */
     public function __construct(
         public FacilityId $id,
         public string $name,
@@ -15,6 +21,8 @@ final readonly class FacilitySummary
         public int $planningYear,
         public FacilityStorageMode $storageMode,
         public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
+        public int $defaultViewDetailLevel = 3,
+        public array $keywordColorGroups = [],
     ) {
     }
 }
