@@ -19,6 +19,8 @@ services:
     App\Contracts\Workspace\WorkspaceArchiveCodecInterface: '@App\WorkspaceStorage\Infrastructure\Archive\ZipWorkspaceArchiveCodec'
     App\Contracts\Automation\StaffingCoverageEvaluatorInterface: '@App\Automation\Domain\StaffingCoverageEvaluator'
     App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTrackedWorkTimeProvider'
+    App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineApprovedTimeCorrectionApplier'
+    App\Contracts\AbsenceRequests\ApprovedAbsenceLookupInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineApprovedAbsenceLookup'
     App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'
 

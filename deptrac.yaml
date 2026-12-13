@@ -27,6 +27,11 @@ deptrac:
         - type: directory
           value: src/TimeTracking/Domain/.*
 
+    - name: AbsenceRequestsDomain
+      collectors:
+        - type: directory
+          value: src/AbsenceRequests/Domain/.*
+
     # Global shared layers
     - name: SharedKernel
       collectors:
@@ -99,6 +104,16 @@ deptrac:
             - type: directory
               value: src/TimeTracking/Domain/.*
 
+    - name: AbsenceRequests
+      collectors:
+        - type: bool
+          must:
+            - type: directory
+              value: src/AbsenceRequests/.*
+          must_not:
+            - type: directory
+              value: src/AbsenceRequests/Domain/.*
+
     # Application bootstrap
     - name: Bootstrap
       collectors:
@@ -141,6 +156,12 @@ deptrac:
       - Vendor
 
     TimeTrackingDomain:
+      - SharedKernelDomain
+      - ShiftPlanningDomain
+      - Contracts
+      - Vendor
+
+    AbsenceRequestsDomain:
       - SharedKernelDomain
       - ShiftPlanningDomain
       - Contracts
@@ -226,6 +247,16 @@ deptrac:
     # Optional live punch clock, retroactive revision trail & employee four-eyes confirmation
     TimeTracking:
       - TimeTrackingDomain
+      - SharedKernelDomain
+      - SharedKernel
+      - ShiftPlanningDomain
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    # Self-service absence requests, quotas, sick-leave wizard & work-time correction requests
+    AbsenceRequests:
+      - AbsenceRequestsDomain
       - SharedKernelDomain
       - SharedKernel
       - ShiftPlanningDomain

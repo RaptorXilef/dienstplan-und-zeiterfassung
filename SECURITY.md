@@ -18,7 +18,7 @@ Bitte melde vermutete Sicherheitsluecken **nicht** als oeffentliches GitHub Issu
 Nutze stattdessen einen der folgenden vertraulichen Wege:
 
 - **GitHub Security Advisories:** Ueber den Tab *Security - Advisories - Report a vulnerability* direkt im Repository (bevorzugt).
-- **Kontaktformular:** **[31962607+RaptorXilef@users.noreply.github.com](felixmaywaldfotografie.myportfolio.com/lizenzen)**
+- **Kontaktformular:** **[https://felixmaywaldfotografie.myportfolio.com/lizenzen](felixmaywaldfotografie.myportfolio.com/lizenzen)**
 
 Bitte fuege nach Moeglichkeit eine kurze Beschreibung, Schritte zur Reproduktion und die betroffene Version bei - aber niemals echte Mitarbeiter- oder Produktivdaten.
 

@@ -77,6 +77,10 @@ final class TimeTrackingController extends AbstractController
             'dashboard' => $view,
             'punchCsrfTokenId' => 'time_tracking_punch_'.$view->facilityId,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
+                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
+            'canSubmitTimeCorrection' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
         ]);
     }
@@ -225,6 +229,9 @@ final class TimeTrackingController extends AbstractController
             'overview' => $view,
             'editCsrfTokenId' => 'time_tracking_edit_'.$view->facilityId,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
+                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
         ]);
     }

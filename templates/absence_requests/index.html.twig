@@ -1,0 +1,774 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Antraege &amp; Krankmeldungen: {{ hub.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Antraege &amp; Abwesenheiten: {{ hub.facilityName }}</h1>
+            <p class="text-muted">
+                Planungsjahr {{ hub.planningYear }} - {{ hub.storageMode.label }}
+                {% if hub.autoApproveHourlyOvertimeReduction %}
+                    <span class="badge badge-success-soft">Auto-Genehmigung: stdw. Mehrzeitabbau aktiv</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="card-actions">
+            {% if canViewSchedule %}
+                <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: hub.facilityId}) }}">Wochenplan</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: hub.facilityId}) }}">Berichte</a>
+            {% endif %}
+            {% if canViewTimeTracking %}
+                <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: hub.facilityId}) }}">Stempeluhr</a>
+            {% endif %}
+            {% if canManageSettings %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: hub.facilityId}) }}">Einstellungen</a>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
+        </div>
+    </section>
+
+    <nav class="ar-tabs" aria-label="Antragsbereiche">
+        {% if hub.canSubmitOwn %}
+            <a
+                class="ar-tab{% if hub.activeTab == 'requests' %} ar-tab-active{% endif %}"
+                href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'requests'}) }}"
+            >
+                Antraege stellen &amp; Freie Zeitraeume
+            </a>
+        {% endif %}
+        {% if hub.canManageRequests or hub.canDecideTimeCorrections %}
+            {% set pendingTotal = hub.pendingAbsenceRequests|length + hub.pendingTimeCorrectionRequests|length %}
+            <a
+                class="ar-tab{% if hub.activeTab == 'approvals' %} ar-tab-active{% endif %}"
+                href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'approvals'}) }}"
+            >
+                Genehmigungen
+                {% if pendingTotal > 0 %}
+                    <span class="badge badge-warning">{{ pendingTotal }}</span>
+                {% endif %}
+            </a>
+        {% endif %}
+        {% if hub.canManageRequests %}
+            <a
+                class="ar-tab{% if hub.activeTab == 'quotas' %} ar-tab-active{% endif %}"
+                href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'quotas'}) }}"
+            >
+                Kontingente &amp; Ferien
+            </a>
+            <a
+                class="ar-tab{% if hub.activeTab == 'sick_leave' %} ar-tab-active{% endif %}"
+                href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'sick_leave'}) }}"
+            >
+                Krankmeldung (Zeitraum)
+            </a>
+        {% endif %}
+    </nav>
+
+    {% if hub.activeTab == 'requests' and hub.canSubmitOwn %}
+        {% if not hub.isDatabaseMode %}
+            <section class="card empty-state">
+                <h2>Datenbank-Modus erforderlich</h2>
+                <p class="text-muted">
+                    Self-Service-Antraege (Urlaub, AZV, RT, Mehrzeitabbau und Arbeitszeitkorrekturen) sowie die Kapazitaetsuebersicht erfordern den Datenbank-Modus.
+                    Diese Einrichtung arbeitet aktuell im Datei-/ZIP-Modus.
+                </p>
+            </section>
+        {% else %}
+            {% if hub.ownSummary is not null %}
+                <section class="card" aria-labelledby="ar-own-balances-title">
+                    <div class="card-header">
+                        <h2 id="ar-own-balances-title">Ihre aktuellen Konten ({{ hub.ownSummary.staffDisplayName }})</h2>
+                        {% if hub.ownSummary.areaName %}
+                            <span class="badge">{{ hub.ownSummary.areaName }}</span>
+                        {% endif %}
+                    </div>
+                    <dl class="ar-balance-grid">
+                        <div class="ar-balance-tile">
+                            <dt>Resturlaub</dt>
+                            <dd>{{ hub.ownSummary.remainingLeaveDays|number_format(2, ',', '.') }} Tage</dd>
+                        </div>
+                        <div class="ar-balance-tile">
+                            <dt>Rest-AZV</dt>
+                            <dd>{{ hub.ownSummary.remainingAzvDays|number_format(2, ',', '.') }} Tage</dd>
+                        </div>
+                        <div class="ar-balance-tile">
+                            <dt>Rest-Regenerationstage (RT)</dt>
+                            <dd>{{ hub.ownSummary.remainingRegenerationDays|number_format(2, ',', '.') }} Tage</dd>
+                        </div>
+                        <div class="ar-balance-tile">
+                            <dt>Ueberstunden-Saldo</dt>
+                            <dd>{{ hub.ownSummary.overtimeBalanceFormatted }} h</dd>
+                        </div>
+                    </dl>
+                </section>
+            {% endif %}
+
+            <div class="ar-two-col">
+                <section class="card" aria-labelledby="ar-submit-absence-title">
+                    <h2 id="ar-submit-absence-title">Abwesenheits- oder Mehrzeitabbau-Antrag stellen</h2>
+                    <form
+                        method="post"
+                        action="{{ path('app_absence_requests_submit', {facilityId: hub.facilityId}) }}"
+                        class="form-stack"
+                        data-absence-request-form
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token('absence_request_submit_' ~ hub.facilityId) }}">
+
+                        <div class="form-field">
+                            <label for="ar-request-type">Antragsart</label>
+                            <select id="ar-request-type" name="type" required data-request-type-select>
+                                {% for reqType in requestTypes %}
+                                    <option value="{{ reqType.value }}">{{ reqType.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="ar-start-date">Von (Datum)</label>
+                                <input id="ar-start-date" name="start_date" type="date" required value="{{ hub.todayIso }}">
+                            </div>
+                            <div class="form-field">
+                                <label for="ar-end-date">Bis (Datum)</label>
+                                <input id="ar-end-date" name="end_date" type="date" required value="{{ hub.todayIso }}">
+                            </div>
+                        </div>
+
+                        <div class="form-row" data-hourly-window-fields hidden>
+                            <div class="form-field">
+                                <label for="ar-start-time">Abbau von (HH:MM)</label>
+                                <input id="ar-start-time" name="start_time" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 12:00">
+                            </div>
+                            <div class="form-field">
+                                <label for="ar-end-time">Abbau bis (HH:MM)</label>
+                                <input id="ar-end-time" name="end_time" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:00">
+                            </div>
+                        </div>
+
+                        {% if hub.autoApproveHourlyOvertimeReduction %}
+                            <p class="text-muted">
+                                Hinweis: Stundenweiser Mehrzeitabbau wird bei freiem Kontingent automatisch genehmigt und direkt im Plan eingetragen.
+                            </p>
+                        {% endif %}
+
+                        <div class="form-field">
+                            <label for="ar-employee-note">Hinweis fuer die Leitung (optional)</label>
+                            <textarea id="ar-employee-note" name="employee_note" rows="2" placeholder="Optionaler Kommentar zum Antrag"></textarea>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Antrag einreichen</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card" id="time-correction-form" aria-labelledby="ar-submit-correction-title">
+                    <h2 id="ar-submit-correction-title">Arbeitszeitkorrektur beantragen (Stempeluhr)</h2>
+                    {% if not hub.timeTrackingEnabled %}
+                        <p class="text-muted">
+                            Die Live-Stempeluhr ist fuer diese Einrichtung aktuell nicht aktiviert.
+                        </p>
+                    {% else %}
+                        <p class="text-muted">
+                            Ein- oder Auschecken vergessen? Beantragen Sie hier die korrigierten Arbeitszeiten zur 1-Klick-Freigabe durch die Leitung.
+                        </p>
+                        <form
+                            method="post"
+                            action="{{ path('app_absence_requests_time_correction_submit', {facilityId: hub.facilityId}) }}"
+                            class="form-stack"
+                        >
+                            <input type="hidden" name="_token" value="{{ csrf_token('time_correction_submit_' ~ hub.facilityId) }}">
+
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="tc-work-date">Arbeitstag</label>
+                                    <input id="tc-work-date" name="work_date" type="date" required value="{{ hub.todayIso }}">
+                                </div>
+                                <div class="form-field">
+                                    <label for="tc-break-minutes">Pause (Minuten)</label>
+                                    <input id="tc-break-minutes" name="proposed_break_minutes" type="number" min="0" max="240" required value="30">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="tc-start-time">Beginn (HH:MM)</label>
+                                    <input id="tc-start-time" name="proposed_start_time" type="text" inputmode="numeric" maxlength="5" required placeholder="08:00">
+                                </div>
+                                <div class="form-field">
+                                    <label for="tc-end-time">Ende (HH:MM)</label>
+                                    <input id="tc-end-time" name="proposed_end_time" type="text" inputmode="numeric" maxlength="5" required placeholder="16:30">
+                                </div>
+                            </div>
+
+                            <div class="form-field">
+                                <label for="tc-reason">Begruendung (erforderlich, mind. 5 Zeichen)</label>
+                                <textarea id="tc-reason" name="reason" rows="2" required minlength="5" placeholder="z. B. Auschecken nach Spaetdienst vergessen"></textarea>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Zeitkorrektur beantragen</button>
+                            </div>
+                        </form>
+                    {% endif %}
+                </section>
+            </div>
+
+            <section class="card" aria-labelledby="ar-capacity-title">
+                <div class="card-header">
+                    <div>
+                        <h2 id="ar-capacity-title">Freie Kapazitaeten (Datenschutzkonforme Uebersicht)</h2>
+                        <p class="text-muted">
+                            {{ hub.capacityRangeLabel }} - Es werden ausschliesslich freie Plaetze ohne fremde Namen oder Abwesenheitsgruende angezeigt.
+                        </p>
+                    </div>
+                    <form method="get" action="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId}) }}" class="inline-form">
+                        <input type="hidden" name="tab" value="requests">
+                        <label class="sr-only" for="ar-capacity-month">Monat auswaehlen</label>
+                        <input
+                            id="ar-capacity-month"
+                            name="month"
+                            type="month"
+                            value="{{ hub.selectedCapacityMonth ?? '' }}"
+                        >
+                        <button type="submit" class="btn btn-secondary">Monat anzeigen</button>
+                        {% if hub.selectedCapacityMonth %}
+                            <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'requests'}) }}">Naechste 8 Wochen</a>
+                        {% endif %}
+                    </form>
+                </div>
+
+                <div class="ar-capacity-legend">
+                    <span class="ar-cap-pill ar-cap-open">Frei</span>
+                    <span class="ar-cap-pill ar-cap-tight">Knapp (1 Platz frei)</span>
+                    <span class="ar-cap-pill ar-cap-full">Belegt (Anfrage mit Hinweis moeglich)</span>
+                    <span class="ar-cap-pill ar-cap-holiday">Feiertag / Frei</span>
+                </div>
+
+                {% if hub.capacityCalendar is empty %}
+                    <p class="text-muted">Keine Werktage im ausgewaehlten Zeitraum.</p>
+                {% else %}
+                    <div class="ar-capacity-grid">
+                        {% for day in hub.capacityCalendar %}
+                            <div class="ar-capacity-day ar-cap-{{ day.status }}" data-capacity-date="{{ day.date }}">
+                                <div class="ar-capacity-day-head">
+                                    <strong>{{ day.weekdayShort }} {{ day.dateLabel }}</strong>
+                                    {% if day.activeRuleName %}
+                                        <span class="ar-capacity-rule">{{ day.activeRuleName }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="ar-capacity-label">{{ day.availabilityLabel }}</div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </section>
+
+            <section class="card" aria-labelledby="ar-own-requests-title">
+                <h2 id="ar-own-requests-title">Meine eingereichten Abwesenheitsantraege</h2>
+                {% if hub.ownAbsenceRequests is empty %}
+                    <p class="text-muted">Sie haben noch keine Abwesenheitsantraege eingereicht.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Art</th>
+                                    <th scope="col">Zeitraum</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Rueckmeldung / Hinweis</th>
+                                    <th scope="col">Aktion</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in hub.ownAbsenceRequests %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ item.type.label }}</strong>
+                                            {% if item.hourlyWindow %}
+                                                <div class="text-muted">{{ item.hourlyWindow }}</div>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ item.dateRangeLabel }}</td>
+                                        <td>
+                                            {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : (item.status.value == 'pending' ? 'badge-warning' : 'badge-muted')) %}
+                                            <span class="badge {{ stClass }}">{{ item.status.label }}</span>
+                                            {% if item.quotaExceededAtSubmission %}
+                                                <span class="badge badge-warning">Ueber Kontingent</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if item.decisionReason %}
+                                                <div><strong>Begruendung:</strong> {{ item.decisionReason }}</div>
+                                            {% endif %}
+                                            {% if item.decidedByDisplayName %}
+                                                <div class="text-muted">Entschieden von {{ item.decidedByDisplayName }}{% if item.decidedAtLabel %} am {{ item.decidedAtLabel }}{% endif %}</div>
+                                            {% elseif item.employeeNote %}
+                                                <div class="text-muted">{{ item.employeeNote }}</div>
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if item.status.value == 'pending' %}
+                                                <form method="post" action="{{ path('app_absence_requests_cancel', {facilityId: hub.facilityId, requestId: item.id}) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('absence_request_cancel_' ~ item.id) }}">
+                                                    <button type="submit" class="btn btn-secondary">Zurueckziehen</button>
+                                                </form>
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+
+            {% if hub.timeTrackingEnabled %}
+                <section class="card" aria-labelledby="ar-own-tc-title">
+                    <h2 id="ar-own-tc-title">Meine Arbeitszeitkorrektur-Antraege</h2>
+                    {% if hub.ownTimeCorrectionRequests is empty %}
+                        <p class="text-muted">Keine Arbeitszeitkorrektur-Antraege vorhanden.</p>
+                    {% else %}
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Datum</th>
+                                        <th scope="col">Beantragte Zeit</th>
+                                        <th scope="col">Pause</th>
+                                        <th scope="col">Begruendung</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Rueckmeldung</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for tc in hub.ownTimeCorrectionRequests %}
+                                        <tr>
+                                            <td>{{ tc.workDateLabel }}</td>
+                                            <td><strong>{{ tc.proposedTimeRange }}</strong></td>
+                                            <td>{{ tc.proposedBreakMinutes }} min</td>
+                                            <td>{{ tc.reason }}</td>
+                                            <td>
+                                                {% set tcClass = tc.status.value == 'approved' ? 'badge-success-soft' : (tc.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
+                                                <span class="badge {{ tcClass }}">{{ tc.status.label }}</span>
+                                            </td>
+                                            <td>
+                                                {% if tc.decisionReason %}
+                                                    <div>{{ tc.decisionReason }}</div>
+                                                {% endif %}
+                                                {% if tc.decidedByDisplayName %}
+                                                    <div class="text-muted">{{ tc.decidedByDisplayName }}</div>
+                                                {% else %}
+                                                    <span class="text-muted">-</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+
+    {% if hub.activeTab == 'approvals' and (hub.canManageRequests or hub.canDecideTimeCorrections) %}
+        {% if not hub.isDatabaseMode %}
+            <section class="card empty-state">
+                <h2>Datenbank-Modus erforderlich</h2>
+                <p class="text-muted">
+                    Die Antrags-Genehmigungswarteschlange erfordert den Datenbank-Modus. Im Datei-/ZIP-Modus nutzen Sie bitte den Tab "Krankmeldung (Zeitraum)" oder den Wochenplan direkt.
+                </p>
+            </section>
+        {% else %}
+            {% if hub.canManageRequests %}
+                <section class="card" aria-labelledby="ar-pending-absence-title">
+                    <div class="card-header">
+                        <h2 id="ar-pending-absence-title">Offene Abwesenheitsantraege</h2>
+                        <span class="badge badge-warning">{{ hub.pendingAbsenceRequests|length }} offen</span>
+                    </div>
+                    {% if hub.pendingAbsenceRequests is empty %}
+                        <p class="text-muted">Aktuell liegen keine offenen Abwesenheitsantraege vor.</p>
+                    {% else %}
+                        <div class="ar-queue-list">
+                            {% for item in hub.pendingAbsenceRequests %}
+                                <article class="ar-queue-item{% if item.quotaExceededAtSubmission %} ar-queue-item-warning{% endif %}">
+                                    <div class="ar-queue-head">
+                                        <div>
+                                            <strong>{{ item.staffDisplayName }}</strong>
+                                            {% if item.areaName %}
+                                                <span class="badge">{{ item.areaName }}</span>
+                                            {% endif %}
+                                            <span class="badge">{{ item.type.label }}</span>
+                                        </div>
+                                        <span class="text-muted">Eingereicht am {{ item.createdAtLabel }}</span>
+                                    </div>
+
+                                    <div class="ar-queue-meta">
+                                        <strong>Zeitraum:</strong> {{ item.dateRangeLabel }}
+                                        {% if item.hourlyWindow %}
+                                            ({{ item.hourlyWindow }})
+                                        {% endif %}
+                                    </div>
+
+                                    {% if item.employeeNote %}
+                                        <p class="text-muted"><strong>Hinweis:</strong> {{ item.employeeNote }}</p>
+                                    {% endif %}
+
+                                    {% if item.quotaExceededAtSubmission %}
+                                        <div class="ar-quota-alert" role="status">
+                                            <span class="badge badge-danger-soft">Kontingent ueberschritten</span>
+                                            <span>{{ item.quotaWarningSummary }}</span>
+                                        </div>
+                                    {% endif %}
+
+                                    <div class="form-actions">
+                                        <form method="post" action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('absence_request_decide_' ~ item.id) }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-primary">Genehmigen (1-Klick)</button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger"
+                                            data-reject-trigger
+                                            data-reject-action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
+                                            data-reject-token="{{ csrf_token('absence_request_decide_' ~ item.id) }}"
+                                            data-reject-summary="{{ item.staffDisplayName }} - {{ item.type.label }} ({{ item.dateRangeLabel }})"
+                                        >
+                                            Ablehnen
+                                        </button>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+            {% if hub.canDecideTimeCorrections and hub.timeTrackingEnabled %}
+                <section class="card" aria-labelledby="ar-pending-tc-title">
+                    <div class="card-header">
+                        <h2 id="ar-pending-tc-title">Offene Arbeitszeitkorrektur-Antraege (Stempeluhr)</h2>
+                        <span class="badge badge-warning">{{ hub.pendingTimeCorrectionRequests|length }} offen</span>
+                    </div>
+                    {% if hub.pendingTimeCorrectionRequests is empty %}
+                        <p class="text-muted">Aktuell liegen keine offenen Arbeitszeitkorrektur-Antraege vor.</p>
+                    {% else %}
+                        <div class="ar-queue-list">
+                            {% for tc in hub.pendingTimeCorrectionRequests %}
+                                <article class="ar-queue-item">
+                                    <div class="ar-queue-head">
+                                        <div>
+                                            <strong>{{ tc.staffDisplayName }}</strong>
+                                            {% if tc.areaName %}
+                                                <span class="badge">{{ tc.areaName }}</span>
+                                            {% endif %}
+                                            <span class="badge">Arbeitszeitkorrektur</span>
+                                        </div>
+                                        <span class="text-muted">Eingereicht am {{ tc.createdAtLabel }}</span>
+                                    </div>
+
+                                    <div class="ar-queue-meta">
+                                        <strong>Tag:</strong> {{ tc.workDateLabel }} |
+                                        <strong>Beantragt:</strong> {{ tc.proposedTimeRange }} (Pause: {{ tc.proposedBreakMinutes }} min)
+                                    </div>
+
+                                    <p class="text-muted"><strong>Begruendung:</strong> {{ tc.reason }}</p>
+
+                                    <div class="form-actions">
+                                        <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-primary">Korrektur genehmigen (1-Klick)</button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger"
+                                            data-reject-trigger
+                                            data-reject-action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}"
+                                            data-reject-token="{{ csrf_token('time_correction_decide_' ~ tc.id) }}"
+                                            data-reject-summary="{{ tc.staffDisplayName }} - Zeitkorrektur {{ tc.workDateLabel }} ({{ tc.proposedTimeRange }})"
+                                        >
+                                            Ablehnen
+                                        </button>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+            {% if hub.canManageRequests and hub.decidedAbsenceRequests is not empty %}
+                <section class="card" aria-labelledby="ar-decided-absence-title">
+                    <h2 id="ar-decided-absence-title">Zuletzt entschiedene Abwesenheitsantraege</h2>
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Mitarbeiter/in</th>
+                                    <th scope="col">Art</th>
+                                    <th scope="col">Zeitraum</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Entscheidung</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in hub.decidedAbsenceRequests %}
+                                    <tr>
+                                        <td>{{ item.staffDisplayName }}</td>
+                                        <td>{{ item.type.label }}{% if item.hourlyWindow %} ({{ item.hourlyWindow }}){% endif %}</td>
+                                        <td>{{ item.dateRangeLabel }}</td>
+                                        <td>
+                                            {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-muted') %}
+                                            <span class="badge {{ stClass }}">{{ item.status.label }}</span>
+                                        </td>
+                                        <td>
+                                            {% if item.decidedByDisplayName %}{{ item.decidedByDisplayName }}{% endif %}
+                                            {% if item.decisionReason %}<div class="text-muted">{{ item.decisionReason }}</div>{% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+
+    {% if hub.activeTab == 'quotas' and hub.canManageRequests %}
+        {% if not hub.isDatabaseMode %}
+            <section class="card empty-state">
+                <h2>Datenbank-Modus erforderlich</h2>
+                <p class="text-muted">
+                    Abwesenheits-Kontingente (z. B. Ferien-Zeitraeume) erfordern den Datenbank-Modus.
+                </p>
+            </section>
+        {% else %}
+            <div class="ar-two-col">
+                <section class="card" aria-labelledby="ar-quota-create-title">
+                    <h2 id="ar-quota-create-title">Neue Kontingent-Regel anlegen</h2>
+                    <p class="text-muted">
+                        Lassen Sie Start- und Enddatum leer fuer die allgemeine Standard-Regel. Zeitraum-Regeln (z. B. "Sommerferien") haben Vorrang vor der Standard-Regel.
+                    </p>
+                    <form
+                        method="post"
+                        action="{{ path('app_absence_requests_quota_save', {facilityId: hub.facilityId}) }}"
+                        class="form-stack"
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token('absence_quota_save_' ~ hub.facilityId) }}">
+
+                        <div class="form-field">
+                            <label for="quota-name">Regelname</label>
+                            <input id="quota-name" name="name" type="text" required maxlength="160" placeholder="z. B. Standard (ausserhalb Ferien) oder Sommerferien 2027">
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="quota-start">Startdatum (leer = Standard)</label>
+                                <input id="quota-start" name="start_date" type="date">
+                            </div>
+                            <div class="form-field">
+                                <label for="quota-end">Enddatum (leer = Standard)</label>
+                                <input id="quota-end" name="end_date" type="date">
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="quota-max-area">Max. gleichzeitig pro Bereich</label>
+                                <input id="quota-max-area" name="max_per_area" type="number" min="0" max="100" required value="2">
+                            </div>
+                            <div class="form-field">
+                                <label for="quota-max-facility">Max. gleichzeitig im gesamten Haus</label>
+                                <input id="quota-max-facility" name="max_per_facility" type="number" min="0" max="200" required value="4">
+                            </div>
+                        </div>
+
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="is_active" value="1" checked>
+                            Regel aktiv
+                        </label>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Kontingent-Regel speichern</button>
+                        </div>
+                    </form>
+                </section>
+
+                <section class="card" aria-labelledby="ar-quota-list-title">
+                    <h2 id="ar-quota-list-title">Konfigurierte Kontingent-Regeln</h2>
+                    {% if hub.quotaRules is empty %}
+                        <p class="text-muted">Noch keine Kontingent-Regeln angelegt.</p>
+                    {% else %}
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Name</th>
+                                        <th scope="col">Zeitraum</th>
+                                        <th scope="col">Bereich / Haus</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Aktion</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for rule in hub.quotaRules %}
+                                        <tr>
+                                            <td><strong>{{ rule.name }}</strong></td>
+                                            <td>{{ rule.periodLabel }}</td>
+                                            <td>max. {{ rule.maxPerArea }} / Bereich, max. {{ rule.maxPerFacility }} / Haus</td>
+                                            <td>
+                                                {% if rule.isActive %}
+                                                    <span class="badge badge-success-soft">Aktiv</span>
+                                                {% else %}
+                                                    <span class="badge badge-muted">Inaktiv</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <form method="post" action="{{ path('app_absence_requests_quota_delete', {facilityId: hub.facilityId, ruleId: rule.id}) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('absence_quota_delete_' ~ rule.id) }}">
+                                                    <button type="submit" class="btn btn-danger">Loeschen</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                </section>
+            </div>
+        {% endif %}
+    {% endif %}
+
+    {% if hub.activeTab == 'sick_leave' and hub.canManageRequests %}
+        <div class="ar-two-col">
+            <section class="card" aria-labelledby="ar-sick-wizard-title">
+                <h2 id="ar-sick-wizard-title">Krankmeldungs-Assistent (Zeitraum von - bis)</h2>
+                <p class="text-muted">
+                    Traegt die gewaehlte Krankmeldungs-Art automatisch fuer alle betroffenen Werktage (Mo-Fr ausserhalb von Feiertagen) direkt in den Dienstplan ein.
+                    {% if not hub.isDatabaseMode %}
+                        Hinweis: Im Datei-/ZIP-Modus werden die Eintraege direkt in den geladenen Sitzungs-Arbeitsbereich geschrieben. Vergessen Sie danach nicht den ZIP-Download.
+                    {% endif %}
+                </p>
+
+                {% if not hub.workspaceLoaded %}
+                    <p class="text-muted">
+                        Fuer das Planungsjahr {{ hub.planningYear }} ist aktuell kein Arbeitsbereich geladen.
+                    </p>
+                {% else %}
+                    <form
+                        method="post"
+                        action="{{ path('app_absence_requests_sick_leave', {facilityId: hub.facilityId}) }}"
+                        class="form-stack"
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token('absence_sick_leave_' ~ hub.facilityId) }}">
+
+                        <div class="form-field">
+                            <label for="sick-staff-id">Mitarbeiter/in</label>
+                            <select id="sick-staff-id" name="staff_id" required>
+                                <option value="">Bitte waehlen...</option>
+                                {% for staff in hub.staffOptions %}
+                                    <option value="{{ staff.id }}">
+                                        {{ staff.displayName }}{% if staff.areaName %} ({{ staff.areaName }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="sick-type">Art der Krankmeldung</label>
+                            <select id="sick-type" name="sick_leave_type" required>
+                                {% for sickType in sickLeaveTypes %}
+                                    <option value="{{ sickType.value }}">{{ sickType.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="sick-start-date">Von (Datum)</label>
+                                <input id="sick-start-date" name="start_date" type="date" required value="{{ hub.todayIso }}">
+                            </div>
+                            <div class="form-field">
+                                <label for="sick-end-date">Bis (Datum)</label>
+                                <input id="sick-end-date" name="end_date" type="date" required value="{{ hub.todayIso }}">
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="sick-note">Interne Leitungsnotiz (optional)</label>
+                            <input id="sick-note" name="note" type="text" maxlength="250" placeholder="z. B. AU liegt vor">
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Krankmeldung in Dienstplan eintragen</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </section>
+
+            {% if hub.isDatabaseMode %}
+                <section class="card" aria-labelledby="ar-recent-sick-title">
+                    <h2 id="ar-recent-sick-title">Zuletzt erfasste Krankmeldungen</h2>
+                    {% if hub.recentSickLeaves is empty %}
+                        <p class="text-muted">Noch keine Krankmeldungen ueber den Assistenten erfasst.</p>
+                    {% else %}
+                        <div class="table-wrap">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Mitarbeiter/in</th>
+                                        <th scope="col">Art</th>
+                                        <th scope="col">Zeitraum</th>
+                                        <th scope="col">Notiz</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for sick in hub.recentSickLeaves %}
+                                        <tr>
+                                            <td>{{ sick.staffDisplayName }}</td>
+                                            <td><span class="badge badge-danger-soft">{{ sick.sickLeaveType.label }}</span></td>
+                                            <td>{{ sick.dateRangeLabel }}</td>
+                                            <td>{{ sick.note ?? '-' }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    {% if hub.canManageRequests or hub.canDecideTimeCorrections %}
+        <dialog id="request-reject-dialog" class="app-dialog" aria-labelledby="request-reject-title">
+            <h2 id="request-reject-title">Antrag ablehnen</h2>
+            <p class="text-muted" data-reject-summary-label>-</p>
+            <form method="post" action="" class="form-stack" data-reject-form>
+                <input type="hidden" name="_token" value="" data-reject-token-input>
+                <input type="hidden" name="decision" value="reject">
+
+                <div class="form-field">
+                    <label for="reject-decision-reason">Begruendung fuer die Ablehnung (optional)</label>
+                    <textarea id="reject-decision-reason" name="decision_reason" rows="3" placeholder="z. B. Ferien-Kontingent im Bereich bereits ausgeschoepft."></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger">Ablehnung bestaetigen</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+{% endblock %}

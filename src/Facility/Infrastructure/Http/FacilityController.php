@@ -90,6 +90,9 @@ final class FacilityController extends AbstractController
                     $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
                     || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
                 ),
+                'viewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
+                    || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
+                    || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
                 'accessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
                     || $this->isGranted(Permission::StaffCreate->value, $subject)
                     || $this->isGranted(Permission::StaffEdit->value, $subject)
@@ -206,6 +209,9 @@ final class FacilityController extends AbstractController
                 $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
                 || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
             ),
+            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
+                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
             'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
                 || $actor->hasEffectivePermission(Permission::ScheduleEdit),
             'canSwitchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
@@ -277,6 +283,7 @@ final class FacilityController extends AbstractController
         }
 
         $timeTrackingEnabled = $request->request->getBoolean('time_tracking_enabled', false);
+        $autoApproveHourlyOvertimeReduction = $request->request->getBoolean('auto_approve_hourly_overtime_reduction', false);
 
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
@@ -290,6 +297,7 @@ final class FacilityController extends AbstractController
                 carrierId: $carrierId,
                 timeTrackingEnabled: $timeTrackingEnabled,
                 overtimeCalculationSource: $overtimeCalculationSource,
+                autoApproveHourlyOvertimeReduction: $autoApproveHourlyOvertimeReduction,
             ));
 
             if ($requestedStorageMode !== null) {

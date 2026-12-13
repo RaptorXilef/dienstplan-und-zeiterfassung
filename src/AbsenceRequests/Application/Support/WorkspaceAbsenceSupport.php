@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Application\Support;
+
+use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
+use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
+use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
+use App\AbsenceRequests\Domain\OccupiedAbsenceRecord;
+use App\AbsenceRequests\Domain\WorkdayRangeExpander;
+use App\AbsenceRequests\Domain\WorkdaySlot;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\DailyShiftEntry;
+use App\ShiftPlanning\Domain\RollingAccounts;
+use App\ShiftPlanning\Domain\WeeklyBalanceCalculator;
+use App\ShiftPlanning\Domain\WeeklyCalculationInput;
+
+final readonly class WorkspaceAbsenceSupport
+{
+    public function __construct(
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private AbsenceRequestRepositoryInterface $absenceRequestRepository,
+        private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
+        private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
+        private AbsenceScheduleApplier $scheduleApplier = new AbsenceScheduleApplier(),
+        private WeeklyBalanceCalculator $balanceCalculator = new WeeklyBalanceCalculator(),
+    ) {
+    }
+
+    /**
+     * @param list<int> $years
+     *
+     * @return array<int, WorkspaceSnapshot>
+     */
+    public function loadSnapshotsForYears(FacilityId $facilityId, array $years): array
+    {
+        $snapshots = [];
+        foreach (array_unique($years) as $year) {
+            $snapshot = $this->workspaceRepository->load($facilityId, $year);
+            if ($snapshot !== null) {
+                $snapshots[$year] = $snapshot;
+            }
+        }
+
+        return $snapshots;
+    }
+
+    /**
+     * @param array<int, WorkspaceSnapshot> $snapshotsByYear
+     */
+    public function findStaffMember(array $snapshotsByYear, StaffId $staffId): ?StaffMemberRecord
+    {
+        foreach ($snapshotsByYear as $snapshot) {
+            foreach ($snapshot->staffMembers as $member) {
+                if ($member->id->equals($staffId)) {
+                    return $member;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Collects all occupied absences across [fromDateIso..toDateIso] by combining approved absence requests
+     * with existing schedule absence entries (Urlaub/AZV/RT/Mehrzeit/Ueberstunden).
+     *
+     * @param array<int, WorkspaceSnapshot>              $snapshotsByYear
+     * @param array<int, array<int, array<int, string>>> $facilityDayNoticesByYearWeek
+     *
+     * @return list<OccupiedAbsenceRecord>
+     */
+    public function collectOccupiedAbsences(
+        FacilityId $facilityId,
+        string $fromDateIso,
+        string $toDateIso,
+        array $snapshotsByYear,
+        array $facilityDayNoticesByYearWeek,
+    ): array {
+        $occupied = $this->quotaEvaluator->extractScheduleAbsences($snapshotsByYear);
+
+        /** @var array<string, ?AreaId> $areaByStaff */
+        $areaByStaff = [];
+        foreach ($snapshotsByYear as $snapshot) {
+            foreach ($snapshot->staffMembers as $member) {
+                $areaByStaff[$member->id->toString()] = $member->areaId;
+            }
+        }
+
+        $fromDate = WorkdayRangeExpander::parseIsoDate($fromDateIso, 'Startdatum');
+        $toDate = WorkdayRangeExpander::parseIsoDate($toDateIso, 'Enddatum');
+        $approvedRequests = $this->absenceRequestRepository->findApprovedOverlappingRange($facilityId, $fromDate, $toDate);
+
+        foreach ($approvedRequests as $request) {
+            $clampedStart = max($request->getStartDateIso(), $fromDateIso);
+            $clampedEnd = min($request->getEndDateIso(), $toDateIso);
+            if ($clampedEnd < $clampedStart) {
+                continue;
+            }
+
+            $slots = $this->rangeExpander->expand($clampedStart, $clampedEnd, $facilityDayNoticesByYearWeek);
+            $staffAreaId = $areaByStaff[$request->getStaffIdString()] ?? null;
+
+            foreach ($slots as $slot) {
+                $occupied[] = new OccupiedAbsenceRecord(
+                    dateIso: $slot->dateIso,
+                    staffId: $request->getStaffId(),
+                    areaId: $staffAreaId,
+                );
+            }
+        }
+
+        return $occupied;
+    }
+
+    /**
+     * Applies an approved absence request onto all touched planning-year workspace snapshots and persists them.
+     */
+    public function applyRequestToWorkspace(AbsenceRequestEntity $request): int
+    {
+        $years = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
+        $snapshotsByYear = $this->loadSnapshotsForYears($request->getFacilityId(), $years);
+        if ($snapshotsByYear === []) {
+            return 0;
+        }
+
+        $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+        $workdays = $this->rangeExpander->expand($request->getStartDateIso(), $request->getEndDateIso(), $notices);
+        if ($workdays === []) {
+            return 0;
+        }
+
+        $this->applyWorkdaysToSnapshots(
+            snapshotsByYear: $snapshotsByYear,
+            staffId: $request->getStaffId(),
+            workdays: $workdays,
+            type: $request->getType(),
+            hourlyWindow: $request->toTimeRange(),
+        );
+
+        return count($workdays);
+    }
+
+    /**
+     * @param array<int, WorkspaceSnapshot> $snapshotsByYear
+     * @param list<WorkdaySlot>             $workdays
+     */
+    public function applyWorkdaysToSnapshots(
+        array $snapshotsByYear,
+        StaffId $staffId,
+        array $workdays,
+        AbsenceRequestType $type,
+        ?TimeRange $hourlyWindow = null,
+    ): void {
+        foreach ($snapshotsByYear as $year => $snapshot) {
+            $updated = $type === AbsenceRequestType::OvertimeReductionHourly && $hourlyWindow !== null
+                ? $this->scheduleApplier->applyHourlyOvertimeReduction($snapshot, $staffId, $workdays, $hourlyWindow)
+                : $this->scheduleApplier->applyFullDayAbsence($snapshot, $staffId, $workdays, $type->canonicalDayNote());
+
+            if ($updated !== $snapshot) {
+                $this->workspaceRepository->save($updated);
+            }
+        }
+    }
+
+    /**
+     * Calculates current rolling leave/AZV/RT/overtime balances for a staff member across the planning year.
+     *
+     * @return array{
+     *     remainingLeaveDays: float,
+     *     remainingAzvDays: float,
+     *     remainingRegenerationDays: float,
+     *     overtimeBalanceMinutes: int,
+     *     overtimeBalanceFormatted: string,
+     * }
+     */
+    public function calculateStaffBalances(
+        FacilitySummary $facility,
+        WorkspaceSnapshot $snapshot,
+        StaffMemberRecord $staff,
+    ): array {
+        $breakMode = match ($facility->breakCalculationSetting) {
+            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
+            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
+        };
+
+        $weeksByNumber = [];
+        $rowsByWeek = [];
+        $staffKey = $staff->id->toString();
+        foreach ($snapshot->weeks as $week) {
+            $weeksByNumber[$week->weekNumber] = $week->facilityDayNotices;
+            foreach ($week->employeeRows as $row) {
+                if ($row->staffId->toString() === $staffKey) {
+                    $rowsByWeek[$week->weekNumber] = $row;
+                    break;
+                }
+            }
+        }
+
+        $overtime = Minutes::fromInt($staff->overtimeCarryoverMinutes);
+        $accounts = new RollingAccounts(
+            vacationDays: $staff->annualLeaveDays + $staff->carryoverLeaveDays,
+            azvDays: $staff->azvDays,
+            regenerationDays: $staff->regenerationDays,
+        );
+
+        $totalWeeks = IsoWeek::weeksInYear($snapshot->planningYear);
+        for ($weekNumber = 1; $weekNumber <= $totalWeeks; ++$weekNumber) {
+            $weekRow = $rowsByWeek[$weekNumber] ?? null;
+            $notices = $weeksByNumber[$weekNumber] ?? [];
+
+            $result = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
+                baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $staff->weeklyWorkDays,
+                contractWeeklyHours: $staff->weeklyHours,
+                days: $this->buildDailyEntries($weekRow, $notices),
+                isYouth: $staff->isMinor,
+                breakMode: $breakMode,
+                previousOvertimeBalance: $overtime,
+                previousAccounts: $accounts,
+            ));
+
+            $overtime = $result->newOvertimeBalance;
+            $accounts = $result->accounts;
+        }
+
+        return [
+            'remainingLeaveDays' => $accounts->vacationDays,
+            'remainingAzvDays' => $accounts->azvDays,
+            'remainingRegenerationDays' => $accounts->regenerationDays,
+            'overtimeBalanceMinutes' => $overtime->toInt(),
+            'overtimeBalanceFormatted' => $overtime->formatSigned(),
+        ];
+    }
+
+    /**
+     * @param array<int, string> $facilityDayNotices
+     *
+     * @return list<DailyShiftEntry>
+     */
+    private function buildDailyEntries(?EmployeeWeekRecord $weekRow, array $facilityDayNotices): array
+    {
+        $entries = [];
+        for ($day = 1; $day <= 5; ++$day) {
+            $record = $weekRow?->days[$day] ?? null;
+            $entries[] = new DailyShiftEntry(
+                firstBlock: $this->toRange($record?->block1),
+                secondBlock: $this->toRange($record?->block2),
+                note: $record?->dayNote,
+                facilityDayInfo: $facilityDayNotices[$day] ?? null,
+                manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes ?? 0),
+                manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
+                manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
+                overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+            );
+        }
+
+        return $entries;
+    }
+
+    private function toRange(?ShiftBlockRecord $record): ?TimeRange
+    {
+        if ($record === null) {
+            return null;
+        }
+
+        return new TimeRange(
+            start: new TimeOfDay($record->startHour, $record->startMinute),
+            end: new TimeOfDay($record->endHour, $record->endMinute),
+        );
+    }
+}

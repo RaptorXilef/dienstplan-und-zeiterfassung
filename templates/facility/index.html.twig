@@ -68,6 +68,9 @@
                         {% if perms.viewTimeTracking %}
                             <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.idString}) }}">Stempeluhr</a>
                         {% endif %}
+                        {% if perms.viewRequests %}
+                            <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: facility.idString}) }}">Antraege</a>
+                        {% endif %}
                         {% if perms.viewAutomation %}
                             <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.idString}) }}">Automatisierung</a>
                         {% endif %}

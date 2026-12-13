@@ -67,6 +67,9 @@ class FacilityEntity
     #[ORM\Column(name: 'overtime_calculation_source', type: Types::STRING, length: 32, enumType: OvertimeCalculationSource::class, options: ['default' => 'schedule'])]
     private OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule;
 
+    #[ORM\Column(name: 'auto_approve_hourly_overtime_reduction', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $autoApproveHourlyOvertimeReduction = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -188,6 +191,11 @@ class FacilityEntity
         return $this->overtimeCalculationSource;
     }
 
+    public function isAutoApproveHourlyOvertimeReduction(): bool
+    {
+        return $this->autoApproveHourlyOvertimeReduction;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -225,6 +233,7 @@ class FacilityEntity
         ?\DateTimeImmutable $now = null,
         bool $timeTrackingEnabled = false,
         OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
+        bool $autoApproveHourlyOvertimeReduction = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -247,6 +256,10 @@ class FacilityEntity
             throw new \InvalidArgumentException('Die Live-Stempeluhr erfordert den Datenbank-Modus und kann im Datei-/ZIP-Modus nicht aktiviert werden.');
         }
 
+        if ($autoApproveHourlyOvertimeReduction && $this->storageMode === FacilityStorageMode::FileZip) {
+            throw new \InvalidArgumentException('Die automatische Genehmigung fuer stundenweisen Mehrzeitabbau erfordert den Datenbank-Modus.');
+        }
+
         $this->name = $trimmedName;
         $this->type = $type;
         $this->planningYear = $planningYear;
@@ -256,6 +269,7 @@ class FacilityEntity
         $this->overtimeCalculationSource = $timeTrackingEnabled
             ? $overtimeCalculationSource
             : OvertimeCalculationSource::Schedule;
+        $this->autoApproveHourlyOvertimeReduction = $autoApproveHourlyOvertimeReduction;
 
         if ($keywordColorGroups !== null) {
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);
@@ -270,6 +284,7 @@ class FacilityEntity
         if ($storageMode === FacilityStorageMode::FileZip) {
             $this->timeTrackingEnabled = false;
             $this->overtimeCalculationSource = OvertimeCalculationSource::Schedule;
+            $this->autoApproveHourlyOvertimeReduction = false;
         }
         $this->touch($now);
     }

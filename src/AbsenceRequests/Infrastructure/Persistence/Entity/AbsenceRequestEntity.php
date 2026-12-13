@@ -1,0 +1,334 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Infrastructure\Persistence\Entity;
+
+use App\AbsenceRequests\Domain\AbsenceRequestStatus;
+use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\TimeRange;
+use App\SharedKernel\Domain\UserId;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping as ORM;
+
+#[ORM\Entity]
+#[ORM\Table(name: 'absence_requests')]
+#[ORM\Index(name: 'idx_absence_request_facility_status', columns: ['facility_id', 'status'])]
+#[ORM\Index(name: 'idx_absence_request_facility_dates', columns: ['facility_id', 'start_date', 'end_date'])]
+#[ORM\Index(name: 'idx_absence_request_facility_staff', columns: ['facility_id', 'staff_id'])]
+class AbsenceRequestEntity
+{
+    #[ORM\Id]
+    #[ORM\Column(type: Types::STRING, length: 36)]
+    private string $id;
+
+    #[ORM\Column(name: 'facility_id', type: Types::STRING, length: 36)]
+    private string $facilityId;
+
+    #[ORM\Column(name: 'staff_id', type: Types::STRING, length: 36)]
+    private string $staffId;
+
+    #[ORM\Column(name: 'requested_by_user_id', type: Types::STRING, length: 36)]
+    private string $requestedByUserId;
+
+    #[ORM\Column(name: 'type', type: Types::STRING, length: 40, enumType: AbsenceRequestType::class)]
+    private AbsenceRequestType $type;
+
+    #[ORM\Column(name: 'start_date', type: Types::DATE_IMMUTABLE)]
+    private \DateTimeImmutable $startDate;
+
+    #[ORM\Column(name: 'end_date', type: Types::DATE_IMMUTABLE)]
+    private \DateTimeImmutable $endDate;
+
+    #[ORM\Column(name: 'start_hour', type: Types::SMALLINT, nullable: true)]
+    private ?int $startHour;
+
+    #[ORM\Column(name: 'start_minute', type: Types::SMALLINT, nullable: true)]
+    private ?int $startMinute;
+
+    #[ORM\Column(name: 'end_hour', type: Types::SMALLINT, nullable: true)]
+    private ?int $endHour;
+
+    #[ORM\Column(name: 'end_minute', type: Types::SMALLINT, nullable: true)]
+    private ?int $endMinute;
+
+    #[ORM\Column(name: 'employee_note', type: Types::TEXT, nullable: true)]
+    private ?string $employeeNote;
+
+    #[ORM\Column(name: 'status', type: Types::STRING, length: 24, enumType: AbsenceRequestStatus::class)]
+    private AbsenceRequestStatus $status;
+
+    #[ORM\Column(name: 'quota_exceeded_at_submission', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $quotaExceededAtSubmission;
+
+    #[ORM\Column(name: 'quota_warning_summary', type: Types::TEXT, nullable: true)]
+    private ?string $quotaWarningSummary;
+
+    #[ORM\Column(name: 'decided_by_user_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $decidedByUserId = null;
+
+    #[ORM\Column(name: 'decided_by_display_name', type: Types::STRING, length: 160, nullable: true)]
+    private ?string $decidedByDisplayName = null;
+
+    #[ORM\Column(name: 'decision_reason', type: Types::TEXT, nullable: true)]
+    private ?string $decisionReason = null;
+
+    #[ORM\Column(name: 'decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $decidedAt = null;
+
+    #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
+    private \DateTimeImmutable $createdAt;
+
+    public function __construct(
+        string $id,
+        FacilityId $facilityId,
+        StaffId $staffId,
+        UserId $requestedByUserId,
+        AbsenceRequestType $type,
+        \DateTimeImmutable $startDate,
+        \DateTimeImmutable $endDate,
+        ?int $startHour = null,
+        ?int $startMinute = null,
+        ?int $endHour = null,
+        ?int $endMinute = null,
+        ?string $employeeNote = null,
+        bool $quotaExceededAtSubmission = false,
+        ?string $quotaWarningSummary = null,
+        ?\DateTimeImmutable $createdAt = null,
+    ) {
+        $normalizedStart = $startDate->setTime(0, 0, 0);
+        $normalizedEnd = $endDate->setTime(0, 0, 0);
+        if ($normalizedEnd < $normalizedStart) {
+            throw new \InvalidArgumentException('Das Enddatum darf nicht vor dem Startdatum liegen.');
+        }
+
+        if ($type === AbsenceRequestType::OvertimeReductionHourly) {
+            if ($startHour === null || $startMinute === null || $endHour === null || $endMinute === null) {
+                throw new \InvalidArgumentException('Fuer stundenweisen Mehrzeitabbau muessen Start- und Enduhrzeit angegeben werden.');
+            }
+
+            $range = new TimeRange(
+                start: new TimeOfDay($startHour, $startMinute),
+                end: new TimeOfDay($endHour, $endMinute),
+            );
+            if (!$range->isValid()) {
+                throw new \InvalidArgumentException('Die Enduhrzeit fuer stundenweisen Mehrzeitabbau muss nach der Startuhrzeit liegen.');
+            }
+        } else {
+            $startHour = null;
+            $startMinute = null;
+            $endHour = null;
+            $endMinute = null;
+        }
+
+        $this->id = $id;
+        $this->facilityId = $facilityId->toString();
+        $this->staffId = $staffId->toString();
+        $this->requestedByUserId = $requestedByUserId->toString();
+        $this->type = $type;
+        $this->startDate = $normalizedStart;
+        $this->endDate = $normalizedEnd;
+        $this->startHour = $startHour;
+        $this->startMinute = $startMinute;
+        $this->endHour = $endHour;
+        $this->endMinute = $endMinute;
+        $trimmedNote = $employeeNote !== null ? trim($employeeNote) : '';
+        $this->employeeNote = $trimmedNote !== '' ? $trimmedNote : null;
+        $this->status = AbsenceRequestStatus::Pending;
+        $this->quotaExceededAtSubmission = $quotaExceededAtSubmission;
+        $trimmedWarning = $quotaWarningSummary !== null ? trim($quotaWarningSummary) : '';
+        $this->quotaWarningSummary = $trimmedWarning !== '' ? $trimmedWarning : null;
+        $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public function approve(
+        ?UserId $decidedByUserId,
+        string $decidedByDisplayName,
+        \DateTimeImmutable $decidedAt,
+        ?string $decisionReason = null,
+    ): void {
+        if ($this->status !== AbsenceRequestStatus::Pending) {
+            throw new \InvalidArgumentException('Nur offene Antraege koennen genehmigt werden.');
+        }
+
+        $this->status = AbsenceRequestStatus::Approved;
+        $this->decidedByUserId = $decidedByUserId?->toString();
+        $this->decidedByDisplayName = trim($decidedByDisplayName);
+        $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
+        $this->decisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        $this->decidedAt = $decidedAt;
+    }
+
+    public function reject(
+        UserId $decidedByUserId,
+        string $decidedByDisplayName,
+        \DateTimeImmutable $decidedAt,
+        ?string $decisionReason = null,
+    ): void {
+        if ($this->status !== AbsenceRequestStatus::Pending) {
+            throw new \InvalidArgumentException('Nur offene Antraege koennen abgelehnt werden.');
+        }
+
+        $this->status = AbsenceRequestStatus::Rejected;
+        $this->decidedByUserId = $decidedByUserId->toString();
+        $this->decidedByDisplayName = trim($decidedByDisplayName);
+        $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
+        $this->decisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        $this->decidedAt = $decidedAt;
+    }
+
+    public function cancel(\DateTimeImmutable $cancelledAt): void
+    {
+        if ($this->status !== AbsenceRequestStatus::Pending) {
+            throw new \InvalidArgumentException('Nur offene Antraege koennen zurueckgezogen werden.');
+        }
+
+        $this->status = AbsenceRequestStatus::Cancelled;
+        $this->decidedAt = $cancelledAt;
+    }
+
+    public function getId(): string
+    {
+        return $this->id;
+    }
+
+    public function getFacilityId(): FacilityId
+    {
+        return FacilityId::fromString($this->facilityId);
+    }
+
+    public function getFacilityIdString(): string
+    {
+        return $this->facilityId;
+    }
+
+    public function getStaffId(): StaffId
+    {
+        return StaffId::fromString($this->staffId);
+    }
+
+    public function getStaffIdString(): string
+    {
+        return $this->staffId;
+    }
+
+    public function getRequestedByUserId(): UserId
+    {
+        return UserId::fromString($this->requestedByUserId);
+    }
+
+    public function getType(): AbsenceRequestType
+    {
+        return $this->type;
+    }
+
+    public function getStartDate(): \DateTimeImmutable
+    {
+        return $this->startDate;
+    }
+
+    public function getEndDate(): \DateTimeImmutable
+    {
+        return $this->endDate;
+    }
+
+    public function getStartDateIso(): string
+    {
+        return $this->startDate->format('Y-m-d');
+    }
+
+    public function getEndDateIso(): string
+    {
+        return $this->endDate->format('Y-m-d');
+    }
+
+    public function getStartHour(): ?int
+    {
+        return $this->startHour;
+    }
+
+    public function getStartMinute(): ?int
+    {
+        return $this->startMinute;
+    }
+
+    public function getEndHour(): ?int
+    {
+        return $this->endHour;
+    }
+
+    public function getEndMinute(): ?int
+    {
+        return $this->endMinute;
+    }
+
+    public function toTimeRange(): ?TimeRange
+    {
+        if ($this->startHour === null || $this->startMinute === null || $this->endHour === null || $this->endMinute === null) {
+            return null;
+        }
+
+        return new TimeRange(
+            start: new TimeOfDay($this->startHour, $this->startMinute),
+            end: new TimeOfDay($this->endHour, $this->endMinute),
+        );
+    }
+
+    public function getHourlyWindowFormatted(): ?string
+    {
+        $range = $this->toTimeRange();
+        if ($range === null) {
+            return null;
+        }
+
+        return sprintf('%s-%s', $range->start->format(), $range->end->format());
+    }
+
+    public function getEmployeeNote(): ?string
+    {
+        return $this->employeeNote;
+    }
+
+    public function getStatus(): AbsenceRequestStatus
+    {
+        return $this->status;
+    }
+
+    public function isQuotaExceededAtSubmission(): bool
+    {
+        return $this->quotaExceededAtSubmission;
+    }
+
+    public function getQuotaWarningSummary(): ?string
+    {
+        return $this->quotaWarningSummary;
+    }
+
+    public function getDecidedByUserId(): ?UserId
+    {
+        return $this->decidedByUserId !== null ? UserId::fromString($this->decidedByUserId) : null;
+    }
+
+    public function getDecidedByDisplayName(): ?string
+    {
+        return $this->decidedByDisplayName;
+    }
+
+    public function getDecisionReason(): ?string
+    {
+        return $this->decisionReason;
+    }
+
+    public function getDecidedAt(): ?\DateTimeImmutable
+    {
+        return $this->decidedAt;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+}

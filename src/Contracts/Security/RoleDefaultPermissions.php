@@ -38,6 +38,8 @@ final readonly class RoleDefaultPermissions
                 Permission::TimeTrackingClockOwn,
                 Permission::TimeTrackingViewAll,
                 Permission::TimeTrackingEditRetroactive,
+                Permission::AbsenceRequestSubmitOwn,
+                Permission::AbsenceRequestManage,
             ],
 
             UserRole::Carrier => [
@@ -71,6 +73,8 @@ final readonly class RoleDefaultPermissions
                 Permission::TimeTrackingClockOwn,
                 Permission::TimeTrackingViewAll,
                 Permission::TimeTrackingEditRetroactive,
+                Permission::AbsenceRequestSubmitOwn,
+                Permission::AbsenceRequestManage,
             ],
 
             UserRole::Planer => [
@@ -80,6 +84,7 @@ final readonly class RoleDefaultPermissions
                 Permission::ScheduleEdit,
                 Permission::TimeTrackingClockOwn,
                 Permission::TimeTrackingViewAll,
+                Permission::AbsenceRequestSubmitOwn,
             ],
 
             UserRole::Mitarbeiter => [
@@ -87,6 +92,7 @@ final readonly class RoleDefaultPermissions
                 Permission::ScheduleViewPublic,
                 Permission::EmployeeViewOwnRecords,
                 Permission::TimeTrackingClockOwn,
+                Permission::AbsenceRequestSubmitOwn,
             ],
         };
     }

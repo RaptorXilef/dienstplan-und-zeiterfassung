@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Application\Security;
+
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
+use App\SharedKernel\Domain\AreaId;
+
+final readonly class AbsenceRequestsAccessPolicy
+{
+    public function isWithinTenantScope(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        if (!$actor->isActive()) {
+            return false;
+        }
+
+        if ($actor->isSystemAdmin()) {
+            return true;
+        }
+
+        if ($actor->highestRole() === UserRole::Carrier) {
+            $actorCarrierId = $actor->carrierId();
+
+            return $actorCarrierId !== null
+                && $facility->carrierId !== null
+                && $actorCarrierId->equals($facility->carrierId);
+        }
+
+        $actorFacilityId = $actor->getFacilityId();
+
+        return $actorFacilityId !== null && $actorFacilityId->equals($facility->id);
+    }
+
+    public function canAccessHub(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        if (!$this->isWithinTenantScope($actor, $facility)) {
+            return false;
+        }
+
+        return $this->canSubmitOwn($actor, $facility)
+            || $this->canManageRequests($actor, $facility)
+            || $this->canDecideAnyTimeCorrection($actor, $facility);
+    }
+
+    public function canSubmitOwn(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        return $this->isWithinTenantScope($actor, $facility)
+            && $actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn)
+            && $actor->getLinkedStaffId() !== null;
+    }
+
+    public function canManageRequests(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        return $this->isWithinTenantScope($actor, $facility)
+            && $actor->hasEffectivePermission(Permission::AbsenceRequestManage);
+    }
+
+    public function canDecideAnyTimeCorrection(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        if (!$this->isWithinTenantScope($actor, $facility)) {
+            return false;
+        }
+
+        return $actor->hasEffectivePermission(Permission::AbsenceRequestManage)
+            || $actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive);
+    }
+
+    public function canDecideTimeCorrectionForStaff(
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        ?AreaId $staffAreaId,
+    ): bool {
+        if (!$this->isWithinTenantScope($actor, $facility)) {
+            return false;
+        }
+
+        if ($actor->hasEffectivePermission(Permission::AbsenceRequestManage)) {
+            return true;
+        }
+
+        if (!$actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive)) {
+            return false;
+        }
+
+        if ($actor->highestRole() !== UserRole::Planer) {
+            return true;
+        }
+
+        $allowedAreaIds = $actor->getAllowedAreaIds();
+        if ($allowedAreaIds === []) {
+            return true;
+        }
+
+        if ($staffAreaId === null) {
+            return false;
+        }
+
+        foreach ($allowedAreaIds as $allowedAreaId) {
+            if ($allowedAreaId->equals($staffAreaId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

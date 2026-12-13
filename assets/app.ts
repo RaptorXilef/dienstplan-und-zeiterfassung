@@ -1,6 +1,8 @@
 import './styles/app.css';
 import './styles/schedule.css';
+import './styles/absence-requests.css';
 import './styles/print.css';
+import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
@@ -51,6 +53,7 @@ function initWorkspace(): void {
   initPasskeyControls();
   initStepUpControls();
   initTimeTrackingUi();
+  initAbsenceRequestsUi();
 
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {

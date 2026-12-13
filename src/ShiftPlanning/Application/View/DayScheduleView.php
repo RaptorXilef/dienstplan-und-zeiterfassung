@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application\View;
 
+use App\Contracts\AbsenceRequests\ApprovedAbsenceBadge;
+
 final readonly class DayScheduleView
 {
     public function __construct(
@@ -25,6 +27,7 @@ final readonly class DayScheduleView
         public ?int $manualOvertimeCorrectionMinutes,
         public ?string $manualOvertimeCorrectionTimeFormatted,
         public ?float $weeklyHoursOverride,
+        public ?ApprovedAbsenceBadge $absenceBadge = null,
     ) {
     }
 
@@ -58,6 +61,17 @@ final readonly class DayScheduleView
      *     manualOvertimeCorrectionTimeFormatted: ?string,
      *     weeklyHoursOverride: ?float,
      *     hasOverrides: bool,
+     *     absenceBadge: ?array{
+     *         date: string,
+     *         staffId: string,
+     *         category: string,
+     *         label: string,
+     *         rangeFrom: string,
+     *         rangeTo: string,
+     *         isHourly: bool,
+     *         hourlyWindow: ?string,
+     *         source: string,
+     *     },
      * }
      */
     public function toArray(): array
@@ -82,6 +96,7 @@ final readonly class DayScheduleView
             'manualOvertimeCorrectionTimeFormatted' => $this->manualOvertimeCorrectionTimeFormatted,
             'weeklyHoursOverride' => $this->weeklyHoursOverride,
             'hasOverrides' => $this->hasOverrides(),
+            'absenceBadge' => $this->absenceBadge?->toArray(),
         ];
     }
 }

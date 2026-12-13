@@ -19,6 +19,11 @@
             {% if dashboard.canViewOverview %}
                 <a class="btn btn-primary" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht</a>
             {% endif %}
+            {% if canSubmitTimeCorrection and dashboard.timeTrackingEnabled %}
+                <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
+            {% elseif canViewRequests %}
+                <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId}) }}">Antraege</a>
+            {% endif %}
             {% if canViewSchedule %}
                 <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: dashboard.facilityId}) }}">Wochenplan</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: dashboard.facilityId}) }}">Berichte</a>

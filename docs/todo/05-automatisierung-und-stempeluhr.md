@@ -104,12 +104,25 @@ Pro Mitarbeiter (plus Einrichtungs-Standardwerte):
 - **Monatslimits im Auto-Scheduler:**
   - Konfigurierbare Monatsgrenzen pro Schichttyp (z. B. max. 5x/Monat Spaetdienst) sowie wochentagsspezifische Monatsgrenzen (z. B. max. 3x/Monat montags Spaetdienst).
 
-## 6. Phase 7C - Stempeluhr Praxis-Feinschliff & Leitungs-Alarme
+## 6. Phase 7C - 3-Ebenen-Zeitmodell, Stempeluhr-Praxis & Leitungs-Alarme
 
-- **Auscheck-Zeitauswahl bei Abweichung vom Dienstplan:**
-  - Beispiel: Geplant `08:00-14:00`, gestempelt `07:50-14:20` -> Rueckfrage beim Auschecken fuer die Stundenberechnung: `08:00-14:00`, `07:50-14:20`, `08:00-14:20` oder `07:50-14:00` (Roh- und Abrechnungszeit werden transparent gespeichert).
-- **Pausen-Karenzzeit:**
-  - Pro Einrichtung einstellbare Toleranz (z. B. `10` Minuten) beim Aus-/Einchecken der Pause.
-- **Spontane Mehrzeit ohne Pause & Leitungs-Alarme:**
-  - Beispiel: Geplant `08:00-14:00`, spontan bis `14:30` geholfen ohne Pause -> kann als Mehrzeit gezaehlt werden mit sofortigem gesetzlichem Pausen-Hinweis an den Mitarbeiter.
-  - Konfigurierbare Schwellenwerte pro Einrichtung (z. B. ab X Pausen-Hinweisen oder ab Y Minuten Mehrzeit innerhalb von Z Tagen) loesen eine Meldung fuer die Leitung aus.
+### 6.1 3-Ebenen-Zeitmodell (Plan vs. Abrechnungs-Ist vs. Physische Anwesenheit)
+
+1. **Original-Dienstplan (Soll):** Bleibt unveraendert erhalten.
+2. **Ist-Arbeitszeit / Korrektur (Basis fuer Mehrzeit):**
+   - **Standard-Modus (Dienstplan ohne Stempeluhr):** Dienstplaner/Leitung koennen nachtraeglich reale Abweichungen als eigene Ist-Korrektur (inkl. Grund) erfassen, ohne den Original-Dienstplan zu ueberschreiben; die Mehrzeitberechnung nutzt diese Ist-Korrektur.
+   - **Stempeluhr-Modus (`TrackedTime`):** Wird automatisch aus Ein-/Auschecken und der gewaehlten Abrechnungszeit gefuellt.
+3. **Physische Anwesenheit (Versicherungs-/Anwesenheitsnachweis):**
+   - Echte Check-in-/Check-out- und Pausen-Zeitstempel (`physicalStart`, `physicalEnd`) werden immer unveraenderlich dokumentiert, auch wenn fuer die Stundenberechnung der geplante Beginn/das geplante Ende gewaehlt wurde.
+
+### 6.2 Check-in / Check-out Rueckfragen & Spontane Mehrzeit
+
+- **Check-in-Rueckfrage:** Bei frueherem/spaeterem Einchecken (z. B. `07:20` statt geplant `07:30`, ab konfigurierbarer Schwelle) fragt das System: Arbeitszeit ab `07:30` oder ab `07:20` beginnen? (`07:20` bleibt immer als physische Anwesenheit gespeichert.)
+- **Check-out-Rueckfrage:** Bei Abweichung vom geplanten Ende (z. B. `16:20` statt `16:00`) Auswahl zwischen `16:00` oder `16:20` (bzw. bei Abweichung an beiden Enden alle 4 Kombinationen), wobei `16:20` immer als physische Anwesenheit dokumentiert bleibt.
+- **Grund bei spontaner Mehrzeit:** Bei gewaehlter Mehrzeit oder fehlender Pause kann der Mitarbeiter direkt beim Auschecken einen Grund (Schnellauswahl + Freitext) angeben.
+
+### 6.3 Pausen-Karenzzeit & Leitungs-Alarme
+
+- **Pausen-Karenzzeit:** Pro Einrichtung einstellbare Toleranz (z. B. `10` Minuten) beim Aus-/Einchecken der Pause.
+- **Spontane Mehrzeit ohne Pause:** Geleistete spontane Hilfe ohne Pause kann als Mehrzeit dokumentiert werden, zeigt dem Mitarbeiter aber sofort einen klaren Hinweis zur gesetzlichen Pausenpflicht.
+- **Leitungs-Alarme:** Konfigurierbare Schwellenwerte pro Einrichtung (z. B. ab `X` Pausen-Hinweisen oder ab `Y` Minuten spontaner Mehrzeit innerhalb von `Z` Tagen) loesen eine sichtbare Meldung fuer die Leitung aus.

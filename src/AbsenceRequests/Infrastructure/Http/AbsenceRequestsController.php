@@ -1,0 +1,474 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Infrastructure\Http;
+
+use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
+use App\AbsenceRequests\Application\AbsenceRequestsDatabaseRequiredException;
+use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
+use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
+use App\AbsenceRequests\Application\CancelOwnAbsenceRequest\CancelOwnAbsenceRequestCommand;
+use App\AbsenceRequests\Application\CancelOwnAbsenceRequest\CancelOwnAbsenceRequestHandler;
+use App\AbsenceRequests\Application\DecideAbsenceRequest\DecideAbsenceRequestCommand;
+use App\AbsenceRequests\Application\DecideAbsenceRequest\DecideAbsenceRequestHandler;
+use App\AbsenceRequests\Application\Hub\LoadAbsenceRequestsHubHandler;
+use App\AbsenceRequests\Application\Hub\LoadAbsenceRequestsHubQuery;
+use App\AbsenceRequests\Application\ManageQuotaRules\DeleteQuotaRuleCommand;
+use App\AbsenceRequests\Application\ManageQuotaRules\ManageAbsenceQuotaRuleHandler;
+use App\AbsenceRequests\Application\ManageQuotaRules\SaveQuotaRuleCommand;
+use App\AbsenceRequests\Application\RecordSickLeave\RecordSickLeaveRangeCommand;
+use App\AbsenceRequests\Application\RecordSickLeave\RecordSickLeaveRangeHandler;
+use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestCommand;
+use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestHandler;
+use App\AbsenceRequests\Application\TimeCorrection\DecideTimeCorrectionRequestCommand;
+use App\AbsenceRequests\Application\TimeCorrection\DecideTimeCorrectionRequestHandler;
+use App\AbsenceRequests\Application\TimeCorrection\SubmitTimeCorrectionRequestCommand;
+use App\AbsenceRequests\Application\TimeCorrection\SubmitTimeCorrectionRequestHandler;
+use App\AbsenceRequests\Domain\AbsenceRequestStatus;
+use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\AbsenceRequests\Domain\SickLeaveType;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class AbsenceRequestsController extends AbstractController
+{
+    public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly LoadAbsenceRequestsHubHandler $hubHandler,
+        private readonly SubmitAbsenceRequestHandler $submitAbsenceHandler,
+        private readonly DecideAbsenceRequestHandler $decideAbsenceHandler,
+        private readonly CancelOwnAbsenceRequestHandler $cancelOwnHandler,
+        private readonly ManageAbsenceQuotaRuleHandler $quotaRuleHandler,
+        private readonly RecordSickLeaveRangeHandler $sickLeaveHandler,
+        private readonly SubmitTimeCorrectionRequestHandler $submitTimeCorrectionHandler,
+        private readonly DecideTimeCorrectionRequestHandler $decideTimeCorrectionHandler,
+    ) {
+    }
+
+    #[Route('/facilities/{facilityId}/requests', name: 'app_absence_requests_hub', methods: ['GET'])]
+    public function index(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $requestedTab = trim($request->query->getString('tab'));
+        $capacityMonth = trim($request->query->getString('month'));
+
+        try {
+            $hub = $this->hubHandler->handle(new LoadAbsenceRequestsHubQuery(
+                facilityId: $parsedFacilityId,
+                actor: $actor,
+                requestedTab: $requestedTab !== '' ? $requestedTab : null,
+                capacityMonth: $capacityMonth !== '' ? $capacityMonth : null,
+            ));
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+
+        return $this->render('absence_requests/index.html.twig', [
+            'hub' => $hub,
+            'requestTypes' => AbsenceRequestType::cases(),
+            'sickLeaveTypes' => SickLeaveType::cases(),
+            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewTimeTracking' => $hub->timeTrackingEnabled && (
+                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
+            ),
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/submit', name: 'app_absence_requests_submit', methods: ['POST'])]
+    public function submitAbsenceRequest(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestSubmitOwn->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_request_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $type = AbsenceRequestType::tryFrom($request->request->getString('type'));
+        if ($type === null) {
+            $this->addFlash('error', 'Ungueltige Antragsart.');
+
+            return $this->redirectToRoute('app_absence_requests_hub', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+            ]);
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $created = $this->submitAbsenceHandler->handle(new SubmitAbsenceRequestCommand(
+                facilityId: $parsedFacilityId,
+                type: $type,
+                startDateIso: $request->request->getString('start_date'),
+                endDateIso: $request->request->getString('end_date'),
+                startTime: $request->request->getString('start_time') !== '' ? $request->request->getString('start_time') : null,
+                endTime: $request->request->getString('end_time') !== '' ? $request->request->getString('end_time') : null,
+                employeeNote: $request->request->getString('employee_note') !== '' ? $request->request->getString('employee_note') : null,
+                actor: $actor,
+            ));
+
+            if ($created->getStatus() === AbsenceRequestStatus::Approved) {
+                $this->addFlash('success', 'Ihr stundenweiser Mehrzeitabbau wurde automatisch genehmigt und direkt im Dienstplan eingetragen.');
+            } elseif ($created->isQuotaExceededAtSubmission()) {
+                $this->addFlash('success', 'Ihr Antrag wurde eingereicht (Hinweis: Das Kontingent ist in diesem Zeitraum bereits ausgeschoepft - die Leitung prueft den Antrag manuell).');
+            } else {
+                $this->addFlash('success', 'Ihr Abwesenheitsantrag wurde erfolgreich eingereicht.');
+            }
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/{requestId}/cancel', name: 'app_absence_requests_cancel', methods: ['POST'])]
+    public function cancelOwnRequest(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestSubmitOwn->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_request_cancel_'.$requestId, $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->cancelOwnHandler->handle(new CancelOwnAbsenceRequestCommand(
+                facilityId: $parsedFacilityId,
+                requestId: $requestId,
+                actor: $actor,
+            ));
+            $this->addFlash('success', 'Ihr offener Antrag wurde zurueckgezogen.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/{requestId}/decide', name: 'app_absence_requests_decide', methods: ['POST'])]
+    public function decideAbsenceRequest(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_request_decide_'.$requestId, $request->request->getString('_token'));
+
+        $decision = trim($request->request->getString('decision'));
+        $reason = $request->request->getString('decision_reason');
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->decideAbsenceHandler->handle(new DecideAbsenceRequestCommand(
+                facilityId: $parsedFacilityId,
+                requestId: $requestId,
+                decision: $decision,
+                decisionReason: $reason !== '' ? $reason : null,
+                actor: $actor,
+            ));
+
+            if ($decision === DecideAbsenceRequestCommand::DECISION_APPROVE) {
+                $this->addFlash('success', 'Antrag wurde genehmigt und automatisch im Dienstplan eingetragen.');
+            } else {
+                $this->addFlash('success', 'Antrag wurde abgelehnt.');
+            }
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_APPROVALS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/quotas/save', name: 'app_absence_requests_quota_save', methods: ['POST'])]
+    public function saveQuotaRule(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_quota_save_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $ruleId = trim($request->request->getString('rule_id'));
+
+        try {
+            $this->quotaRuleHandler->save(new SaveQuotaRuleCommand(
+                facilityId: $parsedFacilityId,
+                ruleId: $ruleId !== '' ? $ruleId : null,
+                name: $request->request->getString('name'),
+                startDateIso: $request->request->getString('start_date') !== '' ? $request->request->getString('start_date') : null,
+                endDateIso: $request->request->getString('end_date') !== '' ? $request->request->getString('end_date') : null,
+                maxPerArea: $request->request->getInt('max_per_area', 1),
+                maxPerFacility: $request->request->getInt('max_per_facility', 2),
+                isActive: $request->request->getBoolean('is_active', true),
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Kontingent-Regel wurde gespeichert.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_QUOTAS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/quotas/{ruleId}/delete', name: 'app_absence_requests_quota_delete', methods: ['POST'])]
+    public function deleteQuotaRule(string $facilityId, string $ruleId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_quota_delete_'.$ruleId, $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->quotaRuleHandler->delete(new DeleteQuotaRuleCommand(
+                facilityId: $parsedFacilityId,
+                ruleId: $ruleId,
+                actor: $actor,
+            ));
+            $this->addFlash('success', 'Kontingent-Regel wurde geloescht.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_QUOTAS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/sick-leave', name: 'app_absence_requests_sick_leave', methods: ['POST'])]
+    public function recordSickLeave(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_sick_leave_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $rawStaffId = trim($request->request->getString('staff_id'));
+        $sickType = SickLeaveType::tryFrom($request->request->getString('sick_leave_type'));
+        if ($rawStaffId === '' || $sickType === null) {
+            $this->addFlash('error', 'Bitte Mitarbeiter und Krankmeldungs-Art auswaehlen.');
+
+            return $this->redirectToRoute('app_absence_requests_hub', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'tab' => LoadAbsenceRequestsHubQuery::TAB_SICK_LEAVE,
+            ]);
+        }
+
+        $staffId = $this->parseStaffId($rawStaffId);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $result = $this->sickLeaveHandler->handle(new RecordSickLeaveRangeCommand(
+                facilityId: $parsedFacilityId,
+                staffId: $staffId,
+                sickLeaveType: $sickType,
+                startDateIso: $request->request->getString('start_date'),
+                endDateIso: $request->request->getString('end_date'),
+                note: $request->request->getString('note') !== '' ? $request->request->getString('note') : null,
+                actor: $actor,
+            ));
+
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Krankmeldung (%s) wurde fuer %d Werktag(e) direkt in den Dienstplan eingetragen.',
+                    $sickType->label(),
+                    $result->affectedWorkdaysCount,
+                ),
+            );
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_SICK_LEAVE,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/time-correction/submit', name: 'app_absence_requests_time_correction_submit', methods: ['POST'])]
+    public function submitTimeCorrection(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestSubmitOwn->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('time_correction_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->submitTimeCorrectionHandler->handle(new SubmitTimeCorrectionRequestCommand(
+                facilityId: $parsedFacilityId,
+                workDateIso: $request->request->getString('work_date'),
+                proposedStartTime: $request->request->getString('proposed_start_time'),
+                proposedEndTime: $request->request->getString('proposed_end_time'),
+                proposedBreakMinutes: $request->request->getInt('proposed_break_minutes', 0),
+                reason: $request->request->getString('reason'),
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Ihr Arbeitszeitkorrektur-Antrag wurde zur Pruefung eingereicht.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/time-correction/{requestId}/decide', name: 'app_absence_requests_time_correction_decide', methods: ['POST'])]
+    public function decideTimeCorrection(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $this->assertValidCsrfToken('time_correction_decide_'.$requestId, $request->request->getString('_token'));
+
+        $decision = trim($request->request->getString('decision'));
+        $reason = $request->request->getString('decision_reason');
+
+        try {
+            $this->decideTimeCorrectionHandler->handle(new DecideTimeCorrectionRequestCommand(
+                facilityId: $parsedFacilityId,
+                requestId: $requestId,
+                decision: $decision,
+                decisionReason: $reason !== '' ? $reason : null,
+                actor: $actor,
+            ));
+
+            if ($decision === DecideTimeCorrectionRequestCommand::DECISION_APPROVE) {
+                $this->addFlash('success', 'Arbeitszeitkorrektur wurde genehmigt, in die Stempeluhr uebernommen und mit Revisionshistorie dokumentiert.');
+            } else {
+                $this->addFlash('success', 'Arbeitszeitkorrektur-Antrag wurde abgelehnt.');
+            }
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_APPROVALS,
+        ]);
+    }
+
+    private function parseFacilityId(string $id): FacilityId
+    {
+        try {
+            return FacilityId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function parseStaffId(string $id): StaffId
+    {
+        try {
+            return StaffId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.');
+        }
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

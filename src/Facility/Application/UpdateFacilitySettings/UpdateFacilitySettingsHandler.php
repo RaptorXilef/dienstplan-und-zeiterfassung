@@ -38,6 +38,7 @@ final readonly class UpdateFacilitySettingsHandler
             keywordColorGroups: $command->keywordColorGroups,
             timeTrackingEnabled: $command->timeTrackingEnabled,
             overtimeCalculationSource: $command->overtimeCalculationSource,
+            autoApproveHourlyOvertimeReduction: $command->autoApproveHourlyOvertimeReduction,
         );
 
         if ($command->updateCarrier) {

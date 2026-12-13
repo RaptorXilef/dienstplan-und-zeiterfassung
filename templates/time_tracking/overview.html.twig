@@ -29,6 +29,9 @@
                 </button>
             {% endif %}
             <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
+            {% if canViewRequests %}
+                <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: overview.facilityId}) }}">Antraege</a>
+            {% endif %}
             {% if canViewSchedule %}
                 <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: overview.facilityId}) }}">Wochenplan</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: overview.facilityId}) }}">Berichte</a>

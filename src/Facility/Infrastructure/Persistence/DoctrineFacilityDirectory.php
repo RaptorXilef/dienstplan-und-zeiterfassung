@@ -80,6 +80,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             carrierId: $facility->getCarrierId(),
             timeTrackingEnabled: $facility->isTimeTrackingEnabled(),
             overtimeCalculationSource: $facility->getOvertimeCalculationSource(),
+            autoApproveHourlyOvertimeReduction: $facility->isAutoApproveHourlyOvertimeReduction(),
         );
     }
 }

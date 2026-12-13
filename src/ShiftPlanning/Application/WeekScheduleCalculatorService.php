@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application;
 
+use App\Contracts\AbsenceRequests\ApprovedAbsenceBadge;
+use App\Contracts\AbsenceRequests\ApprovedAbsenceLookupInterface;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\BreakCalculationSetting;
@@ -63,6 +65,7 @@ final readonly class WeekScheduleCalculatorService
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
         private ?StaffingCoverageEvaluatorInterface $coverageEvaluator = null,
+        private ?ApprovedAbsenceLookupInterface $approvedAbsenceLookup = null,
     ) {
     }
 
@@ -141,6 +144,13 @@ final readonly class WeekScheduleCalculatorService
         $targetWeekNumber = $isoWeek->week;
         $targetNotices = $overrideFacilityDayNotices ?? ($weeksByNumber[$targetWeekNumber]->facilityDayNotices ?? []);
         $workdays = $isoWeek->workdays();
+        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup !== null
+            ? $this->approvedAbsenceLookup->findForWeek(
+                facilityId: $facility->id,
+                mondayIso: $workdays[0]->format('Y-m-d'),
+                fridayIso: $workdays[4]->format('Y-m-d'),
+            )
+            : [];
 
         /** @var list<EmployeeWeekView> $rows */
         $rows = [];
@@ -229,6 +239,7 @@ final readonly class WeekScheduleCalculatorService
                 dayStates: $targetData['dayStates'],
                 balanceResult: $targetResult,
                 validationErrors: $validationResult->errors,
+                staffAbsenceBadgesByDate: $absenceBadgesByStaffAndDate[$staffIdString] ?? [],
             );
         }
 
@@ -620,7 +631,8 @@ final readonly class WeekScheduleCalculatorService
      *     manualOvertimeCorrectionMinutes: int,
      *     weeklyHoursOverride: ?float,
      * }> $dayStates
-     * @param list<ShiftValidationError> $validationErrors
+     * @param list<ShiftValidationError>          $validationErrors
+     * @param array<string, ApprovedAbsenceBadge> $staffAbsenceBadgesByDate
      */
     private function buildEmployeeWeekView(
         StaffMemberRecord $staff,
@@ -633,6 +645,7 @@ final readonly class WeekScheduleCalculatorService
         array $dayStates,
         \App\ShiftPlanning\Domain\WeeklyBalanceResult $balanceResult,
         array $validationErrors,
+        array $staffAbsenceBadgesByDate = [],
     ): EmployeeWeekView {
         $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
         $canEdit = $this->policy->canEditStaffRow($actor, $staff);
@@ -656,10 +669,13 @@ final readonly class WeekScheduleCalculatorService
 
             $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups);
             $overtimeCorrectionMinutes = $state['manualOvertimeCorrectionMinutes'];
+            $dateIso = $workdays[$day - 1]->format('Y-m-d');
+            $rawBadge = $staffAbsenceBadgesByDate[$dateIso] ?? null;
+            $visibleBadge = $this->maskBadgeIfSensitive($rawBadge, $maskSensitiveNotes);
 
             $dayViews[$day] = new DayScheduleView(
                 dayOfWeek: $day,
-                dateIso: $workdays[$day - 1]->format('Y-m-d'),
+                dateIso: $dateIso,
                 block1: $state['block1'],
                 block2: $state['block2'],
                 dayNote: $visibleNote,
@@ -678,6 +694,7 @@ final readonly class WeekScheduleCalculatorService
                     ? ($overtimeCorrectionMinutes !== 0 ? Minutes::fromInt($overtimeCorrectionMinutes)->formatSigned() : '00:00')
                     : null,
                 weeklyHoursOverride: $canViewPlanning ? $state['weeklyHoursOverride'] : null,
+                absenceBadge: $visibleBadge,
             );
         }
 
@@ -733,6 +750,29 @@ final readonly class WeekScheduleCalculatorService
             annualCounters: $annualCounters,
             validationErrors: $visibleValidationErrors,
         );
+    }
+
+    private function maskBadgeIfSensitive(?ApprovedAbsenceBadge $badge, bool $maskSensitiveNotes): ?ApprovedAbsenceBadge
+    {
+        if ($badge === null) {
+            return null;
+        }
+
+        if ($maskSensitiveNotes && $badge->category === ApprovedAbsenceBadge::CATEGORY_SICK) {
+            return new ApprovedAbsenceBadge(
+                date: $badge->date,
+                staffId: $badge->staffId,
+                category: 'masked',
+                label: ScheduleViewPolicy::MASKED_ABSENCE_LABEL,
+                rangeFrom: $badge->date,
+                rangeTo: $badge->date,
+                isHourly: false,
+                hourlyWindow: null,
+                source: $badge->source,
+            );
+        }
+
+        return $badge;
     }
 
     /**

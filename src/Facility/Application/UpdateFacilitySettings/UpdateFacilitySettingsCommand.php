@@ -30,6 +30,7 @@ final readonly class UpdateFacilitySettingsCommand
         public ?CarrierId $carrierId = null,
         public bool $timeTrackingEnabled = false,
         public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
+        public bool $autoApproveHourlyOvertimeReduction = false,
     ) {
     }
 }

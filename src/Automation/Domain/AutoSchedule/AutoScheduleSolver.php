@@ -1994,6 +1994,11 @@ final readonly class AutoScheduleSolver
             return false;
         }
 
+        $normalized = $this->absenceCatalog->normalize($entry->dayNote);
+        if (str_starts_with($normalized, 'mehrzeit ')) {
+            return true;
+        }
+
         $category = $this->absenceCatalog->classify($entry->dayNote);
         if ($category === null) {
             return false;

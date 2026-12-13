@@ -16,6 +16,9 @@
             {% if canViewTimeTracking %}
                 <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.idString}) }}">Stempeluhr</a>
             {% endif %}
+            {% if canViewRequests %}
+                <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: facility.idString}) }}">Antraege</a>
+            {% endif %}
             {% if canViewAutomation %}
                 <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.idString}) }}">Automatisierung</a>
             {% endif %}
@@ -120,6 +123,28 @@
                                 {% endfor %}
                             </select>
                         </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
+                    <legend>Antraege &amp; Mehrzeitabbau</legend>
+                    <div class="form-stack">
+                        {% if facility.storageMode.value == 'file_zip' %}
+                            <p class="text-muted">
+                                Hinweis: Im Datei-/ZIP-Modus sind Self-Service-Antraege und automatische Genehmigungen nicht verfuegbar (erfordern den Datenbank-Modus). Der Krankmeldungs-Assistent bleibt nutzbar.
+                            </p>
+                        {% endif %}
+                        <label class="checkbox-field">
+                            <input
+                                id="settings-auto-approve-hourly-overtime"
+                                type="checkbox"
+                                name="auto_approve_hourly_overtime_reduction"
+                                value="1"
+                                {% if facility.autoApproveHourlyOvertimeReduction %}checked{% endif %}
+                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                            >
+                            Stundenweisen Mehrzeitabbau automatisch genehmigen (solange kein Kontingent-Konflikt vorliegt)
+                        </label>
                     </div>
                 </fieldset>
 

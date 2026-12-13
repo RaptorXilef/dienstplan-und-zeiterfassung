@@ -40,6 +40,10 @@ enum Permission: string
     case TimeTrackingViewAll = 'time_tracking.view_all';
     case TimeTrackingEditRetroactive = 'time_tracking.edit_retroactive';
 
+    // Absence Requests, Quotas, Sick-Leave Wizard & Correction Requests (facility-scoped)
+    case AbsenceRequestSubmitOwn = 'absence_request.submit_own';
+    case AbsenceRequestManage = 'absence_request.manage';
+
     public function label(): string
     {
         return match ($this) {
@@ -67,6 +71,8 @@ enum Permission: string
             self::TimeTrackingClockOwn => 'Eigene Arbeitszeit stempeln (Stempeluhr)',
             self::TimeTrackingViewAll => 'Stempelzeiten aller Mitarbeitenden einsehen',
             self::TimeTrackingEditRetroactive => 'Stempelzeiten nachtraeglich korrigieren',
+            self::AbsenceRequestSubmitOwn => 'Eigene Abwesenheits- und Korrekturantraege stellen',
+            self::AbsenceRequestManage => 'Antraege genehmigen, Kontingente und Krankmeldungen verwalten',
         };
     }
 

@@ -36,6 +36,9 @@
             </div>
             <div class="card-actions">
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: schedule.facilityId, year: schedule.year}) }}">Berichte</a>
+                {% if canViewRequests %}
+                    <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: schedule.facilityId}) }}">Antraege</a>
+                {% endif %}
                 {% if canViewAutomation %}
                     <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Automatisierung</a>
                 {% endif %}
@@ -374,8 +377,9 @@
                                         {% for dayMeta in schedule.weekdays %}
                                             {% set d = dayMeta.dayOfWeek %}
                                             {% set day = row.days[d] %}
+                                            {% set badge = day.absenceBadge %}
                                             <td
-                                                class="schedule-day-cell"
+                                                class="schedule-day-cell{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}"
                                                 data-day-cell
                                                 data-staff-id="{{ row.staffId }}"
                                                 data-day="{{ d }}"
@@ -387,6 +391,26 @@
                                                 data-overtime-minutes="{{ day.manualOvertimeCorrectionMinutes ?? 0 }}"
                                                 data-weekly-hours-override="{{ day.weeklyHoursOverride is not null ? day.weeklyHoursOverride : '' }}"
                                             >
+                                                {% if badge is not null %}
+                                                    <div
+                                                        class="schedule-absence-badge schedule-absence-badge-{{ badge.category }}"
+                                                        data-absence-badge="{{ badge.category }}"
+                                                        title="{{ badge.label }}"
+                                                    >
+                                                        <span class="schedule-absence-icon" aria-hidden="true">
+                                                            {% if badge.category == 'sick' %}
+                                                                &#10010;
+                                                            {% elseif badge.category == 'overtime_reduction' %}
+                                                                &#9201;
+                                                            {% elseif badge.category == 'masked' %}
+                                                                &#9679;
+                                                            {% else %}
+                                                                &#10003;
+                                                            {% endif %}
+                                                        </span>
+                                                        <span class="schedule-absence-text">{{ badge.label }}</span>
+                                                    </div>
+                                                {% endif %}
                                                 {% if row.canEdit %}
                                                     <div class="schedule-day-editor">
                                                         <div class="schedule-time-pair">

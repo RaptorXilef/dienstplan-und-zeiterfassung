@@ -229,6 +229,75 @@
     display: table-cell;
   }
 
+  .schedule-cell-absence-sick {
+    background-color: color-mix(in srgb, #e11d48 8%, var(--color-surface));
+  }
+
+  .schedule-cell-absence-vacation,
+  .schedule-cell-absence-azv,
+  .schedule-cell-absence-rt {
+    background-color: color-mix(in srgb, #0d9488 8%, var(--color-surface));
+  }
+
+  .schedule-cell-absence-overtime_reduction {
+    background-color: color-mix(in srgb, #4f46e5 8%, var(--color-surface));
+  }
+
+  .schedule-cell-absence-masked {
+    background-color: color-mix(in srgb, var(--color-muted) 8%, var(--color-surface));
+  }
+
+  .schedule-absence-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.35rem;
+    padding: 0.18rem 0.48rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.25;
+    max-width: 100%;
+  }
+
+  .schedule-absence-icon {
+    flex-shrink: 0;
+    font-size: 0.78rem;
+  }
+
+  .schedule-absence-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .schedule-absence-badge-sick {
+    background-color: color-mix(in srgb, #e11d48 16%, var(--color-surface));
+    border-color: color-mix(in srgb, #e11d48 45%, var(--color-border));
+    color: #9f1239;
+  }
+
+  .schedule-absence-badge-vacation,
+  .schedule-absence-badge-azv,
+  .schedule-absence-badge-rt {
+    background-color: color-mix(in srgb, #0d9488 15%, var(--color-surface));
+    border-color: color-mix(in srgb, #0d9488 42%, var(--color-border));
+    color: #115e59;
+  }
+
+  .schedule-absence-badge-overtime_reduction {
+    background-color: color-mix(in srgb, #4f46e5 15%, var(--color-surface));
+    border-color: color-mix(in srgb, #4f46e5 42%, var(--color-border));
+    color: #3730a3;
+  }
+
+  .schedule-absence-badge-masked {
+    background-color: color-mix(in srgb, var(--color-muted) 15%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-muted) 35%, var(--color-border));
+    color: var(--color-muted);
+  }
+
   .schedule-day-editor {
     display: grid;
     gap: 0.32rem;

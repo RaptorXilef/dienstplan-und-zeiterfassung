@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Infrastructure\Persistence\Repository;
+
+use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
+use App\AbsenceRequests\Domain\AbsenceRequestStatus;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
+
+final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestRepositoryInterface
+{
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+    ) {
+    }
+
+    public function findById(string $id): ?AbsenceRequestEntity
+    {
+        return $this->entityManager->find(AbsenceRequestEntity::class, $id);
+    }
+
+    public function findByFacility(FacilityId $facilityId): array
+    {
+        /** @var list<AbsenceRequestEntity> $requests */
+        $requests = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(AbsenceRequestEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->orderBy('r.createdAt', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $requests;
+    }
+
+    public function findByFacilityAndStaff(FacilityId $facilityId, StaffId $staffId): array
+    {
+        /** @var list<AbsenceRequestEntity> $requests */
+        $requests = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(AbsenceRequestEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->andWhere('r.staffId = :staffId')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->orderBy('r.createdAt', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $requests;
+    }
+
+    public function findApprovedOverlappingRange(
+        FacilityId $facilityId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array {
+        /** @var list<AbsenceRequestEntity> $requests */
+        $requests = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(AbsenceRequestEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->andWhere('r.status = :status')
+            ->andWhere('r.startDate <= :toDate')
+            ->andWhere('r.endDate >= :fromDate')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('status', AbsenceRequestStatus::Approved)
+            ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->orderBy('r.startDate', 'ASC')
+            ->addOrderBy('r.createdAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $requests;
+    }
+
+    public function save(AbsenceRequestEntity $request): void
+    {
+        $this->entityManager->persist($request);
+        $this->entityManager->flush();
+    }
+}

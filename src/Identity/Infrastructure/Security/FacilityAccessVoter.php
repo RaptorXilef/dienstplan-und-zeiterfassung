@@ -73,6 +73,10 @@ final class FacilityAccessVoter extends Voter
             return $this->canEditTimeTrackingRetroactive($actor, $subject->areaId);
         }
 
+        if ($permission === Permission::AbsenceRequestSubmitOwn) {
+            return $this->canSubmitOwnAbsenceRequest($actor, $subject);
+        }
+
         return $actor->hasEffectivePermission($permission);
     }
 
@@ -190,5 +194,23 @@ final class FacilityAccessVoter extends Voter
         }
 
         return false;
+    }
+
+    private function canSubmitOwnAbsenceRequest(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
+    {
+        if (!$actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn)) {
+            return false;
+        }
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+        if ($linkedStaffId === null) {
+            return false;
+        }
+
+        if ($subject->staffId !== null) {
+            return $linkedStaffId->equals($subject->staffId);
+        }
+
+        return true;
     }
 }
