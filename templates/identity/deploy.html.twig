@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Deploy-Wartung - Dienstplan &amp; Zeiterfassung</title>
+        {{ vite_entry_link_tags('app') }}
+    </head>
+    <body>
+        <div class="app-shell">
+            <main class="app-main">
+                <section class="setup-container">
+                    <div class="card">
+                        <div class="card-header">
+                            <h1>Deploy-Wartung (Post-Update Fallback)</h1>
+                            <span class="badge">Token-geschuetzt</span>
+                        </div>
+                        <p class="text-muted">
+                            Manueller Wartungs-Fallback fuer Shared Hosting (IONOS / FTP-Deployment).
+                            Diese Seite arbeitet unabhaengig von Benutzer-Sessions und der Tabelle
+                            <code>app_user</code>.
+                        </p>
+                    </div>
+
+                    {% if errorMessage is not null %}
+                        <div class="flash flash-error" role="alert">
+                            {{ errorMessage }}
+                        </div>
+                    {% endif %}
+
+                    {% if successMessage is not null %}
+                        <div class="flash flash-success" role="status">
+                            {{ successMessage }}
+                        </div>
+                    {% endif %}
+
+                    <section class="card">
+                        <h2>Wartungsaktion ausfuehren</h2>
+                        <form method="post" action="{{ path('app_deploy_execute') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+
+                            <div class="form-field">
+                                <label for="deploy-token">Deploy-Token (aus <code>APP_DEPLOY_TOKEN</code>)</label>
+                                <input
+                                    id="deploy-token"
+                                    name="deploy_token"
+                                    type="password"
+                                    autocomplete="off"
+                                    required
+                                >
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" name="action" value="status_preview" class="btn btn-secondary">
+                                    Status pruefen (Vorschau)
+                                </button>
+                                <button type="submit" name="action" value="migrate_and_clear_cache" class="btn btn-primary">
+                                    Migrationen ausfuehren &amp; Cache leeren
+                                </button>
+                                <button type="submit" name="action" value="clear_cache_only" class="btn btn-secondary">
+                                    Nur App-Cache leeren
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+
+                    {% if result is not null %}
+                        <section class="card">
+                            <div class="card-header">
+                                <h2>Ergebnis: {{ result.mode.label }}</h2>
+                                {% if result.databaseReachable %}
+                                    <span class="badge badge-success-soft">Datenbank erreichbar</span>
+                                {% else %}
+                                    <span class="badge badge-danger-soft">Datenbank nicht erreichbar</span>
+                                {% endif %}
+                            </div>
+
+                            {% if result.databaseError is not null %}
+                                <div class="flash flash-error" role="alert">
+                                    {{ result.databaseError }}
+                                </div>
+                            {% endif %}
+
+                            <dl class="meta-list">
+                                <div>
+                                    <dt>Ausgefuehrte Migrationen (dieser Lauf)</dt>
+                                    <dd>{{ result.executedCount }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Ausgefuehrte Migrationen (gesamt)</dt>
+                                    <dd>{{ result.executedMigrationsTotal }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Offene Migrationen danach</dt>
+                                    <dd>{{ result.pendingCountAfter }}</dd>
+                                </div>
+                                <div>
+                                    <dt>App-Cache geleert</dt>
+                                    <dd>
+                                        {% if result.cacheCleared %}
+                                            Ja{% if result.cacheClearResult is not null %} ({{ result.cacheClearResult.removedFilesCount }} Cache-Dateien entfernt){% endif %}
+                                        {% else %}
+                                            Nein
+                                        {% endif %}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt>Umgebung / PHP</dt>
+                                    <dd><code>{{ result.appEnv }}</code> / <code>PHP {{ result.phpVersion }}</code></dd>
+                                </div>
+                                <div>
+                                    <dt>Zeitstempel (UTC)</dt>
+                                    <dd><code>{{ result.timestamp|date('Y-m-d H:i:s', 'UTC') }} UTC</code></dd>
+                                </div>
+                            </dl>
+
+                            {% if result.executedMigrations is not empty %}
+                                <h3>Ausgefuehrte Migrationen</h3>
+                                <ul class="setup-version-list">
+                                    {% for version in result.executedMigrations %}
+                                        <li><code>{{ version }}</code></li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+
+                            {% if result.pendingVersionsAfter is not empty %}
+                                <h3>Noch offene Migrationen</h3>
+                                <ul class="setup-version-list">
+                                    {% for version in result.pendingVersionsAfter %}
+                                        <li><code>{{ version }}</code></li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+
+                            <div class="card-actions">
+                                <a class="btn btn-secondary" href="{{ path('app_login') }}">Zur Anmeldung</a>
+                            </div>
+                        </section>
+                    {% endif %}
+                </section>
+            </main>
+        </div>
+    </body>
+</html>

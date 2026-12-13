@@ -36,6 +36,10 @@ DATABASE_URL="mysql://DB_USER:DB_PASSWORT@DB_HOST:3306/DB_NAME?serverVersion=10.
 # Nur fuer die Ersteinrichtung im Browser (danach wieder entfernen!):
 APP_SETUP_TOKEN=HIER_MINDESTENS_16_ZEICHEN_EINMAL_TOKEN_EINTRAGEN
 
+# Optional fuer automatische Post-Deploy-Migrationen (/deploy/migrate) und Browser-Fallback (/deploy):
+# Leer lassen, um beide Endpunkte vollstaendig zu deaktivieren (HTTP 404).
+APP_DEPLOY_TOKEN=HIER_MINDESTENS_32_ZEICHEN_HEX_DEPLOY_TOKEN_EINTRAGEN
+
 ```
 
 Hinweise zu den Schluesseln:
@@ -44,6 +48,7 @@ Hinweise zu den Schluesseln:
 - `APP_SECRET`: `php -r "echo bin2hex(random_bytes(16));"`
 - `APP_ENCRYPTION_KEY`: `php -r "echo bin2hex(random_bytes(32));"`
 - `APP_SETUP_TOKEN`: beliebige zufaellige Zeichenfolge mit mindestens 16 Zeichen
+- `APP_DEPLOY_TOKEN`: `php -r "echo bin2hex(random_bytes(32));"` (mindestens 32 Zeichen in `prod`, optional)
 
 - Sonderzeichen im DB-Passwort (`@`, `#`, `/`, `?`, `%`) muessen in `DATABASE_URL` URL-enkodiert werden.
 - `APP_ENCRYPTION_KEY` verschluesselt TOTP-Secrets in der Datenbank (AES-256-GCM). Aendere ihn im laufenden Betrieb nur ueber den vorgesehenen Rotationsprozess (siehe Abschnitt 4).
@@ -131,3 +136,30 @@ Nach jedem FTP-Update erreichst du als `ROLE_SUPER_ADMIN` den Wartungsbereich un
 - **Notfall-Breach-Reset:** Setzt bei Verdacht auf Serverkompromittierung TOTP-Secrets und Recovery-Codes zurueck (optional inkl. Passkeys); anschliessend `APP_SECRET` und `APP_ENCRYPTION_KEY` in `.env.prod.local` erneuern.
 
 **Sicherheitsregel:** Jede ausfuehrende Aktion in `/admin/system` verlangt eine frische Step-Up-Bestaetigung (aktuelles Passwort PLUS frischer TOTP-Code oder frische Passkey-Bestaetigung) und wird im Sicherheits-Audit-Log (`/admin/audit-log`) protokolliert.
+
+---
+
+## 5. Automatische Post-Deploy-Migrationen & Browser-Fallback (`/deploy`)
+
+Wenn ein FTP/FTPS-Update neue Spalten an `app_user` hinzufuegt, schlaegt der regulaere Login vor Ausfuehrung der Migrationen fehl, sodass `/admin/system` nicht erreichbar ist. Fuer diesen Fall stehen ein automatischer API-Endpunkt fuer GitHub Actions und ein manueller Browser-Fallback bereit - vollstaendig isoliert von der normalen Session-/Benutzer-Firewall.
+
+### Einrichtung
+
+1. **Token in `.env.prod.local` setzen:**
+   - Erzeuge ein zufaelliges Token mit mindestens 32 Zeichen:
+
+     ```bash
+     php -r "echo bin2hex(random_bytes(32));"
+     ```
+   - Trage das Token als `APP_DEPLOY_TOKEN=...` per FTP in `.env.prod.local` ein.
+   - Solange `APP_DEPLOY_TOKEN` leer oder in `prod` kuerzer als 32 Zeichen ist, bleiben `/deploy` und `/deploy/migrate` vollstaendig deaktiviert (`HTTP 404 Not Found`).
+
+2. **Optionale GitHub Repository Secrets (fuer automatische Migrationen in `.github/workflows/release.yml`):**
+   - `DEPLOY_MIGRATE_URL`: Vollstaendige URL zum Migrations-Endpunkt, z. B. `https://deine-domain.de/deploy/migrate`
+   - `DEPLOY_TOKEN`: Exakt derselbe Wert wie `APP_DEPLOY_TOKEN` in `.env.prod.local`
+   - Sind beide Secrets gesetzt, ruft `release.yml` nach dem FTPS-Upload automatisch `POST /deploy/migrate` per `X-Deploy-Token` auf, fuehrt alle offenen Migrationen aus und leert den App-Cache. Sind sie nicht gesetzt, wird der Schritt sauber uebersprungen.
+
+3. **Manueller Browser-Fallback (`/deploy`):**
+   - Rufe `https://deine-domain.de/deploy` direkt im Browser auf (funktioniert auch ohne Login und selbst mit alter Session-Cookie bei ausstehender `app_user`-Migration).
+   - Gib `APP_DEPLOY_TOKEN` ein und waehle zwischen **"Status pruefen (Vorschau)"**, **"Migrationen ausfuehren & Cache leeren"** oder **"Nur App-Cache leeren"**.
+   - Ohne gueltiges Token werden keinerlei Datenbank- oder Migrationsdetails preisgegeben; nach 5 Fehlversuchen pro IP innerhalb von 15 Minuten greift ein DB-unabhaengiges Rate-Limit (`HTTP 429`).

@@ -135,7 +135,9 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
 
     private function isAlwaysBypassedPath(string $path): bool
     {
-        return $path === '/setup'
+        return $path === '/deploy'
+            || str_starts_with($path, '/deploy/')
+            || $path === '/setup'
             || str_starts_with($path, '/setup/')
             || $path === '/login'
             || $path === '/login/passkey/options'

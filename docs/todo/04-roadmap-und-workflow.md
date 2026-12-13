@@ -54,17 +54,23 @@
 
 ### Phase 5A: Schichttypen, Vorlagen, Muster, Rollende Dienste & Besetzungspruefung
 
-- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 1
+- [x] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 1
 
 ### Phase 5B: Regelbasierter Auto-Scheduler (Automatische Dienstplan-Generierung)
 
-- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 2
+- [x] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 2
+
+### Phase 5C: Automatisierte Post-Deploy-Migrations-API & Token-geschuetzter Browser-Fallback (`/deploy`)
+
+- [x] Isolierte `deploy`-Firewall (`security: false` vor `main`), `DeployTokenPolicy`, DB-unabhaengiger `CacheDeployRateLimiter` und Audit-Log-Erweiterungen
+- [x] Automatisierter Endpunkt `POST /deploy/migrate` (inkl. `X-Deploy-Token` / `Authorization: Bearer`, `dry_run`, `skip_cache_clear`) und optionaler Post-FTPS-Schritt in `.github/workflows/release.yml`
+- [x] Manueller Browser-Fallback `GET/POST /deploy` mit eigenstaendigem CSP-konformem Template ohne `app_user`-Zugriff
 
 ### Phase 4.5D: Browser-Erstinstallation & Superadmin-Wartungsbereich (No-CLI / FTP-Betrieb)
 
-- [ ] Automatisches Erkennen fehlender DB-Tabellen / fehlendem Superadmin (saubere Meldung auf `/login`, gefuehrtes `/setup` mit `APP_SETUP_TOKEN`-Schutz in `prod` und harter Auto-Sperre nach Abschluss)
-- [ ] Superadmin-Wartungsbereich (`/admin/system`) fuer DB-Migrationen, Cache-Leerung, Schluesselrotation (Dry-Run + Ausfuehren) und Notfall-Breach-Reset
-- [ ] Verpflichtende Step-Up-Authentifizierung (Passwort + frischer TOTP-Code ODER frische Passkey-Assertion) fuer jede kritische Wartungsaktion inkl. Audit-Log
+- [x] Automatisches Erkennen fehlender DB-Tabellen / fehlendem Superadmin (saubere Meldung auf `/login`, gefuehrtes `/setup` mit `APP_SETUP_TOKEN`-Schutz in `prod` und harter Auto-Sperre nach Abschluss)
+- [x] Superadmin-Wartungsbereich (`/admin/system`) fuer DB-Migrationen, Cache-Leerung, Schluesselrotation (Dry-Run + Ausfuehren) und Notfall-Breach-Reset
+- [x] Verpflichtende Step-Up-Authentifizierung (Passwort + frischer TOTP-Code ODER frische Passkey-Assertion) fuer jede kritische Wartungsaktion inkl. Audit-Log
 
 ### Phase 6: Optionale Ist-Zeiterfassung (Stempeluhr) & Mitarbeiter-Bestaetigung
 

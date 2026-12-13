@@ -95,3 +95,21 @@ jobs:
             **/CLA.md
             **/CONTRIBUTING.md
             **/.env.prod.local.example
+
+      - name: Run remote database migrations
+        env:
+          DEPLOY_MIGRATE_URL: ${{ secrets.DEPLOY_MIGRATE_URL }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        if: env.DEPLOY_MIGRATE_URL != '' && env.DEPLOY_TOKEN != ''
+        run: |
+          curl \
+            --fail-with-body \
+            --silent \
+            --show-error \
+            --max-time 60 \
+            --retry 2 \
+            --retry-delay 5 \
+            -X POST \
+            -H "X-Deploy-Token: ${DEPLOY_TOKEN}" \
+            -H "Accept: application/json" \
+            "${DEPLOY_MIGRATE_URL}"

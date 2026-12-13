@@ -35,6 +35,10 @@ enum SecurityAuditAction: string
     case SystemMigrationsExecutedViaBrowser = 'system.migrations_executed';
     case SystemCacheClearedViaBrowser = 'system.cache_cleared';
     case SystemMaintenanceStepUpFailed = 'system.maintenance_step_up_failed';
+    case DeployMigrationsExecutedViaApi = 'deploy.migrations_executed_api';
+    case DeployMigrationsExecutedViaBrowser = 'deploy.migrations_executed_browser';
+    case DeployCacheClearedViaBrowser = 'deploy.cache_cleared_browser';
+    case DeployTokenRejected = 'deploy.token_rejected';
 
     public function label(): string
     {
@@ -68,6 +72,10 @@ enum SecurityAuditAction: string
             self::SystemMigrationsExecutedViaBrowser => 'Datenbank-Migrationen per Browser ausgefuehrt',
             self::SystemCacheClearedViaBrowser => 'Anwendungs-Cache per Browser geleert',
             self::SystemMaintenanceStepUpFailed => 'Step-Up-Bestaetigung fuer Systemwartung fehlgeschlagen',
+            self::DeployMigrationsExecutedViaApi => 'Datenbank-Migrationen per Deploy-API ausgefuehrt',
+            self::DeployMigrationsExecutedViaBrowser => 'Datenbank-Migrationen per Deploy-Browser-Fallback ausgefuehrt',
+            self::DeployCacheClearedViaBrowser => 'Anwendungs-Cache per Deploy-Browser-Fallback geleert',
+            self::DeployTokenRejected => 'Deploy-Token abgelehnt',
         };
     }
 }
