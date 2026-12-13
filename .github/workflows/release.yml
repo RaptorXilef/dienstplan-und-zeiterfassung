@@ -21,7 +21,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: ctype, iconv, intl, mbstring, pdo, pdo_mysql, xml
+          extensions: ctype, iconv, intl, mbstring, pdo, pdo_mysql, pdo_sqlite, xml, zip
           tools: composer:v2
 
       - name: Node.js einrichten

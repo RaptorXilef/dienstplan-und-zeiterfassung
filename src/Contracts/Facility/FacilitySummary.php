@@ -14,6 +14,7 @@ final readonly class FacilitySummary
         public FacilityType $type,
         public int $planningYear,
         public FacilityStorageMode $storageMode,
+        public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
     ) {
     }
 }

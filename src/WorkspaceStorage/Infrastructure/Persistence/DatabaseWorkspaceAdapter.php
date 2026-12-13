@@ -1,0 +1,307 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\WorkspaceStorage\Infrastructure\Persistence;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
+use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
+use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
+use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
+use Doctrine\ORM\EntityManagerInterface;
+
+final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface
+{
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private FacilityDirectoryInterface $facilityDirectory,
+        private IdGeneratorInterface $idGenerator,
+        private WorkspaceSnapshotSerializer $serializer,
+    ) {
+    }
+
+    public function load(FacilityId $facilityId, int $planningYear): ?WorkspaceSnapshot
+    {
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        if ($facility === null) {
+            return null;
+        }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($facilityId);
+        $facilityIdString = $facilityId->toString();
+
+        /** @var list<StaffMemberEntity> $staffEntities */
+        $staffEntities = $this->entityManager->getRepository(StaffMemberEntity::class)->findBy(
+            ['facilityId' => $facilityIdString, 'planningYear' => $planningYear],
+            ['sortOrder' => 'ASC', 'displayName' => 'ASC'],
+        );
+
+        /** @var list<WeekScheduleEntity> $weekEntities */
+        $weekEntities = $this->entityManager->getRepository(WeekScheduleEntity::class)->findBy(
+            ['facilityId' => $facilityIdString, 'planningYear' => $planningYear],
+            ['weekNumber' => 'ASC'],
+        );
+
+        /** @var list<EmployeeWeekEntryEntity> $entryEntities */
+        $entryEntities = $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->findBy(
+            ['facilityId' => $facilityIdString, 'planningYear' => $planningYear],
+            ['weekNumber' => 'ASC', 'staffId' => 'ASC'],
+        );
+
+        $staffMembers = array_map(
+            static fn (StaffMemberEntity $entity): \App\Contracts\Workspace\StaffMemberRecord => $entity->toRecord(),
+            $staffEntities,
+        );
+
+        /** @var array<int, list<EmployeeWeekRecord>> $entriesByWeek */
+        $entriesByWeek = [];
+        foreach ($entryEntities as $entryEntity) {
+            $weekNumber = $entryEntity->getWeekNumber();
+            $entriesByWeek[$weekNumber][] = new EmployeeWeekRecord(
+                staffId: $entryEntity->getStaffId(),
+                days: $this->serializer->daysFromArray($entryEntity->getDaysData()),
+                weeklyWorkDaysOverride: $entryEntity->getWeeklyWorkDaysOverride(),
+                extraRowVisible: $entryEntity->isExtraRowVisible(),
+            );
+        }
+
+        /** @var array<int, WeekScheduleEntity> $weekByNumber */
+        $weekByNumber = [];
+        foreach ($weekEntities as $weekEntity) {
+            $weekByNumber[$weekEntity->getWeekNumber()] = $weekEntity;
+        }
+
+        $allWeekNumbers = array_values(array_unique(array_merge(
+            array_keys($weekByNumber),
+            array_keys($entriesByWeek),
+        )));
+        sort($allWeekNumbers);
+
+        $weeks = [];
+        foreach ($allWeekNumbers as $weekNumber) {
+            $notices = isset($weekByNumber[$weekNumber])
+                ? $weekByNumber[$weekNumber]->getFacilityDayNotices()
+                : [];
+            $rows = $entriesByWeek[$weekNumber] ?? [];
+
+            $weeks[] = new WeekScheduleRecord(
+                weekNumber: $weekNumber,
+                facilityDayNotices: $notices,
+                employeeRows: $rows,
+            );
+        }
+
+        return new WorkspaceSnapshot(
+            facilityId: $facility->id,
+            planningYear: $planningYear,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+            staffMembers: $staffMembers,
+            weeks: $weeks,
+            schemaVersion: WorkspaceSnapshot::CURRENT_SCHEMA_VERSION,
+        );
+    }
+
+    public function save(WorkspaceSnapshot $snapshot): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($snapshot): void {
+            $facilityId = $snapshot->facilityId;
+            $facilityIdString = $facilityId->toString();
+            $planningYear = $snapshot->planningYear;
+
+            $this->syncStaffMembers($facilityId, $facilityIdString, $planningYear, $snapshot);
+            $this->syncWeeks($facilityId, $facilityIdString, $planningYear, $snapshot);
+            $this->entityManager->flush();
+        });
+    }
+
+    public function delete(FacilityId $facilityId, int $planningYear): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($facilityId, $planningYear): void {
+            $criteria = [
+                'facilityId' => $facilityId->toString(),
+                'planningYear' => $planningYear,
+            ];
+
+            /** @var list<EmployeeWeekEntryEntity> $entries */
+            $entries = $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->findBy($criteria);
+            foreach ($entries as $entry) {
+                $this->entityManager->remove($entry);
+            }
+
+            /** @var list<WeekScheduleEntity> $weeks */
+            $weeks = $this->entityManager->getRepository(WeekScheduleEntity::class)->findBy($criteria);
+            foreach ($weeks as $week) {
+                $this->entityManager->remove($week);
+            }
+
+            /** @var list<StaffMemberEntity> $staff */
+            $staff = $this->entityManager->getRepository(StaffMemberEntity::class)->findBy($criteria);
+            foreach ($staff as $member) {
+                $this->entityManager->remove($member);
+            }
+
+            $this->entityManager->flush();
+        });
+    }
+
+    public function hasWorkspace(FacilityId $facilityId, int $planningYear): bool
+    {
+        return $this->facilityDirectory->findSummaryById($facilityId) !== null;
+    }
+
+    public function isDirty(FacilityId $facilityId, int $planningYear): bool
+    {
+        return false;
+    }
+
+    public function countOperationalRows(FacilityId $facilityId, int $planningYear): int
+    {
+        $criteria = [
+            'facilityId' => $facilityId->toString(),
+            'planningYear' => $planningYear,
+        ];
+
+        return $this->entityManager->getRepository(StaffMemberEntity::class)->count($criteria)
+            + $this->entityManager->getRepository(WeekScheduleEntity::class)->count($criteria)
+            + $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count($criteria);
+    }
+
+    private function syncStaffMembers(
+        FacilityId $facilityId,
+        string $facilityIdString,
+        int $planningYear,
+        WorkspaceSnapshot $snapshot,
+    ): void {
+        /** @var list<StaffMemberEntity> $existingList */
+        $existingList = $this->entityManager->getRepository(StaffMemberEntity::class)->findBy([
+            'facilityId' => $facilityIdString,
+            'planningYear' => $planningYear,
+        ]);
+
+        /** @var array<string, StaffMemberEntity> $existingById */
+        $existingById = [];
+        foreach ($existingList as $entity) {
+            $existingById[$entity->getIdString()] = $entity;
+        }
+
+        /** @var array<string, true> $keptIds */
+        $keptIds = [];
+        foreach ($snapshot->staffMembers as $record) {
+            $idString = $record->id->toString();
+            $keptIds[$idString] = true;
+
+            if (isset($existingById[$idString])) {
+                $existingById[$idString]->updateFromRecord($record);
+            } else {
+                $this->entityManager->persist(new StaffMemberEntity($facilityId, $planningYear, $record));
+            }
+        }
+
+        foreach ($existingById as $idString => $entity) {
+            if (!isset($keptIds[$idString])) {
+                $this->entityManager->remove($entity);
+            }
+        }
+    }
+
+    private function syncWeeks(
+        FacilityId $facilityId,
+        string $facilityIdString,
+        int $planningYear,
+        WorkspaceSnapshot $snapshot,
+    ): void {
+        /** @var list<WeekScheduleEntity> $existingWeeks */
+        $existingWeeks = $this->entityManager->getRepository(WeekScheduleEntity::class)->findBy([
+            'facilityId' => $facilityIdString,
+            'planningYear' => $planningYear,
+        ]);
+
+        /** @var array<int, WeekScheduleEntity> $existingWeeksByNumber */
+        $existingWeeksByNumber = [];
+        foreach ($existingWeeks as $weekEntity) {
+            $existingWeeksByNumber[$weekEntity->getWeekNumber()] = $weekEntity;
+        }
+
+        /** @var list<EmployeeWeekEntryEntity> $existingEntries */
+        $existingEntries = $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->findBy([
+            'facilityId' => $facilityIdString,
+            'planningYear' => $planningYear,
+        ]);
+
+        /** @var array<string, EmployeeWeekEntryEntity> $existingEntriesByKey */
+        $existingEntriesByKey = [];
+        foreach ($existingEntries as $entryEntity) {
+            $key = $entryEntity->getWeekNumber().':'.$entryEntity->getStaffIdString();
+            $existingEntriesByKey[$key] = $entryEntity;
+        }
+
+        /** @var array<int, true> $keptWeekNumbers */
+        $keptWeekNumbers = [];
+        /** @var array<string, true> $keptEntryKeys */
+        $keptEntryKeys = [];
+
+        foreach ($snapshot->weeks as $weekRecord) {
+            $weekNumber = $weekRecord->weekNumber;
+            $keptWeekNumbers[$weekNumber] = true;
+
+            if (isset($existingWeeksByNumber[$weekNumber])) {
+                $existingWeeksByNumber[$weekNumber]->setFacilityDayNotices($weekRecord->facilityDayNotices);
+            } else {
+                $this->entityManager->persist(new WeekScheduleEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    facilityId: $facilityId,
+                    planningYear: $planningYear,
+                    weekNumber: $weekNumber,
+                    facilityDayNotices: $weekRecord->facilityDayNotices,
+                ));
+            }
+
+            foreach ($weekRecord->employeeRows as $row) {
+                $entryKey = $weekNumber.':'.$row->staffId->toString();
+                $keptEntryKeys[$entryKey] = true;
+                $daysData = $this->serializer->daysToArray($row->days);
+
+                if (isset($existingEntriesByKey[$entryKey])) {
+                    $existingEntriesByKey[$entryKey]->update(
+                        weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+                        extraRowVisible: $row->extraRowVisible,
+                        daysData: $daysData,
+                    );
+                } else {
+                    $this->entityManager->persist(new EmployeeWeekEntryEntity(
+                        id: $this->idGenerator->generateUuidV7(),
+                        facilityId: $facilityId,
+                        planningYear: $planningYear,
+                        weekNumber: $weekNumber,
+                        staffId: $row->staffId,
+                        weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+                        extraRowVisible: $row->extraRowVisible,
+                        daysData: $daysData,
+                    ));
+                }
+            }
+        }
+
+        foreach ($existingWeeksByNumber as $weekNumber => $weekEntity) {
+            if (!isset($keptWeekNumbers[$weekNumber])) {
+                $this->entityManager->remove($weekEntity);
+            }
+        }
+
+        foreach ($existingEntriesByKey as $entryKey => $entryEntity) {
+            if (!isset($keptEntryKeys[$entryKey])) {
+                $this->entityManager->remove($entryEntity);
+            }
+        }
+    }
+}

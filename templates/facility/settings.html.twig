@@ -9,6 +9,12 @@
             <p class="text-muted">Einrichtungseinstellungen, Speichermodus und Bereiche</p>
         </div>
         <div class="card-actions">
+            {% if canViewStaff %}
+                <a class="btn btn-primary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
+            {% endif %}
+            {% if canAccessWorkspace %}
+                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich / ZIP</a>
+            {% endif %}
             {% if canManageUsers %}
                 <a class="btn btn-secondary" href="{{ path('app_identity_users_index', {facility: facility.idString}) }}">Benutzerkonten</a>
             {% endif %}
@@ -70,7 +76,8 @@
                 <h2>Speichermodus</h2>
                 <p class="text-muted">
                     Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>.
-                    Die eigentliche Datenmigration zwischen Datenbank und ZIP-Arbeitsdatei folgt in Meilenstein 2B.
+                    Fuer einen sicheren Moduswechsel inklusive ZIP-Export, Import oder optionalem Loeschen der DB-Daten nutzen Sie die
+                    <a href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich-Verwaltung</a>.
                 </p>
                 <form method="post" action="{{ path('app_facility_switch_storage_mode', {id: facility.idString}) }}" class="form-stack">
                     <input type="hidden" name="_token" value="{{ csrf_token('facility_storage_mode_' ~ facility.idString) }}">

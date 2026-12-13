@@ -15,6 +15,9 @@
     --color-success-border: color-mix(in srgb, #15803d 35%, var(--color-surface));
     --color-error-bg: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
     --color-error-border: color-mix(in srgb, var(--color-danger) 35%, var(--color-surface));
+    --color-warning: #b45309;
+    --color-warning-bg: color-mix(in srgb, var(--color-warning) 12%, var(--color-surface));
+    --color-warning-border: color-mix(in srgb, var(--color-warning) 35%, var(--color-surface));
     --radius-md: 0.5rem;
     --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
@@ -163,6 +166,55 @@
     font-weight: 600;
     background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
     color: var(--color-primary);
+  }
+
+  .badge-warning {
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning);
+  }
+
+  .badge-muted {
+    background-color: color-mix(in srgb, var(--color-muted) 15%, var(--color-surface));
+    color: var(--color-muted);
+  }
+
+  .banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 1.1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+  }
+
+  .banner-warning {
+    background-color: var(--color-warning-bg);
+    border-color: var(--color-warning-border);
+  }
+
+  .checkbox-field {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+
+    & input[type="checkbox"] {
+      width: 1.1rem;
+      height: 1.1rem;
+      accent-color: var(--color-primary);
+    }
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+  }
+
+  .empty-state {
+    display: grid;
+    gap: 0.5rem;
   }
 
   .meta-list {
@@ -351,5 +403,20 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+  }
+}
+
+@layer modals {
+  .app-dialog {
+    width: min(32rem, calc(100% - 2rem));
+    padding: 1.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+
+    &::backdrop {
+      background-color: color-mix(in srgb, var(--color-text) 45%, transparent);
+    }
   }
 }

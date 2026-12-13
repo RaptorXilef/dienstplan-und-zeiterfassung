@@ -9,3 +9,11 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Kernel.php'
+
+    App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository:
+        arguments:
+            $databaseAdapter: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
+            $fileSessionAdapter: '@App\WorkspaceStorage\Infrastructure\Session\FileSessionWorkspaceAdapter'
+
+    App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
+    App\Contracts\Workspace\WorkspaceArchiveCodecInterface: '@App\WorkspaceStorage\Infrastructure\Archive\ZipWorkspaceArchiveCodec'

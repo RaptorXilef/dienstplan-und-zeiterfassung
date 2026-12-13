@@ -1,0 +1,67 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\StaffManagement\Application\DeleteStaffMember;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\StaffManagement\Application\StaffMemberNotFoundException;
+
+final readonly class DeleteStaffMemberHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+    ) {
+    }
+
+    public function handle(DeleteStaffMemberCommand $command): void
+    {
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw new \InvalidArgumentException(sprintf('Einrichtung "%s" wurde nicht gefunden.', $command->facilityId->toString()));
+        }
+
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        if ($snapshot === null) {
+            throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
+        }
+
+        $found = false;
+        $remainingStaff = [];
+        foreach ($snapshot->staffMembers as $member) {
+            if ($member->id->equals($command->staffId)) {
+                $found = true;
+                continue;
+            }
+
+            $remainingStaff[] = $member;
+        }
+
+        if (!$found) {
+            throw StaffMemberNotFoundException::withId($command->staffId);
+        }
+
+        $updatedWeeks = array_map(
+            static fn (WeekScheduleRecord $week): WeekScheduleRecord => new WeekScheduleRecord(
+                weekNumber: $week->weekNumber,
+                facilityDayNotices: $week->facilityDayNotices,
+                employeeRows: array_values(array_filter(
+                    $week->employeeRows,
+                    static fn (EmployeeWeekRecord $row): bool => !$row->staffId->equals($command->staffId),
+                )),
+            ),
+            $snapshot->weeks,
+        );
+
+        $this->workspaceRepository->save(
+            $snapshot
+                ->withStaffMembers($remainingStaff)
+                ->withWeeks($updatedWeeks),
+        );
+    }
+}

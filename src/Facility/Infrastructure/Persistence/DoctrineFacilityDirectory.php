@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Infrastructure\Persistence;
 
+use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
@@ -63,6 +64,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             type: $facility->getType(),
             planningYear: $facility->getPlanningYear(),
             storageMode: $facility->getStorageMode(),
+            breakCalculationSetting: BreakCalculationSetting::tryFrom($facility->getBreakCalculationMode())
+                ?? BreakCalculationSetting::MinuteExact,
         );
     }
 }

@@ -71,6 +71,10 @@ final class FacilityController extends AbstractController
                 'manageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
                 'switchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
                 'manageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
+                'viewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
+                'accessWorkspace' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
+                    || $this->isGranted(Permission::STAFF_MANAGE, $subject)
+                    || $this->isGranted(Permission::SCHEDULE_EDIT, $subject),
             ];
         }
 
@@ -163,6 +167,10 @@ final class FacilityController extends AbstractController
             'breakModes' => BreakCalculationSetting::cases(),
             'canSwitchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
             'canManageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
+            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
+            'canAccessWorkspace' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
+                || $this->isGranted(Permission::STAFF_MANAGE, $subject)
+                || $this->isGranted(Permission::SCHEDULE_EDIT, $subject),
         ]);
     }
 

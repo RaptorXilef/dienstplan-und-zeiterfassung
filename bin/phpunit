@@ -13,17 +13,25 @@ if (!is_file($phpunitBinary)) {
 
 $command = [PHP_BINARY];
 
-if (!extension_loaded('pdo_sqlite')) {
-    $extensionDir = ini_get('extension_dir');
-    $candidateFiles = PHP_OS_FAMILY === 'Windows'
-        ? ['php_pdo_sqlite.dll', 'pdo_sqlite.dll']
-        : ['pdo_sqlite.so'];
+$requiredExtensions = ['pdo_sqlite', 'zip'];
+$extensionDir = ini_get('extension_dir');
 
-    if (is_string($extensionDir) && $extensionDir !== '') {
+if (is_string($extensionDir) && $extensionDir !== '') {
+    $normalizedExtensionDir = rtrim($extensionDir, '/\\');
+
+    foreach ($requiredExtensions as $extension) {
+        if (extension_loaded($extension)) {
+            continue;
+        }
+
+        $candidateFiles = PHP_OS_FAMILY === 'Windows'
+            ? ['php_'.$extension.'.dll', $extension.'.dll']
+            : [$extension.'.so'];
+
         foreach ($candidateFiles as $file) {
-            if (is_file(rtrim($extensionDir, '/\\').DIRECTORY_SEPARATOR.$file)) {
+            if (is_file($normalizedExtensionDir.DIRECTORY_SEPARATOR.$file)) {
                 $command[] = '-d';
-                $command[] = 'extension=pdo_sqlite';
+                $command[] = 'extension='.$extension;
                 break;
             }
         }

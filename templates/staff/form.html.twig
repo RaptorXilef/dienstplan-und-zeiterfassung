@@ -1,0 +1,96 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ isEdit ? 'Mitarbeiter bearbeiten' : 'Mitarbeiter anlegen' }}: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>{{ isEdit ? 'Mitarbeiter bearbeiten' : 'Neuen Mitarbeiter anlegen' }}</h1>
+            <p class="text-muted">{{ facility.name }} - Planungsjahr {{ facility.planningYear }}</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
+    </section>
+
+    <section class="card">
+        {% if error %}
+            <div class="flash flash-error" role="alert">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="staff-display-name">Name</label>
+                    <input id="staff-display-name" name="display_name" type="text" required maxlength="160" value="{{ formValues.display_name }}">
+                </div>
+                <div class="form-field">
+                    <label for="staff-personnel-number">Personalnummer (optional)</label>
+                    <input id="staff-personnel-number" name="personnel_number" type="text" maxlength="64" value="{{ formValues.personnel_number }}">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="staff-area">Bereich / Etage</label>
+                    <select id="staff-area" name="area_id">
+                        <option value="">Ohne Zuordnung</option>
+                        {% for area in areas %}
+                            <option value="{{ area.id.toString }}" {% if formValues.area_id == area.id.toString %}selected{% endif %}>{{ area.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-field">
+                    <label for="staff-weekly-work-days">Wochenarbeitstage (1 bis 5)</label>
+                    <input id="staff-weekly-work-days" name="weekly_work_days" type="number" min="1" max="5" required value="{{ formValues.weekly_work_days }}">
+                </div>
+                <div class="form-field">
+                    <label for="staff-weekly-hours">Wochenstunden (1 bis 60)</label>
+                    <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="staff-annual-leave">Jahresurlaub (Tage)</label>
+                    <input id="staff-annual-leave" name="annual_leave_days" type="text" required value="{{ formValues.annual_leave_days }}">
+                </div>
+                <div class="form-field">
+                    <label for="staff-carryover-leave">Resturlaub Vorjahr (Tage)</label>
+                    <input id="staff-carryover-leave" name="carryover_leave_days" type="text" required value="{{ formValues.carryover_leave_days }}">
+                </div>
+                <div class="form-field">
+                    <label for="staff-overtime-carryover">Ueberstunden-Uebertrag (Minuten)</label>
+                    <input id="staff-overtime-carryover" name="overtime_carryover_minutes" type="number" required value="{{ formValues.overtime_carryover_minutes }}">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="staff-azv-days">AZV-Tage</label>
+                    <input id="staff-azv-days" name="azv_days" type="text" required value="{{ formValues.azv_days }}">
+                </div>
+                <div class="form-field">
+                    <label for="staff-regeneration-days">Regenerationstage (RT)</label>
+                    <input id="staff-regeneration-days" name="regeneration_days" type="text" required value="{{ formValues.regeneration_days }}">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <label class="checkbox-field">
+                    <input type="checkbox" name="is_minor" value="1" {% if formValues.is_minor %}checked{% endif %}>
+                    <span>Jugendlich (unter 18 Jahre - JArbSchG-Pausenregeln)</span>
+                </label>
+                <label class="checkbox-field">
+                    <input type="checkbox" name="is_active" value="1" {% if formValues.is_active %}checked{% endif %}>
+                    <span>Mitarbeiter aktiv</span>
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">{{ isEdit ? 'Aenderungen speichern' : 'Mitarbeiter speichern' }}</button>
+                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Abbrechen</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

@@ -41,8 +41,14 @@
                         </div>
                     </dl>
                     <div class="card-actions">
+                        {% if perms.viewStaff %}
+                            <a class="btn btn-primary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
+                        {% endif %}
+                        {% if perms.accessWorkspace %}
+                            <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich / ZIP</a>
+                        {% endif %}
                         {% if perms.manageSettings %}
-                            <a class="btn btn-primary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Einstellungen</a>
+                            <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Einstellungen</a>
                         {% endif %}
                         {% if perms.manageUsers %}
                             <a class="btn btn-secondary" href="{{ path('app_identity_users_index', {facility: facility.idString}) }}">Konten</a>

@@ -1,0 +1,184 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Mitarbeitende: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Mitarbeitende: {{ facility.name }}</h1>
+            <p class="text-muted">
+                Planungsjahr {{ facility.planningYear }} - {{ facility.storageMode.label }}
+            </p>
+        </div>
+        <div class="card-actions">
+            {% if canManageStaff and listResult.workspaceLoaded %}
+                <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Mitarbeiter anlegen</a>
+            {% endif %}
+            {% if canAccessWorkspace %}
+                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Arbeitsbereich / ZIP</a>
+            {% endif %}
+            {% if canManageSettings %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString}) }}">Einstellungen</a>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
+        </div>
+    </section>
+
+    {% if isFileZipMode and listResult.workspaceLoaded and listResult.isDirty %}
+        <div class="banner banner-warning" role="status">
+            <div>
+                <strong>Ungespeicherte Aenderungen:</strong>
+                Ihre Aenderungen an den Mitarbeiterdaten sind aktuell nur in Ihrer Sitzung gespeichert.
+            </div>
+            <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facility.id.toString}) }}">Arbeitsdatei (.zip) herunterladen</a>
+        </div>
+    {% endif %}
+
+    {% if not listResult.workspaceLoaded %}
+        <section class="card empty-state">
+            <h2>Kein Arbeitsbereich geladen</h2>
+            <p class="text-muted">
+                Diese Einrichtung arbeitet im Datei-/ZIP-Modus. Laden Sie zuerst Ihre .zip-Arbeitsdatei hoch oder starten Sie einen neuen leeren Arbeitsbereich.
+            </p>
+            {% if canAccessWorkspace %}
+                <div class="card-actions">
+                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                </div>
+            {% endif %}
+        </section>
+    {% elseif listResult.includesSensitiveBalances %}
+        {% if listResult.detailMembers is empty %}
+            <section class="card empty-state">
+                <p>Noch keine Mitarbeitenden fuer das Planungsjahr {{ facility.planningYear }} angelegt.</p>
+                {% if canManageStaff %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Ersten Mitarbeiter anlegen</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <section class="card table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Bereich</th>
+                            <th>Vertrag</th>
+                            <th>Urlaub / Rest</th>
+                            <th>Uebertrag</th>
+                            <th>AZV / RT</th>
+                            <th>Status</th>
+                            {% if canManageStaff %}
+                                <th>Aktionen</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for member in listResult.detailMembers %}
+                            <tr>
+                                <td>
+                                    <strong>{{ member.displayName }}</strong>
+                                    {% if member.personnelNumber %}
+                                        <div class="text-muted">PNr: {{ member.personnelNumber }}</div>
+                                    {% endif %}
+                                    {% if member.isMinor %}
+                                        <span class="badge badge-warning">Jugendlich (&lt; 18)</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if member.areaName %}
+                                        <span class="badge">{{ member.areaName }}</span>
+                                    {% else %}
+                                        <span class="text-muted">Ohne Bereich</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ member.weeklyHours|number_format(1, ',', '.') }} h / {{ member.weeklyWorkDays }} Tage</td>
+                                <td>{{ member.annualLeaveDays|number_format(2, ',', '.') }} / {{ member.carryoverLeaveDays|number_format(2, ',', '.') }} T</td>
+                                <td>{{ member.formatOvertimeCarryover }}</td>
+                                <td>{{ member.azvDays|number_format(2, ',', '.') }} / {{ member.regenerationDays|number_format(2, ',', '.') }} T</td>
+                                <td>
+                                    {% if member.isActive %}
+                                        <span class="badge">Aktiv</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Inaktiv</span>
+                                    {% endif %}
+                                </td>
+                                {% if canManageStaff %}
+                                    <td>
+                                        <div class="inline-form">
+                                            <a class="btn btn-secondary" href="{{ path('app_staff_edit', {id: facility.id.toString, staffId: member.id.toString}) }}">Bearbeiten</a>
+                                            <form method="post" action="{{ path('app_staff_toggle_active', {id: facility.id.toString, staffId: member.id.toString}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
+                                                <button type="submit" class="btn btn-secondary">{{ member.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                                            </form>
+                                            <button type="button" class="btn btn-danger" data-dialog-open="delete-staff-{{ member.id.toString }}">Entfernen</button>
+                                        </div>
+                                        <dialog id="delete-staff-{{ member.id.toString }}" class="app-dialog" aria-labelledby="delete-staff-title-{{ member.id.toString }}">
+                                            <h3 id="delete-staff-title-{{ member.id.toString }}">Mitarbeiter entfernen?</h3>
+                                            <p>
+                                                Soll <strong>{{ member.displayName }}</strong> inklusive zugehoeriger Wochenzeilen aus diesem Arbeitsbereich entfernt werden?
+                                            </p>
+                                            <div class="form-actions">
+                                                <form method="post" action="{{ path('app_staff_delete', {id: facility.id.toString, staffId: member.id.toString}) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('staff_delete_' ~ member.id.toString) }}">
+                                                    <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                                                </form>
+                                                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                            </div>
+                                        </dialog>
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        {% endif %}
+    {% else %}
+        {% if listResult.planningMembers is empty %}
+            <section class="card empty-state">
+                <p>Noch keine Mitarbeitenden fuer das Planungsjahr {{ facility.planningYear }} vorhanden.</p>
+            </section>
+        {% else %}
+            <section class="card table-wrap">
+                <p class="text-muted">Planungsansicht ohne sensible Konten- und Saldendaten.</p>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Bereich</th>
+                            <th>Wochenstunden</th>
+                            <th>Wochenarbeitstage</th>
+                            <th>Jugendschutz</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for member in listResult.planningMembers %}
+                            <tr>
+                                <td><strong>{{ member.displayName }}</strong></td>
+                                <td>
+                                    {% if member.areaName %}
+                                        <span class="badge">{{ member.areaName }}</span>
+                                    {% else %}
+                                        <span class="text-muted">Ohne Bereich</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ member.weeklyHours|number_format(1, ',', '.') }} h</td>
+                                <td>{{ member.weeklyWorkDays }} Tage</td>
+                                <td>{{ member.isMinor ? 'Jugendlich (< 18)' : 'Erwachsen' }}</td>
+                                <td>
+                                    {% if member.isActive %}
+                                        <span class="badge">Aktiv</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Inaktiv</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </section>
+        {% endif %}
+    {% endif %}
+{% endblock %}
