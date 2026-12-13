@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Identity;
 
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -15,8 +17,23 @@ use PHPUnit\Framework\TestCase;
 
 final class UserEntityTest extends TestCase
 {
-    public function testGlobalAdminMustNotHaveFacilityId(): void
+    public function testGlobalSuperAdminAndAdminMustNotHaveFacilityOrCarrierId(): void
     {
+        $superAdmin = new UserEntity(
+            id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000009'),
+            email: '  SUPER@Example.Test ',
+            displayName: 'Superadmin',
+            passwordHash: '$2y$10$examplehashvalue',
+            role: UserRole::SuperAdmin,
+        );
+
+        self::assertSame('super@example.test', $superAdmin->getEmail());
+        self::assertTrue($superAdmin->isSuperAdmin());
+        self::assertTrue($superAdmin->isSystemAdmin());
+        self::assertNull($superAdmin->getFacilityId());
+        self::assertNull($superAdmin->carrierId());
+        self::assertContains('ROLE_SUPER_ADMIN', $superAdmin->getRoles());
+
         $admin = new UserEntity(
             id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000010'),
             email: '  ADMIN@Example.Test ',
@@ -27,6 +44,7 @@ final class UserEntityTest extends TestCase
         );
 
         self::assertSame('admin@example.test', $admin->getEmail());
+        self::assertFalse($admin->isSuperAdmin());
         self::assertTrue($admin->isSystemAdmin());
         self::assertNull($admin->getFacilityId());
         self::assertContains('ROLE_ADMIN', $admin->getRoles());
@@ -41,6 +59,33 @@ final class UserEntityTest extends TestCase
             passwordHash: '$2y$10$examplehashvalue',
             role: UserRole::Admin,
             facilityId: FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000001'),
+        );
+    }
+
+    public function testCarrierRoleRequiresCarrierIdAndForbidsFacilityId(): void
+    {
+        $carrierId = CarrierId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000000c001');
+        $carrier = new UserEntity(
+            id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000019'),
+            email: 'carrier@example.test',
+            displayName: 'Carrier User',
+            passwordHash: '$2y$10$examplehashvalue',
+            role: UserRole::Carrier,
+            carrierId: $carrierId,
+        );
+
+        self::assertSame($carrierId->toString(), $carrier->carrierId()?->toString());
+        self::assertNull($carrier->getFacilityId());
+        self::assertFalse($carrier->isSystemAdmin());
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        new UserEntity(
+            id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000020'),
+            email: 'carrier-missing@example.test',
+            displayName: 'Invalid Carrier',
+            passwordHash: '$2y$10$examplehashvalue',
+            role: UserRole::Carrier,
         );
     }
 
@@ -101,6 +146,23 @@ final class UserEntityTest extends TestCase
 
         self::assertSame([], $mitarbeiter->getAllowedAreaIds());
         self::assertSame('0194a3b2-c4d5-7e8f-9a0b-000000000201', $mitarbeiter->getLinkedStaffId()?->toString());
+    }
+
+    public function testPlanerRejectsForbiddenDelegatedStaffDelete(): void
+    {
+        $facilityId = FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000001');
+
+        $this->expectException(\InvalidArgumentException::class);
+
+        new UserEntity(
+            id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000022'),
+            email: 'planer-bad@example.test',
+            displayName: 'Planer Bad Delegation',
+            passwordHash: '$2y$10$examplehashvalue',
+            role: UserRole::Planer,
+            facilityId: $facilityId,
+            delegatedPermissions: [Permission::StaffDelete],
+        );
     }
 
     public function testInvalidEmailThrows(): void

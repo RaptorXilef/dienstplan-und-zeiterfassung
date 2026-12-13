@@ -1,0 +1,74 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Sicherheits-Audit-Log - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Sicherheits-Audit-Log</h1>
+            <p class="text-muted">Unveraenderliches Protokoll sicherheitsrelevanter Benutzer- und Berechtigungsaenderungen (nur Superadmin).</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_identity_users_index') }}">Zu Benutzerkonten</a>
+    </section>
+
+    <section class="card">
+        <form method="get" action="{{ path('app_admin_audit_log_index') }}" class="inline-form">
+            <label for="audit-action-filter">Aktion filtern:</label>
+            <select id="audit-action-filter" name="action">
+                <option value="">Alle Aktionen</option>
+                {% for action in actions %}
+                    <option value="{{ action.value }}" {% if actionFilter == action.value %}selected{% endif %}>
+                        {{ action.label }} ({{ action.value }})
+                    </option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-secondary">Filtern</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Protokolleintraege (neueste 200)</h2>
+        {% if entries is empty %}
+            <p class="text-muted">Noch keine Eintraege im Sicherheits-Audit-Log vorhanden.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Zeitpunkt (UTC)</th>
+                            <th>Akteur</th>
+                            <th>Aktion</th>
+                            <th>Ziel</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for entry in entries %}
+                            <tr>
+                                <td>{{ entry.occurredAt|date('Y-m-d H:i:s', 'UTC') }}</td>
+                                <td>{{ entry.actorEmail ?? 'System / CLI' }}</td>
+                                <td>
+                                    <span class="badge">{{ actionLabels[entry.action] ?? entry.action }}</span>
+                                    <div class="text-muted"><code>{{ entry.action }}</code></div>
+                                </td>
+                                <td>
+                                    {{ entry.targetType }}
+                                    {% if entry.targetId %}
+                                        <div class="text-muted"><code>{{ entry.targetId }}</code></div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if entry.metadata is not empty %}
+                                        <code>{{ entry.metadata|json_encode }}</code>
+                                    {% else %}
+                                        <span class="text-muted">-</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

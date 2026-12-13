@@ -6,11 +6,16 @@
     <section class="page-header">
         <div>
             <h1>Einrichtungen</h1>
-            <p class="text-muted">Angemeldet als {{ actor.displayName }} ({{ actor.primaryRole.label }})</p>
+            <p class="text-muted">Angemeldet als {{ actor.displayName }} ({{ actor.highestRole.label }})</p>
         </div>
-        {% if canCreateFacility %}
-            <a class="btn btn-primary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
-        {% endif %}
+        <div class="card-actions">
+            {% if canManageCarriers %}
+                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+            {% endif %}
+            {% if canCreateFacility %}
+                <a class="btn btn-primary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
+            {% endif %}
+        </div>
     </section>
 
     {% if facilities is empty %}
@@ -28,6 +33,16 @@
                     </div>
                     <dl class="meta-list">
                         <div>
+                            <dt>Traeger</dt>
+                            <dd>
+                                {% if facility.carrierIdString and carrierNamesById[facility.carrierIdString] is defined %}
+                                    {{ carrierNamesById[facility.carrierIdString] }}
+                                {% else %}
+                                    Eigenstaendig
+                                {% endif %}
+                            </dd>
+                        </div>
+                        <div>
                             <dt>Planungsjahr</dt>
                             <dd>{{ facility.planningYear }}</dd>
                         </div>
@@ -40,6 +55,11 @@
                             <dd>{{ facility.areas|length }}</dd>
                         </div>
                     </dl>
+                    {% if facility.storageMode.value == 'file_zip' %}
+                        <p class="text-muted">
+                            Hinweis (Datei-/ZIP-Modus): Operative Personal- und Dienstplandaten dieser Einrichtung werden lokal in einer .zip-Arbeitsdatei verwaltet und nicht dauerhaft auf dem Server gespeichert.
+                        </p>
+                    {% endif %}
                     <div class="card-actions">
                         {% if perms.viewSchedule %}
                             <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>

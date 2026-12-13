@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Facility\Application\ListFacilities;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\UserRole;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 
@@ -26,6 +27,15 @@ final readonly class ListFacilitiesForActorHandler
 
         if ($actor->isSystemAdmin()) {
             return $this->facilityRepository->findAllOrdered();
+        }
+
+        if ($actor->highestRole() === UserRole::Carrier) {
+            $carrierId = $actor->carrierId();
+            if ($carrierId === null) {
+                return [];
+            }
+
+            return $this->facilityRepository->findByCarrierId($carrierId);
         }
 
         $facilityId = $actor->getFacilityId();

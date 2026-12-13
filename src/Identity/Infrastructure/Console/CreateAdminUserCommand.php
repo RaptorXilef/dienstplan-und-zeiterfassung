@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Console;
 
 use App\Contracts\Security\UserRole;
+use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
+use App\Identity\Domain\SecurityAuditAction;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -22,6 +24,7 @@ final class CreateAdminUserCommand extends Command
 {
     public function __construct(
         private readonly CreateUserHandler $createUserHandler,
+        private readonly SecurityAuditLogger $auditLogger,
     ) {
         parent::__construct();
     }
@@ -76,6 +79,18 @@ final class CreateAdminUserCommand extends Command
                 role: UserRole::Admin,
                 facilityId: null,
             ));
+
+            $this->auditLogger->record(
+                actor: null,
+                action: SecurityAuditAction::CliAdminCreated,
+                targetType: 'user',
+                targetId: $admin->getIdString(),
+                metadata: [
+                    'email' => $admin->getEmail(),
+                    'role' => $admin->highestRole()->value,
+                    'source' => 'cli',
+                ],
+            );
         } catch (\InvalidArgumentException $exception) {
             $io->error($exception->getMessage());
 

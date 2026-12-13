@@ -16,6 +16,7 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
@@ -78,6 +79,11 @@ final class StaffManagementHandlersTest extends TestCase
                 return [$this->summary];
             }
 
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return $this->summary->carrierId !== null && $this->summary->carrierId->equals($carrierId) ? [$this->summary] : [];
+            }
+
             public function findAreasByFacilityId(FacilityId $facilityId): array
             {
                 return $facilityId->equals($this->summary->id) ? $this->areas : [];
@@ -130,6 +136,11 @@ final class StaffManagementHandlersTest extends TestCase
             public function generateFacilityId(): FacilityId
             {
                 return FacilityId::fromString($this->generateUuidV7());
+            }
+
+            public function generateCarrierId(): CarrierId
+            {
+                return CarrierId::fromString($this->generateUuidV7());
             }
 
             public function generateUserId(): UserId

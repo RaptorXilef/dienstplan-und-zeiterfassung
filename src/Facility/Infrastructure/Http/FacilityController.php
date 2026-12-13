@@ -22,12 +22,15 @@ use App\Facility\Application\ManageAreas\RenameAreaCommand;
 use App\Facility\Application\ManageAreas\RenameAreaHandler;
 use App\Facility\Application\ManageAreas\ReorderAreasCommand;
 use App\Facility\Application\ManageAreas\ReorderAreasHandler;
+use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
+use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeCommand;
 use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeHandler;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -41,6 +44,7 @@ final class FacilityController extends AbstractController
     public function __construct(
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly FacilityRepositoryInterface $facilityRepository,
+        private readonly CarrierRepositoryInterface $carrierRepository,
         private readonly ListFacilitiesForActorHandler $listFacilitiesHandler,
         private readonly CreateFacilityHandler $createFacilityHandler,
         private readonly UpdateFacilitySettingsHandler $updateFacilitySettingsHandler,
@@ -64,34 +68,44 @@ final class FacilityController extends AbstractController
         $actor = $this->actorProvider->requireCurrentActor();
         $facilities = $this->listFacilitiesHandler->handle($actor);
 
+        $carrierNamesById = [];
+        foreach ($this->carrierRepository->findAllOrdered() as $carrier) {
+            $carrierNamesById[$carrier->getIdString()] = $carrier->getName();
+        }
+
         $permissionsByFacility = [];
         foreach ($facilities as $facility) {
-            $subject = FacilityAccessSubject::forFacility($facility->getId());
+            $subject = FacilityAccessSubject::forFacility($facility->getId(), $facility->getCarrierId());
             $permissionsByFacility[$facility->getIdString()] = [
-                'viewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
-                'manageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
-                'switchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
-                'manageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
-                'viewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
-                'accessWorkspace' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
-                    || $this->isGranted(Permission::STAFF_MANAGE, $subject)
-                    || $this->isGranted(Permission::SCHEDULE_EDIT, $subject),
+                'viewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+                'manageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+                'switchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
+                'manageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
+                    || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
+                'viewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+                'accessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+                    || $this->isGranted(Permission::StaffCreate->value, $subject)
+                    || $this->isGranted(Permission::StaffEdit->value, $subject)
+                    || $this->isGranted(Permission::ScheduleEdit->value, $subject),
             ];
         }
 
         return $this->render('facility/index.html.twig', [
             'actor' => $actor,
             'facilities' => $facilities,
+            'carrierNamesById' => $carrierNamesById,
             'permissionsByFacility' => $permissionsByFacility,
-            'canCreateFacility' => $this->isGranted(Permission::FACILITY_CREATE),
+            'canCreateFacility' => $this->isGranted(Permission::FacilityCreate->value),
+            'canManageCarriers' => $this->isGranted(Permission::CarrierManage->value),
         ]);
     }
 
     #[Route('/facilities/new', name: 'app_facility_create', methods: ['GET', 'POST'])]
     public function create(Request $request): Response
     {
-        $this->denyAccessUnlessGranted(Permission::FACILITY_CREATE);
+        $this->denyAccessUnlessGranted(Permission::FacilityCreate->value);
 
+        $carriers = $this->carrierRepository->findAllOrdered();
         $error = null;
         $formValues = [
             'name' => '',
@@ -100,6 +114,7 @@ final class FacilityController extends AbstractController
             'storage_mode' => FacilityStorageMode::Database->value,
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => 3,
+            'carrier_id' => '',
         ];
 
         if ($request->isMethod('POST')) {
@@ -112,6 +127,7 @@ final class FacilityController extends AbstractController
                 'storage_mode' => $request->request->getString('storage_mode', FacilityStorageMode::Database->value),
                 'break_calculation_mode' => $request->request->getString('break_calculation_mode', BreakCalculationSetting::MinuteExact->value),
                 'default_view_detail_level' => $request->request->getInt('default_view_detail_level', 3),
+                'carrier_id' => trim($request->request->getString('carrier_id')),
             ];
 
             $type = FacilityType::tryFrom($formValues['type']);
@@ -121,6 +137,10 @@ final class FacilityController extends AbstractController
                 $error = 'Bitte gueltigen Einrichtungstyp und Speichermodus waehlen.';
             } else {
                 try {
+                    $carrierId = $formValues['carrier_id'] !== ''
+                        ? CarrierId::fromString($formValues['carrier_id'])
+                        : null;
+
                     $facility = $this->createFacilityHandler->handle(new CreateFacilityCommand(
                         name: $formValues['name'],
                         type: $type,
@@ -128,12 +148,13 @@ final class FacilityController extends AbstractController
                         storageMode: $storageMode,
                         breakCalculationMode: $formValues['break_calculation_mode'],
                         defaultViewDetailLevel: $formValues['default_view_detail_level'],
+                        carrierId: $carrierId,
                     ));
 
                     $this->addFlash('success', 'Einrichtung wurde angelegt.');
 
                     return $this->redirectToRoute('app_facility_settings', ['id' => $facility->getIdString()]);
-                } catch (\InvalidArgumentException $exception) {
+                } catch (\InvalidArgumentException|CarrierNotFoundException $exception) {
                     $error = $exception->getMessage();
                 }
             }
@@ -145,6 +166,7 @@ final class FacilityController extends AbstractController
             'facilityTypes' => FacilityType::cases(),
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
+            'carriers' => $carriers,
         ]);
     }
 
@@ -152,13 +174,15 @@ final class FacilityController extends AbstractController
     public function settings(string $id): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject);
-
         $facility = $this->facilityRepository->findById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId());
+        $this->denyAccessUnlessGranted(Permission::FacilityManageSettings->value, $subject);
+
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
+
+        $canManageCarriers = $this->isGranted(Permission::CarrierManage->value);
 
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
@@ -166,13 +190,17 @@ final class FacilityController extends AbstractController
             'facilityTypes' => FacilityType::cases(),
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
-            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
-            'canSwitchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
-            'canManageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
-            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
-            'canAccessWorkspace' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
-                || $this->isGranted(Permission::STAFF_MANAGE, $subject)
-                || $this->isGranted(Permission::SCHEDULE_EDIT, $subject),
+            'carriers' => $canManageCarriers ? $this->carrierRepository->findAllOrdered() : [],
+            'canManageCarriers' => $canManageCarriers,
+            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canSwitchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
+            'canManageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
+                || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
+            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+                || $this->isGranted(Permission::StaffCreate->value, $subject)
+                || $this->isGranted(Permission::StaffEdit->value, $subject)
+                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
         ]);
     }
 
@@ -180,8 +208,9 @@ final class FacilityController extends AbstractController
     public function updateSettings(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject);
+        $facility = $this->facilityRepository->findById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId());
+        $this->denyAccessUnlessGranted(Permission::FacilityManageSettings->value, $subject);
 
         $this->assertValidCsrfToken('facility_settings_'.$facilityId->toString(), $request->request->getString('_token'));
 
@@ -202,7 +231,23 @@ final class FacilityController extends AbstractController
                 return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
             }
 
-            $this->denyAccessUnlessGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
+            $this->denyAccessUnlessGranted(Permission::FacilitySwitchStorageMode->value, $subject);
+        }
+
+        $updateCarrier = false;
+        $carrierId = null;
+        if ($request->request->has('carrier_id') && $this->isGranted(Permission::CarrierManage->value)) {
+            $updateCarrier = true;
+            $rawCarrierId = trim($request->request->getString('carrier_id'));
+            if ($rawCarrierId !== '') {
+                try {
+                    $carrierId = CarrierId::fromString($rawCarrierId);
+                } catch (\InvalidArgumentException) {
+                    $this->addFlash('error', 'Ungueltige Traeger-ID.');
+
+                    return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+                }
+            }
         }
 
         try {
@@ -213,6 +258,8 @@ final class FacilityController extends AbstractController
                 planningYear: $request->request->getInt('planning_year'),
                 breakCalculationMode: $request->request->getString('break_calculation_mode'),
                 defaultViewDetailLevel: $request->request->getInt('default_view_detail_level'),
+                updateCarrier: $updateCarrier,
+                carrierId: $carrierId,
             ));
 
             if ($requestedStorageMode !== null) {
@@ -225,7 +272,7 @@ final class FacilityController extends AbstractController
             $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');
         } catch (FacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
-        } catch (\InvalidArgumentException $exception) {
+        } catch (\InvalidArgumentException|CarrierNotFoundException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -236,8 +283,9 @@ final class FacilityController extends AbstractController
     public function switchStorageMode(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
+        $facility = $this->facilityRepository->findById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId());
+        $this->denyAccessUnlessGranted(Permission::FacilitySwitchStorageMode->value, $subject);
 
         $this->assertValidCsrfToken('facility_storage_mode_'.$facilityId->toString(), $request->request->getString('_token'));
 
@@ -266,7 +314,11 @@ final class FacilityController extends AbstractController
     public function createArea(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
         $this->assertValidCsrfToken('facility_area_create_'.$facilityId->toString(), $request->request->getString('_token'));
 
         try {
@@ -290,7 +342,11 @@ final class FacilityController extends AbstractController
     {
         $facilityId = $this->parseFacilityId($id);
         $parsedAreaId = $this->parseAreaId($areaId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
         $this->assertValidCsrfToken('facility_area_rename_'.$parsedAreaId->toString(), $request->request->getString('_token'));
 
         try {
@@ -315,7 +371,11 @@ final class FacilityController extends AbstractController
     {
         $facilityId = $this->parseFacilityId($id);
         $parsedAreaId = $this->parseAreaId($areaId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
         $this->assertValidCsrfToken('facility_area_delete_'.$parsedAreaId->toString(), $request->request->getString('_token'));
 
         try {
@@ -338,7 +398,11 @@ final class FacilityController extends AbstractController
     public function reorderAreas(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
         $this->assertValidCsrfToken('facility_area_reorder_'.$facilityId->toString(), $request->request->getString('_token'));
 
         $rawOrder = $request->request->all('area_ids');

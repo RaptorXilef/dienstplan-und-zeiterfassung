@@ -7,6 +7,7 @@ namespace App\Facility\Application\Port;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
 interface FacilityRepositoryInterface
@@ -17,6 +18,11 @@ interface FacilityRepositoryInterface
      * @return list<FacilityEntity>
      */
     public function findAllOrdered(): array;
+
+    /**
+     * @return list<FacilityEntity>
+     */
+    public function findByCarrierId(CarrierId $carrierId): array;
 
     public function findAreaById(AreaId $areaId): ?FacilityAreaEntity;
 

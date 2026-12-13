@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\StaffManagement\Application\ListStaffMembers;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -18,14 +21,17 @@ final readonly class ListStaffMembersHandler
     ) {
     }
 
-    public function handle(FacilityId $facilityId, UserRole $actorRole): StaffListResult
+    public function handle(FacilityId $facilityId, UserRole|AuthenticatedActorInterface $actorOrRole): StaffListResult
     {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
             throw new \InvalidArgumentException(sprintf('Einrichtung "%s" wurde nicht gefunden.', $facilityId->toString()));
         }
 
-        $includesSensitive = $actorRole === UserRole::Admin || $actorRole === UserRole::Leitung;
+        $includesSensitive = $actorOrRole instanceof AuthenticatedActorInterface
+            ? $actorOrRole->hasEffectivePermission(Permission::StaffViewSensitiveData)
+            : in_array(Permission::StaffViewSensitiveData, RoleDefaultPermissions::forRole($actorOrRole), true);
+
         $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
 
         if ($snapshot === null) {

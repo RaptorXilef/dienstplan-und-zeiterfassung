@@ -49,12 +49,12 @@ final class ScheduleController extends AbstractController
     public function index(string $facilityId): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $this->denyAccessUnlessGranted(
-            Permission::SCHEDULE_VIEW_PUBLIC,
-            FacilityAccessSubject::forFacility($parsedFacilityId),
+            Permission::ScheduleViewPublic->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
         );
 
-        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -80,8 +80,9 @@ final class ScheduleController extends AbstractController
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $this->assertValidIsoWeek($year, $week);
 
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
 
@@ -104,16 +105,17 @@ final class ScheduleController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $canAccessWorkspace = $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
-            || $this->isGranted(Permission::STAFF_MANAGE, $subject)
-            || $this->hasAnyEditGrant($parsedFacilityId, $actor);
+        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+            || $this->isGranted(Permission::StaffCreate->value, $subject)
+            || $this->isGranted(Permission::StaffEdit->value, $subject)
+            || $this->hasAnyEditGrant($parsedFacilityId, $actor, $facility?->carrierId);
 
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
             'isFileZipMode' => $schedule->storageMode === FacilityStorageMode::FileZip,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
-            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
-            'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
+            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
             'canAccessWorkspace' => $canAccessWorkspace,
         ]);
     }
@@ -214,24 +216,25 @@ final class ScheduleController extends AbstractController
 
     private function denyUnlessCanEditAnyScope(FacilityId $facilityId, AuthenticatedActorInterface $actor): void
     {
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
         $this->denyAccessUnlessGranted(
-            Permission::SCHEDULE_VIEW_PUBLIC,
-            FacilityAccessSubject::forFacility($facilityId),
+            Permission::ScheduleViewPublic->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId),
         );
 
-        if (!$this->hasAnyEditGrant($facilityId, $actor)) {
+        if (!$this->hasAnyEditGrant($facilityId, $actor, $facility?->carrierId)) {
             throw $this->createAccessDeniedException('Keine Bearbeitungsberechtigung fuer den Wochenplan.');
         }
     }
 
-    private function hasAnyEditGrant(FacilityId $facilityId, AuthenticatedActorInterface $actor): bool
+    private function hasAnyEditGrant(FacilityId $facilityId, AuthenticatedActorInterface $actor, ?\App\SharedKernel\Domain\CarrierId $carrierId = null): bool
     {
-        if ($this->isGranted(Permission::SCHEDULE_EDIT, FacilityAccessSubject::forFacility($facilityId))) {
+        if ($this->isGranted(Permission::ScheduleEdit->value, FacilityAccessSubject::forFacility($facilityId, $carrierId))) {
             return true;
         }
 
         foreach ($actor->getAllowedAreaIds() as $allowedAreaId) {
-            if ($this->isGranted(Permission::SCHEDULE_EDIT, FacilityAccessSubject::forArea($facilityId, $allowedAreaId))) {
+            if ($this->isGranted(Permission::ScheduleEdit->value, FacilityAccessSubject::forArea($facilityId, $allowedAreaId, $carrierId))) {
                 return true;
             }
         }

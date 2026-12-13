@@ -11,6 +11,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInterface
@@ -35,6 +36,14 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
         return array_map(
             fn (FacilityEntity $facility): FacilitySummary => $this->toSummary($facility),
             $this->facilityRepository->findAllOrdered(),
+        );
+    }
+
+    public function findSummariesByCarrierId(CarrierId $carrierId): array
+    {
+        return array_map(
+            fn (FacilityEntity $facility): FacilitySummary => $this->toSummary($facility),
+            $this->facilityRepository->findByCarrierId($carrierId),
         );
     }
 
@@ -68,6 +77,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
                 ?? BreakCalculationSetting::MinuteExact,
             defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
             keywordColorGroups: $facility->getKeywordColorGroups(),
+            carrierId: $facility->getCarrierId(),
         );
     }
 }

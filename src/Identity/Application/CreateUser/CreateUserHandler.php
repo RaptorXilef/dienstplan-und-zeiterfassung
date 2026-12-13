@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Identity\Application\CreateUser;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Identity\Application\Audit\SecurityAuditLogger;
+use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Domain\UserManagementPolicy;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -18,8 +24,12 @@ final readonly class CreateUserHandler
     public function __construct(
         private UserRepositoryInterface $userRepository,
         private FacilityDirectoryInterface $facilityDirectory,
+        private CarrierDirectoryInterface $carrierDirectory,
+        private PermissionGroupRepositoryInterface $permissionGroupRepository,
         private IdGeneratorInterface $idGenerator,
         private UserPasswordHasherInterface $passwordHasher,
+        private SecurityAuditLogger $auditLogger,
+        private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
     ) {
     }
 
@@ -35,12 +45,14 @@ final readonly class CreateUserHandler
             throw new \InvalidArgumentException(sprintf('A user account with email "%s" already exists.', $normalizedEmail));
         }
 
+        $targetFacility = null;
         if ($command->role->isFacilityScoped()) {
             if ($command->facilityId === null) {
                 throw new \InvalidArgumentException(sprintf('Role "%s" requires a facilityId.', $command->role->value));
             }
 
-            if ($this->facilityDirectory->findSummaryById($command->facilityId) === null) {
+            $targetFacility = $this->facilityDirectory->findSummaryById($command->facilityId);
+            if ($targetFacility === null) {
                 throw new \InvalidArgumentException(sprintf('Facility "%s" does not exist.', $command->facilityId->toString()));
             }
 
@@ -58,20 +70,69 @@ final readonly class CreateUserHandler
             }
         }
 
+        if ($command->role->isCarrierScoped()) {
+            if ($command->carrierId === null) {
+                throw new \InvalidArgumentException('Role "ROLE_CARRIER" requires a carrierId.');
+            }
+
+            if ($this->carrierDirectory->findById($command->carrierId) === null) {
+                throw new \InvalidArgumentException(sprintf('Carrier "%s" does not exist.', $command->carrierId->toString()));
+            }
+        }
+
+        $permissionGroup = null;
+        if ($command->permissionGroupId !== null && trim($command->permissionGroupId) !== '') {
+            $permissionGroup = $this->permissionGroupRepository->findById(trim($command->permissionGroupId));
+            if ($permissionGroup === null) {
+                throw new \InvalidArgumentException(sprintf('Permission group "%s" does not exist.', $command->permissionGroupId));
+            }
+        }
+
+        if ($command->actor !== null) {
+            $this->userManagementPolicy->assertCanCreateUser(
+                actor: $command->actor,
+                targetRole: $command->role,
+                targetCarrierId: $command->carrierId,
+                targetFacility: $targetFacility,
+                delegatedPermissions: $command->delegatedPermissions,
+                permissionGroup: $permissionGroup,
+            );
+        }
+
         $user = new UserEntity(
             id: $this->idGenerator->generateUserId(),
             email: $normalizedEmail,
             displayName: $command->displayName,
             passwordHash: 'pending',
             role: $command->role,
-            facilityId: $command->facilityId,
-            linkedStaffId: $command->linkedStaffId,
-            allowedAreaIds: $command->allowedAreaIds,
+            facilityId: $command->role->isFacilityScoped() ? $command->facilityId : null,
+            linkedStaffId: $command->role->isFacilityScoped() ? $command->linkedStaffId : null,
+            allowedAreaIds: $command->role === UserRole::Planer ? $command->allowedAreaIds : [],
             isActive: $command->isActive,
+            carrierId: $command->role->isCarrierScoped() ? $command->carrierId : null,
+            permissionGroup: $permissionGroup,
+            delegatedPermissions: $command->delegatedPermissions,
         );
 
         $user->setPasswordHash($this->passwordHasher->hashPassword($user, $command->plainPassword));
         $this->userRepository->save($user);
+
+        if ($command->actor !== null) {
+            $this->auditLogger->record(
+                actor: $command->actor,
+                action: SecurityAuditAction::UserCreated,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: [
+                    'email' => $user->getEmail(),
+                    'role' => $user->highestRole()->value,
+                    'facilityId' => $user->getFacilityIdString(),
+                    'carrierId' => $user->getCarrierIdString(),
+                    'permissionGroupId' => $user->getPermissionGroupIdString(),
+                    'delegatedPermissions' => Permission::toStrings($user->getDelegatedPermissions()),
+                ],
+            );
+        }
 
         return $user;
     }

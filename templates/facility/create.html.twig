@@ -60,9 +60,21 @@
                 </div>
             </div>
 
-            <div class="form-field">
-                <label for="facility-detail-level">Standard-Detailgrad (1 bis 6)</label>
-                <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="facility-detail-level">Standard-Detailgrad (1 bis 6)</label>
+                    <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+                </div>
+
+                <div class="form-field">
+                    <label for="facility-carrier">Traeger (optional)</label>
+                    <select id="facility-carrier" name="carrier_id">
+                        <option value="">Kein Traeger (Eigenstaendig)</option>
+                        {% for carrier in carriers %}
+                            <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>{{ carrier.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
 
             <div class="form-actions">

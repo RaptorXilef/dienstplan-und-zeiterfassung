@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Facility\Application\UpdateFacilitySettings;
 
 use App\Facility\Application\FacilityNotFoundException;
+use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
+use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 
@@ -12,6 +14,7 @@ final readonly class UpdateFacilitySettingsHandler
 {
     public function __construct(
         private FacilityRepositoryInterface $facilityRepository,
+        private CarrierRepositoryInterface $carrierRepository,
     ) {
     }
 
@@ -22,6 +25,10 @@ final readonly class UpdateFacilitySettingsHandler
             throw FacilityNotFoundException::withId($command->facilityId);
         }
 
+        if ($command->updateCarrier && $command->carrierId !== null && $this->carrierRepository->findById($command->carrierId) === null) {
+            throw CarrierNotFoundException::withId($command->carrierId);
+        }
+
         $facility->updateSettings(
             name: $command->name,
             type: $command->type,
@@ -30,6 +37,10 @@ final readonly class UpdateFacilitySettingsHandler
             defaultViewDetailLevel: $command->defaultViewDetailLevel,
             keywordColorGroups: $command->keywordColorGroups,
         );
+
+        if ($command->updateCarrier) {
+            $facility->assignCarrier($command->carrierId);
+        }
 
         $this->facilityRepository->save($facility);
 

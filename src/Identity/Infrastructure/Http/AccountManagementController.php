@@ -4,17 +4,29 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
+use App\Identity\Application\DeleteUser\DeleteUserCommand;
+use App\Identity\Application\DeleteUser\DeleteUserHandler;
+use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveCommand;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveHandler;
+use App\Identity\Application\UpdateUser\UpdateUserCommand;
+use App\Identity\Application\UpdateUser\UpdateUserHandler;
+use App\Identity\Domain\LastSuperAdminProtectionException;
+use App\Identity\Domain\PrivilegeEscalationException;
+use App\Identity\Domain\UserManagementPolicy;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -32,8 +44,13 @@ final class AccountManagementController extends AbstractController
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly UserRepositoryInterface $userRepository,
         private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly CarrierDirectoryInterface $carrierDirectory,
+        private readonly PermissionGroupRepositoryInterface $permissionGroupRepository,
         private readonly CreateUserHandler $createUserHandler,
+        private readonly UpdateUserHandler $updateUserHandler,
         private readonly ToggleUserActiveHandler $toggleUserActiveHandler,
+        private readonly DeleteUserHandler $deleteUserHandler,
+        private readonly UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
     ) {
     }
 
@@ -48,15 +65,48 @@ final class AccountManagementController extends AbstractController
             $selectedFacilityId = $this->parseFacilityId($requestedFacilityParam);
         }
 
+        $carriers = [];
+        $carrierNamesById = [];
+        foreach ($this->carrierDirectory->findAllSummaries() as $carrier) {
+            $carrierNamesById[$carrier->id->toString()] = $carrier->name;
+            if ($actor->isSystemAdmin()) {
+                $carriers[] = $carrier;
+            }
+        }
+
         if ($actor->isSystemAdmin()) {
             $facilities = $this->facilityDirectory->findAllSummaries();
             $users = $selectedFacilityId !== null
                 ? $this->userRepository->findByFacilityId($selectedFacilityId)
                 : $this->userRepository->findAllOrdered();
-            $availableRoles = UserRole::cases();
             $areas = $selectedFacilityId !== null
                 ? $this->facilityDirectory->findAreasByFacilityId($selectedFacilityId)
                 : [];
+        } elseif ($actor->highestRole() === UserRole::Carrier) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null) {
+                throw new AccessDeniedHttpException('Kein Zugriff auf die Benutzerverwaltung.');
+            }
+
+            $facilities = $this->facilityDirectory->findSummariesByCarrierId($actorCarrierId);
+            $facilityIds = array_map(static fn (FacilitySummary $summary): FacilityId => $summary->id, $facilities);
+
+            if ($selectedFacilityId !== null) {
+                $selectedSummary = $this->facilityDirectory->findSummaryById($selectedFacilityId);
+                if ($selectedSummary === null || $selectedSummary->carrierId === null || !$selectedSummary->carrierId->equals($actorCarrierId)) {
+                    throw new AccessDeniedHttpException('Kein Zugriff auf Benutzerkonten dieser Einrichtung.');
+                }
+
+                $this->denyAccessUnlessGranted(
+                    Permission::AccountManageFacilityUsers->value,
+                    FacilityAccessSubject::fromSummary($selectedSummary),
+                );
+                $users = $this->userRepository->findByFacilityId($selectedFacilityId);
+                $areas = $this->facilityDirectory->findAreasByFacilityId($selectedFacilityId);
+            } else {
+                $users = $this->userRepository->findByFacilityIds($facilityIds);
+                $areas = [];
+            }
         } else {
             $actorFacilityId = $actor->getFacilityId();
             if ($actorFacilityId === null) {
@@ -64,29 +114,57 @@ final class AccountManagementController extends AbstractController
             }
 
             $targetFacilityId = $selectedFacilityId ?? $actorFacilityId;
-            $this->denyAccessUnlessGranted(Permission::USER_MANAGE, FacilityAccessSubject::forFacility($targetFacilityId));
+            $targetSummary = $this->facilityDirectory->findSummaryById($targetFacilityId);
+            $this->denyAccessUnlessGranted(
+                Permission::AccountManageFacilityUsers->value,
+                FacilityAccessSubject::forFacility($targetFacilityId, $targetSummary?->carrierId),
+            );
 
             $selectedFacilityId = $actorFacilityId;
             $summary = $this->facilityDirectory->findSummaryById($actorFacilityId);
             $facilities = $summary !== null ? [$summary] : [];
             $users = $this->userRepository->findByFacilityId($actorFacilityId);
-            $availableRoles = UserRole::facilityScopedCases();
             $areas = $this->facilityDirectory->findAreasByFacilityId($actorFacilityId);
         }
 
+        $availableRoles = $this->userManagementPolicy->creatableRolesFor($actor);
+        if ($availableRoles === []) {
+            throw new AccessDeniedHttpException('Kein Zugriff auf die Benutzerverwaltung.');
+        }
+
+        $facilitiesById = [];
         $facilityNamesById = [];
         foreach ($facilities as $facility) {
+            $facilitiesById[$facility->id->toString()] = $facility;
             $facilityNamesById[$facility->id->toString()] = $facility->name;
         }
+
+        $manageableUserIds = [];
+        foreach ($users as $user) {
+            $userFacility = $user->getFacilityIdString() !== null
+                ? ($facilitiesById[$user->getFacilityIdString()] ?? $this->facilityDirectory->findSummaryById($user->getFacilityId()))
+                : null;
+            $manageableUserIds[$user->getIdString()] = $this->userManagementPolicy->canManageUser($actor, $user, $userFacility);
+        }
+
+        $permissionGroups = $actor->isSystemAdmin()
+            ? $this->permissionGroupRepository->findAllOrdered()
+            : [];
 
         return $this->render('identity/users.html.twig', [
             'actor' => $actor,
             'users' => $users,
+            'manageableUserIds' => $manageableUserIds,
             'facilities' => $facilities,
             'facilityNamesById' => $facilityNamesById,
+            'carriers' => $carriers,
+            'carrierNamesById' => $carrierNamesById,
             'selectedFacilityId' => $selectedFacilityId?->toString(),
             'availableRoles' => $availableRoles,
             'areas' => $areas,
+            'permissionGroups' => $permissionGroups,
+            'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
+            'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
         ]);
     }
 
@@ -94,61 +172,66 @@ final class AccountManagementController extends AbstractController
     public function create(Request $request): Response
     {
         $actor = $this->actorProvider->requireCurrentActor();
-        $this->assertValidCsrfToken('identity_user_create', $request->request->getString('_token'));
 
         $role = UserRole::tryFrom($request->request->getString('role'));
         if ($role === null) {
+            $this->assertValidCsrfToken('identity_user_create', $request->request->getString('_token'));
             $this->addFlash('error', 'Ungueltige Rolle ausgewaehlt.');
 
             return $this->redirectToRoute('app_identity_users_index');
         }
 
+        if (!$this->userManagementPolicy->canManageTargetRole($actor, $role)) {
+            throw new AccessDeniedHttpException(sprintf('Keine Berechtigung zum Anlegen von Konten mit Rolle "%s".', $role->label()));
+        }
+
         $rawFacilityId = trim($request->request->getString('facility_id'));
         $targetFacilityId = $rawFacilityId !== '' ? $this->parseFacilityId($rawFacilityId) : null;
+        $rawCarrierId = trim($request->request->getString('carrier_id'));
+        $targetCarrierId = $rawCarrierId !== '' ? $this->parseCarrierId($rawCarrierId) : null;
 
-        if ($role === UserRole::Admin) {
-            if (!$actor->isSystemAdmin()) {
-                throw new AccessDeniedHttpException('Nur System-Admins duerfen System-Admin-Konten anlegen.');
-            }
+        if ($role->isGlobal()) {
             $targetFacilityId = null;
+            $targetCarrierId = null;
+        } elseif ($role->isCarrierScoped()) {
+            $targetFacilityId = null;
+            if ($targetCarrierId === null) {
+                $this->assertValidCsrfToken('identity_user_create', $request->request->getString('_token'));
+                $this->addFlash('error', 'Fuer die Rolle Traeger muss ein Traeger ausgewaehlt werden.');
+
+                return $this->redirectToRoute('app_identity_users_index');
+            }
         } else {
-            if ($targetFacilityId === null) {
+            $targetCarrierId = null;
+            if ($targetFacilityId === null && $actor->getFacilityId() !== null) {
                 $targetFacilityId = $actor->getFacilityId();
             }
 
             if ($targetFacilityId === null) {
+                $this->assertValidCsrfToken('identity_user_create', $request->request->getString('_token'));
                 $this->addFlash('error', 'Fuer einrichtungsbezogene Rollen muss eine Einrichtung gewaehlt werden.');
 
                 return $this->redirectToRoute('app_identity_users_index');
             }
 
-            $this->denyAccessUnlessGranted(Permission::USER_MANAGE, FacilityAccessSubject::forFacility($targetFacilityId));
+            $facilitySummary = $this->facilityDirectory->findSummaryById($targetFacilityId);
+            $requiredPermission = $role === UserRole::Leitung
+                ? Permission::AccountManageLeitung->value
+                : Permission::AccountManageFacilityUsers->value;
+
+            $this->denyAccessUnlessGranted(
+                $requiredPermission,
+                FacilityAccessSubject::forFacility($targetFacilityId, $facilitySummary?->carrierId),
+            );
         }
 
-        $linkedStaffId = null;
-        $rawLinkedStaffId = trim($request->request->getString('linked_staff_id'));
-        if ($rawLinkedStaffId !== '') {
-            try {
-                $linkedStaffId = StaffId::fromString($rawLinkedStaffId);
-            } catch (\InvalidArgumentException) {
-                $this->addFlash('error', 'Ungueltige Mitarbeiter-ID (UUID erwartet).');
+        $this->assertValidCsrfToken('identity_user_create', $request->request->getString('_token'));
 
-                return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
-            }
-        }
-
-        $allowedAreaIds = [];
-        foreach ($request->request->all('allowed_area_ids') as $rawAreaId) {
-            if (is_string($rawAreaId) && trim($rawAreaId) !== '') {
-                try {
-                    $allowedAreaIds[] = AreaId::fromString($rawAreaId);
-                } catch (\InvalidArgumentException) {
-                    $this->addFlash('error', 'Ungueltige Bereichs-ID.');
-
-                    return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
-                }
-            }
-        }
+        $linkedStaffId = $this->parseOptionalStaffId($request->request->getString('linked_staff_id'));
+        $allowedAreaIds = $this->parseAreaIds($request->request->all('allowed_area_ids'));
+        $delegatedPermissions = $this->parsePermissions($request->request->all('delegated_permissions'));
+        $rawGroupId = trim($request->request->getString('permission_group_id'));
+        $permissionGroupId = $rawGroupId !== '' ? $rawGroupId : null;
 
         try {
             $this->createUserHandler->handle(new CreateUserCommand(
@@ -159,9 +242,15 @@ final class AccountManagementController extends AbstractController
                 facilityId: $targetFacilityId,
                 linkedStaffId: $linkedStaffId,
                 allowedAreaIds: $allowedAreaIds,
+                carrierId: $targetCarrierId,
+                permissionGroupId: $permissionGroupId,
+                delegatedPermissions: $delegatedPermissions,
+                actor: $actor,
             ));
 
             $this->addFlash('success', 'Benutzerkonto wurde angelegt.');
+        } catch (PrivilegeEscalationException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -169,12 +258,103 @@ final class AccountManagementController extends AbstractController
         return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
     }
 
+    #[Route('/accounts/{id}/edit', name: 'app_identity_users_edit', methods: ['GET', 'POST'])]
+    public function edit(string $id, Request $request): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetUserId = $this->parseUserId($id);
+        $targetUser = $this->userRepository->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new NotFoundHttpException('Benutzerkonto wurde nicht gefunden.');
+        }
+
+        $targetFacility = $targetUser->getFacilityId() !== null
+            ? $this->facilityDirectory->findSummaryById($targetUser->getFacilityId())
+            : null;
+
+        if (!$this->userManagementPolicy->canManageUser($actor, $targetUser, $targetFacility)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zur Bearbeitung dieses Benutzerkontos.');
+        }
+
+        if ($request->isMethod('POST')) {
+            $this->assertValidCsrfToken('identity_user_edit_'.$targetUserId->toString(), $request->request->getString('_token'));
+
+            $newRole = UserRole::tryFrom($request->request->getString('role'));
+            if ($newRole === null) {
+                $this->addFlash('error', 'Ungueltige Rolle ausgewaehlt.');
+
+                return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
+            }
+
+            $rawFacilityId = trim($request->request->getString('facility_id'));
+            $facilityId = $rawFacilityId !== '' ? $this->parseFacilityId($rawFacilityId) : null;
+            $rawCarrierId = trim($request->request->getString('carrier_id'));
+            $carrierId = $rawCarrierId !== '' ? $this->parseCarrierId($rawCarrierId) : null;
+
+            if ($newRole->isFacilityScoped() && $facilityId === null) {
+                $facilityId = $targetUser->getFacilityId() ?? $actor->getFacilityId();
+            }
+
+            $linkedStaffId = $this->parseOptionalStaffId($request->request->getString('linked_staff_id'));
+            $allowedAreaIds = $this->parseAreaIds($request->request->all('allowed_area_ids'));
+            $delegatedPermissions = $this->parsePermissions($request->request->all('delegated_permissions'));
+            $rawGroupId = trim($request->request->getString('permission_group_id'));
+            $permissionGroupId = $rawGroupId !== '' ? $rawGroupId : null;
+            $newPassword = $request->request->getString('password');
+
+            try {
+                $updated = $this->updateUserHandler->handle(new UpdateUserCommand(
+                    targetUserId: $targetUserId,
+                    actor: $actor,
+                    displayName: $request->request->getString('display_name'),
+                    role: $newRole,
+                    facilityId: $newRole->isFacilityScoped() ? $facilityId : null,
+                    carrierId: $newRole->isCarrierScoped() ? $carrierId : null,
+                    linkedStaffId: $newRole->isFacilityScoped() ? $linkedStaffId : null,
+                    allowedAreaIds: $newRole === UserRole::Planer ? $allowedAreaIds : [],
+                    permissionGroupId: $actor->isSystemAdmin() ? $permissionGroupId : $targetUser->getPermissionGroupIdString(),
+                    delegatedPermissions: $delegatedPermissions,
+                    newPlainPassword: $newPassword !== '' ? $newPassword : null,
+                ));
+
+                $this->addFlash('success', 'Benutzerkonto wurde aktualisiert.');
+
+                return $this->redirectToRoute(
+                    'app_identity_users_index',
+                    $updated->getFacilityIdString() !== null ? ['facility' => $updated->getFacilityIdString()] : [],
+                );
+            } catch (PrivilegeEscalationException $exception) {
+                throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+            } catch (LastSuperAdminProtectionException|\InvalidArgumentException $exception) {
+                $this->addFlash('error', $exception->getMessage());
+
+                return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
+            }
+        }
+
+        $facilities = $this->facilitiesForActor($actor);
+        $areas = $targetUser->getFacilityId() !== null
+            ? $this->facilityDirectory->findAreasByFacilityId($targetUser->getFacilityId())
+            : [];
+
+        return $this->render('identity/user_edit.html.twig', [
+            'actor' => $actor,
+            'targetUser' => $targetUser,
+            'facilities' => $facilities,
+            'carriers' => $actor->isSystemAdmin() ? $this->carrierDirectory->findAllSummaries() : [],
+            'areas' => $areas,
+            'availableRoles' => $this->userManagementPolicy->creatableRolesFor($actor),
+            'permissionGroups' => $actor->isSystemAdmin() ? $this->permissionGroupRepository->findAllOrdered() : [],
+            'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
+            'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
+        ]);
+    }
+
     #[Route('/accounts/{id}/toggle-active', name: 'app_identity_users_toggle_active', methods: ['POST'])]
     public function toggleActive(string $id, Request $request): Response
     {
         $actor = $this->actorProvider->requireCurrentActor();
         $targetUserId = $this->parseUserId($id);
-        $this->assertValidCsrfToken('identity_user_toggle_'.$targetUserId->toString(), $request->request->getString('_token'));
 
         $targetUser = $this->userRepository->findById($targetUserId);
         if ($targetUser === null) {
@@ -182,29 +362,152 @@ final class AccountManagementController extends AbstractController
         }
 
         $targetFacilityId = $targetUser->getFacilityId();
-        if ($targetFacilityId === null) {
-            if (!$actor->isSystemAdmin()) {
-                throw new AccessDeniedHttpException('Nur System-Admins duerfen System-Admin-Konten verwalten.');
-            }
-        } else {
-            $this->denyAccessUnlessGranted(Permission::USER_MANAGE, FacilityAccessSubject::forFacility($targetFacilityId));
+        $targetFacility = $targetFacilityId !== null
+            ? $this->facilityDirectory->findSummaryById($targetFacilityId)
+            : null;
+
+        if (!$this->userManagementPolicy->canManageUser($actor, $targetUser, $targetFacility)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Verwalten dieses Benutzerkontos.');
         }
 
+        $this->assertValidCsrfToken('identity_user_toggle_'.$targetUserId->toString(), $request->request->getString('_token'));
         $desiredActive = $request->request->getString('active') === '1';
 
         try {
             $this->toggleUserActiveHandler->handle(new ToggleUserActiveCommand(
                 targetUserId: $targetUserId,
-                actingUserId: $actor->getActorUserId(),
+                actor: $actor,
                 active: $desiredActive,
             ));
 
             $this->addFlash('success', $desiredActive ? 'Benutzerkonto wurde aktiviert.' : 'Benutzerkonto wurde deaktiviert.');
-        } catch (\InvalidArgumentException $exception) {
+        } catch (PrivilegeEscalationException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (LastSuperAdminProtectionException|\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
         return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
+    }
+
+    #[Route('/accounts/{id}/delete', name: 'app_identity_users_delete', methods: ['POST'])]
+    public function delete(string $id, Request $request): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetUserId = $this->parseUserId($id);
+
+        $targetUser = $this->userRepository->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new NotFoundHttpException('Benutzerkonto wurde nicht gefunden.');
+        }
+
+        $targetFacilityId = $targetUser->getFacilityId();
+        $targetFacility = $targetFacilityId !== null
+            ? $this->facilityDirectory->findSummaryById($targetFacilityId)
+            : null;
+
+        if (!$this->userManagementPolicy->canManageUser($actor, $targetUser, $targetFacility)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Loeschen dieses Benutzerkontos.');
+        }
+
+        $this->assertValidCsrfToken('identity_user_delete_'.$targetUserId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->deleteUserHandler->handle(new DeleteUserCommand(
+                targetUserId: $targetUserId,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Benutzerkonto wurde geloescht.');
+        } catch (PrivilegeEscalationException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (LastSuperAdminProtectionException|\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
+    }
+
+    /**
+     * @return list<FacilitySummary>
+     */
+    private function facilitiesForActor(AuthenticatedActorInterface $actor): array
+    {
+        if ($actor->isSystemAdmin()) {
+            return $this->facilityDirectory->findAllSummaries();
+        }
+
+        if ($actor->highestRole() === UserRole::Carrier && $actor->carrierId() !== null) {
+            return $this->facilityDirectory->findSummariesByCarrierId($actor->carrierId());
+        }
+
+        $facilityId = $actor->getFacilityId();
+        if ($facilityId === null) {
+            return [];
+        }
+
+        $summary = $this->facilityDirectory->findSummaryById($facilityId);
+
+        return $summary !== null ? [$summary] : [];
+    }
+
+    private function parseOptionalStaffId(string $rawLinkedStaffId): ?StaffId
+    {
+        $trimmed = trim($rawLinkedStaffId);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        try {
+            return StaffId::fromString($trimmed);
+        } catch (\InvalidArgumentException) {
+            throw new BadRequestHttpException('Ungueltige Mitarbeiter-ID (UUID erwartet).');
+        }
+    }
+
+    /**
+     * @param array<array-key, mixed> $rawAreaIds
+     *
+     * @return list<AreaId>
+     */
+    private function parseAreaIds(array $rawAreaIds): array
+    {
+        $areaIds = [];
+        foreach ($rawAreaIds as $rawAreaId) {
+            if (is_string($rawAreaId) && trim($rawAreaId) !== '') {
+                try {
+                    $areaIds[] = AreaId::fromString($rawAreaId);
+                } catch (\InvalidArgumentException) {
+                    throw new BadRequestHttpException('Ungueltige Bereichs-ID.');
+                }
+            }
+        }
+
+        return $areaIds;
+    }
+
+    /**
+     * @param array<array-key, mixed> $rawPermissions
+     *
+     * @return list<Permission>
+     */
+    private function parsePermissions(array $rawPermissions): array
+    {
+        $permissions = [];
+        foreach ($rawPermissions as $rawPermission) {
+            if (!is_string($rawPermission) || trim($rawPermission) === '') {
+                continue;
+            }
+
+            $permission = Permission::tryFrom(trim($rawPermission));
+            if ($permission === null) {
+                throw new BadRequestHttpException(sprintf('Unbekannte Berechtigung "%s".', $rawPermission));
+            }
+
+            $permissions[$permission->value] = $permission;
+        }
+
+        return array_values($permissions);
     }
 
     private function parseFacilityId(string $id): FacilityId
@@ -213,6 +516,15 @@ final class AccountManagementController extends AbstractController
             return FacilityId::fromString($id);
         } catch (\InvalidArgumentException) {
             throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function parseCarrierId(string $id): CarrierId
+    {
+        try {
+            return CarrierId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Traeger-ID.');
         }
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Security;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -18,9 +19,16 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  */
 final class FacilityAccessVoter extends Voter
 {
+    public function __construct(
+        private readonly ?FacilityDirectoryInterface $facilityDirectory = null,
+    ) {
+    }
+
     public function supportsAttribute(string $attribute): bool
     {
-        return in_array($attribute, Permission::facilityScopedPermissions(), true);
+        $permission = Permission::tryFrom($attribute);
+
+        return $permission !== null && $permission->isFacilityScopedPermission();
     }
 
     public function supportsType(string $subjectType): bool
@@ -40,56 +48,57 @@ final class FacilityAccessVoter extends Voter
             return false;
         }
 
-        if ($actor->isSystemAdmin()) {
-            if ($attribute === Permission::EMPLOYEE_VIEW_OWN_RECORDS) {
-                return $subject->staffId !== null;
-            }
-
-            return true;
-        }
-
-        $actorFacilityId = $actor->getFacilityId();
-        if ($actorFacilityId === null || !$actorFacilityId->equals($subject->facilityId)) {
+        $permission = Permission::tryFrom($attribute);
+        if ($permission === null || !$permission->isFacilityScopedPermission()) {
             return false;
         }
 
-        return match ($attribute) {
-            Permission::FACILITY_MANAGE_SETTINGS,
-            Permission::FACILITY_SWITCH_STORAGE_MODE,
-            Permission::USER_MANAGE,
-            Permission::STAFF_MANAGE,
-            Permission::SCHEDULE_VIEW_SENSITIVE => $actor->getPrimaryRole() === UserRole::Leitung,
+        if (!$this->isWithinTenantScope($actor, $subject)) {
+            return false;
+        }
 
-            Permission::STAFF_VIEW_PLANNING_DATA => in_array(
-                $actor->getPrimaryRole(),
-                [UserRole::Leitung, UserRole::Planer],
-                true,
-            ),
+        if ($permission === Permission::EmployeeViewOwnRecords) {
+            return $this->canViewEmployeeRecords($actor, $subject);
+        }
 
-            Permission::SCHEDULE_EDIT => $this->canEditSchedule($actor, $subject->areaId),
+        if ($permission === Permission::ScheduleEdit) {
+            return $this->canEditSchedule($actor, $subject->areaId);
+        }
 
-            Permission::SCHEDULE_VIEW_PUBLIC => in_array(
-                $actor->getPrimaryRole(),
-                [UserRole::Leitung, UserRole::Planer, UserRole::Mitarbeiter],
-                true,
-            ),
+        return $actor->hasEffectivePermission($permission);
+    }
 
-            Permission::EMPLOYEE_VIEW_OWN_RECORDS => $this->canViewEmployeeRecords($actor, $subject),
+    private function isWithinTenantScope(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
+    {
+        if ($actor->isSystemAdmin()) {
+            return true;
+        }
 
-            default => false,
-        };
+        if ($actor->highestRole() === UserRole::Carrier) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null) {
+                return false;
+            }
+
+            $facilityCarrierId = $subject->carrierId
+                ?? $this->facilityDirectory?->findSummaryById($subject->facilityId)?->carrierId;
+
+            return $facilityCarrierId !== null && $actorCarrierId->equals($facilityCarrierId);
+        }
+
+        $actorFacilityId = $actor->getFacilityId();
+
+        return $actorFacilityId !== null && $actorFacilityId->equals($subject->facilityId);
     }
 
     private function canEditSchedule(AuthenticatedActorInterface $actor, ?AreaId $targetAreaId): bool
     {
-        $role = $actor->getPrimaryRole();
-
-        if ($role === UserRole::Leitung) {
-            return true;
+        if (!$actor->hasEffectivePermission(Permission::ScheduleEdit)) {
+            return false;
         }
 
-        if ($role !== UserRole::Planer) {
-            return false;
+        if ($actor->highestRole() !== UserRole::Planer) {
+            return true;
         }
 
         $allowedAreaIds = $actor->getAllowedAreaIds();
@@ -116,12 +125,11 @@ final class FacilityAccessVoter extends Voter
             return false;
         }
 
-        $role = $actor->getPrimaryRole();
-        if ($role === UserRole::Leitung) {
+        if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
             return true;
         }
 
-        if ($role !== UserRole::Mitarbeiter) {
+        if (!$actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)) {
             return false;
         }
 

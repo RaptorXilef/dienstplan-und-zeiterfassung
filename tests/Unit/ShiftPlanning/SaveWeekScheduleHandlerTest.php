@@ -11,6 +11,8 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -20,6 +22,7 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -295,6 +298,11 @@ final class SaveWeekScheduleHandlerTest extends TestCase
                 return [$this->facility];
             }
 
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return $this->facility->carrierId !== null && $this->facility->carrierId->equals($carrierId) ? [$this->facility] : [];
+            }
+
             public function findAreasByFacilityId(FacilityId $facilityId): array
             {
                 return $this->facility->id->equals($facilityId) ? $this->areas : [];
@@ -385,9 +393,19 @@ final class SaveWeekScheduleHandlerTest extends TestCase
                 return $this->role;
             }
 
+            public function highestRole(): UserRole
+            {
+                return $this->role;
+            }
+
             public function getFacilityId(): ?FacilityId
             {
-                return $this->role === UserRole::Admin ? null : $this->facilityId;
+                return $this->role->isGlobal() ? null : $this->facilityId;
+            }
+
+            public function carrierId(): ?CarrierId
+            {
+                return null;
             }
 
             public function getLinkedStaffId(): ?StaffId
@@ -400,14 +418,29 @@ final class SaveWeekScheduleHandlerTest extends TestCase
                 return $this->allowedAreaIds;
             }
 
+            public function effectivePermissions(): array
+            {
+                return RoleDefaultPermissions::forRole($this->role);
+            }
+
+            public function hasEffectivePermission(Permission $permission): bool
+            {
+                return in_array($permission, $this->effectivePermissions(), true);
+            }
+
             public function isActive(): bool
             {
                 return true;
             }
 
+            public function isSuperAdmin(): bool
+            {
+                return $this->role === UserRole::SuperAdmin;
+            }
+
             public function isSystemAdmin(): bool
             {
-                return $this->role === UserRole::Admin;
+                return $this->role->isGlobal();
             }
         };
     }

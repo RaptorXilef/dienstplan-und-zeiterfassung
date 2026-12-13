@@ -119,11 +119,11 @@
                 </article>
             {% endif %}
 
-            {% if canViewSensitive %}
+            {% if canViewAnnual %}
                 <article class="card">
                     <div class="card-header">
                         <h2>Jahreszusammenfassung</h2>
-                        <span class="badge">Leitung</span>
+                        <span class="badge">Leitung / Traeger</span>
                     </div>
                     <p class="text-muted">
                         Gesamtuebersicht fuer {{ year }} mit Soll-/Ist-Stunden, Ueberstundensalden, Resturlaub, AZV, RT sowie BU-, Krank- und Karenzzaehlern.
@@ -132,7 +132,9 @@
                         <a class="btn btn-primary" href="{{ path('app_reporting_annual', {facilityId: facility.id.toString, year: year}) }}">Jahresuebersicht {{ year }}</a>
                     </div>
                 </article>
+            {% endif %}
 
+            {% if canRunYearRollover %}
                 <article class="card">
                     <div class="card-header">
                         <h2>Jahreswechsel-Assistent</h2>

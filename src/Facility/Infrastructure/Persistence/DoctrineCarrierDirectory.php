@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Facility\Infrastructure\Persistence;
+
+use App\Contracts\Facility\CarrierDirectoryInterface;
+use App\Contracts\Facility\CarrierSummary;
+use App\Facility\Application\Port\CarrierRepositoryInterface;
+use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
+use App\SharedKernel\Domain\CarrierId;
+
+final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterface
+{
+    public function __construct(
+        private CarrierRepositoryInterface $carrierRepository,
+    ) {
+    }
+
+    public function findById(CarrierId $carrierId): ?CarrierSummary
+    {
+        $carrier = $this->carrierRepository->findById($carrierId);
+        if ($carrier === null) {
+            return null;
+        }
+
+        return new CarrierSummary($carrier->getId(), $carrier->getName());
+    }
+
+    public function findAllSummaries(): array
+    {
+        return array_map(
+            static fn (CarrierEntity $carrier): CarrierSummary => new CarrierSummary($carrier->getId(), $carrier->getName()),
+            $this->carrierRepository->findAllOrdered(),
+        );
+    }
+}

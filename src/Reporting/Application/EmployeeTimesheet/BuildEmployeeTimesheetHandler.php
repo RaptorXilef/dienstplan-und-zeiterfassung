@@ -64,11 +64,11 @@ final readonly class BuildEmployeeTimesheetHandler
             throw new \InvalidArgumentException(sprintf('Planungsjahr muss zwischen %d und %d liegen, erhalten: %d.', WorkspaceSnapshot::MIN_PLANNING_YEAR, WorkspaceSnapshot::MAX_PLANNING_YEAR, $query->year));
         }
 
-        if (!$this->accessPolicy->canViewTimesheet($query->actor, $query->facilityId, $query->staffId)) {
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if (!$this->accessPolicy->canViewTimesheet($query->actor, $query->facilityId, $query->staffId, $facility?->carrierId)) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf diese Zeiterfassung.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }
@@ -116,7 +116,7 @@ final readonly class BuildEmployeeTimesheetHandler
                 totalNetFormatted: '00:00',
                 totalNetDecimal: 0.0,
                 totalBreakMinutes: 0,
-                canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId),
+                canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId, $facility->carrierId),
                 days: [],
                 selectableStaff: [],
                 previousYear: (int) $previousMonthDate->format('Y'),
@@ -263,7 +263,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $totalTarget = Minutes::fromInt($totalTargetMinutes);
         $totalNet = Minutes::fromInt($totalNetMinutes);
 
-        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId);
+        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
         $selectableStaff = [];
         foreach ($snapshot->staffMembers as $member) {
             if ($canViewAllStaff || $member->id->equals($query->staffId)) {
@@ -305,7 +305,7 @@ final readonly class BuildEmployeeTimesheetHandler
             totalNetFormatted: $totalNet->format(),
             totalNetDecimal: $totalNet->toDecimalHours(2),
             totalBreakMinutes: $totalBreakMinutes,
-            canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId),
+            canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId, $facility->carrierId),
             days: $dayViews,
             selectableStaff: $selectableStaff,
             previousYear: (int) $previousMonthDate->format('Y'),

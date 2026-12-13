@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Contracts\Security;
+
+final readonly class RoleDefaultPermissions
+{
+    /**
+     * Deterministic default permissions for each of the 6 role tiers when no custom permission group overrides them.
+     *
+     * @return list<Permission>
+     */
+    public static function forRole(UserRole $role): array
+    {
+        return match ($role) {
+            UserRole::SuperAdmin => Permission::cases(),
+
+            UserRole::Admin => [
+                Permission::FacilityCreate,
+                Permission::CarrierManage,
+                Permission::FacilityView,
+                Permission::FacilityManageSettings,
+                Permission::FacilitySwitchStorageMode,
+                Permission::AccountManageLeitung,
+                Permission::AccountManageFacilityUsers,
+                Permission::StaffViewPlanningData,
+                Permission::StaffViewSensitiveData,
+                Permission::StaffCreate,
+                Permission::StaffEdit,
+                Permission::StaffDelete,
+                Permission::ScheduleViewPublic,
+                Permission::ScheduleViewSensitive,
+                Permission::ScheduleEdit,
+                Permission::EmployeeViewOwnRecords,
+                Permission::ReportViewAnnual,
+                Permission::ReportRunYearRollover,
+            ],
+
+            UserRole::Carrier => [
+                Permission::FacilityView,
+                Permission::AccountManageLeitung,
+                Permission::AccountManageFacilityUsers,
+                Permission::StaffViewPlanningData,
+                Permission::StaffViewSensitiveData,
+                Permission::StaffCreate,
+                Permission::ScheduleViewPublic,
+                Permission::ScheduleViewSensitive,
+                Permission::ReportViewAnnual,
+            ],
+
+            UserRole::Leitung => [
+                Permission::FacilityView,
+                Permission::FacilityManageSettings,
+                Permission::FacilitySwitchStorageMode,
+                Permission::AccountManageFacilityUsers,
+                Permission::StaffViewPlanningData,
+                Permission::StaffViewSensitiveData,
+                Permission::StaffCreate,
+                Permission::StaffEdit,
+                Permission::StaffDelete,
+                Permission::ScheduleViewPublic,
+                Permission::ScheduleViewSensitive,
+                Permission::ScheduleEdit,
+                Permission::ReportViewAnnual,
+                Permission::ReportRunYearRollover,
+            ],
+
+            UserRole::Planer => [
+                Permission::FacilityView,
+                Permission::StaffViewPlanningData,
+                Permission::ScheduleViewPublic,
+                Permission::ScheduleEdit,
+            ],
+
+            UserRole::Mitarbeiter => [
+                Permission::FacilityView,
+                Permission::ScheduleViewPublic,
+                Permission::EmployeeViewOwnRecords,
+            ],
+        };
+    }
+}

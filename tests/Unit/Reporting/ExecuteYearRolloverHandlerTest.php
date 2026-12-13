@@ -11,6 +11,8 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -23,6 +25,7 @@ use App\Reporting\Application\YearRollover\ExecuteYearRolloverCommand;
 use App\Reporting\Application\YearRollover\ExecuteYearRolloverHandler;
 use App\Reporting\Application\YearRollover\YearRolloverOptions;
 use App\Reporting\Application\YearRolloverConflictException;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -201,6 +204,11 @@ final class ExecuteYearRolloverHandlerTest extends TestCase
                 return [$this->summary];
             }
 
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return $this->summary->carrierId !== null && $this->summary->carrierId->equals($carrierId) ? [$this->summary] : [];
+            }
+
             public function findAreasByFacilityId(FacilityId $facilityId): array
             {
                 return [];
@@ -273,9 +281,19 @@ final class ExecuteYearRolloverHandlerTest extends TestCase
                 return $this->role;
             }
 
+            public function highestRole(): UserRole
+            {
+                return $this->role;
+            }
+
             public function getFacilityId(): ?FacilityId
             {
-                return $this->role === UserRole::Admin ? null : $this->facilityId;
+                return $this->role->isGlobal() ? null : $this->facilityId;
+            }
+
+            public function carrierId(): ?CarrierId
+            {
+                return null;
             }
 
             public function getLinkedStaffId(): ?StaffId
@@ -288,14 +306,29 @@ final class ExecuteYearRolloverHandlerTest extends TestCase
                 return [];
             }
 
+            public function effectivePermissions(): array
+            {
+                return RoleDefaultPermissions::forRole($this->role);
+            }
+
+            public function hasEffectivePermission(Permission $permission): bool
+            {
+                return in_array($permission, $this->effectivePermissions(), true);
+            }
+
             public function isActive(): bool
             {
                 return true;
             }
 
+            public function isSuperAdmin(): bool
+            {
+                return $this->role === UserRole::SuperAdmin;
+            }
+
             public function isSystemAdmin(): bool
             {
-                return $this->role === UserRole::Admin;
+                return $this->role->isGlobal();
             }
         };
     }

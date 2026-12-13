@@ -17,12 +17,21 @@
                             <a class="app-brand" href="{{ path('app_facility_index') }}">Dienstplan &amp; Zeiterfassung</a>
                             <nav class="app-nav" aria-label="Hauptnavigation">
                                 <a class="app-nav-link" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-                                {% if is_granted('ROLE_LEITUNG') or is_granted('ROLE_ADMIN') %}
+                                {% if is_granted('carrier.manage') %}
+                                    <a class="app-nav-link" href="{{ path('app_carrier_index') }}">Traeger</a>
+                                {% endif %}
+                                {% if app.user.canAccessAccountManagement %}
                                     <a class="app-nav-link" href="{{ path('app_identity_users_index') }}">Benutzerkonten</a>
+                                {% endif %}
+                                {% if is_granted('system.manage_permission_groups') %}
+                                    <a class="app-nav-link" href="{{ path('app_admin_permission_groups_index') }}">Berechtigungsgruppen</a>
+                                {% endif %}
+                                {% if is_granted('system.view_audit_log') %}
+                                    <a class="app-nav-link" href="{{ path('app_admin_audit_log_index') }}">Audit-Log</a>
                                 {% endif %}
                             </nav>
                             <div class="app-user-bar">
-                                <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.primaryRole.label }})</span>
+                                <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.highestRole.label }})</span>
                                 <form method="post" action="{{ path('app_logout') }}">
                                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                                     <button type="submit" class="btn btn-secondary">Abmelden</button>

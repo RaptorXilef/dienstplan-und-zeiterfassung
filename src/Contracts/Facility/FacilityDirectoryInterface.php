@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Facility;
 
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
 interface FacilityDirectoryInterface
@@ -14,6 +15,11 @@ interface FacilityDirectoryInterface
      * @return list<FacilitySummary>
      */
     public function findAllSummaries(): array;
+
+    /**
+     * @return list<FacilitySummary>
+     */
+    public function findSummariesByCarrierId(CarrierId $carrierId): array;
 
     /**
      * @return list<FacilityAreaSummary>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\StaffMemberRecord;
 
@@ -26,11 +27,15 @@ final readonly class ScheduleViewPolicy
 
     public function maxDetailLevelForActor(AuthenticatedActorInterface $actor): int
     {
-        return match ($actor->getPrimaryRole()) {
-            UserRole::Admin, UserRole::Leitung => 6,
-            UserRole::Planer => 3,
-            UserRole::Mitarbeiter => 1,
-        };
+        if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
+            return 6;
+        }
+
+        if ($actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {
+            return 3;
+        }
+
+        return 1;
     }
 
     public function resolveDetailLevel(
@@ -61,7 +66,7 @@ final readonly class ScheduleViewPolicy
 
     public function canViewSensitive(AuthenticatedActorInterface $actor): bool
     {
-        return in_array($actor->getPrimaryRole(), [UserRole::Admin, UserRole::Leitung], true);
+        return $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
     }
 
     public function canViewPlanningMetrics(AuthenticatedActorInterface $actor, bool $isOwnRow): bool
@@ -70,7 +75,7 @@ final readonly class ScheduleViewPolicy
             return true;
         }
 
-        return in_array($actor->getPrimaryRole(), [UserRole::Admin, UserRole::Leitung, UserRole::Planer], true);
+        return $actor->hasEffectivePermission(Permission::StaffViewPlanningData);
     }
 
     public function canViewBalances(AuthenticatedActorInterface $actor, bool $isOwnRow): bool
@@ -80,33 +85,36 @@ final readonly class ScheduleViewPolicy
 
     public function canEditAny(AuthenticatedActorInterface $actor): bool
     {
-        return in_array($actor->getPrimaryRole(), [UserRole::Admin, UserRole::Leitung, UserRole::Planer], true);
+        return $actor->hasEffectivePermission(Permission::ScheduleEdit);
     }
 
     public function canEditFacilityNotices(AuthenticatedActorInterface $actor): bool
     {
-        $role = $actor->getPrimaryRole();
-        if (in_array($role, [UserRole::Admin, UserRole::Leitung], true)) {
-            return true;
+        if (!$actor->hasEffectivePermission(Permission::ScheduleEdit)) {
+            return false;
         }
 
-        return $role === UserRole::Planer && $actor->getAllowedAreaIds() === [];
+        if ($actor->highestRole() === UserRole::Planer) {
+            return $actor->getAllowedAreaIds() === [];
+        }
+
+        return true;
     }
 
     public function canEditOvertimeCorrections(AuthenticatedActorInterface $actor): bool
     {
-        return in_array($actor->getPrimaryRole(), [UserRole::Admin, UserRole::Leitung], true);
+        return $actor->hasEffectivePermission(Permission::ScheduleEdit)
+            && $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
     }
 
     public function canEditStaffRow(AuthenticatedActorInterface $actor, StaffMemberRecord $staff): bool
     {
-        $role = $actor->getPrimaryRole();
-        if (in_array($role, [UserRole::Admin, UserRole::Leitung], true)) {
-            return true;
+        if (!$actor->hasEffectivePermission(Permission::ScheduleEdit)) {
+            return false;
         }
 
-        if ($role !== UserRole::Planer) {
-            return false;
+        if ($actor->highestRole() !== UserRole::Planer) {
+            return true;
         }
 
         $allowedAreaIds = $actor->getAllowedAreaIds();
@@ -136,7 +144,7 @@ final readonly class ScheduleViewPolicy
             return false;
         }
 
-        if ($actor->getPrimaryRole() === UserRole::Mitarbeiter) {
+        if ($actor->highestRole() === UserRole::Mitarbeiter) {
             return true;
         }
 

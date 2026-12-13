@@ -69,6 +69,18 @@
                     </div>
                 </div>
 
+                {% if canManageCarriers %}
+                    <div class="form-field">
+                        <label for="settings-carrier">Traeger (optional)</label>
+                        <select id="settings-carrier" name="carrier_id">
+                            <option value="">Kein Traeger (Eigenstaendig)</option>
+                            {% for carrier in carriers %}
+                                <option value="{{ carrier.idString }}" {% if facility.carrierIdString == carrier.idString %}selected{% endif %}>{{ carrier.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Einstellungen speichern</button>
                 </div>

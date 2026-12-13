@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Reporting\Application\Security;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 
@@ -15,8 +17,11 @@ final readonly class ReportingAccessPolicy
 {
     public const string MASKED_ABSENCE_LABEL = 'Abwesend';
 
-    public function canAccessFacility(AuthenticatedActorInterface $actor, FacilityId $facilityId): bool
-    {
+    public function canAccessFacility(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
         if (!$actor->isActive()) {
             return false;
         }
@@ -25,31 +30,70 @@ final readonly class ReportingAccessPolicy
             return true;
         }
 
+        if ($actor->highestRole() === UserRole::Carrier) {
+            $actorCarrierId = $actor->carrierId();
+
+            return $actorCarrierId !== null
+                && $facilityCarrierId !== null
+                && $actorCarrierId->equals($facilityCarrierId);
+        }
+
         $actorFacilityId = $actor->getFacilityId();
 
         return $actorFacilityId !== null && $actorFacilityId->equals($facilityId);
     }
 
-    public function canViewSensitiveReports(AuthenticatedActorInterface $actor, FacilityId $facilityId): bool
-    {
-        if (!$this->canAccessFacility($actor, $facilityId)) {
+    public function canViewSensitiveReports(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
             return false;
         }
 
-        return in_array($actor->getPrimaryRole(), [UserRole::Admin, UserRole::Leitung], true);
+        return $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
     }
 
-    public function canViewTimesheet(AuthenticatedActorInterface $actor, FacilityId $facilityId, StaffId $staffId): bool
-    {
-        if (!$this->canAccessFacility($actor, $facilityId)) {
+    public function canViewAnnualSummary(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
             return false;
         }
 
-        if ($this->canViewSensitiveReports($actor, $facilityId)) {
+        return $actor->hasEffectivePermission(Permission::ReportViewAnnual);
+    }
+
+    public function canRunYearRollover(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        return $actor->hasEffectivePermission(Permission::ReportRunYearRollover);
+    }
+
+    public function canViewTimesheet(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        StaffId $staffId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        if ($this->canViewSensitiveReports($actor, $facilityId, $facilityCarrierId)) {
             return true;
         }
 
-        if ($actor->getPrimaryRole() !== UserRole::Mitarbeiter) {
+        if (!$actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)) {
             return false;
         }
 
@@ -58,34 +102,47 @@ final readonly class ReportingAccessPolicy
         return $linkedStaffId !== null && $linkedStaffId->equals($staffId);
     }
 
-    public function canEditTimesheetRemarks(AuthenticatedActorInterface $actor, FacilityId $facilityId): bool
-    {
-        return $this->canViewSensitiveReports($actor, $facilityId);
+    public function canEditTimesheetRemarks(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        return $this->canViewSensitiveReports($actor, $facilityId, $facilityCarrierId)
+            && $actor->hasEffectivePermission(Permission::ScheduleEdit);
     }
 
     public function canViewEmployeePeriodSchedule(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,
         StaffMemberRecord $staff,
+        ?CarrierId $facilityCarrierId = null,
     ): bool {
-        if (!$this->canAccessFacility($actor, $facilityId)) {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
             return false;
         }
 
-        return match ($actor->getPrimaryRole()) {
-            UserRole::Admin, UserRole::Leitung => true,
+        if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
+            return true;
+        }
+
+        return match ($actor->highestRole()) {
             UserRole::Mitarbeiter => $this->isOwnStaff($actor, $staff->id),
             UserRole::Planer => $this->isAreaAllowedForPlaner($actor, $staff->areaId),
+            default => false,
         };
     }
 
-    public function canViewAreaInAreaSchedule(AuthenticatedActorInterface $actor, FacilityId $facilityId, ?AreaId $areaId): bool
-    {
-        if (!$this->canAccessFacility($actor, $facilityId)) {
+    public function canViewAreaInAreaSchedule(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?AreaId $areaId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
             return false;
         }
 
-        if ($actor->getPrimaryRole() !== UserRole::Planer) {
+        if ($actor->highestRole() !== UserRole::Planer) {
             return true;
         }
 
@@ -103,8 +160,9 @@ final readonly class ReportingAccessPolicy
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,
         StaffMemberRecord $staff,
+        ?CarrierId $facilityCarrierId = null,
     ): bool {
-        if ($this->canViewSensitiveReports($actor, $facilityId)) {
+        if ($this->canViewSensitiveReports($actor, $facilityId, $facilityCarrierId)) {
             return false;
         }
 
@@ -112,7 +170,7 @@ final readonly class ReportingAccessPolicy
             return false;
         }
 
-        if ($actor->getPrimaryRole() === UserRole::Mitarbeiter) {
+        if ($actor->highestRole() === UserRole::Mitarbeiter) {
             return true;
         }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Contracts\Security;
 
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -19,7 +20,11 @@ interface AuthenticatedActorInterface
 
     public function getPrimaryRole(): UserRole;
 
+    public function highestRole(): UserRole;
+
     public function getFacilityId(): ?FacilityId;
+
+    public function carrierId(): ?CarrierId;
 
     public function getLinkedStaffId(): ?StaffId;
 
@@ -30,7 +35,16 @@ interface AuthenticatedActorInterface
      */
     public function getAllowedAreaIds(): array;
 
+    /**
+     * @return list<Permission>
+     */
+    public function effectivePermissions(): array;
+
+    public function hasEffectivePermission(Permission $permission): bool;
+
     public function isActive(): bool;
+
+    public function isSuperAdmin(): bool;
 
     public function isSystemAdmin(): bool;
 }

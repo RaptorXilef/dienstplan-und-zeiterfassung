@@ -31,11 +31,11 @@ final readonly class PreviewYearRolloverHandler
             throw new \InvalidArgumentException(sprintf('Jahreswechsel von %d nach %d liegt ausserhalb des gueltigen Bereichs.', $query->sourceYear, $targetYear));
         }
 
-        if (!$this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId)) {
-            throw new ReportingAccessDeniedException('Der Jahreswechsel-Assistent ist nur fuer Leitung und Administration zugaenglich.');
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if (!$this->accessPolicy->canRunYearRollover($query->actor, $query->facilityId, $facility?->carrierId)) {
+            throw new ReportingAccessDeniedException('Der Jahreswechsel-Assistent ist nur fuer berechtigte Rollen zugaenglich.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }

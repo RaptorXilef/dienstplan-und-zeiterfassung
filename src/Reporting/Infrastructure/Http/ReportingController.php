@@ -66,10 +66,10 @@ final class ReportingController extends AbstractController
     public function index(string $facilityId, Request $request): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
-
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -83,21 +83,23 @@ final class ReportingController extends AbstractController
         $snapshot = $this->workspaceRepository->load($parsedFacilityId, $year);
         $isDirty = $this->workspaceRepository->isDirty($parsedFacilityId, $year);
 
-        $canViewSensitive = $this->isGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+        $canViewSensitive = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject);
+        $canViewAnnual = $this->isGranted(Permission::ReportViewAnnual->value, $subject);
+        $canRunYearRollover = $this->isGranted(Permission::ReportRunYearRollover->value, $subject);
         $canViewTimesheet = $canViewSensitive
-            || ($actor->getPrimaryRole() === UserRole::Mitarbeiter && $actor->getLinkedStaffId() !== null);
+            || ($actor->highestRole() === UserRole::Mitarbeiter && $actor->getLinkedStaffId() !== null);
 
         $timesheetStaff = [];
         $periodStaff = [];
         if ($snapshot !== null) {
             foreach ($snapshot->staffMembers as $member) {
-                if ($this->accessPolicy->canViewTimesheet($actor, $parsedFacilityId, $member->id)) {
+                if ($this->accessPolicy->canViewTimesheet($actor, $parsedFacilityId, $member->id, $facility->carrierId)) {
                     $timesheetStaff[] = [
                         'id' => $member->id->toString(),
                         'displayName' => $member->displayName,
                     ];
                 }
-                if ($this->accessPolicy->canViewEmployeePeriodSchedule($actor, $parsedFacilityId, $member)) {
+                if ($this->accessPolicy->canViewEmployeePeriodSchedule($actor, $parsedFacilityId, $member, $facility->carrierId)) {
                     $periodStaff[] = [
                         'id' => $member->id->toString(),
                         'displayName' => $member->displayName,
@@ -115,10 +117,12 @@ final class ReportingController extends AbstractController
             'isDirty' => $isDirty,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'canViewSensitive' => $canViewSensitive,
+            'canViewAnnual' => $canViewAnnual,
+            'canRunYearRollover' => $canRunYearRollover,
             'canViewTimesheet' => $canViewTimesheet,
             'timesheetStaff' => $timesheetStaff,
             'periodStaff' => $periodStaff,
-            ...$this->buildNavigationPermissions($parsedFacilityId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId),
         ]);
     }
 
@@ -126,15 +130,15 @@ final class ReportingController extends AbstractController
     public function timesheetDefault(string $facilityId, Request $request): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
-        if ($actor->getPrimaryRole() === UserRole::Planer) {
+        if ($actor->highestRole() === UserRole::Planer) {
             throw $this->createAccessDeniedException('Kein Zugriff auf die Mitarbeiter-Zeiterfassung.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -197,9 +201,10 @@ final class ReportingController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
 
-        $subject = FacilityAccessSubject::forEmployee($parsedFacilityId, $parsedStaffId);
-        $this->denyAccessUnlessGranted(Permission::EMPLOYEE_VIEW_OWN_RECORDS, $subject);
+        $subject = FacilityAccessSubject::forEmployee($parsedFacilityId, $parsedStaffId, null, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::EmployeeViewOwnRecords->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
 
@@ -221,7 +226,7 @@ final class ReportingController extends AbstractController
             'timesheet' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
-            ...$this->buildNavigationPermissions($parsedFacilityId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
         ]);
     }
 
@@ -235,9 +240,11 @@ final class ReportingController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
 
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewSensitive->value, $subject);
+        $this->denyAccessUnlessGranted(Permission::ScheduleEdit->value, $subject);
 
         $tokenId = sprintf('timesheet_remarks_%s_%s_%d_%d', $parsedFacilityId->toString(), $parsedStaffId->toString(), $year, $month);
         $this->assertValidCsrfToken($tokenId, $request->request->getString('_token'));
@@ -284,10 +291,10 @@ final class ReportingController extends AbstractController
     public function areasDefault(string $facilityId): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
-
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -312,8 +319,9 @@ final class ReportingController extends AbstractController
     public function areaSchedule(string $facilityId, int $year, int $week, Request $request): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
 
         $rawArea = trim($request->query->getString('area'));
         $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
@@ -336,7 +344,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/area_schedule.html.twig', [
             'report' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            ...$this->buildNavigationPermissions($parsedFacilityId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
         ]);
     }
 
@@ -349,9 +357,10 @@ final class ReportingController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
 
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
 
@@ -382,7 +391,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/employee_schedule.html.twig', [
             'report' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            ...$this->buildNavigationPermissions($parsedFacilityId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
         ]);
     }
 
@@ -395,8 +404,9 @@ final class ReportingController extends AbstractController
     public function annualSummary(string $facilityId, int $year): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ReportViewAnnual->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
 
@@ -415,7 +425,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/annual_summary.html.twig', [
             'summary' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            ...$this->buildNavigationPermissions($parsedFacilityId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
         ]);
     }
 
@@ -428,8 +438,9 @@ final class ReportingController extends AbstractController
     public function yearRolloverPreview(string $facilityId, int $sourceYear, Request $request): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ReportRunYearRollover->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
         $options = $this->extractRolloverOptionsFromQuery($request);
@@ -451,7 +462,7 @@ final class ReportingController extends AbstractController
             'preview' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'rolloverCsrfTokenId' => sprintf('year_rollover_%s_%d', $view->facilityId, $view->sourceYear),
-            ...$this->buildNavigationPermissions($parsedFacilityId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
         ]);
     }
 
@@ -464,8 +475,9 @@ final class ReportingController extends AbstractController
     public function yearRolloverExecute(string $facilityId, int $sourceYear, Request $request): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
-        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ReportRunYearRollover->value, $subject);
 
         $tokenId = sprintf('year_rollover_%s_%d', $parsedFacilityId->toString(), $sourceYear);
         $this->assertValidCsrfToken($tokenId, $request->request->getString('_token'));
@@ -531,18 +543,21 @@ final class ReportingController extends AbstractController
     /**
      * @return array<string, bool>
      */
-    private function buildNavigationPermissions(FacilityId $facilityId): array
+    private function buildNavigationPermissions(FacilityId $facilityId, ?\App\SharedKernel\Domain\CarrierId $carrierId = null): array
     {
-        $subject = FacilityAccessSubject::forFacility($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $carrierId);
 
         return [
-            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
-            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
-            'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
-            'canViewSensitive' => $this->isGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject),
-            'canAccessWorkspace' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
-                || $this->isGranted(Permission::STAFF_MANAGE, $subject)
-                || $this->isGranted(Permission::SCHEDULE_EDIT, $subject),
+            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'canViewSensitive' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject),
+            'canViewAnnual' => $this->isGranted(Permission::ReportViewAnnual->value, $subject),
+            'canRunYearRollover' => $this->isGranted(Permission::ReportRunYearRollover->value, $subject),
+            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+                || $this->isGranted(Permission::StaffCreate->value, $subject)
+                || $this->isGranted(Permission::StaffEdit->value, $subject)
+                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
         ];
     }
 

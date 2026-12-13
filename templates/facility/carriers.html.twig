@@ -1,0 +1,102 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Traeger - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Traeger-Verwaltung</h1>
+            <p class="text-muted">Optionale uebergeordnete Traeger fuer mehrere Einrichtungen (Kita, Hort, Schule).</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+    </section>
+
+    <div class="settings-grid">
+        <section class="card">
+            <h2>Neuen Traeger anlegen</h2>
+            <form method="post" action="{{ path('app_carrier_create') }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('carrier_create') }}">
+                <div class="form-field">
+                    <label for="carrier-name">Name des Traegers</label>
+                    <input id="carrier-name" name="name" type="text" required maxlength="160" placeholder="z. B. Traegerverbund Nord">
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Traeger anlegen</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>Einrichtung einem Traeger zuordnen</h2>
+            {% if facilities is empty %}
+                <p class="text-muted">Noch keine Einrichtungen vorhanden.</p>
+            {% else %}
+                <form method="post" action="{{ path('app_carrier_assign_facility') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('carrier_assign_facility') }}">
+                    <div class="form-field">
+                        <label for="assign-facility">Einrichtung</label>
+                        <select id="assign-facility" name="facility_id" required>
+                            {% for facility in facilities %}
+                                <option value="{{ facility.idString }}">{{ facility.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-field">
+                        <label for="assign-carrier">Traeger</label>
+                        <select id="assign-carrier" name="carrier_id">
+                            <option value="">Kein Traeger (Eigenstaendige Einrichtung)</option>
+                            {% for carrier in carriers %}
+                                <option value="{{ carrier.idString }}">{{ carrier.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Zuordnung speichern</button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+    </div>
+
+    <section class="card">
+        <h2>Vorhandene Traeger</h2>
+        {% if carriers is empty %}
+            <p class="text-muted">Noch keine Traeger angelegt. Einrichtungen koennen auch eigenstaendig ohne Traeger betrieben werden.</p>
+        {% else %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Zugeordnete Einrichtungen</th>
+                        <th>Umbenennen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for carrier in carriers %}
+                        {% set assigned = facilitiesByCarrierId[carrier.idString] ?? [] %}
+                        <tr>
+                            <td><strong>{{ carrier.name }}</strong></td>
+                            <td>
+                                {% if assigned is empty %}
+                                    <span class="text-muted">Keine Einrichtungen zugeordnet</span>
+                                {% else %}
+                                    {% for facility in assigned %}
+                                        <span class="badge">{{ facility.name }} ({{ facility.storageMode.label }})</span>
+                                    {% endfor %}
+                                {% endif %}
+                            </td>
+                            <td>
+                                <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="inline-form">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
+                                    <label class="sr-only" for="rename-carrier-{{ carrier.idString }}">Neuer Name</label>
+                                    <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
+                                    <button type="submit" class="btn btn-secondary">Umbenennen</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </section>
+{% endblock %}

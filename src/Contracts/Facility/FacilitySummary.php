@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Facility;
 
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
 /**
@@ -23,6 +24,7 @@ final readonly class FacilitySummary
         public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
         public int $defaultViewDetailLevel = 3,
         public array $keywordColorGroups = [],
+        public ?CarrierId $carrierId = null,
     ) {
     }
 }

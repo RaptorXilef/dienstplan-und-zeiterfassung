@@ -1,0 +1,139 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Berechtigungsgruppen - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Berechtigungsgruppen</h1>
+            <p class="text-muted">Superadmin-Verwaltung benutzerdefinierter Berechtigungsgruppen innerhalb der jeweiligen Rollen-Obergrenze.</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_identity_users_index') }}">Zu Benutzerkonten</a>
+    </section>
+
+    <section class="card">
+        <h2>Neue Berechtigungsgruppe anlegen</h2>
+        <form method="post" action="{{ path('app_admin_permission_groups_create') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('permission_group_create') }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="group-code">Code (eindeutiger Slug, z. B. traeger_vollzugriff)</label>
+                    <input id="group-code" name="code" type="text" required maxlength="80" pattern="[a-z0-9][a-z0-9_-]*">
+                </div>
+
+                <div class="form-field">
+                    <label for="group-name">Name</label>
+                    <input id="group-name" name="name" type="text" required maxlength="160">
+                </div>
+
+                <div class="form-field">
+                    <label for="group-role">Zielrolle</label>
+                    <select id="group-role" name="target_role" required>
+                        {% for role in roles %}
+                            <option value="{{ role.value }}">{{ role.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label for="group-description">Beschreibung (optional)</label>
+                <input id="group-description" name="description" type="text" maxlength="500">
+            </div>
+
+            <fieldset class="form-field">
+                <legend>Berechtigungen (werden serverseitig gegen die Rollen-Obergrenze geprueft)</legend>
+                <div class="form-row">
+                    {% for perm in allPermissions %}
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="permissions[]" value="{{ perm.value }}">
+                            {{ perm.label }}
+                        </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Berechtigungsgruppe anlegen</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Vorhandene Berechtigungsgruppen</h2>
+        {% if groups is empty %}
+            <p class="text-muted">Noch keine benutzerdefinierten Berechtigungsgruppen angelegt. Ohne Gruppe gelten die deterministischen Standardrechte pro Rolle.</p>
+        {% else %}
+            <div class="form-stack">
+                {% for group in groups %}
+                    {% set allowedPerms = allowedByRole[group.targetRole.value] ?? [] %}
+                    <article class="card">
+                        <div class="card-header">
+                            <div>
+                                <h3>{{ group.name }} <code>{{ group.code }}</code></h3>
+                                <p class="text-muted">
+                                    Zielrolle: <strong>{{ group.targetRole.label }}</strong>
+                                    {% if group.systemDefault %}
+                                        - <span class="badge">System-Standard</span>
+                                    {% endif %}
+                                </p>
+                            </div>
+                            {% if not group.systemDefault %}
+                                <button type="button" class="btn btn-danger" data-dialog-open="delete-group-{{ group.id }}">Loeschen</button>
+                            {% endif %}
+                        </div>
+
+                        <form method="post" action="{{ path('app_admin_permission_groups_update', {id: group.id}) }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('permission_group_update_' ~ group.id) }}">
+
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="group-name-{{ group.id }}">Name</label>
+                                    <input id="group-name-{{ group.id }}" name="name" type="text" required maxlength="160" value="{{ group.name }}">
+                                </div>
+
+                                <div class="form-field">
+                                    <label for="group-desc-{{ group.id }}">Beschreibung</label>
+                                    <input id="group-desc-{{ group.id }}" name="description" type="text" maxlength="500" value="{{ group.description ?? '' }}">
+                                </div>
+                            </div>
+
+                            <fieldset class="form-field">
+                                <legend>Zulaessige Berechtigungen fuer {{ group.targetRole.label }}</legend>
+                                <div class="form-row">
+                                    {% for perm in allowedPerms %}
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="permissions[]" value="{{ perm.value }}" {% if perm.value in group.permissionValues %}checked{% endif %}>
+                                            {{ perm.label }}
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </fieldset>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Gruppe speichern</button>
+                            </div>
+                        </form>
+
+                        {% if not group.systemDefault %}
+                            <dialog id="delete-group-{{ group.id }}" class="app-dialog" aria-labelledby="delete-group-title-{{ group.id }}">
+                                <h3 id="delete-group-title-{{ group.id }}">Berechtigungsgruppe loeschen?</h3>
+                                <p>
+                                    Soll die Gruppe <strong>{{ group.name }}</strong> geloescht werden? Zugewiesene Konten fallen auf die Standardrechte ihrer Rolle zurueck.
+                                </p>
+                                <div class="form-actions">
+                                    <form method="post" action="{{ path('app_admin_permission_groups_delete', {id: group.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('permission_group_delete_' ~ group.id) }}">
+                                        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+                                    </form>
+                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                </div>
+                            </dialog>
+                        {% endif %}
+                    </article>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </section>
+{% endblock %}

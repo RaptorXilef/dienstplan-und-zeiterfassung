@@ -1,0 +1,133 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Benutzerkonto bearbeiten - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Benutzerkonto bearbeiten</h1>
+            <p class="text-muted">{{ targetUser.displayName }} ({{ targetUser.email }})</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_identity_users_index', targetUser.facilityIdString ? {facility: targetUser.facilityIdString} : {}) }}">Zurueck zu Benutzerkonten</a>
+    </section>
+
+    <section class="card">
+        <form method="post" action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('identity_user_edit_' ~ targetUser.idString) }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="edit-display-name">Anzeigename</label>
+                    <input id="edit-display-name" name="display_name" type="text" required maxlength="160" value="{{ targetUser.displayName }}">
+                </div>
+
+                <div class="form-field">
+                    <label for="edit-role">Rolle</label>
+                    <select id="edit-role" name="role">
+                        {% for role in availableRoles %}
+                            <option value="{{ role.value }}" {% if targetUser.highestRole == role %}selected{% endif %}>{{ role.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="edit-password">Neues Passwort (optional, mind. 10 Zeichen)</label>
+                    <input id="edit-password" name="password" type="password" minlength="10" placeholder="Leer lassen fuer unveraendertes Passwort">
+                </div>
+
+                {% if actor.systemAdmin %}
+                    <div class="form-field">
+                        <label for="edit-carrier">Traeger (nur fuer Rolle Traeger)</label>
+                        <select id="edit-carrier" name="carrier_id">
+                            <option value="">Kein Traeger</option>
+                            {% for carrier in carriers %}
+                                <option value="{{ carrier.id.toString }}" {% if targetUser.carrierIdString == carrier.id.toString %}selected{% endif %}>
+                                    {{ carrier.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="edit-facility">Einrichtung</label>
+                    <select id="edit-facility" name="facility_id">
+                        {% if actor.systemAdmin %}
+                            <option value="">Keine (Global / Traeger)</option>
+                        {% endif %}
+                        {% for facility in facilities %}
+                            <option value="{{ facility.id.toString }}" {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}>
+                                {{ facility.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="edit-linked-staff">Verknuepfte Mitarbeiter-ID (optional, UUID)</label>
+                    <input id="edit-linked-staff" name="linked_staff_id" type="text" maxlength="36" value="{{ targetUser.linkedStaffIdString ?? '' }}">
+                </div>
+            </div>
+
+            {% if actor.systemAdmin and permissionGroups is not empty %}
+                <div class="form-field">
+                    <label for="edit-permission-group">Berechtigungsgruppe (optional)</label>
+                    <select id="edit-permission-group" name="permission_group_id">
+                        <option value="">Standardrechte der Rolle</option>
+                        {% for group in permissionGroups %}
+                            <option value="{{ group.id }}" {% if targetUser.permissionGroupIdString == group.id %}selected{% endif %}>
+                                {{ group.name }} ({{ group.targetRole.label }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            {% endif %}
+
+            {% if areas is not empty %}
+                <fieldset class="form-field">
+                    <legend>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</legend>
+                    {% for area in areas %}
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="allowed_area_ids[]" value="{{ area.id.toString }}" {% if area.id.toString in targetUser.allowedAreaIdStrings %}checked{% endif %}>
+                            {{ area.name }}
+                        </label>
+                    {% endfor %}
+                </fieldset>
+            {% endif %}
+
+            {% set currentDelegated = targetUser.delegatedPermissionValues %}
+            {% if planerDelegatablePermissions is not empty %}
+                <fieldset class="form-field">
+                    <legend>Delegierte Mitarbeiter-Rechte fuer Dienstplaner (Loeschen bleibt gesperrt)</legend>
+                    {% for perm in planerDelegatablePermissions %}
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                            {{ perm.label }}
+                        </label>
+                    {% endfor %}
+                </fieldset>
+            {% endif %}
+
+            {% if carrierDelegatablePermissions is not empty %}
+                <fieldset class="form-field">
+                    <legend>Delegierte Schreibrechte fuer Traeger</legend>
+                    {% for perm in carrierDelegatablePermissions %}
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                            {{ perm.label }}
+                        </label>
+                    {% endfor %}
+                </fieldset>
+            {% endif %}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Aenderungen speichern</button>
+                <a class="btn btn-secondary" href="{{ path('app_identity_users_index', targetUser.facilityIdString ? {facility: targetUser.facilityIdString} : {}) }}">Abbrechen</a>
+            </div>
+        </form>
+    </section>
+{% endblock %}

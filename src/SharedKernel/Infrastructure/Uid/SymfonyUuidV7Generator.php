@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\SharedKernel\Infrastructure\Uid;
 
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
@@ -21,6 +22,11 @@ final readonly class SymfonyUuidV7Generator implements IdGeneratorInterface
     public function generateFacilityId(): FacilityId
     {
         return FacilityId::fromString($this->generateUuidV7());
+    }
+
+    public function generateCarrierId(): CarrierId
+    {
+        return CarrierId::fromString($this->generateUuidV7());
     }
 
     public function generateUserId(): UserId

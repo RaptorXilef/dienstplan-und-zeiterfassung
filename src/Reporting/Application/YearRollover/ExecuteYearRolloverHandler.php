@@ -35,11 +35,11 @@ final readonly class ExecuteYearRolloverHandler
             throw new \InvalidArgumentException(sprintf('Jahreswechsel von %d nach %d liegt ausserhalb des gueltigen Bereichs.', $command->sourceYear, $targetYear));
         }
 
-        if (!$this->accessPolicy->canViewSensitiveReports($command->actor, $command->facilityId)) {
-            throw new ReportingAccessDeniedException('Der Jahreswechsel ist nur fuer Leitung und Administration erlaubt.');
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if (!$this->accessPolicy->canRunYearRollover($command->actor, $command->facilityId, $facility?->carrierId)) {
+            throw new ReportingAccessDeniedException('Der Jahreswechsel ist nur fuer berechtigte Rollen erlaubt.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($command->facilityId);
         }

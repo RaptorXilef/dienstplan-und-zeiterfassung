@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Persistence\Entity;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\DelegationCeiling;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Identity\Domain\EffectivePermissionResolver;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -18,6 +22,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Entity]
 #[ORM\Table(name: 'app_user')]
 #[ORM\Index(name: 'idx_app_user_facility', columns: ['facility_id'])]
+#[ORM\Index(name: 'idx_app_user_carrier', columns: ['carrier_id'])]
 class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, AuthenticatedActorInterface
 {
     #[ORM\Id]
@@ -43,16 +48,29 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     private array $roles;
 
     #[ORM\Column(name: 'facility_id', type: Types::STRING, length: 36, nullable: true)]
-    private ?string $facilityId;
+    private ?string $facilityId = null;
+
+    #[ORM\Column(name: 'carrier_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $carrierId = null;
 
     #[ORM\Column(name: 'linked_staff_id', type: Types::STRING, length: 36, nullable: true)]
-    private ?string $linkedStaffId;
+    private ?string $linkedStaffId = null;
 
     /**
      * @var list<string>
      */
     #[ORM\Column(name: 'allowed_area_ids', type: Types::JSON)]
-    private array $allowedAreaIds;
+    private array $allowedAreaIds = [];
+
+    #[ORM\ManyToOne(targetEntity: PermissionGroupEntity::class, fetch: 'EAGER')]
+    #[ORM\JoinColumn(name: 'permission_group_id', referencedColumnName: 'id', nullable: true, onDelete: 'SET NULL')]
+    private ?PermissionGroupEntity $permissionGroup = null;
+
+    /**
+     * @var list<string>
+     */
+    #[ORM\Column(name: 'delegated_permissions', type: Types::JSON)]
+    private array $delegatedPermissions = [];
 
     #[ORM\Column(name: 'is_active', type: Types::BOOLEAN)]
     private bool $isActive;
@@ -61,7 +79,8 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     private \DateTimeImmutable $createdAt;
 
     /**
-     * @param list<AreaId> $allowedAreaIds
+     * @param list<AreaId>     $allowedAreaIds
+     * @param list<Permission> $delegatedPermissions
      */
     public function __construct(
         UserId $id,
@@ -74,12 +93,17 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         array $allowedAreaIds = [],
         bool $isActive = true,
         ?\DateTimeImmutable $createdAt = null,
+        ?CarrierId $carrierId = null,
+        ?PermissionGroupEntity $permissionGroup = null,
+        array $delegatedPermissions = [],
     ) {
         $this->id = $id->toString();
         $this->email = self::normalizeEmail($email);
         $this->setDisplayName($displayName);
         $this->setPasswordHash($passwordHash);
-        $this->assignRoleAndScope($role, $facilityId, $linkedStaffId, $allowedAreaIds);
+        $this->assignRoleAndScope($role, $facilityId, $linkedStaffId, $allowedAreaIds, $carrierId);
+        $this->assignPermissionGroup($permissionGroup);
+        $this->setDelegatedPermissions($delegatedPermissions);
         $this->isActive = $isActive;
         $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
@@ -135,21 +159,24 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         return array_values(array_unique($roles));
     }
 
+    public function highestRole(): UserRole
+    {
+        return UserRole::highestFromStrings($this->roles);
+    }
+
     public function getPrimaryRole(): UserRole
     {
-        foreach ($this->roles as $roleValue) {
-            $role = UserRole::tryFrom($roleValue);
-            if ($role !== null) {
-                return $role;
-            }
-        }
+        return $this->highestRole();
+    }
 
-        return UserRole::Mitarbeiter;
+    public function isSuperAdmin(): bool
+    {
+        return $this->highestRole() === UserRole::SuperAdmin;
     }
 
     public function isSystemAdmin(): bool
     {
-        return $this->getPrimaryRole() === UserRole::Admin;
+        return $this->highestRole()->isGlobal();
     }
 
     public function getFacilityId(): ?FacilityId
@@ -160,6 +187,16 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function getFacilityIdString(): ?string
     {
         return $this->facilityId;
+    }
+
+    public function carrierId(): ?CarrierId
+    {
+        return $this->carrierId !== null ? CarrierId::fromString($this->carrierId) : null;
+    }
+
+    public function getCarrierIdString(): ?string
+    {
+        return $this->carrierId;
     }
 
     public function getLinkedStaffId(): ?StaffId
@@ -189,6 +226,62 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function getAllowedAreaIdStrings(): array
     {
         return $this->allowedAreaIds;
+    }
+
+    public function getPermissionGroup(): ?PermissionGroupEntity
+    {
+        return $this->permissionGroup;
+    }
+
+    public function getPermissionGroupIdString(): ?string
+    {
+        return $this->permissionGroup?->getId();
+    }
+
+    /**
+     * @return list<Permission>
+     */
+    public function getDelegatedPermissions(): array
+    {
+        return Permission::fromStrings($this->delegatedPermissions);
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getDelegatedPermissionValues(): array
+    {
+        return $this->delegatedPermissions;
+    }
+
+    /**
+     * @return list<Permission>
+     */
+    public function effectivePermissions(): array
+    {
+        $role = $this->highestRole();
+        $groupPermissions = null;
+        if ($this->permissionGroup !== null && $this->permissionGroup->getTargetRole() === $role) {
+            $groupPermissions = $this->permissionGroup->getPermissions();
+        }
+
+        return EffectivePermissionResolver::resolve(
+            role: $role,
+            groupPermissions: $groupPermissions,
+            delegatedPermissions: $this->getDelegatedPermissions(),
+        );
+    }
+
+    public function hasEffectivePermission(Permission $permission): bool
+    {
+        return in_array($permission, $this->effectivePermissions(), true);
+    }
+
+    public function canAccessAccountManagement(): bool
+    {
+        return $this->hasEffectivePermission(Permission::SystemManageSuperAdmins)
+            || $this->hasEffectivePermission(Permission::AccountManageLeitung)
+            || $this->hasEffectivePermission(Permission::AccountManageFacilityUsers);
     }
 
     public function isActive(): bool
@@ -228,13 +321,26 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         ?FacilityId $facilityId,
         ?StaffId $linkedStaffId = null,
         array $allowedAreaIds = [],
+        ?CarrierId $carrierId = null,
     ): void {
-        if ($role === UserRole::Admin && $facilityId !== null) {
-            throw new \InvalidArgumentException('Global ROLE_ADMIN accounts must not be bound to a single facility.');
-        }
-
-        if ($role->isFacilityScoped() && $facilityId === null) {
-            throw new \InvalidArgumentException(sprintf('Role "%s" requires a facilityId.', $role->value));
+        if ($role->isGlobal()) {
+            if ($facilityId !== null || $carrierId !== null) {
+                throw new \InvalidArgumentException(sprintf('Global "%s" accounts must not be bound to a facility or carrier.', $role->value));
+            }
+        } elseif ($role->isCarrierScoped()) {
+            if ($carrierId === null) {
+                throw new \InvalidArgumentException('Role "ROLE_CARRIER" requires a carrierId.');
+            }
+            if ($facilityId !== null) {
+                throw new \InvalidArgumentException('Role "ROLE_CARRIER" must not be bound to a single facility.');
+            }
+        } elseif ($role->isFacilityScoped()) {
+            if ($facilityId === null) {
+                throw new \InvalidArgumentException(sprintf('Role "%s" requires a facilityId.', $role->value));
+            }
+            if ($carrierId !== null) {
+                throw new \InvalidArgumentException(sprintf('Facility-scoped role "%s" must not have a carrierId.', $role->value));
+            }
         }
 
         $uniqueAreas = [];
@@ -244,8 +350,52 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
         $this->roles = [$role->value];
         $this->facilityId = $facilityId?->toString();
-        $this->linkedStaffId = $role === UserRole::Admin ? null : $linkedStaffId?->toString();
+        $this->carrierId = $carrierId?->toString();
+        $this->linkedStaffId = $role->isFacilityScoped() ? $linkedStaffId?->toString() : null;
         $this->allowedAreaIds = $role === UserRole::Planer ? array_values($uniqueAreas) : [];
+
+        if ($this->permissionGroup !== null && $this->permissionGroup->getTargetRole() !== $role) {
+            $this->permissionGroup = null;
+        }
+
+        // Strip any delegated permissions that are no longer valid for the new role
+        $delegatable = DelegationCeiling::delegatablePermissionsForRole($role);
+        $retained = [];
+        foreach ($this->getDelegatedPermissions() as $permission) {
+            if (in_array($permission, $delegatable, true)) {
+                $retained[] = $permission->value;
+            }
+        }
+        $this->delegatedPermissions = $retained;
+    }
+
+    public function assignPermissionGroup(?PermissionGroupEntity $group): void
+    {
+        if ($group !== null && $group->getTargetRole() !== $this->highestRole()) {
+            throw new \InvalidArgumentException(sprintf('Berechtigungsgruppe "%s" gilt fuer Rolle "%s", nicht fuer "%s".', $group->getName(), $group->getTargetRole()->value, $this->highestRole()->value));
+        }
+
+        $this->permissionGroup = $group;
+    }
+
+    /**
+     * @param list<Permission> $permissions
+     */
+    public function setDelegatedPermissions(array $permissions): void
+    {
+        $role = $this->highestRole();
+        $delegatable = DelegationCeiling::delegatablePermissionsForRole($role);
+        $normalized = [];
+
+        foreach ($permissions as $permission) {
+            if (!in_array($permission, $delegatable, true)) {
+                throw new \InvalidArgumentException(sprintf('Berechtigung "%s" darf fuer Rolle "%s" nicht delegiert werden.', $permission->value, $role->value));
+            }
+
+            $normalized[$permission->value] = $permission->value;
+        }
+
+        $this->delegatedPermissions = array_values($normalized);
     }
 
     public function activate(): void

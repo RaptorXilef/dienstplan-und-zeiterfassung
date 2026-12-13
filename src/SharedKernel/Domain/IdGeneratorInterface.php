@@ -10,6 +10,8 @@ interface IdGeneratorInterface
 
     public function generateFacilityId(): FacilityId;
 
+    public function generateCarrierId(): CarrierId;
+
     public function generateUserId(): UserId;
 
     public function generateAreaId(): AreaId;

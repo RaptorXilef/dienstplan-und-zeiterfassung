@@ -17,7 +17,7 @@ final class FacilityCreationVoter extends Voter
 {
     public function supportsAttribute(string $attribute): bool
     {
-        return $attribute === Permission::FACILITY_CREATE;
+        return $attribute === Permission::FacilityCreate->value;
     }
 
     public function supportsType(string $subjectType): bool
@@ -27,7 +27,7 @@ final class FacilityCreationVoter extends Voter
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return $attribute === Permission::FACILITY_CREATE && $subject === null;
+        return $attribute === Permission::FacilityCreate->value && $subject === null;
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -37,6 +37,6 @@ final class FacilityCreationVoter extends Voter
             return false;
         }
 
-        return $user->isSystemAdmin();
+        return $user->hasEffectivePermission(Permission::FacilityCreate);
     }
 }

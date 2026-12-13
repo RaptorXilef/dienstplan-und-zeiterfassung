@@ -11,6 +11,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository;
 use PHPUnit\Framework\TestCase;
@@ -48,6 +49,14 @@ final class DelegatingWorkspaceRepositoryTest extends TestCase
             public function findAllSummaries(): array
             {
                 return $this->summaries;
+            }
+
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return array_values(array_filter(
+                    $this->summaries,
+                    static fn (FacilitySummary $summary): bool => $summary->carrierId !== null && $summary->carrierId->equals($carrierId),
+                ));
             }
 
             public function findAreasByFacilityId(FacilityId $facilityId): array

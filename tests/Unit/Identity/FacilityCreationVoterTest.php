@@ -8,6 +8,8 @@ use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\FacilityCreationVoter;
+use App\Identity\Infrastructure\Security\SystemPermissionVoter;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\UserId;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -28,7 +30,7 @@ final class FacilityCreationVoterTest extends TestCase
             ? new UsernamePasswordToken($user, 'main', $user->getRoles())
             : new NullToken();
 
-        $decision = $voter->vote($token, null, [Permission::FACILITY_CREATE]);
+        $decision = $voter->vote($token, null, [Permission::FacilityCreate->value]);
 
         self::assertSame($expectedVote, $decision);
     }
@@ -39,13 +41,22 @@ final class FacilityCreationVoterTest extends TestCase
     public static function provideCreationCases(): iterable
     {
         $facilityA = FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000001');
+        $carrierA = CarrierId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000000c001');
 
+        yield 'active superadmin granted' => [
+            new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000009'), 'super@example.test', 'Super', 'hash', UserRole::SuperAdmin),
+            VoterInterface::ACCESS_GRANTED,
+        ];
         yield 'active admin granted' => [
             new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000010'), 'admin@example.test', 'Admin', 'hash', UserRole::Admin),
             VoterInterface::ACCESS_GRANTED,
         ];
         yield 'inactive admin denied' => [
             new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000011'), 'admin-off@example.test', 'Admin Off', 'hash', UserRole::Admin, isActive: false),
+            VoterInterface::ACCESS_DENIED,
+        ];
+        yield 'carrier denied' => [
+            new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000015'), 'carrier@example.test', 'Carrier', 'hash', UserRole::Carrier, carrierId: $carrierA),
             VoterInterface::ACCESS_DENIED,
         ];
         yield 'leitung denied' => [
@@ -66,12 +77,32 @@ final class FacilityCreationVoterTest extends TestCase
         ];
     }
 
+    public function testSystemPermissionVoterSeparatesSuperAdminAndAdmin(): void
+    {
+        $voter = new SystemPermissionVoter();
+        $superAdmin = new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000020'), 'super@example.test', 'Super', 'hash', UserRole::SuperAdmin);
+        $admin = new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000021'), 'admin@example.test', 'Admin', 'hash', UserRole::Admin);
+
+        $superToken = new UsernamePasswordToken($superAdmin, 'main', $superAdmin->getRoles());
+        $adminToken = new UsernamePasswordToken($admin, 'main', $admin->getRoles());
+
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($superToken, null, [Permission::SystemManageSuperAdmins->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($superToken, null, [Permission::SystemManagePermissionGroups->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($superToken, null, [Permission::SystemViewAuditLog->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($superToken, null, [Permission::CarrierManage->value]));
+
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($adminToken, null, [Permission::SystemManageSuperAdmins->value]));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($adminToken, null, [Permission::SystemManagePermissionGroups->value]));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($adminToken, null, [Permission::SystemViewAuditLog->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($adminToken, null, [Permission::CarrierManage->value]));
+    }
+
     public function testAbstainsOnUnsupportedAttributeOrSubject(): void
     {
         $voter = new FacilityCreationVoter();
         $token = new NullToken();
 
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, null, ['SOME_OTHER_ATTRIBUTE']));
-        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, new \stdClass(), [Permission::FACILITY_CREATE]));
+        self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, new \stdClass(), [Permission::FacilityCreate->value]));
     }
 }

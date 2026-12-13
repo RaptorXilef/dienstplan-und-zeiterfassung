@@ -27,11 +27,11 @@ final readonly class UpdateTimesheetRemarksHandler
 
     public function handle(UpdateTimesheetRemarksCommand $command): void
     {
-        if (!$this->accessPolicy->canEditTimesheetRemarks($command->actor, $command->facilityId)) {
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if (!$this->accessPolicy->canEditTimesheetRemarks($command->actor, $command->facilityId, $facility?->carrierId)) {
             throw new ReportingAccessDeniedException('Keine Berechtigung zum Bearbeiten von Zeiterfassungs-Bemerkungen.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($command->facilityId);
         }

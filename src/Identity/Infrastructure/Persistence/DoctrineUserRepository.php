@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Persistence;
 
+use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\UserId;
 use Doctrine\ORM\EntityManagerInterface;
@@ -58,6 +60,47 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         return $users;
     }
 
+    public function findByFacilityIds(array $facilityIds): array
+    {
+        if ($facilityIds === []) {
+            return [];
+        }
+
+        $idStrings = array_map(
+            static fn (FacilityId $facilityId): string => $facilityId->toString(),
+            $facilityIds,
+        );
+
+        /** @var list<UserEntity> $users */
+        $users = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.facilityId IN (:facilityIds)')
+            ->setParameter('facilityIds', $idStrings)
+            ->orderBy('u.displayName', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $users;
+    }
+
+    public function findByCarrierId(CarrierId $carrierId): array
+    {
+        /** @var list<UserEntity> $users */
+        $users = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.carrierId = :carrierId')
+            ->setParameter('carrierId', $carrierId->toString())
+            ->orderBy('u.displayName', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $users;
+    }
+
     public function findAllOrdered(): array
     {
         /** @var list<UserEntity> $users */
@@ -72,9 +115,49 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         return $users;
     }
 
+    public function countActiveSuperAdmins(): int
+    {
+        /** @var list<UserEntity> $activeUsers */
+        $activeUsers = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.isActive = true')
+            ->getQuery()
+            ->getResult();
+
+        $count = 0;
+        foreach ($activeUsers as $user) {
+            if ($user->highestRole() === UserRole::SuperAdmin) {
+                ++$count;
+            }
+        }
+
+        return $count;
+    }
+
+    public function clearPermissionGroup(string $permissionGroupId): void
+    {
+        $this->entityManager
+            ->createQueryBuilder()
+            ->update(UserEntity::class, 'u')
+            ->set('u.permissionGroup', ':nullValue')
+            ->where('IDENTITY(u.permissionGroup) = :groupId')
+            ->setParameter('nullValue', null)
+            ->setParameter('groupId', $permissionGroupId)
+            ->getQuery()
+            ->execute();
+    }
+
     public function save(UserEntity $user): void
     {
         $this->entityManager->persist($user);
+        $this->entityManager->flush();
+    }
+
+    public function delete(UserEntity $user): void
+    {
+        $this->entityManager->remove($user);
         $this->entityManager->flush();
     }
 }

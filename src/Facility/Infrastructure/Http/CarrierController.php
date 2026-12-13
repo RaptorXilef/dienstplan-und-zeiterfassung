@@ -1,0 +1,151 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Facility\Infrastructure\Http;
+
+use App\Contracts\Security\Permission;
+use App\Facility\Application\FacilityNotFoundException;
+use App\Facility\Application\ManageCarriers\AssignFacilityCarrierCommand;
+use App\Facility\Application\ManageCarriers\AssignFacilityCarrierHandler;
+use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
+use App\Facility\Application\ManageCarriers\CreateCarrierCommand;
+use App\Facility\Application\ManageCarriers\CreateCarrierHandler;
+use App\Facility\Application\ManageCarriers\RenameCarrierCommand;
+use App\Facility\Application\ManageCarriers\RenameCarrierHandler;
+use App\Facility\Application\Port\CarrierRepositoryInterface;
+use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\FacilityId;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class CarrierController extends AbstractController
+{
+    public function __construct(
+        private readonly CarrierRepositoryInterface $carrierRepository,
+        private readonly FacilityRepositoryInterface $facilityRepository,
+        private readonly CreateCarrierHandler $createCarrierHandler,
+        private readonly RenameCarrierHandler $renameCarrierHandler,
+        private readonly AssignFacilityCarrierHandler $assignFacilityCarrierHandler,
+    ) {
+    }
+
+    #[Route('/carriers', name: 'app_carrier_index', methods: ['GET'])]
+    public function index(): Response
+    {
+        $this->denyAccessUnlessGranted(Permission::CarrierManage->value);
+
+        $carriers = $this->carrierRepository->findAllOrdered();
+        $facilities = $this->facilityRepository->findAllOrdered();
+
+        $facilitiesByCarrierId = [];
+        foreach ($facilities as $facility) {
+            $carrierId = $facility->getCarrierIdString();
+            if ($carrierId !== null) {
+                $facilitiesByCarrierId[$carrierId][] = $facility;
+            }
+        }
+
+        return $this->render('facility/carriers.html.twig', [
+            'carriers' => $carriers,
+            'facilities' => $facilities,
+            'facilitiesByCarrierId' => $facilitiesByCarrierId,
+        ]);
+    }
+
+    #[Route('/carriers/create', name: 'app_carrier_create', methods: ['POST'])]
+    public function create(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(Permission::CarrierManage->value);
+        $this->assertValidCsrfToken('carrier_create', $request->request->getString('_token'));
+
+        try {
+            $this->createCarrierHandler->handle(new CreateCarrierCommand(
+                name: $request->request->getString('name'),
+            ));
+
+            $this->addFlash('success', 'Traeger wurde angelegt.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_carrier_index');
+    }
+
+    #[Route('/carriers/{id}/rename', name: 'app_carrier_rename', methods: ['POST'])]
+    public function rename(string $id, Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(Permission::CarrierManage->value);
+        $carrierId = $this->parseCarrierId($id);
+        $this->assertValidCsrfToken('carrier_rename_'.$carrierId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->renameCarrierHandler->handle(new RenameCarrierCommand(
+                carrierId: $carrierId,
+                name: $request->request->getString('name'),
+            ));
+
+            $this->addFlash('success', 'Traeger wurde umbenannt.');
+        } catch (CarrierNotFoundException) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_carrier_index');
+    }
+
+    #[Route('/carriers/assign-facility', name: 'app_carrier_assign_facility', methods: ['POST'])]
+    public function assignFacility(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(Permission::CarrierManage->value);
+        $this->assertValidCsrfToken('carrier_assign_facility', $request->request->getString('_token'));
+
+        $facilityId = $this->parseFacilityId($request->request->getString('facility_id'));
+        $rawCarrierId = trim($request->request->getString('carrier_id'));
+        $carrierId = $rawCarrierId !== '' ? $this->parseCarrierId($rawCarrierId) : null;
+
+        try {
+            $this->assignFacilityCarrierHandler->handle(new AssignFacilityCarrierCommand(
+                facilityId: $facilityId,
+                carrierId: $carrierId,
+            ));
+
+            $this->addFlash('success', 'Traeger-Zuordnung der Einrichtung wurde aktualisiert.');
+        } catch (FacilityNotFoundException|CarrierNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->redirectToRoute('app_carrier_index');
+    }
+
+    private function parseCarrierId(string $id): CarrierId
+    {
+        try {
+            return CarrierId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Traeger-ID.');
+        }
+    }
+
+    private function parseFacilityId(string $id): FacilityId
+    {
+        try {
+            return FacilityId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

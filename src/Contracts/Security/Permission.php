@@ -4,34 +4,155 @@ declare(strict_types=1);
 
 namespace App\Contracts\Security;
 
-final readonly class Permission
+enum Permission: string
 {
-    public const string FACILITY_CREATE = 'FACILITY_CREATE';
-    public const string FACILITY_MANAGE_SETTINGS = 'FACILITY_MANAGE_SETTINGS';
-    public const string FACILITY_SWITCH_STORAGE_MODE = 'FACILITY_SWITCH_STORAGE_MODE';
-    public const string USER_MANAGE = 'USER_MANAGE';
-    public const string STAFF_MANAGE = 'STAFF_MANAGE';
-    public const string STAFF_VIEW_PLANNING_DATA = 'STAFF_VIEW_PLANNING_DATA';
-    public const string SCHEDULE_EDIT = 'SCHEDULE_EDIT';
-    public const string SCHEDULE_VIEW_SENSITIVE = 'SCHEDULE_VIEW_SENSITIVE';
-    public const string SCHEDULE_VIEW_PUBLIC = 'SCHEDULE_VIEW_PUBLIC';
-    public const string EMPLOYEE_VIEW_OWN_RECORDS = 'EMPLOYEE_VIEW_OWN_RECORDS';
+    // System & Identity (global)
+    case SystemManageSuperAdmins = 'system.manage_super_admins';
+    case SystemManagePermissionGroups = 'system.manage_permission_groups';
+    case SystemViewAuditLog = 'system.view_audit_log';
+    case FacilityCreate = 'facility.create';
+    case CarrierManage = 'carrier.manage';
+
+    // Facility & Accounts (facility-scoped)
+    case FacilityView = 'facility.view';
+    case FacilityManageSettings = 'facility.manage_settings';
+    case FacilitySwitchStorageMode = 'facility.switch_storage_mode';
+    case AccountManageLeitung = 'account.manage_leitung';
+    case AccountManageFacilityUsers = 'account.manage_facility_users';
+
+    // Staff (facility-scoped, granular CRUD)
+    case StaffViewPlanningData = 'staff.view_planning_data';
+    case StaffViewSensitiveData = 'staff.view_sensitive_data';
+    case StaffCreate = 'staff.create';
+    case StaffEdit = 'staff.edit';
+    case StaffDelete = 'staff.delete';
+
+    // Schedule & Reporting (facility-scoped)
+    case ScheduleViewPublic = 'schedule.view_public';
+    case ScheduleViewSensitive = 'schedule.view_sensitive';
+    case ScheduleEdit = 'schedule.edit';
+    case EmployeeViewOwnRecords = 'employee.view_own_records';
+    case ReportViewAnnual = 'report.view_annual';
+    case ReportRunYearRollover = 'report.run_year_rollover';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::SystemManageSuperAdmins => 'Superadmins verwalten',
+            self::SystemManagePermissionGroups => 'Berechtigungsgruppen verwalten',
+            self::SystemViewAuditLog => 'Sicherheits-Audit-Log einsehen',
+            self::FacilityCreate => 'Neue Einrichtungen anlegen',
+            self::CarrierManage => 'Traeger verwalten',
+            self::FacilityView => 'Einrichtung anzeigen',
+            self::FacilityManageSettings => 'Einrichtungseinstellungen bearbeiten',
+            self::FacilitySwitchStorageMode => 'Speichermodus (DB / ZIP) wechseln',
+            self::AccountManageLeitung => 'Leitungs-Konten verwalten',
+            self::AccountManageFacilityUsers => 'Einrichtungs-Konten (Planer / MA) verwalten',
+            self::StaffViewPlanningData => 'Mitarbeitende (Planungsdaten) einsehen',
+            self::StaffViewSensitiveData => 'Mitarbeitende (sensible Konten/Salden) einsehen',
+            self::StaffCreate => 'Mitarbeitende anlegen',
+            self::StaffEdit => 'Mitarbeitende bearbeiten',
+            self::StaffDelete => 'Mitarbeitende loeschen',
+            self::ScheduleViewPublic => 'Dienstplan oeffentlich einsehen',
+            self::ScheduleViewSensitive => 'Dienstplan mit sensiblen Daten/Salden einsehen',
+            self::ScheduleEdit => 'Dienstplan bearbeiten',
+            self::EmployeeViewOwnRecords => 'Eigene Zeiterfassung einsehen',
+            self::ReportViewAnnual => 'Jahreszusammenfassung einsehen',
+            self::ReportRunYearRollover => 'Jahreswechsel durchfuehren',
+        };
+    }
+
+    public function isGlobalPermission(): bool
+    {
+        return match ($this) {
+            self::SystemManageSuperAdmins,
+            self::SystemManagePermissionGroups,
+            self::SystemViewAuditLog,
+            self::FacilityCreate,
+            self::CarrierManage => true,
+            default => false,
+        };
+    }
+
+    public function isFacilityScopedPermission(): bool
+    {
+        return !$this->isGlobalPermission();
+    }
+
+    /**
+     * @return list<self>
+     */
+    public static function globalPermissions(): array
+    {
+        return array_values(array_filter(
+            self::cases(),
+            static fn (self $permission): bool => $permission->isGlobalPermission(),
+        ));
+    }
 
     /**
      * @return list<string>
      */
+    public static function globalPermissionValues(): array
+    {
+        return array_map(
+            static fn (self $permission): string => $permission->value,
+            self::globalPermissions(),
+        );
+    }
+
+    /**
+     * @return list<self>
+     */
     public static function facilityScopedPermissions(): array
     {
-        return [
-            self::FACILITY_MANAGE_SETTINGS,
-            self::FACILITY_SWITCH_STORAGE_MODE,
-            self::USER_MANAGE,
-            self::STAFF_MANAGE,
-            self::STAFF_VIEW_PLANNING_DATA,
-            self::SCHEDULE_EDIT,
-            self::SCHEDULE_VIEW_SENSITIVE,
-            self::SCHEDULE_VIEW_PUBLIC,
-            self::EMPLOYEE_VIEW_OWN_RECORDS,
-        ];
+        return array_values(array_filter(
+            self::cases(),
+            static fn (self $permission): bool => $permission->isFacilityScopedPermission(),
+        ));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function facilityScopedPermissionValues(): array
+    {
+        return array_map(
+            static fn (self $permission): string => $permission->value,
+            self::facilityScopedPermissions(),
+        );
+    }
+
+    /**
+     * @param list<string> $values
+     *
+     * @return list<self>
+     */
+    public static function fromStrings(array $values): array
+    {
+        $resolved = [];
+        foreach ($values as $value) {
+            $permission = self::tryFrom($value);
+            if ($permission !== null) {
+                $resolved[$permission->value] = $permission;
+            }
+        }
+
+        return array_values($resolved);
+    }
+
+    /**
+     * @param list<self> $permissions
+     *
+     * @return list<string>
+     */
+    public static function toStrings(array $permissions): array
+    {
+        $unique = [];
+        foreach ($permissions as $permission) {
+            $unique[$permission->value] = $permission->value;
+        }
+
+        return array_values($unique);
     }
 }

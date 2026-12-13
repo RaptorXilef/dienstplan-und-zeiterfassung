@@ -45,15 +45,16 @@ final readonly class BuildAreaScheduleHandler
     {
         $isoWeek = new IsoWeek($query->year, $query->weekNumber);
 
-        if (!$this->accessPolicy->canAccessFacility($query->actor, $query->facilityId)) {
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+
+        if (!$this->accessPolicy->canAccessFacility($query->actor, $query->facilityId, $facility?->carrierId)) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf die Bereichsuebersicht dieser Einrichtung.');
         }
 
-        if ($query->selectedAreaId !== null && !$this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $query->selectedAreaId)) {
+        if ($query->selectedAreaId !== null && !$this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $query->selectedAreaId, $facility?->carrierId)) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf den ausgewaehlten Bereich.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }
@@ -62,7 +63,7 @@ final readonly class BuildAreaScheduleHandler
         /** @var list<FacilityAreaSummary> $allowedAreas */
         $allowedAreas = [];
         foreach ($allAreas as $area) {
-            if ($this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $area->id)) {
+            if ($this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $area->id, $facility->carrierId)) {
                 $allowedAreas[] = $area;
             }
         }
@@ -148,7 +149,7 @@ final readonly class BuildAreaScheduleHandler
             }
 
             if ($staff->areaId === null) {
-                if ($query->selectedAreaId === null && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null)) {
+                if ($query->selectedAreaId === null && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null, $facility->carrierId)) {
                     $unassignedStaff[] = $staff;
                 }
                 continue;
@@ -182,6 +183,7 @@ final readonly class BuildAreaScheduleHandler
                 staffMembers: $members,
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
+                facilityCarrierId: $facility->carrierId,
             );
         }
 
@@ -192,6 +194,7 @@ final readonly class BuildAreaScheduleHandler
                 staffMembers: $unassignedStaff,
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
+                facilityCarrierId: $facility->carrierId,
             );
         }
 
@@ -228,6 +231,7 @@ final readonly class BuildAreaScheduleHandler
         array $staffMembers,
         array $rowsByStaffId,
         BuildAreaScheduleQuery $query,
+        ?\App\SharedKernel\Domain\CarrierId $facilityCarrierId = null,
     ): AreaGroupView {
         /** @var array<int, int> $dutyCountByDay */
         $dutyCountByDay = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
@@ -241,7 +245,7 @@ final readonly class BuildAreaScheduleHandler
 
         foreach ($staffMembers as $staff) {
             $weekRow = $rowsByStaffId[$staff->id->toString()] ?? null;
-            $maskSensitive = $this->accessPolicy->shouldMaskSensitiveNote($query->actor, $query->facilityId, $staff);
+            $maskSensitive = $this->accessPolicy->shouldMaskSensitiveNote($query->actor, $query->facilityId, $staff, $facilityCarrierId);
 
             /** @var array<int, AreaScheduleDayCellView> $dayCells */
             $dayCells = [];

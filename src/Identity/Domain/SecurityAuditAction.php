@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Identity\Domain;
+
+enum SecurityAuditAction: string
+{
+    case UserCreated = 'user.created';
+    case UserUpdated = 'user.updated';
+    case UserActivated = 'user.activated';
+    case UserDeactivated = 'user.deactivated';
+    case UserDeleted = 'user.deleted';
+    case UserDelegatedPermissionsUpdated = 'user.delegated_permissions_updated';
+    case PermissionGroupCreated = 'permission_group.created';
+    case PermissionGroupUpdated = 'permission_group.updated';
+    case PermissionGroupDeleted = 'permission_group.deleted';
+    case CliSuperAdminCreated = 'cli.superadmin_created';
+    case CliAdminCreated = 'cli.admin_created';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::UserCreated => 'Benutzerkonto angelegt',
+            self::UserUpdated => 'Benutzerkonto bearbeitet',
+            self::UserActivated => 'Benutzerkonto aktiviert',
+            self::UserDeactivated => 'Benutzerkonto deaktiviert',
+            self::UserDeleted => 'Benutzerkonto geloescht',
+            self::UserDelegatedPermissionsUpdated => 'Delegierte Rechte geaendert',
+            self::PermissionGroupCreated => 'Berechtigungsgruppe angelegt',
+            self::PermissionGroupUpdated => 'Berechtigungsgruppe aktualisiert',
+            self::PermissionGroupDeleted => 'Berechtigungsgruppe geloescht',
+            self::CliSuperAdminCreated => 'Superadmin per CLI angelegt',
+            self::CliAdminCreated => 'System-Admin per CLI angelegt',
+        };
+    }
+}

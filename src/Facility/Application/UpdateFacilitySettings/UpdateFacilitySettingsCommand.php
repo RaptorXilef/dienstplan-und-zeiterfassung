@@ -6,6 +6,7 @@ namespace App\Facility\Application\UpdateFacilitySettings;
 
 use App\Contracts\Facility\FacilityType;
 use App\Facility\Application\KeywordColorDefaults;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
 /**
@@ -24,6 +25,8 @@ final readonly class UpdateFacilitySettingsCommand
         public string $breakCalculationMode,
         public int $defaultViewDetailLevel,
         public ?array $keywordColorGroups = null,
+        public bool $updateCarrier = false,
+        public ?CarrierId $carrierId = null,
     ) {
     }
 }

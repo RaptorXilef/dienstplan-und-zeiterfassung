@@ -9,6 +9,7 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -20,6 +21,7 @@ use Doctrine\ORM\Mapping as ORM;
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'facility')]
+#[ORM\Index(name: 'idx_facility_carrier', columns: ['carrier_id'])]
 class FacilityEntity
 {
     public const int MIN_PLANNING_YEAR = 2000;
@@ -33,6 +35,9 @@ class FacilityEntity
 
     #[ORM\Column(type: Types::STRING, length: 160)]
     private string $name;
+
+    #[ORM\Column(name: 'carrier_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $carrierId = null;
 
     #[ORM\Column(type: Types::STRING, length: 32, enumType: FacilityType::class)]
     private FacilityType $type;
@@ -81,8 +86,10 @@ class FacilityEntity
         int $defaultViewDetailLevel = 3,
         ?array $keywordColorGroups = null,
         ?\DateTimeImmutable $now = null,
+        ?CarrierId $carrierId = null,
     ) {
         $this->id = $id->toString();
+        $this->carrierId = $carrierId?->toString();
         $this->areas = new ArrayCollection();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->createdAt = $timestamp;
@@ -113,6 +120,22 @@ class FacilityEntity
     public function getName(): string
     {
         return $this->name;
+    }
+
+    public function getCarrierId(): ?CarrierId
+    {
+        return $this->carrierId !== null ? CarrierId::fromString($this->carrierId) : null;
+    }
+
+    public function getCarrierIdString(): ?string
+    {
+        return $this->carrierId;
+    }
+
+    public function assignCarrier(?CarrierId $carrierId, ?\DateTimeImmutable $now = null): void
+    {
+        $this->carrierId = $carrierId?->toString();
+        $this->touch($now);
     }
 
     public function getType(): FacilityType

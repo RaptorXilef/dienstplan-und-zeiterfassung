@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Identity;
+
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
+use App\Identity\Domain\EffectivePermissionResolver;
+use PHPUnit\Framework\TestCase;
+
+final class EffectivePermissionResolverTest extends TestCase
+{
+    public function testSuperAdminHasAllPermissionsWhileAdminExcludesSuperAdminControls(): void
+    {
+        $superPerms = EffectivePermissionResolver::resolve(UserRole::SuperAdmin);
+        self::assertCount(count(Permission::cases()), $superPerms);
+
+        $adminPerms = EffectivePermissionResolver::resolve(UserRole::Admin);
+        self::assertNotContains(Permission::SystemManageSuperAdmins, $adminPerms);
+        self::assertNotContains(Permission::SystemManagePermissionGroups, $adminPerms);
+        self::assertNotContains(Permission::SystemViewAuditLog, $adminPerms);
+        self::assertContains(Permission::FacilityCreate, $adminPerms);
+        self::assertContains(Permission::CarrierManage, $adminPerms);
+        self::assertContains(Permission::StaffDelete, $adminPerms);
+    }
+
+    public function testCarrierDefaultIsReadOnlyPlusAccountAndStaffCreateUntilWriteDelegated(): void
+    {
+        $defaultCarrier = EffectivePermissionResolver::resolve(UserRole::Carrier);
+
+        self::assertContains(Permission::FacilityView, $defaultCarrier);
+        self::assertContains(Permission::StaffViewSensitiveData, $defaultCarrier);
+        self::assertContains(Permission::ScheduleViewSensitive, $defaultCarrier);
+        self::assertContains(Permission::ReportViewAnnual, $defaultCarrier);
+        self::assertContains(Permission::AccountManageLeitung, $defaultCarrier);
+        self::assertContains(Permission::AccountManageFacilityUsers, $defaultCarrier);
+        self::assertContains(Permission::StaffCreate, $defaultCarrier);
+
+        // Write permissions MUST NOT be active by default
+        self::assertNotContains(Permission::FacilityManageSettings, $defaultCarrier);
+        self::assertNotContains(Permission::FacilitySwitchStorageMode, $defaultCarrier);
+        self::assertNotContains(Permission::StaffEdit, $defaultCarrier);
+        self::assertNotContains(Permission::StaffDelete, $defaultCarrier);
+        self::assertNotContains(Permission::ScheduleEdit, $defaultCarrier);
+        self::assertNotContains(Permission::ReportRunYearRollover, $defaultCarrier);
+
+        // With explicit delegation by Admin/Superadmin
+        $writeCarrier = EffectivePermissionResolver::resolve(
+            role: UserRole::Carrier,
+            groupPermissions: null,
+            delegatedPermissions: [
+                Permission::FacilityManageSettings,
+                Permission::ScheduleEdit,
+                Permission::SystemManageSuperAdmins, // must be clamped out!
+                Permission::CarrierManage, // must be clamped out!
+            ],
+        );
+
+        self::assertContains(Permission::FacilityManageSettings, $writeCarrier);
+        self::assertContains(Permission::ScheduleEdit, $writeCarrier);
+        self::assertNotContains(Permission::SystemManageSuperAdmins, $writeCarrier);
+        self::assertNotContains(Permission::CarrierManage, $writeCarrier);
+    }
+
+    public function testPlanerDefaultAndDelegatedPermissionsStrictlyClampStaffDelete(): void
+    {
+        $defaultPlaner = EffectivePermissionResolver::resolve(UserRole::Planer);
+
+        self::assertContains(Permission::FacilityView, $defaultPlaner);
+        self::assertContains(Permission::StaffViewPlanningData, $defaultPlaner);
+        self::assertContains(Permission::ScheduleViewPublic, $defaultPlaner);
+        self::assertContains(Permission::ScheduleEdit, $defaultPlaner);
+        self::assertNotContains(Permission::StaffCreate, $defaultPlaner);
+        self::assertNotContains(Permission::StaffEdit, $defaultPlaner);
+        self::assertNotContains(Permission::StaffDelete, $defaultPlaner);
+
+        $delegatedPlaner = EffectivePermissionResolver::resolve(
+            role: UserRole::Planer,
+            groupPermissions: null,
+            delegatedPermissions: [
+                Permission::StaffCreate,
+                Permission::StaffEdit,
+                Permission::StaffDelete, // strictly forbidden for Planer!
+                Permission::StaffViewSensitiveData, // strictly forbidden for Planer!
+            ],
+        );
+
+        self::assertContains(Permission::StaffCreate, $delegatedPlaner);
+        self::assertContains(Permission::StaffEdit, $delegatedPlaner);
+        self::assertNotContains(Permission::StaffDelete, $delegatedPlaner);
+        self::assertNotContains(Permission::StaffViewSensitiveData, $delegatedPlaner);
+    }
+
+    public function testCustomPermissionGroupOverridesDefaultsWithinRoleCeiling(): void
+    {
+        $customLeitung = EffectivePermissionResolver::resolve(
+            role: UserRole::Leitung,
+            groupPermissions: [
+                Permission::FacilityView,
+                Permission::ScheduleViewPublic,
+                Permission::SystemManageSuperAdmins, // exceeds ceiling -> clamped
+            ],
+        );
+
+        self::assertSame([Permission::FacilityView, Permission::ScheduleViewPublic], $customLeitung);
+    }
+}

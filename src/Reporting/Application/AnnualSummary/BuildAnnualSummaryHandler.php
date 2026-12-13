@@ -29,11 +29,11 @@ final readonly class BuildAnnualSummaryHandler
             throw new \InvalidArgumentException(sprintf('Planungsjahr muss zwischen %d und %d liegen, erhalten: %d.', WorkspaceSnapshot::MIN_PLANNING_YEAR, WorkspaceSnapshot::MAX_PLANNING_YEAR, $query->year));
         }
 
-        if (!$this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId)) {
-            throw new ReportingAccessDeniedException('Die Jahreszusammenfassung ist nur fuer Leitung und Administration zugaenglich.');
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if (!$this->accessPolicy->canViewAnnualSummary($query->actor, $query->facilityId, $facility?->carrierId)) {
+            throw new ReportingAccessDeniedException('Die Jahreszusammenfassung ist nur fuer berechtigte Rollen zugaenglich.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }

@@ -8,6 +8,7 @@ use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -30,6 +31,22 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
             ->createQueryBuilder()
             ->select('f')
             ->from(FacilityEntity::class, 'f')
+            ->orderBy('f.name', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $facilities;
+    }
+
+    public function findByCarrierId(CarrierId $carrierId): array
+    {
+        /** @var list<FacilityEntity> $facilities */
+        $facilities = $this->entityManager
+            ->createQueryBuilder()
+            ->select('f')
+            ->from(FacilityEntity::class, 'f')
+            ->where('f.carrierId = :carrierId')
+            ->setParameter('carrierId', $carrierId->toString())
             ->orderBy('f.name', 'ASC')
             ->getQuery()
             ->getResult();

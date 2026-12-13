@@ -42,11 +42,11 @@ final readonly class BuildEmployeePeriodScheduleHandler
 
     public function handle(BuildEmployeePeriodScheduleQuery $query): EmployeePeriodScheduleView
     {
-        if (!$this->accessPolicy->canAccessFacility($query->actor, $query->facilityId)) {
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if (!$this->accessPolicy->canAccessFacility($query->actor, $query->facilityId, $facility?->carrierId)) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
         if ($facility === null) {
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }
@@ -60,9 +60,9 @@ final readonly class BuildEmployeePeriodScheduleHandler
         if ($snapshot === null) {
             // Check basic staff-level permission for Mitarbeiter even when workspace is not loaded
             if ($query->actor->getLinkedStaffId() !== null
-                && !$this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId)
+                && !$this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId)
                 && !$this->accessPolicy->isOwnStaff($query->actor, $query->staffId)
-                && $query->actor->getPrimaryRole()->value === 'ROLE_MITARBEITER'
+                && $query->actor->highestRole()->value === 'ROLE_MITARBEITER'
             ) {
                 throw new ReportingAccessDeniedException('Kein Zugriff auf den Dienstplan anderer Mitarbeitender.');
             }
@@ -95,7 +95,7 @@ final readonly class BuildEmployeePeriodScheduleHandler
             throw ReportingStaffNotFoundException::forId($query->staffId);
         }
 
-        if (!$this->accessPolicy->canViewEmployeePeriodSchedule($query->actor, $query->facilityId, $staff)) {
+        if (!$this->accessPolicy->canViewEmployeePeriodSchedule($query->actor, $query->facilityId, $staff, $facility->carrierId)) {
             throw new ReportingAccessDeniedException('Kein Zugriff auf den Einzel-Dienstplan dieses Mitarbeiters.');
         }
 
@@ -201,7 +201,7 @@ final readonly class BuildEmployeePeriodScheduleHandler
 
         $selectableStaff = [];
         foreach ($snapshot->staffMembers as $member) {
-            if ($this->accessPolicy->canViewEmployeePeriodSchedule($query->actor, $query->facilityId, $member)) {
+            if ($this->accessPolicy->canViewEmployeePeriodSchedule($query->actor, $query->facilityId, $member, $facility->carrierId)) {
                 $selectableStaff[] = [
                     'id' => $member->id->toString(),
                     'displayName' => $member->displayName,

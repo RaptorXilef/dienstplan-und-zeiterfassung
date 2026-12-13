@@ -42,17 +42,18 @@ final class WorkspaceController extends AbstractController
     public function index(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
 
-        $canSwitchMode = $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
-        $canOperateFileWorkspace = $this->isGranted(Permission::STAFF_MANAGE, $subject)
-            || $this->isGranted(Permission::SCHEDULE_EDIT, $subject);
+        $canSwitchMode = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject);
+        $canOperateFileWorkspace = $this->isGranted(Permission::StaffCreate->value, $subject)
+            || $this->isGranted(Permission::StaffEdit->value, $subject)
+            || $this->isGranted(Permission::ScheduleEdit->value, $subject);
 
         if (!$canSwitchMode && !$canOperateFileWorkspace) {
             throw $this->createAccessDeniedException('Kein Zugriff auf die Arbeitsbereich-Verwaltung.');
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -76,9 +77,9 @@ final class WorkspaceController extends AbstractController
             'dbOperationalRowCount' => $dbOperationalRowCount,
             'canSwitchMode' => $canSwitchMode,
             'canOperateFileWorkspace' => $canOperateFileWorkspace,
-            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
-            'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
-            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
+            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
         ]);
     }
 
@@ -216,8 +217,9 @@ final class WorkspaceController extends AbstractController
     public function switchToFileZip(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::FacilitySwitchStorageMode->value, $subject);
         $this->assertValidCsrfToken('workspace_switch_to_zip_'.$facilityId->toString(), $request->request->getString('_token'));
 
         $purgeDatabaseData = $request->request->getBoolean('purge_database_data', false);
@@ -238,8 +240,9 @@ final class WorkspaceController extends AbstractController
     public function switchToDatabase(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::FacilitySwitchStorageMode->value, $subject);
         $this->assertValidCsrfToken('workspace_switch_to_db_'.$facilityId->toString(), $request->request->getString('_token'));
 
         $uploadedZipBinary = null;
@@ -285,10 +288,12 @@ final class WorkspaceController extends AbstractController
 
     private function denyUnlessCanOperateFileWorkspace(FacilityId $facilityId): void
     {
-        $subject = FacilityAccessSubject::forFacility($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
         if (
-            !$this->isGranted(Permission::STAFF_MANAGE, $subject)
-            && !$this->isGranted(Permission::SCHEDULE_EDIT, $subject)
+            !$this->isGranted(Permission::StaffCreate->value, $subject)
+            && !$this->isGranted(Permission::StaffEdit->value, $subject)
+            && !$this->isGranted(Permission::ScheduleEdit->value, $subject)
         ) {
             throw $this->createAccessDeniedException('Keine Berechtigung fuer Arbeitsbereich-Aktionen.');
         }

@@ -53,30 +53,36 @@ final class StaffController extends AbstractController
     public function index(string $id): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject);
-
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::StaffViewPlanningData->value, $subject);
+
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        $listResult = $this->listHandler->handle($facility->id, $actor->getPrimaryRole());
+        $listResult = $this->listHandler->handle($facility->id, $actor);
 
-        $canManageStaff = $this->isGranted(Permission::STAFF_MANAGE, $subject);
-        $canAccessWorkspace = $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
-            || $canManageStaff
-            || $this->isGranted(Permission::SCHEDULE_EDIT, $subject);
+        $canCreateStaff = $this->isGranted(Permission::StaffCreate->value, $subject);
+        $canEditStaff = $this->isGranted(Permission::StaffEdit->value, $subject);
+        $canDeleteStaff = $this->isGranted(Permission::StaffDelete->value, $subject);
+        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+            || $canCreateStaff
+            || $canEditStaff
+            || $this->isGranted(Permission::ScheduleEdit->value, $subject);
 
         return $this->render('staff/index.html.twig', [
             'facility' => $facility,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'listResult' => $listResult,
-            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
-            'canManageStaff' => $canManageStaff,
+            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canCreateStaff' => $canCreateStaff,
+            'canEditStaff' => $canEditStaff,
+            'canDeleteStaff' => $canDeleteStaff,
+            'canManageStaff' => $canCreateStaff || $canEditStaff || $canDeleteStaff,
             'canAccessWorkspace' => $canAccessWorkspace,
-            'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
         ]);
     }
 
@@ -84,10 +90,10 @@ final class StaffController extends AbstractController
     public function create(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::STAFF_MANAGE, $subject);
-
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::StaffCreate->value, $subject);
+
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -161,10 +167,10 @@ final class StaffController extends AbstractController
     {
         $facilityId = $this->parseFacilityId($id);
         $parsedStaffId = $this->parseStaffId($staffId);
-        $subject = FacilityAccessSubject::forFacility($facilityId);
-        $this->denyAccessUnlessGranted(Permission::STAFF_MANAGE, $subject);
-
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::StaffEdit->value, $subject);
+
         if ($facility === null) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
@@ -247,7 +253,8 @@ final class StaffController extends AbstractController
     {
         $facilityId = $this->parseFacilityId($id);
         $parsedStaffId = $this->parseStaffId($staffId);
-        $this->denyAccessUnlessGranted(Permission::STAFF_MANAGE, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $this->denyAccessUnlessGranted(Permission::StaffEdit->value, FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId));
         $this->assertValidCsrfToken('staff_toggle_'.$parsedStaffId->toString(), $request->request->getString('_token'));
 
         try {
@@ -275,7 +282,8 @@ final class StaffController extends AbstractController
     {
         $facilityId = $this->parseFacilityId($id);
         $parsedStaffId = $this->parseStaffId($staffId);
-        $this->denyAccessUnlessGranted(Permission::STAFF_MANAGE, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $this->denyAccessUnlessGranted(Permission::StaffDelete->value, FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId));
         $this->assertValidCsrfToken('staff_delete_'.$parsedStaffId->toString(), $request->request->getString('_token'));
 
         try {
@@ -298,7 +306,8 @@ final class StaffController extends AbstractController
     public function reorder(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
-        $this->denyAccessUnlessGranted(Permission::STAFF_MANAGE, FacilityAccessSubject::forFacility($facilityId));
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $this->denyAccessUnlessGranted(Permission::StaffEdit->value, FacilityAccessSubject::forFacility($facilityId, $facility?->carrierId));
         $this->assertValidCsrfToken('staff_reorder_'.$facilityId->toString(), $request->request->getString('_token'));
 
         $rawIds = $request->request->all('staff_ids');
