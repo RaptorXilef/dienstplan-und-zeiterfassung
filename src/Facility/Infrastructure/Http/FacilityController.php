@@ -1,0 +1,385 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Facility\Infrastructure\Http;
+
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilityType;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\Facility\Application\CreateFacility\CreateFacilityCommand;
+use App\Facility\Application\CreateFacility\CreateFacilityHandler;
+use App\Facility\Application\FacilityNotFoundException;
+use App\Facility\Application\ListFacilities\ListFacilitiesForActorHandler;
+use App\Facility\Application\ManageAreas\CreateAreaCommand;
+use App\Facility\Application\ManageAreas\CreateAreaHandler;
+use App\Facility\Application\ManageAreas\DeleteAreaCommand;
+use App\Facility\Application\ManageAreas\DeleteAreaHandler;
+use App\Facility\Application\ManageAreas\RenameAreaCommand;
+use App\Facility\Application\ManageAreas\RenameAreaHandler;
+use App\Facility\Application\ManageAreas\ReorderAreasCommand;
+use App\Facility\Application\ManageAreas\ReorderAreasHandler;
+use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeCommand;
+use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeHandler;
+use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
+use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class FacilityController extends AbstractController
+{
+    public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly FacilityRepositoryInterface $facilityRepository,
+        private readonly ListFacilitiesForActorHandler $listFacilitiesHandler,
+        private readonly CreateFacilityHandler $createFacilityHandler,
+        private readonly UpdateFacilitySettingsHandler $updateFacilitySettingsHandler,
+        private readonly SwitchFacilityStorageModeHandler $switchStorageModeHandler,
+        private readonly CreateAreaHandler $createAreaHandler,
+        private readonly RenameAreaHandler $renameAreaHandler,
+        private readonly DeleteAreaHandler $deleteAreaHandler,
+        private readonly ReorderAreasHandler $reorderAreasHandler,
+    ) {
+    }
+
+    #[Route('/', name: 'app_home', methods: ['GET'])]
+    public function home(): Response
+    {
+        return $this->redirectToRoute('app_facility_index');
+    }
+
+    #[Route('/facilities', name: 'app_facility_index', methods: ['GET'])]
+    public function index(): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $facilities = $this->listFacilitiesHandler->handle($actor);
+
+        $permissionsByFacility = [];
+        foreach ($facilities as $facility) {
+            $subject = FacilityAccessSubject::forFacility($facility->getId());
+            $permissionsByFacility[$facility->getIdString()] = [
+                'manageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
+                'switchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
+                'manageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
+            ];
+        }
+
+        return $this->render('facility/index.html.twig', [
+            'actor' => $actor,
+            'facilities' => $facilities,
+            'permissionsByFacility' => $permissionsByFacility,
+            'canCreateFacility' => $this->isGranted(Permission::FACILITY_CREATE),
+        ]);
+    }
+
+    #[Route('/facilities/new', name: 'app_facility_create', methods: ['GET', 'POST'])]
+    public function create(Request $request): Response
+    {
+        $this->denyAccessUnlessGranted(Permission::FACILITY_CREATE);
+
+        $error = null;
+        $formValues = [
+            'name' => '',
+            'type' => FacilityType::Kita->value,
+            'planning_year' => (int) date('Y'),
+            'storage_mode' => FacilityStorageMode::Database->value,
+            'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
+            'default_view_detail_level' => 3,
+        ];
+
+        if ($request->isMethod('POST')) {
+            $this->assertValidCsrfToken('facility_create', $request->request->getString('_token'));
+
+            $formValues = [
+                'name' => trim($request->request->getString('name')),
+                'type' => $request->request->getString('type'),
+                'planning_year' => $request->request->getInt('planning_year'),
+                'storage_mode' => $request->request->getString('storage_mode', FacilityStorageMode::Database->value),
+                'break_calculation_mode' => $request->request->getString('break_calculation_mode', BreakCalculationSetting::MinuteExact->value),
+                'default_view_detail_level' => $request->request->getInt('default_view_detail_level', 3),
+            ];
+
+            $type = FacilityType::tryFrom($formValues['type']);
+            $storageMode = FacilityStorageMode::tryFrom($formValues['storage_mode']);
+
+            if ($type === null || $storageMode === null) {
+                $error = 'Bitte gueltigen Einrichtungstyp und Speichermodus waehlen.';
+            } else {
+                try {
+                    $facility = $this->createFacilityHandler->handle(new CreateFacilityCommand(
+                        name: $formValues['name'],
+                        type: $type,
+                        planningYear: $formValues['planning_year'],
+                        storageMode: $storageMode,
+                        breakCalculationMode: $formValues['break_calculation_mode'],
+                        defaultViewDetailLevel: $formValues['default_view_detail_level'],
+                    ));
+
+                    $this->addFlash('success', 'Einrichtung wurde angelegt.');
+
+                    return $this->redirectToRoute('app_facility_settings', ['id' => $facility->getIdString()]);
+                } catch (\InvalidArgumentException $exception) {
+                    $error = $exception->getMessage();
+                }
+            }
+        }
+
+        return $this->render('facility/create.html.twig', [
+            'error' => $error,
+            'formValues' => $formValues,
+            'facilityTypes' => FacilityType::cases(),
+            'storageModes' => FacilityStorageMode::cases(),
+            'breakModes' => BreakCalculationSetting::cases(),
+        ]);
+    }
+
+    #[Route('/facilities/{id}/settings', name: 'app_facility_settings', methods: ['GET'])]
+    public function settings(string $id): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $subject = FacilityAccessSubject::forFacility($facilityId);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject);
+
+        $facility = $this->facilityRepository->findById($facilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        return $this->render('facility/settings.html.twig', [
+            'facility' => $facility,
+            'areas' => $facility->getAreas(),
+            'facilityTypes' => FacilityType::cases(),
+            'storageModes' => FacilityStorageMode::cases(),
+            'breakModes' => BreakCalculationSetting::cases(),
+            'canSwitchStorageMode' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject),
+            'canManageUsers' => $this->isGranted(Permission::USER_MANAGE, $subject),
+        ]);
+    }
+
+    #[Route('/facilities/{id}/settings', name: 'app_facility_settings_update', methods: ['POST'])]
+    public function updateSettings(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $subject = FacilityAccessSubject::forFacility($facilityId);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject);
+
+        $this->assertValidCsrfToken('facility_settings_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        $type = FacilityType::tryFrom($request->request->getString('type'));
+        if ($type === null) {
+            $this->addFlash('error', 'Ungueltiger Einrichtungstyp.');
+
+            return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+        }
+
+        $requestedStorageModeValue = $request->request->get('storage_mode');
+        $requestedStorageMode = null;
+        if (is_string($requestedStorageModeValue) && $requestedStorageModeValue !== '') {
+            $requestedStorageMode = FacilityStorageMode::tryFrom($requestedStorageModeValue);
+            if ($requestedStorageMode === null) {
+                $this->addFlash('error', 'Ungueltiger Speichermodus.');
+
+                return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+            }
+
+            $this->denyAccessUnlessGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
+        }
+
+        try {
+            $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
+                facilityId: $facilityId,
+                name: $request->request->getString('name'),
+                type: $type,
+                planningYear: $request->request->getInt('planning_year'),
+                breakCalculationMode: $request->request->getString('break_calculation_mode'),
+                defaultViewDetailLevel: $request->request->getInt('default_view_detail_level'),
+            ));
+
+            if ($requestedStorageMode !== null) {
+                $this->switchStorageModeHandler->handle(new SwitchFacilityStorageModeCommand(
+                    facilityId: $facilityId,
+                    storageMode: $requestedStorageMode,
+                ));
+            }
+
+            $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/storage-mode', name: 'app_facility_switch_storage_mode', methods: ['POST'])]
+    public function switchStorageMode(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $subject = FacilityAccessSubject::forFacility($facilityId);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject);
+
+        $this->assertValidCsrfToken('facility_storage_mode_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        $storageMode = FacilityStorageMode::tryFrom($request->request->getString('storage_mode'));
+        if ($storageMode === null) {
+            $this->addFlash('error', 'Ungueltiger Speichermodus.');
+
+            return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+        }
+
+        try {
+            $this->switchStorageModeHandler->handle(new SwitchFacilityStorageModeCommand(
+                facilityId: $facilityId,
+                storageMode: $storageMode,
+            ));
+
+            $this->addFlash('success', sprintf('Speichermodus auf "%s" umgestellt.', $storageMode->label()));
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/areas', name: 'app_facility_area_create', methods: ['POST'])]
+    public function createArea(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $this->assertValidCsrfToken('facility_area_create_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->createAreaHandler->handle(new CreateAreaCommand(
+                facilityId: $facilityId,
+                name: $request->request->getString('name'),
+            ));
+
+            $this->addFlash('success', 'Bereich wurde angelegt.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/areas/{areaId}/rename', name: 'app_facility_area_rename', methods: ['POST'])]
+    public function renameArea(string $id, string $areaId, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $parsedAreaId = $this->parseAreaId($areaId);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $this->assertValidCsrfToken('facility_area_rename_'.$parsedAreaId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->renameAreaHandler->handle(new RenameAreaCommand(
+                facilityId: $facilityId,
+                areaId: $parsedAreaId,
+                name: $request->request->getString('name'),
+            ));
+
+            $this->addFlash('success', 'Bereich wurde umbenannt.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/areas/{areaId}/delete', name: 'app_facility_area_delete', methods: ['POST'])]
+    public function deleteArea(string $id, string $areaId, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $parsedAreaId = $this->parseAreaId($areaId);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $this->assertValidCsrfToken('facility_area_delete_'.$parsedAreaId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->deleteAreaHandler->handle(new DeleteAreaCommand(
+                facilityId: $facilityId,
+                areaId: $parsedAreaId,
+            ));
+
+            $this->addFlash('success', 'Bereich wurde entfernt.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/areas/reorder', name: 'app_facility_area_reorder', methods: ['POST'])]
+    public function reorderAreas(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $this->denyAccessUnlessGranted(Permission::FACILITY_MANAGE_SETTINGS, FacilityAccessSubject::forFacility($facilityId));
+        $this->assertValidCsrfToken('facility_area_reorder_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        $rawOrder = $request->request->all('area_ids');
+        $orderedAreaIds = [];
+
+        foreach ($rawOrder as $rawAreaId) {
+            if (!is_string($rawAreaId)) {
+                throw new BadRequestHttpException('Ungueltige Bereichsreihenfolge.');
+            }
+
+            $orderedAreaIds[] = $this->parseAreaId($rawAreaId);
+        }
+
+        try {
+            $this->reorderAreasHandler->handle(new ReorderAreasCommand(
+                facilityId: $facilityId,
+                orderedAreaIds: $orderedAreaIds,
+            ));
+
+            $this->addFlash('success', 'Reihenfolge der Bereiche wurde aktualisiert.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    private function parseFacilityId(string $id): FacilityId
+    {
+        try {
+            return FacilityId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function parseAreaId(string $id): AreaId
+    {
+        try {
+            return AreaId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Bereichs-ID.');
+        }
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

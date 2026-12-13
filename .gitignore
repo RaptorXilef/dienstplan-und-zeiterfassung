@@ -20,6 +20,9 @@
 /dist/
 npm-debug.log*
 
+# Cache und Temp Data
+.cache/
+
 # Lokale Daten, Exporte & Excel-Arbeitskopien
 /data/
 *.xlsb
@@ -41,4 +44,3 @@ debug.txt
 projekt-uebersicht.md
 projekt-kontext.md
 https_dienstplan-und-zeiterfassung.local.url
-deptrac.yaml.txt

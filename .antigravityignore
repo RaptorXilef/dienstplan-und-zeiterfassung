@@ -21,7 +21,6 @@ docs/archiv/
 composer.lock
 package-lock.json
 symfony.lock
-config/reference.php
 projekt-kontext.md
 
 *.lnk

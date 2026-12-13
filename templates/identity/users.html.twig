@@ -1,0 +1,135 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Benutzerkonten - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Benutzerkonten</h1>
+            <p class="text-muted">Verwaltung der Zugaenge und Rollen mit strikter Mandantentrennung.</p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+    </section>
+
+    <section class="card">
+        <h2>Neues Benutzerkonto anlegen</h2>
+        <form method="post" action="{{ path('app_identity_users_create') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('identity_user_create') }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="user-email">E-Mail-Adresse</label>
+                    <input id="user-email" name="email" type="email" required maxlength="180">
+                </div>
+
+                <div class="form-field">
+                    <label for="user-display-name">Anzeigename</label>
+                    <input id="user-display-name" name="display_name" type="text" required maxlength="160">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="user-password">Initialpasswort (mind. 10 Zeichen)</label>
+                    <input id="user-password" name="password" type="password" required minlength="10">
+                </div>
+
+                <div class="form-field">
+                    <label for="user-role">Rolle</label>
+                    <select id="user-role" name="role">
+                        {% for role in availableRoles %}
+                            <option value="{{ role.value }}">{{ role.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="user-facility">Einrichtung</label>
+                    <select id="user-facility" name="facility_id">
+                        {% if actor.systemAdmin %}
+                            <option value="">Global (nur fuer System-Admin)</option>
+                        {% endif %}
+                        {% for facility in facilities %}
+                            <option value="{{ facility.id.toString }}" {% if selectedFacilityId == facility.id.toString %}selected{% endif %}>
+                                {{ facility.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="user-linked-staff">Verknuepfte Mitarbeiter-ID (optional, UUID)</label>
+                    <input id="user-linked-staff" name="linked_staff_id" type="text" maxlength="36" placeholder="Optional fuer Mitarbeiter-Self-Service">
+                </div>
+            </div>
+
+            {% if areas is not empty %}
+                <fieldset class="form-field">
+                    <legend>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</legend>
+                    {% for area in areas %}
+                        <label>
+                            <input type="checkbox" name="allowed_area_ids[]" value="{{ area.id.toString }}">
+                            {{ area.name }}
+                        </label>
+                    {% endfor %}
+                </fieldset>
+            {% endif %}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Benutzerkonto anlegen</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Vorhandene Konten</h2>
+        {% if users is empty %}
+            <p class="text-muted">Keine Benutzerkonten gefunden.</p>
+        {% else %}
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>E-Mail</th>
+                        <th>Rolle</th>
+                        <th>Einrichtung</th>
+                        <th>Status</th>
+                        <th>Aktion</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for user in users %}
+                        <tr>
+                            <td>{{ user.displayName }}</td>
+                            <td>{{ user.email }}</td>
+                            <td>{{ user.primaryRole.label }}</td>
+                            <td>
+                                {% if user.facilityIdString %}
+                                    {{ facilityNamesById[user.facilityIdString] ?? user.facilityIdString }}
+                                {% else %}
+                                    Global
+                                {% endif %}
+                            </td>
+                            <td>{{ user.active ? 'Aktiv' : 'Deaktiviert' }}</td>
+                            <td>
+                                {% if user.idString != actor.actorUserId.toString %}
+                                    <form method="post" action="{{ path('app_identity_users_toggle_active', {id: user.idString}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ user.idString) }}">
+                                        <input type="hidden" name="active" value="{{ user.active ? '0' : '1' }}">
+                                        <button type="submit" class="btn {{ user.active ? 'btn-danger' : 'btn-secondary' }}">
+                                            {{ user.active ? 'Deaktivieren' : 'Aktivieren' }}
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="text-muted">Eigenes Konto</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endif %}
+    </section>
+{% endblock %}

@@ -42,6 +42,9 @@ jobs:
       - name: PHPStan Analyse
         run: composer analyse
 
+      - name: Deptrac Architektur-Guard
+        run: composer deptrac
+
       - name: PHPUnit Tests
         run: composer test
 

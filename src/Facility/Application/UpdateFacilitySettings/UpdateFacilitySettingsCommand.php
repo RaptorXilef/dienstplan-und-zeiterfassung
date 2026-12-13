@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Facility\Application\UpdateFacilitySettings;
+
+use App\Contracts\Facility\FacilityType;
+use App\Facility\Application\KeywordColorDefaults;
+use App\SharedKernel\Domain\FacilityId;
+
+/**
+ * @phpstan-import-type KeywordColorGroup from KeywordColorDefaults
+ */
+final readonly class UpdateFacilitySettingsCommand
+{
+    /**
+     * @param list<KeywordColorGroup>|null $keywordColorGroups
+     */
+    public function __construct(
+        public FacilityId $facilityId,
+        public string $name,
+        public FacilityType $type,
+        public int $planningYear,
+        public string $breakCalculationMode,
+        public int $defaultViewDetailLevel,
+        public ?array $keywordColorGroups = null,
+    ) {
+    }
+}

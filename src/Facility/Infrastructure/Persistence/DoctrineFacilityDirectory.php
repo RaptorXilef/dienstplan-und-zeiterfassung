@@ -1,0 +1,68 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Facility\Infrastructure\Persistence;
+
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
+use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\SharedKernel\Domain\FacilityId;
+
+final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInterface
+{
+    public function __construct(
+        private FacilityRepositoryInterface $facilityRepository,
+    ) {
+    }
+
+    public function findSummaryById(FacilityId $facilityId): ?FacilitySummary
+    {
+        $facility = $this->facilityRepository->findById($facilityId);
+        if ($facility === null) {
+            return null;
+        }
+
+        return $this->toSummary($facility);
+    }
+
+    public function findAllSummaries(): array
+    {
+        return array_map(
+            fn (FacilityEntity $facility): FacilitySummary => $this->toSummary($facility),
+            $this->facilityRepository->findAllOrdered(),
+        );
+    }
+
+    public function findAreasByFacilityId(FacilityId $facilityId): array
+    {
+        $facility = $this->facilityRepository->findById($facilityId);
+        if ($facility === null) {
+            return [];
+        }
+
+        return array_map(
+            static fn (FacilityAreaEntity $area): FacilityAreaSummary => new FacilityAreaSummary(
+                id: $area->getId(),
+                facilityId: $facility->getId(),
+                name: $area->getName(),
+                sortOrder: $area->getSortOrder(),
+            ),
+            $facility->getAreas(),
+        );
+    }
+
+    private function toSummary(FacilityEntity $facility): FacilitySummary
+    {
+        return new FacilitySummary(
+            id: $facility->getId(),
+            name: $facility->getName(),
+            type: $facility->getType(),
+            planningYear: $facility->getPlanningYear(),
+            storageMode: $facility->getStorageMode(),
+        );
+    }
+}

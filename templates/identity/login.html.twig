@@ -1,0 +1,50 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Anmeldung - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+    <section class="auth-container card">
+        <h1>Anmeldung</h1>
+        <p class="text-muted">Melden Sie sich mit Ihrem Benutzerkonto an.</p>
+
+        {% if errorMessage %}
+            <div class="flash flash-error" role="alert">
+                {{ errorMessage }}
+            </div>
+        {% endif %}
+
+        <form method="post" action="{{ path('app_login') }}" class="form-stack">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+
+            <div class="form-field">
+                <label for="login-email">E-Mail-Adresse</label>
+                <input
+                    id="login-email"
+                    name="_username"
+                    type="email"
+                    autocomplete="username"
+                    required
+                    autofocus
+                    value="{{ last_username }}"
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="login-password">Passwort</label>
+                <input
+                    id="login-password"
+                    name="_password"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Anmelden</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}

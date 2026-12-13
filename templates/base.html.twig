@@ -10,8 +10,34 @@
     </head>
     <body>
         <div class="app-shell">
-            {% block header %}{% endblock %}
+            {% block header %}
+                {% if app.user %}
+                    <header class="app-header">
+                        <div class="app-header-inner">
+                            <a class="app-brand" href="{{ path('app_facility_index') }}">Dienstplan &amp; Zeiterfassung</a>
+                            <nav class="app-nav" aria-label="Hauptnavigation">
+                                <a class="app-nav-link" href="{{ path('app_facility_index') }}">Einrichtungen</a>
+                                {% if is_granted('ROLE_LEITUNG') or is_granted('ROLE_ADMIN') %}
+                                    <a class="app-nav-link" href="{{ path('app_identity_users_index') }}">Benutzerkonten</a>
+                                {% endif %}
+                            </nav>
+                            <div class="app-user-bar">
+                                <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.primaryRole.label }})</span>
+                                <form method="post" action="{{ path('app_logout') }}">
+                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                                    <button type="submit" class="btn btn-secondary">Abmelden</button>
+                                </form>
+                            </div>
+                        </div>
+                    </header>
+                {% endif %}
+            {% endblock %}
             <main class="app-main">
+                {% for label, messages in app.flashes %}
+                    {% for message in messages %}
+                        <div class="flash flash-{{ label }}" role="status">{{ message }}</div>
+                    {% endfor %}
+                {% endfor %}
                 {% block body %}{% endblock %}
             </main>
             {% block footer %}{% endblock %}

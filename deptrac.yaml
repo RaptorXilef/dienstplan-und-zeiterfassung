@@ -1,0 +1,186 @@
+# deptrac.yaml
+# Strict VSA & DDD architecture guard for the modular monolith
+deptrac:
+  paths:
+    - src
+  cache_file: .cache/deptrac/.deptrac.cache
+
+  layers:
+    # Pure Domain layers (zero Symfony / Doctrine dependencies allowed)
+    - name: SharedKernelDomain
+      collectors:
+        - type: directory
+          value: src/SharedKernel/Domain/.*
+
+    - name: ShiftPlanningDomain
+      collectors:
+        - type: directory
+          value: src/ShiftPlanning/Domain/.*
+
+    # Global shared layers
+    - name: SharedKernel
+      collectors:
+        - type: bool
+          must:
+            - type: directory
+              value: src/SharedKernel/.*
+          must_not:
+            - type: directory
+              value: src/SharedKernel/Domain/.*
+
+    - name: Contracts
+      collectors:
+        - type: directory
+          value: src/Contracts/.*
+
+    # Bounded Contexts (Vertical Slices)
+    - name: Identity
+      collectors:
+        - type: directory
+          value: src/Identity/.*
+
+    - name: Facility
+      collectors:
+        - type: directory
+          value: src/Facility/.*
+
+    - name: StaffManagement
+      collectors:
+        - type: directory
+          value: src/StaffManagement/.*
+
+    - name: ShiftPlanning
+      collectors:
+        - type: bool
+          must:
+            - type: directory
+              value: src/ShiftPlanning/.*
+          must_not:
+            - type: directory
+              value: src/ShiftPlanning/Domain/.*
+
+    - name: WorkspaceStorage
+      collectors:
+        - type: directory
+          value: src/WorkspaceStorage/.*
+
+    - name: Reporting
+      collectors:
+        - type: directory
+          value: src/Reporting/.*
+
+    - name: Automation
+      collectors:
+        - type: directory
+          value: src/Automation/.*
+
+    # Application bootstrap
+    - name: Bootstrap
+      collectors:
+        - type: classNameRegex
+          value: /^App\\Kernel$/
+
+    # External dependencies split so Domain layers stay framework-free
+    - name: FrameworkAndOrm
+      collectors:
+        - type: classNameRegex
+          value: /^(Symfony|Doctrine)\\.*/
+
+    - name: Vendor
+      collectors:
+        - type: bool
+          must:
+            - type: classNameRegex
+              value: /.*/
+          must_not:
+            - type: directory
+              value: src/.*
+            - type: classNameRegex
+              value: /^(Symfony|Doctrine)\\.*/
+
+  ruleset:
+    # ---------------------------------------------------------
+    # PURE DOMAIN LAYERS (strictly framework-free!)
+    # ---------------------------------------------------------
+    SharedKernelDomain:
+      - Vendor
+
+    ShiftPlanningDomain:
+      - SharedKernelDomain
+      - Vendor
+
+    # ---------------------------------------------------------
+    # GLOBAL LAYERS
+    # ---------------------------------------------------------
+    SharedKernel:
+      - SharedKernelDomain
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    Contracts:
+      - SharedKernelDomain
+      - Vendor
+
+    Bootstrap:
+      - FrameworkAndOrm
+      - Vendor
+
+    # ---------------------------------------------------------
+    # BOUNDED CONTEXTS (isolated Vertical Slices)
+    # ---------------------------------------------------------
+    Facility:
+      - SharedKernelDomain
+      - SharedKernel
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    Identity:
+      - SharedKernelDomain
+      - SharedKernel
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    StaffManagement:
+      - SharedKernelDomain
+      - SharedKernel
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    ShiftPlanning:
+      - ShiftPlanningDomain
+      - SharedKernelDomain
+      - SharedKernel
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    # Dual-Storage adapter orchestrates persistence across slices via Contracts + Domain
+    WorkspaceStorage:
+      - SharedKernelDomain
+      - SharedKernel
+      - ShiftPlanningDomain
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    # Read-only projections across slices via Contracts + Domain
+    Reporting:
+      - SharedKernelDomain
+      - SharedKernel
+      - ShiftPlanningDomain
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    # Rule engine validates drafts against ShiftPlanningDomain
+    Automation:
+      - SharedKernelDomain
+      - SharedKernel
+      - ShiftPlanningDomain
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor

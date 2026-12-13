@@ -1,0 +1,126 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Einstellungen: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>{{ facility.name }}</h1>
+            <p class="text-muted">Einrichtungseinstellungen, Speichermodus und Bereiche</p>
+        </div>
+        <div class="card-actions">
+            {% if canManageUsers %}
+                <a class="btn btn-secondary" href="{{ path('app_identity_users_index', {facility: facility.idString}) }}">Benutzerkonten</a>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck</a>
+        </div>
+    </section>
+
+    <div class="settings-grid">
+        <section class="card">
+            <h2>Allgemeine Einstellungen</h2>
+            <form method="post" action="{{ path('app_facility_settings_update', {id: facility.idString}) }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('facility_settings_' ~ facility.idString) }}">
+
+                <div class="form-field">
+                    <label for="settings-name">Name der Einrichtung</label>
+                    <input id="settings-name" name="name" type="text" required maxlength="160" value="{{ facility.name }}">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="settings-type">Einrichtungstyp</label>
+                        <select id="settings-type" name="type">
+                            {% for type in facilityTypes %}
+                                <option value="{{ type.value }}" {% if facility.type == type %}selected{% endif %}>{{ type.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="settings-year">Planungsjahr</label>
+                        <input id="settings-year" name="planning_year" type="number" min="2000" max="2100" required value="{{ facility.planningYear }}">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="settings-break-mode">Pausenberechnung</label>
+                        <select id="settings-break-mode" name="break_calculation_mode">
+                            {% for breakMode in breakModes %}
+                                <option value="{{ breakMode.value }}" {% if facility.breakCalculationMode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="settings-detail-level">Standard-Detailgrad (1 bis 6)</label>
+                        <input id="settings-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ facility.defaultViewDetailLevel }}">
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Einstellungen speichern</button>
+                </div>
+            </form>
+        </section>
+
+        {% if canSwitchStorageMode %}
+            <section class="card">
+                <h2>Speichermodus</h2>
+                <p class="text-muted">
+                    Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>.
+                    Die eigentliche Datenmigration zwischen Datenbank und ZIP-Arbeitsdatei folgt in Meilenstein 2B.
+                </p>
+                <form method="post" action="{{ path('app_facility_switch_storage_mode', {id: facility.idString}) }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('facility_storage_mode_' ~ facility.idString) }}">
+
+                    <div class="form-field">
+                        <label for="settings-storage-mode">Ziel-Speichermodus</label>
+                        <select id="settings-storage-mode" name="storage_mode">
+                            {% for mode in storageModes %}
+                                <option value="{{ mode.value }}" {% if facility.storageMode == mode %}selected{% endif %}>{{ mode.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Speichermodus uebernehmen</button>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
+    </div>
+
+    <section class="card">
+        <h2>Bereiche / Etagen</h2>
+        <form method="post" action="{{ path('app_facility_area_create', {id: facility.idString}) }}" class="inline-form">
+            <input type="hidden" name="_token" value="{{ csrf_token('facility_area_create_' ~ facility.idString) }}">
+            <label class="sr-only" for="new-area-name">Neuer Bereich</label>
+            <input id="new-area-name" name="name" type="text" required maxlength="120" placeholder="z. B. EG / Krippe">
+            <button type="submit" class="btn btn-primary">Bereich hinzufuegen</button>
+        </form>
+
+        {% if areas is empty %}
+            <p class="text-muted">Noch keine Bereiche oder Etagen angelegt.</p>
+        {% else %}
+            <ul class="area-list">
+                {% for area in areas %}
+                    <li class="area-item">
+                        <span class="area-order">#{{ loop.index }}</span>
+                        <form method="post" action="{{ path('app_facility_area_rename', {id: facility.idString, areaId: area.idString}) }}" class="inline-form">
+                            <input type="hidden" name="_token" value="{{ csrf_token('facility_area_rename_' ~ area.idString) }}">
+                            <label class="sr-only" for="area-name-{{ area.idString }}">Bereichsname</label>
+                            <input id="area-name-{{ area.idString }}" name="name" type="text" required maxlength="120" value="{{ area.name }}">
+                            <button type="submit" class="btn btn-secondary">Umbenennen</button>
+                        </form>
+                        <form method="post" action="{{ path('app_facility_area_delete', {id: facility.idString, areaId: area.idString}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token('facility_area_delete_' ~ area.idString) }}">
+                            <button type="submit" class="btn btn-danger">Entfernen</button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+    </section>
+{% endblock %}
