@@ -9,6 +9,21 @@
         <h1>Anmeldung</h1>
         <p class="text-muted">Melden Sie sich mit Ihrem Benutzerkonto an.</p>
 
+        {% if setupDetection is defined and setupDetection.state.value in ['tables_missing', 'no_super_admin'] %}
+            <div class="banner banner-warning" role="status">
+                <div>
+                    <strong>Ersteinrichtung erforderlich:</strong>
+                    Datenbank initialisieren und ersten Superadmin anlegen.
+                </div>
+                <a class="btn btn-primary" href="{{ path('app_setup_index') }}">Zur Ersteinrichtung</a>
+            </div>
+        {% elseif setupDetection is defined and setupDetection.state.value == 'database_unreachable' %}
+            <div class="flash flash-error" role="alert">
+                <strong>Datenbank derzeit nicht erreichbar:</strong>
+                Bitte pruefen Sie die Datenbank-Verbindungsdaten (<code>DATABASE_URL</code>) in <code>.env.local</code> bzw. <code>.env.prod.local</code>.
+            </div>
+        {% endif %}
+
         {% if errorMessage %}
             <div class="flash flash-error" role="alert">
                 {{ errorMessage }}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
@@ -16,6 +17,32 @@ final class Version20261213150000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $this->addSql('ALTER TABLE app_user ADD COLUMN totp_enabled BOOLEAN NOT NULL DEFAULT 0');
+            $this->addSql('ALTER TABLE app_user ADD COLUMN totp_secret_encrypted CLOB DEFAULT NULL');
+            $this->addSql('ALTER TABLE app_user ADD COLUMN last_totp_time_slice INTEGER DEFAULT NULL');
+            $this->addSql("ALTER TABLE app_user ADD COLUMN recovery_code_hashes CLOB NOT NULL DEFAULT '[]'");
+            $this->addSql(<<<'SQL'
+                CREATE TABLE user_passkeys (
+                    id VARCHAR(36) NOT NULL,
+                    user_id VARCHAR(36) NOT NULL,
+                    credential_id_hash VARCHAR(64) NOT NULL,
+                    credential_id CLOB NOT NULL,
+                    public_key_credential_source_json CLOB NOT NULL,
+                    label VARCHAR(100) NOT NULL,
+                    sign_count INTEGER NOT NULL,
+                    transports CLOB NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    last_used_at DATETIME DEFAULT NULL,
+                    PRIMARY KEY (id)
+                )
+            SQL);
+            $this->addSql('CREATE INDEX idx_user_passkeys_user_id ON user_passkeys (user_id)');
+            $this->addSql('CREATE UNIQUE INDEX uniq_user_passkeys_credential_id_hash ON user_passkeys (credential_id_hash)');
+
+            return;
+        }
+
         $this->addSql('ALTER TABLE app_user ADD totp_enabled TINYINT NOT NULL DEFAULT 0, ADD totp_secret_encrypted LONGTEXT DEFAULT NULL, ADD last_totp_time_slice INT DEFAULT NULL, ADD recovery_code_hashes LONGTEXT DEFAULT NULL');
         $this->addSql("UPDATE app_user SET recovery_code_hashes = '[]' WHERE recovery_code_hashes IS NULL");
         $this->addSql('ALTER TABLE app_user CHANGE recovery_code_hashes recovery_code_hashes JSON NOT NULL');

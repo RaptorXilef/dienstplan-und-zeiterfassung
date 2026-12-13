@@ -1,0 +1,202 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Ersteinrichtung - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+    <section class="setup-container">
+        <div class="card">
+            <div class="card-header">
+                <h1>Ersteinrichtung (Browser-Setup)</h1>
+                <span class="badge {{ detection.state.value == 'database_unreachable' ? 'badge-warning' : '' }}">
+                    {{ detection.state.label }}
+                </span>
+            </div>
+            <p class="text-muted">
+                Richten Sie Datenbank-Tabellen und das erste Superadmin-Konto direkt im Browser ein - ganz ohne SSH/CLI.
+                Sobald ein aktiver Superadmin angelegt wurde, sperrt sich diese Seite automatisch und dauerhaft (HTTP 404).
+            </p>
+
+            <dl class="meta-list">
+                <div>
+                    <dt>Datenbank-Treiber</dt>
+                    <dd><code>{{ detection.driverName }}</code></dd>
+                </div>
+                <div>
+                    <dt>Status</dt>
+                    <dd>{{ detection.state.label }}</dd>
+                </div>
+                {% if migrationStatus is not null %}
+                    <div>
+                        <dt>Migrationen</dt>
+                        <dd>{{ migrationStatus.executedCount }} ausgefuehrt / {{ migrationStatus.pendingVersions|length }} offen (gesamt {{ migrationStatus.availableCount }})</dd>
+                    </div>
+                {% endif %}
+            </dl>
+        </div>
+
+        {% if detection.safeDiagnostic %}
+            <div class="flash flash-error" role="alert">
+                <strong>Datenbank nicht erreichbar:</strong> {{ detection.safeDiagnostic }}
+            </div>
+        {% endif %}
+
+        {% if setupBlockedByMissingProdToken %}
+            <section class="card recovery-codes-panel">
+                <h2>Setup-Token in <code>.env.prod.local</code> erforderlich</h2>
+                <p>
+                    Im Produktivbetrieb (<code>APP_ENV=prod</code>) ist die Ersteinrichtung aus Sicherheitsgruenden gesperrt,
+                    solange kein gueltiges <code>APP_SETUP_TOKEN</code> (mindestens {{ minTokenLength }} Zeichen) gesetzt ist.
+                </p>
+                <ol>
+                    <li>Erzeugen Sie lokal ein zufaelliges Token (z. B. mit <code>php -r "echo bin2hex(random_bytes(16));"</code>).</li>
+                    <li>Tragen Sie <code>APP_SETUP_TOKEN=IHR_ZUFAELLIGES_TOKEN</code> per FTP/SFTP in <code>.env.prod.local</code> ein.</li>
+                    <li>Laden Sie diese Seite neu und fuehren Sie Schritt 1 und Schritt 2 aus.</li>
+                    <li>Entfernen oder leeren Sie <code>APP_SETUP_TOKEN</code> nach Abschluss der Einrichtung wieder aus <code>.env.prod.local</code>.</li>
+                </ol>
+            </section>
+        {% endif %}
+
+        <section class="card">
+            <div class="card-header">
+                <h2>Schritt 1: Datenbank-Tabellen anlegen / Migrationen ausfuehren</h2>
+                {% if tablesReady %}
+                    <span class="badge">Abgeschlossen</span>
+                {% else %}
+                    <span class="badge badge-warning">Ausstehend</span>
+                {% endif %}
+            </div>
+
+            {% if migrationStatus is not null and migrationStatus.hasPendingMigrations %}
+                <p class="text-muted">Folgende Migrationen werden ausgefuehrt:</p>
+                <ul class="setup-version-list">
+                    {% for version in migrationStatus.pendingVersions %}
+                        <li><code>{{ version }}</code></li>
+                    {% endfor %}
+                </ul>
+            {% elseif tablesReady %}
+                <p class="text-muted">Alle Datenbank-Tabellen und Migrationen sind auf dem neuesten Stand.</p>
+            {% endif %}
+
+            {% if not setupBlockedByMissingProdToken and detection.state.value != 'database_unreachable' %}
+                <form method="post" action="{{ path('app_setup_migrate') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('setup_migrate') }}">
+
+                    {% if tokenRequired %}
+                        <div class="form-field">
+                            <label for="setup-migrate-token">Setup-Token (aus <code>APP_SETUP_TOKEN</code>)</label>
+                            <input
+                                id="setup-migrate-token"
+                                name="setup_token"
+                                type="password"
+                                autocomplete="off"
+                                required
+                            >
+                        </div>
+                    {% endif %}
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            Datenbank-Tabellen anlegen / Migrationen ausfuehren
+                        </button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <div class="card-header">
+                <h2>Schritt 2: Ersten Superadmin anlegen</h2>
+                {% if tablesReady %}
+                    <span class="badge">Bereit</span>
+                {% else %}
+                    <span class="badge badge-muted">Wartet auf Schritt 1</span>
+                {% endif %}
+            </div>
+
+            {% if not tablesReady %}
+                <p class="text-muted">
+                    Dieser Schritt wird automatisch freigeschaltet, sobald die Datenbank-Tabellen in Schritt 1 vollstaendig angelegt wurden.
+                </p>
+            {% elseif not setupBlockedByMissingProdToken %}
+                <p class="text-muted">
+                    Legen Sie das erste globale Superadmin-Konto an. Direkt nach der ersten Anmeldung werden Sie zur verpflichtenden
+                    MFA-Einrichtung (Authenticator-App oder Passkey) weitergeleitet.
+                </p>
+
+                <form method="post" action="{{ path('app_setup_create_superadmin') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('setup_create_superadmin') }}">
+
+                    {% if tokenRequired %}
+                        <div class="form-field">
+                            <label for="setup-admin-token">Setup-Token (aus <code>APP_SETUP_TOKEN</code>)</label>
+                            <input
+                                id="setup-admin-token"
+                                name="setup_token"
+                                type="password"
+                                autocomplete="off"
+                                required
+                            >
+                        </div>
+                    {% endif %}
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="setup-email">E-Mail-Adresse</label>
+                            <input
+                                id="setup-email"
+                                name="email"
+                                type="email"
+                                autocomplete="username"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-field">
+                            <label for="setup-display-name">Anzeigename</label>
+                            <input
+                                id="setup-display-name"
+                                name="display_name"
+                                type="text"
+                                maxlength="160"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="setup-password">Passwort (mindestens {{ minPasswordLength }} Zeichen)</label>
+                            <input
+                                id="setup-password"
+                                name="password"
+                                type="password"
+                                minlength="{{ minPasswordLength }}"
+                                autocomplete="new-password"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-field">
+                            <label for="setup-confirm-password">Passwort bestaetigen</label>
+                            <input
+                                id="setup-confirm-password"
+                                name="confirm_password"
+                                type="password"
+                                minlength="{{ minPasswordLength }}"
+                                autocomplete="new-password"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Ersten Superadmin anlegen</button>
+                        <a class="btn btn-secondary" href="{{ path('app_login') }}">Zur Anmeldung</a>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+    </section>
+{% endblock %}

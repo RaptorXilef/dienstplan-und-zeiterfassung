@@ -32,6 +32,9 @@
                                 {% if is_granted('ROLE_SUPER_ADMIN') %}
                                     <a class="app-nav-link" href="{{ path('app_admin_security_settings_index') }}">Sicherheitsrichtlinie</a>
                                 {% endif %}
+                                {% if is_granted('system.manage_super_admins') %}
+                                    <a class="app-nav-link" href="{{ path('app_admin_system_index') }}">Systemwartung</a>
+                                {% endif %}
                             </nav>
                             <div class="app-user-bar">
                                 <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.highestRole.label }})</span>

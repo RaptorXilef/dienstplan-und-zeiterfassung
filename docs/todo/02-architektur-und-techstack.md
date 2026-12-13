@@ -84,3 +84,9 @@ Ein ZIP-Archiv mit strukturierter JSON-Datei (kompakt, pruefbar, abwaertskompati
 - Keine nativen `alert()`, `confirm()`, `prompt()` - stattdessen zugangliche `<dialog>`-Modals und Toast-Benachrichtigungen.
 - Keine echten personenbezogenen Daten in Tests, Fixtures, Logs oder im Git-Repo.
 - Keine Secrets in committeten `.env*`-Dateien.
+
+## 5. Betrieb ohne CLI / SSH (IONOS Shared Hosting & Free-Hoster)
+
+- **Kein Konsolenzwang:** Alle Erstinstallations- und Wartungsaufgaben (DB-Migrationen, ersten Superadmin anlegen, Cache leeren, Schluesselrotation, Notfall-Reset) muessen vollstaendig per FTP + Browser bedienbar sein (CLI-Befehle bleiben als optionale Alternative erhalten).
+- **Erst-Setup (`/setup`):** Erkennt fehlende DB-Tabellen oder fehlenden Superadmin, fuehrt Migrationen aus und legt den ersten Superadmin an. In `prod` durch `APP_SETUP_TOKEN` (per FTP in `.env.prod.local`) geschuetzt; nach erfolgreichem Abschluss dauerhaft gesperrt (`404`).
+- **Superadmin-Wartungsbereich (`/admin/system`):** Exklusiv fuer `ROLE_SUPER_ADMIN`. Jede ausfuehrende Wartungsaktion erfordert frische Step-Up-Bestaetigung (aktuelles Passwort + frischer TOTP-Code ODER frische Passkey-Bestaetigung) und schreibt einen Audit-Log-Eintrag.

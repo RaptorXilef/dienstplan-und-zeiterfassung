@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
@@ -16,6 +17,57 @@ final class Version20261213140000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            $this->addSql(<<<'SQL'
+                CREATE TABLE carriers (
+                    id VARCHAR(36) NOT NULL,
+                    name VARCHAR(160) NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    PRIMARY KEY (id)
+                )
+            SQL);
+            $this->addSql('ALTER TABLE facility ADD COLUMN carrier_id VARCHAR(36) DEFAULT NULL');
+            $this->addSql('CREATE INDEX idx_facility_carrier ON facility (carrier_id)');
+            $this->addSql(<<<'SQL'
+                CREATE TABLE permission_groups (
+                    id VARCHAR(36) NOT NULL,
+                    code VARCHAR(80) NOT NULL,
+                    name VARCHAR(160) NOT NULL,
+                    description VARCHAR(500) DEFAULT NULL,
+                    target_role VARCHAR(32) NOT NULL,
+                    permissions CLOB NOT NULL,
+                    is_system_default BOOLEAN NOT NULL,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    PRIMARY KEY (id)
+                )
+            SQL);
+            $this->addSql('CREATE UNIQUE INDEX uniq_permission_groups_code ON permission_groups (code)');
+            $this->addSql('ALTER TABLE app_user ADD COLUMN carrier_id VARCHAR(36) DEFAULT NULL');
+            $this->addSql('ALTER TABLE app_user ADD COLUMN permission_group_id VARCHAR(36) DEFAULT NULL');
+            $this->addSql("ALTER TABLE app_user ADD COLUMN delegated_permissions CLOB NOT NULL DEFAULT '[]'");
+            $this->addSql('CREATE INDEX idx_app_user_carrier ON app_user (carrier_id)');
+            $this->addSql('CREATE INDEX idx_app_user_permission_group ON app_user (permission_group_id)');
+            $this->addSql(<<<'SQL'
+                CREATE TABLE security_audit_logs (
+                    id VARCHAR(36) NOT NULL,
+                    occurred_at DATETIME NOT NULL,
+                    actor_user_id VARCHAR(36) DEFAULT NULL,
+                    actor_email VARCHAR(180) DEFAULT NULL,
+                    action VARCHAR(80) NOT NULL,
+                    target_type VARCHAR(64) NOT NULL,
+                    target_id VARCHAR(64) DEFAULT NULL,
+                    metadata CLOB NOT NULL,
+                    PRIMARY KEY (id)
+                )
+            SQL);
+            $this->addSql('CREATE INDEX idx_audit_log_occurred_at ON security_audit_logs (occurred_at)');
+            $this->addSql('CREATE INDEX idx_audit_log_action ON security_audit_logs (action)');
+
+            return;
+        }
+
         $this->addSql(<<<'SQL'
             CREATE TABLE carriers (
                 id VARCHAR(36) NOT NULL,

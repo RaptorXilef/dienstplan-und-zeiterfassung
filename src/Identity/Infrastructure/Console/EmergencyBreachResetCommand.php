@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Console;
 
-use App\Identity\Application\Audit\SecurityAuditLogger;
-use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
-use App\Identity\Application\Port\UserRepositoryInterface;
-use App\Identity\Domain\SecurityAuditAction;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Identity\Application\SystemOperations\EmergencyBreachResetCommand as EmergencyBreachResetRequest;
+use App\Identity\Application\SystemOperations\EmergencyBreachResetHandler;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -23,10 +20,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class EmergencyBreachResetCommand extends Command
 {
     public function __construct(
-        private readonly UserRepositoryInterface $userRepository,
-        private readonly UserPasskeyRepositoryInterface $passkeyRepository,
-        private readonly EntityManagerInterface $entityManager,
-        private readonly SecurityAuditLogger $auditLogger,
+        private readonly EmergencyBreachResetHandler $handler,
     ) {
         parent::__construct();
     }
@@ -68,56 +62,18 @@ final class EmergencyBreachResetCommand extends Command
         $onlyAdmins = (bool) $input->getOption('only-admins');
         $includePasskeys = (bool) $input->getOption('include-passkeys');
 
-        $allUsers = $this->userRepository->findAllOrdered();
-        $targetUsers = array_values(array_filter(
-            $allUsers,
-            static fn ($user): bool => !$onlyAdmins || $user->isSystemAdmin(),
+        $result = $this->handler->handle(new EmergencyBreachResetRequest(
+            actor: null,
+            onlyAdmins: $onlyAdmins,
+            includePasskeys: $includePasskeys,
+            source: 'cli',
         ));
-
-        $totpResetCount = 0;
-        $deletedPasskeysCount = 0;
-
-        $this->entityManager->wrapInTransaction(function () use (
-            $targetUsers,
-            $onlyAdmins,
-            $includePasskeys,
-            &$totpResetCount,
-            &$deletedPasskeysCount,
-        ): void {
-            foreach ($targetUsers as $user) {
-                if ($user->isTotpEnabled() || $user->getTotpSecretEncrypted() !== null || $user->remainingRecoveryCodeCount() > 0) {
-                    $user->resetMfaState();
-                    ++$totpResetCount;
-                }
-
-                if ($includePasskeys) {
-                    $deletedPasskeysCount += $this->passkeyRepository->deleteAllForUser($user->getId());
-                }
-            }
-
-            $this->entityManager->flush();
-
-            $this->auditLogger->record(
-                actor: null,
-                action: SecurityAuditAction::EmergencyBreachMfaReset,
-                targetType: 'system',
-                targetId: null,
-                metadata: [
-                    'scope' => $onlyAdmins ? 'admins_only' : 'all_users',
-                    'targeted_users' => count($targetUsers),
-                    'totp_reset_count' => $totpResetCount,
-                    'include_passkeys' => $includePasskeys,
-                    'deleted_passkeys_count' => $deletedPasskeysCount,
-                    'source' => 'cli',
-                ],
-            );
-        });
 
         $io->success(sprintf(
             'Notfall-MFA-Reset ausgefuehrt (%s): %d TOTP-Konfiguration(en) geloescht, %d Passkey(s) geloescht.',
             $onlyAdmins ? 'nur globale Admins' : 'alle Benutzer',
-            $totpResetCount,
-            $deletedPasskeysCount,
+            $result->totpResetCount,
+            $result->deletedPasskeysCount,
         ));
 
         $io->section('Erforderliche Nacharbeiten nach Sicherheitsvorfall');

@@ -100,6 +100,13 @@
     width: min(28rem, 100%);
     margin: 3rem auto;
   }
+
+  .setup-container {
+    width: min(44rem, 100%);
+    margin: 2rem auto;
+    display: grid;
+    gap: 1.25rem;
+  }
 }
 
 @layer components {
@@ -192,6 +199,12 @@
   .banner-warning {
     background-color: var(--color-warning-bg);
     border-color: var(--color-warning-border);
+  }
+
+  .banner-danger {
+    background-color: var(--color-error-bg);
+    border-color: var(--color-error-border);
+    color: var(--color-danger);
   }
 
   .checkbox-field {
@@ -458,6 +471,33 @@
     background-color: var(--color-error-bg);
     border-color: var(--color-error-border);
     color: var(--color-danger);
+  }
+
+  .passkey-status-success {
+    background-color: var(--color-success-bg);
+    border-color: var(--color-success-border);
+  }
+
+  .setup-version-list {
+    margin: 0.5rem 0 1rem;
+    padding-left: 1.25rem;
+    display: grid;
+    gap: 0.25rem;
+    font-size: 0.9rem;
+  }
+
+  .step-up-box {
+    display: grid;
+    gap: 0.85rem;
+    padding: 0.95rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background-color: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+
+    & h3 {
+      margin: 0;
+      font-size: 1rem;
+    }
   }
 
   .mfa-qr-box {

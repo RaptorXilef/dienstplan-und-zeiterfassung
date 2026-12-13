@@ -60,6 +60,12 @@
 
 - [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 2
 
+### Phase 4.5D: Browser-Erstinstallation & Superadmin-Wartungsbereich (No-CLI / FTP-Betrieb)
+
+- [ ] Automatisches Erkennen fehlender DB-Tabellen / fehlendem Superadmin (saubere Meldung auf `/login`, gefuehrtes `/setup` mit `APP_SETUP_TOKEN`-Schutz in `prod` und harter Auto-Sperre nach Abschluss)
+- [ ] Superadmin-Wartungsbereich (`/admin/system`) fuer DB-Migrationen, Cache-Leerung, Schluesselrotation (Dry-Run + Ausfuehren) und Notfall-Breach-Reset
+- [ ] Verpflichtende Step-Up-Authentifizierung (Passwort + frischer TOTP-Code ODER frische Passkey-Assertion) fuer jede kritische Wartungsaktion inkl. Audit-Log
+
 ### Phase 6: Optionale Ist-Zeiterfassung (Stempeluhr) & Mitarbeiter-Bestaetigung
 
 - [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 3

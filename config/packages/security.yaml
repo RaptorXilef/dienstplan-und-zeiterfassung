@@ -29,6 +29,7 @@ security:
                 csrf_parameter: _csrf_token
 
     access_control:
+        - { path: ^/setup, roles: PUBLIC_ACCESS }
         - { path: ^/login$, roles: PUBLIC_ACCESS }
         - { path: ^/login/passkey/(options|verify)$, roles: PUBLIC_ACCESS }
         - { path: ^/, roles: IS_AUTHENTICATED_FULLY }

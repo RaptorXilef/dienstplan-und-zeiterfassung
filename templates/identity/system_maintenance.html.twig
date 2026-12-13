@@ -1,0 +1,326 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Systemwartung - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Systemwartung (Superadmin)</h1>
+            <p class="text-muted">
+                Shared-Hosting- und Browser-Wartung ohne SSH/CLI. Jede ausfuehrende Aktion erfordert eine frische
+                Step-Up-Bestaetigung (aktuelles Passwort + frischer TOTP-Code oder frische Passkey-Bestaetigung).
+            </p>
+        </div>
+        <a class="btn btn-secondary" href="{{ path('app_admin_audit_log_index') }}">Audit-Log anzeigen</a>
+    </section>
+
+    {% if setupTokenStillConfigured %}
+        <div class="banner banner-warning" role="status">
+            <div>
+                <strong>Sicherheitshinweis:</strong>
+                <code>APP_SETUP_TOKEN</code> ist weiterhin gesetzt. Da die Ersteinrichtung abgeschlossen ist, sollten Sie
+                <code>APP_SETUP_TOKEN</code> aus <code>.env.prod.local</code> (bzw. <code>.env.local</code>) entfernen.
+            </div>
+        </div>
+    {% endif %}
+
+    {% if not usesDedicatedEncryptionKey %}
+        <div class="banner banner-warning" role="status">
+            <div>
+                <strong>Schluesselhinweis:</strong>
+                Es ist kein eigener <code>APP_ENCRYPTION_KEY</code> gesetzt; TOTP-Secrets nutzen derzeit <code>APP_SECRET</code>
+                als Fallback. Fuer den Produktivbetrieb wird ein eigener 64-Zeichen-Hex-Schluessel empfohlen.
+            </div>
+        </div>
+    {% endif %}
+
+    <section class="settings-grid">
+        <article class="card">
+            <div class="card-header">
+                <h2>System &amp; Datenbank</h2>
+                <span class="badge">{{ appEnv }}</span>
+            </div>
+            <dl class="meta-list">
+                <div>
+                    <dt>PHP-Version</dt>
+                    <dd><code>{{ phpVersion }}</code></dd>
+                </div>
+                <div>
+                    <dt>Umgebung (APP_ENV)</dt>
+                    <dd><code>{{ appEnv }}</code></dd>
+                </div>
+                <div>
+                    <dt>Datenbank-Treiber</dt>
+                    <dd><code>{{ detection.driverName }}</code></dd>
+                </div>
+                <div>
+                    <dt>Installationsstatus</dt>
+                    <dd>{{ detection.state.label }}</dd>
+                </div>
+                <div>
+                    <dt>Migrationen</dt>
+                    <dd>
+                        {{ migrationStatus.executedCount }} ausgefuehrt /
+                        {{ migrationStatus.pendingVersions|length }} offen
+                        (gesamt {{ migrationStatus.availableCount }})
+                    </dd>
+                </div>
+            </dl>
+        </article>
+
+        <article class="card">
+            <div class="card-header">
+                <h2>Verschluesselung &amp; MFA-Status</h2>
+                <span class="badge {{ usesDedicatedEncryptionKey ? '' : 'badge-warning' }}">
+                    {{ usesDedicatedEncryptionKey ? 'APP_ENCRYPTION_KEY aktiv' : 'Fallback: APP_SECRET' }}
+                </span>
+            </div>
+            <dl class="meta-list">
+                <div>
+                    <dt>Benutzerkonten gesamt</dt>
+                    <dd>{{ totalUserCount }}</dd>
+                </div>
+                <div>
+                    <dt>Konten mit aktivem TOTP</dt>
+                    <dd>{{ totpEnabledUserCount }}</dd>
+                </div>
+                <div>
+                    <dt>Konten mit Passkeys</dt>
+                    <dd>{{ passkeyUserCount }} ({{ totalPasskeyCount }} Passkeys gesamt)</dd>
+                </div>
+                {% if encryptionDryRun is not null %}
+                    <div>
+                        <dt>TOTP-Secrets geprueft</dt>
+                        <dd>{{ encryptionDryRun.totalInspected }}</dd>
+                    </div>
+                    <div>
+                        <dt>Neuverschluesselung noetig</dt>
+                        <dd>{{ encryptionDryRun.rotatedCount }} (aktuell: {{ encryptionDryRun.alreadyCurrentCount }})</dd>
+                    </div>
+                {% endif %}
+            </dl>
+
+            {% if encryptionDryRunError %}
+                <div class="flash flash-error" role="alert">
+                    Dry-Run-Pruefung fehlgeschlagen: {{ encryptionDryRunError }}
+                </div>
+            {% endif %}
+        </article>
+    </section>
+
+    <section class="settings-grid">
+        <article class="card">
+            <div class="card-header">
+                <h2>1. Datenbank-Migrationen</h2>
+                <span class="badge {{ migrationStatus.hasPendingMigrations ? 'badge-warning' : '' }}">
+                    {{ migrationStatus.hasPendingMigrations ? migrationStatus.pendingVersions|length ~ ' offen' : 'Aktuell' }}
+                </span>
+            </div>
+            <p class="text-muted">
+                Fuehrt alle ausstehenden Doctrine-Migrationen direkt in PHP bis zur neuesten Version aus (ohne Shell-Zugriff).
+            </p>
+            {% if migrationStatus.hasPendingMigrations %}
+                <ul class="setup-version-list">
+                    {% for version in migrationStatus.pendingVersions %}
+                        <li><code>{{ version }}</code></li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            <div class="card-actions">
+                <button type="button" class="btn btn-primary" data-dialog-open="dialog-step-up-migrations">
+                    Migrationen ausfuehren...
+                </button>
+            </div>
+        </article>
+
+        <article class="card">
+            <div class="card-header">
+                <h2>2. Anwendungs-Cache leeren</h2>
+                <span class="badge badge-muted">PSR-6 &amp; Twig</span>
+            </div>
+            <p class="text-muted">
+                Leert die Symfony-Cache-Pools sowie zwischengespeicherte Twig-Templates sicher im laufenden Betrieb -
+                hilfreich nach FTP-Updates oder Aenderungen an <code>.env.prod.local</code>.
+            </p>
+            <div class="card-actions">
+                <button type="button" class="btn btn-secondary" data-dialog-open="dialog-step-up-cache">
+                    Cache jetzt leeren...
+                </button>
+            </div>
+        </article>
+
+        <article class="card">
+            <div class="card-header">
+                <h2>3. TOTP-Schluessel rotieren</h2>
+                <span class="badge {{ encryptionDryRun is not null and encryptionDryRun.rotatedCount > 0 ? 'badge-warning' : '' }}">
+                    {% if encryptionDryRun is not null %}
+                        {{ encryptionDryRun.rotatedCount }} offen
+                    {% else %}
+                        Pruefung noetig
+                    {% endif %}
+                </span>
+            </div>
+            <p class="text-muted">
+                Verschluesselt gespeicherte TOTP-Secrets atomar vom bisherigen Schluessel (<code>APP_ENCRYPTION_KEY_PREVIOUS</code>,
+                <code>APP_SECRET</code> oder optionaler Einmal-Eingabe) auf den aktiven <code>APP_ENCRYPTION_KEY</code> um.
+            </p>
+            <div class="card-actions">
+                <button type="button" class="btn btn-primary" data-dialog-open="dialog-step-up-rotate">
+                    Schluesselrotation konfigurieren...
+                </button>
+            </div>
+        </article>
+
+        <article class="card">
+            <div class="card-header">
+                <h2>4. Notfall-MFA-Reset</h2>
+                <span class="badge badge-warning">Incident Response</span>
+            </div>
+            <p class="text-muted">
+                Loescht im Sicherheitsvorfall (z. B. kompromittierte Server-Secrets) gespeicherte TOTP-Secrets und
+                Wiederherstellungscodes. Passkeys bleiben standardmaessig erhalten und koennen optional einbezogen werden.
+            </p>
+            <div class="card-actions">
+                <button type="button" class="btn btn-danger" data-dialog-open="dialog-step-up-breach-reset">
+                    Notfall-MFA-Reset starten...
+                </button>
+            </div>
+        </article>
+    </section>
+
+    {# Dialog 1: Run pending migrations #}
+    <dialog id="dialog-step-up-migrations" class="app-dialog" aria-labelledby="dialog-migrations-title">
+        <h2 id="dialog-migrations-title">Datenbank-Migrationen ausfuehren</h2>
+        <p class="text-muted">
+            Es werden alle ausstehenden Migrationen bis <code>latest</code> ausgefuehrt.
+        </p>
+        <form method="post" action="{{ path('app_admin_system_migrations_run') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_migrations_run') }}">
+
+            {{ include('identity/_step_up_fields.html.twig', {
+                actionKey: actionRunMigrations,
+                idPrefix: 'step-up-migrations',
+                actorHasTotp: actorHasTotp,
+                actorTotpDigits: actorTotpDigits,
+                actorHasPasskeys: actorHasPasskeys,
+                stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+            }) }}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Migrationen verbindlich ausfuehren</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+
+    {# Dialog 2: Clear application cache #}
+    <dialog id="dialog-step-up-cache" class="app-dialog" aria-labelledby="dialog-cache-title">
+        <h2 id="dialog-cache-title">Anwendungs-Cache leeren</h2>
+        <p class="text-muted">
+            Leert PSR-6-Cache-Pools und kompilierte Twig-Templates, ohne laufende Anfragen zu unterbrechen.
+        </p>
+        <form method="post" action="{{ path('app_admin_system_cache_clear') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_cache_clear') }}">
+
+            {{ include('identity/_step_up_fields.html.twig', {
+                actionKey: actionClearCache,
+                idPrefix: 'step-up-cache',
+                actorHasTotp: actorHasTotp,
+                actorTotpDigits: actorTotpDigits,
+                actorHasPasskeys: actorHasPasskeys,
+                stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+            }) }}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Cache jetzt leeren</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+
+    {# Dialog 3: Rotate encryption key #}
+    <dialog id="dialog-step-up-rotate" class="app-dialog" aria-labelledby="dialog-rotate-title">
+        <h2 id="dialog-rotate-title">TOTP-Verschluesselungsschluessel rotieren</h2>
+        <p class="text-muted">
+            Alle gespeicherten TOTP-Secrets werden zuerst vollstaendig validiert und erst anschliessend transaktional neu verschluesselt.
+        </p>
+        <form method="post" action="{{ path('app_admin_system_encryption_key_rotate') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_encryption_key_rotate') }}">
+
+            <div class="form-field">
+                <label for="rotate-old-key">Optionaler bisheriger Schluessel (falls nicht in <code>APP_ENCRYPTION_KEY_PREVIOUS</code>)</label>
+                <input
+                    id="rotate-old-key"
+                    name="old_key"
+                    type="password"
+                    autocomplete="off"
+                >
+            </div>
+
+            <label class="checkbox-field">
+                <input type="checkbox" name="dry_run" value="1">
+                Nur Dry-Run ausfuehren (keine Datenbankaenderung)
+            </label>
+
+            {{ include('identity/_step_up_fields.html.twig', {
+                actionKey: actionRotateKey,
+                idPrefix: 'step-up-rotate',
+                actorHasTotp: actorHasTotp,
+                actorTotpDigits: actorTotpDigits,
+                actorHasPasskeys: actorHasPasskeys,
+                stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+            }) }}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Schluesselrotation ausfuehren</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+
+    {# Dialog 4: Emergency breach MFA reset #}
+    <dialog id="dialog-step-up-breach-reset" class="app-dialog" aria-labelledby="dialog-breach-title">
+        <h2 id="dialog-breach-title">Notfall-MFA-Reset ausfuehren</h2>
+        <div class="banner banner-danger" role="alert">
+            <div>
+                <strong>Achtung:</strong> Diese Aktion loescht TOTP-Secrets und Wiederherstellungscodes der ausgewaehlten
+                Benutzerkonten unwiderruflich. Pflicht-MFA-Rollen muessen MFA beim naechsten Login neu einrichten.
+            </div>
+        </div>
+        <form method="post" action="{{ path('app_admin_system_breach_reset') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_breach_reset') }}">
+
+            <div class="form-field">
+                <label for="breach-scope">Betroffener Benutzerkreis</label>
+                <select id="breach-scope" name="scope" required>
+                    <option value="only_admins">Nur globale Admins (Superadmin &amp; System-Admin)</option>
+                    <option value="all_users">Alle Benutzerkonten</option>
+                </select>
+            </div>
+
+            <label class="checkbox-field">
+                <input type="checkbox" name="include_passkeys" value="1">
+                Zusaetzlich alle gespeicherten WebAuthn-Passkeys der betroffenen Konten loeschen
+            </label>
+
+            <label class="checkbox-field">
+                <input type="checkbox" name="confirm_breach_reset" value="1" required>
+                Ich bestaetige ausdruecklich, dass dieser Notfall-MFA-Reset sofort ausgefuehrt werden soll.
+            </label>
+
+            {{ include('identity/_step_up_fields.html.twig', {
+                actionKey: actionBreachReset,
+                idPrefix: 'step-up-breach',
+                actorHasTotp: actorHasTotp,
+                actorTotpDigits: actorTotpDigits,
+                actorHasPasskeys: actorHasPasskeys,
+                stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+            }) }}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-danger">Notfall-MFA-Reset verbindlich ausfuehren</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+{% endblock %}

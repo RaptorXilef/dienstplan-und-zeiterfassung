@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http;
 
+use App\Identity\Infrastructure\SystemOperations\SetupStateDetector;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
@@ -13,6 +14,11 @@ use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
 
 final class LoginController extends AbstractController
 {
+    public function __construct(
+        private readonly SetupStateDetector $setupStateDetector,
+    ) {
+    }
+
     #[Route('/login', name: 'app_login', methods: ['GET', 'POST'])]
     public function login(AuthenticationUtils $authenticationUtils): Response
     {
@@ -34,6 +40,7 @@ final class LoginController extends AbstractController
         return $this->render('identity/login.html.twig', [
             'last_username' => $authenticationUtils->getLastUsername(),
             'errorMessage' => $errorMessage,
+            'setupDetection' => $this->setupStateDetector->detectDetailed(),
         ]);
     }
 

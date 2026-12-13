@@ -19,7 +19,7 @@ interface CreationOptionsJson {
   attestation?: AttestationConveyancePreference;
 }
 
-interface RequestOptionsJson {
+export interface RequestOptionsJson {
   challenge: string;
   timeout?: number;
   rpId?: string;
@@ -32,7 +32,7 @@ interface PasskeyApiResponse {
   redirect?: string;
 }
 
-function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
+export function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   const padded = base64Url.replaceAll('-', '+').replaceAll('_', '/');
   const paddingLength = (4 - (padded.length % 4)) % 4;
   const binary = window.atob(padded + '='.repeat(paddingLength));
@@ -46,7 +46,7 @@ function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
+export function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
   let binary = '';
 
@@ -57,7 +57,7 @@ function arrayBufferToBase64Url(buffer: ArrayBuffer): string {
   return window.btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
-function mapDescriptors(
+export function mapDescriptors(
   descriptors: PublicKeyCredentialDescriptorJson[] | undefined
 ): PublicKeyCredentialDescriptor[] | undefined {
   if (!descriptors || descriptors.length === 0) {
@@ -82,7 +82,7 @@ function setStatus(container: HTMLElement | null, message: string, isError: bool
   container.classList.toggle('passkey-status-info', !isError);
 }
 
-async function postJson<T>(url: string, csrfToken: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
+export async function postJson<T>(url: string, csrfToken: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
   const response = await window.fetch(url, {
     method: 'POST',
     credentials: 'same-origin',
@@ -104,7 +104,7 @@ async function postJson<T>(url: string, csrfToken: string, body?: unknown): Prom
   return { ok: response.ok, data: data as T };
 }
 
-function extractErrorMessage(error: unknown, fallback: string): string {
+export function extractErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof DOMException && error.name === 'NotAllowedError') {
     return 'Der Passkey-Vorgang wurde abgebrochen oder ist abgelaufen.';
   }

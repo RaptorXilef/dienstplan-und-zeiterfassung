@@ -31,6 +31,10 @@ enum SecurityAuditAction: string
     case SystemSecuritySettingsUpdated = 'security.system_settings_updated';
     case EncryptionKeyRotated = 'security.encryption_key_rotated';
     case EmergencyBreachMfaReset = 'security.emergency_breach_mfa_reset';
+    case SuperAdminCreatedViaBrowserSetup = 'setup.superadmin_created';
+    case SystemMigrationsExecutedViaBrowser = 'system.migrations_executed';
+    case SystemCacheClearedViaBrowser = 'system.cache_cleared';
+    case SystemMaintenanceStepUpFailed = 'system.maintenance_step_up_failed';
 
     public function label(): string
     {
@@ -60,6 +64,10 @@ enum SecurityAuditAction: string
             self::SystemSecuritySettingsUpdated => 'Globale Sicherheitsrichtlinie aktualisiert',
             self::EncryptionKeyRotated => 'Verschluesselungsschluessel rotiert',
             self::EmergencyBreachMfaReset => 'Notfall-MFA-Reset ausgefuehrt',
+            self::SuperAdminCreatedViaBrowserSetup => 'Superadmin per Browser-Setup angelegt',
+            self::SystemMigrationsExecutedViaBrowser => 'Datenbank-Migrationen per Browser ausgefuehrt',
+            self::SystemCacheClearedViaBrowser => 'Anwendungs-Cache per Browser geleert',
+            self::SystemMaintenanceStepUpFailed => 'Step-Up-Bestaetigung fuer Systemwartung fehlgeschlagen',
         };
     }
 }
