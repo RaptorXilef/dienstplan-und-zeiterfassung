@@ -7,12 +7,18 @@ namespace App\Tests\Unit\WorkspaceStorage;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
+use App\Contracts\Workspace\RecurringPatternRecord;
+use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WeekTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -364,6 +370,155 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         $legacyDays = $decodedLegacy->weeks[0]->employeeRows[0]->days;
         self::assertNull($legacyDays[1]->timesheetRemarkOverride);
         self::assertNull($legacyDays[2]->timesheetRemarkOverride);
+    }
+
+    public function testAutomationConfigAndExtendedStaffRoundtripWithLegacyCompatibility(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000001');
+        $areaA = AreaId::fromString('0195b6a0-0000-7000-8000-000000000010');
+        $areaB = AreaId::fromString('0195b6a0-0000-7000-8000-000000000020');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000100');
+
+        $automationConfig = AutomationConfigRecord::withDefaultShiftTypes()
+            ->withStaffingRules([
+                new StaffingRuleRecord(
+                    id: '0195b6a0-0000-7000-8000-000000002001',
+                    name: 'Fruehdienst Regel',
+                    areaId: $areaA,
+                    weekdays: [1, 2, 3, 4, 5],
+                    shiftTypeId: '01950000-0000-7000-8000-000000000001',
+                    startHour: 6,
+                    startMinute: 15,
+                    endHour: 7,
+                    endMinute: 30,
+                    minStaff: 1,
+                    idealStaff: 2,
+                    maxStaff: 3,
+                    minQualifiedAdults: 1,
+                    requireKeyHolder: true,
+                    isActive: true,
+                ),
+            ])
+            ->withWeekTemplates([
+                new WeekTemplateRecord(
+                    id: '0195b6a0-0000-7000-8000-000000003001',
+                    name: 'Regelwoche',
+                    description: 'Kita Standard',
+                    rows: [
+                        new EmployeeWeekRecord($staffId, [
+                            1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(6, 15, 14, 15)),
+                        ]),
+                    ],
+                ),
+            ])
+            ->withRecurringPatterns([
+                new RecurringPatternRecord(
+                    id: '0195b6a0-0000-7000-8000-000000004001',
+                    name: 'Montag Fix',
+                    staffId: $staffId,
+                    days: [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(7, 30, 15, 30))],
+                    isActive: true,
+                ),
+            ])
+            ->withRollingRotations([
+                new RollingRotationRecord(
+                    id: '0195b6a0-0000-7000-8000-000000005001',
+                    name: 'Fruehdienst Rotation',
+                    shiftTypeId: '01950000-0000-7000-8000-000000000001',
+                    weekdays: [1, 5],
+                    startHour: 6,
+                    startMinute: 15,
+                    endHour: 7,
+                    endMinute: 30,
+                    dayNote: 'Schluessel',
+                    participantStaffIds: [$staffId],
+                    anchorWeek: 1,
+                    rotationIntervalWeeks: 2,
+                    isActive: true,
+                ),
+            ]);
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Automation',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [
+                new FacilityAreaSummary($areaA, $facilityId, 'Krippe', 0),
+                new FacilityAreaSummary($areaB, $facilityId, 'Elementar', 1),
+            ],
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: 'Alex Qualifiziert',
+                    personnelNumber: null,
+                    areaId: $areaA,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 39.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                    qualification: StaffQualification::Ergaenzungskraft,
+                    isKeyHolder: true,
+                    secondaryAreaIds: [$areaB],
+                ),
+            ],
+            automationConfig: $automationConfig,
+        );
+
+        // 1. Full roundtrip preserves all automation config & extended staff attributes
+        $zipBinary = $this->codec->encode($snapshot);
+        $decoded = $this->codec->decode($zipBinary, expectedFacilityId: $facilityId);
+
+        self::assertSame(StaffQualification::Ergaenzungskraft, $decoded->staffMembers[0]->qualification);
+        self::assertTrue($decoded->staffMembers[0]->isKeyHolder);
+        self::assertCount(1, $decoded->staffMembers[0]->secondaryAreaIds);
+        self::assertTrue($decoded->staffMembers[0]->secondaryAreaIds[0]->equals($areaB));
+
+        self::assertNotNull($decoded->automationConfig);
+        self::assertCount(5, $decoded->automationConfig->shiftTypes);
+        self::assertCount(1, $decoded->automationConfig->staffingRules);
+        self::assertSame('Fruehdienst Regel', $decoded->automationConfig->staffingRules[0]->name);
+        self::assertTrue($decoded->automationConfig->staffingRules[0]->requireKeyHolder);
+        self::assertCount(1, $decoded->automationConfig->weekTemplates);
+        self::assertSame('Regelwoche', $decoded->automationConfig->weekTemplates[0]->name);
+        self::assertCount(1, $decoded->automationConfig->recurringPatterns);
+        self::assertCount(1, $decoded->automationConfig->rollingRotations);
+        self::assertSame(2, $decoded->automationConfig->rollingRotations[0]->rotationIntervalWeeks);
+
+        // 2. Legacy schema 1.0 archive WITHOUT automation, qualification, is_key_holder, secondary_area_ids decodes cleanly
+        $legacyZip = $this->mutateZip($zipBinary, static function (\ZipArchive $zip): void {
+            $workspaceRaw = $zip->getFromName('workspace.json');
+            self::assertIsString($workspaceRaw);
+            /** @var array<string, mixed> $workspace */
+            $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
+            unset($workspace['automation']);
+            unset($workspace['staff_members'][0]['qualification']);
+            unset($workspace['staff_members'][0]['is_key_holder']);
+            unset($workspace['staff_members'][0]['secondary_area_ids']);
+            $updatedWorkspaceJson = json_encode($workspace, \JSON_THROW_ON_ERROR);
+
+            $manifestRaw = $zip->getFromName('manifest.json');
+            self::assertIsString($manifestRaw);
+            /** @var array<string, mixed> $manifest */
+            $manifest = json_decode($manifestRaw, true, 16, \JSON_THROW_ON_ERROR);
+            $manifest['checksum_sha256'] = hash('sha256', $updatedWorkspaceJson);
+
+            $zip->addFromString('workspace.json', $updatedWorkspaceJson);
+            $zip->addFromString('manifest.json', json_encode($manifest, \JSON_THROW_ON_ERROR));
+        });
+
+        $decodedLegacy = $this->codec->decode($legacyZip, expectedFacilityId: $facilityId);
+        self::assertNull($decodedLegacy->automationConfig);
+        self::assertSame(StaffQualification::Fachkraft, $decodedLegacy->staffMembers[0]->qualification);
+        self::assertFalse($decodedLegacy->staffMembers[0]->isKeyHolder);
+        self::assertSame([], $decodedLegacy->staffMembers[0]->secondaryAreaIds);
     }
 
     private function createMinimalSnapshot(): WorkspaceSnapshot

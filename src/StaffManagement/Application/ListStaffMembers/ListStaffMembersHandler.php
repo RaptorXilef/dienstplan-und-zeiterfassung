@@ -72,6 +72,13 @@ final readonly class ListStaffMembersHandler
                     regenerationDays: $member->regenerationDays,
                     sortOrder: $member->sortOrder,
                     isActive: $member->isActive,
+                    qualification: $member->qualification,
+                    isKeyHolder: $member->isKeyHolder,
+                    secondaryAreaIds: $member->secondaryAreaIds,
+                    secondaryAreaNames: array_values(array_filter(array_map(
+                        static fn (\App\SharedKernel\Domain\AreaId $areaId): ?string => $areaNamesById[$areaId->toString()] ?? null,
+                        $member->secondaryAreaIds,
+                    ), static fn (?string $name): bool => $name !== null)),
                 ),
                 $snapshot->staffMembers,
             );
@@ -95,6 +102,13 @@ final readonly class ListStaffMembersHandler
                 weeklyHours: $member->weeklyHours,
                 sortOrder: $member->sortOrder,
                 isActive: $member->isActive,
+                qualification: $member->qualification,
+                isKeyHolder: $member->isKeyHolder,
+                secondaryAreaIds: $member->secondaryAreaIds,
+                secondaryAreaNames: array_values(array_filter(array_map(
+                    static fn (\App\SharedKernel\Domain\AreaId $areaId): ?string => $areaNamesById[$areaId->toString()] ?? null,
+                    $member->secondaryAreaIds,
+                ), static fn (?string $name): bool => $name !== null)),
             ),
             $snapshot->staffMembers,
         );

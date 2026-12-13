@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application\View;
 
+use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 
@@ -50,6 +51,7 @@ final readonly class WeekScheduleView
         public bool $canEditOvertimeCorrections,
         public bool $hasSensitiveAccess,
         public array $rows,
+        public ?WeekCoverageReport $coverageReport = null,
     ) {
     }
 
@@ -98,6 +100,7 @@ final readonly class WeekScheduleView
                 static fn (EmployeeWeekView $row): array => $row->toArray(),
                 $this->rows,
             ),
+            'coverageReport' => $this->coverageReport?->toArray(),
         ];
     }
 }

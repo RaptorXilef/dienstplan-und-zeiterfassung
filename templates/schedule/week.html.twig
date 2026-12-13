@@ -36,6 +36,9 @@
             </div>
             <div class="card-actions">
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: schedule.facilityId, year: schedule.year}) }}">Berichte</a>
+                {% if canViewAutomation %}
+                    <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Automatisierung</a>
+                {% endif %}
                 {% if canViewStaff %}
                     <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: schedule.facilityId}) }}">Mitarbeitende</a>
                 {% endif %}
@@ -167,6 +170,85 @@
                     </div>
                 {% endif %}
             </section>
+
+            {% if schedule.coverageReport is not null %}
+                {% set cov = schedule.coverageReport %}
+                <details
+                    class="schedule-coverage-panel"
+                    data-coverage-panel
+                    {% if cov.violationCount > 0 %}open{% endif %}
+                >
+                    <summary class="schedule-coverage-summary">
+                        <div class="schedule-coverage-title">
+                            <strong>Besetzungspruefung (Ampel)</strong>
+                            <span
+                                class="coverage-pill coverage-pill-{{ cov.hasActiveRules ? cov.overallStatus.value : 'holiday_skipped' }}"
+                                data-coverage-overall-pill
+                            >
+                                {{ cov.hasActiveRules ? cov.overallStatus.label : 'Keine Regeln aktiv' }}
+                            </span>
+                        </div>
+                        <div class="schedule-coverage-counts" data-coverage-counts>
+                            {% if cov.hasActiveRules %}
+                                <span class="badge badge-danger-soft">Verstoesse: {{ cov.violationCount }}</span>
+                                <span class="badge badge-warning">Unter Ideal: {{ cov.belowIdealCount }}</span>
+                                <span class="badge badge-success-soft">Optimal: {{ cov.optimalCount }}</span>
+                            {% else %}
+                                <span class="text-muted">Keine aktiven Besetzungsregeln</span>
+                            {% endif %}
+                        </div>
+                    </summary>
+                    <div class="schedule-coverage-body" data-coverage-body>
+                        {% if not cov.hasActiveRules %}
+                            <p class="text-muted">
+                                Noch keine Besetzungsregeln aktiv.
+                                {% if canViewAutomation %}
+                                    <a href="{{ path('app_automation_index', {facilityId: schedule.facilityId, week: schedule.weekNumber, _fragment: 'staffing-rules'}) }}">Regeln unter Automatisierung verwalten</a>
+                                {% endif %}
+                            </p>
+                        {% else %}
+                            <div class="coverage-days-grid">
+                                {% for dayMeta in schedule.weekdays %}
+                                    {% set dayNum = dayMeta.dayOfWeek %}
+                                    {% set dayStatus = cov.dayStatus(dayNum) %}
+                                    {% set dayFindings = cov.findingsByDay[dayNum] ?? [] %}
+                                    <div class="coverage-day-card coverage-day-{{ dayStatus.value }}">
+                                        <div class="coverage-day-header">
+                                            <strong>{{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}</strong>
+                                            <span class="coverage-pill coverage-pill-{{ dayStatus.value }}">{{ dayStatus.label }}</span>
+                                        </div>
+                                        {% if dayFindings is empty %}
+                                            <p class="text-muted">Keine Regeln</p>
+                                        {% else %}
+                                            <ul class="coverage-findings-list">
+                                                {% for finding in dayFindings %}
+                                                    <li class="coverage-finding coverage-finding-{{ finding.status.value }}">
+                                                        <div>
+                                                            <strong>{{ finding.ruleName }}</strong>
+                                                            <span class="text-muted">({{ finding.scopeLabel }}, {{ finding.timeRangeLabel }})</span>
+                                                        </div>
+                                                        {% if finding.status.value == 'holiday_skipped' %}
+                                                            <div class="text-muted">Feiertag / Frei</div>
+                                                        {% elseif finding.issues is not empty %}
+                                                            <ul class="coverage-issue-list">
+                                                                {% for issue in finding.issues %}
+                                                                    <li>{{ issue.formatSummary }}</li>
+                                                                {% endfor %}
+                                                            </ul>
+                                                        {% else %}
+                                                            <div class="text-muted">OK (min. {{ finding.minObservedStaff }})</div>
+                                                        {% endif %}
+                                                    </li>
+                                                {% endfor %}
+                                            </ul>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                </details>
+            {% endif %}
 
             {% if schedule.rows is empty %}
                 <section class="card empty-state">

@@ -46,6 +46,7 @@ final readonly class WorkspaceSnapshot
         array $staffMembers = [],
         array $weeks = [],
         public string $schemaVersion = self::CURRENT_SCHEMA_VERSION,
+        public ?AutomationConfigRecord $automationConfig = null,
     ) {
         if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
             throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', self::MIN_PLANNING_YEAR, self::MAX_PLANNING_YEAR, $planningYear));
@@ -109,6 +110,7 @@ final readonly class WorkspaceSnapshot
             staffMembers: $staffMembers,
             weeks: $this->weeks,
             schemaVersion: $this->schemaVersion,
+            automationConfig: $this->automationConfig,
         );
     }
 
@@ -127,6 +129,7 @@ final readonly class WorkspaceSnapshot
             staffMembers: $this->staffMembers,
             weeks: $weeks,
             schemaVersion: $this->schemaVersion,
+            automationConfig: $this->automationConfig,
         );
     }
 
@@ -145,6 +148,23 @@ final readonly class WorkspaceSnapshot
             staffMembers: $this->staffMembers,
             weeks: $this->weeks,
             schemaVersion: $this->schemaVersion,
+            automationConfig: $this->automationConfig,
+        );
+    }
+
+    public function withAutomationConfig(?AutomationConfigRecord $automationConfig): self
+    {
+        return new self(
+            facilityId: $this->facilityId,
+            planningYear: $this->planningYear,
+            facilityName: $this->facilityName,
+            facilityType: $this->facilityType,
+            breakCalculationSetting: $this->breakCalculationSetting,
+            areas: $this->areas,
+            staffMembers: $this->staffMembers,
+            weeks: $this->weeks,
+            schemaVersion: $this->schemaVersion,
+            automationConfig: $automationConfig,
         );
     }
 }

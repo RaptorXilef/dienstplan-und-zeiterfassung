@@ -1,0 +1,336 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Automation;
+
+use App\Automation\Domain\StaffingCoverageEvaluator;
+use App\Contracts\Automation\CoverageStatus;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\StaffId;
+use PHPUnit\Framework\TestCase;
+
+final class StaffingCoverageEvaluatorTest extends TestCase
+{
+    private StaffingCoverageEvaluator $evaluator;
+
+    protected function setUp(): void
+    {
+        $this->evaluator = new StaffingCoverageEvaluator();
+    }
+
+    public function testDetectsExactTimeSliceGapInsideRuleWindow(): void
+    {
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000000101', 'MA A', StaffQualification::Fachkraft, false, true);
+        $staffB = $this->makeStaff('0195b6a0-0000-7000-8000-000000000102', 'MA B', StaffQualification::Fachkraft, false, true);
+
+        $rule = new StaffingRuleRecord(
+            id: '0195b6a0-0000-7000-8000-000000001001',
+            name: 'Fruehdienst',
+            areaId: null,
+            weekdays: [1],
+            shiftTypeId: null,
+            startHour: 6,
+            startMinute: 15,
+            endHour: 7,
+            endMinute: 30,
+            minStaff: 1,
+            minQualifiedAdults: 1,
+        );
+
+        $week = new WeekScheduleRecord(
+            weekNumber: 10,
+            employeeRows: [
+                new EmployeeWeekRecord($staffA->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(6, 15, 7, 0)),
+                ]),
+                new EmployeeWeekRecord($staffB->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(7, 15, 8, 0)),
+                ]),
+            ],
+        );
+
+        $report = $this->evaluator->evaluate($week, [$staffA, $staffB], [$rule]);
+
+        self::assertSame(1, $report->violationCount);
+        self::assertSame(CoverageStatus::Violation, $report->overallStatus());
+        self::assertCount(1, $report->findings);
+
+        $finding = $report->findings[0];
+        self::assertSame(0, $finding->minObservedStaff);
+        self::assertSame(1, $finding->maxObservedStaff);
+        self::assertCount(1, $finding->issues);
+        self::assertSame('07:00', $finding->issues[0]->startFormatted);
+        self::assertSame('07:15', $finding->issues[0]->endFormatted);
+        self::assertStringContainsString('0 statt mind. 1', $finding->issues[0]->reason);
+    }
+
+    public function testDetectsExactMaxStaffViolation(): void
+    {
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000000101', 'MA A');
+        $staffB = $this->makeStaff('0195b6a0-0000-7000-8000-000000000102', 'MA B');
+        $staffC = $this->makeStaff('0195b6a0-0000-7000-8000-000000000103', 'MA C');
+
+        $rule = new StaffingRuleRecord(
+            id: '0195b6a0-0000-7000-8000-000000001002',
+            name: 'Spaetdienst',
+            areaId: null,
+            weekdays: [2],
+            shiftTypeId: null,
+            startHour: 16,
+            startMinute: 30,
+            endHour: 17,
+            endMinute: 30,
+            minStaff: 2,
+            idealStaff: null,
+            maxStaff: 2,
+            minQualifiedAdults: 1,
+        );
+
+        $week = new WeekScheduleRecord(
+            weekNumber: 10,
+            employeeRows: [
+                new EmployeeWeekRecord($staffA->id, [2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(10, 0, 17, 30))]),
+                new EmployeeWeekRecord($staffB->id, [2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(10, 0, 17, 30))]),
+                new EmployeeWeekRecord($staffC->id, [2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(16, 30, 17, 0))]),
+            ],
+        );
+
+        $report = $this->evaluator->evaluate($week, [$staffA, $staffB, $staffC], [$rule]);
+
+        self::assertSame(1, $report->violationCount);
+        $finding = $report->findings[0];
+        self::assertSame(CoverageStatus::Violation, $finding->status);
+        self::assertSame(2, $finding->minObservedStaff);
+        self::assertSame(3, $finding->maxObservedStaff);
+        self::assertCount(1, $finding->issues);
+        self::assertSame('16:30', $finding->issues[0]->startFormatted);
+        self::assertSame('17:00', $finding->issues[0]->endFormatted);
+        self::assertStringContainsString('3 statt max. 2', $finding->issues[0]->reason);
+    }
+
+    public function testMinQualifiedAdultsDistinguishesFachkraftFromTraineesAndMinors(): void
+    {
+        $fachkraft = $this->makeStaff('0195b6a0-0000-7000-8000-000000000101', 'Fachkraft', StaffQualification::Fachkraft, false);
+        $azubi1 = $this->makeStaff('0195b6a0-0000-7000-8000-000000000102', 'Azubi 1', StaffQualification::Auszubildender, false);
+        $azubi2 = $this->makeStaff('0195b6a0-0000-7000-8000-000000000103', 'Azubi 2', StaffQualification::Auszubildender, false);
+        $minor = $this->makeStaff('0195b6a0-0000-7000-8000-000000000104', 'Minor', StaffQualification::Ergaenzungskraft, true);
+
+        $rule = new StaffingRuleRecord(
+            id: '0195b6a0-0000-7000-8000-000000001003',
+            name: 'Kernzeit',
+            areaId: null,
+            weekdays: [1],
+            shiftTypeId: null,
+            startHour: 9,
+            startMinute: 30,
+            endHour: 14,
+            endMinute: 30,
+            minStaff: 2,
+            minQualifiedAdults: 1,
+        );
+
+        // 1 Fachkraft + 1 Azubi -> Optimal
+        $passingWeek = new WeekScheduleRecord(
+            weekNumber: 11,
+            employeeRows: [
+                new EmployeeWeekRecord($fachkraft->id, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($azubi1->id, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+            ],
+        );
+        $passReport = $this->evaluator->evaluate($passingWeek, [$fachkraft, $azubi1], [$rule]);
+        self::assertSame(CoverageStatus::Optimal, $passReport->overallStatus());
+        self::assertSame(1, $passReport->findings[0]->minObservedQualifiedAdults);
+
+        // 2 Azubis -> Violation on minQualifiedAdults
+        $failingWeekAzubis = new WeekScheduleRecord(
+            weekNumber: 11,
+            employeeRows: [
+                new EmployeeWeekRecord($azubi1->id, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($azubi2->id, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+            ],
+        );
+        $failReportAzubis = $this->evaluator->evaluate($failingWeekAzubis, [$azubi1, $azubi2], [$rule]);
+        self::assertSame(CoverageStatus::Violation, $failReportAzubis->overallStatus());
+        self::assertSame(2, $failReportAzubis->findings[0]->minObservedStaff);
+        self::assertSame(0, $failReportAzubis->findings[0]->minObservedQualifiedAdults);
+
+        // 1 Minor + 1 Azubi -> Violation (minor is never a qualified adult!)
+        $failingWeekMinor = new WeekScheduleRecord(
+            weekNumber: 11,
+            employeeRows: [
+                new EmployeeWeekRecord($minor->id, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($azubi1->id, [1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+            ],
+        );
+        $failReportMinor = $this->evaluator->evaluate($failingWeekMinor, [$minor, $azubi1], [$rule]);
+        self::assertSame(CoverageStatus::Violation, $failReportMinor->overallStatus());
+        self::assertSame(0, $failReportMinor->findings[0]->minObservedQualifiedAdults);
+    }
+
+    public function testIdealStaffSoftTargetProducesBelowIdealOrOptimal(): void
+    {
+        $staff = [
+            $this->makeStaff('0195b6a0-0000-7000-8000-000000000101', 'MA 1'),
+            $this->makeStaff('0195b6a0-0000-7000-8000-000000000102', 'MA 2'),
+            $this->makeStaff('0195b6a0-0000-7000-8000-000000000103', 'MA 3'),
+            $this->makeStaff('0195b6a0-0000-7000-8000-000000000104', 'MA 4'),
+        ];
+
+        $rule = new StaffingRuleRecord(
+            id: '0195b6a0-0000-7000-8000-000000001004',
+            name: 'Kernzeit Ideal 4',
+            areaId: null,
+            weekdays: [3],
+            shiftTypeId: null,
+            startHour: 9,
+            startMinute: 30,
+            endHour: 14,
+            endMinute: 30,
+            minStaff: 2,
+            idealStaff: 4,
+            maxStaff: null,
+            minQualifiedAdults: 1,
+        );
+
+        // 3 staff -> BelowIdeal (amber)
+        $threeWeek = new WeekScheduleRecord(
+            weekNumber: 12,
+            employeeRows: [
+                new EmployeeWeekRecord($staff[0]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($staff[1]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($staff[2]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+            ],
+        );
+        $belowReport = $this->evaluator->evaluate($threeWeek, $staff, [$rule]);
+        self::assertSame(0, $belowReport->violationCount);
+        self::assertSame(1, $belowReport->belowIdealCount);
+        self::assertSame(CoverageStatus::BelowIdeal, $belowReport->overallStatus());
+
+        // 4 staff -> Optimal (green)
+        $fourWeek = new WeekScheduleRecord(
+            weekNumber: 12,
+            employeeRows: [
+                new EmployeeWeekRecord($staff[0]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($staff[1]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($staff[2]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+                new EmployeeWeekRecord($staff[3]->id, [3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 15, 0))]),
+            ],
+        );
+        $optimalReport = $this->evaluator->evaluate($fourWeek, $staff, [$rule]);
+        self::assertSame(0, $optimalReport->violationCount);
+        self::assertSame(0, $optimalReport->belowIdealCount);
+        self::assertSame(1, $optimalReport->optimalCount);
+        self::assertSame(CoverageStatus::Optimal, $optimalReport->overallStatus());
+    }
+
+    public function testKeyHolderSplitShiftAbsencesAndHolidaySkip(): void
+    {
+        $areaA = AreaId::fromString('0195b6a0-0000-7000-8000-000000000010');
+        $areaB = AreaId::fromString('0195b6a0-0000-7000-8000-000000000020');
+
+        $noKeyStaff = $this->makeStaff('0195b6a0-0000-7000-8000-000000000101', 'Ohne Schluessel', StaffQualification::Fachkraft, false, false, $areaA);
+        $keyHolderSplit = $this->makeStaff('0195b6a0-0000-7000-8000-000000000102', 'Mit Schluessel', StaffQualification::Fachkraft, false, true, $areaA);
+        $absentStaff = $this->makeStaff('0195b6a0-0000-7000-8000-000000000103', 'Im Urlaub', StaffQualification::Fachkraft, false, true, $areaA);
+        $otherAreaStaff = $this->makeStaff('0195b6a0-0000-7000-8000-000000000104', 'Anderer Bereich', StaffQualification::Fachkraft, false, true, $areaB);
+
+        $rule = new StaffingRuleRecord(
+            id: '0195b6a0-0000-7000-8000-000000001005',
+            name: 'Bereich A Schluessel',
+            areaId: $areaA,
+            weekdays: [1, 2, 3, 4],
+            shiftTypeId: null,
+            startHour: 6,
+            startMinute: 15,
+            endHour: 7,
+            endMinute: 30,
+            minStaff: 1,
+            minQualifiedAdults: 1,
+            requireKeyHolder: true,
+        );
+
+        $week = new WeekScheduleRecord(
+            weekNumber: 15,
+            facilityDayNotices: [4 => 'Feiertag'],
+            employeeRows: [
+                // Day 1: noKeyStaff only -> fails keyHolder! (otherAreaStaff is in areaB so excluded)
+                new EmployeeWeekRecord($noKeyStaff->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(6, 15, 7, 30)),
+                ]),
+                new EmployeeWeekRecord($otherAreaStaff->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(6, 15, 7, 30)),
+                ]),
+                // Day 2: keyHolderSplit covers 06:15-06:45 (Block 1) and 06:45-07:30 (Block 2) -> Optimal!
+                new EmployeeWeekRecord($keyHolderSplit->id, [
+                    2 => new DayEntryRecord(
+                        2,
+                        block1: new ShiftBlockRecord(6, 15, 6, 45),
+                        block2: new ShiftBlockRecord(6, 45, 7, 30),
+                    ),
+                ]),
+                // Day 3: absentStaff has Urlaub even with shift times -> excluded -> Violation!
+                new EmployeeWeekRecord($absentStaff->id, [
+                    3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(6, 15, 7, 30), dayNote: 'Urlaub'),
+                ]),
+            ],
+        );
+
+        $report = $this->evaluator->evaluate(
+            $week,
+            [$noKeyStaff, $keyHolderSplit, $absentStaff, $otherAreaStaff],
+            [$rule],
+            [$areaA->toString() => 'Krippe'],
+        );
+
+        self::assertSame(2, $report->violationCount);
+        self::assertSame(1, $report->optimalCount);
+        self::assertSame(1, $report->holidaySkippedCount);
+
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(1));
+        self::assertFalse($report->findingsByDay()[1][0]->keyHolderCovered);
+        self::assertStringContainsString('kein Schluesseltraeger', $report->findingsByDay()[1][0]->issues[0]->reason);
+
+        self::assertSame(CoverageStatus::Optimal, $report->dayStatus(2));
+        self::assertTrue($report->findingsByDay()[2][0]->keyHolderCovered);
+
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(3));
+        self::assertSame(0, $report->findingsByDay()[3][0]->minObservedStaff);
+
+        self::assertSame(CoverageStatus::HolidaySkipped, $report->dayStatus(4));
+    }
+
+    private function makeStaff(
+        string $id,
+        string $name,
+        StaffQualification $qualification = StaffQualification::Fachkraft,
+        bool $isMinor = false,
+        bool $isKeyHolder = false,
+        ?AreaId $areaId = null,
+    ): StaffMemberRecord {
+        return new StaffMemberRecord(
+            id: StaffId::fromString($id),
+            displayName: $name,
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: $isMinor,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 0,
+            isActive: true,
+            qualification: $qualification,
+            isKeyHolder: $isKeyHolder,
+        );
+    }
+}

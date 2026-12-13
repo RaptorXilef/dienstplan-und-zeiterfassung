@@ -110,11 +110,15 @@ final class ScheduleController extends AbstractController
             || $this->isGranted(Permission::StaffEdit->value, $subject)
             || $this->hasAnyEditGrant($parsedFacilityId, $actor, $facility?->carrierId);
 
+        $canViewAutomation = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+            || $actor->hasEffectivePermission(Permission::ScheduleEdit);
+
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
             'isFileZipMode' => $schedule->storageMode === FacilityStorageMode::FileZip,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
             'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+            'canViewAutomation' => $canViewAutomation,
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
             'canAccessWorkspace' => $canAccessWorkspace,
         ]);

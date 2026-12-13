@@ -324,6 +324,7 @@ final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecIn
             staffMembers: $snapshot->staffMembers,
             weeks: $snapshot->weeks,
             schemaVersion: $snapshot->schemaVersion,
+            automationConfig: $snapshot->automationConfig,
         );
     }
 }

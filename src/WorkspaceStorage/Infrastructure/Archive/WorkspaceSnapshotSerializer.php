@@ -7,12 +7,19 @@ namespace App\WorkspaceStorage\Infrastructure\Archive;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
+use App\Contracts\Workspace\RecurringPatternRecord;
+use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\ShiftTypeRecord;
+use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WeekTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -56,6 +63,12 @@ final readonly class WorkspaceSnapshotSerializer
                     'regeneration_days' => $staff->regenerationDays,
                     'sort_order' => $staff->sortOrder,
                     'is_active' => $staff->isActive,
+                    'qualification' => $staff->qualification->value,
+                    'is_key_holder' => $staff->isKeyHolder,
+                    'secondary_area_ids' => array_map(
+                        static fn (AreaId $areaId): string => $areaId->toString(),
+                        $staff->secondaryAreaIds,
+                    ),
                 ],
                 $snapshot->staffMembers,
             ),
@@ -63,6 +76,9 @@ final readonly class WorkspaceSnapshotSerializer
                 fn (WeekScheduleRecord $week): array => $this->weekToArray($week),
                 $snapshot->weeks,
             ),
+            'automation' => $snapshot->automationConfig !== null
+                ? $this->automationConfigToArray($snapshot->automationConfig)
+                : null,
         ];
     }
 
@@ -112,6 +128,26 @@ final readonly class WorkspaceSnapshotSerializer
                 }
 
                 $areaIdRaw = $this->optionalString($memberRaw, 'area_id');
+                $qualificationRaw = $this->optionalString($memberRaw, 'qualification');
+                $qualification = StaffQualification::Fachkraft;
+                if ($qualificationRaw !== null) {
+                    $parsedQualification = StaffQualification::tryFrom($qualificationRaw);
+                    if ($parsedQualification === null) {
+                        throw new InvalidWorkspaceArchiveException(sprintf('Ungueltige Qualifikation "%s".', $qualificationRaw));
+                    }
+                    $qualification = $parsedQualification;
+                }
+
+                $isKeyHolder = $this->optionalBool($memberRaw, 'is_key_holder', false);
+                $secondaryAreaIds = [];
+                if (array_key_exists('secondary_area_ids', $memberRaw) && $memberRaw['secondary_area_ids'] !== null) {
+                    foreach ($this->requireList($memberRaw, 'secondary_area_ids') as $secondaryRaw) {
+                        if (!is_string($secondaryRaw)) {
+                            throw new InvalidWorkspaceArchiveException('Ungueltige sekundaere Bereichs-ID in "secondary_area_ids".');
+                        }
+                        $secondaryAreaIds[] = AreaId::fromString($secondaryRaw);
+                    }
+                }
 
                 $staffMembers[] = new StaffMemberRecord(
                     id: StaffId::fromString($this->requireString($memberRaw, 'id')),
@@ -128,6 +164,9 @@ final readonly class WorkspaceSnapshotSerializer
                     regenerationDays: $this->requireFloat($memberRaw, 'regeneration_days'),
                     sortOrder: $this->requireInt($memberRaw, 'sort_order'),
                     isActive: $this->requireBool($memberRaw, 'is_active'),
+                    qualification: $qualification,
+                    isKeyHolder: $isKeyHolder,
+                    secondaryAreaIds: $secondaryAreaIds,
                 );
             }
 
@@ -141,6 +180,14 @@ final readonly class WorkspaceSnapshotSerializer
                 $weeks[] = $this->weekFromArray($weekRaw);
             }
 
+            $automationConfig = null;
+            if (array_key_exists('automation', $data) && $data['automation'] !== null) {
+                if (!is_array($data['automation'])) {
+                    throw new InvalidWorkspaceArchiveException('Feld "automation" muss ein Objekt oder null sein.');
+                }
+                $automationConfig = $this->automationConfigFromArray($data['automation']);
+            }
+
             return new WorkspaceSnapshot(
                 facilityId: $facilityId,
                 planningYear: $planningYear,
@@ -151,6 +198,7 @@ final readonly class WorkspaceSnapshotSerializer
                 staffMembers: $staffMembers,
                 weeks: $weeks,
                 schemaVersion: $schemaVersion,
+                automationConfig: $automationConfig,
             );
         } catch (InvalidWorkspaceArchiveException $exception) {
             throw $exception;
@@ -212,6 +260,227 @@ final readonly class WorkspaceSnapshotSerializer
         }
 
         return $days;
+    }
+
+    /**
+     * @return array{
+     *     shift_types: list<array<string, mixed>>,
+     *     staffing_rules: list<array<string, mixed>>,
+     *     week_templates: list<array<string, mixed>>,
+     *     recurring_patterns: list<array<string, mixed>>,
+     *     rolling_rotations: list<array<string, mixed>>,
+     * }
+     */
+    public function automationConfigToArray(AutomationConfigRecord $config): array
+    {
+        return [
+            'shift_types' => array_map(
+                static fn (ShiftTypeRecord $shiftType): array => [
+                    'id' => $shiftType->id,
+                    'code' => $shiftType->code,
+                    'name' => $shiftType->name,
+                    'start_hour' => $shiftType->startHour,
+                    'start_minute' => $shiftType->startMinute,
+                    'end_hour' => $shiftType->endHour,
+                    'end_minute' => $shiftType->endMinute,
+                    'sort_order' => $shiftType->sortOrder,
+                ],
+                $config->shiftTypes,
+            ),
+            'staffing_rules' => array_map(
+                static fn (StaffingRuleRecord $rule): array => [
+                    'id' => $rule->id,
+                    'name' => $rule->name,
+                    'area_id' => $rule->areaId?->toString(),
+                    'weekdays' => $rule->weekdays,
+                    'shift_type_id' => $rule->shiftTypeId,
+                    'start_hour' => $rule->startHour,
+                    'start_minute' => $rule->startMinute,
+                    'end_hour' => $rule->endHour,
+                    'end_minute' => $rule->endMinute,
+                    'min_staff' => $rule->minStaff,
+                    'ideal_staff' => $rule->idealStaff,
+                    'max_staff' => $rule->maxStaff,
+                    'min_qualified_adults' => $rule->minQualifiedAdults,
+                    'require_key_holder' => $rule->requireKeyHolder,
+                    'is_active' => $rule->isActive,
+                ],
+                $config->staffingRules,
+            ),
+            'week_templates' => array_map(
+                fn (WeekTemplateRecord $template): array => [
+                    'id' => $template->id,
+                    'name' => $template->name,
+                    'description' => $template->description,
+                    'rows' => array_map(
+                        fn (EmployeeWeekRecord $row): array => [
+                            'staff_id' => $row->staffId->toString(),
+                            'weekly_work_days_override' => $row->weeklyWorkDaysOverride,
+                            'extra_row_visible' => $row->extraRowVisible,
+                            'days' => $this->daysToArray($row->days),
+                        ],
+                        $template->rows,
+                    ),
+                ],
+                $config->weekTemplates,
+            ),
+            'recurring_patterns' => array_map(
+                fn (RecurringPatternRecord $pattern): array => [
+                    'id' => $pattern->id,
+                    'name' => $pattern->name,
+                    'staff_id' => $pattern->staffId->toString(),
+                    'days' => $this->daysToArray($pattern->days),
+                    'is_active' => $pattern->isActive,
+                ],
+                $config->recurringPatterns,
+            ),
+            'rolling_rotations' => array_map(
+                static fn (RollingRotationRecord $rotation): array => [
+                    'id' => $rotation->id,
+                    'name' => $rotation->name,
+                    'shift_type_id' => $rotation->shiftTypeId,
+                    'weekdays' => $rotation->weekdays,
+                    'start_hour' => $rotation->startHour,
+                    'start_minute' => $rotation->startMinute,
+                    'end_hour' => $rotation->endHour,
+                    'end_minute' => $rotation->endMinute,
+                    'day_note' => $rotation->dayNote,
+                    'participant_staff_ids' => array_map(
+                        static fn (StaffId $staffId): string => $staffId->toString(),
+                        $rotation->participantStaffIds,
+                    ),
+                    'anchor_week' => $rotation->anchorWeek,
+                    'rotation_interval_weeks' => $rotation->rotationIntervalWeeks,
+                    'is_active' => $rotation->isActive,
+                ],
+                $config->rollingRotations,
+            ),
+        ];
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     */
+    public function automationConfigFromArray(array $data): AutomationConfigRecord
+    {
+        $shiftTypes = [];
+        foreach ($this->optionalList($data, 'shift_types') as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Schichttyp #%d ist ungueltig.', $index));
+            }
+            $shiftTypes[] = new ShiftTypeRecord(
+                id: $this->requireString($raw, 'id'),
+                code: $this->requireString($raw, 'code'),
+                name: $this->requireString($raw, 'name'),
+                startHour: $this->requireInt($raw, 'start_hour'),
+                startMinute: $this->requireInt($raw, 'start_minute'),
+                endHour: $this->requireInt($raw, 'end_hour'),
+                endMinute: $this->requireInt($raw, 'end_minute'),
+                sortOrder: $this->optionalInt($raw, 'sort_order') ?? 0,
+            );
+        }
+
+        $staffingRules = [];
+        foreach ($this->optionalList($data, 'staffing_rules') as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Besetzungsregel #%d ist ungueltig.', $index));
+            }
+            $areaIdRaw = $this->optionalString($raw, 'area_id');
+            $weekdays = $this->requireIntList($raw, 'weekdays');
+            $staffingRules[] = new StaffingRuleRecord(
+                id: $this->requireString($raw, 'id'),
+                name: $this->requireString($raw, 'name'),
+                areaId: $areaIdRaw !== null ? AreaId::fromString($areaIdRaw) : null,
+                weekdays: $weekdays,
+                shiftTypeId: $this->optionalString($raw, 'shift_type_id'),
+                startHour: $this->requireInt($raw, 'start_hour'),
+                startMinute: $this->requireInt($raw, 'start_minute'),
+                endHour: $this->requireInt($raw, 'end_hour'),
+                endMinute: $this->requireInt($raw, 'end_minute'),
+                minStaff: $this->requireInt($raw, 'min_staff'),
+                idealStaff: $this->optionalInt($raw, 'ideal_staff'),
+                maxStaff: $this->optionalInt($raw, 'max_staff'),
+                minQualifiedAdults: $this->optionalInt($raw, 'min_qualified_adults') ?? 0,
+                requireKeyHolder: $this->optionalBool($raw, 'require_key_holder', false),
+                isActive: $this->optionalBool($raw, 'is_active', true),
+            );
+        }
+
+        $weekTemplates = [];
+        foreach ($this->optionalList($data, 'week_templates') as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Wochenvorlage #%d ist ungueltig.', $index));
+            }
+            $rows = [];
+            foreach ($this->optionalList($raw, 'rows') as $rowRaw) {
+                if (!is_array($rowRaw) || !array_key_exists('days', $rowRaw) || !is_array($rowRaw['days'])) {
+                    throw new InvalidWorkspaceArchiveException('Vorlagenzeile ist ungueltig.');
+                }
+                $rows[] = new EmployeeWeekRecord(
+                    staffId: StaffId::fromString($this->requireString($rowRaw, 'staff_id')),
+                    days: $this->daysFromArray($rowRaw['days']),
+                    weeklyWorkDaysOverride: $this->optionalInt($rowRaw, 'weekly_work_days_override'),
+                    extraRowVisible: $this->optionalBool($rowRaw, 'extra_row_visible', false),
+                );
+            }
+            $weekTemplates[] = new WeekTemplateRecord(
+                id: $this->requireString($raw, 'id'),
+                name: $this->requireString($raw, 'name'),
+                description: $this->optionalString($raw, 'description') ?? '',
+                rows: $rows,
+            );
+        }
+
+        $recurringPatterns = [];
+        foreach ($this->optionalList($data, 'recurring_patterns') as $index => $raw) {
+            if (!is_array($raw) || !array_key_exists('days', $raw) || !is_array($raw['days'])) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Wiederkehrendes Muster #%d ist ungueltig.', $index));
+            }
+            $recurringPatterns[] = new RecurringPatternRecord(
+                id: $this->requireString($raw, 'id'),
+                name: $this->requireString($raw, 'name'),
+                staffId: StaffId::fromString($this->requireString($raw, 'staff_id')),
+                days: $this->daysFromArray($raw['days']),
+                isActive: $this->optionalBool($raw, 'is_active', true),
+            );
+        }
+
+        $rollingRotations = [];
+        foreach ($this->optionalList($data, 'rolling_rotations') as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Rollender Dienst #%d ist ungueltig.', $index));
+            }
+            $participants = [];
+            foreach ($this->requireList($raw, 'participant_staff_ids') as $participantRaw) {
+                if (!is_string($participantRaw)) {
+                    throw new InvalidWorkspaceArchiveException('Ungueltige Teilnehmer-ID in rollendem Dienst.');
+                }
+                $participants[] = StaffId::fromString($participantRaw);
+            }
+            $rollingRotations[] = new RollingRotationRecord(
+                id: $this->requireString($raw, 'id'),
+                name: $this->requireString($raw, 'name'),
+                shiftTypeId: $this->optionalString($raw, 'shift_type_id'),
+                weekdays: $this->requireIntList($raw, 'weekdays'),
+                startHour: $this->requireInt($raw, 'start_hour'),
+                startMinute: $this->requireInt($raw, 'start_minute'),
+                endHour: $this->requireInt($raw, 'end_hour'),
+                endMinute: $this->requireInt($raw, 'end_minute'),
+                dayNote: $this->optionalString($raw, 'day_note') ?? '',
+                participantStaffIds: $participants,
+                anchorWeek: $this->optionalInt($raw, 'anchor_week') ?? 1,
+                rotationIntervalWeeks: $this->optionalInt($raw, 'rotation_interval_weeks') ?? 1,
+                isActive: $this->optionalBool($raw, 'is_active', true),
+            );
+        }
+
+        return new AutomationConfigRecord(
+            shiftTypes: $shiftTypes,
+            staffingRules: $staffingRules,
+            weekTemplates: $weekTemplates,
+            recurringPatterns: $recurringPatterns,
+            rollingRotations: $rollingRotations,
+        );
     }
 
     /**
@@ -424,6 +693,55 @@ final readonly class WorkspaceSnapshotSerializer
     {
         if (!array_key_exists($key, $data) || !is_array($data[$key]) || !array_is_list($data[$key])) {
             throw new InvalidWorkspaceArchiveException(sprintf('Feld "%s" fehlt oder ist keine Liste.', $key));
+        }
+
+        return $data[$key];
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     *
+     * @return list<mixed>
+     */
+    private function optionalList(array $data, string $key): array
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return [];
+        }
+
+        return $this->requireList($data, $key);
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     *
+     * @return list<int>
+     */
+    private function requireIntList(array $data, string $key): array
+    {
+        $items = $this->requireList($data, $key);
+        $ints = [];
+        foreach ($items as $item) {
+            if (!is_int($item)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Feld "%s" darf nur Ganzzahlen enthalten.', $key));
+            }
+            $ints[] = $item;
+        }
+
+        return $ints;
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     */
+    private function optionalBool(array $data, string $key, bool $default): bool
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return $default;
+        }
+
+        if (!is_bool($data[$key])) {
+            throw new InvalidWorkspaceArchiveException(sprintf('Feld "%s" muss ein Wahrheitswert sein.', $key));
         }
 
         return $data[$key];

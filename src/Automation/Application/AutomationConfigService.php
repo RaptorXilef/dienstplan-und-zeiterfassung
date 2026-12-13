@@ -1,0 +1,844 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Automation\Application;
+
+use App\Automation\Domain\ApplyConflictMode;
+use App\Automation\Domain\AutomationApplySummary;
+use App\Automation\Domain\DefaultStaffingRulesFactory;
+use App\Automation\Domain\ScheduleApplicationEngine;
+use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\RecurringPatternRecord;
+use App\Contracts\Workspace\RollingRotationRecord;
+use App\Contracts\Workspace\ShiftTypeRecord;
+use App\Contracts\Workspace\StaffingRuleRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WeekTemplateRecord;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\TimeOfDay;
+
+final readonly class AutomationConfigService
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private IdGeneratorInterface $idGenerator,
+        private StaffingCoverageEvaluatorInterface $coverageEvaluator,
+        private ScheduleApplicationEngine $applicationEngine = new ScheduleApplicationEngine(),
+        private AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
+    ) {
+    }
+
+    public function loadHubData(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        ?int $requestedPreviewWeek = null,
+    ): AutomationHubView {
+        $facility = $this->requireFacility($facilityId);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $areaNamesById = [];
+        foreach ($areas as $area) {
+            $areaNamesById[$area->id->toString()] = $area->name;
+        }
+
+        $weeksInYear = IsoWeek::weeksInYear($facility->planningYear);
+        $todayWeek = IsoWeek::fromDate(new \DateTimeImmutable('today'));
+        $defaultWeek = $todayWeek->year === $facility->planningYear ? $todayWeek->week : 1;
+        $previewWeek = $requestedPreviewWeek !== null
+            ? max(1, min($weeksInYear, $requestedPreviewWeek))
+            : $defaultWeek;
+
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        $canManageFacilityRules = $this->accessPolicy->canManageFacilityRules($actor);
+        $canApplyAutomation = $this->accessPolicy->canApplyAutomation($actor);
+        $allowedAreaIds = $this->accessPolicy->allowedAreaIdsForActor($actor);
+
+        if ($snapshot === null) {
+            return new AutomationHubView(
+                facility: $facility,
+                workspaceLoaded: false,
+                isDirty: false,
+                weeksInYear: $weeksInYear,
+                previewWeek: $previewWeek,
+                config: AutomationConfigRecord::withDefaultShiftTypes(),
+                areas: $areas,
+                areaNamesById: $areaNamesById,
+                activeStaff: [],
+                editableStaff: [],
+                staffNamesById: [],
+                coverageReport: null,
+                rotationPreviews: [],
+                canManageFacilityRules: $canManageFacilityRules,
+                canApplyAutomation: $canApplyAutomation,
+                isAreaScopedPlaner: $allowedAreaIds !== [],
+            );
+        }
+
+        foreach ($snapshot->areas as $area) {
+            if (!isset($areaNamesById[$area->id->toString()])) {
+                $areaNamesById[$area->id->toString()] = $area->name;
+            }
+        }
+
+        $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes();
+        $activeStaff = array_values(array_filter(
+            $snapshot->staffMembers,
+            static fn (StaffMemberRecord $member): bool => $member->isActive,
+        ));
+        $editableStaff = array_values(array_filter(
+            $activeStaff,
+            fn (StaffMemberRecord $member): bool => $this->accessPolicy->isStaffEditableByActor($actor, $member),
+        ));
+
+        $staffNamesById = [];
+        foreach ($snapshot->staffMembers as $member) {
+            $staffNamesById[$member->id->toString()] = $member->displayName;
+        }
+
+        $previewSchedule = $this->findWeekSchedule($snapshot, $previewWeek);
+        $coverageReport = $this->coverageEvaluator->evaluate(
+            weekSchedule: $previewSchedule,
+            staffMembers: $snapshot->staffMembers,
+            rules: $config->staffingRules,
+            areaNamesById: $areaNamesById,
+        );
+
+        $rotationPreviews = [];
+        $previewEndWeek = min($weeksInYear, $previewWeek + 5);
+        foreach ($config->rollingRotations as $rotation) {
+            $previewRows = [];
+            foreach ($this->applicationEngine->previewRollingRotation($rotation, $previewWeek, $previewEndWeek) as $weekNum => $assignedStaffId) {
+                $previewRows[] = [
+                    'week' => $weekNum,
+                    'staffName' => $staffNamesById[$assignedStaffId->toString()] ?? 'Unbekannt',
+                ];
+            }
+            $rotationPreviews[$rotation->id] = $previewRows;
+        }
+
+        return new AutomationHubView(
+            facility: $facility,
+            workspaceLoaded: true,
+            isDirty: $this->workspaceRepository->isDirty($facility->id, $facility->planningYear),
+            weeksInYear: $weeksInYear,
+            previewWeek: $previewWeek,
+            config: $config,
+            areas: $areas,
+            areaNamesById: $areaNamesById,
+            activeStaff: $activeStaff,
+            editableStaff: $editableStaff,
+            staffNamesById: $staffNamesById,
+            coverageReport: $coverageReport,
+            rotationPreviews: $rotationPreviews,
+            canManageFacilityRules: $canManageFacilityRules,
+            canApplyAutomation: $canApplyAutomation,
+            isAreaScopedPlaner: $allowedAreaIds !== [],
+        );
+    }
+
+    public function saveShiftType(
+        FacilityId $facilityId,
+        ?string $id,
+        string $code,
+        string $name,
+        string $startTime,
+        string $endTime,
+        int $sortOrder = 0,
+    ): ShiftTypeRecord {
+        [$facility, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $start = TimeOfDay::fromString($startTime);
+        $end = TimeOfDay::fromString($endTime);
+        $trimmedId = $id !== null ? trim($id) : '';
+        $recordId = $trimmedId !== '' ? $trimmedId : $this->idGenerator->generateUuidV7();
+
+        $record = new ShiftTypeRecord(
+            id: $recordId,
+            code: $code,
+            name: $name,
+            startHour: $start->hour,
+            startMinute: $start->minute,
+            endHour: $end->hour,
+            endMinute: $end->minute,
+            sortOrder: $sortOrder,
+        );
+
+        $updated = [];
+        $replaced = false;
+        foreach ($config->shiftTypes as $existing) {
+            if ($existing->id === $record->id) {
+                $updated[] = $record;
+                $replaced = true;
+            } else {
+                $updated[] = $existing;
+            }
+        }
+        if (!$replaced) {
+            $updated[] = $record;
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withShiftTypes($updated)));
+
+        return $record;
+    }
+
+    public function deleteShiftType(FacilityId $facilityId, string $shiftTypeId): void
+    {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $remaining = array_values(array_filter(
+            $config->shiftTypes,
+            static fn (ShiftTypeRecord $item): bool => $item->id !== $shiftTypeId,
+        ));
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withShiftTypes($remaining)));
+    }
+
+    public function restoreDefaultShiftTypes(FacilityId $facilityId): void
+    {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $defaults = AutomationConfigRecord::defaultShiftTypes($this->idGenerator);
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withShiftTypes($defaults)));
+    }
+
+    /**
+     * @param list<int> $weekdays
+     */
+    public function saveStaffingRule(
+        FacilityId $facilityId,
+        ?string $id,
+        string $name,
+        ?AreaId $areaId,
+        array $weekdays,
+        ?string $shiftTypeId,
+        ?string $startTime,
+        ?string $endTime,
+        int $minStaff,
+        ?int $idealStaff,
+        ?int $maxStaff,
+        int $minQualifiedAdults,
+        bool $requireKeyHolder,
+        bool $isActive = true,
+    ): StaffingRuleRecord {
+        [$facility, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        if ($areaId !== null) {
+            $this->assertAreaBelongsToFacility($facility->id, $areaId);
+        }
+
+        $resolvedShiftTypeId = ($shiftTypeId !== null && trim($shiftTypeId) !== '') ? trim($shiftTypeId) : null;
+        if ($resolvedShiftTypeId !== null) {
+            $shiftType = $config->findShiftTypeById($resolvedShiftTypeId);
+            if ($shiftType === null) {
+                throw new \InvalidArgumentException('Ausgewaehlter Schichttyp wurde nicht gefunden.');
+            }
+            $start = ($startTime !== null && trim($startTime) !== '')
+                ? TimeOfDay::fromString($startTime)
+                : new TimeOfDay($shiftType->startHour, $shiftType->startMinute);
+            $end = ($endTime !== null && trim($endTime) !== '')
+                ? TimeOfDay::fromString($endTime)
+                : new TimeOfDay($shiftType->endHour, $shiftType->endMinute);
+        } else {
+            if ($startTime === null || trim($startTime) === '' || $endTime === null || trim($endTime) === '') {
+                throw new \InvalidArgumentException('Bitte Start- und Endzeit oder einen Schichttyp angeben.');
+            }
+            $start = TimeOfDay::fromString($startTime);
+            $end = TimeOfDay::fromString($endTime);
+        }
+
+        $trimmedId = $id !== null ? trim($id) : '';
+        $recordId = $trimmedId !== '' ? $trimmedId : $this->idGenerator->generateUuidV7();
+
+        $record = new StaffingRuleRecord(
+            id: $recordId,
+            name: $name,
+            areaId: $areaId,
+            weekdays: $weekdays,
+            shiftTypeId: $resolvedShiftTypeId,
+            startHour: $start->hour,
+            startMinute: $start->minute,
+            endHour: $end->hour,
+            endMinute: $end->minute,
+            minStaff: $minStaff,
+            idealStaff: $idealStaff,
+            maxStaff: $maxStaff,
+            minQualifiedAdults: $minQualifiedAdults,
+            requireKeyHolder: $requireKeyHolder,
+            isActive: $isActive,
+        );
+
+        $updated = [];
+        $replaced = false;
+        foreach ($config->staffingRules as $existing) {
+            if ($existing->id === $record->id) {
+                $updated[] = $record;
+                $replaced = true;
+            } else {
+                $updated[] = $existing;
+            }
+        }
+        if (!$replaced) {
+            $updated[] = $record;
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($updated)));
+
+        return $record;
+    }
+
+    public function toggleStaffingRule(FacilityId $facilityId, string $ruleId): StaffingRuleRecord
+    {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $toggled = null;
+        $updated = [];
+        foreach ($config->staffingRules as $rule) {
+            if ($rule->id === $ruleId) {
+                $toggled = new StaffingRuleRecord(
+                    id: $rule->id,
+                    name: $rule->name,
+                    areaId: $rule->areaId,
+                    weekdays: $rule->weekdays,
+                    shiftTypeId: $rule->shiftTypeId,
+                    startHour: $rule->startHour,
+                    startMinute: $rule->startMinute,
+                    endHour: $rule->endHour,
+                    endMinute: $rule->endMinute,
+                    minStaff: $rule->minStaff,
+                    idealStaff: $rule->idealStaff,
+                    maxStaff: $rule->maxStaff,
+                    minQualifiedAdults: $rule->minQualifiedAdults,
+                    requireKeyHolder: $rule->requireKeyHolder,
+                    isActive: !$rule->isActive,
+                );
+                $updated[] = $toggled;
+            } else {
+                $updated[] = $rule;
+            }
+        }
+
+        if ($toggled === null) {
+            throw new \InvalidArgumentException('Besetzungsregel wurde nicht gefunden.');
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($updated)));
+
+        return $toggled;
+    }
+
+    public function deleteStaffingRule(FacilityId $facilityId, string $ruleId): void
+    {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $remaining = array_values(array_filter(
+            $config->staffingRules,
+            static fn (StaffingRuleRecord $rule): bool => $rule->id !== $ruleId,
+        ));
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($remaining)));
+    }
+
+    public function loadDefaultStaffingRulePreset(FacilityId $facilityId): void
+    {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $shiftTypes = $config->shiftTypes !== []
+            ? $config->shiftTypes
+            : AutomationConfigRecord::defaultShiftTypes($this->idGenerator);
+        $presetRules = DefaultStaffingRulesFactory::createKitaHortPreset($shiftTypes, $this->idGenerator);
+
+        $this->workspaceRepository->save(
+            $snapshot->withAutomationConfig(
+                $config->withShiftTypes($shiftTypes)->withStaffingRules($presetRules),
+            ),
+        );
+    }
+
+    public function saveWeekAsTemplate(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        int $sourceWeek,
+        string $name,
+        string $description = '',
+    ): WeekTemplateRecord {
+        [$facility, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $weeksInYear = IsoWeek::weeksInYear($facility->planningYear);
+        if ($sourceWeek < 1 || $sourceWeek > $weeksInYear) {
+            throw new \InvalidArgumentException(sprintf('Quell-Kalenderwoche muss zwischen 1 und %d liegen.', $weeksInYear));
+        }
+
+        $weekSchedule = $this->findWeekSchedule($snapshot, $sourceWeek);
+
+        $staffById = [];
+        foreach ($snapshot->staffMembers as $member) {
+            $staffById[$member->id->toString()] = $member;
+        }
+
+        $capturedRows = [];
+        foreach ($weekSchedule->employeeRows as $row) {
+            $staff = $staffById[$row->staffId->toString()] ?? null;
+            if ($staff === null || !$staff->isActive) {
+                continue;
+            }
+            if (!$this->accessPolicy->isStaffEditableByActor($actor, $staff)) {
+                continue;
+            }
+            $capturedRows[] = $row;
+        }
+
+        $template = new WeekTemplateRecord(
+            id: $this->idGenerator->generateUuidV7(),
+            name: $name,
+            description: $description,
+            rows: $capturedRows,
+        );
+
+        $templates = $config->weekTemplates;
+        $templates[] = $template;
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withWeekTemplates($templates)));
+
+        return $template;
+    }
+
+    public function deleteWeekTemplate(FacilityId $facilityId, string $templateId): void
+    {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $remaining = array_values(array_filter(
+            $config->weekTemplates,
+            static fn (WeekTemplateRecord $template): bool => $template->id !== $templateId,
+        ));
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withWeekTemplates($remaining)));
+    }
+
+    public function applyWeekTemplate(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        string $templateId,
+        int $fromWeek,
+        int $toWeek,
+        ApplyConflictMode $conflictMode,
+    ): AutomationApplySummary {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $template = $config->findWeekTemplateById($templateId);
+        if ($template === null) {
+            throw new \InvalidArgumentException('Wochenvorlage wurde nicht gefunden.');
+        }
+
+        $result = $this->applicationEngine->applyWeekTemplate(
+            snapshot: $snapshot,
+            template: $template,
+            fromWeek: $fromWeek,
+            toWeek: $toWeek,
+            conflictMode: $conflictMode,
+            allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($actor),
+        );
+
+        $this->workspaceRepository->save($result->snapshot);
+
+        return $result->summary;
+    }
+
+    /**
+     * @param array<int, DayEntryRecord> $days
+     */
+    public function saveRecurringPattern(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        ?string $id,
+        string $name,
+        StaffId $staffId,
+        array $days,
+        bool $isActive = true,
+    ): RecurringPatternRecord {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $staff = $this->requireEditableStaff($snapshot, $actor, $staffId);
+        if ($days === []) {
+            throw new \InvalidArgumentException('Mindestens ein Wochentag muss im Muster hinterlegt sein.');
+        }
+
+        $trimmedId = $id !== null ? trim($id) : '';
+        $recordId = $trimmedId !== '' ? $trimmedId : $this->idGenerator->generateUuidV7();
+
+        $pattern = new RecurringPatternRecord(
+            id: $recordId,
+            name: $name,
+            staffId: $staff->id,
+            days: $days,
+            isActive: $isActive,
+        );
+
+        $updated = [];
+        $replaced = false;
+        foreach ($config->recurringPatterns as $existing) {
+            if ($existing->id === $pattern->id) {
+                $updated[] = $pattern;
+                $replaced = true;
+            } else {
+                $updated[] = $existing;
+            }
+        }
+        if (!$replaced) {
+            $updated[] = $pattern;
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRecurringPatterns($updated)));
+
+        return $pattern;
+    }
+
+    public function toggleRecurringPattern(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        string $patternId,
+    ): RecurringPatternRecord {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $toggled = null;
+        $updated = [];
+        foreach ($config->recurringPatterns as $pattern) {
+            if ($pattern->id === $patternId) {
+                $this->requireEditableStaff($snapshot, $actor, $pattern->staffId);
+                $toggled = new RecurringPatternRecord(
+                    id: $pattern->id,
+                    name: $pattern->name,
+                    staffId: $pattern->staffId,
+                    days: $pattern->days,
+                    isActive: !$pattern->isActive,
+                );
+                $updated[] = $toggled;
+            } else {
+                $updated[] = $pattern;
+            }
+        }
+
+        if ($toggled === null) {
+            throw new \InvalidArgumentException('Wiederkehrendes Muster wurde nicht gefunden.');
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRecurringPatterns($updated)));
+
+        return $toggled;
+    }
+
+    public function deleteRecurringPattern(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        string $patternId,
+    ): void {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        foreach ($config->recurringPatterns as $pattern) {
+            if ($pattern->id === $patternId) {
+                $this->requireEditableStaff($snapshot, $actor, $pattern->staffId);
+            }
+        }
+
+        $remaining = array_values(array_filter(
+            $config->recurringPatterns,
+            static fn (RecurringPatternRecord $pattern): bool => $pattern->id !== $patternId,
+        ));
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRecurringPatterns($remaining)));
+    }
+
+    public function applyRecurringPatterns(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        ?string $patternId,
+        int $fromWeek,
+        int $toWeek,
+        ApplyConflictMode $conflictMode,
+    ): AutomationApplySummary {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $patterns = $config->recurringPatterns;
+        if ($patternId !== null && trim($patternId) !== '') {
+            $patterns = array_values(array_filter(
+                $patterns,
+                static fn (RecurringPatternRecord $pattern): bool => $pattern->id === $patternId,
+            ));
+            if ($patterns === []) {
+                throw new \InvalidArgumentException('Wiederkehrendes Muster wurde nicht gefunden.');
+            }
+        }
+
+        $result = $this->applicationEngine->applyRecurringPatterns(
+            snapshot: $snapshot,
+            patterns: $patterns,
+            fromWeek: $fromWeek,
+            toWeek: $toWeek,
+            conflictMode: $conflictMode,
+            allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($actor),
+        );
+
+        $this->workspaceRepository->save($result->snapshot);
+
+        return $result->summary;
+    }
+
+    /**
+     * @param list<int>     $weekdays
+     * @param list<StaffId> $participantStaffIds
+     */
+    public function saveRollingRotation(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        ?string $id,
+        string $name,
+        ?string $shiftTypeId,
+        array $weekdays,
+        ?string $startTime,
+        ?string $endTime,
+        string $dayNote,
+        array $participantStaffIds,
+        int $anchorWeek,
+        int $rotationIntervalWeeks,
+        bool $isActive = true,
+    ): RollingRotationRecord {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        foreach ($participantStaffIds as $participantStaffId) {
+            $this->requireEditableStaff($snapshot, $actor, $participantStaffId);
+        }
+
+        $resolvedShiftTypeId = ($shiftTypeId !== null && trim($shiftTypeId) !== '') ? trim($shiftTypeId) : null;
+        if ($resolvedShiftTypeId !== null) {
+            $shiftType = $config->findShiftTypeById($resolvedShiftTypeId);
+            if ($shiftType === null) {
+                throw new \InvalidArgumentException('Ausgewaehlter Schichttyp wurde nicht gefunden.');
+            }
+            $start = ($startTime !== null && trim($startTime) !== '')
+                ? TimeOfDay::fromString($startTime)
+                : new TimeOfDay($shiftType->startHour, $shiftType->startMinute);
+            $end = ($endTime !== null && trim($endTime) !== '')
+                ? TimeOfDay::fromString($endTime)
+                : new TimeOfDay($shiftType->endHour, $shiftType->endMinute);
+        } else {
+            if ($startTime === null || trim($startTime) === '' || $endTime === null || trim($endTime) === '') {
+                throw new \InvalidArgumentException('Bitte Start- und Endzeit oder einen Schichttyp angeben.');
+            }
+            $start = TimeOfDay::fromString($startTime);
+            $end = TimeOfDay::fromString($endTime);
+        }
+
+        $trimmedId = $id !== null ? trim($id) : '';
+        $recordId = $trimmedId !== '' ? $trimmedId : $this->idGenerator->generateUuidV7();
+
+        $rotation = new RollingRotationRecord(
+            id: $recordId,
+            name: $name,
+            shiftTypeId: $resolvedShiftTypeId,
+            weekdays: $weekdays,
+            startHour: $start->hour,
+            startMinute: $start->minute,
+            endHour: $end->hour,
+            endMinute: $end->minute,
+            dayNote: $dayNote,
+            participantStaffIds: $participantStaffIds,
+            anchorWeek: $anchorWeek,
+            rotationIntervalWeeks: $rotationIntervalWeeks,
+            isActive: $isActive,
+        );
+
+        $updated = [];
+        $replaced = false;
+        foreach ($config->rollingRotations as $existing) {
+            if ($existing->id === $rotation->id) {
+                $updated[] = $rotation;
+                $replaced = true;
+            } else {
+                $updated[] = $existing;
+            }
+        }
+        if (!$replaced) {
+            $updated[] = $rotation;
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($updated)));
+
+        return $rotation;
+    }
+
+    public function toggleRollingRotation(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        string $rotationId,
+    ): RollingRotationRecord {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $toggled = null;
+        $updated = [];
+        foreach ($config->rollingRotations as $rotation) {
+            if ($rotation->id === $rotationId) {
+                foreach ($rotation->participantStaffIds as $staffId) {
+                    $this->requireEditableStaff($snapshot, $actor, $staffId);
+                }
+                $toggled = new RollingRotationRecord(
+                    id: $rotation->id,
+                    name: $rotation->name,
+                    shiftTypeId: $rotation->shiftTypeId,
+                    weekdays: $rotation->weekdays,
+                    startHour: $rotation->startHour,
+                    startMinute: $rotation->startMinute,
+                    endHour: $rotation->endHour,
+                    endMinute: $rotation->endMinute,
+                    dayNote: $rotation->dayNote,
+                    participantStaffIds: $rotation->participantStaffIds,
+                    anchorWeek: $rotation->anchorWeek,
+                    rotationIntervalWeeks: $rotation->rotationIntervalWeeks,
+                    isActive: !$rotation->isActive,
+                );
+                $updated[] = $toggled;
+            } else {
+                $updated[] = $rotation;
+            }
+        }
+
+        if ($toggled === null) {
+            throw new \InvalidArgumentException('Rollender Dienst wurde nicht gefunden.');
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($updated)));
+
+        return $toggled;
+    }
+
+    public function deleteRollingRotation(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        string $rotationId,
+    ): void {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        foreach ($config->rollingRotations as $rotation) {
+            if ($rotation->id === $rotationId) {
+                foreach ($rotation->participantStaffIds as $staffId) {
+                    $this->requireEditableStaff($snapshot, $actor, $staffId);
+                }
+            }
+        }
+
+        $remaining = array_values(array_filter(
+            $config->rollingRotations,
+            static fn (RollingRotationRecord $rotation): bool => $rotation->id !== $rotationId,
+        ));
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withRollingRotations($remaining)));
+    }
+
+    public function applyRollingRotation(
+        FacilityId $facilityId,
+        AuthenticatedActorInterface $actor,
+        string $rotationId,
+        int $fromWeek,
+        int $toWeek,
+        ApplyConflictMode $conflictMode,
+    ): AutomationApplySummary {
+        [, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $rotation = $config->findRollingRotationById($rotationId);
+        if ($rotation === null) {
+            throw new \InvalidArgumentException('Rollender Dienst wurde nicht gefunden.');
+        }
+
+        $result = $this->applicationEngine->applyRollingRotation(
+            snapshot: $snapshot,
+            rotation: $rotation,
+            fromWeek: $fromWeek,
+            toWeek: $toWeek,
+            conflictMode: $conflictMode,
+            allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($actor),
+        );
+
+        $this->workspaceRepository->save($result->snapshot);
+
+        return $result->summary;
+    }
+
+    /**
+     * @return array{0: FacilitySummary, 1: WorkspaceSnapshot, 2: AutomationConfigRecord}
+     */
+    private function loadMutableContext(FacilityId $facilityId): array
+    {
+        $facility = $this->requireFacility($facilityId);
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        if ($snapshot === null) {
+            throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
+        }
+
+        $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes($this->idGenerator);
+
+        return [$facility, $snapshot, $config];
+    }
+
+    private function requireFacility(FacilityId $facilityId): FacilitySummary
+    {
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        if ($facility === null) {
+            throw new \InvalidArgumentException(sprintf('Einrichtung "%s" wurde nicht gefunden.', $facilityId->toString()));
+        }
+
+        return $facility;
+    }
+
+    private function assertAreaBelongsToFacility(FacilityId $facilityId, AreaId $areaId): void
+    {
+        foreach ($this->facilityDirectory->findAreasByFacilityId($facilityId) as $area) {
+            if ($area->id->equals($areaId)) {
+                return;
+            }
+        }
+
+        throw new \InvalidArgumentException(sprintf('Der gewaehlte Bereich "%s" gehoert nicht zu dieser Einrichtung.', $areaId->toString()));
+    }
+
+    private function requireEditableStaff(
+        WorkspaceSnapshot $snapshot,
+        AuthenticatedActorInterface $actor,
+        StaffId $staffId,
+    ): StaffMemberRecord {
+        foreach ($snapshot->staffMembers as $member) {
+            if ($member->id->equals($staffId)) {
+                if (!$this->accessPolicy->isStaffEditableByActor($actor, $member)) {
+                    throw new AutomationAccessDeniedException(sprintf('Keine Berechtigung fuer Mitarbeitenden "%s" in diesem Bereich.', $member->displayName));
+                }
+
+                return $member;
+            }
+        }
+
+        throw new \InvalidArgumentException(sprintf('Mitarbeitender "%s" wurde nicht gefunden.', $staffId->toString()));
+    }
+
+    private function findWeekSchedule(WorkspaceSnapshot $snapshot, int $weekNumber): WeekScheduleRecord
+    {
+        foreach ($snapshot->weeks as $week) {
+            if ($week->weekNumber === $weekNumber) {
+                return $week;
+            }
+        }
+
+        return new WeekScheduleRecord($weekNumber);
+    }
+}

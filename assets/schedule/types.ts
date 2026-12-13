@@ -78,6 +78,54 @@ export interface EmployeeWeekDto {
   validationErrors: ValidationErrorDto[];
 }
 
+interface CoverageWindowIssueDto {
+  startFormatted: string;
+  endFormatted: string;
+  observedStaff: number;
+  observedQualifiedAdults: number;
+  keyHolderCovered: boolean;
+  reason: string;
+  isHardViolation: boolean;
+  summary: string;
+}
+
+export interface DayRuleCoverageFindingDto {
+  ruleId: string;
+  ruleName: string;
+  areaId: string | null;
+  areaName: string | null;
+  scopeLabel: string;
+  dayOfWeek: number;
+  windowStartFormatted: string;
+  windowEndFormatted: string;
+  timeRangeLabel: string;
+  minStaff: number;
+  idealStaff: number | null;
+  maxStaff: number | null;
+  minQualifiedAdults: number;
+  requireKeyHolder: boolean;
+  minObservedStaff: number;
+  maxObservedStaff: number;
+  minObservedQualifiedAdults: number;
+  keyHolderCovered: boolean;
+  status: 'optimal' | 'below_ideal' | 'violation' | 'holiday_skipped';
+  statusLabel: string;
+  issues: CoverageWindowIssueDto[];
+}
+
+export interface WeekCoverageReportDto {
+  weekNumber: number;
+  hasActiveRules: boolean;
+  overallStatus: 'optimal' | 'below_ideal' | 'violation' | 'holiday_skipped';
+  overallStatusLabel: string;
+  violationCount: number;
+  belowIdealCount: number;
+  optimalCount: number;
+  holidaySkippedCount: number;
+  dayStatuses: Record<string, { status: 'optimal' | 'below_ideal' | 'violation' | 'holiday_skipped'; label: string }>;
+  findings: DayRuleCoverageFindingDto[];
+}
+
 export interface WeekScheduleDto {
   facilityId: string;
   facilityName: string;
@@ -99,6 +147,7 @@ export interface WeekScheduleDto {
   facilityDayNotices: Record<string, string>;
   keywordColorGroups: KeywordColorGroup[];
   rows: EmployeeWeekDto[];
+  coverageReport: WeekCoverageReportDto | null;
 }
 
 export interface PreviewApiResponse {

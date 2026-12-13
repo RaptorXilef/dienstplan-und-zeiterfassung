@@ -185,6 +185,182 @@
     color: var(--color-muted);
   }
 
+  .badge-danger-soft {
+    background-color: var(--color-error-bg);
+    color: var(--color-danger);
+  }
+
+  .badge-success-soft {
+    background-color: var(--color-success-bg);
+    color: #15803d;
+  }
+
+  .checkbox-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem 1.1rem;
+  }
+
+  .automation-fieldset {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.9rem;
+    margin: 0;
+
+    & legend {
+      padding-inline: 0.35rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+  }
+
+  .automation-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .automation-form-block {
+    margin-top: 1.25rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--color-border);
+  }
+
+  .automation-item-list {
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .automation-item-card {
+    padding: 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--color-bg) 55%, var(--color-surface));
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .automation-pattern-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .automation-pattern-day {
+    padding: 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .automation-rotation-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.88rem;
+  }
+
+  .coverage-summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .coverage-pill {
+    display: inline-block;
+    padding: 0.22rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+  }
+
+  .coverage-pill-optimal {
+    background-color: var(--color-success-bg);
+    color: #15803d;
+  }
+
+  .coverage-pill-below_ideal {
+    background-color: var(--color-warning-bg);
+    color: var(--color-warning);
+  }
+
+  .coverage-pill-violation {
+    background-color: var(--color-error-bg);
+    color: var(--color-danger);
+  }
+
+  .coverage-pill-holiday_skipped {
+    background-color: color-mix(in srgb, var(--color-muted) 15%, var(--color-surface));
+    color: var(--color-muted);
+  }
+
+  .coverage-days-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .coverage-day-card {
+    padding: 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    display: grid;
+    gap: 0.5rem;
+    align-content: start;
+  }
+
+  .coverage-day-violation {
+    border-color: var(--color-error-border);
+    background-color: color-mix(in srgb, var(--color-danger) 4%, var(--color-surface));
+  }
+
+  .coverage-day-below_ideal {
+    border-color: var(--color-warning-border);
+    background-color: color-mix(in srgb, var(--color-warning) 4%, var(--color-surface));
+  }
+
+  .coverage-day-optimal {
+    border-color: var(--color-success-border);
+  }
+
+  .coverage-day-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .coverage-findings-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+  }
+
+  .coverage-finding {
+    padding-top: 0.35rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+  }
+
+  .coverage-issue-list {
+    margin: 0.2rem 0 0;
+    padding-left: 1rem;
+    color: var(--color-danger);
+    font-size: 0.8rem;
+  }
+
+  .coverage-finding-below_ideal .coverage-issue-list {
+    color: var(--color-warning);
+  }
+
   .banner {
     display: flex;
     flex-wrap: wrap;

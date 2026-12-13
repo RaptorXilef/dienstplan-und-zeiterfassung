@@ -32,7 +32,7 @@
 
             <div class="form-row">
                 <div class="form-field">
-                    <label for="staff-area">Bereich / Etage</label>
+                    <label for="staff-area">Hauptbereich / Etage</label>
                     <select id="staff-area" name="area_id">
                         <option value="">Ohne Zuordnung</option>
                         {% for area in areas %}
@@ -40,6 +40,36 @@
                         {% endfor %}
                     </select>
                 </div>
+                <div class="form-field">
+                    <label for="staff-qualification">Qualifikation</label>
+                    <select id="staff-qualification" name="qualification">
+                        {% for qualification in qualifications %}
+                            <option value="{{ qualification.value }}" {% if formValues.qualification == qualification.value %}selected{% endif %}>{{ qualification.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            {% if areas is not empty %}
+                <fieldset class="form-field automation-fieldset">
+                    <legend>Zusaetzliche Einsatzbereiche (Springer, optional)</legend>
+                    <div class="checkbox-grid">
+                        {% for area in areas %}
+                            <label class="checkbox-field">
+                                <input
+                                    type="checkbox"
+                                    name="secondary_area_ids[]"
+                                    value="{{ area.id.toString }}"
+                                    {% if area.id.toString in formValues.secondary_area_ids %}checked{% endif %}
+                                >
+                                <span>{{ area.name }}</span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+            {% endif %}
+
+            <div class="form-row">
                 <div class="form-field">
                     <label for="staff-weekly-work-days">Wochenarbeitstage (1 bis 5)</label>
                     <input id="staff-weekly-work-days" name="weekly_work_days" type="number" min="1" max="5" required value="{{ formValues.weekly_work_days }}">
@@ -77,6 +107,10 @@
             </div>
 
             <div class="form-row">
+                <label class="checkbox-field">
+                    <input type="checkbox" name="is_key_holder" value="1" {% if formValues.is_key_holder %}checked{% endif %}>
+                    <span>Schluesselberechtigung (Frueh-/Spaetdienst)</span>
+                </label>
                 <label class="checkbox-field">
                     <input type="checkbox" name="is_minor" value="1" {% if formValues.is_minor %}checked{% endif %}>
                     <span>Jugendlich (unter 18 Jahre - JArbSchG-Pausenregeln)</span>

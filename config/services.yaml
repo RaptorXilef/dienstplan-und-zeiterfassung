@@ -17,4 +17,5 @@ services:
 
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
     App\Contracts\Workspace\WorkspaceArchiveCodecInterface: '@App\WorkspaceStorage\Infrastructure\Archive\ZipWorkspaceArchiveCodec'
+    App\Contracts\Automation\StaffingCoverageEvaluatorInterface: '@App\Automation\Domain\StaffingCoverageEvaluator'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'

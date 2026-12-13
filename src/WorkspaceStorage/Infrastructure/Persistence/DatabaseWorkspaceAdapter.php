@@ -13,6 +13,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
+use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -98,6 +99,16 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             );
         }
 
+        /** @var ?FacilityAutomationConfigEntity $automationEntity */
+        $automationEntity = $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->findOneBy([
+            'facilityId' => $facilityIdString,
+            'planningYear' => $planningYear,
+        ]);
+
+        $automationConfig = $automationEntity !== null
+            ? $this->serializer->automationConfigFromArray($automationEntity->toSerializedArray())
+            : null;
+
         return new WorkspaceSnapshot(
             facilityId: $facility->id,
             planningYear: $planningYear,
@@ -108,6 +119,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             staffMembers: $staffMembers,
             weeks: $weeks,
             schemaVersion: WorkspaceSnapshot::CURRENT_SCHEMA_VERSION,
+            automationConfig: $automationConfig,
         );
     }
 
@@ -120,6 +132,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
 
             $this->syncStaffMembers($facilityId, $facilityIdString, $planningYear, $snapshot);
             $this->syncWeeks($facilityId, $facilityIdString, $planningYear, $snapshot);
+            $this->syncAutomationConfig($facilityId, $facilityIdString, $planningYear, $snapshot);
             $this->entityManager->flush();
         });
     }
@@ -150,6 +163,12 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
                 $this->entityManager->remove($member);
             }
 
+            /** @var list<FacilityAutomationConfigEntity> $automationConfigs */
+            $automationConfigs = $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->findBy($criteria);
+            foreach ($automationConfigs as $configEntity) {
+                $this->entityManager->remove($configEntity);
+            }
+
             $this->entityManager->flush();
         });
     }
@@ -173,7 +192,8 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
 
         return $this->entityManager->getRepository(StaffMemberEntity::class)->count($criteria)
             + $this->entityManager->getRepository(WeekScheduleEntity::class)->count($criteria)
-            + $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count($criteria);
+            + $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count($criteria)
+            + $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count($criteria);
     }
 
     private function syncStaffMembers(
@@ -308,5 +328,51 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
                 $this->entityManager->remove($entryEntity);
             }
         }
+    }
+
+    private function syncAutomationConfig(
+        FacilityId $facilityId,
+        string $facilityIdString,
+        int $planningYear,
+        WorkspaceSnapshot $snapshot,
+    ): void {
+        /** @var ?FacilityAutomationConfigEntity $existing */
+        $existing = $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->findOneBy([
+            'facilityId' => $facilityIdString,
+            'planningYear' => $planningYear,
+        ]);
+
+        if ($snapshot->automationConfig === null) {
+            if ($existing !== null) {
+                $this->entityManager->remove($existing);
+            }
+
+            return;
+        }
+
+        $serialized = $this->serializer->automationConfigToArray($snapshot->automationConfig);
+
+        if ($existing !== null) {
+            $existing->updatePayload(
+                shiftTypesJson: $serialized['shift_types'],
+                staffingRulesJson: $serialized['staffing_rules'],
+                weekTemplatesJson: $serialized['week_templates'],
+                recurringPatternsJson: $serialized['recurring_patterns'],
+                rollingRotationsJson: $serialized['rolling_rotations'],
+            );
+
+            return;
+        }
+
+        $this->entityManager->persist(new FacilityAutomationConfigEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            facilityId: $facilityId,
+            planningYear: $planningYear,
+            shiftTypesJson: $serialized['shift_types'],
+            staffingRulesJson: $serialized['staffing_rules'],
+            weekTemplatesJson: $serialized['week_templates'],
+            recurringPatternsJson: $serialized['recurring_patterns'],
+            rollingRotationsJson: $serialized['rolling_rotations'],
+        ));
     }
 }

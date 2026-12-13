@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\StaffManagement\Application\CreateStaffMember;
 
+use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class CreateStaffMemberCommand
 {
+    /**
+     * @param list<AreaId> $secondaryAreaIds
+     */
     public function __construct(
         public FacilityId $facilityId,
         public string $displayName,
@@ -23,6 +27,9 @@ final readonly class CreateStaffMemberCommand
         public float $azvDays = 0.0,
         public float $regenerationDays = 0.0,
         public bool $isActive = true,
+        public StaffQualification $qualification = StaffQualification::Fachkraft,
+        public bool $isKeyHolder = false,
+        public array $secondaryAreaIds = [],
     ) {
     }
 }

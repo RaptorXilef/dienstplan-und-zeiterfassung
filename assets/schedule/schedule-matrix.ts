@@ -4,6 +4,7 @@ import type {
   ApiErrorResponse,
   DayDetailState,
   DayDraftPayload,
+  DayRuleCoverageFindingDto,
   DayScheduleDto,
   EmployeeRowPayload,
   EmployeeWeekDto,
@@ -11,6 +12,7 @@ import type {
   PreviewApiResponse,
   SaveApiResponse,
   ScheduleRequestPayload,
+  WeekCoverageReportDto,
   WeekScheduleDto,
 } from './types.ts';
 
@@ -170,6 +172,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const dirtyBanner = root.querySelector<HTMLElement>('[data-dirty-banner]');
   const weekSelect = root.querySelector<HTMLSelectElement>('[data-week-select]');
   const filterForm = root.querySelector<HTMLFormElement>('[data-filter-form]');
+  const coveragePanel = root.querySelector<HTMLDetailsElement>('[data-coverage-panel]');
 
   const detailDialogElement = document.getElementById('day-detail-dialog');
   const detailDialogController =
@@ -512,10 +515,153 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   }
 
+  function renderCoverageReport(report: WeekCoverageReportDto | null): void {
+    if (!coveragePanel || !report) {
+      return;
+    }
+
+    const overallPill = coveragePanel.querySelector<HTMLElement>('[data-coverage-overall-pill]');
+    const countsContainer = coveragePanel.querySelector<HTMLElement>('[data-coverage-counts]');
+    const bodyContainer = coveragePanel.querySelector<HTMLElement>('[data-coverage-body]');
+
+    if (overallPill) {
+      const pillStatus = report.hasActiveRules ? report.overallStatus : 'holiday_skipped';
+      overallPill.className = `coverage-pill coverage-pill-${pillStatus}`;
+      overallPill.textContent = report.hasActiveRules ? report.overallStatusLabel : 'Keine Regeln aktiv';
+    }
+
+    if (countsContainer) {
+      if (!report.hasActiveRules) {
+        const emptyLabel = document.createElement('span');
+        emptyLabel.className = 'text-muted';
+        emptyLabel.textContent = 'Keine aktiven Besetzungsregeln';
+        countsContainer.replaceChildren(emptyLabel);
+      } else {
+        const violationBadge = document.createElement('span');
+        violationBadge.className = 'badge badge-danger-soft';
+        violationBadge.textContent = `Verstoesse: ${report.violationCount}`;
+
+        const belowBadge = document.createElement('span');
+        belowBadge.className = 'badge badge-warning';
+        belowBadge.textContent = `Unter Ideal: ${report.belowIdealCount}`;
+
+        const optimalBadge = document.createElement('span');
+        optimalBadge.className = 'badge badge-success-soft';
+        optimalBadge.textContent = `Optimal: ${report.optimalCount}`;
+
+        countsContainer.replaceChildren(violationBadge, belowBadge, optimalBadge);
+      }
+    }
+
+    if (!bodyContainer || !report.hasActiveRules) {
+      return;
+    }
+
+    const weekdayLabels: Record<number, string> = {
+      1: 'Mo',
+      2: 'Di',
+      3: 'Mi',
+      4: 'Do',
+      5: 'Fr',
+    };
+
+    const findingsByDay: Record<number, DayRuleCoverageFindingDto[]> = {
+      1: [],
+      2: [],
+      3: [],
+      4: [],
+      5: [],
+    };
+    for (const finding of report.findings) {
+      const bucket = findingsByDay[finding.dayOfWeek];
+      if (bucket) {
+        bucket.push(finding);
+      }
+    }
+
+    const grid = document.createElement('div');
+    grid.className = 'coverage-days-grid';
+
+    for (let day = 1; day <= 5; day += 1) {
+      const dayMeta = report.dayStatuses[String(day)] ?? { status: 'optimal', label: 'Optimal' };
+      const dayFindings = findingsByDay[day] ?? [];
+
+      const card = document.createElement('div');
+      card.className = `coverage-day-card coverage-day-${dayMeta.status}`;
+
+      const header = document.createElement('div');
+      header.className = 'coverage-day-header';
+
+      const dayTitle = document.createElement('strong');
+      dayTitle.textContent = weekdayLabels[day] ?? `Tag ${day}`;
+
+      const dayPill = document.createElement('span');
+      dayPill.className = `coverage-pill coverage-pill-${dayMeta.status}`;
+      dayPill.textContent = dayMeta.label;
+
+      header.append(dayTitle, dayPill);
+      card.append(header);
+
+      if (dayFindings.length === 0) {
+        const none = document.createElement('p');
+        none.className = 'text-muted';
+        none.textContent = 'Keine Regeln';
+        card.append(none);
+      } else {
+        const list = document.createElement('ul');
+        list.className = 'coverage-findings-list';
+
+        for (const finding of dayFindings) {
+          const item = document.createElement('li');
+          item.className = `coverage-finding coverage-finding-${finding.status}`;
+
+          const titleWrap = document.createElement('div');
+          const ruleStrong = document.createElement('strong');
+          ruleStrong.textContent = finding.ruleName;
+          const scopeSpan = document.createElement('span');
+          scopeSpan.className = 'text-muted';
+          scopeSpan.textContent = ` (${finding.scopeLabel}, ${finding.timeRangeLabel})`;
+          titleWrap.append(ruleStrong, scopeSpan);
+          item.append(titleWrap);
+
+          if (finding.status === 'holiday_skipped') {
+            const holidayText = document.createElement('div');
+            holidayText.className = 'text-muted';
+            holidayText.textContent = 'Feiertag / Frei';
+            item.append(holidayText);
+          } else if (finding.issues.length > 0) {
+            const issueList = document.createElement('ul');
+            issueList.className = 'coverage-issue-list';
+            for (const issue of finding.issues) {
+              const issueLi = document.createElement('li');
+              issueLi.textContent = issue.summary;
+              issueList.append(issueLi);
+            }
+            item.append(issueList);
+          } else {
+            const okText = document.createElement('div');
+            okText.className = 'text-muted';
+            okText.textContent = `OK (min. ${finding.minObservedStaff})`;
+            item.append(okText);
+          }
+
+          list.append(item);
+        }
+
+        card.append(list);
+      }
+
+      grid.append(card);
+    }
+
+    bodyContainer.replaceChildren(grid);
+  }
+
   function applyScheduleResponse(schedule: WeekScheduleDto): void {
     for (const rowDto of schedule.rows) {
       updateRowFromServer(rowDto);
     }
+    renderCoverageReport(schedule.coverageReport);
   }
 
   async function runPreview(): Promise<void> {

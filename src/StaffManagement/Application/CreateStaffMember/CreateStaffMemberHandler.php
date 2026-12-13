@@ -32,6 +32,13 @@ final readonly class CreateStaffMemberHandler
             $this->assertAreaBelongsToFacility($facility->id, $command->areaId);
         }
 
+        foreach ($command->secondaryAreaIds as $secondaryAreaId) {
+            $this->assertAreaBelongsToFacility($facility->id, $secondaryAreaId);
+            if ($command->areaId !== null && $command->areaId->equals($secondaryAreaId)) {
+                throw new \InvalidArgumentException('Ein zusaetzlicher Einsatzbereich darf nicht mit dem Hauptbereich identisch sein.');
+            }
+        }
+
         $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
         if ($snapshot === null) {
             throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
@@ -59,6 +66,9 @@ final readonly class CreateStaffMemberHandler
             regenerationDays: $command->regenerationDays,
             sortOrder: $nextSortOrder,
             isActive: $command->isActive,
+            qualification: $command->qualification,
+            isKeyHolder: $command->isKeyHolder,
+            secondaryAreaIds: $command->secondaryAreaIds,
         );
 
         $staffMembers = $snapshot->staffMembers;

@@ -18,6 +18,9 @@
                 <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.id.toString}) }}">Berichte</a>
             {% endif %}
+            {% if canViewAutomation %}
+                <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.id.toString}) }}">Automatisierung</a>
+            {% endif %}
             {% if canAccessWorkspace %}
                 <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Arbeitsbereich / ZIP</a>
             {% endif %}
@@ -85,15 +88,24 @@
                                     {% if member.personnelNumber %}
                                         <div class="text-muted">PNr: {{ member.personnelNumber }}</div>
                                     {% endif %}
-                                    {% if member.isMinor %}
-                                        <span class="badge badge-warning">Jugendlich (&lt; 18)</span>
-                                    {% endif %}
+                                    <div class="badge-group">
+                                        <span class="badge badge-muted">{{ member.qualification.label }}</span>
+                                        {% if member.isKeyHolder %}
+                                            <span class="badge">Schluessel</span>
+                                        {% endif %}
+                                        {% if member.isMinor %}
+                                            <span class="badge badge-warning">Jugendlich (&lt; 18)</span>
+                                        {% endif %}
+                                    </div>
                                 </td>
                                 <td>
                                     {% if member.areaName %}
                                         <span class="badge">{{ member.areaName }}</span>
                                     {% else %}
                                         <span class="text-muted">Ohne Bereich</span>
+                                    {% endif %}
+                                    {% if member.secondaryAreaNames is not empty %}
+                                        <div class="text-muted">Springer: {{ member.secondaryAreaNames|join(', ') }}</div>
                                     {% endif %}
                                 </td>
                                 <td>{{ member.weeklyHours|number_format(1, ',', '.') }} h / {{ member.weeklyWorkDays }} Tage</td>
@@ -174,12 +186,23 @@
                     <tbody>
                         {% for member in listResult.planningMembers %}
                             <tr>
-                                <td><strong>{{ member.displayName }}</strong></td>
+                                <td>
+                                    <strong>{{ member.displayName }}</strong>
+                                    <div class="badge-group">
+                                        <span class="badge badge-muted">{{ member.qualification.label }}</span>
+                                        {% if member.isKeyHolder %}
+                                            <span class="badge">Schluessel</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
                                 <td>
                                     {% if member.areaName %}
                                         <span class="badge">{{ member.areaName }}</span>
                                     {% else %}
                                         <span class="text-muted">Ohne Bereich</span>
+                                    {% endif %}
+                                    {% if member.secondaryAreaNames is not empty %}
+                                        <div class="text-muted">Springer: {{ member.secondaryAreaNames|join(', ') }}</div>
                                     {% endif %}
                                 </td>
                                 <td>{{ member.weeklyHours|number_format(1, ',', '.') }} h</td>

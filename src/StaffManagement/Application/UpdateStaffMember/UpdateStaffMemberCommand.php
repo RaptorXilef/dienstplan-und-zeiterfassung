@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\StaffManagement\Application\UpdateStaffMember;
 
+use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class UpdateStaffMemberCommand
 {
+    /**
+     * @param list<AreaId> $secondaryAreaIds
+     */
     public function __construct(
         public FacilityId $facilityId,
         public StaffId $staffId,
@@ -25,6 +29,9 @@ final readonly class UpdateStaffMemberCommand
         public float $azvDays,
         public float $regenerationDays,
         public bool $isActive,
+        public StaffQualification $qualification = StaffQualification::Fachkraft,
+        public bool $isKeyHolder = false,
+        public array $secondaryAreaIds = [],
     ) {
     }
 }

@@ -11,6 +11,7 @@ use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -72,11 +73,15 @@ final class StaffController extends AbstractController
             || $canEditStaff
             || $this->isGranted(Permission::ScheduleEdit->value, $subject);
 
+        $canViewAutomation = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+            || $actor->hasEffectivePermission(Permission::ScheduleEdit);
+
         return $this->render('staff/index.html.twig', [
             'facility' => $facility,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'listResult' => $listResult,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewAutomation' => $canViewAutomation,
             'canCreateStaff' => $canCreateStaff,
             'canEditStaff' => $canEditStaff,
             'canDeleteStaff' => $canDeleteStaff,
@@ -110,6 +115,9 @@ final class StaffController extends AbstractController
             'display_name' => '',
             'personnel_number' => '',
             'area_id' => '',
+            'qualification' => StaffQualification::Fachkraft->value,
+            'is_key_holder' => false,
+            'secondary_area_ids' => [],
             'is_minor' => false,
             'weekly_work_days' => '5',
             'weekly_hours' => '39.0',
@@ -141,6 +149,9 @@ final class StaffController extends AbstractController
                     azvDays: $this->parseFloatField($formValues['azv_days'], 'AZV-Tage'),
                     regenerationDays: $this->parseFloatField($formValues['regeneration_days'], 'Regenerationstage'),
                     isActive: $formValues['is_active'],
+                    qualification: $this->parseQualification($formValues['qualification']),
+                    isKeyHolder: $formValues['is_key_holder'],
+                    secondaryAreaIds: $this->parseSecondaryAreaIds($formValues['secondary_area_ids']),
                 ));
 
                 $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
@@ -154,6 +165,7 @@ final class StaffController extends AbstractController
         return $this->render('staff/form.html.twig', [
             'facility' => $facility,
             'areas' => $areas,
+            'qualifications' => StaffQualification::cases(),
             'isEdit' => false,
             'staffId' => null,
             'error' => $error,
@@ -193,6 +205,12 @@ final class StaffController extends AbstractController
             'display_name' => $existing->displayName,
             'personnel_number' => $existing->personnelNumber ?? '',
             'area_id' => $existing->areaId?->toString() ?? '',
+            'qualification' => $existing->qualification->value,
+            'is_key_holder' => $existing->isKeyHolder,
+            'secondary_area_ids' => array_map(
+                static fn (AreaId $areaId): string => $areaId->toString(),
+                $existing->secondaryAreaIds,
+            ),
             'is_minor' => $existing->isMinor,
             'weekly_work_days' => (string) $existing->weeklyWorkDays,
             'weekly_hours' => (string) $existing->weeklyHours,
@@ -225,6 +243,9 @@ final class StaffController extends AbstractController
                     azvDays: $this->parseFloatField($formValues['azv_days'], 'AZV-Tage'),
                     regenerationDays: $this->parseFloatField($formValues['regeneration_days'], 'Regenerationstage'),
                     isActive: $formValues['is_active'],
+                    qualification: $this->parseQualification($formValues['qualification']),
+                    isKeyHolder: $formValues['is_key_holder'],
+                    secondaryAreaIds: $this->parseSecondaryAreaIds($formValues['secondary_area_ids']),
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -240,6 +261,7 @@ final class StaffController extends AbstractController
         return $this->render('staff/form.html.twig', [
             'facility' => $facility,
             'areas' => $areas,
+            'qualifications' => StaffQualification::cases(),
             'isEdit' => true,
             'staffId' => $parsedStaffId->toString(),
             'error' => $error,
@@ -353,6 +375,9 @@ final class StaffController extends AbstractController
      *     display_name: string,
      *     personnel_number: string,
      *     area_id: string,
+     *     qualification: string,
+     *     is_key_holder: bool,
+     *     secondary_area_ids: list<string>,
      *     is_minor: bool,
      *     weekly_work_days: string,
      *     weekly_hours: string,
@@ -366,10 +391,21 @@ final class StaffController extends AbstractController
      */
     private function extractFormValues(Request $request): array
     {
+        $rawSecondary = $request->request->all('secondary_area_ids');
+        $secondaryAreaIds = [];
+        foreach ($rawSecondary as $rawValue) {
+            if (is_string($rawValue) && trim($rawValue) !== '') {
+                $secondaryAreaIds[] = trim($rawValue);
+            }
+        }
+
         return [
             'display_name' => trim($request->request->getString('display_name')),
             'personnel_number' => trim($request->request->getString('personnel_number')),
             'area_id' => trim($request->request->getString('area_id')),
+            'qualification' => trim($request->request->getString('qualification', StaffQualification::Fachkraft->value)),
+            'is_key_holder' => $request->request->getBoolean('is_key_holder', false),
+            'secondary_area_ids' => $secondaryAreaIds,
             'is_minor' => $request->request->getBoolean('is_minor', false),
             'weekly_work_days' => trim($request->request->getString('weekly_work_days')),
             'weekly_hours' => trim($request->request->getString('weekly_hours')),
@@ -380,6 +416,31 @@ final class StaffController extends AbstractController
             'regeneration_days' => trim($request->request->getString('regeneration_days', '0')),
             'is_active' => $request->request->getBoolean('is_active', false),
         ];
+    }
+
+    private function parseQualification(string $raw): StaffQualification
+    {
+        $qualification = StaffQualification::tryFrom($raw);
+        if ($qualification === null) {
+            throw new \InvalidArgumentException(sprintf('Ungueltige Qualifikation "%s".', $raw));
+        }
+
+        return $qualification;
+    }
+
+    /**
+     * @param list<string> $rawIds
+     *
+     * @return list<AreaId>
+     */
+    private function parseSecondaryAreaIds(array $rawIds): array
+    {
+        $result = [];
+        foreach ($rawIds as $rawId) {
+            $result[] = AreaId::fromString($rawId);
+        }
+
+        return $result;
     }
 
     private function parseIntField(string $rawValue, string $label): int

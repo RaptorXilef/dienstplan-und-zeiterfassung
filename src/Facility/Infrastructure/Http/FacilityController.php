@@ -78,6 +78,8 @@ final class FacilityController extends AbstractController
             $subject = FacilityAccessSubject::forFacility($facility->getId(), $facility->getCarrierId());
             $permissionsByFacility[$facility->getIdString()] = [
                 'viewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+                'viewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+                    || $actor->hasEffectivePermission(Permission::ScheduleEdit),
                 'manageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
                 'switchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
                 'manageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
@@ -182,6 +184,7 @@ final class FacilityController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
+        $actor = $this->actorProvider->requireCurrentActor();
         $canManageCarriers = $this->isGranted(Permission::CarrierManage->value);
 
         return $this->render('facility/settings.html.twig', [
@@ -193,6 +196,8 @@ final class FacilityController extends AbstractController
             'carriers' => $canManageCarriers ? $this->carrierRepository->findAllOrdered() : [],
             'canManageCarriers' => $canManageCarriers,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+                || $actor->hasEffectivePermission(Permission::ScheduleEdit),
             'canSwitchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
             'canManageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
                 || $this->isGranted(Permission::AccountManageLeitung->value, $subject),

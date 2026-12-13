@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\WorkspaceStorage\Infrastructure\Persistence\Entity;
 
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -69,6 +70,18 @@ class StaffMemberEntity
     #[ORM\Column(name: 'is_active', type: Types::BOOLEAN)]
     private bool $isActive;
 
+    #[ORM\Column(name: 'qualification', type: Types::STRING, length: 32, options: ['default' => 'fachkraft'])]
+    private string $qualification = StaffQualification::Fachkraft->value;
+
+    #[ORM\Column(name: 'is_key_holder', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $isKeyHolder = false;
+
+    /**
+     * @var list<string>
+     */
+    #[ORM\Column(name: 'secondary_area_ids', type: Types::JSON)]
+    private array $secondaryAreaIds = [];
+
     public function __construct(
         string $id,
         FacilityId $facilityId,
@@ -117,10 +130,22 @@ class StaffMemberEntity
         $this->regenerationDays = $record->regenerationDays;
         $this->sortOrder = $record->sortOrder;
         $this->isActive = $record->isActive;
+        $this->qualification = $record->qualification->value;
+        $this->isKeyHolder = $record->isKeyHolder;
+        $this->secondaryAreaIds = array_map(
+            static fn (AreaId $areaId): string => $areaId->toString(),
+            $record->secondaryAreaIds,
+        );
     }
 
     public function toRecord(): StaffMemberRecord
     {
+        $qualification = StaffQualification::tryFrom($this->qualification) ?? StaffQualification::Fachkraft;
+        $secondaryAreaIds = array_map(
+            static fn (string $id): AreaId => AreaId::fromString($id),
+            $this->secondaryAreaIds,
+        );
+
         return new StaffMemberRecord(
             id: StaffId::fromString($this->staffId),
             displayName: $this->displayName,
@@ -136,6 +161,9 @@ class StaffMemberEntity
             regenerationDays: $this->regenerationDays,
             sortOrder: $this->sortOrder,
             isActive: $this->isActive,
+            qualification: $qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $secondaryAreaIds,
         );
     }
 }

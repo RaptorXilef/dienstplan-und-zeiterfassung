@@ -17,6 +17,14 @@ final readonly class StaffMemberRecord
     public string $displayName;
     public ?string $personnelNumber;
 
+    /**
+     * @var list<AreaId>
+     */
+    public array $secondaryAreaIds;
+
+    /**
+     * @param list<AreaId> $secondaryAreaIds
+     */
     public function __construct(
         public StaffId $id,
         string $displayName,
@@ -32,6 +40,9 @@ final readonly class StaffMemberRecord
         public float $regenerationDays,
         public int $sortOrder,
         public bool $isActive,
+        public StaffQualification $qualification = StaffQualification::Fachkraft,
+        public bool $isKeyHolder = false,
+        array $secondaryAreaIds = [],
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -63,8 +74,23 @@ final readonly class StaffMemberRecord
             throw new \InvalidArgumentException('Sortierreihenfolge darf nicht negativ sein.');
         }
 
+        $normalizedSecondary = [];
+        $seenSecondary = [];
+        foreach ($secondaryAreaIds as $secondaryAreaId) {
+            if ($areaId !== null && $areaId->equals($secondaryAreaId)) {
+                throw new \InvalidArgumentException('Ein zusaetzlicher Einsatzbereich darf nicht mit dem Hauptbereich identisch sein.');
+            }
+            $key = $secondaryAreaId->toString();
+            if (isset($seenSecondary[$key])) {
+                continue;
+            }
+            $seenSecondary[$key] = true;
+            $normalizedSecondary[] = $secondaryAreaId;
+        }
+
         $this->displayName = $trimmedName;
         $this->personnelNumber = $trimmedPersonnelNumber;
+        $this->secondaryAreaIds = $normalizedSecondary;
     }
 
     private static function assertFinite(float $value, string $fieldLabel): void

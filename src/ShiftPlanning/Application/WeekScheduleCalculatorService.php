@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application;
 
+use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
+use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -59,6 +62,7 @@ final readonly class WeekScheduleCalculatorService
         private ShiftValidator $shiftValidator = new ShiftValidator(),
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+        private ?StaffingCoverageEvaluatorInterface $coverageEvaluator = null,
     ) {
     }
 
@@ -228,6 +232,16 @@ final readonly class WeekScheduleCalculatorService
             );
         }
 
+        $coverageReport = $this->evaluateCoverageIfAllowed(
+            snapshot: $snapshot,
+            targetWeekNumber: $targetWeekNumber,
+            targetNotices: $targetNotices,
+            persistedWeekRows: $rowsByWeekAndStaff[$targetWeekNumber] ?? [],
+            overrideEmployeeInputs: $overrideEmployeeInputs,
+            areaNamesById: $areaNamesById,
+            actor: $actor,
+        );
+
         return $this->createWeekScheduleView(
             facility: $facility,
             areas: $areas,
@@ -239,6 +253,7 @@ final readonly class WeekScheduleCalculatorService
             isDirty: $isDirty,
             facilityDayNotices: $targetNotices,
             rows: $rows,
+            coverageReport: $coverageReport,
         );
     }
 
@@ -258,6 +273,7 @@ final readonly class WeekScheduleCalculatorService
         bool $isDirty,
         array $facilityDayNotices,
         array $rows,
+        ?WeekCoverageReport $coverageReport = null,
     ): WeekScheduleView {
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
@@ -324,6 +340,91 @@ final readonly class WeekScheduleCalculatorService
             canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
             hasSensitiveAccess: $this->policy->canViewSensitive($actor),
             rows: $rows,
+            coverageReport: $coverageReport,
+        );
+    }
+
+    /**
+     * @param array<int, string>                $targetNotices
+     * @param array<string, EmployeeWeekRecord> $persistedWeekRows
+     * @param array<string, EmployeeWeekInput>  $overrideEmployeeInputs
+     * @param array<string, string>             $areaNamesById
+     */
+    private function evaluateCoverageIfAllowed(
+        WorkspaceSnapshot $snapshot,
+        int $targetWeekNumber,
+        array $targetNotices,
+        array $persistedWeekRows,
+        array $overrideEmployeeInputs,
+        array $areaNamesById,
+        AuthenticatedActorInterface $actor,
+    ): ?WeekCoverageReport {
+        if ($this->coverageEvaluator === null) {
+            return null;
+        }
+
+        $canViewCoverage = $actor->hasEffectivePermission(Permission::ScheduleEdit)
+            || $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
+        if (!$canViewCoverage) {
+            return null;
+        }
+
+        $effectiveRowsByStaff = $persistedWeekRows;
+        foreach ($overrideEmployeeInputs as $staffIdString => $overrideInput) {
+            $days = [];
+            for ($day = 1; $day <= 5; ++$day) {
+                $dayInput = $overrideInput->days[$day] ?? null;
+                if ($dayInput === null) {
+                    continue;
+                }
+
+                $firstInput = $this->parseShiftBlockInput($dayInput->block1Start, $dayInput->block1End, $day, 1);
+                $secondInput = $this->parseShiftBlockInput($dayInput->block2Start, $dayInput->block2End, $day, 2);
+
+                $firstRange = $firstInput->toTimeRange();
+                $secondRange = $secondInput->toTimeRange();
+
+                $block1 = $firstRange !== null
+                    ? new ShiftBlockRecord($firstRange->start->hour, $firstRange->start->minute, $firstRange->end->hour, $firstRange->end->minute)
+                    : null;
+                $block2 = $secondRange !== null
+                    ? new ShiftBlockRecord($secondRange->start->hour, $secondRange->start->minute, $secondRange->end->hour, $secondRange->end->minute)
+                    : null;
+
+                $rawNote = $dayInput->dayNote;
+                $dayNote = ($rawNote !== null && trim($rawNote) !== '') ? trim($rawNote) : null;
+
+                if ($block1 === null && $block2 === null && $dayNote === null) {
+                    continue;
+                }
+
+                $days[$day] = new DayEntryRecord(
+                    dayOfWeek: $day,
+                    block1: $block1,
+                    block2: $block2,
+                    dayNote: $dayNote,
+                );
+            }
+
+            $effectiveRowsByStaff[$staffIdString] = new EmployeeWeekRecord(
+                staffId: $overrideInput->staffId,
+                days: $days,
+                weeklyWorkDaysOverride: $overrideInput->weeklyWorkDaysOverride,
+                extraRowVisible: $overrideInput->extraRowVisible,
+            );
+        }
+
+        $effectiveWeek = new WeekScheduleRecord(
+            weekNumber: $targetWeekNumber,
+            facilityDayNotices: $targetNotices,
+            employeeRows: array_values($effectiveRowsByStaff),
+        );
+
+        return $this->coverageEvaluator->evaluate(
+            weekSchedule: $effectiveWeek,
+            staffMembers: $snapshot->staffMembers,
+            rules: $snapshot->automationConfig->staffingRules ?? [],
+            areaNamesById: $areaNamesById,
         );
     }
 

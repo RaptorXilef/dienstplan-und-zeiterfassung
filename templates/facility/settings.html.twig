@@ -13,6 +13,9 @@
                 <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.idString}) }}">Berichte</a>
             {% endif %}
+            {% if canViewAutomation %}
+                <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.idString}) }}">Automatisierung</a>
+            {% endif %}
             {% if canViewStaff %}
                 <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
             {% endif %}
