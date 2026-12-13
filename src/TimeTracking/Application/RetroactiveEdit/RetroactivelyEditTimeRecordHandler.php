@@ -1,0 +1,318 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Application\RetroactiveEdit;
+
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
+use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
+use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
+use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
+use App\TimeTracking\Application\TimeTrackingDisabledException;
+use App\TimeTracking\Application\TimeTrackingNotFoundException;
+use App\TimeTracking\Domain\RetroactiveEditInput;
+use App\TimeTracking\Domain\RetroactiveEditValidationException;
+use App\TimeTracking\Domain\RetroactiveEditValidator;
+use App\TimeTracking\Domain\TimeInterval;
+use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordRevisionEntity;
+
+final readonly class RetroactivelyEditTimeRecordHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private TimeRecordRepositoryInterface $timeRecordRepository,
+        private TimeRecordRevisionRepositoryInterface $revisionRepository,
+        private ClockInterface $clock,
+        private IdGeneratorInterface $idGenerator,
+        private RetroactiveEditValidator $validator = new RetroactiveEditValidator(),
+        private TrackedWorkTimeCalculator $calculator = new TrackedWorkTimeCalculator(),
+        private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+    ) {
+    }
+
+    public function handle(RetroactivelyEditTimeRecordCommand $command): TimeRecordEntity
+    {
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
+        }
+
+        if (!$this->accessPolicy->canEditAnyRetroactive($command->actor, $facility)) {
+            throw new TimeTrackingAccessDeniedException('Keine Berechtigung fuer nachtraegliche Korrekturen von Stempelzeiten.');
+        }
+
+        if (!$facility->timeTrackingEnabled || $facility->storageMode !== FacilityStorageMode::Database) {
+            throw new TimeTrackingDisabledException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
+        }
+
+        $workDate = $this->parseWorkDate($command->workDateIso);
+        $staff = $this->findStaffMember(
+            $command->facilityId,
+            $command->staffId,
+            (int) $workDate->format('Y'),
+            $facility->planningYear,
+        );
+
+        if ($staff === null) {
+            throw new TimeTrackingNotFoundException('Mitarbeiterdatensatz wurde in dieser Einrichtung nicht gefunden.');
+        }
+
+        if (!$this->accessPolicy->canEditRetroactiveForStaff($command->actor, $facility, $staff->areaId)) {
+            throw new TimeTrackingAccessDeniedException('Keine Berechtigung zur Korrektur von Stempelzeiten ausserhalb Ihrer zugewiesenen Bereiche.');
+        }
+
+        $now = $this->clock->now();
+        $timezone = $now->getTimezone();
+
+        $newSegments = $this->buildSegments(
+            $command->workDateIso,
+            $command->block1Start,
+            $command->block1End,
+            $command->block2Start,
+            $command->block2End,
+            $timezone,
+        );
+
+        $existingRecord = $this->timeRecordRepository->findByFacilityStaffAndDate(
+            $command->facilityId,
+            $command->staffId,
+            $workDate,
+        );
+
+        $previousSegments = $existingRecord?->getSegments();
+        $previousBreaks = $existingRecord?->getBreaks();
+        $previousStampedBreakMinutes = $existingRecord?->getStampedBreakMinutes();
+        $previousSnapshot = $existingRecord?->toRevisionSnapshot();
+
+        $newBreaks = $this->resolvePreservedBreaks(
+            $previousBreaks ?? [],
+            $newSegments,
+            $command->stampedBreakMinutes,
+        );
+
+        $this->validator->validate(
+            input: new RetroactiveEditInput(
+                workDate: $command->workDateIso,
+                newSegments: $newSegments,
+                newBreaks: $newBreaks,
+                newStampedBreakMinutes: $command->stampedBreakMinutes,
+                reason: $command->reason,
+            ),
+            previousSegments: $previousSegments,
+            previousBreaks: $previousBreaks,
+            previousStampedBreakMinutes: $previousStampedBreakMinutes,
+        );
+
+        $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
+        $calculation = $this->calculator->calculate(
+            segments: $newSegments,
+            breaks: $newBreaks,
+            isMinor: $staff->isMinor,
+            breakMode: $breakMode,
+            overrideStampedBreakMinutes: $command->stampedBreakMinutes,
+        );
+
+        $record = $existingRecord ?? new TimeRecordEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            facilityId: $command->facilityId,
+            staffId: $command->staffId,
+            workDate: $workDate,
+            now: $now,
+        );
+
+        $record->applyRetroactiveEdit(
+            newSegments: $newSegments,
+            newBreaks: $newBreaks,
+            calculation: $calculation,
+            now: $now,
+        );
+
+        $revision = new TimeRecordRevisionEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            timeRecordId: $record->getId(),
+            facilityId: $command->facilityId,
+            staffId: $command->staffId,
+            workDate: $workDate,
+            editedByUserId: $command->actor->getActorUserId(),
+            editedByDisplayName: $command->actor->getDisplayName(),
+            editedAt: $now,
+            reason: trim($command->reason),
+            previousSnapshotJson: $previousSnapshot,
+            newSnapshotJson: $record->toRevisionSnapshot(),
+        );
+
+        $this->timeRecordRepository->save($record);
+        $this->revisionRepository->save($revision);
+
+        return $record;
+    }
+
+    private function parseWorkDate(string $workDateIso): \DateTimeImmutable
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $workDateIso) !== 1) {
+            throw new RetroactiveEditValidationException('Ungueltiges Datum (Format JJJJ-MM-TT erwartet).');
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $workDateIso);
+        if ($parsed === false || $parsed->format('Y-m-d') !== $workDateIso) {
+            throw new RetroactiveEditValidationException('Das angegebene Datum ist ungueltig.');
+        }
+
+        return $parsed;
+    }
+
+    /**
+     * @return list<TimeInterval>
+     */
+    private function buildSegments(
+        string $workDateIso,
+        string $block1Start,
+        string $block1End,
+        ?string $block2Start,
+        ?string $block2End,
+        \DateTimeZone $timezone,
+    ): array {
+        $segments = [
+            $this->parseTimeInterval($workDateIso, $block1Start, $block1End, $timezone, 'Block 1'),
+        ];
+
+        $trimmedB2Start = $block2Start !== null ? trim($block2Start) : '';
+        $trimmedB2End = $block2End !== null ? trim($block2End) : '';
+
+        if ($trimmedB2Start !== '' || $trimmedB2End !== '') {
+            if ($trimmedB2Start === '' || $trimmedB2End === '') {
+                throw new RetroactiveEditValidationException('Fuer Block 2 muessen sowohl Start- als auch Endzeit angegeben werden.');
+            }
+
+            $segments[] = $this->parseTimeInterval($workDateIso, $trimmedB2Start, $trimmedB2End, $timezone, 'Block 2');
+        }
+
+        return $segments;
+    }
+
+    private function parseTimeInterval(
+        string $workDateIso,
+        string $rawStart,
+        string $rawEnd,
+        \DateTimeZone $timezone,
+        string $label,
+    ): TimeInterval {
+        $start = $this->parseDateTime($workDateIso, $rawStart, $timezone, $label.' Beginn');
+        $end = $this->parseDateTime($workDateIso, $rawEnd, $timezone, $label.' Ende');
+
+        if ($end <= $start) {
+            throw new RetroactiveEditValidationException(sprintf('%s: Die Endzeit muss nach der Startzeit liegen.', $label));
+        }
+
+        return new TimeInterval($start, $end);
+    }
+
+    private function parseDateTime(
+        string $workDateIso,
+        string $rawTime,
+        \DateTimeZone $timezone,
+        string $fieldLabel,
+    ): \DateTimeImmutable {
+        $trimmed = trim($rawTime);
+        if (preg_match('/^(\d{1,2}):(\d{2})$/', $trimmed, $matches) !== 1) {
+            throw new RetroactiveEditValidationException(sprintf('Ungueltige Uhrzeit fuer %s (Format HH:MM erwartet).', $fieldLabel));
+        }
+
+        $hour = (int) $matches[1];
+        $minute = (int) $matches[2];
+        if ($hour < 0 || $hour > 23 || $minute < 0 || $minute > 59) {
+            throw new RetroactiveEditValidationException(sprintf('Ungueltige Uhrzeit fuer %s.', $fieldLabel));
+        }
+
+        return new \DateTimeImmutable(
+            sprintf('%s %02d:%02d:00', $workDateIso, $hour, $minute),
+            $timezone,
+        );
+    }
+
+    /**
+     * Preserves prior break intervals only when they still fit inside the new segments and match the requested break duration.
+     *
+     * @param list<TimeInterval> $previousBreaks
+     * @param list<TimeInterval> $newSegments
+     *
+     * @return list<TimeInterval>
+     */
+    private function resolvePreservedBreaks(
+        array $previousBreaks,
+        array $newSegments,
+        int $requestedStampedBreakMinutes,
+    ): array {
+        if ($previousBreaks === []) {
+            return [];
+        }
+
+        $sum = 0;
+        foreach ($previousBreaks as $breakInterval) {
+            if ($breakInterval->endAt === null || $breakInterval->endAt <= $breakInterval->startAt) {
+                return [];
+            }
+
+            $insideAnySegment = false;
+            foreach ($newSegments as $segment) {
+                if ($segment->endAt !== null && $breakInterval->startAt >= $segment->startAt && $breakInterval->endAt <= $segment->endAt) {
+                    $insideAnySegment = true;
+                    break;
+                }
+            }
+
+            if (!$insideAnySegment) {
+                return [];
+            }
+
+            $sum += $breakInterval->durationMinutes();
+        }
+
+        return $sum === $requestedStampedBreakMinutes ? $previousBreaks : [];
+    }
+
+    private function findStaffMember(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        int $workYear,
+        int $fallbackYear,
+    ): ?StaffMemberRecord {
+        $snapshot = $this->workspaceRepository->load($facilityId, $workYear);
+        if ($snapshot === null && $fallbackYear !== $workYear) {
+            $snapshot = $this->workspaceRepository->load($facilityId, $fallbackYear);
+        }
+
+        if ($snapshot === null) {
+            return null;
+        }
+
+        foreach ($snapshot->staffMembers as $member) {
+            if ($member->id->equals($staffId)) {
+                return $member;
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveBreakMode(BreakCalculationSetting $setting): BreakCalculationMode
+    {
+        return match ($setting) {
+            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
+            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
+        };
+    }
+}

@@ -78,6 +78,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
             keywordColorGroups: $facility->getKeywordColorGroups(),
             carrierId: $facility->getCarrierId(),
+            timeTrackingEnabled: $facility->isTimeTrackingEnabled(),
+            overtimeCalculationSource: $facility->getOvertimeCalculationSource(),
         );
     }
 }

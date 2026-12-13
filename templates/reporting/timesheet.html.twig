@@ -14,11 +14,19 @@
                     {% else %}
                         <span class="badge badge-warning">Laufender / zukuenftiger Monat</span>
                     {% endif %}
+                    {% if timesheet.usesTrackedTime %}
+                        <span class="badge">Gestempelte Ist-Zeiten</span>
+                    {% else %}
+                        <span class="badge badge-muted">Geplante Dienstzeiten</span>
+                    {% endif %}
                 </p>
             </div>
             <div class="card-actions">
                 {% if timesheet.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                {% endif %}
+                {% if canViewTimeTracking %}
+                    <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: timesheet.facilityId}) }}">Stempeluhr</a>
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: timesheet.facilityId, year: timesheet.year}) }}">Alle Berichte</a>
                 {% if canViewSchedule %}
@@ -83,7 +91,10 @@
                 <header class="report-sheet-header">
                     <div>
                         <h2 class="report-sheet-title">{{ timesheet.documentTitle }}</h2>
-                        <p class="report-sheet-subtitle">{{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}</p>
+                        <p class="report-sheet-subtitle">
+                            {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
+                            ({{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }})
+                        </p>
                     </div>
                     <dl class="report-meta-grid">
                         <div>
@@ -167,6 +178,11 @@
                                         </td>
                                         <td>
                                             <span class="timesheet-remark-print">{{ day.remark }}</span>
+                                            {% if day.trackedConfirmationStatus == 'pending_employee_confirmation' %}
+                                                <span class="badge badge-warning">Korrektur unbestaetigt</span>
+                                            {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
+                                                <span class="badge badge-danger-soft">Rueckfrage</span>
+                                            {% endif %}
                                             {% if timesheet.canEditRemarks %}
                                                 <label class="sr-only" for="remark-{{ day.isoDate }}">Bemerkung fuer {{ day.dateLabel }}</label>
                                                 <input

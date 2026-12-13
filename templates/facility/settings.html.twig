@@ -13,6 +13,9 @@
                 <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.idString}) }}">Berichte</a>
             {% endif %}
+            {% if canViewTimeTracking %}
+                <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.idString}) }}">Stempeluhr</a>
+            {% endif %}
             {% if canViewAutomation %}
                 <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.idString}) }}">Automatisierung</a>
             {% endif %}
@@ -83,6 +86,42 @@
                         </select>
                     </div>
                 {% endif %}
+
+                <fieldset class="automation-fieldset">
+                    <legend>Optionale Live-Stempeluhr &amp; Ist-Zeiterfassung</legend>
+                    <div class="form-stack">
+                        {% if facility.storageMode.value == 'file_zip' %}
+                            <p class="text-muted">
+                                Hinweis: Im Datei-/ZIP-Modus ist die Live-Stempeluhr nicht verfuegbar, da gestempelte Zeiten und die unveraenderliche Revisionshistorie eine dauerhafte Server-Datenbank erfordern. Wechseln Sie zuerst in den Datenbank-Modus.
+                            </p>
+                        {% endif %}
+                        <label class="checkbox-field">
+                            <input
+                                id="settings-time-tracking-enabled"
+                                type="checkbox"
+                                name="time_tracking_enabled"
+                                value="1"
+                                {% if facility.timeTrackingEnabled %}checked{% endif %}
+                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                            >
+                            Live-Stempeluhr fuer diese Einrichtung aktivieren
+                        </label>
+                        <div class="form-field">
+                            <label for="settings-overtime-source">Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden in Berichten</label>
+                            <select
+                                id="settings-overtime-source"
+                                name="overtime_calculation_source"
+                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                            >
+                                {% for source in overtimeCalculationSources %}
+                                    <option value="{{ source.value }}" {% if facility.overtimeCalculationSource == source %}selected{% endif %}>
+                                        {{ source.label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </fieldset>
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Einstellungen speichern</button>

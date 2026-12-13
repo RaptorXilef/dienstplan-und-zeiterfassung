@@ -32,6 +32,9 @@ final readonly class ProjectedDay
         public Minutes $dailyDelta,
         public ?AbsenceCategory $absenceCategory,
         public bool $hasAnyEntry,
+        public bool $trackedTimeUsed = false,
+        public bool $wasRetroactivelyEdited = false,
+        public ?string $trackedConfirmationStatus = null,
     ) {
     }
 }

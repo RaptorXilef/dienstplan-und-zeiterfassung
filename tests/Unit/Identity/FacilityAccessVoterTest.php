@@ -114,6 +114,7 @@ final class FacilityAccessVoterTest extends TestCase
                 Permission::StaffDelete,
                 Permission::ScheduleEdit,
                 Permission::ReportRunYearRollover,
+                Permission::TimeTrackingEditRetroactive,
             ],
         );
         $leitungA = new UserEntity(
@@ -123,6 +124,7 @@ final class FacilityAccessVoterTest extends TestCase
             passwordHash: 'hash',
             role: UserRole::Leitung,
             facilityId: $facilityA,
+            linkedStaffId: $staffOwn,
         );
         $inactiveLeitungA = new UserEntity(
             id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000001004'),
@@ -158,7 +160,12 @@ final class FacilityAccessVoterTest extends TestCase
             passwordHash: 'hash',
             role: UserRole::Planer,
             facilityId: $facilityA,
-            delegatedPermissions: [Permission::StaffCreate, Permission::StaffEdit],
+            allowedAreaIds: [$area1],
+            delegatedPermissions: [
+                Permission::StaffCreate,
+                Permission::StaffEdit,
+                Permission::TimeTrackingEditRetroactive,
+            ],
         );
         $mitarbeiterA = new UserEntity(
             id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000001007'),
@@ -221,14 +228,15 @@ final class FacilityAccessVoterTest extends TestCase
 
         $allFacilityPerms = Permission::facilityScopedPermissions();
 
-        // 1. SuperAdmin & Admin: granted all facility-scoped permissions across all facilities
+        // 1. SuperAdmin & Admin: granted all facility-scoped permissions across all facilities (except TimeTrackingClockOwn without linkedStaffId)
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffA : $subjectArea1A;
             $subjectB = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffB : $subjectArea1B;
-            yield 'superadmin facility A: '.$perm->value => [$superAdmin, $perm->value, $subjectA, VoterInterface::ACCESS_GRANTED];
-            yield 'superadmin facility B: '.$perm->value => [$superAdmin, $perm->value, $subjectB, VoterInterface::ACCESS_GRANTED];
-            yield 'admin facility A: '.$perm->value => [$admin, $perm->value, $subjectA, VoterInterface::ACCESS_GRANTED];
-            yield 'admin facility B: '.$perm->value => [$admin, $perm->value, $subjectB, VoterInterface::ACCESS_GRANTED];
+            $expected = $perm === Permission::TimeTrackingClockOwn ? VoterInterface::ACCESS_DENIED : VoterInterface::ACCESS_GRANTED;
+            yield 'superadmin facility A: '.$perm->value => [$superAdmin, $perm->value, $subjectA, $expected];
+            yield 'superadmin facility B: '.$perm->value => [$superAdmin, $perm->value, $subjectB, $expected];
+            yield 'admin facility A: '.$perm->value => [$admin, $perm->value, $subjectA, $expected];
+            yield 'admin facility B: '.$perm->value => [$admin, $perm->value, $subjectB, $expected];
             yield 'inactive admin denied: '.$perm->value => [$inactiveAdmin, $perm->value, $subjectA, VoterInterface::ACCESS_DENIED];
             yield 'anonymous denied: '.$perm->value => [null, $perm->value, $subjectA, VoterInterface::ACCESS_DENIED];
         }
@@ -246,6 +254,7 @@ final class FacilityAccessVoterTest extends TestCase
             Permission::ScheduleViewSensitive,
             Permission::EmployeeViewOwnRecords, // via ScheduleViewSensitive when staffId is provided
             Permission::ReportViewAnnual,
+            Permission::TimeTrackingViewAll,
         ];
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOtherStaffA : $subjectArea1A;
@@ -260,7 +269,8 @@ final class FacilityAccessVoterTest extends TestCase
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOtherStaffA : $subjectArea1A;
             $subjectB = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffB : $subjectArea1B;
-            yield 'carrier RW A own facility: '.$perm->value => [$carrierWriteA, $perm->value, $subjectA, VoterInterface::ACCESS_GRANTED];
+            $expected = $perm === Permission::TimeTrackingClockOwn ? VoterInterface::ACCESS_DENIED : VoterInterface::ACCESS_GRANTED;
+            yield 'carrier RW A own facility: '.$perm->value => [$carrierWriteA, $perm->value, $subjectA, $expected];
             yield 'carrier RW A foreign carrier B denied: '.$perm->value => [$carrierWriteA, $perm->value, $subjectB, VoterInterface::ACCESS_DENIED];
             yield 'carrier RW A standalone denied: '.$perm->value => [$carrierWriteA, $perm->value, $subjectStandalone, VoterInterface::ACCESS_DENIED];
         }
@@ -282,12 +292,13 @@ final class FacilityAccessVoterTest extends TestCase
         yield 'restricted leitung denied switch storage mode' => [$leitungRestrictedA, Permission::FacilitySwitchStorageMode->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'restricted leitung denied year rollover' => [$leitungRestrictedA, Permission::ReportRunYearRollover->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
 
-        // 6. Planer A (default unrestricted areas)
+        // 6. Planer A (default unrestricted areas, no linkedStaffId so TimeTrackingClockOwn denied)
         $planerGranted = [
             Permission::FacilityView,
             Permission::StaffViewPlanningData,
             Permission::ScheduleEdit,
             Permission::ScheduleViewPublic,
+            Permission::TimeTrackingViewAll,
         ];
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffA : $subjectFacilityA;
@@ -304,9 +315,11 @@ final class FacilityAccessVoterTest extends TestCase
         yield 'planer area1 A cannot edit unspecified area' => [$planerArea1A, Permission::ScheduleEdit->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'planer area1 A cannot edit area 1 in foreign facility B' => [$planerArea1A, Permission::ScheduleEdit->value, $subjectArea1B, VoterInterface::ACCESS_DENIED];
 
-        // 8. Planer A with delegated StaffCreate + StaffEdit (NEVER StaffDelete!)
+        // 8. Planer A with delegated StaffCreate + StaffEdit + TimeTrackingEditRetroactive (NEVER StaffDelete!)
         yield 'planer delegated can create staff' => [$planerWithStaffDelegationA, Permission::StaffCreate->value, $subjectFacilityA, VoterInterface::ACCESS_GRANTED];
         yield 'planer delegated can edit staff' => [$planerWithStaffDelegationA, Permission::StaffEdit->value, $subjectFacilityA, VoterInterface::ACCESS_GRANTED];
+        yield 'planer delegated can edit retroactive in allowed area 1' => [$planerWithStaffDelegationA, Permission::TimeTrackingEditRetroactive->value, $subjectArea1A, VoterInterface::ACCESS_GRANTED];
+        yield 'planer delegated denied retroactive in foreign area 2' => [$planerWithStaffDelegationA, Permission::TimeTrackingEditRetroactive->value, $subjectArea2A, VoterInterface::ACCESS_DENIED];
         yield 'planer delegated STILL denied staff delete' => [$planerWithStaffDelegationA, Permission::StaffDelete->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'planer delegated STILL denied sensitive staff view' => [$planerWithStaffDelegationA, Permission::StaffViewSensitiveData->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'planer delegated denied foreign facility B create staff' => [$planerWithStaffDelegationA, Permission::StaffCreate->value, $subjectFacilityB, VoterInterface::ACCESS_DENIED];
@@ -316,7 +329,7 @@ final class FacilityAccessVoterTest extends TestCase
             if ($perm === Permission::EmployeeViewOwnRecords) {
                 continue;
             }
-            $expected = in_array($perm, [Permission::FacilityView, Permission::ScheduleViewPublic], true)
+            $expected = in_array($perm, [Permission::FacilityView, Permission::ScheduleViewPublic, Permission::TimeTrackingClockOwn], true)
                 ? VoterInterface::ACCESS_GRANTED
                 : VoterInterface::ACCESS_DENIED;
             yield 'mitarbeiter A own facility: '.$perm->value => [$mitarbeiterA, $perm->value, $subjectArea1A, $expected];
@@ -327,6 +340,8 @@ final class FacilityAccessVoterTest extends TestCase
         yield 'mitarbeiter A own staffId in foreign facility B denied' => [$mitarbeiterA, Permission::EmployeeViewOwnRecords->value, $subjectOwnStaffB, VoterInterface::ACCESS_DENIED];
         yield 'mitarbeiter A missing staffId denied' => [$mitarbeiterA, Permission::EmployeeViewOwnRecords->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'mitarbeiter unlinked A denied own records' => [$mitarbeiterUnlinkedA, Permission::EmployeeViewOwnRecords->value, $subjectOwnStaffA, VoterInterface::ACCESS_DENIED];
+        yield 'mitarbeiter unlinked A denied clock own' => [$mitarbeiterUnlinkedA, Permission::TimeTrackingClockOwn->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
+        yield 'mitarbeiter A denied clock own for other staffId' => [$mitarbeiterA, Permission::TimeTrackingClockOwn->value, $subjectOtherStaffA, VoterInterface::ACCESS_DENIED];
     }
 
     public function testAbstainsOnUnsupportedAttributeOrSubject(): void

@@ -1,0 +1,289 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Team-Stempelzeiten: {{ overview.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Team-Stempelzeiten: {{ overview.facilityName }}</h1>
+            <p class="text-muted">
+                {{ overview.monthLabel }} - {{ overview.overtimeCalculationSource.label }}
+            </p>
+        </div>
+        <div class="card-actions">
+            {% if overview.canEditAny %}
+                <button
+                    type="button"
+                    class="btn btn-primary"
+                    data-retro-edit-trigger
+                    data-edit-mode="create"
+                    data-edit-staff-id=""
+                    data-edit-work-date="{{ overview.defaultEditDateIso }}"
+                    data-edit-b1-start="08:00"
+                    data-edit-b1-end="16:30"
+                    data-edit-b2-start=""
+                    data-edit-b2-end=""
+                    data-edit-break="30"
+                >
+                    Fehlenden Tag nachtragen
+                </button>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
+            {% if canViewSchedule %}
+                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: overview.facilityId}) }}">Wochenplan</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: overview.facilityId}) }}">Berichte</a>
+            {% endif %}
+            {% if canManageSettings %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: overview.facilityId}) }}">Einstellungen</a>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if not overview.timeTrackingEnabled %}
+        <section class="card empty-state">
+            <h2>Live-Stempeluhr ist derzeit deaktiviert</h2>
+            <p class="text-muted">
+                Aktivieren Sie die Live-Stempeluhr in den Einrichtungseinstellungen (nur im Datenbank-Modus verfuegbar), um Stempelzeiten des Teams zu verwalten.
+            </p>
+        </section>
+    {% else %}
+        <section class="card">
+            <form method="get" action="{{ path('app_time_tracking_overview', {facilityId: overview.facilityId}) }}" class="inline-form">
+                <div class="form-field">
+                    <label for="tt-filter-month">Monat</label>
+                    <input id="tt-filter-month" type="month" name="month" value="{{ overview.selectedMonthValue }}">
+                </div>
+
+                {% if overview.availableAreas is not empty %}
+                    <div class="form-field">
+                        <label for="tt-filter-area">Bereich</label>
+                        <select id="tt-filter-area" name="area">
+                            <option value="">Alle zulaessigen Bereiche</option>
+                            {% for area in overview.availableAreas %}
+                                <option value="{{ area.id }}" {% if overview.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+
+                <div class="form-field">
+                    <label for="tt-filter-status">Pruefstatus</label>
+                    <select id="tt-filter-status" name="status">
+                        <option value="all" {% if overview.statusFilter == 'all' %}selected{% endif %}>Alle ({{ overview.totalCount }})</option>
+                        <option value="edited" {% if overview.statusFilter == 'edited' %}selected{% endif %}>Bearbeitet ({{ overview.editedCount }})</option>
+                        <option value="pending" {% if overview.statusFilter == 'pending' %}selected{% endif %}>Bestaetigung ausstehend ({{ overview.pendingCount }})</option>
+                        <option value="disputed" {% if overview.statusFilter == 'disputed' %}selected{% endif %}>Rueckfrage / Einspruch ({{ overview.disputedCount }})</option>
+                        <option value="confirmed" {% if overview.statusFilter == 'confirmed' %}selected{% endif %}>Bestaetigt ({{ overview.confirmedCount }})</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-secondary">Filtern</button>
+            </form>
+
+            <div class="badge-group tt-summary-badges">
+                <span class="badge badge-muted">Gesamt: {{ overview.totalCount }}</span>
+                <span class="badge">Bearbeitet: {{ overview.editedCount }}</span>
+                <span class="badge badge-warning">Bestaetigung ausstehend: {{ overview.pendingCount }}</span>
+                <span class="badge badge-danger-soft">Rueckfrage / Einspruch: {{ overview.disputedCount }}</span>
+                <span class="badge badge-success-soft">Bestaetigt: {{ overview.confirmedCount }}</span>
+            </div>
+        </section>
+
+        <section class="card">
+            {% if overview.records is empty %}
+                <p class="text-muted">Fuer die gewaehlten Filter wurden keine Stempelzeiten gefunden.</p>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Mitarbeiter/in</th>
+                                <th scope="col">Datum</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Arbeitszeiten</th>
+                                <th scope="col">Pause (gest. / wirksam)</th>
+                                <th scope="col">Netto</th>
+                                <th scope="col">Vier-Augen-Status</th>
+                                <th scope="col">Aktionen</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in overview.records %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ record.staffDisplayName }}</strong>
+                                        {% if record.areaName %}
+                                            <div class="text-muted">{{ record.areaName }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ record.workDateLabel }}</td>
+                                    <td><span class="badge badge-muted">{{ record.status.label }}</span></td>
+                                    <td>{{ record.segmentsSummary }}</td>
+                                    <td>
+                                        {{ record.stampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
+                                        {% if record.statutoryBreakTopUpMinutes > 0 %}
+                                            <span class="badge badge-warning">+{{ record.statutoryBreakTopUpMinutes }}m</span>
+                                        {% endif %}
+                                    </td>
+                                    <td><strong>{{ record.netFormatted }}</strong></td>
+                                    <td>
+                                        <div class="badge-group">
+                                            {% if record.wasRetroactivelyEdited %}
+                                                <span class="badge">Bearbeitet</span>
+                                            {% endif %}
+                                            {% if record.confirmationStatus.value == 'pending_employee_confirmation' %}
+                                                <span class="badge badge-warning">{{ record.confirmationStatus.label }}</span>
+                                            {% elseif record.confirmationStatus.value == 'disputed_by_employee' %}
+                                                <span class="badge badge-danger-soft">{{ record.confirmationStatus.label }}</span>
+                                            {% elseif record.confirmationStatus.value == 'confirmed_by_employee' %}
+                                                <span class="badge badge-success-soft">{{ record.confirmationStatus.label }}</span>
+                                            {% else %}
+                                                <span class="text-muted">Unveraendert</span>
+                                            {% endif %}
+                                        </div>
+                                        {% if record.employeeDisputeNote %}
+                                            <div class="tt-dispute-callout">
+                                                <strong>Rueckfrage:</strong> {{ record.employeeDisputeNote }}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <div class="inline-form">
+                                            {% if record.revisions is not empty %}
+                                                <button type="button" class="btn btn-secondary" data-dialog-open="overview-rev-{{ record.id }}">
+                                                    Historie ({{ record.revisions|length }})
+                                                </button>
+                                            {% endif %}
+                                            {% if record.canEdit %}
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-secondary"
+                                                    data-retro-edit-trigger
+                                                    data-edit-mode="edit"
+                                                    data-edit-staff-id="{{ record.staffId }}"
+                                                    data-edit-work-date="{{ record.workDateIso }}"
+                                                    data-edit-b1-start="{{ record.block1Start ?? '08:00' }}"
+                                                    data-edit-b1-end="{{ record.block1End ?? '16:30' }}"
+                                                    data-edit-b2-start="{{ record.block2Start ?? '' }}"
+                                                    data-edit-b2-end="{{ record.block2End ?? '' }}"
+                                                    data-edit-break="{{ record.stampedBreakMinutes }}"
+                                                >
+                                                    Korrigieren
+                                                </button>
+                                            {% endif %}
+                                        </div>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% for record in overview.records %}
+                    {% if record.revisions is not empty %}
+                        <dialog id="overview-rev-{{ record.id }}" class="app-dialog tt-history-dialog" aria-labelledby="overview-rev-title-{{ record.id }}">
+                            <h3 id="overview-rev-title-{{ record.id }}">Revisionshistorie: {{ record.staffDisplayName }} ({{ record.workDateLabel }})</h3>
+                            <p class="text-muted">Unveraenderliches Aenderungsprotokoll (chronologisch, neueste zuerst).</p>
+                            <div class="tt-revision-list">
+                                {% for rev in record.revisions %}
+                                    <div class="tt-revision-entry">
+                                        <div><strong>{{ rev.editedByDisplayName }}</strong> ({{ rev.editedAtFormatted }})</div>
+                                        <div><strong>Begruendung:</strong> {{ rev.reason }}</div>
+                                        <div class="text-muted">Vorher: {{ rev.previousSummary }}</div>
+                                        <div>Neu: <strong>{{ rev.newSummary }}</strong></div>
+                                        {% if rev.employeeDecisionLabel %}
+                                            <div class="text-muted">
+                                                Mitarbeiter-Rueckmeldung: <strong>{{ rev.employeeDecisionLabel }}</strong>
+                                                {% if rev.employeeDecidedAtFormatted %} am {{ rev.employeeDecidedAtFormatted }}{% endif %}
+                                                {% if rev.employeeDecisionNote %} - "{{ rev.employeeDecisionNote }}"{% endif %}
+                                            </div>
+                                        {% else %}
+                                            <div class="text-muted">Mitarbeiter-Rueckmeldung: Ausstehend</div>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+                            </div>
+                        </dialog>
+                    {% endif %}
+                {% endfor %}
+            {% endif %}
+        </section>
+
+        {% if overview.canEditAny %}
+            <dialog id="retroactive-edit-dialog" class="app-dialog tt-edit-dialog" aria-labelledby="retroactive-edit-title">
+                <h2 id="retroactive-edit-title" data-retro-dialog-title>Stempelzeit nachtraeglich korrigieren</h2>
+                <p class="text-muted">
+                    Jede nachtraegliche Aenderung erzeugt einen unveraenderlichen Revisionseintrag und erfordert zwingend die Bestaetigung durch den betroffenen Mitarbeiter (Vier-Augen-Prinzip).
+                </p>
+
+                <form method="post" action="{{ path('app_time_tracking_edit_record', {facilityId: overview.facilityId}) }}" class="form-stack" data-retro-edit-form>
+                    <input type="hidden" name="_token" value="{{ csrf_token(editCsrfTokenId) }}">
+                    <input type="hidden" name="return_month" value="{{ overview.selectedMonthValue }}">
+                    <input type="hidden" name="return_area" value="{{ overview.selectedAreaId ?? '' }}">
+                    <input type="hidden" name="return_status" value="{{ overview.statusFilter }}">
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="retro-staff-id">Mitarbeiter/in</label>
+                            <select id="retro-staff-id" name="staff_id" required data-retro-field="staffId">
+                                <option value="">Bitte waehlen...</option>
+                                {% for member in overview.editableStaffOptions %}
+                                    <option value="{{ member.id }}">
+                                        {{ member.displayName }}{% if member.areaName %} ({{ member.areaName }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="retro-work-date">Arbeitstag</label>
+                            <input id="retro-work-date" name="work_date" type="date" required value="{{ overview.defaultEditDateIso }}" data-retro-field="workDate">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="retro-b1-start">Block 1 Beginn (HH:MM)</label>
+                            <input id="retro-b1-start" name="block1_start" type="text" inputmode="numeric" maxlength="5" required placeholder="08:00" data-retro-field="b1Start">
+                        </div>
+
+                        <div class="form-field">
+                            <label for="retro-b1-end">Block 1 Ende (HH:MM)</label>
+                            <input id="retro-b1-end" name="block1_end" type="text" inputmode="numeric" maxlength="5" required placeholder="16:30" data-retro-field="b1End">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="retro-b2-start">Block 2 Beginn (optional, HH:MM)</label>
+                            <input id="retro-b2-start" name="block2_start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:00" data-retro-field="b2Start">
+                        </div>
+
+                        <div class="form-field">
+                            <label for="retro-b2-end">Block 2 Ende (optional, HH:MM)</label>
+                            <input id="retro-b2-end" name="block2_end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 17:00" data-retro-field="b2End">
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="retro-break-minutes">Gestempelte Pause (Minuten; gesetzl. Mindestpause wird automatisch geprueft)</label>
+                        <input id="retro-break-minutes" name="stamped_break_minutes" type="number" min="0" max="480" required value="30" data-retro-field="breakMinutes">
+                    </div>
+
+                    <div class="form-field">
+                        <label for="retro-reason">Begruendung (Pflichtfeld, mind. 5 Zeichen)</label>
+                        <textarea id="retro-reason" name="reason" rows="3" required minlength="5" placeholder="z. B. Auschecken am Terminal vergessen, bestaetigt per Dienstbuch." data-retro-field="reason"></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Korrektur speichern</button>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                </form>
+            </dialog>
+        {% endif %}
+    {% endif %}
+{% endblock %}

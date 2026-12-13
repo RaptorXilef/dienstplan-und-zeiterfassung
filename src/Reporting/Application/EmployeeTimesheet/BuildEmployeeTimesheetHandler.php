@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\EmployeeTimesheet;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -81,6 +82,9 @@ final readonly class BuildEmployeeTimesheetHandler
         $previousMonthDate = $firstDayOfMonth->modify('-1 month');
         $nextMonthDate = $firstDayOfNextMonth;
 
+        $useTrackedTime = $facility->timeTrackingEnabled
+            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+
         $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
         $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
 
@@ -123,11 +127,13 @@ final readonly class BuildEmployeeTimesheetHandler
                 previousMonth: (int) $previousMonthDate->format('n'),
                 nextYear: (int) $nextMonthDate->format('Y'),
                 nextMonth: (int) $nextMonthDate->format('n'),
+                overtimeCalculationSource: $facility->overtimeCalculationSource,
+                usesTrackedTime: $useTrackedTime,
             );
         }
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
-        $projection = $this->projectionService->project($snapshot, $areas);
+        $projection = $this->projectionService->project($snapshot, $areas, $useTrackedTime);
 
         $employee = $projection->findEmployee($query->staffId);
         if ($employee === null) {
@@ -256,6 +262,9 @@ final readonly class BuildEmployeeTimesheetHandler
                 expandedScheduleNote: $projected !== null ? $projected->expandedScheduleNote : '',
                 manualCorrectionDecimal: $manualCorrection->isZero() ? null : $manualCorrection->toDecimalHours(2),
                 manualCorrectionMinutes: $manualCorrection->toInt(),
+                trackedTimeUsed: $projected !== null && $projected->trackedTimeUsed,
+                wasRetroactivelyEdited: $projected !== null && $projected->wasRetroactivelyEdited,
+                trackedConfirmationStatus: $projected?->trackedConfirmationStatus,
             );
         }
 
@@ -312,6 +321,8 @@ final readonly class BuildEmployeeTimesheetHandler
             previousMonth: (int) $previousMonthDate->format('n'),
             nextYear: (int) $nextMonthDate->format('Y'),
             nextMonth: (int) $nextMonthDate->format('n'),
+            overtimeCalculationSource: $facility->overtimeCalculationSource,
+            usesTrackedTime: $useTrackedTime,
         );
     }
 

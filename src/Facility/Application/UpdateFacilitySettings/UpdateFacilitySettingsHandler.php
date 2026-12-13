@@ -36,6 +36,8 @@ final readonly class UpdateFacilitySettingsHandler
             breakCalculationMode: $command->breakCalculationMode,
             defaultViewDetailLevel: $command->defaultViewDetailLevel,
             keywordColorGroups: $command->keywordColorGroups,
+            timeTrackingEnabled: $command->timeTrackingEnabled,
+            overtimeCalculationSource: $command->overtimeCalculationSource,
         );
 
         if ($command->updateCarrier) {

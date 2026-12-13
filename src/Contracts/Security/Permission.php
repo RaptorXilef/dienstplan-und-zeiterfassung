@@ -35,6 +35,11 @@ enum Permission: string
     case ReportViewAnnual = 'report.view_annual';
     case ReportRunYearRollover = 'report.run_year_rollover';
 
+    // Time Tracking / Live Punch Clock (facility-scoped)
+    case TimeTrackingClockOwn = 'time_tracking.clock_own';
+    case TimeTrackingViewAll = 'time_tracking.view_all';
+    case TimeTrackingEditRetroactive = 'time_tracking.edit_retroactive';
+
     public function label(): string
     {
         return match ($this) {
@@ -59,6 +64,9 @@ enum Permission: string
             self::EmployeeViewOwnRecords => 'Eigene Zeiterfassung einsehen',
             self::ReportViewAnnual => 'Jahreszusammenfassung einsehen',
             self::ReportRunYearRollover => 'Jahreswechsel durchfuehren',
+            self::TimeTrackingClockOwn => 'Eigene Arbeitszeit stempeln (Stempeluhr)',
+            self::TimeTrackingViewAll => 'Stempelzeiten aller Mitarbeitenden einsehen',
+            self::TimeTrackingEditRetroactive => 'Stempelzeiten nachtraeglich korrigieren',
         };
     }
 

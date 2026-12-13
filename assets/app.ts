@@ -5,6 +5,7 @@ import { initReportingControls } from './reporting/print-controls.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
+import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 
 function initDialogs(): void {
   const openTriggers = document.querySelectorAll<HTMLElement>('[data-dialog-open]');
@@ -49,6 +50,7 @@ function initWorkspace(): void {
   initReportingControls();
   initPasskeyControls();
   initStepUpControls();
+  initTimeTrackingUi();
 
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {

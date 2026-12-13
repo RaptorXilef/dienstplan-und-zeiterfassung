@@ -14,6 +14,9 @@
             {% if canViewSchedule %}
                 <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
             {% endif %}
+            {% if canViewTimeTracking %}
+                <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.id.toString}) }}">Stempeluhr</a>
+            {% endif %}
             {% if canViewStaff %}
                 <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Mitarbeitende</a>
             {% endif %}

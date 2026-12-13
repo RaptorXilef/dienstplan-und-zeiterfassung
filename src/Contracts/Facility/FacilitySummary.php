@@ -25,6 +25,8 @@ final readonly class FacilitySummary
         public int $defaultViewDetailLevel = 3,
         public array $keywordColorGroups = [],
         public ?CarrierId $carrierId = null,
+        public bool $timeTrackingEnabled = false,
+        public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
     ) {
     }
 }

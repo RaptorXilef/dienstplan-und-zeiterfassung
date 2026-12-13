@@ -36,6 +36,7 @@ final class EffectivePermissionResolverTest extends TestCase
         self::assertContains(Permission::AccountManageLeitung, $defaultCarrier);
         self::assertContains(Permission::AccountManageFacilityUsers, $defaultCarrier);
         self::assertContains(Permission::StaffCreate, $defaultCarrier);
+        self::assertContains(Permission::TimeTrackingViewAll, $defaultCarrier);
 
         // Write permissions MUST NOT be active by default
         self::assertNotContains(Permission::FacilityManageSettings, $defaultCarrier);
@@ -44,6 +45,7 @@ final class EffectivePermissionResolverTest extends TestCase
         self::assertNotContains(Permission::StaffDelete, $defaultCarrier);
         self::assertNotContains(Permission::ScheduleEdit, $defaultCarrier);
         self::assertNotContains(Permission::ReportRunYearRollover, $defaultCarrier);
+        self::assertNotContains(Permission::TimeTrackingEditRetroactive, $defaultCarrier);
 
         // With explicit delegation by Admin/Superadmin
         $writeCarrier = EffectivePermissionResolver::resolve(
@@ -52,6 +54,7 @@ final class EffectivePermissionResolverTest extends TestCase
             delegatedPermissions: [
                 Permission::FacilityManageSettings,
                 Permission::ScheduleEdit,
+                Permission::TimeTrackingEditRetroactive,
                 Permission::SystemManageSuperAdmins, // must be clamped out!
                 Permission::CarrierManage, // must be clamped out!
             ],
@@ -59,6 +62,7 @@ final class EffectivePermissionResolverTest extends TestCase
 
         self::assertContains(Permission::FacilityManageSettings, $writeCarrier);
         self::assertContains(Permission::ScheduleEdit, $writeCarrier);
+        self::assertContains(Permission::TimeTrackingEditRetroactive, $writeCarrier);
         self::assertNotContains(Permission::SystemManageSuperAdmins, $writeCarrier);
         self::assertNotContains(Permission::CarrierManage, $writeCarrier);
     }
@@ -71,9 +75,12 @@ final class EffectivePermissionResolverTest extends TestCase
         self::assertContains(Permission::StaffViewPlanningData, $defaultPlaner);
         self::assertContains(Permission::ScheduleViewPublic, $defaultPlaner);
         self::assertContains(Permission::ScheduleEdit, $defaultPlaner);
+        self::assertContains(Permission::TimeTrackingClockOwn, $defaultPlaner);
+        self::assertContains(Permission::TimeTrackingViewAll, $defaultPlaner);
         self::assertNotContains(Permission::StaffCreate, $defaultPlaner);
         self::assertNotContains(Permission::StaffEdit, $defaultPlaner);
         self::assertNotContains(Permission::StaffDelete, $defaultPlaner);
+        self::assertNotContains(Permission::TimeTrackingEditRetroactive, $defaultPlaner);
 
         $delegatedPlaner = EffectivePermissionResolver::resolve(
             role: UserRole::Planer,
@@ -81,6 +88,7 @@ final class EffectivePermissionResolverTest extends TestCase
             delegatedPermissions: [
                 Permission::StaffCreate,
                 Permission::StaffEdit,
+                Permission::TimeTrackingEditRetroactive,
                 Permission::StaffDelete, // strictly forbidden for Planer!
                 Permission::StaffViewSensitiveData, // strictly forbidden for Planer!
             ],
@@ -88,6 +96,7 @@ final class EffectivePermissionResolverTest extends TestCase
 
         self::assertContains(Permission::StaffCreate, $delegatedPlaner);
         self::assertContains(Permission::StaffEdit, $delegatedPlaner);
+        self::assertContains(Permission::TimeTrackingEditRetroactive, $delegatedPlaner);
         self::assertNotContains(Permission::StaffDelete, $delegatedPlaner);
         self::assertNotContains(Permission::StaffViewSensitiveData, $delegatedPlaner);
     }

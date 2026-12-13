@@ -36,6 +36,9 @@ final readonly class TimesheetDayView
         public string $expandedScheduleNote,
         public ?float $manualCorrectionDecimal,
         public int $manualCorrectionMinutes,
+        public bool $trackedTimeUsed = false,
+        public bool $wasRetroactivelyEdited = false,
+        public ?string $trackedConfirmationStatus = null,
     ) {
     }
 }

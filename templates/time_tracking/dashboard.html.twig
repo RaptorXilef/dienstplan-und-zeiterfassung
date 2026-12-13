@@ -1,0 +1,341 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Stempeluhr: {{ dashboard.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Stempeluhr: {{ dashboard.facilityName }}</h1>
+            <p class="text-muted">
+                {{ dashboard.todayLabel }} - {{ dashboard.storageMode.label }}
+                {% if dashboard.timeTrackingEnabled %}
+                    <span class="badge">{{ dashboard.overtimeCalculationSource.label }}</span>
+                {% else %}
+                    <span class="badge badge-muted">Deaktiviert</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="card-actions">
+            {% if dashboard.canViewOverview %}
+                <a class="btn btn-primary" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht</a>
+            {% endif %}
+            {% if canViewSchedule %}
+                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: dashboard.facilityId}) }}">Wochenplan</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: dashboard.facilityId}) }}">Berichte</a>
+            {% endif %}
+            {% if canManageSettings %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: dashboard.facilityId}) }}">Einstellungen</a>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
+        </div>
+    </section>
+
+    {% if not dashboard.timeTrackingEnabled %}
+        <section class="card empty-state">
+            <h2>Live-Stempeluhr ist nicht aktiviert</h2>
+            <p class="text-muted">
+                Die optionale Live-Stempeluhr ist fuer diese Einrichtung aktuell ausgeschaltet.
+                {% if dashboard.storageMode.value == 'file_zip' %}
+                    Hinweis: Im Datei-/ZIP-Modus steht die Stempeluhr nicht zur Verfuegung, da gestempelte Zeiten und die unveraenderliche Revisionshistorie eine dauerhafte Server-Datenbank erfordern.
+                {% else %}
+                    Die Einrichtungsleitung kann die Stempeluhr jederzeit in den Einrichtungseinstellungen aktivieren.
+                {% endif %}
+            </p>
+            {% if canManageSettings %}
+                <div class="card-actions">
+                    <a class="btn btn-primary" href="{{ path('app_facility_settings', {id: dashboard.facilityId}) }}">Zu den Einrichtungseinstellungen</a>
+                </div>
+            {% endif %}
+        </section>
+    {% else %}
+        {% if dashboard.pendingConfirmations is not empty %}
+            <section class="card tt-pending-card" aria-labelledby="tt-pending-heading">
+                <div class="card-header">
+                    <h2 id="tt-pending-heading">Nachtraegliche Korrekturen zur Pruefung (Vier-Augen-Prinzip)</h2>
+                    <span class="badge badge-warning">{{ dashboard.pendingConfirmations|length }} offen</span>
+                </div>
+                <p class="text-muted">
+                    Folgende Stempelzeiten wurden nachtraeglich bearbeitet oder nachgetragen. Bitte pruefen Sie die Aenderung und bestaetigen Sie diese oder senden Sie eine Rueckfrage.
+                </p>
+
+                <div class="tt-pending-list">
+                    {% for record in dashboard.pendingConfirmations %}
+                        {% set latestRev = record.revisions is not empty ? record.revisions[0] : null %}
+                        <article class="tt-pending-item">
+                            <div class="tt-pending-item-header">
+                                <div>
+                                    <strong>{{ record.workDateLabel }}</strong>
+                                    <span class="text-muted"> - {{ record.segmentsSummary }} (Pause: {{ record.effectiveBreakMinutes }} min, Netto: {{ record.netFormatted }})</span>
+                                </div>
+                                {% if record.confirmationStatus.value == 'disputed_by_employee' %}
+                                    <span class="badge badge-danger-soft">{{ record.confirmationStatus.label }}</span>
+                                {% else %}
+                                    <span class="badge badge-warning">{{ record.confirmationStatus.label }}</span>
+                                {% endif %}
+                            </div>
+
+                            {% if latestRev is not null %}
+                                <dl class="tt-revision-diff">
+                                    <div>
+                                        <dt>Bearbeitet von</dt>
+                                        <dd>{{ latestRev.editedByDisplayName }} am {{ latestRev.editedAtFormatted }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Begruendung</dt>
+                                        <dd>{{ latestRev.reason }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Vorher</dt>
+                                        <dd>{{ latestRev.previousSummary }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Neu</dt>
+                                        <dd><strong>{{ latestRev.newSummary }}</strong></dd>
+                                    </div>
+                                </dl>
+                            {% endif %}
+
+                            {% if record.employeeDisputeNote %}
+                                <p class="text-muted">
+                                    <strong>Ihre letzte Rueckfrage:</strong> {{ record.employeeDisputeNote }}
+                                </p>
+                            {% endif %}
+
+                            <div class="form-actions">
+                                <form method="post" action="{{ path('app_time_tracking_respond', {facilityId: dashboard.facilityId, recordId: record.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('time_tracking_respond_' ~ record.id) }}">
+                                    <input type="hidden" name="decision" value="confirm">
+                                    <button type="submit" class="btn btn-primary">Aenderung bestaetigen</button>
+                                </form>
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary"
+                                    data-dispute-trigger
+                                    data-dispute-action="{{ path('app_time_tracking_respond', {facilityId: dashboard.facilityId, recordId: record.id}) }}"
+                                    data-dispute-token="{{ csrf_token('time_tracking_respond_' ~ record.id) }}"
+                                    data-dispute-date="{{ record.workDateLabel }}"
+                                >
+                                    Rueckfrage / Einspruch senden
+                                </button>
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
+        {% if not dashboard.hasLinkedStaff %}
+            <section class="card empty-state">
+                <h2>Kein Mitarbeiterdatensatz verknuepft</h2>
+                <p class="text-muted">
+                    Ihrem Benutzerkonto ist aktuell kein Mitarbeiterdatensatz zugeordnet. Fuer eigenes Stempeln muss in der Benutzerverwaltung eine Mitarbeiter-ID verknuepft werden.
+                </p>
+                {% if dashboard.canViewOverview %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Zur Team-Uebersicht</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <section
+                class="card tt-clock-card"
+                data-time-tracking-clock
+                data-server-now="{{ dashboard.currentServerTimeIso }}"
+                data-active-since="{{ dashboard.todayRecord and dashboard.todayRecord.activeSinceIso ? dashboard.todayRecord.activeSinceIso : '' }}"
+                data-status="{{ dashboard.todayStatus.value }}"
+            >
+                <div class="tt-clock-top">
+                    <div>
+                        <p class="text-muted">Mitarbeiter/in: <strong>{{ dashboard.linkedStaffDisplayName }}</strong></p>
+                        <div class="tt-clock-display" data-live-clock>--:--:--</div>
+                        <p class="text-muted" data-elapsed-label>
+                            {% if dashboard.todayStatus.value == 'working' %}
+                                Aktiver Arbeitsblock laeuft: <strong data-elapsed-timer>00:00:00</strong>
+                            {% elseif dashboard.todayStatus.value == 'on_break' %}
+                                Aktive Pause laeuft: <strong data-elapsed-timer>00:00:00</strong>
+                            {% else %}
+                                Aktueller Status: <strong>{{ dashboard.todayStatus.label }}</strong>
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div>
+                        {% set statusBadgeClass = dashboard.todayStatus.value == 'working' ? 'badge-success-soft' : (dashboard.todayStatus.value == 'on_break' ? 'badge-warning' : (dashboard.todayStatus.value == 'checked_out' ? 'badge' : 'badge-muted')) %}
+                        <span class="badge {{ statusBadgeClass }}">{{ dashboard.todayStatus.label }}</span>
+                    </div>
+                </div>
+
+                {% if dashboard.canClockOwn %}
+                    <div class="tt-punch-actions">
+                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                            <input type="hidden" name="action" value="check_in">
+                            <button type="submit" class="btn btn-primary" {% if not dashboard.canCheckIn %}disabled{% endif %}>
+                                {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
+                            </button>
+                        </form>
+
+                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                            <input type="hidden" name="action" value="start_break">
+                            <button type="submit" class="btn btn-secondary" {% if not dashboard.canStartBreak %}disabled{% endif %}>
+                                Pause starten
+                            </button>
+                        </form>
+
+                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                            <input type="hidden" name="action" value="end_break">
+                            <button type="submit" class="btn btn-secondary" {% if not dashboard.canEndBreak %}disabled{% endif %}>
+                                Pause beenden
+                            </button>
+                        </form>
+
+                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                            <input type="hidden" name="action" value="check_out">
+                            <button type="submit" class="btn btn-danger" {% if not dashboard.canCheckOut %}disabled{% endif %}>
+                                Auschecken
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+
+                {% if dashboard.todayRecord is not null %}
+                    {% set today = dashboard.todayRecord %}
+                    <dl class="tt-today-metrics">
+                        <div>
+                            <dt>Heutige Bloecke</dt>
+                            <dd>{{ today.segmentsSummary }}</dd>
+                        </div>
+                        <div>
+                            <dt>Brutto</dt>
+                            <dd>{{ today.grossFormatted }} h</dd>
+                        </div>
+                        <div>
+                            <dt>Pause (gestempelt / wirksam)</dt>
+                            <dd>
+                                {{ today.stampedBreakMinutes }} min / <strong>{{ today.effectiveBreakMinutes }} min</strong>
+                                {% if today.statutoryBreakTopUpMinutes > 0 %}
+                                    <span class="badge badge-warning">+{{ today.statutoryBreakTopUpMinutes }} min gesetzl. Mindestpause</span>
+                                {% endif %}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Netto-Arbeitszeit</dt>
+                            <dd><strong>{{ today.netFormatted }} h</strong></dd>
+                        </div>
+                    </dl>
+                {% endif %}
+            </section>
+
+            <section class="card">
+                <h2>Letzte 14 Tage</h2>
+                {% if dashboard.recentRecords is empty %}
+                    <p class="text-muted">In den letzten 14 Tagen liegen noch keine Stempelzeiten vor.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Datum</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Arbeitszeiten</th>
+                                    <th scope="col">Pause (gest. / wirksam)</th>
+                                    <th scope="col">Netto</th>
+                                    <th scope="col">Pruefstatus</th>
+                                    <th scope="col">Historie</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for record in dashboard.recentRecords %}
+                                    <tr>
+                                        <td>{{ record.workDateLabel }}</td>
+                                        <td><span class="badge badge-muted">{{ record.status.label }}</span></td>
+                                        <td>{{ record.segmentsSummary }}</td>
+                                        <td>
+                                            {{ record.stampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
+                                            {% if record.statutoryBreakTopUpMinutes > 0 %}
+                                                <span class="badge badge-warning">+{{ record.statutoryBreakTopUpMinutes }}m</span>
+                                            {% endif %}
+                                        </td>
+                                        <td><strong>{{ record.netFormatted }}</strong></td>
+                                        <td>
+                                            {% if record.confirmationStatus.value == 'pending_employee_confirmation' %}
+                                                <span class="badge badge-warning">{{ record.confirmationStatus.label }}</span>
+                                            {% elseif record.confirmationStatus.value == 'disputed_by_employee' %}
+                                                <span class="badge badge-danger-soft">{{ record.confirmationStatus.label }}</span>
+                                            {% elseif record.confirmationStatus.value == 'confirmed_by_employee' %}
+                                                <span class="badge badge-success-soft">{{ record.confirmationStatus.label }}</span>
+                                            {% else %}
+                                                <span class="text-muted">Unveraendert</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if record.revisions is not empty %}
+                                                <button type="button" class="btn btn-secondary" data-dialog-open="rev-dialog-{{ record.id }}">
+                                                    Historie ({{ record.revisions|length }})
+                                                </button>
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {% for record in dashboard.recentRecords %}
+                        {% if record.revisions is not empty %}
+                            <dialog id="rev-dialog-{{ record.id }}" class="app-dialog tt-history-dialog" aria-labelledby="rev-title-{{ record.id }}">
+                                <h3 id="rev-title-{{ record.id }}">Revisionshistorie: {{ record.workDateLabel }}</h3>
+                                <div class="tt-revision-list">
+                                    {% for rev in record.revisions %}
+                                        <div class="tt-revision-entry">
+                                            <div><strong>{{ rev.editedByDisplayName }}</strong> ({{ rev.editedAtFormatted }})</div>
+                                            <div><strong>Begruendung:</strong> {{ rev.reason }}</div>
+                                            <div class="text-muted">Vorher: {{ rev.previousSummary }}</div>
+                                            <div>Neu: <strong>{{ rev.newSummary }}</strong></div>
+                                            {% if rev.employeeDecisionLabel %}
+                                                <div class="text-muted">
+                                                    Mitarbeiter-Rueckmeldung: <strong>{{ rev.employeeDecisionLabel }}</strong>
+                                                    {% if rev.employeeDecidedAtFormatted %} am {{ rev.employeeDecidedAtFormatted }}{% endif %}
+                                                    {% if rev.employeeDecisionNote %} - "{{ rev.employeeDecisionNote }}"{% endif %}
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+                                </div>
+                            </dialog>
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+            </section>
+        {% endif %}
+
+        <dialog id="employee-dispute-dialog" class="app-dialog" aria-labelledby="employee-dispute-title">
+            <h2 id="employee-dispute-title">Rueckfrage / Einspruch senden</h2>
+            <p class="text-muted">
+                Arbeitstag: <strong data-dispute-date-label>-</strong>.
+                Bitte schildern Sie kurz die Unstimmigkeit, damit die Leitung den Eintrag erneut pruefen kann.
+            </p>
+            <form method="post" action="" class="form-stack" data-dispute-form>
+                <input type="hidden" name="_token" value="" data-dispute-token-input>
+                <input type="hidden" name="decision" value="dispute">
+
+                <div class="form-field">
+                    <label for="employee-dispute-note">Kommentar / Begruendung (erforderlich)</label>
+                    <textarea id="employee-dispute-note" name="note" rows="3" required minlength="3" placeholder="z. B. Ich habe erst um 16:45 Uhr ausgestempelt."></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger">Rueckfrage absenden</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+{% endblock %}

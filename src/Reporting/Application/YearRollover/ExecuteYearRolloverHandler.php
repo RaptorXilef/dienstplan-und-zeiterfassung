@@ -6,6 +6,7 @@ namespace App\Reporting\Application\YearRollover;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityPlanningYearUpdaterInterface;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -58,7 +59,9 @@ final readonly class ExecuteYearRolloverHandler
         }
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
-        $projection = $this->projectionService->project($sourceSnapshot, $areas);
+        $useTrackedTime = $facility->timeTrackingEnabled
+            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $projection = $this->projectionService->project($sourceSnapshot, $areas, $useTrackedTime);
 
         /** @var list<StaffMemberRecord> $nextYearStaff */
         $nextYearStaff = [];

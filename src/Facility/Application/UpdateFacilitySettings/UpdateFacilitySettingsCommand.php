@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Facility\Application\UpdateFacilitySettings;
 
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -27,6 +28,8 @@ final readonly class UpdateFacilitySettingsCommand
         public ?array $keywordColorGroups = null,
         public bool $updateCarrier = false,
         public ?CarrierId $carrierId = null,
+        public bool $timeTrackingEnabled = false,
+        public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
     ) {
     }
 }

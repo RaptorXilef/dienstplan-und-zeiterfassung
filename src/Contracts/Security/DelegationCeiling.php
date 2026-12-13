@@ -17,6 +17,7 @@ final readonly class DelegationCeiling
             UserRole::Planer => [
                 Permission::StaffCreate,
                 Permission::StaffEdit,
+                Permission::TimeTrackingEditRetroactive,
             ],
             UserRole::Carrier => [
                 Permission::FacilityManageSettings,
@@ -25,6 +26,7 @@ final readonly class DelegationCeiling
                 Permission::StaffDelete,
                 Permission::ScheduleEdit,
                 Permission::ReportRunYearRollover,
+                Permission::TimeTrackingEditRetroactive,
             ],
             UserRole::SuperAdmin,
             UserRole::Admin,

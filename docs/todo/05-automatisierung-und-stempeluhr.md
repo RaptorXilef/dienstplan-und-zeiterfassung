@@ -72,3 +72,44 @@ Pro Mitarbeiter (plus Einrichtungs-Standardwerte):
 - **Arbeitszeitkorrektur-Antrag:** Mitarbeiter beantragt fehlendes Ein-/Auschecken mit Uhrzeit & Begruendung -> Leitung bestaetigt oder lehnt mit 1 Klick ab.
 - **Urlaubs-/AZV-/RT-Antrag:** Mitarbeiter stellt Zeitraum-Antrag -> System zeigt Restkontingent & Ueberschneidungen im Bereich -> Leitung bestaetigt/lehnt mit 1 Klick ab -> bei Genehmigung automatischer Eintrag im Dienstplan.
 - **Krankmeldungs-Assistent (Leitung):** Markiert Mitarbeiter ueber Zeitraum (`von - bis`) als `Krank`, `Krank mit Attest`, `Kindkrank` oder `Karenztag` -> automatische Befuellung aller betroffenen Werktage im Plan.
+
+## 4. Phase 7A - Antraege, Kontingente, Krankmeldungs-Assistent & Plan-Markierungen
+
+- **Urlaubs-/AZV-/RT- & Mehrzeitabbau-Antraege (`src/AbsenceRequests/`):**
+  - Mitarbeiter beantragen Urlaub, AZV, RT oder Mehrzeitabbau (tageweise ODER stundenweise mit Uhrzeit `von - bis`).
+  - Optionale Einrichtungseinstellung: `autoApproveHourlyOvertimeReduction` (stundenweiser Mehrzeitabbau wird automatisch genehmigt).
+  - Leitung genehmigt oder lehnt ab (mit optionaler Begruendung). Bei Genehmigung erfolgt der automatische Eintrag in alle betroffenen Werktage im Dienstplan.
+- **Konfigurierbare Kontingente (Quotas, z. B. Ferien vs. ausserhalb der Ferien):**
+  - Leitung legt Zeitraeume (z. B. `Ferien` mit max. 1 pro Bereich / max. 3 im Haus; Standard ausserhalb der Ferien: max. 2 pro Bereich / max. 4 im Haus) fest.
+  - Bei Antragstellung sehen Mitarbeitende datenschutzkonform freie vs. belegte Kapazitaeten (ohne fremde Gruende).
+  - Optional duerfen auch bereits belegte Zeitraeume beantragt werden; die Leitung sieht dann am Antrag einen deutlichen Kontingent-Hinweis.
+- **Krankmeldungs-Assistent (Leitung):**
+  - Markiert Mitarbeiter ueber Zeitraum (`von - bis`) als `Krank`, `Krank mit Attest`, `Kindkrank` oder `Karenztag` -> automatische Befuellung aller Werktage im Dienstplan.
+- **Arbeitszeitkorrektur-Antrag (Stempeluhr):**
+  - Mitarbeiter beantragt fehlendes Ein-/Auschecken mit Uhrzeit & Begruendung -> Leitung bestaetigt oder lehnt mit 1 Klick ab (aktualisiert `TimeRecord` inkl. Revisionshistorie).
+- **Sichtbarkeit & Auto-Planer-Schutz:**
+  - Vorab bekannte Abwesenheiten (Krankenschein bis Datum X, genehmigter Urlaub, genehmigter Mehrzeitabbau) werden in der manuellen Planungsmatrix deutlich mit Farbe, Symbol und Zeitraum-Badge markiert und im Auto-Planer automatisch respektiert.
+
+## 5. Phase 7B - Diensttausch, Krankheitsvertretung, Teil-Autoplanung & Monatslimits
+
+- **Diensttausch mit individuellen Zeiten (auch bei unterschiedlichen Wochenstunden):**
+  - Beispiel: MA 1 (`09:00-17:30`) und MA 2 (`08:00-14:00`) tauschen und geben jeweils ihre neuen Zeiten an (z. B. MA 1 `07:30-16:00`, MA 2 `11:30-17:30`).
+  - Freigabe: Zustimmung beider Mitarbeitenden ODER Bestaetigung durch Dienstplaner / Leitung.
+- **Krankheitsvertretung & spontane Verlaengerung:**
+  - Uebernahme eines Dienstes eines krankgemeldeten Kollegen (z. B. Spaetdienst) oder Verlaengerung des eigenen Dienstes (z. B. `09:00-15:00` -> `07:30-16:00`) mit Bestaetigung durch Dienstplaner / Leitung.
+- **Nicht-blockierende Besetzungswarnung:**
+  - Verletzt eine Planung oder ein Tausch Frueh-/Spaetdienst, Kernzeit oder Mindestbesetzung, erscheint ein eindeutiger Hinweis, ohne die Weiterarbeit zu blockieren.
+- **1-Klick-Ergaenzung ("Rest automatisch planen"):**
+  - Direkt im Wochenplan: manuell geplante Dienste bleiben unangetastet, nur offene Tage/Mitarbeitende werden regelbasiert ergaenzt.
+- **Monatslimits im Auto-Scheduler:**
+  - Konfigurierbare Monatsgrenzen pro Schichttyp (z. B. max. 5x/Monat Spaetdienst) sowie wochentagsspezifische Monatsgrenzen (z. B. max. 3x/Monat montags Spaetdienst).
+
+## 6. Phase 7C - Stempeluhr Praxis-Feinschliff & Leitungs-Alarme
+
+- **Auscheck-Zeitauswahl bei Abweichung vom Dienstplan:**
+  - Beispiel: Geplant `08:00-14:00`, gestempelt `07:50-14:20` -> Rueckfrage beim Auschecken fuer die Stundenberechnung: `08:00-14:00`, `07:50-14:20`, `08:00-14:20` oder `07:50-14:00` (Roh- und Abrechnungszeit werden transparent gespeichert).
+- **Pausen-Karenzzeit:**
+  - Pro Einrichtung einstellbare Toleranz (z. B. `10` Minuten) beim Aus-/Einchecken der Pause.
+- **Spontane Mehrzeit ohne Pause & Leitungs-Alarme:**
+  - Beispiel: Geplant `08:00-14:00`, spontan bis `14:30` geholfen ohne Pause -> kann als Mehrzeit gezaehlt werden mit sofortigem gesetzlichem Pausen-Hinweis an den Mitarbeiter.
+  - Konfigurierbare Schwellenwerte pro Einrichtung (z. B. ab X Pausen-Hinweisen oder ab Y Minuten Mehrzeit innerhalb von Z Tagen) loesen eine Meldung fuer die Leitung aus.

@@ -74,7 +74,7 @@
 
 ### Phase 6: Optionale Ist-Zeiterfassung (Stempeluhr) & Mitarbeiter-Bestaetigung
 
-- [ ] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 3
+- [x] Siehe `docs/todo/05-automatisierung-und-stempeluhr.md` Abschnitt 3
 
 ### Phase 7: Self-Service Antraege (Zeitkorrektur, Urlaub) & Krankmeldungs-Assistent
 

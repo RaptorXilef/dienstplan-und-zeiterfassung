@@ -65,6 +65,14 @@ final class FacilityAccessVoter extends Voter
             return $this->canEditSchedule($actor, $subject->areaId);
         }
 
+        if ($permission === Permission::TimeTrackingClockOwn) {
+            return $this->canClockOwn($actor, $subject);
+        }
+
+        if ($permission === Permission::TimeTrackingEditRetroactive) {
+            return $this->canEditTimeTrackingRetroactive($actor, $subject->areaId);
+        }
+
         return $actor->hasEffectivePermission($permission);
     }
 
@@ -136,5 +144,51 @@ final class FacilityAccessVoter extends Voter
         $linkedStaffId = $actor->getLinkedStaffId();
 
         return $linkedStaffId !== null && $linkedStaffId->equals($subject->staffId);
+    }
+
+    private function canClockOwn(AuthenticatedActorInterface $actor, FacilityAccessSubject $subject): bool
+    {
+        if (!$actor->hasEffectivePermission(Permission::TimeTrackingClockOwn)) {
+            return false;
+        }
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+        if ($linkedStaffId === null) {
+            return false;
+        }
+
+        if ($subject->staffId !== null) {
+            return $linkedStaffId->equals($subject->staffId);
+        }
+
+        return true;
+    }
+
+    private function canEditTimeTrackingRetroactive(AuthenticatedActorInterface $actor, ?AreaId $targetAreaId): bool
+    {
+        if (!$actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive)) {
+            return false;
+        }
+
+        if ($actor->highestRole() !== UserRole::Planer) {
+            return true;
+        }
+
+        $allowedAreaIds = $actor->getAllowedAreaIds();
+        if ($allowedAreaIds === []) {
+            return true;
+        }
+
+        if ($targetAreaId === null) {
+            return false;
+        }
+
+        foreach ($allowedAreaIds as $allowedAreaId) {
+            if ($allowedAreaId->equals($targetAreaId)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

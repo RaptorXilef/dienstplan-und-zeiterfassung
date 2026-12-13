@@ -7,6 +7,7 @@ namespace App\Facility\Infrastructure\Persistence\Entity;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -59,6 +60,12 @@ class FacilityEntity
      */
     #[ORM\Column(name: 'keyword_color_groups', type: Types::JSON)]
     private array $keywordColorGroups;
+
+    #[ORM\Column(name: 'time_tracking_enabled', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $timeTrackingEnabled = false;
+
+    #[ORM\Column(name: 'overtime_calculation_source', type: Types::STRING, length: 32, enumType: OvertimeCalculationSource::class, options: ['default' => 'schedule'])]
+    private OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -171,6 +178,16 @@ class FacilityEntity
         return $this->keywordColorGroups;
     }
 
+    public function isTimeTrackingEnabled(): bool
+    {
+        return $this->timeTrackingEnabled;
+    }
+
+    public function getOvertimeCalculationSource(): OvertimeCalculationSource
+    {
+        return $this->overtimeCalculationSource;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -206,6 +223,8 @@ class FacilityEntity
         int $defaultViewDetailLevel,
         ?array $keywordColorGroups = null,
         ?\DateTimeImmutable $now = null,
+        bool $timeTrackingEnabled = false,
+        OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -224,11 +243,19 @@ class FacilityEntity
             throw new \InvalidArgumentException(sprintf('Default view detail level must be between %d and %d, got %d.', self::MIN_DETAIL_LEVEL, self::MAX_DETAIL_LEVEL, $defaultViewDetailLevel));
         }
 
+        if ($timeTrackingEnabled && $this->storageMode === FacilityStorageMode::FileZip) {
+            throw new \InvalidArgumentException('Die Live-Stempeluhr erfordert den Datenbank-Modus und kann im Datei-/ZIP-Modus nicht aktiviert werden.');
+        }
+
         $this->name = $trimmedName;
         $this->type = $type;
         $this->planningYear = $planningYear;
         $this->breakCalculationMode = $breakCalculationMode;
         $this->defaultViewDetailLevel = $defaultViewDetailLevel;
+        $this->timeTrackingEnabled = $timeTrackingEnabled;
+        $this->overtimeCalculationSource = $timeTrackingEnabled
+            ? $overtimeCalculationSource
+            : OvertimeCalculationSource::Schedule;
 
         if ($keywordColorGroups !== null) {
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);
@@ -240,6 +267,10 @@ class FacilityEntity
     public function switchStorageMode(FacilityStorageMode $storageMode, ?\DateTimeImmutable $now = null): void
     {
         $this->storageMode = $storageMode;
+        if ($storageMode === FacilityStorageMode::FileZip) {
+            $this->timeTrackingEnabled = false;
+            $this->overtimeCalculationSource = OvertimeCalculationSource::Schedule;
+        }
         $this->touch($now);
     }
 

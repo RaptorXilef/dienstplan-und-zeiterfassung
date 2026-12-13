@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Application\View;
+
+use App\SharedKernel\Domain\Minutes;
+use App\TimeTracking\Domain\PunchSessionStatus;
+use App\TimeTracking\Domain\TimeInterval;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordRevisionEntity;
+
+final readonly class TimeRecordViewFormatter
+{
+    /**
+     * @param list<TimeRecordRevisionEntity> $revisions
+     */
+    public function formatRecord(
+        TimeRecordEntity $record,
+        string $staffDisplayName,
+        ?string $areaId,
+        ?string $areaName,
+        bool $canEdit,
+        bool $canRespond,
+        array $revisions = [],
+    ): TimeRecordView {
+        $segments = $record->getSegments();
+        $breaks = $record->getBreaks();
+
+        $firstSegment = $segments[0] ?? null;
+        $secondSegment = $segments[1] ?? null;
+
+        $activeSinceIso = null;
+        if ($record->getStatus() === PunchSessionStatus::OnBreak && $breaks !== []) {
+            $lastBreak = $breaks[count($breaks) - 1];
+            if ($lastBreak->isOpen()) {
+                $activeSinceIso = $lastBreak->startAt->format(\DateTimeInterface::ATOM);
+            }
+        } elseif ($record->getStatus() === PunchSessionStatus::Working && $segments !== []) {
+            $lastSegment = $segments[count($segments) - 1];
+            if ($lastSegment->isOpen()) {
+                $activeSinceIso = $lastSegment->startAt->format(\DateTimeInterface::ATOM);
+            }
+        }
+
+        $topUp = max(0, $record->getEffectiveBreakMinutes() - $record->getStampedBreakMinutes());
+
+        return new TimeRecordView(
+            id: $record->getId(),
+            staffId: $record->getStaffIdString(),
+            staffDisplayName: $staffDisplayName,
+            areaId: $areaId,
+            areaName: $areaName,
+            workDateIso: $record->getWorkDateIso(),
+            workDateLabel: $record->getWorkDate()->format('d.m.Y'),
+            status: $record->getStatus(),
+            segmentsSummary: $this->formatSegments($segments),
+            block1Start: $firstSegment?->startAt->format('H:i'),
+            block1End: $firstSegment?->endAt?->format('H:i'),
+            block2Start: $secondSegment?->startAt->format('H:i'),
+            block2End: $secondSegment?->endAt?->format('H:i'),
+            stampedBreakMinutes: $record->getStampedBreakMinutes(),
+            effectiveBreakMinutes: $record->getEffectiveBreakMinutes(),
+            statutoryBreakTopUpMinutes: $topUp,
+            grossMinutes: $record->getGrossMinutes(),
+            grossFormatted: Minutes::fromInt($record->getGrossMinutes())->format(),
+            netMinutes: $record->getNetMinutes(),
+            netFormatted: Minutes::fromInt($record->getNetMinutes())->format(),
+            wasRetroactivelyEdited: $record->wasRetroactivelyEdited(),
+            confirmationStatus: $record->getConfirmationStatus(),
+            employeeDisputeNote: $record->getEmployeeDisputeNote(),
+            confirmedAtFormatted: $record->getConfirmedAt()?->format('d.m.Y H:i'),
+            activeSinceIso: $activeSinceIso,
+            canEdit: $canEdit,
+            canRespond: $canRespond,
+            revisions: array_map(
+                fn (TimeRecordRevisionEntity $rev): TimeRecordRevisionView => $this->formatRevision($rev),
+                $revisions,
+            ),
+        );
+    }
+
+    public function formatRevision(TimeRecordRevisionEntity $revision): TimeRecordRevisionView
+    {
+        $decision = $revision->getEmployeeDecision();
+        $decisionLabel = match ($decision) {
+            TimeRecordRevisionEntity::DECISION_CONFIRMED => 'Bestaetigt',
+            TimeRecordRevisionEntity::DECISION_DISPUTED => 'Rueckfrage / Einspruch',
+            default => null,
+        };
+
+        return new TimeRecordRevisionView(
+            id: $revision->getId(),
+            editedByDisplayName: $revision->getEditedByDisplayName(),
+            editedAtFormatted: $revision->getEditedAt()->format('d.m.Y H:i'),
+            reason: $revision->getReason(),
+            previousSummary: $this->formatSnapshot($revision->getPreviousSnapshotJson()),
+            newSummary: $this->formatSnapshot($revision->getNewSnapshotJson()),
+            employeeDecision: $decision,
+            employeeDecisionLabel: $decisionLabel,
+            employeeDecisionNote: $revision->getEmployeeDecisionNote(),
+            employeeDecidedAtFormatted: $revision->getEmployeeDecidedAt()?->format('d.m.Y H:i'),
+        );
+    }
+
+    /**
+     * @param list<TimeInterval> $segments
+     */
+    private function formatSegments(array $segments): string
+    {
+        if ($segments === []) {
+            return '-';
+        }
+
+        $parts = [];
+        foreach ($segments as $segment) {
+            $start = $segment->startAt->format('H:i');
+            $end = $segment->endAt !== null ? $segment->endAt->format('H:i') : 'offen';
+            $parts[] = $start.'-'.$end;
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
+     * @param array<string, mixed>|null $snapshot
+     */
+    private function formatSnapshot(?array $snapshot): string
+    {
+        if ($snapshot === null) {
+            return 'Kein vorheriger Eintrag (nachgetragen)';
+        }
+
+        $rawSegments = $snapshot['segments'] ?? [];
+        $intervals = [];
+        if (is_array($rawSegments)) {
+            foreach ($rawSegments as $rawSegment) {
+                if (is_array($rawSegment)) {
+                    try {
+                        $intervals[] = TimeInterval::fromArray($rawSegment);
+                    } catch (\InvalidArgumentException) {
+                        // ignore malformed historical item
+                    }
+                }
+            }
+        }
+
+        $segmentsText = $this->formatSegments($intervals);
+        $rawBreak = $snapshot['effectiveBreakMinutes'] ?? ($snapshot['stampedBreakMinutes'] ?? 0);
+        $rawNet = $snapshot['netMinutes'] ?? 0;
+        $breakMinutes = is_int($rawBreak) ? $rawBreak : 0;
+        $netMinutes = is_int($rawNet) ? $rawNet : 0;
+
+        return sprintf(
+            '%s | Pause: %d min | Netto: %s',
+            $segmentsText,
+            $breakMinutes,
+            Minutes::fromInt($netMinutes)->format(),
+        );
+    }
+}

@@ -6,6 +6,8 @@ namespace App\Reporting\Application\Projection;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\TimeTracking\TrackedDaySummary;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -20,6 +22,7 @@ use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounters;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\BreakCalculator;
 use App\ShiftPlanning\Domain\DailyShiftEntry;
 use App\ShiftPlanning\Domain\RollingAccounts;
 use App\ShiftPlanning\Domain\WeeklyBalanceCalculator;
@@ -31,6 +34,8 @@ final readonly class AnnualWorkspaceProjectionService
     public function __construct(
         private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
         private WeeklyBalanceCalculator $weeklyCalculator = new WeeklyBalanceCalculator(),
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
+        private BreakCalculator $breakCalculator = new BreakCalculator(),
     ) {
     }
 
@@ -40,6 +45,7 @@ final readonly class AnnualWorkspaceProjectionService
     public function project(
         WorkspaceSnapshot $snapshot,
         ?array $areasOverride = null,
+        bool $useTrackedTime = false,
     ): WorkspaceAnnualProjection {
         $planningYear = $snapshot->planningYear;
         $weeksInYear = IsoWeek::weeksInYear($planningYear);
@@ -58,6 +64,11 @@ final readonly class AnnualWorkspaceProjectionService
             $weeksByNumber[$weekRecord->weekNumber] = $weekRecord;
         }
 
+        /** @var array<string, array<string, TrackedDaySummary>> $trackedByStaffAndDate */
+        $trackedByStaffAndDate = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
+            ? $this->trackedWorkTimeProvider->findConfirmedOrActiveForYear($snapshot->facilityId, $planningYear)
+            : [];
+
         /** @var array<string, EmployeeAnnualProjection> $employeesByStaffId */
         $employeesByStaffId = [];
 
@@ -73,6 +84,7 @@ final readonly class AnnualWorkspaceProjectionService
                 weeksInYear: $weeksInYear,
                 weeksByNumber: $weeksByNumber,
                 breakMode: $breakMode,
+                trackedDaysByDate: $trackedByStaffAndDate[$staff->id->toString()] ?? [],
             );
         }
 
@@ -108,7 +120,8 @@ final readonly class AnnualWorkspaceProjectionService
     }
 
     /**
-     * @param array<int, WeekScheduleRecord> $weeksByNumber
+     * @param array<int, WeekScheduleRecord>   $weeksByNumber
+     * @param array<string, TrackedDaySummary> $trackedDaysByDate
      */
     private function projectEmployee(
         StaffMemberRecord $staff,
@@ -117,6 +130,7 @@ final readonly class AnnualWorkspaceProjectionService
         int $weeksInYear,
         array $weeksByNumber,
         BreakCalculationMode $breakMode,
+        array $trackedDaysByDate = [],
     ): EmployeeAnnualProjection {
         $startOvertimeBalance = Minutes::fromInt($staff->overtimeCarryoverMinutes);
         $startAccounts = new RollingAccounts(
@@ -149,12 +163,58 @@ final readonly class AnnualWorkspaceProjectionService
             $domainDays = [];
             /** @var array<int, ?DayEntryRecord> $dayRecords */
             $dayRecords = [];
+            /** @var array<int, ?TrackedDaySummary> $appliedTrackedDays */
+            $appliedTrackedDays = [];
+            /** @var array<int, ?ShiftBlockRecord> $displayBlock1 */
+            $displayBlock1 = [];
+            /** @var array<int, ?ShiftBlockRecord> $displayBlock2 */
+            $displayBlock2 = [];
 
             for ($day = 1; $day <= 5; ++$day) {
+                $date = $isoWeek->weekday($day);
+                $isoDate = $date->format('Y-m-d');
                 $dayRecord = $employeeRow?->days[$day] ?? null;
                 $dayRecords[$day] = $dayRecord;
                 $facilityNotice = $facilityNotices[$day] ?? null;
-                $domainDays[] = $this->toDailyShiftEntry($dayRecord, $facilityNotice);
+
+                $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
+                if ($trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice)) {
+                    $trackedBlock1 = new ShiftBlockRecord(
+                        startHour: $trackedDay->checkInHour,
+                        startMinute: $trackedDay->checkInMinute,
+                        endHour: $trackedDay->checkOutHour,
+                        endMinute: $trackedDay->checkOutMinute,
+                    );
+                    $trackedBlock2 = (
+                        $trackedDay->secondBlockStartHour !== null
+                        && $trackedDay->secondBlockStartMinute !== null
+                        && $trackedDay->secondBlockEndHour !== null
+                        && $trackedDay->secondBlockEndMinute !== null
+                    ) ? new ShiftBlockRecord(
+                        startHour: $trackedDay->secondBlockStartHour,
+                        startMinute: $trackedDay->secondBlockStartMinute,
+                        endHour: $trackedDay->secondBlockEndHour,
+                        endMinute: $trackedDay->secondBlockEndMinute,
+                    ) : null;
+
+                    $appliedTrackedDays[$day] = $trackedDay;
+                    $displayBlock1[$day] = $trackedBlock1;
+                    $displayBlock2[$day] = $trackedBlock2;
+                    $domainDays[] = $this->toTrackedDailyShiftEntry(
+                        trackedDay: $trackedDay,
+                        trackedBlock1: $trackedBlock1,
+                        trackedBlock2: $trackedBlock2,
+                        scheduleRecord: $dayRecord,
+                        facilityDayNotice: $facilityNotice,
+                        isMinor: $staff->isMinor,
+                        breakMode: $breakMode,
+                    );
+                } else {
+                    $appliedTrackedDays[$day] = null;
+                    $displayBlock1[$day] = $dayRecord?->block1;
+                    $displayBlock2[$day] = $dayRecord?->block2;
+                    $domainDays[] = $this->toDailyShiftEntry($dayRecord, $facilityNotice);
+                }
             }
 
             $baseWorkdays = ($employeeRow !== null && $employeeRow->weeklyWorkDaysOverride !== null)
@@ -209,14 +269,16 @@ final readonly class AnnualWorkspaceProjectionService
                     override: $dayRecord?->timesheetRemarkOverride,
                 );
 
+                $appliedTracked = $appliedTrackedDays[$day];
+
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
                     date: $date,
                     isoDate: $isoDate,
                     isoYear: $planningYear,
                     weekNumber: $weekNumber,
                     dayOfWeek: $day,
-                    block1: $dayRecord?->block1,
-                    block2: $dayRecord?->block2,
+                    block1: $displayBlock1[$day],
+                    block2: $displayBlock2[$day],
                     rawDayNote: $rawNote,
                     facilityDayNotice: $facilityNotice,
                     timesheetRemarkOverride: $dayRecord?->timesheetRemarkOverride,
@@ -231,6 +293,9 @@ final readonly class AnnualWorkspaceProjectionService
                     dailyDelta: $dailyDelta,
                     absenceCategory: $dayResult->absenceCategory,
                     hasAnyEntry: $hasAnyEntry,
+                    trackedTimeUsed: $appliedTracked !== null,
+                    wasRetroactivelyEdited: $appliedTracked !== null && $appliedTracked->wasRetroactivelyEdited,
+                    trackedConfirmationStatus: $appliedTracked?->confirmationStatus,
                 );
             }
         }
@@ -282,6 +347,55 @@ final readonly class AnnualWorkspaceProjectionService
             manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal,
             manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes),
             overrideWeeklyTargetHours: $record->weeklyHoursOverride,
+        );
+    }
+
+    private function shouldApplyTrackedDay(?DayEntryRecord $scheduleRecord, ?string $facilityDayNotice): bool
+    {
+        if ($this->catalog->isFacilityFreeDay($facilityDayNotice)) {
+            return false;
+        }
+
+        $category = $this->catalog->classify($scheduleRecord?->dayNote);
+        if ($category === AbsenceCategory::FullPaid) {
+            return false;
+        }
+
+        return true;
+    }
+
+    private function toTrackedDailyShiftEntry(
+        TrackedDaySummary $trackedDay,
+        ShiftBlockRecord $trackedBlock1,
+        ?ShiftBlockRecord $trackedBlock2,
+        ?DayEntryRecord $scheduleRecord,
+        ?string $facilityDayNotice,
+        bool $isMinor,
+        BreakCalculationMode $breakMode,
+    ): DailyShiftEntry {
+        $firstRange = $this->toTimeRange($trackedBlock1);
+        $secondRange = $this->toTimeRange($trackedBlock2);
+
+        $autoBreak = $this->breakCalculator->calculate(
+            firstBlock: $firstRange,
+            secondBlock: $secondRange,
+            isYouth: $isMinor,
+            mode: $breakMode,
+            note: $scheduleRecord?->dayNote,
+            facilityDayInfo: $facilityDayNotice,
+        )->automaticBreak->toInt();
+
+        $breakAdjustment = $trackedDay->effectiveBreakMinutes - $autoBreak;
+
+        return new DailyShiftEntry(
+            firstBlock: $firstRange,
+            secondBlock: $secondRange,
+            note: $scheduleRecord?->dayNote,
+            facilityDayInfo: $facilityDayNotice,
+            manualBreakCorrection: Minutes::fromInt($breakAdjustment),
+            manualOvertimeCorrectionDecimalHours: $scheduleRecord !== null ? $scheduleRecord->manualOvertimeCorrectionDecimal : 0.0,
+            manualOvertimeCorrectionTime: Minutes::fromInt($scheduleRecord !== null ? $scheduleRecord->manualOvertimeCorrectionMinutes : 0),
+            overrideWeeklyTargetHours: $scheduleRecord?->weeklyHoursOverride,
         );
     }
 

@@ -103,7 +103,7 @@
 
             {% if planerDelegatablePermissions is not empty %}
                 <fieldset class="form-field">
-                    <legend>Optionale Mitarbeiter-Rechte fuer Dienstplaner (Loeschen bleibt gesperrt)</legend>
+                    <legend>Optionale delegierbare Rechte fuer Dienstplaner (Mitarbeitende &amp; Stempeluhr; Loeschen bleibt gesperrt)</legend>
                     {% for perm in planerDelegatablePermissions %}
                         <label class="checkbox-field">
                             <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">

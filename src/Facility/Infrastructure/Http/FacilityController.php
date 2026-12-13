@@ -7,6 +7,7 @@ namespace App\Facility\Infrastructure\Http;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -85,6 +86,10 @@ final class FacilityController extends AbstractController
                 'manageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
                     || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
                 'viewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+                'viewTimeTracking' => $facility->isTimeTrackingEnabled() && (
+                    $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
+                    || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
+                ),
                 'accessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
                     || $this->isGranted(Permission::StaffCreate->value, $subject)
                     || $this->isGranted(Permission::StaffEdit->value, $subject)
@@ -193,9 +198,14 @@ final class FacilityController extends AbstractController
             'facilityTypes' => FacilityType::cases(),
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
+            'overtimeCalculationSources' => OvertimeCalculationSource::cases(),
             'carriers' => $canManageCarriers ? $this->carrierRepository->findAllOrdered() : [],
             'canManageCarriers' => $canManageCarriers,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewTimeTracking' => $facility->isTimeTrackingEnabled() && (
+                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
+            ),
             'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
                 || $actor->hasEffectivePermission(Permission::ScheduleEdit),
             'canSwitchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
@@ -255,6 +265,19 @@ final class FacilityController extends AbstractController
             }
         }
 
+        $rawOvertimeSource = $request->request->getString(
+            'overtime_calculation_source',
+            OvertimeCalculationSource::Schedule->value,
+        );
+        $overtimeCalculationSource = OvertimeCalculationSource::tryFrom($rawOvertimeSource);
+        if ($overtimeCalculationSource === null) {
+            $this->addFlash('error', 'Ungueltige Quelle fuer die Ueberstundenberechnung.');
+
+            return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+        }
+
+        $timeTrackingEnabled = $request->request->getBoolean('time_tracking_enabled', false);
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -265,6 +288,8 @@ final class FacilityController extends AbstractController
                 defaultViewDetailLevel: $request->request->getInt('default_view_detail_level'),
                 updateCarrier: $updateCarrier,
                 carrierId: $carrierId,
+                timeTrackingEnabled: $timeTrackingEnabled,
+                overtimeCalculationSource: $overtimeCalculationSource,
             ));
 
             if ($requestedStorageMode !== null) {

@@ -448,7 +448,8 @@
     }
 
     & input,
-    & select {
+    & select,
+    & textarea {
       width: 100%;
       padding: 0.55rem 0.7rem;
       border: 1px solid var(--color-border);
@@ -827,6 +828,131 @@
   .auto-matrix-cell-holiday {
     background-color: color-mix(in srgb, var(--color-muted) 10%, var(--color-surface));
   }
+
+  .tt-clock-card {
+    display: grid;
+    gap: 1.25rem;
+  }
+
+  .tt-clock-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .tt-clock-display {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--color-text);
+  }
+
+  .tt-punch-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .tt-today-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.85rem;
+    margin: 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border);
+
+    & dt {
+      font-size: 0.85rem;
+      color: var(--color-muted);
+    }
+
+    & dd {
+      margin: 0.2rem 0 0;
+      font-weight: 500;
+    }
+  }
+
+  .tt-pending-card {
+    border-color: var(--color-warning-border);
+    background-color: color-mix(in srgb, var(--color-warning) 5%, var(--color-surface));
+  }
+
+  .tt-pending-list {
+    display: grid;
+    gap: 1rem;
+    margin-top: 0.9rem;
+  }
+
+  .tt-pending-item {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+  }
+
+  .tt-pending-item-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .tt-revision-diff {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 0.65rem;
+    margin: 0;
+    padding: 0.75rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+
+    & dt {
+      font-size: 0.8rem;
+      color: var(--color-muted);
+    }
+
+    & dd {
+      margin: 0.15rem 0 0;
+    }
+  }
+
+  .tt-summary-badges {
+    margin-top: 0.9rem;
+  }
+
+  .tt-dispute-callout {
+    margin-top: 0.4rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-error-bg);
+    border: 1px solid var(--color-error-border);
+    font-size: 0.85rem;
+    color: var(--color-danger);
+  }
+
+  .tt-revision-list {
+    display: grid;
+    gap: 0.75rem;
+    margin-block: 1rem;
+    max-height: 22rem;
+    overflow-y: auto;
+  }
+
+  .tt-revision-entry {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    font-size: 0.9rem;
+  }
 }
 
 @layer modals {
@@ -841,5 +967,10 @@
     &::backdrop {
       background-color: color-mix(in srgb, var(--color-text) 45%, transparent);
     }
+  }
+
+  .tt-history-dialog,
+  .tt-edit-dialog {
+    width: min(40rem, calc(100% - 2rem));
   }
 }

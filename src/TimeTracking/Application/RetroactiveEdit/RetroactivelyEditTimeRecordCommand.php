@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Application\RetroactiveEdit;
+
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+
+final readonly class RetroactivelyEditTimeRecordCommand
+{
+    public function __construct(
+        public FacilityId $facilityId,
+        public StaffId $staffId,
+        public string $workDateIso,
+        public string $block1Start,
+        public string $block1End,
+        public ?string $block2Start,
+        public ?string $block2End,
+        public int $stampedBreakMinutes,
+        public string $reason,
+        public AuthenticatedActorInterface $actor,
+    ) {
+    }
+}

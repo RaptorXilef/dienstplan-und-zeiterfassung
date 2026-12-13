@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Application\Dashboard;
+
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\OvertimeCalculationSource;
+use App\TimeTracking\Application\View\TimeRecordView;
+use App\TimeTracking\Domain\PunchSessionStatus;
+
+final readonly class EmployeeClockDashboardView
+{
+    /**
+     * @param list<TimeRecordView> $pendingConfirmations
+     * @param list<TimeRecordView> $recentRecords
+     */
+    public function __construct(
+        public string $facilityId,
+        public string $facilityName,
+        public FacilityStorageMode $storageMode,
+        public bool $timeTrackingEnabled,
+        public OvertimeCalculationSource $overtimeCalculationSource,
+        public bool $canClockOwn,
+        public bool $canViewOverview,
+        public bool $hasLinkedStaff,
+        public ?string $linkedStaffId,
+        public ?string $linkedStaffDisplayName,
+        public string $todayIso,
+        public string $todayLabel,
+        public string $currentServerTimeIso,
+        public PunchSessionStatus $todayStatus,
+        public ?TimeRecordView $todayRecord,
+        public bool $canCheckIn,
+        public bool $canStartBreak,
+        public bool $canEndBreak,
+        public bool $canCheckOut,
+        public array $pendingConfirmations,
+        public array $recentRecords,
+    ) {
+    }
+}

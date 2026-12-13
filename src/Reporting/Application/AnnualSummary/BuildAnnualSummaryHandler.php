@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\AnnualSummary;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
@@ -56,7 +57,9 @@ final readonly class BuildAnnualSummaryHandler
         }
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
-        $projection = $this->projectionService->project($snapshot, $areas);
+        $useTrackedTime = $facility->timeTrackingEnabled
+            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $projection = $this->projectionService->project($snapshot, $areas, $useTrackedTime);
 
         /** @var list<AnnualSummaryRowView> $rows */
         $rows = [];

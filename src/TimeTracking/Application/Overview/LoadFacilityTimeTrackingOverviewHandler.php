@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Application\Overview;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\SharedKernel\Domain\ClockInterface;
+use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
+use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
+use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
+use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
+use App\TimeTracking\Application\TimeTrackingNotFoundException;
+use App\TimeTracking\Application\View\TimeRecordViewFormatter;
+use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
+
+final readonly class LoadFacilityTimeTrackingOverviewHandler
+{
+    /** @var array<int, string> */
+    private const array MONTH_NAMES = [
+        1 => 'Januar',
+        2 => 'Februar',
+        3 => 'Maerz',
+        4 => 'April',
+        5 => 'Mai',
+        6 => 'Juni',
+        7 => 'Juli',
+        8 => 'August',
+        9 => 'September',
+        10 => 'Oktober',
+        11 => 'November',
+        12 => 'Dezember',
+    ];
+
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private TimeRecordRepositoryInterface $timeRecordRepository,
+        private TimeRecordRevisionRepositoryInterface $revisionRepository,
+        private ClockInterface $clock,
+        private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+        private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
+    ) {
+    }
+
+    public function handle(LoadFacilityTimeTrackingOverviewQuery $query): FacilityTimeTrackingOverviewView
+    {
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if ($facility === null) {
+            throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
+        }
+
+        if (!$this->accessPolicy->canViewAll($query->actor, $facility)) {
+            throw new TimeTrackingAccessDeniedException('Keine Berechtigung zur Einsicht der Team-Stempelzeiten.');
+        }
+
+        $year = max(2000, min(2100, $query->year));
+        $month = max(1, min(12, $query->month));
+        $monthStart = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month));
+        $monthEnd = $monthStart->modify('last day of this month');
+        $todayIso = $this->clock->today()->format('Y-m-d');
+        $defaultEditDateIso = str_starts_with($todayIso, sprintf('%04d-%02d-', $year, $month))
+            ? $todayIso
+            : $monthStart->format('Y-m-d');
+
+        $isEnabled = $facility->timeTrackingEnabled && $facility->storageMode === FacilityStorageMode::Database;
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $areaNamesById = [];
+        $availableAreas = [];
+        foreach ($areas as $area) {
+            $areaNamesById[$area->id->toString()] = $area->name;
+            if ($this->accessPolicy->canViewStaffInOverview($query->actor, $facility, $area->id)) {
+                $availableAreas[] = [
+                    'id' => $area->id->toString(),
+                    'name' => $area->name,
+                ];
+            }
+        }
+
+        $snapshot = $this->workspaceRepository->load($query->facilityId, $year);
+        if ($snapshot === null && $facility->planningYear !== $year) {
+            $snapshot = $this->workspaceRepository->load($query->facilityId, $facility->planningYear);
+        }
+
+        /** @var array<string, StaffMemberRecord> $staffById */
+        $staffById = [];
+        $editableStaffOptions = [];
+        if ($snapshot !== null) {
+            foreach ($snapshot->staffMembers as $member) {
+                $staffById[$member->id->toString()] = $member;
+                if ($this->accessPolicy->canEditRetroactiveForStaff($query->actor, $facility, $member->areaId)) {
+                    $editableStaffOptions[] = [
+                        'id' => $member->id->toString(),
+                        'displayName' => $member->displayName,
+                        'areaName' => $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
+                    ];
+                }
+            }
+        }
+
+        $canEditAny = $isEnabled && $this->accessPolicy->canEditAnyRetroactive($query->actor, $facility) && $editableStaffOptions !== [];
+
+        $statusFilter = in_array($query->statusFilter, [
+            LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL,
+            LoadFacilityTimeTrackingOverviewQuery::FILTER_EDITED,
+            LoadFacilityTimeTrackingOverviewQuery::FILTER_PENDING,
+            LoadFacilityTimeTrackingOverviewQuery::FILTER_DISPUTED,
+            LoadFacilityTimeTrackingOverviewQuery::FILTER_CONFIRMED,
+        ], true) ? $query->statusFilter : LoadFacilityTimeTrackingOverviewQuery::FILTER_ALL;
+
+        $records = $isEnabled
+            ? $this->timeRecordRepository->findByFacilityInRange($query->facilityId, $monthStart, $monthEnd)
+            : [];
+
+        $recordIds = array_map(
+            static fn ($record): string => $record->getId(),
+            $records,
+        );
+        $revisionsByRecordId = $this->revisionRepository->findByTimeRecordIds($recordIds);
+
+        $totalCount = 0;
+        $editedCount = 0;
+        $pendingCount = 0;
+        $disputedCount = 0;
+        $confirmedCount = 0;
+        $filteredViews = [];
+
+        foreach ($records as $record) {
+            $staffIdStr = $record->getStaffIdString();
+            $staff = $staffById[$staffIdStr] ?? null;
+            $staffAreaId = $staff?->areaId;
+
+            if (!$this->accessPolicy->canViewStaffInOverview($query->actor, $facility, $staffAreaId)) {
+                continue;
+            }
+
+            if ($query->selectedAreaId !== null && ($staffAreaId === null || !$query->selectedAreaId->equals($staffAreaId))) {
+                continue;
+            }
+
+            ++$totalCount;
+            if ($record->wasRetroactivelyEdited()) {
+                ++$editedCount;
+            }
+            if ($record->getConfirmationStatus() === TimeEntryConfirmationStatus::PendingEmployeeConfirmation) {
+                ++$pendingCount;
+            } elseif ($record->getConfirmationStatus() === TimeEntryConfirmationStatus::DisputedByEmployee) {
+                ++$disputedCount;
+            } elseif ($record->getConfirmationStatus() === TimeEntryConfirmationStatus::ConfirmedByEmployee) {
+                ++$confirmedCount;
+            }
+
+            $matchesFilter = match ($statusFilter) {
+                LoadFacilityTimeTrackingOverviewQuery::FILTER_EDITED => $record->wasRetroactivelyEdited(),
+                LoadFacilityTimeTrackingOverviewQuery::FILTER_PENDING => $record->getConfirmationStatus() === TimeEntryConfirmationStatus::PendingEmployeeConfirmation,
+                LoadFacilityTimeTrackingOverviewQuery::FILTER_DISPUTED => $record->getConfirmationStatus() === TimeEntryConfirmationStatus::DisputedByEmployee,
+                LoadFacilityTimeTrackingOverviewQuery::FILTER_CONFIRMED => $record->getConfirmationStatus() === TimeEntryConfirmationStatus::ConfirmedByEmployee,
+                default => true,
+            };
+
+            if (!$matchesFilter) {
+                continue;
+            }
+
+            $areaIdStr = $staffAreaId?->toString();
+            $areaName = $areaIdStr !== null ? ($areaNamesById[$areaIdStr] ?? null) : null;
+            $staffName = $staff !== null ? $staff->displayName : $staffIdStr;
+            $canEditRecord = $staff !== null
+                && $this->accessPolicy->canEditRetroactiveForStaff($query->actor, $facility, $staffAreaId);
+
+            $filteredViews[] = $this->formatter->formatRecord(
+                record: $record,
+                staffDisplayName: $staffName,
+                areaId: $areaIdStr,
+                areaName: $areaName,
+                canEdit: $canEditRecord,
+                canRespond: false,
+                revisions: $revisionsByRecordId[$record->getId()] ?? [],
+            );
+        }
+
+        return new FacilityTimeTrackingOverviewView(
+            facilityId: $facility->id->toString(),
+            facilityName: $facility->name,
+            storageMode: $facility->storageMode,
+            timeTrackingEnabled: $isEnabled,
+            overtimeCalculationSource: $facility->overtimeCalculationSource,
+            year: $year,
+            month: $month,
+            monthLabel: self::MONTH_NAMES[$month].' '.$year,
+            selectedMonthValue: sprintf('%04d-%02d', $year, $month),
+            selectedAreaId: $query->selectedAreaId?->toString(),
+            statusFilter: $statusFilter,
+            canEditAny: $canEditAny,
+            totalCount: $totalCount,
+            editedCount: $editedCount,
+            pendingCount: $pendingCount,
+            disputedCount: $disputedCount,
+            confirmedCount: $confirmedCount,
+            records: $filteredViews,
+            availableAreas: $availableAreas,
+            editableStaffOptions: $editableStaffOptions,
+            defaultEditDateIso: $defaultEditDateIso,
+        );
+    }
+}

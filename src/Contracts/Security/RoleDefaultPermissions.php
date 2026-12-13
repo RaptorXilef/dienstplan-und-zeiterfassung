@@ -35,6 +35,9 @@ final readonly class RoleDefaultPermissions
                 Permission::EmployeeViewOwnRecords,
                 Permission::ReportViewAnnual,
                 Permission::ReportRunYearRollover,
+                Permission::TimeTrackingClockOwn,
+                Permission::TimeTrackingViewAll,
+                Permission::TimeTrackingEditRetroactive,
             ],
 
             UserRole::Carrier => [
@@ -47,6 +50,7 @@ final readonly class RoleDefaultPermissions
                 Permission::ScheduleViewPublic,
                 Permission::ScheduleViewSensitive,
                 Permission::ReportViewAnnual,
+                Permission::TimeTrackingViewAll,
             ],
 
             UserRole::Leitung => [
@@ -64,6 +68,9 @@ final readonly class RoleDefaultPermissions
                 Permission::ScheduleEdit,
                 Permission::ReportViewAnnual,
                 Permission::ReportRunYearRollover,
+                Permission::TimeTrackingClockOwn,
+                Permission::TimeTrackingViewAll,
+                Permission::TimeTrackingEditRetroactive,
             ],
 
             UserRole::Planer => [
@@ -71,12 +78,15 @@ final readonly class RoleDefaultPermissions
                 Permission::StaffViewPlanningData,
                 Permission::ScheduleViewPublic,
                 Permission::ScheduleEdit,
+                Permission::TimeTrackingClockOwn,
+                Permission::TimeTrackingViewAll,
             ],
 
             UserRole::Mitarbeiter => [
                 Permission::FacilityView,
                 Permission::ScheduleViewPublic,
                 Permission::EmployeeViewOwnRecords,
+                Permission::TimeTrackingClockOwn,
             ],
         };
     }

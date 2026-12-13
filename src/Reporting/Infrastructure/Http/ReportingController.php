@@ -122,7 +122,7 @@ final class ReportingController extends AbstractController
             'canViewTimesheet' => $canViewTimesheet,
             'timesheetStaff' => $timesheetStaff,
             'periodStaff' => $periodStaff,
-            ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }
 
@@ -226,7 +226,7 @@ final class ReportingController extends AbstractController
             'timesheet' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
-            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
 
@@ -344,7 +344,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/area_schedule.html.twig', [
             'report' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
 
@@ -391,7 +391,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/employee_schedule.html.twig', [
             'report' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
 
@@ -425,7 +425,7 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/annual_summary.html.twig', [
             'summary' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
 
@@ -462,7 +462,7 @@ final class ReportingController extends AbstractController
             'preview' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'rolloverCsrfTokenId' => sprintf('year_rollover_%s_%d', $view->facilityId, $view->sourceYear),
-            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
 
@@ -543,8 +543,11 @@ final class ReportingController extends AbstractController
     /**
      * @return array<string, bool>
      */
-    private function buildNavigationPermissions(FacilityId $facilityId, ?\App\SharedKernel\Domain\CarrierId $carrierId = null): array
-    {
+    private function buildNavigationPermissions(
+        FacilityId $facilityId,
+        ?\App\SharedKernel\Domain\CarrierId $carrierId = null,
+        bool $timeTrackingEnabled = false,
+    ): array {
         $subject = FacilityAccessSubject::forFacility($facilityId, $carrierId);
 
         return [
@@ -554,6 +557,10 @@ final class ReportingController extends AbstractController
             'canViewSensitive' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject),
             'canViewAnnual' => $this->isGranted(Permission::ReportViewAnnual->value, $subject),
             'canRunYearRollover' => $this->isGranted(Permission::ReportRunYearRollover->value, $subject),
+            'canViewTimeTracking' => $timeTrackingEnabled && (
+                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
+            ),
             'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
                 || $this->isGranted(Permission::StaffCreate->value, $subject)
                 || $this->isGranted(Permission::StaffEdit->value, $subject)

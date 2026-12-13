@@ -102,7 +102,7 @@
             {% set currentDelegated = targetUser.delegatedPermissionValues %}
             {% if planerDelegatablePermissions is not empty %}
                 <fieldset class="form-field">
-                    <legend>Delegierte Mitarbeiter-Rechte fuer Dienstplaner (Loeschen bleibt gesperrt)</legend>
+                    <legend>Delegierte Rechte fuer Dienstplaner (Mitarbeitende &amp; Stempeluhr; Loeschen bleibt gesperrt)</legend>
                     {% for perm in planerDelegatablePermissions %}
                         <label class="checkbox-field">
                             <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>

@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Application\View;
+
+use App\TimeTracking\Domain\PunchSessionStatus;
+use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
+
+final readonly class TimeRecordView
+{
+    /**
+     * @param list<TimeRecordRevisionView> $revisions
+     */
+    public function __construct(
+        public string $id,
+        public string $staffId,
+        public string $staffDisplayName,
+        public ?string $areaId,
+        public ?string $areaName,
+        public string $workDateIso,
+        public string $workDateLabel,
+        public PunchSessionStatus $status,
+        public string $segmentsSummary,
+        public ?string $block1Start,
+        public ?string $block1End,
+        public ?string $block2Start,
+        public ?string $block2End,
+        public int $stampedBreakMinutes,
+        public int $effectiveBreakMinutes,
+        public int $statutoryBreakTopUpMinutes,
+        public int $grossMinutes,
+        public string $grossFormatted,
+        public int $netMinutes,
+        public string $netFormatted,
+        public bool $wasRetroactivelyEdited,
+        public TimeEntryConfirmationStatus $confirmationStatus,
+        public ?string $employeeDisputeNote,
+        public ?string $confirmedAtFormatted,
+        public ?string $activeSinceIso,
+        public bool $canEdit,
+        public bool $canRespond,
+        public array $revisions,
+    ) {
+    }
+}

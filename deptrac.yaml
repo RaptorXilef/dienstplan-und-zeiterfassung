@@ -22,6 +22,11 @@ deptrac:
         - type: directory
           value: src/Automation/Domain/.*
 
+    - name: TimeTrackingDomain
+      collectors:
+        - type: directory
+          value: src/TimeTracking/Domain/.*
+
     # Global shared layers
     - name: SharedKernel
       collectors:
@@ -84,6 +89,16 @@ deptrac:
             - type: directory
               value: src/Automation/Domain/.*
 
+    - name: TimeTracking
+      collectors:
+        - type: bool
+          must:
+            - type: directory
+              value: src/TimeTracking/.*
+          must_not:
+            - type: directory
+              value: src/TimeTracking/Domain/.*
+
     # Application bootstrap
     - name: Bootstrap
       collectors:
@@ -120,6 +135,12 @@ deptrac:
       - Vendor
 
     AutomationDomain:
+      - SharedKernelDomain
+      - ShiftPlanningDomain
+      - Contracts
+      - Vendor
+
+    TimeTrackingDomain:
       - SharedKernelDomain
       - ShiftPlanningDomain
       - Contracts
@@ -195,6 +216,16 @@ deptrac:
     # Rule engine validates drafts against ShiftPlanningDomain
     Automation:
       - AutomationDomain
+      - SharedKernelDomain
+      - SharedKernel
+      - ShiftPlanningDomain
+      - Contracts
+      - FrameworkAndOrm
+      - Vendor
+
+    # Optional live punch clock, retroactive revision trail & employee four-eyes confirmation
+    TimeTracking:
+      - TimeTrackingDomain
       - SharedKernelDomain
       - SharedKernel
       - ShiftPlanningDomain
