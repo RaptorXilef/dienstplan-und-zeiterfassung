@@ -1,0 +1,226 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\ShiftPlanning\Domain;
+
+use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Domain\AnnualCounters;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\DailyShiftEntry;
+use App\ShiftPlanning\Domain\RollingAccounts;
+use App\ShiftPlanning\Domain\WeeklyBalanceCalculator;
+use App\ShiftPlanning\Domain\WeeklyCalculationInput;
+use PHPUnit\Framework\TestCase;
+
+final class WeeklyBalanceCalculatorTest extends TestCase
+{
+    private WeeklyBalanceCalculator $calculator;
+
+    protected function setUp(): void
+    {
+        $this->calculator = new WeeklyBalanceCalculator();
+    }
+
+    public function testEmptyWeekSetsWeeklyTargetToZeroAndPreservesCarryovers(): void
+    {
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 39.4,
+            days: [
+                new DailyShiftEntry(),
+                new DailyShiftEntry(),
+                new DailyShiftEntry(),
+                new DailyShiftEntry(),
+                new DailyShiftEntry(),
+            ],
+            previousOvertimeBalance: Minutes::fromHoursAndMinutes(4, 15),
+            previousAccounts: new RollingAccounts(vacationDays: 28.0, azvDays: 2.0, regenerationDays: 2.0),
+            previousCounters: new AnnualCounters(bildungsurlaub: 1, krank: 2, kindkrank: 3, krankMitAttest: 4, karenztag: 5),
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertTrue($result->isEmptyWeek);
+        self::assertSame(5, $result->effectiveWorkdays);
+        self::assertSame(0, $result->weeklyTarget->value);
+        self::assertSame(0, $result->weeklyActual->value);
+        self::assertSame(0, $result->weeklyDelta->value);
+        self::assertSame(255, $result->newOvertimeBalance->value);
+        self::assertSame(28.0, $result->accounts->vacationDays);
+        self::assertSame(2.0, $result->accounts->azvDays);
+        self::assertSame(2.0, $result->accounts->regenerationDays);
+        self::assertSame(3, $result->annualCounters->kindkrank);
+    }
+
+    public function testSchuleAndFreiReduceEffectiveWorkdaysWhileUeberstundenAndMehrzeitReduceOvertimeBalance(): void
+    {
+        // Case 1: Schule reduces effective workdays from 5 to 4 -> DailyTarget = 40h / 4 = 10h
+        // Worked 3 days * 10h net (08:00-18:45 = 10:45 - 0:45 = 10:00) + 1 day Urlaub (10h) + 1 day Schule (0h) = 40h
+        $schuleInput = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '18:45')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '18:45')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '18:45')),
+                new DailyShiftEntry(note: 'Urlaub'),
+                new DailyShiftEntry(note: 'Schule'),
+            ],
+        );
+
+        $schuleResult = $this->calculator->calculate($schuleInput);
+
+        self::assertFalse($schuleResult->isEmptyWeek);
+        self::assertSame(4, $schuleResult->effectiveWorkdays);
+        self::assertSame(600, $schuleResult->dailyTargets[3]->value);
+        self::assertSame(2400, $schuleResult->weeklyTarget->value);
+        self::assertSame(2400, $schuleResult->weeklyActual->value);
+        self::assertSame(0, $schuleResult->weeklyDelta->value);
+
+        // Case 2: Ueberstunden & Mehrzeit do NOT reduce effective workdays -> overtime balance drops
+        $overtimeReductionInput = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')), // 8h net
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')), // 8h net
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')), // 8h net
+                new DailyShiftEntry(note: 'Ueberstunden'), // 0h
+                new DailyShiftEntry(note: 'Mehrzeit'),     // 0h
+            ],
+            previousOvertimeBalance: Minutes::fromHours(20),
+        );
+
+        $overtimeResult = $this->calculator->calculate($overtimeReductionInput);
+
+        self::assertSame(5, $overtimeResult->effectiveWorkdays);
+        self::assertSame(480, $overtimeResult->dailyTargets[0]->value);
+        self::assertSame(2400, $overtimeResult->weeklyTarget->value);
+        self::assertSame(1440, $overtimeResult->weeklyActual->value);
+        self::assertSame(-960, $overtimeResult->weeklyDelta->value);
+        self::assertSame(240, $overtimeResult->newOvertimeBalance->value); // 20h - 16h = 4h
+    }
+
+    public function testPartialVacationAndSpecialRulePartialWorkOnFullAbsenceDays(): void
+    {
+        // DailyTarget = 40h / 5 = 8h (480 min)
+        // Mon: U 0,5 + 4h work (08:00-12:00) -> net 8h, vacation deduction = 0.50
+        // Tue: Urlaub + 4h work (08:00-12:00) -> Sonderregel AJ9: deduction = (480 - 240) / 480 = 0.50
+        // Wed: AZV + 2h work (08:00-10:00) -> Sonderregel AK9: deduction = (480 - 120) / 480 = 0.75
+        // Thu: RT + 6h work (08:00-14:00) -> Sonderregel AL9: deduction = (480 - 360) / 480 = 0.25
+        // Fri: Urlaub (no work) -> full deduction = 1.00
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '12:00'), note: 'U 0,5'),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '12:00'), note: 'Urlaub'),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '10:00'), note: 'AZV'),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '14:00'), note: 'RT'),
+                new DailyShiftEntry(note: 'Urlaub'),
+            ],
+            previousAccounts: new RollingAccounts(vacationDays: 30.0, azvDays: 3.0, regenerationDays: 2.0),
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2400, $result->weeklyActual->value);
+        self::assertSame(0, $result->weeklyDelta->value);
+
+        // Vacation: 30.0 - (0.5 + 0.5 + 1.0) = 28.0
+        self::assertSame(28.0, $result->accounts->vacationDays);
+        // AZV: 3.0 - 0.75 = 2.25
+        self::assertSame(2.25, $result->accounts->azvDays);
+        // RT: 2.0 - 0.25 = 1.75
+        self::assertSame(1.75, $result->accounts->regenerationDays);
+    }
+
+    public function testRollingAccountRoundingAndAnnualCountersIncludingKrankKind(): void
+    {
+        // Contract 39.4h / 5 = 473 min daily target
+        // Mon: BU, Tue: K, Wed: Krank Kind, Thu: KA, Fri: Krank ohne Attest
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 39.4,
+            days: [
+                new DailyShiftEntry(note: 'BU'),
+                new DailyShiftEntry(note: 'K'),
+                new DailyShiftEntry(note: 'Krank Kind'),
+                new DailyShiftEntry(note: 'KA'),
+                new DailyShiftEntry(note: 'Krank ohne Attest'),
+            ],
+            previousCounters: new AnnualCounters(
+                bildungsurlaub: 2,
+                krank: 1,
+                kindkrank: 4,
+                krankMitAttest: 3,
+                karenztag: 0,
+            ),
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(1, $result->weeklyCounters->bildungsurlaub);
+        self::assertSame(1, $result->weeklyCounters->krank);
+        self::assertSame(1, $result->weeklyCounters->kindkrank);
+        self::assertSame(1, $result->weeklyCounters->krankMitAttest);
+        self::assertSame(1, $result->weeklyCounters->karenztag);
+
+        self::assertSame(3, $result->annualCounters->bildungsurlaub);
+        self::assertSame(2, $result->annualCounters->krank);
+        self::assertSame(5, $result->annualCounters->kindkrank);
+        self::assertSame(4, $result->annualCounters->krankMitAttest);
+        self::assertSame(1, $result->annualCounters->karenztag);
+    }
+
+    public function testPerDayWeeklyTargetHoursOverrideAveragesMondayToFriday(): void
+    {
+        // Mon-Tue: 40h, Wed-Fri: 30h -> average weekly target = (40+40+30+30+30)/5 = 34.0h = 2040 min
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(note: 'Urlaub', overrideWeeklyTargetHours: 40.0), // 8h = 480
+                new DailyShiftEntry(note: 'Urlaub', overrideWeeklyTargetHours: 40.0), // 8h = 480
+                new DailyShiftEntry(note: 'Urlaub', overrideWeeklyTargetHours: 30.0), // 6h = 360
+                new DailyShiftEntry(note: 'Urlaub', overrideWeeklyTargetHours: 30.0), // 6h = 360
+                new DailyShiftEntry(note: 'Urlaub', overrideWeeklyTargetHours: 30.0), // 6h = 360
+            ],
+            breakMode: BreakCalculationMode::FullDeduction,
+            previousAccounts: new RollingAccounts(vacationDays: 10.0),
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(480, $result->dailyTargets[0]->value);
+        self::assertSame(360, $result->dailyTargets[2]->value);
+        self::assertSame(2040, $result->weeklyTarget->value);
+        self::assertSame(2040, $result->weeklyActual->value);
+        self::assertSame(0, $result->weeklyDelta->value);
+        self::assertSame(5.0, $result->accounts->vacationDays);
+    }
+
+    public function testAllFiveDaysFreiDoesNotDivideByZero(): void
+    {
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(note: 'Frei'),
+                new DailyShiftEntry(note: 'Frei'),
+                new DailyShiftEntry(note: 'Frei'),
+                new DailyShiftEntry(note: 'Frei'),
+                new DailyShiftEntry(note: 'Frei'),
+            ],
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(0, $result->effectiveWorkdays);
+        self::assertSame(0, $result->dailyTargets[0]->value);
+        self::assertSame(0, $result->weeklyActual->value);
+    }
+}

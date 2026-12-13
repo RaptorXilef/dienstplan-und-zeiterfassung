@@ -1,0 +1,161 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Domain;
+
+use App\SharedKernel\Domain\Minutes;
+
+final readonly class WeeklyBalanceCalculator
+{
+    public function __construct(
+        private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
+        private DailyWorkTimeCalculator $dailyCalculator = new DailyWorkTimeCalculator(),
+    ) {
+    }
+
+    public function calculate(WeeklyCalculationInput $input): WeeklyBalanceResult
+    {
+        $isEmptyWeek = true;
+        $targetReductionDays = 0;
+
+        foreach ($input->days as $day) {
+            if ($day->hasAnyEntry($this->catalog)) {
+                $isEmptyWeek = false;
+            }
+
+            if ($this->catalog->classify($day->note) === AbsenceCategory::NonWorkingDayTargetReduction) {
+                ++$targetReductionDays;
+            }
+        }
+
+        $effectiveWorkdays = max(0, $input->baseWorkdays - $targetReductionDays);
+
+        /** @var list<Minutes> $dailyTargets */
+        $dailyTargets = [];
+        /** @var list<DailyWorkTimeResult> $dailyResults */
+        $dailyResults = [];
+
+        $weeklyHoursSum = 0.0;
+        $weeklyActual = Minutes::zero();
+
+        $vacationUsed = 0.0;
+        $azvUsed = 0.0;
+        $regenerationUsed = 0.0;
+
+        $buCount = 0;
+        $kCount = 0;
+        $kkCount = 0;
+        $kaCount = 0;
+        $koCount = 0;
+
+        foreach ($input->days as $day) {
+            $dayWeeklyHours = $day->overrideWeeklyTargetHours ?? $input->contractWeeklyHours;
+            $weeklyHoursSum += $dayWeeklyHours;
+
+            $dailyTarget = $effectiveWorkdays > 0
+                ? Minutes::fromDecimalHours($dayWeeklyHours / $effectiveWorkdays)
+                : Minutes::zero();
+
+            $dailyTargets[] = $dailyTarget;
+
+            $dayResult = $this->dailyCalculator->calculate(
+                entry: $day,
+                dailyTarget: $dailyTarget,
+                isYouth: $input->isYouth,
+                breakMode: $input->breakMode,
+            );
+
+            $dailyResults[] = $dayResult;
+            $weeklyActual = $weeklyActual->add($dayResult->netTime);
+
+            $accountType = $this->catalog->rollingAccountType($day->note);
+            if ($accountType !== null && $dayResult->absenceCategory !== null) {
+                $deduction = $this->calculateAccountDeduction(
+                    $dayResult->absenceCategory,
+                    $dailyTarget,
+                    $dayResult->workedTime,
+                );
+
+                match ($accountType) {
+                    RollingAccountType::Vacation => $vacationUsed += $deduction,
+                    RollingAccountType::Azv => $azvUsed += $deduction,
+                    RollingAccountType::Regeneration => $regenerationUsed += $deduction,
+                };
+            }
+
+            $counterType = $this->catalog->annualCounterType($day->note);
+            if ($counterType !== null) {
+                match ($counterType) {
+                    AnnualCounterType::Bildungsurlaub => ++$buCount,
+                    AnnualCounterType::Krank => ++$kCount,
+                    AnnualCounterType::Kindkrank => ++$kkCount,
+                    AnnualCounterType::KrankMitAttest => ++$kaCount,
+                    AnnualCounterType::Karenztag => ++$koCount,
+                };
+            }
+        }
+
+        $weeklyTarget = $isEmptyWeek
+            ? Minutes::zero()
+            : Minutes::fromDecimalHours($weeklyHoursSum / WeeklyCalculationInput::WORKDAYS_PER_WEEK);
+
+        $weeklyDelta = $weeklyActual->subtract($weeklyTarget);
+        $newOvertimeBalance = $input->previousOvertimeBalance->add($weeklyDelta);
+
+        $newAccounts = $input->previousAccounts->deduct(
+            vacationUsed: $vacationUsed,
+            azvUsed: $azvUsed,
+            regenerationUsed: $regenerationUsed,
+        );
+
+        $weeklyCounters = new AnnualCounters(
+            bildungsurlaub: $buCount,
+            krank: $kCount,
+            kindkrank: $kkCount,
+            krankMitAttest: $kaCount,
+            karenztag: $koCount,
+        );
+
+        $newAnnualCounters = $input->previousCounters->add($weeklyCounters);
+
+        return new WeeklyBalanceResult(
+            isEmptyWeek: $isEmptyWeek,
+            effectiveWorkdays: $effectiveWorkdays,
+            dailyTargets: $dailyTargets,
+            weeklyTarget: $weeklyTarget,
+            weeklyActual: $weeklyActual,
+            weeklyDelta: $weeklyDelta,
+            newOvertimeBalance: $newOvertimeBalance,
+            dailyResults: $dailyResults,
+            accounts: $newAccounts,
+            annualCounters: $newAnnualCounters,
+            weeklyCounters: $weeklyCounters,
+        );
+    }
+
+    private function calculateAccountDeduction(
+        AbsenceCategory $category,
+        Minutes $dailyTarget,
+        Minutes $workedTime,
+    ): float {
+        if ($category->isPartialPaid()) {
+            return $category->paidFactor();
+        }
+
+        if ($category !== AbsenceCategory::FullPaid) {
+            return 0.0;
+        }
+
+        // Sonderregel AJ9/AK9/AL9: Teil-Arbeit an einem vollen Urlaubs-/AZV-/RT-Tag
+        if ($workedTime->isPositive()) {
+            if (!$dailyTarget->isPositive()) {
+                return 0.0;
+            }
+
+            return max(0.0, ($dailyTarget->value - $workedTime->value) / $dailyTarget->value);
+        }
+
+        return 1.0;
+    }
+}

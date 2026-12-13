@@ -1,0 +1,227 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\ShiftPlanning\Domain;
+
+use App\ShiftPlanning\Domain\DailyShiftDraft;
+use App\ShiftPlanning\Domain\EmployeeWeekDraft;
+use App\ShiftPlanning\Domain\ShiftBlockInput;
+use App\ShiftPlanning\Domain\ShiftValidationErrorCode;
+use App\ShiftPlanning\Domain\ShiftValidator;
+use PHPUnit\Framework\TestCase;
+
+final class ShiftValidatorTest extends TestCase
+{
+    private ShiftValidator $validator;
+
+    /** @var list<string> */
+    private array $knownEmployees;
+
+    protected function setUp(): void
+    {
+        $this->validator = new ShiftValidator();
+        $this->knownEmployees = ['Testperson A', 'Testperson B'];
+    }
+
+    public function testEmptyRowIsValid(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: null,
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertTrue($result->isValid());
+        self::assertSame([], $result->errors);
+    }
+
+    public function testValidSplitShiftAndAdjacentBlocksProduceNoErrors(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: '  testperson a ',
+            days: [
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('08:00', '12:00'),
+                    secondBlock: ShiftBlockInput::fromStrings('12:00', '16:00'),
+                ),
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('08:00', '11:30'),
+                    secondBlock: ShiftBlockInput::fromStrings('11:45', '15:15'),
+                ),
+                new DailyShiftDraft(note: 'Urlaub'),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertTrue($result->isValid());
+    }
+
+    public function testRule1UnknownEmployee(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Unbekannte Person X',
+            days: [
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('08:00', '16:00')),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::UnknownEmployee], $result->codes());
+        self::assertNull($result->errors[0]->dayOfWeek);
+        self::assertNull($result->errors[0]->blockNumber);
+    }
+
+    public function testRule2MissingEmployeeNameWhenTimeEntryExists(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: '   ',
+            days: [
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('08:00', '16:00')),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::MissingEmployeeName], $result->codes());
+    }
+
+    public function testRule3IncompleteTimePairInFirstAndSecondBlock(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('08:00', null)),
+                new DailyShiftDraft(secondBlock: ShiftBlockInput::fromStrings(null, '16:00')),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertCount(2, $result->errors);
+        self::assertSame(ShiftValidationErrorCode::IncompleteTimePair, $result->errors[0]->code);
+        self::assertSame(1, $result->errors[0]->dayOfWeek);
+        self::assertSame(1, $result->errors[0]->blockNumber);
+        self::assertSame(ShiftValidationErrorCode::IncompleteTimePair, $result->errors[1]->code);
+        self::assertSame(2, $result->errors[1]->dayOfWeek);
+        self::assertSame(2, $result->errors[1]->blockNumber);
+    }
+
+    public function testRule4EndBeforeStart(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('14:00', '12:00')),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::EndBeforeStart], $result->codes());
+        self::assertSame(3, $result->errors[0]->dayOfWeek);
+        self::assertSame(1, $result->errors[0]->blockNumber);
+    }
+
+    public function testRule5StartEqualsEnd(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('09:30', '09:30')),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::StartEqualsEnd], $result->codes());
+        self::assertSame(4, $result->errors[0]->dayOfWeek);
+        self::assertSame(1, $result->errors[0]->blockNumber);
+    }
+
+    public function testRule6SecondShiftOverlapsFirst(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Testperson B',
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('08:00', '12:30'),
+                    secondBlock: ShiftBlockInput::fromStrings('12:15', '16:00'),
+                ),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::SecondShiftOverlapsFirst], $result->codes());
+        self::assertSame(5, $result->errors[0]->dayOfWeek);
+        self::assertSame(2, $result->errors[0]->blockNumber);
+    }
+
+    public function testMultipleErrorsAcrossWeekAreAllCollected(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Unbekannt',
+            days: [
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('08:00', null)),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('15:00', '10:00')),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('10:00', '10:00')),
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('08:00', '12:00'),
+                    secondBlock: ShiftBlockInput::fromStrings('11:00', '14:00'),
+                ),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertTrue($result->hasCode(ShiftValidationErrorCode::UnknownEmployee));
+        self::assertTrue($result->hasCode(ShiftValidationErrorCode::IncompleteTimePair));
+        self::assertTrue($result->hasCode(ShiftValidationErrorCode::EndBeforeStart));
+        self::assertTrue($result->hasCode(ShiftValidationErrorCode::StartEqualsEnd));
+        self::assertTrue($result->hasCode(ShiftValidationErrorCode::SecondShiftOverlapsFirst));
+        self::assertCount(5, $result->errors);
+    }
+}

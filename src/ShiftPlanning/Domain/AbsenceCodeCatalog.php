@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Domain;
+
+final readonly class AbsenceCodeCatalog
+{
+    /** @var array<string, AbsenceCategory> */
+    private const array CATEGORY_MAP = [
+        // 1. Voll bezahlte Abwesenheit (Listen!C:C)
+        'ae' => AbsenceCategory::FullPaid,
+        'azv' => AbsenceCategory::FullPaid,
+        'bildungsurlaub' => AbsenceCategory::FullPaid,
+        'bu' => AbsenceCategory::FullPaid,
+        'blockschule' => AbsenceCategory::FullPaid,
+        'bs' => AbsenceCategory::FullPaid,
+        'feiertag' => AbsenceCategory::FullPaid,
+        'fobi' => AbsenceCategory::FullPaid,
+        'fortbildung' => AbsenceCategory::FullPaid,
+        'ho' => AbsenceCategory::FullPaid,
+        'homeoffice' => AbsenceCategory::FullPaid,
+        'ka' => AbsenceCategory::FullPaid,
+        'karenztag' => AbsenceCategory::FullPaid,
+        'ko' => AbsenceCategory::FullPaid,
+        'krank ohne attest' => AbsenceCategory::FullPaid,
+        'kindkrank' => AbsenceCategory::FullPaid,
+        'kk' => AbsenceCategory::FullPaid,
+        'krank kind' => AbsenceCategory::FullPaid,
+        'krank' => AbsenceCategory::FullPaid,
+        'k' => AbsenceCategory::FullPaid,
+        'krank mit attest' => AbsenceCategory::FullPaid,
+        'regenerationstag' => AbsenceCategory::FullPaid,
+        'rt' => AbsenceCategory::FullPaid,
+        'urlaub' => AbsenceCategory::FullPaid,
+        'u' => AbsenceCategory::FullPaid,
+        'team fobi' => AbsenceCategory::FullPaid,
+        't-fobi' => AbsenceCategory::FullPaid,
+        'team-fortbildung' => AbsenceCategory::FullPaid,
+        'team fortbildung' => AbsenceCategory::FullPaid,
+
+        // 2. Anteilige bezahlte Abwesenheit (Listen!R:R, T:T, V:V)
+        'azv 0,25' => AbsenceCategory::PartialQuarter,
+        'regenerationstag 0,25' => AbsenceCategory::PartialQuarter,
+        'rt 0,25' => AbsenceCategory::PartialQuarter,
+        'u 0,25' => AbsenceCategory::PartialQuarter,
+        'urlaub 0,25' => AbsenceCategory::PartialQuarter,
+
+        'azv 0,50' => AbsenceCategory::PartialHalf,
+        'regenerationstag 0,50' => AbsenceCategory::PartialHalf,
+        'rt 0,50' => AbsenceCategory::PartialHalf,
+        'u 0,50' => AbsenceCategory::PartialHalf,
+        'urlaub 0,50' => AbsenceCategory::PartialHalf,
+
+        'azv 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'regenerationstag 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'rt 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'u 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'urlaub 0,75' => AbsenceCategory::PartialThreeQuarters,
+
+        // 3. 0-Stunden-Eintraege mit Soll-Reduktion (reduziert effektive Arbeitstage AZ9)
+        'frei' => AbsenceCategory::NonWorkingDayTargetReduction,
+        'schule' => AbsenceCategory::NonWorkingDayTargetReduction,
+        's' => AbsenceCategory::NonWorkingDayTargetReduction,
+
+        // 4. 0-Stunden-Eintraege ohne Soll-Reduktion (Listen!E:E, baut Ueberstunden ab)
+        'mehrzeit' => AbsenceCategory::UnpaidNoTargetReduction,
+        'ueberstunden' => AbsenceCategory::UnpaidNoTargetReduction,
+        'ues' => AbsenceCategory::UnpaidNoTargetReduction,
+        'fehlt unentschuldigt' => AbsenceCategory::UnpaidNoTargetReduction,
+
+        // 5. Sonderfall Pausenbefreiung
+        'ohne pause' => AbsenceCategory::NoBreakOverride,
+        'ohnepause' => AbsenceCategory::NoBreakOverride,
+        'op' => AbsenceCategory::NoBreakOverride,
+
+        // 6. Reiner Infotext (Listen!G:G)
+        'abteilungs-meeting' => AbsenceCategory::InfoOnly,
+        'db' => AbsenceCategory::InfoOnly,
+        'dienstberatung' => AbsenceCategory::InfoOnly,
+        'einkaufen' => AbsenceCategory::InfoOnly,
+        'elterngespraech' => AbsenceCategory::InfoOnly,
+        'entwicklungsgespraech' => AbsenceCategory::InfoOnly,
+        'etagen-meeting' => AbsenceCategory::InfoOnly,
+        'ewg' => AbsenceCategory::InfoOnly,
+        'jour-fixe' => AbsenceCategory::InfoOnly,
+        'mpa' => AbsenceCategory::InfoOnly,
+        'schluessel' => AbsenceCategory::InfoOnly,
+        'team-meeting' => AbsenceCategory::InfoOnly,
+        'vorbereitungszeit' => AbsenceCategory::InfoOnly,
+    ];
+
+    /** @var array<string, string> */
+    private const array EXPANSION_MAP = [
+        'bu' => 'Bildungsurlaub',
+        'db' => 'Dienstberatung',
+        'fobi' => 'Fortbildung',
+        'ho' => 'Homeoffice',
+        'ka' => 'Krank mit Attest',
+        'kk' => 'Kindkrank',
+        'ko' => 'Karenztag',
+        'mpa' => 'Mittelbare paed. Arbeit',
+        'rt' => 'Regenerationstag',
+        'rt 0,25' => 'Regenerationstag 0,25',
+        'rt 0,50' => 'Regenerationstag 0,5',
+        'rt 0,75' => 'Regenerationstag 0,75',
+        's' => 'Schule',
+        'team fobi' => 'Team-Fortbildung',
+        't-fobi' => 'Team-Fortbildung',
+        'u' => 'Urlaub',
+        'u 0,25' => 'Urlaub 0,25',
+        'u 0,50' => 'Urlaub 0,5',
+        'u 0,75' => 'Urlaub 0,75',
+    ];
+
+    /** @var array<string, RollingAccountType> */
+    private const array ROLLING_ACCOUNT_MAP = [
+        'urlaub' => RollingAccountType::Vacation,
+        'u' => RollingAccountType::Vacation,
+        'urlaub 0,25' => RollingAccountType::Vacation,
+        'u 0,25' => RollingAccountType::Vacation,
+        'urlaub 0,50' => RollingAccountType::Vacation,
+        'u 0,50' => RollingAccountType::Vacation,
+        'urlaub 0,75' => RollingAccountType::Vacation,
+        'u 0,75' => RollingAccountType::Vacation,
+
+        'azv' => RollingAccountType::Azv,
+        'azv 0,25' => RollingAccountType::Azv,
+        'azv 0,50' => RollingAccountType::Azv,
+        'azv 0,75' => RollingAccountType::Azv,
+
+        'regenerationstag' => RollingAccountType::Regeneration,
+        'rt' => RollingAccountType::Regeneration,
+        'regenerationstag 0,25' => RollingAccountType::Regeneration,
+        'rt 0,25' => RollingAccountType::Regeneration,
+        'regenerationstag 0,50' => RollingAccountType::Regeneration,
+        'rt 0,50' => RollingAccountType::Regeneration,
+        'regenerationstag 0,75' => RollingAccountType::Regeneration,
+        'rt 0,75' => RollingAccountType::Regeneration,
+    ];
+
+    /** @var array<string, AnnualCounterType> */
+    private const array ANNUAL_COUNTER_MAP = [
+        'bildungsurlaub' => AnnualCounterType::Bildungsurlaub,
+        'bu' => AnnualCounterType::Bildungsurlaub,
+
+        'krank' => AnnualCounterType::Krank,
+        'k' => AnnualCounterType::Krank,
+
+        'kindkrank' => AnnualCounterType::Kindkrank,
+        'kk' => AnnualCounterType::Kindkrank,
+        'krank kind' => AnnualCounterType::Kindkrank,
+
+        'krank mit attest' => AnnualCounterType::KrankMitAttest,
+        'ka' => AnnualCounterType::KrankMitAttest,
+
+        'karenztag' => AnnualCounterType::Karenztag,
+        'ko' => AnnualCounterType::Karenztag,
+        'krank ohne attest' => AnnualCounterType::Karenztag,
+    ];
+
+    public function normalize(?string $note): string
+    {
+        if ($note === null) {
+            return '';
+        }
+
+        $trimmed = trim($note);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $collapsed = (string) preg_replace('/\s+/u', ' ', $trimmed);
+        $lower = mb_strtolower($collapsed, 'UTF-8');
+        $ascii = str_replace(
+            ['ä', 'ö', 'ü', 'ß'],
+            ['ae', 'oe', 'ue', 'ss'],
+            $lower,
+        );
+
+        $normalized = (string) preg_replace('/\b0[.,]25$/', '0,25', $ascii);
+        $normalized = (string) preg_replace('/\b0[.,]50?$/', '0,50', $normalized);
+        $normalized = (string) preg_replace('/\b0[.,]75$/', '0,75', $normalized);
+
+        return $normalized;
+    }
+
+    public function classify(?string $note): ?AbsenceCategory
+    {
+        $normalized = $this->normalize($note);
+        if ($normalized === '') {
+            return null;
+        }
+
+        return self::CATEGORY_MAP[$normalized] ?? AbsenceCategory::InfoOnly;
+    }
+
+    public function isFacilityFreeDay(?string $facilityDayInfo): bool
+    {
+        $normalized = $this->normalize($facilityDayInfo);
+
+        return $normalized === 'frei' || $normalized === 'feiertag';
+    }
+
+    public function expandLabel(?string $note): string
+    {
+        if ($note === null) {
+            return '';
+        }
+
+        $trimmed = trim($note);
+        if ($trimmed === '') {
+            return '';
+        }
+
+        $normalized = $this->normalize($trimmed);
+
+        return self::EXPANSION_MAP[$normalized] ?? $trimmed;
+    }
+
+    public function rollingAccountType(?string $note): ?RollingAccountType
+    {
+        $normalized = $this->normalize($note);
+        if ($normalized === '') {
+            return null;
+        }
+
+        return self::ROLLING_ACCOUNT_MAP[$normalized] ?? null;
+    }
+
+    public function annualCounterType(?string $note): ?AnnualCounterType
+    {
+        $normalized = $this->normalize($note);
+        if ($normalized === '') {
+            return null;
+        }
+
+        return self::ANNUAL_COUNTER_MAP[$normalized] ?? null;
+    }
+}
