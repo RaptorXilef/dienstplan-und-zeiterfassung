@@ -1,0 +1,335 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reporting\Application\EmployeeTimesheet;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\ReportingAccessDeniedException;
+use App\Reporting\Application\ReportingFacilityNotFoundException;
+use App\Reporting\Application\ReportingStaffNotFoundException;
+use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\Minutes;
+
+final readonly class BuildEmployeeTimesheetHandler
+{
+    public const string TITLE_ACTIVE = 'Dienstplan';
+    public const string TITLE_COMPLETED = 'Arbeitszeiterfassung';
+    public const string VERIFICATION_STATEMENT = 'Mit meiner Unterschrift versichere ich, dass ich alle Zeiten auf Richtigkeit geprueft habe.';
+
+    /** @var array<int, string> */
+    private const array MONTH_NAMES = [
+        1 => 'Januar',
+        2 => 'Februar',
+        3 => 'Maerz',
+        4 => 'April',
+        5 => 'Mai',
+        6 => 'Juni',
+        7 => 'Juli',
+        8 => 'August',
+        9 => 'September',
+        10 => 'Oktober',
+        11 => 'November',
+        12 => 'Dezember',
+    ];
+
+    /** @var array<int, string> */
+    private const array WEEKDAY_SHORT = [
+        1 => 'Mo',
+        2 => 'Di',
+        3 => 'Mi',
+        4 => 'Do',
+        5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
+    ];
+
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private ClockInterface $clock,
+        private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
+        private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+    ) {
+    }
+
+    public function handle(BuildEmployeeTimesheetQuery $query): EmployeeTimesheetView
+    {
+        if ($query->year < WorkspaceSnapshot::MIN_PLANNING_YEAR || $query->year > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+            throw new \InvalidArgumentException(sprintf('Planungsjahr muss zwischen %d und %d liegen, erhalten: %d.', WorkspaceSnapshot::MIN_PLANNING_YEAR, WorkspaceSnapshot::MAX_PLANNING_YEAR, $query->year));
+        }
+
+        if (!$this->accessPolicy->canViewTimesheet($query->actor, $query->facilityId, $query->staffId)) {
+            throw new ReportingAccessDeniedException('Kein Zugriff auf diese Zeiterfassung.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if ($facility === null) {
+            throw ReportingFacilityNotFoundException::forId($query->facilityId);
+        }
+
+        $today = $this->clock->today()->setTime(0, 0, 0);
+        $firstDayOfMonth = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $query->year, $query->month), $today->getTimezone());
+        $firstDayOfNextMonth = $firstDayOfMonth->modify('+1 month');
+        $isCompletedMonth = $today >= $firstDayOfNextMonth;
+
+        $previousMonthDate = $firstDayOfMonth->modify('-1 month');
+        $nextMonthDate = $firstDayOfNextMonth;
+
+        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
+        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
+
+        if ($snapshot === null) {
+            return new EmployeeTimesheetView(
+                facilityId: $facility->id->toString(),
+                facilityName: $facility->name,
+                storageMode: $facility->storageMode,
+                workspaceLoaded: false,
+                isDirty: false,
+                staffId: $query->staffId->toString(),
+                staffDisplayName: '',
+                personnelNumber: null,
+                areaName: null,
+                year: $query->year,
+                month: $query->month,
+                monthName: self::MONTH_NAMES[$query->month],
+                isCompletedMonth: $isCompletedMonth,
+                documentTitle: $isCompletedMonth ? self::TITLE_COMPLETED : self::TITLE_ACTIVE,
+                referenceDateIso: $today->format('Y-m-d'),
+                carryoverFromPreviousMonthMinutes: 0,
+                carryoverFromPreviousMonthFormatted: '00:00',
+                carryoverFromPreviousMonthDecimal: 0.0,
+                closingOvertimeMinutes: null,
+                closingOvertimeFormatted: null,
+                closingOvertimeDecimal: null,
+                showSignatures: false,
+                verificationStatement: null,
+                totalTargetMinutes: 0,
+                totalTargetFormatted: '00:00',
+                totalTargetDecimal: 0.0,
+                totalNetMinutes: 0,
+                totalNetFormatted: '00:00',
+                totalNetDecimal: 0.0,
+                totalBreakMinutes: 0,
+                canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId),
+                days: [],
+                selectableStaff: [],
+                previousYear: (int) $previousMonthDate->format('Y'),
+                previousMonth: (int) $previousMonthDate->format('n'),
+                nextYear: (int) $nextMonthDate->format('Y'),
+                nextMonth: (int) $nextMonthDate->format('n'),
+            );
+        }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $projection = $this->projectionService->project($snapshot, $areas);
+
+        $employee = $projection->findEmployee($query->staffId);
+        if ($employee === null) {
+            throw ReportingStaffNotFoundException::forId($query->staffId);
+        }
+
+        // Compute carryover from Jan 1 up to the end of (month - 1) using chronological daily SOLL/IST deltas.
+        $janFirstIso = sprintf('%04d-01-01', $query->year);
+        $monthStartIso = $firstDayOfMonth->format('Y-m-d');
+        $carryoverMinutes = $employee->staff->overtimeCarryoverMinutes;
+
+        if ($query->month > 1) {
+            foreach ($employee->daysByIsoDate as $isoDate => $projectedDay) {
+                if ($isoDate < $janFirstIso) {
+                    continue;
+                }
+                if ($isoDate >= $monthStartIso) {
+                    break;
+                }
+
+                $carryoverMinutes += $projectedDay->dailyDelta->toInt();
+            }
+        }
+
+        $carryover = Minutes::fromInt($carryoverMinutes);
+        $runningMinutes = $carryoverMinutes;
+
+        $daysInMonth = (int) $firstDayOfMonth->format('t');
+        $todayIso = $today->format('Y-m-d');
+
+        $totalTargetMinutes = 0;
+        $totalNetMinutes = 0;
+        $totalBreakMinutes = 0;
+
+        /** @var list<TimesheetDayView> $dayViews */
+        $dayViews = [];
+
+        for ($dayOfMonth = 1; $dayOfMonth <= $daysInMonth; ++$dayOfMonth) {
+            $date = new \DateTimeImmutable(sprintf('%04d-%02d-%02d 00:00:00', $query->year, $query->month, $dayOfMonth), $today->getTimezone());
+            $isoDate = $date->format('Y-m-d');
+            $dayOfWeek = (int) $date->format('N');
+            $isWeekend = $dayOfWeek >= 6;
+            $isFuture = $isoDate > $todayIso;
+
+            if ($isWeekend) {
+                $dayViews[] = new TimesheetDayView(
+                    dayOfMonth: $dayOfMonth,
+                    isoDate: $isoDate,
+                    dateLabel: $date->format('d.m.Y'),
+                    weekdayShort: self::WEEKDAY_SHORT[$dayOfWeek],
+                    isWeekend: true,
+                    isFuture: $isFuture,
+                    hasEntry: false,
+                    block1Start: null,
+                    block1End: null,
+                    block2Start: null,
+                    block2End: null,
+                    breakMinutes: null,
+                    weeklyHoursReference: null,
+                    targetMinutes: null,
+                    targetFormatted: null,
+                    targetDecimal: null,
+                    netMinutes: null,
+                    netFormatted: null,
+                    netDecimal: null,
+                    dailyDeltaMinutes: null,
+                    dailyDeltaFormatted: null,
+                    runningOvertimeMinutes: null,
+                    runningOvertimeFormatted: null,
+                    runningOvertimeDecimal: null,
+                    remark: '',
+                    remarkOverride: null,
+                    expandedScheduleNote: '',
+                    manualCorrectionDecimal: null,
+                    manualCorrectionMinutes: 0,
+                );
+                continue;
+            }
+
+            $projected = $employee->daysByIsoDate[$isoDate] ?? null;
+
+            $hasEntry = $projected !== null && $projected->hasAnyEntry;
+            $breakMinutes = $projected !== null ? $projected->breakMinutes : 0;
+            $weeklyHoursRef = $projected !== null ? $projected->weeklyHoursReference : $employee->staff->weeklyHours;
+            $target = $projected !== null ? $projected->effectiveDailyTarget : Minutes::zero();
+            $net = $projected !== null ? $projected->netTime : Minutes::zero();
+            $delta = $projected !== null ? $projected->dailyDelta : Minutes::zero();
+            $manualCorrection = $projected !== null ? $projected->manualCorrectionTime : Minutes::zero();
+
+            $runningMinutes += $delta->toInt();
+            $running = Minutes::fromInt($runningMinutes);
+
+            $totalTargetMinutes += $target->toInt();
+            $totalNetMinutes += $net->toInt();
+            $totalBreakMinutes += $breakMinutes;
+
+            $hideFutureDeltas = !$isCompletedMonth && $isFuture;
+
+            $dayViews[] = new TimesheetDayView(
+                dayOfMonth: $dayOfMonth,
+                isoDate: $isoDate,
+                dateLabel: $date->format('d.m.Y'),
+                weekdayShort: self::WEEKDAY_SHORT[$dayOfWeek],
+                isWeekend: false,
+                isFuture: $isFuture,
+                hasEntry: $hasEntry,
+                block1Start: $this->formatStart($projected?->block1),
+                block1End: $this->formatEnd($projected?->block1),
+                block2Start: $this->formatStart($projected?->block2),
+                block2End: $this->formatEnd($projected?->block2),
+                breakMinutes: $breakMinutes,
+                weeklyHoursReference: $weeklyHoursRef,
+                targetMinutes: $target->toInt(),
+                targetFormatted: $target->format(),
+                targetDecimal: $target->toDecimalHours(2),
+                netMinutes: $net->toInt(),
+                netFormatted: $net->format(),
+                netDecimal: $net->toDecimalHours(2),
+                dailyDeltaMinutes: $hideFutureDeltas ? null : $delta->toInt(),
+                dailyDeltaFormatted: $hideFutureDeltas ? null : $delta->formatSigned(),
+                runningOvertimeMinutes: $hideFutureDeltas ? null : $running->toInt(),
+                runningOvertimeFormatted: $hideFutureDeltas ? null : $running->formatSigned(),
+                runningOvertimeDecimal: $hideFutureDeltas ? null : $running->toDecimalHours(2),
+                remark: $projected !== null ? $projected->resolvedTimesheetRemark : '',
+                remarkOverride: $projected?->timesheetRemarkOverride,
+                expandedScheduleNote: $projected !== null ? $projected->expandedScheduleNote : '',
+                manualCorrectionDecimal: $manualCorrection->isZero() ? null : $manualCorrection->toDecimalHours(2),
+                manualCorrectionMinutes: $manualCorrection->toInt(),
+            );
+        }
+
+        $closingOvertime = Minutes::fromInt($runningMinutes);
+        $totalTarget = Minutes::fromInt($totalTargetMinutes);
+        $totalNet = Minutes::fromInt($totalNetMinutes);
+
+        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId);
+        $selectableStaff = [];
+        foreach ($snapshot->staffMembers as $member) {
+            if ($canViewAllStaff || $member->id->equals($query->staffId)) {
+                $selectableStaff[] = [
+                    'id' => $member->id->toString(),
+                    'displayName' => $member->displayName,
+                ];
+            }
+        }
+
+        return new EmployeeTimesheetView(
+            facilityId: $facility->id->toString(),
+            facilityName: $facility->name,
+            storageMode: $facility->storageMode,
+            workspaceLoaded: true,
+            isDirty: $isDirty,
+            staffId: $employee->staff->id->toString(),
+            staffDisplayName: $employee->staff->displayName,
+            personnelNumber: $employee->staff->personnelNumber,
+            areaName: $employee->areaName,
+            year: $query->year,
+            month: $query->month,
+            monthName: self::MONTH_NAMES[$query->month],
+            isCompletedMonth: $isCompletedMonth,
+            documentTitle: $isCompletedMonth ? self::TITLE_COMPLETED : self::TITLE_ACTIVE,
+            referenceDateIso: $todayIso,
+            carryoverFromPreviousMonthMinutes: $carryover->toInt(),
+            carryoverFromPreviousMonthFormatted: $carryover->formatSigned(),
+            carryoverFromPreviousMonthDecimal: $carryover->toDecimalHours(2),
+            closingOvertimeMinutes: $isCompletedMonth ? $closingOvertime->toInt() : null,
+            closingOvertimeFormatted: $isCompletedMonth ? $closingOvertime->formatSigned() : null,
+            closingOvertimeDecimal: $isCompletedMonth ? $closingOvertime->toDecimalHours(2) : null,
+            showSignatures: $isCompletedMonth,
+            verificationStatement: $isCompletedMonth ? self::VERIFICATION_STATEMENT : null,
+            totalTargetMinutes: $totalTarget->toInt(),
+            totalTargetFormatted: $totalTarget->format(),
+            totalTargetDecimal: $totalTarget->toDecimalHours(2),
+            totalNetMinutes: $totalNet->toInt(),
+            totalNetFormatted: $totalNet->format(),
+            totalNetDecimal: $totalNet->toDecimalHours(2),
+            totalBreakMinutes: $totalBreakMinutes,
+            canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId),
+            days: $dayViews,
+            selectableStaff: $selectableStaff,
+            previousYear: (int) $previousMonthDate->format('Y'),
+            previousMonth: (int) $previousMonthDate->format('n'),
+            nextYear: (int) $nextMonthDate->format('Y'),
+            nextMonth: (int) $nextMonthDate->format('n'),
+        );
+    }
+
+    private function formatStart(?ShiftBlockRecord $block): ?string
+    {
+        if ($block === null) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d', $block->startHour, $block->startMinute);
+    }
+
+    private function formatEnd(?ShiftBlockRecord $block): ?string
+    {
+        if ($block === null) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d', $block->endHour, $block->endMinute);
+    }
+}

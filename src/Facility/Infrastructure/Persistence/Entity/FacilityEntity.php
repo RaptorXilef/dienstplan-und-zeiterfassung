@@ -220,6 +220,16 @@ class FacilityEntity
         $this->touch($now);
     }
 
+    public function updatePlanningYear(int $planningYear, ?\DateTimeImmutable $now = null): void
+    {
+        if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
+            throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', self::MIN_PLANNING_YEAR, self::MAX_PLANNING_YEAR, $planningYear));
+        }
+
+        $this->planningYear = $planningYear;
+        $this->touch($now);
+    }
+
     public function addArea(AreaId $areaId, string $name, ?int $sortOrder = null, ?\DateTimeImmutable $now = null): FacilityAreaEntity
     {
         $resolvedSortOrder = $sortOrder ?? $this->nextAreaSortOrder();

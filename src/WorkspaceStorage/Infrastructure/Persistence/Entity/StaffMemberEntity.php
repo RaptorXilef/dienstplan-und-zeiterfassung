@@ -13,12 +13,16 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'staff_members')]
+#[ORM\UniqueConstraint(name: 'uniq_staff_members_facility_year_staff', columns: ['facility_id', 'planning_year', 'staff_id'])]
 #[ORM\Index(name: 'idx_staff_members_facility_year_sort', columns: ['facility_id', 'planning_year', 'sort_order'])]
 class StaffMemberEntity
 {
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
     private string $id;
+
+    #[ORM\Column(name: 'staff_id', type: Types::STRING, length: 36)]
+    private string $staffId;
 
     #[ORM\Column(name: 'facility_id', type: Types::STRING, length: 36)]
     private string $facilityId;
@@ -66,11 +70,13 @@ class StaffMemberEntity
     private bool $isActive;
 
     public function __construct(
+        string $id,
         FacilityId $facilityId,
         int $planningYear,
         StaffMemberRecord $record,
     ) {
-        $this->id = $record->id->toString();
+        $this->id = $id;
+        $this->staffId = $record->id->toString();
         $this->facilityId = $facilityId->toString();
         $this->planningYear = $planningYear;
         $this->updateFromRecord($record);
@@ -79,6 +85,11 @@ class StaffMemberEntity
     public function getIdString(): string
     {
         return $this->id;
+    }
+
+    public function getStaffIdString(): string
+    {
+        return $this->staffId;
     }
 
     public function getFacilityIdString(): string
@@ -111,7 +122,7 @@ class StaffMemberEntity
     public function toRecord(): StaffMemberRecord
     {
         return new StaffMemberRecord(
-            id: StaffId::fromString($this->id),
+            id: StaffId::fromString($this->staffId),
             displayName: $this->displayName,
             personnelNumber: $this->personnelNumber,
             areaId: $this->areaId !== null ? AreaId::fromString($this->areaId) : null,

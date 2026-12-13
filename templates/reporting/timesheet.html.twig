@@ -1,0 +1,241 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ timesheet.documentTitle }} {{ timesheet.monthName }} {{ timesheet.year }} - {{ timesheet.staffDisplayName ?: timesheet.facilityName }}{% endblock %}
+
+{% block body %}
+    <div class="report-page report-print-portrait">
+        <section class="page-header no-print">
+            <div>
+                <h1>{{ timesheet.documentTitle }}: {{ timesheet.monthName }} {{ timesheet.year }}</h1>
+                <p class="text-muted">
+                    {{ timesheet.facilityName }} - {{ timesheet.storageMode.label }}
+                    {% if timesheet.isCompletedMonth %}
+                        <span class="badge">Abgeschlossener Monat</span>
+                    {% else %}
+                        <span class="badge badge-warning">Laufender / zukuenftiger Monat</span>
+                    {% endif %}
+                </p>
+            </div>
+            <div class="card-actions">
+                {% if timesheet.workspaceLoaded %}
+                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: timesheet.facilityId, year: timesheet.year}) }}">Alle Berichte</a>
+                {% if canViewSchedule %}
+                    <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: timesheet.facilityId}) }}">Wochenplan</a>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if isFileZipMode and timesheet.workspaceLoaded and timesheet.isDirty %}
+            <div class="banner banner-warning no-print" role="status">
+                <div>
+                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
+                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um Aenderungen lokal zu sichern.
+                </div>
+                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: timesheet.facilityId, year: timesheet.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
+            </div>
+        {% endif %}
+
+        {% if not timesheet.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Fuer das Planungsjahr {{ timesheet.year }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                </p>
+                {% if canAccessWorkspace %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: timesheet.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <section class="card report-toolbar no-print" aria-label="Zeiterfassung Steuerung">
+                <div class="inline-form">
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.previousYear, month: timesheet.previousMonth}) }}">&larr; Vormonat</a>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.nextYear, month: timesheet.nextMonth}) }}">Folgemonat &rarr;</a>
+                </div>
+
+                <form method="get" action="{{ path('app_reporting_timesheet_default', {facilityId: timesheet.facilityId}) }}" class="inline-form">
+                    <input type="hidden" name="year" value="{{ timesheet.year }}">
+                    {% if timesheet.selectableStaff|length > 1 %}
+                        <label for="timesheet-staff-select">Mitarbeiter/in</label>
+                        <select id="timesheet-staff-select" name="staff">
+                            {% for member in timesheet.selectableStaff %}
+                                <option value="{{ member.id }}" {% if member.id == timesheet.staffId %}selected{% endif %}>{{ member.displayName }}</option>
+                            {% endfor %}
+                        </select>
+                    {% else %}
+                        <input type="hidden" name="staff" value="{{ timesheet.staffId }}">
+                    {% endif %}
+                    <label for="timesheet-month-select">Monat</label>
+                    <select id="timesheet-month-select" name="month">
+                        {% set months = {1: 'Januar', 2: 'Februar', 3: 'Maerz', 4: 'April', 5: 'Mai', 6: 'Juni', 7: 'Juli', 8: 'August', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Dezember'} %}
+                        {% for m, label in months %}
+                            <option value="{{ m }}" {% if m == timesheet.month %}selected{% endif %}>{{ label }} {{ timesheet.year }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-secondary">Anzeigen</button>
+                </form>
+            </section>
+
+            <article class="card report-sheet timesheet-sheet">
+                <header class="report-sheet-header">
+                    <div>
+                        <h2 class="report-sheet-title">{{ timesheet.documentTitle }}</h2>
+                        <p class="report-sheet-subtitle">{{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}</p>
+                    </div>
+                    <dl class="report-meta-grid">
+                        <div>
+                            <dt>Mitarbeiter/in</dt>
+                            <dd>{{ timesheet.staffDisplayName }}</dd>
+                        </div>
+                        {% if timesheet.personnelNumber %}
+                            <div>
+                                <dt>Personalnummer</dt>
+                                <dd>{{ timesheet.personnelNumber }}</dd>
+                            </div>
+                        {% endif %}
+                        {% if timesheet.areaName %}
+                            <div>
+                                <dt>Bereich</dt>
+                                <dd>{{ timesheet.areaName }}</dd>
+                            </div>
+                        {% endif %}
+                        <div>
+                            <dt>Uebertrag aus Vormonat</dt>
+                            <dd>{{ timesheet.carryoverFromPreviousMonthFormatted }} ({{ timesheet.carryoverFromPreviousMonthDecimal|number_format(2, ',', '.') }} h)</dd>
+                        </div>
+                    </dl>
+                </header>
+
+                {% if timesheet.canEditRemarks %}
+                    <form
+                        method="post"
+                        action="{{ path('app_reporting_timesheet_remarks', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
+                        class="timesheet-remarks-form"
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token(remarksCsrfTokenId) }}">
+                {% endif %}
+
+                <div class="table-wrap">
+                    <table class="data-table report-table timesheet-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Datum</th>
+                                <th scope="col">Tag</th>
+                                <th scope="col">Block 1 von</th>
+                                <th scope="col">Block 1 bis</th>
+                                <th scope="col">Block 2 von</th>
+                                <th scope="col">Block 2 bis</th>
+                                <th scope="col" class="num-col">Pause (min)</th>
+                                <th scope="col" class="num-col">Wochenstd.</th>
+                                <th scope="col" class="num-col">SOLL</th>
+                                <th scope="col" class="num-col">IST</th>
+                                <th scope="col" class="num-col">+/-</th>
+                                <th scope="col" class="num-col">Mehrzeit</th>
+                                <th scope="col">Bemerkungen</th>
+                                <th scope="col" class="num-col">+/- Korr.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for day in timesheet.days %}
+                                <tr class="{% if day.isWeekend %}timesheet-row-weekend{% elseif day.isFuture and not timesheet.isCompletedMonth %}timesheet-row-future{% endif %}">
+                                    <td>{{ day.dateLabel }}</td>
+                                    <td>{{ day.weekdayShort }}</td>
+                                    {% if day.isWeekend %}
+                                        <td colspan="12" class="text-muted">Wochenende</td>
+                                    {% else %}
+                                        <td>{{ day.block1Start ?? '' }}</td>
+                                        <td>{{ day.block1End ?? '' }}</td>
+                                        <td>{{ day.block2Start ?? '' }}</td>
+                                        <td>{{ day.block2End ?? '' }}</td>
+                                        <td class="num-col">{{ day.breakMinutes > 0 ? day.breakMinutes : '' }}</td>
+                                        <td class="num-col">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '' }}</td>
+                                        <td class="num-col">{{ day.targetFormatted }}</td>
+                                        <td class="num-col">{{ day.netFormatted }}</td>
+                                        <td class="num-col">
+                                            {% if day.dailyDeltaFormatted is not null %}
+                                                {{ day.dailyDeltaFormatted }}
+                                            {% endif %}
+                                        </td>
+                                        <td class="num-col">
+                                            {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
+                                                <span>{{ day.runningOvertimeFormatted }}</span>
+                                                <span class="report-subvalue">({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="timesheet-remark-print">{{ day.remark }}</span>
+                                            {% if timesheet.canEditRemarks %}
+                                                <label class="sr-only" for="remark-{{ day.isoDate }}">Bemerkung fuer {{ day.dateLabel }}</label>
+                                                <input
+                                                    id="remark-{{ day.isoDate }}"
+                                                    class="timesheet-remark-input no-print"
+                                                    type="text"
+                                                    name="remarks[{{ day.isoDate }}]"
+                                                    maxlength="255"
+                                                    value="{{ day.remarkOverride ?? '' }}"
+                                                    placeholder="{{ day.expandedScheduleNote != '' ? day.expandedScheduleNote : 'Standard (x = ausblenden)' }}"
+                                                >
+                                            {% endif %}
+                                        </td>
+                                        <td class="num-col">
+                                            {% if day.manualCorrectionDecimal is not null %}
+                                                {{ day.manualCorrectionDecimal|number_format(2, ',', '.') }}
+                                            {% endif %}
+                                        </td>
+                                    {% endif %}
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr class="report-totals-row">
+                                <th scope="row" colspan="6">Monatssumme</th>
+                                <td class="num-col">{{ timesheet.totalBreakMinutes }}</td>
+                                <td></td>
+                                <td class="num-col">{{ timesheet.totalTargetFormatted }}</td>
+                                <td class="num-col">{{ timesheet.totalNetFormatted }}</td>
+                                <td colspan="4"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                {% if timesheet.canEditRemarks %}
+                        <div class="form-actions report-remarks-actions no-print">
+                            <button type="submit" class="btn btn-secondary">Bemerkungen speichern</button>
+                            <span class="text-muted">Leer = Dienstplan-Notiz ausgeschrieben, "x" = ausblenden, sonst eigener Text.</span>
+                        </div>
+                    </form>
+                {% endif %}
+
+                {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
+                    <section class="timesheet-closing-box">
+                        <div class="timesheet-carryover-summary">
+                            <strong>Uebertrag Mehrzeit fuer Folgemonat:</strong>
+                            <span>
+                                {{ timesheet.closingOvertimeFormatted }}
+                                ({{ timesheet.closingOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
+                            </span>
+                        </div>
+
+                        {% if timesheet.showSignatures %}
+                            <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
+                            <div class="timesheet-signatures">
+                                <div class="signature-block">
+                                    <div class="signature-line"></div>
+                                    <span>Datum - Unterschrift Mitarbeiter/in</span>
+                                </div>
+                                <div class="signature-block">
+                                    <div class="signature-line"></div>
+                                    <span>Datum - Unterschrift Vorgesetzte/r</span>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </section>
+                {% endif %}
+            </article>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -177,6 +177,7 @@ final readonly class WorkspaceSnapshotSerializer
                 'manual_overtime_correction_decimal' => $day->manualOvertimeCorrectionDecimal,
                 'manual_overtime_correction_minutes' => $day->manualOvertimeCorrectionMinutes,
                 'weekly_hours_override' => $day->weeklyHoursOverride,
+                'timesheet_remark_override' => $day->timesheetRemarkOverride,
             ];
         }
 
@@ -206,6 +207,7 @@ final readonly class WorkspaceSnapshotSerializer
                 manualOvertimeCorrectionDecimal: $this->requireFloat($dayRaw, 'manual_overtime_correction_decimal'),
                 manualOvertimeCorrectionMinutes: $this->requireInt($dayRaw, 'manual_overtime_correction_minutes'),
                 weeklyHoursOverride: $this->optionalFloat($dayRaw, 'weekly_hours_override'),
+                timesheetRemarkOverride: $this->optionalString($dayRaw, 'timesheet_remark_override'),
             );
         }
 

@@ -1,0 +1,213 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reporting\Application\AnnualSummary;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\ReportingAccessDeniedException;
+use App\Reporting\Application\ReportingFacilityNotFoundException;
+use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\Minutes;
+
+final readonly class BuildAnnualSummaryHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
+        private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+    ) {
+    }
+
+    public function handle(BuildAnnualSummaryQuery $query): AnnualSummaryView
+    {
+        if ($query->year < WorkspaceSnapshot::MIN_PLANNING_YEAR || $query->year > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+            throw new \InvalidArgumentException(sprintf('Planungsjahr muss zwischen %d und %d liegen, erhalten: %d.', WorkspaceSnapshot::MIN_PLANNING_YEAR, WorkspaceSnapshot::MAX_PLANNING_YEAR, $query->year));
+        }
+
+        if (!$this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId)) {
+            throw new ReportingAccessDeniedException('Die Jahreszusammenfassung ist nur fuer Leitung und Administration zugaenglich.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if ($facility === null) {
+            throw ReportingFacilityNotFoundException::forId($query->facilityId);
+        }
+
+        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
+        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
+
+        if ($snapshot === null) {
+            return new AnnualSummaryView(
+                facilityId: $facility->id->toString(),
+                facilityName: $facility->name,
+                storageMode: $facility->storageMode,
+                workspaceLoaded: false,
+                isDirty: false,
+                year: $query->year,
+                targetRolloverYear: $query->year + 1,
+                rows: [],
+                totals: $this->emptyTotals(),
+            );
+        }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $projection = $this->projectionService->project($snapshot, $areas);
+
+        /** @var list<AnnualSummaryRowView> $rows */
+        $rows = [];
+
+        $staffCount = 0;
+        $activeStaffCount = 0;
+        $sumTarget = 0;
+        $sumNet = 0;
+        $sumStartOvertime = 0;
+        $sumEndOvertime = 0;
+        $sumStartLeave = 0.0;
+        $sumEndLeave = 0.0;
+        $sumStartAzv = 0.0;
+        $sumEndAzv = 0.0;
+        $sumStartRt = 0.0;
+        $sumEndRt = 0.0;
+        $sumBu = 0;
+        $sumK = 0;
+        $sumKk = 0;
+        $sumKa = 0;
+        $sumKo = 0;
+
+        foreach ($projection->allEmployees() as $emp) {
+            ++$staffCount;
+            if ($emp->staff->isActive) {
+                ++$activeStaffCount;
+            }
+
+            $sumTarget += $emp->totalTargetTime->toInt();
+            $sumNet += $emp->totalNetTime->toInt();
+            $sumStartOvertime += $emp->startOvertimeBalance->toInt();
+            $sumEndOvertime += $emp->endOvertimeBalance->toInt();
+            $sumStartLeave += $emp->startAccounts->vacationDays;
+            $sumEndLeave += $emp->endAccounts->vacationDays;
+            $sumStartAzv += $emp->startAccounts->azvDays;
+            $sumEndAzv += $emp->endAccounts->azvDays;
+            $sumStartRt += $emp->startAccounts->regenerationDays;
+            $sumEndRt += $emp->endAccounts->regenerationDays;
+            $sumBu += $emp->annualCounters->bildungsurlaub;
+            $sumK += $emp->annualCounters->krank;
+            $sumKk += $emp->annualCounters->kindkrank;
+            $sumKa += $emp->annualCounters->krankMitAttest;
+            $sumKo += $emp->annualCounters->karenztag;
+
+            $rows[] = new AnnualSummaryRowView(
+                staffId: $emp->staff->id->toString(),
+                displayName: $emp->staff->displayName,
+                personnelNumber: $emp->staff->personnelNumber,
+                areaName: $emp->areaName,
+                isActive: $emp->staff->isActive,
+                isMinor: $emp->staff->isMinor,
+                weeklyHours: $emp->staff->weeklyHours,
+                weeklyWorkDays: $emp->staff->weeklyWorkDays,
+                totalTargetMinutes: $emp->totalTargetTime->toInt(),
+                totalTargetFormatted: $emp->totalTargetTime->format(),
+                totalTargetDecimal: $emp->totalTargetTime->toDecimalHours(2),
+                totalNetMinutes: $emp->totalNetTime->toInt(),
+                totalNetFormatted: $emp->totalNetTime->format(),
+                totalNetDecimal: $emp->totalNetTime->toDecimalHours(2),
+                startOvertimeMinutes: $emp->startOvertimeBalance->toInt(),
+                startOvertimeFormatted: $emp->startOvertimeBalance->formatSigned(),
+                startOvertimeDecimal: $emp->startOvertimeBalance->toDecimalHours(2),
+                endOvertimeMinutes: $emp->endOvertimeBalance->toInt(),
+                endOvertimeFormatted: $emp->endOvertimeBalance->formatSigned(),
+                endOvertimeDecimal: $emp->endOvertimeBalance->toDecimalHours(2),
+                startLeaveDays: $emp->startAccounts->vacationDays,
+                endLeaveDays: $emp->endAccounts->vacationDays,
+                startAzvDays: $emp->startAccounts->azvDays,
+                endAzvDays: $emp->endAccounts->azvDays,
+                startRegenerationDays: $emp->startAccounts->regenerationDays,
+                endRegenerationDays: $emp->endAccounts->regenerationDays,
+                buCount: $emp->annualCounters->bildungsurlaub,
+                kCount: $emp->annualCounters->krank,
+                kkCount: $emp->annualCounters->kindkrank,
+                kaCount: $emp->annualCounters->krankMitAttest,
+                koCount: $emp->annualCounters->karenztag,
+            );
+        }
+
+        $totalTarget = Minutes::fromInt($sumTarget);
+        $totalNet = Minutes::fromInt($sumNet);
+        $totalStartOvertime = Minutes::fromInt($sumStartOvertime);
+        $totalEndOvertime = Minutes::fromInt($sumEndOvertime);
+
+        return new AnnualSummaryView(
+            facilityId: $facility->id->toString(),
+            facilityName: $facility->name,
+            storageMode: $facility->storageMode,
+            workspaceLoaded: true,
+            isDirty: $isDirty,
+            year: $query->year,
+            targetRolloverYear: $query->year + 1,
+            rows: $rows,
+            totals: new AnnualSummaryTotalsView(
+                staffCount: $staffCount,
+                activeStaffCount: $activeStaffCount,
+                totalTargetMinutes: $totalTarget->toInt(),
+                totalTargetFormatted: $totalTarget->format(),
+                totalTargetDecimal: $totalTarget->toDecimalHours(2),
+                totalNetMinutes: $totalNet->toInt(),
+                totalNetFormatted: $totalNet->format(),
+                totalNetDecimal: $totalNet->toDecimalHours(2),
+                totalStartOvertimeMinutes: $totalStartOvertime->toInt(),
+                totalStartOvertimeFormatted: $totalStartOvertime->formatSigned(),
+                totalStartOvertimeDecimal: $totalStartOvertime->toDecimalHours(2),
+                totalEndOvertimeMinutes: $totalEndOvertime->toInt(),
+                totalEndOvertimeFormatted: $totalEndOvertime->formatSigned(),
+                totalEndOvertimeDecimal: $totalEndOvertime->toDecimalHours(2),
+                totalStartLeaveDays: round($sumStartLeave, 2),
+                totalEndLeaveDays: round($sumEndLeave, 2),
+                totalStartAzvDays: round($sumStartAzv, 2),
+                totalEndAzvDays: round($sumEndAzv, 2),
+                totalStartRegenerationDays: round($sumStartRt, 2),
+                totalEndRegenerationDays: round($sumEndRt, 2),
+                totalBuCount: $sumBu,
+                totalKCount: $sumK,
+                totalKkCount: $sumKk,
+                totalKaCount: $sumKa,
+                totalKoCount: $sumKo,
+            ),
+        );
+    }
+
+    private function emptyTotals(): AnnualSummaryTotalsView
+    {
+        return new AnnualSummaryTotalsView(
+            staffCount: 0,
+            activeStaffCount: 0,
+            totalTargetMinutes: 0,
+            totalTargetFormatted: '00:00',
+            totalTargetDecimal: 0.0,
+            totalNetMinutes: 0,
+            totalNetFormatted: '00:00',
+            totalNetDecimal: 0.0,
+            totalStartOvertimeMinutes: 0,
+            totalStartOvertimeFormatted: '00:00',
+            totalStartOvertimeDecimal: 0.0,
+            totalEndOvertimeMinutes: 0,
+            totalEndOvertimeFormatted: '00:00',
+            totalEndOvertimeDecimal: 0.0,
+            totalStartLeaveDays: 0.0,
+            totalEndLeaveDays: 0.0,
+            totalStartAzvDays: 0.0,
+            totalEndAzvDays: 0.0,
+            totalStartRegenerationDays: 0.0,
+            totalEndRegenerationDays: 0.0,
+            totalBuCount: 0,
+            totalKCount: 0,
+            totalKkCount: 0,
+            totalKaCount: 0,
+            totalKoCount: 0,
+        );
+    }
+}

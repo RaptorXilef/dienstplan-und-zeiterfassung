@@ -16,6 +16,7 @@
             {% endif %}
             {% if canViewSchedule %}
                 <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.id.toString}) }}">Berichte</a>
             {% endif %}
             {% if canAccessWorkspace %}
                 <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Arbeitsbereich / ZIP</a>

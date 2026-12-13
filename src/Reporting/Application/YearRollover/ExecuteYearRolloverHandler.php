@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reporting\Application\YearRollover;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityPlanningYearUpdaterInterface;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\ReportingAccessDeniedException;
+use App\Reporting\Application\ReportingFacilityNotFoundException;
+use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\Reporting\Application\YearRolloverConflictException;
+
+final readonly class ExecuteYearRolloverHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private FacilityPlanningYearUpdaterInterface $planningYearUpdater,
+        private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
+        private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+    ) {
+    }
+
+    public function handle(ExecuteYearRolloverCommand $command): ExecuteYearRolloverResult
+    {
+        $targetYear = $command->sourceYear + 1;
+
+        if ($command->sourceYear < WorkspaceSnapshot::MIN_PLANNING_YEAR || $targetYear > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+            throw new \InvalidArgumentException(sprintf('Jahreswechsel von %d nach %d liegt ausserhalb des gueltigen Bereichs.', $command->sourceYear, $targetYear));
+        }
+
+        if (!$this->accessPolicy->canViewSensitiveReports($command->actor, $command->facilityId)) {
+            throw new ReportingAccessDeniedException('Der Jahreswechsel ist nur fuer Leitung und Administration erlaubt.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw ReportingFacilityNotFoundException::forId($command->facilityId);
+        }
+
+        $sourceSnapshot = $this->workspaceRepository->load($command->facilityId, $command->sourceYear);
+        if ($sourceSnapshot === null) {
+            throw WorkspaceNotLoadedException::forFacilityYear($command->facilityId, $command->sourceYear);
+        }
+
+        $existingTarget = $this->workspaceRepository->load($command->facilityId, $targetYear);
+        $targetHasData = $existingTarget !== null
+            && ($existingTarget->staffMembers !== [] || $existingTarget->weeks !== []);
+
+        if ($targetHasData && !$command->options->confirmOverwrite) {
+            throw YearRolloverConflictException::targetYearAlreadyHasData($targetYear);
+        }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
+        $projection = $this->projectionService->project($sourceSnapshot, $areas);
+
+        /** @var list<StaffMemberRecord> $nextYearStaff */
+        $nextYearStaff = [];
+        $skippedInactiveCount = 0;
+        $sortOrder = 0;
+
+        foreach ($projection->allEmployees() as $emp) {
+            if (!$emp->staff->isActive && !$command->options->includeInactiveStaff) {
+                ++$skippedInactiveCount;
+                continue;
+            }
+
+            $nextCarryoverLeave = $command->options->carryOverLeave
+                ? round($emp->endAccounts->vacationDays, 2)
+                : 0.0;
+
+            $nextOvertimeCarryoverMinutes = $command->options->carryOverOvertime
+                ? $emp->endOvertimeBalance->toInt()
+                : 0;
+
+            $nextAzvDays = $command->options->carryOverAzv
+                ? round($emp->endAccounts->azvDays, 2)
+                : round($emp->staff->azvDays, 2);
+
+            $nextRegenerationDays = $command->options->carryOverRegeneration
+                ? round($emp->endAccounts->regenerationDays, 2)
+                : round($emp->staff->regenerationDays, 2);
+
+            $nextYearStaff[] = new StaffMemberRecord(
+                id: $emp->staff->id,
+                displayName: $emp->staff->displayName,
+                personnelNumber: $emp->staff->personnelNumber,
+                areaId: $emp->staff->areaId,
+                isMinor: $emp->staff->isMinor,
+                weeklyWorkDays: $emp->staff->weeklyWorkDays,
+                weeklyHours: $emp->staff->weeklyHours,
+                annualLeaveDays: $emp->staff->annualLeaveDays,
+                carryoverLeaveDays: $nextCarryoverLeave,
+                overtimeCarryoverMinutes: $nextOvertimeCarryoverMinutes,
+                azvDays: $nextAzvDays,
+                regenerationDays: $nextRegenerationDays,
+                sortOrder: $sortOrder,
+                isActive: $emp->staff->isActive,
+            );
+            ++$sortOrder;
+        }
+
+        $targetSnapshot = new WorkspaceSnapshot(
+            facilityId: $facility->id,
+            planningYear: $targetYear,
+            facilityName: $facility->name,
+            facilityType: $facility->type,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areas: $areas,
+            staffMembers: $nextYearStaff,
+            weeks: [],
+            schemaVersion: WorkspaceSnapshot::CURRENT_SCHEMA_VERSION,
+        );
+
+        $this->workspaceRepository->save($targetSnapshot);
+
+        $planningYearUpdated = false;
+        if ($command->options->updateFacilityPlanningYear) {
+            $this->planningYearUpdater->updatePlanningYear($command->facilityId, $targetYear);
+            $planningYearUpdated = true;
+        }
+
+        return new ExecuteYearRolloverResult(
+            sourceYear: $command->sourceYear,
+            targetYear: $targetYear,
+            storageMode: $facility->storageMode,
+            transferredStaffCount: count($nextYearStaff),
+            skippedInactiveCount: $skippedInactiveCount,
+            planningYearUpdated: $planningYearUpdated,
+            targetSnapshot: $targetSnapshot,
+        );
+    }
+}

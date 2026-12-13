@@ -1,5 +1,7 @@
 import './styles/app.css';
 import './styles/schedule.css';
+import './styles/print.css';
+import { initReportingControls } from './reporting/print-controls.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 
 function initDialogs(): void {
@@ -42,6 +44,7 @@ function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
   initDialogs();
+  initReportingControls();
 
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {

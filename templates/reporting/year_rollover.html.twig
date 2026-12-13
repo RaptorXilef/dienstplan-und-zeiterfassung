@@ -1,0 +1,176 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Jahreswechsel {{ preview.sourceYear }} -&gt; {{ preview.targetYear }}: {{ preview.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <div class="report-page">
+        <section class="page-header no-print">
+            <div>
+                <h1>Jahreswechsel-Assistent: {{ preview.sourceYear }} -&gt; {{ preview.targetYear }}</h1>
+                <p class="text-muted">
+                    {{ preview.facilityName }} - {{ preview.storageMode.label }}
+                </p>
+            </div>
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: preview.facilityId, year: preview.sourceYear}) }}">Jahresuebersicht {{ preview.sourceYear }}</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: preview.facilityId, year: preview.sourceYear}) }}">Alle Berichte</a>
+            </div>
+        </section>
+
+        {% if not preview.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Fuer das Quelljahr {{ preview.sourceYear }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                </p>
+                {% if canAccessWorkspace %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: preview.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            {% if preview.targetYearHasExistingData %}
+                <div class="banner banner-warning" role="status">
+                    <div>
+                        <strong>Achtung - Zieljahr {{ preview.targetYear }} enthaelt bereits Daten:</strong>
+                        {{ preview.existingTargetStaffCount }} Mitarbeitende und {{ preview.existingTargetWeekCount }} Wochenplaene.
+                        Beim Ausfuehren mit Ueberschreiben werden bestehende Daten im Zieljahr {{ preview.targetYear }} ersetzt.
+                    </div>
+                </div>
+            {% endif %}
+
+            <section class="card">
+                <h2>Optionen fuer den Jahreswechsel ({{ preview.sourceYear }} -&gt; {{ preview.targetYear }})</h2>
+                <form
+                    id="year-rollover-execute-form"
+                    method="post"
+                    action="{{ path('app_reporting_year_rollover_execute', {facilityId: preview.facilityId, sourceYear: preview.sourceYear}) }}"
+                    class="form-stack"
+                    data-rollover-form
+                    data-target-exists="{{ preview.targetYearHasExistingData ? '1' : '0' }}"
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token(rolloverCsrfTokenId) }}">
+                    <input type="hidden" name="confirm_overwrite" value="0" data-rollover-overwrite-input>
+
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="include_inactive_staff" value="1" {% if preview.options.includeInactiveStaff %}checked{% endif %}>
+                        <span>Inaktive Mitarbeitende ebenfalls uebernehmen (Standard: nur aktive Mitarbeitende)</span>
+                    </label>
+
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="carry_over_leave" value="1" {% if preview.options.carryOverLeave %}checked{% endif %}>
+                        <span>Resturlaub am Jahresende als Resturlaub Vorjahr uebernehmen</span>
+                    </label>
+
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="carry_over_overtime" value="1" {% if preview.options.carryOverOvertime %}checked{% endif %}>
+                        <span>Ueberstunden-/Mehrzeitsaldo am Jahresende uebernehmen</span>
+                    </label>
+
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="carry_over_azv" value="1" {% if preview.options.carryOverAzv %}checked{% endif %}>
+                        <span>Rest-AZV-Tage uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)</span>
+                    </label>
+
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="carry_over_regeneration" value="1" {% if preview.options.carryOverRegeneration %}checked{% endif %}>
+                        <span>Rest-Regenerationstage (RT) uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)</span>
+                    </label>
+
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="update_facility_planning_year" value="1" {% if preview.options.updateFacilityPlanningYear %}checked{% endif %}>
+                        <span>Aktives Planungsjahr der Einrichtung auf {{ preview.targetYear }} umstellen</span>
+                    </label>
+
+                    <div class="form-actions">
+                        <button
+                            type="submit"
+                            formmethod="get"
+                            formaction="{{ path('app_reporting_year_rollover_preview', {facilityId: preview.facilityId, sourceYear: preview.sourceYear}) }}"
+                            name="preview_options"
+                            value="1"
+                            class="btn btn-secondary"
+                        >Vorschau aktualisieren</button>
+
+                        {% if preview.targetYearHasExistingData %}
+                            <button type="button" class="btn btn-danger" data-dialog-open="rollover-overwrite-dialog">
+                                Jahreswechsel {{ preview.targetYear }} erstellen (Ueberschreiben)
+                            </button>
+                        {% else %}
+                            <button type="submit" class="btn btn-primary">
+                                Jahreswechsel fuer {{ preview.targetYear }} jetzt ausfuehren
+                            </button>
+                        {% endif %}
+                    </div>
+                </form>
+
+                {% if preview.targetYearHasExistingData %}
+                    <dialog id="rollover-overwrite-dialog" class="app-dialog" aria-labelledby="rollover-overwrite-title">
+                        <h3 id="rollover-overwrite-title">Zieljahr {{ preview.targetYear }} ueberschreiben?</h3>
+                        <p>
+                            Fuer das Planungsjahr <strong>{{ preview.targetYear }}</strong> existieren bereits
+                            {{ preview.existingTargetStaffCount }} Mitarbeitende und {{ preview.existingTargetWeekCount }} Wochenplaene.
+                            Durch das Fortfahren werden diese Daten durch die neuen Startwerte aus {{ preview.sourceYear }} ersetzt.
+                        </p>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-danger" data-rollover-confirm-overwrite>Ja, Zieljahr {{ preview.targetYear }} ueberschreiben</button>
+                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        </div>
+                    </dialog>
+                {% endif %}
+            </section>
+
+            <section class="card">
+                <h2>Vorschau der Startwerte fuer {{ preview.targetYear }}</h2>
+                <p class="text-muted">
+                    {{ preview.includedStaffCount }} Mitarbeitende werden uebernommen
+                    {% if preview.excludedInactiveCount > 0 %}
+                        ({{ preview.excludedInactiveCount }} inaktive Mitarbeitende werden uebersprungen)
+                    {% endif %}.
+                </p>
+
+                {% if preview.staffPreviews is empty %}
+                    <p class="text-muted">Keine Mitarbeitenden im Quelljahr {{ preview.sourceYear }} vorhanden.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="data-table report-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Mitarbeiter/in</th>
+                                    <th scope="col">Bereich</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col" class="num-col">Jahresurlaub</th>
+                                    <th scope="col" class="num-col">Resturlaub {{ preview.sourceYear }} -&gt; Uebertrag {{ preview.targetYear }}</th>
+                                    <th scope="col" class="num-col">Mehrzeit {{ preview.sourceYear }} -&gt; Uebertrag {{ preview.targetYear }}</th>
+                                    <th scope="col" class="num-col">AZV {{ preview.targetYear }}</th>
+                                    <th scope="col" class="num-col">RT {{ preview.targetYear }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in preview.staffPreviews %}
+                                    <tr class="{% if not item.included %}report-row-excluded{% endif %}">
+                                        <th scope="row">{{ item.displayName }}</th>
+                                        <td>{{ item.areaName ?? 'Ohne Bereich' }}</td>
+                                        <td>
+                                            {% if item.included %}
+                                                <span class="badge">Uebernehmen</span>
+                                            {% else %}
+                                                <span class="badge badge-muted">Uebersprungen (inaktiv)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="num-col">{{ item.annualLeaveDays|number_format(2, ',', '.') }}</td>
+                                        <td class="num-col">{{ item.sourceEndLeaveDays|number_format(2, ',', '.') }} -&gt; <strong>{{ item.targetCarryoverLeaveDays|number_format(2, ',', '.') }}</strong></td>
+                                        <td class="num-col">{{ item.sourceEndOvertimeFormatted }} -&gt; <strong>{{ item.targetOvertimeCarryoverFormatted }}</strong></td>
+                                        <td class="num-col">{{ item.targetAzvDays|number_format(2, ',', '.') }}</td>
+                                        <td class="num-col">{{ item.targetRegenerationDays|number_format(2, ',', '.') }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -35,6 +35,7 @@
                 </p>
             </div>
             <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: schedule.facilityId, year: schedule.year}) }}">Berichte</a>
                 {% if canViewStaff %}
                     <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: schedule.facilityId}) }}">Mitarbeitende</a>
                 {% endif %}

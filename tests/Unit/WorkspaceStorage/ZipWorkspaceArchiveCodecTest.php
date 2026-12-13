@@ -288,6 +288,84 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertTrue($rebound->areas[0]->facilityId->equals($targetFacilityId));
     }
 
+    public function testTimesheetRemarkOverrideRoundtripAndLegacyBackwardsCompatibility(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000001');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000100');
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Kompatibel',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: 'Alex Test',
+                    personnelNumber: null,
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 40.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+            ],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: 1,
+                    employeeRows: [
+                        new EmployeeWeekRecord(
+                            staffId: $staffId,
+                            days: [
+                                1 => new DayEntryRecord(1, dayNote: 'BU', timesheetRemarkOverride: 'x'),
+                                2 => new DayEntryRecord(2, dayNote: 'MPA', timesheetRemarkOverride: 'Konzeptarbeit'),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+        );
+
+        // 1. Roundtrip preserves timesheetRemarkOverride
+        $zipBinary = $this->codec->encode($snapshot);
+        $decoded = $this->codec->decode($zipBinary, expectedFacilityId: $facilityId);
+        $decodedDays = $decoded->weeks[0]->employeeRows[0]->days;
+        self::assertSame('x', $decodedDays[1]->timesheetRemarkOverride);
+        self::assertSame('Konzeptarbeit', $decodedDays[2]->timesheetRemarkOverride);
+
+        // 2. Legacy schema 1.0 archive WITHOUT timesheet_remark_override key decodes cleanly with null
+        $legacyZip = $this->mutateZip($zipBinary, static function (\ZipArchive $zip): void {
+            $workspaceRaw = $zip->getFromName('workspace.json');
+            self::assertIsString($workspaceRaw);
+            /** @var array<string, mixed> $workspace */
+            $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
+            unset($workspace['weeks'][0]['employee_rows'][0]['days']['1']['timesheet_remark_override']);
+            unset($workspace['weeks'][0]['employee_rows'][0]['days']['2']['timesheet_remark_override']);
+            $updatedWorkspaceJson = json_encode($workspace, \JSON_THROW_ON_ERROR);
+
+            $manifestRaw = $zip->getFromName('manifest.json');
+            self::assertIsString($manifestRaw);
+            /** @var array<string, mixed> $manifest */
+            $manifest = json_decode($manifestRaw, true, 16, \JSON_THROW_ON_ERROR);
+            $manifest['checksum_sha256'] = hash('sha256', $updatedWorkspaceJson);
+
+            $zip->addFromString('workspace.json', $updatedWorkspaceJson);
+            $zip->addFromString('manifest.json', json_encode($manifest, \JSON_THROW_ON_ERROR));
+        });
+
+        $decodedLegacy = $this->codec->decode($legacyZip, expectedFacilityId: $facilityId);
+        $legacyDays = $decodedLegacy->weeks[0]->employeeRows[0]->days;
+        self::assertNull($legacyDays[1]->timesheetRemarkOverride);
+        self::assertNull($legacyDays[2]->timesheetRemarkOverride);
+    }
+
     private function createMinimalSnapshot(): WorkspaceSnapshot
     {
         return new WorkspaceSnapshot(

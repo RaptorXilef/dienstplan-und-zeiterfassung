@@ -1,0 +1,362 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reporting\Application\AreaSchedule;
+
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Reporting\Application\ReportingAccessDeniedException;
+use App\Reporting\Application\ReportingFacilityNotFoundException;
+use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+
+final readonly class BuildAreaScheduleHandler
+{
+    public const string UNASSIGNED_AREA_LABEL = 'Ohne Bereich';
+
+    /** @var array<int, string> */
+    private const array WEEKDAY_SHORT = [
+        1 => 'Mo',
+        2 => 'Di',
+        3 => 'Mi',
+        4 => 'Do',
+        5 => 'Fr',
+    ];
+
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
+        private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+    ) {
+    }
+
+    public function handle(BuildAreaScheduleQuery $query): AreaScheduleView
+    {
+        $isoWeek = new IsoWeek($query->year, $query->weekNumber);
+
+        if (!$this->accessPolicy->canAccessFacility($query->actor, $query->facilityId)) {
+            throw new ReportingAccessDeniedException('Kein Zugriff auf die Bereichsuebersicht dieser Einrichtung.');
+        }
+
+        if ($query->selectedAreaId !== null && !$this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $query->selectedAreaId)) {
+            throw new ReportingAccessDeniedException('Kein Zugriff auf den ausgewaehlten Bereich.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($query->facilityId);
+        if ($facility === null) {
+            throw ReportingFacilityNotFoundException::forId($query->facilityId);
+        }
+
+        $allAreas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        /** @var list<FacilityAreaSummary> $allowedAreas */
+        $allowedAreas = [];
+        foreach ($allAreas as $area) {
+            if ($this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, $area->id)) {
+                $allowedAreas[] = $area;
+            }
+        }
+
+        $availableAreas = array_map(
+            static fn (FacilityAreaSummary $area): array => [
+                'id' => $area->id->toString(),
+                'name' => $area->name,
+            ],
+            $allowedAreas,
+        );
+
+        $weekdays = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $date = $isoWeek->weekday($d);
+            $weekdays[] = [
+                'dayOfWeek' => $d,
+                'shortLabel' => self::WEEKDAY_SHORT[$d],
+                'dateLabel' => $date->format('d.m.'),
+                'isoDate' => $date->format('Y-m-d'),
+            ];
+        }
+
+        $weekRangeLabel = sprintf('%s - %s', $isoWeek->monday()->format('d.m.Y'), $isoWeek->friday()->format('d.m.Y'));
+        $previous = $isoWeek->previous();
+        $next = $isoWeek->next();
+
+        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
+        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
+        $isPublicMaskedView = $query->actor->getPrimaryRole() === UserRole::Mitarbeiter;
+
+        if ($snapshot === null) {
+            return new AreaScheduleView(
+                facilityId: $facility->id->toString(),
+                facilityName: $facility->name,
+                storageMode: $facility->storageMode,
+                workspaceLoaded: false,
+                isDirty: false,
+                year: $isoWeek->year,
+                weekNumber: $isoWeek->week,
+                weeksInYear: IsoWeek::weeksInYear($isoWeek->year),
+                weekRangeLabel: $weekRangeLabel,
+                previousYear: $previous->year,
+                previousWeek: $previous->week,
+                nextYear: $next->year,
+                nextWeek: $next->week,
+                weekdays: $weekdays,
+                facilityDayNotices: [],
+                availableAreas: $availableAreas,
+                selectedAreaId: $query->selectedAreaId?->toString(),
+                isPublicMaskedView: $isPublicMaskedView,
+                areaGroups: [],
+            );
+        }
+
+        $weekRecord = $this->findWeekRecord($snapshot->weeks, $isoWeek->week);
+        $facilityNotices = $weekRecord !== null ? $weekRecord->facilityDayNotices : [];
+
+        /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
+        $rowsByStaffId = [];
+        if ($weekRecord !== null) {
+            foreach ($weekRecord->employeeRows as $row) {
+                $rowsByStaffId[$row->staffId->toString()] = $row;
+            }
+        }
+
+        /** @var array<string, list<StaffMemberRecord>> $staffByAreaKey */
+        $staffByAreaKey = [];
+        /** @var list<StaffMemberRecord> $unassignedStaff */
+        $unassignedStaff = [];
+
+        /** @var array<string, FacilityAreaSummary> $allowedAreasById */
+        $allowedAreasById = [];
+        foreach ($allowedAreas as $area) {
+            $allowedAreasById[$area->id->toString()] = $area;
+            $staffByAreaKey[$area->id->toString()] = [];
+        }
+
+        foreach ($snapshot->staffMembers as $staff) {
+            $staffRow = $rowsByStaffId[$staff->id->toString()] ?? null;
+            if (!$staff->isActive && $staffRow === null) {
+                continue;
+            }
+
+            if ($staff->areaId === null) {
+                if ($query->selectedAreaId === null && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null)) {
+                    $unassignedStaff[] = $staff;
+                }
+                continue;
+            }
+
+            $areaIdString = $staff->areaId->toString();
+            if (!isset($allowedAreasById[$areaIdString])) {
+                continue;
+            }
+
+            if ($query->selectedAreaId !== null && !$query->selectedAreaId->equals($staff->areaId)) {
+                continue;
+            }
+
+            $staffByAreaKey[$areaIdString][] = $staff;
+        }
+
+        /** @var list<AreaGroupView> $areaGroups */
+        $areaGroups = [];
+
+        foreach ($allowedAreas as $area) {
+            $areaIdString = $area->id->toString();
+            if ($query->selectedAreaId !== null && !$query->selectedAreaId->equals($area->id)) {
+                continue;
+            }
+
+            $members = $staffByAreaKey[$areaIdString] ?? [];
+            $areaGroups[] = $this->buildAreaGroup(
+                areaId: $areaIdString,
+                areaName: $area->name,
+                staffMembers: $members,
+                rowsByStaffId: $rowsByStaffId,
+                query: $query,
+            );
+        }
+
+        if ($unassignedStaff !== [] && $query->selectedAreaId === null) {
+            $areaGroups[] = $this->buildAreaGroup(
+                areaId: null,
+                areaName: self::UNASSIGNED_AREA_LABEL,
+                staffMembers: $unassignedStaff,
+                rowsByStaffId: $rowsByStaffId,
+                query: $query,
+            );
+        }
+
+        return new AreaScheduleView(
+            facilityId: $facility->id->toString(),
+            facilityName: $facility->name,
+            storageMode: $facility->storageMode,
+            workspaceLoaded: true,
+            isDirty: $isDirty,
+            year: $isoWeek->year,
+            weekNumber: $isoWeek->week,
+            weeksInYear: IsoWeek::weeksInYear($isoWeek->year),
+            weekRangeLabel: $weekRangeLabel,
+            previousYear: $previous->year,
+            previousWeek: $previous->week,
+            nextYear: $next->year,
+            nextWeek: $next->week,
+            weekdays: $weekdays,
+            facilityDayNotices: $facilityNotices,
+            availableAreas: $availableAreas,
+            selectedAreaId: $query->selectedAreaId?->toString(),
+            isPublicMaskedView: $isPublicMaskedView,
+            areaGroups: $areaGroups,
+        );
+    }
+
+    /**
+     * @param list<StaffMemberRecord>           $staffMembers
+     * @param array<string, EmployeeWeekRecord> $rowsByStaffId
+     */
+    private function buildAreaGroup(
+        ?string $areaId,
+        string $areaName,
+        array $staffMembers,
+        array $rowsByStaffId,
+        BuildAreaScheduleQuery $query,
+    ): AreaGroupView {
+        /** @var array<int, int> $dutyCountByDay */
+        $dutyCountByDay = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
+        /** @var array<int, ?int> $earliestByDay */
+        $earliestByDay = [1 => null, 2 => null, 3 => null, 4 => null, 5 => null];
+        /** @var array<int, ?int> $latestByDay */
+        $latestByDay = [1 => null, 2 => null, 3 => null, 4 => null, 5 => null];
+
+        /** @var list<AreaScheduleStaffEntryView> $entries */
+        $entries = [];
+
+        foreach ($staffMembers as $staff) {
+            $weekRow = $rowsByStaffId[$staff->id->toString()] ?? null;
+            $maskSensitive = $this->accessPolicy->shouldMaskSensitiveNote($query->actor, $query->facilityId, $staff);
+
+            /** @var array<int, AreaScheduleDayCellView> $dayCells */
+            $dayCells = [];
+
+            for ($day = 1; $day <= 5; ++$day) {
+                $dayRecord = $weekRow?->days[$day] ?? null;
+                $block1Valid = $this->isValidBlock($dayRecord?->block1);
+                $block2Valid = $this->isValidBlock($dayRecord?->block2);
+                $isOnDuty = $block1Valid || $block2Valid;
+
+                if ($isOnDuty) {
+                    ++$dutyCountByDay[$day];
+
+                    foreach ([$dayRecord?->block1, $dayRecord?->block2] as $block) {
+                        if (!$this->isValidBlock($block) || $block === null) {
+                            continue;
+                        }
+
+                        $startMinutes = ($block->startHour * 60) + $block->startMinute;
+                        $endMinutes = ($block->endHour * 60) + $block->endMinute;
+
+                        if ($earliestByDay[$day] === null || $startMinutes < $earliestByDay[$day]) {
+                            $earliestByDay[$day] = $startMinutes;
+                        }
+
+                        if ($latestByDay[$day] === null || $endMinutes > $latestByDay[$day]) {
+                            $latestByDay[$day] = $endMinutes;
+                        }
+                    }
+                }
+
+                $displayNote = $this->resolveDisplayNote($dayRecord, $maskSensitive);
+
+                $dayCells[$day] = new AreaScheduleDayCellView(
+                    dayOfWeek: $day,
+                    block1Formatted: $this->formatBlock($dayRecord?->block1),
+                    block2Formatted: $this->formatBlock($dayRecord?->block2),
+                    displayNote: $displayNote,
+                    isOnDuty: $isOnDuty,
+                );
+            }
+
+            $entries[] = new AreaScheduleStaffEntryView(
+                staffId: $staff->id->toString(),
+                displayName: $staff->displayName,
+                isActive: $staff->isActive,
+                days: $dayCells,
+            );
+        }
+
+        /** @var array<int, AreaDayCoverageView> $dailyCoverage */
+        $dailyCoverage = [];
+        for ($day = 1; $day <= 5; ++$day) {
+            $dailyCoverage[$day] = new AreaDayCoverageView(
+                dayOfWeek: $day,
+                staffOnDutyCount: $dutyCountByDay[$day],
+                earliestArrival: $earliestByDay[$day] !== null ? TimeOfDay::fromMinutesSinceMidnight($earliestByDay[$day])->format() : null,
+                latestDeparture: $latestByDay[$day] !== null ? TimeOfDay::fromMinutesSinceMidnight($latestByDay[$day])->format() : null,
+            );
+        }
+
+        return new AreaGroupView(
+            areaId: $areaId,
+            areaName: $areaName,
+            staffEntries: $entries,
+            dailyCoverage: $dailyCoverage,
+        );
+    }
+
+    /**
+     * @param list<WeekScheduleRecord> $weeks
+     */
+    private function findWeekRecord(array $weeks, int $weekNumber): ?WeekScheduleRecord
+    {
+        foreach ($weeks as $week) {
+            if ($week->weekNumber === $weekNumber) {
+                return $week;
+            }
+        }
+
+        return null;
+    }
+
+    private function resolveDisplayNote(?DayEntryRecord $dayRecord, bool $maskSensitive): ?string
+    {
+        $rawNote = $dayRecord?->dayNote;
+        if ($rawNote === null || trim($rawNote) === '') {
+            return null;
+        }
+
+        if ($maskSensitive && $this->catalog->isSensitiveAbsenceNote($rawNote)) {
+            return ReportingAccessPolicy::MASKED_ABSENCE_LABEL;
+        }
+
+        return $this->catalog->expandLabel($rawNote);
+    }
+
+    private function isValidBlock(?ShiftBlockRecord $block): bool
+    {
+        if ($block === null) {
+            return false;
+        }
+
+        $startMinutes = ($block->startHour * 60) + $block->startMinute;
+        $endMinutes = ($block->endHour * 60) + $block->endMinute;
+
+        return $endMinutes > $startMinutes;
+    }
+
+    private function formatBlock(?ShiftBlockRecord $block): ?string
+    {
+        if ($block === null) {
+            return null;
+        }
+
+        return sprintf('%02d:%02d - %02d:%02d', $block->startHour, $block->startMinute, $block->endHour, $block->endMinute);
+    }
+}

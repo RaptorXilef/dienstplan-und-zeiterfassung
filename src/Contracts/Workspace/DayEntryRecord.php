@@ -7,6 +7,7 @@ namespace App\Contracts\Workspace;
 final readonly class DayEntryRecord
 {
     public ?string $dayNote;
+    public ?string $timesheetRemarkOverride;
 
     public function __construct(
         public int $dayOfWeek,
@@ -17,6 +18,7 @@ final readonly class DayEntryRecord
         public float $manualOvertimeCorrectionDecimal = 0.0,
         public int $manualOvertimeCorrectionMinutes = 0,
         public ?float $weeklyHoursOverride = null,
+        ?string $timesheetRemarkOverride = null,
     ) {
         if ($dayOfWeek < 1 || $dayOfWeek > 5) {
             throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 5, got %d.', $dayOfWeek));
@@ -32,5 +34,8 @@ final readonly class DayEntryRecord
 
         $trimmedNote = $dayNote !== null ? trim($dayNote) : null;
         $this->dayNote = $trimmedNote === '' ? null : $trimmedNote;
+
+        $trimmedOverride = $timesheetRemarkOverride !== null ? trim($timesheetRemarkOverride) : null;
+        $this->timesheetRemarkOverride = $trimmedOverride === '' ? null : $trimmedOverride;
     }
 }

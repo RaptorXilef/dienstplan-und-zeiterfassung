@@ -1,0 +1,613 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reporting\Infrastructure\Http;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Reporting\Application\AnnualSummary\BuildAnnualSummaryHandler;
+use App\Reporting\Application\AnnualSummary\BuildAnnualSummaryQuery;
+use App\Reporting\Application\AreaSchedule\BuildAreaScheduleHandler;
+use App\Reporting\Application\AreaSchedule\BuildAreaScheduleQuery;
+use App\Reporting\Application\EmployeePeriodSchedule\BuildEmployeePeriodScheduleHandler;
+use App\Reporting\Application\EmployeePeriodSchedule\BuildEmployeePeriodScheduleQuery;
+use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetHandler;
+use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetQuery;
+use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksCommand;
+use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksHandler;
+use App\Reporting\Application\ReportingAccessDeniedException;
+use App\Reporting\Application\ReportingFacilityNotFoundException;
+use App\Reporting\Application\ReportingStaffNotFoundException;
+use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\Reporting\Application\YearRollover\ExecuteYearRolloverCommand;
+use App\Reporting\Application\YearRollover\ExecuteYearRolloverHandler;
+use App\Reporting\Application\YearRollover\PreviewYearRolloverHandler;
+use App\Reporting\Application\YearRollover\PreviewYearRolloverQuery;
+use App\Reporting\Application\YearRollover\YearRolloverOptions;
+use App\Reporting\Application\YearRolloverConflictException;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class ReportingController extends AbstractController
+{
+    public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private readonly ClockInterface $clock,
+        private readonly BuildEmployeeTimesheetHandler $timesheetHandler,
+        private readonly UpdateTimesheetRemarksHandler $updateRemarksHandler,
+        private readonly BuildAreaScheduleHandler $areaScheduleHandler,
+        private readonly BuildEmployeePeriodScheduleHandler $periodScheduleHandler,
+        private readonly BuildAnnualSummaryHandler $annualSummaryHandler,
+        private readonly PreviewYearRolloverHandler $previewRolloverHandler,
+        private readonly ExecuteYearRolloverHandler $executeRolloverHandler,
+        private readonly ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+    ) {
+    }
+
+    #[Route('/facilities/{facilityId}/reports', name: 'app_reporting_index', methods: ['GET'])]
+    public function index(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $year = $this->resolveYearParam($request, $facility->planningYear);
+        $today = $this->clock->today();
+        $defaultMonth = (int) $today->format('Y') === $year ? (int) $today->format('n') : 1;
+        $defaultWeek = (int) $today->format('o') === $year ? (int) $today->format('W') : 1;
+
+        $snapshot = $this->workspaceRepository->load($parsedFacilityId, $year);
+        $isDirty = $this->workspaceRepository->isDirty($parsedFacilityId, $year);
+
+        $canViewSensitive = $this->isGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+        $canViewTimesheet = $canViewSensitive
+            || ($actor->getPrimaryRole() === UserRole::Mitarbeiter && $actor->getLinkedStaffId() !== null);
+
+        $timesheetStaff = [];
+        $periodStaff = [];
+        if ($snapshot !== null) {
+            foreach ($snapshot->staffMembers as $member) {
+                if ($this->accessPolicy->canViewTimesheet($actor, $parsedFacilityId, $member->id)) {
+                    $timesheetStaff[] = [
+                        'id' => $member->id->toString(),
+                        'displayName' => $member->displayName,
+                    ];
+                }
+                if ($this->accessPolicy->canViewEmployeePeriodSchedule($actor, $parsedFacilityId, $member)) {
+                    $periodStaff[] = [
+                        'id' => $member->id->toString(),
+                        'displayName' => $member->displayName,
+                    ];
+                }
+            }
+        }
+
+        return $this->render('reporting/index.html.twig', [
+            'facility' => $facility,
+            'year' => $year,
+            'defaultMonth' => $defaultMonth,
+            'defaultWeek' => $defaultWeek,
+            'workspaceLoaded' => $snapshot !== null,
+            'isDirty' => $isDirty,
+            'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
+            'canViewSensitive' => $canViewSensitive,
+            'canViewTimesheet' => $canViewTimesheet,
+            'timesheetStaff' => $timesheetStaff,
+            'periodStaff' => $periodStaff,
+            ...$this->buildNavigationPermissions($parsedFacilityId),
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/reports/timesheet', name: 'app_reporting_timesheet_default', methods: ['GET'])]
+    public function timesheetDefault(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if ($actor->getPrimaryRole() === UserRole::Planer) {
+            throw $this->createAccessDeniedException('Kein Zugriff auf die Mitarbeiter-Zeiterfassung.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $year = $this->resolveYearParam($request, $facility->planningYear);
+        $today = $this->clock->today();
+        $month = $request->query->getInt('month', (int) $today->format('Y') === $year ? (int) $today->format('n') : 1);
+        $month = max(1, min(12, $month));
+
+        $requestedStaff = trim($request->query->getString('staff'));
+        if ($requestedStaff !== '') {
+            $targetStaffId = $this->parseStaffId($requestedStaff);
+
+            return $this->redirectToRoute('app_reporting_timesheet', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'staffId' => $targetStaffId->toString(),
+                'year' => $year,
+                'month' => $month,
+            ]);
+        }
+
+        if ($actor->getPrimaryRole() === UserRole::Mitarbeiter) {
+            $linkedStaffId = $actor->getLinkedStaffId();
+            if ($linkedStaffId === null) {
+                throw $this->createAccessDeniedException('Ihrem Konto ist kein Mitarbeiterdatensatz zugeordnet.');
+            }
+
+            return $this->redirectToRoute('app_reporting_timesheet', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'staffId' => $linkedStaffId->toString(),
+                'year' => $year,
+                'month' => $month,
+            ]);
+        }
+
+        $snapshot = $this->workspaceRepository->load($parsedFacilityId, $year);
+        if ($snapshot === null || $snapshot->staffMembers === []) {
+            $this->addFlash('error', 'Fuer die Zeiterfassung ist noch kein Mitarbeiter im Arbeitsbereich vorhanden.');
+
+            return $this->redirectToRoute('app_reporting_index', ['facilityId' => $parsedFacilityId->toString()]);
+        }
+
+        $firstStaff = $snapshot->staffMembers[0];
+
+        return $this->redirectToRoute('app_reporting_timesheet', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'staffId' => $firstStaff->id->toString(),
+            'year' => $year,
+            'month' => $month,
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}',
+        name: 'app_reporting_timesheet',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function timesheet(string $facilityId, string $staffId, int $year, int $month): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+
+        $subject = FacilityAccessSubject::forEmployee($parsedFacilityId, $parsedStaffId);
+        $this->denyAccessUnlessGranted(Permission::EMPLOYEE_VIEW_OWN_RECORDS, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $view = $this->timesheetHandler->handle(new BuildEmployeeTimesheetQuery(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                year: $year,
+                month: $month,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/timesheet.html.twig', [
+            'timesheet' => $view,
+            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
+            'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
+            ...$this->buildNavigationPermissions($parsedFacilityId),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/remarks',
+        name: 'app_reporting_timesheet_remarks',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function updateTimesheetRemarks(string $facilityId, string $staffId, int $year, int $month, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+
+        $tokenId = sprintf('timesheet_remarks_%s_%s_%d_%d', $parsedFacilityId->toString(), $parsedStaffId->toString(), $year, $month);
+        $this->assertValidCsrfToken($tokenId, $request->request->getString('_token'));
+
+        $rawRemarks = $request->request->all('remarks');
+        /** @var array<string, string> $remarksByDate */
+        $remarksByDate = [];
+        foreach ($rawRemarks as $isoDate => $remark) {
+            if (is_string($isoDate) && is_string($remark)) {
+                $remarksByDate[$isoDate] = $remark;
+            }
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->updateRemarksHandler->handle(new UpdateTimesheetRemarksCommand(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                year: $year,
+                month: $month,
+                remarksByIsoDate: $remarksByDate,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Bemerkungen fuer die Zeiterfassung wurden gespeichert.');
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->redirectToRoute('app_reporting_timesheet', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'staffId' => $parsedStaffId->toString(),
+            'year' => $year,
+            'month' => $month,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/reports/areas', name: 'app_reporting_areas_default', methods: ['GET'])]
+    public function areasDefault(string $facilityId): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $today = $this->clock->today();
+        $year = $facility->planningYear;
+        $week = (int) $today->format('o') === $year ? (int) $today->format('W') : 1;
+
+        return $this->redirectToRoute('app_reporting_areas', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'year' => $year,
+            'week' => $week,
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/areas/{year}/{week}',
+        name: 'app_reporting_areas',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function areaSchedule(string $facilityId, int $year, int $week, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+
+        $rawArea = trim($request->query->getString('area'));
+        $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $view = $this->areaScheduleHandler->handle(new BuildAreaScheduleQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                selectedAreaId: $selectedAreaId,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/area_schedule.html.twig', [
+            'report' => $view,
+            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
+            ...$this->buildNavigationPermissions($parsedFacilityId),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/employee-schedule/{staffId}',
+        name: 'app_reporting_employee_schedule',
+        methods: ['GET'],
+    )]
+    public function employeePeriodSchedule(string $facilityId, string $staffId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $rawFrom = trim($request->query->getString('from'));
+        $rawTo = trim($request->query->getString('to'));
+        $rawPreset = trim($request->query->getString('preset'));
+        $rawRef = trim($request->query->getString('ref'));
+        $rawYear = $request->query->get('year');
+        $year = is_numeric($rawYear) ? (int) $rawYear : null;
+
+        try {
+            $view = $this->periodScheduleHandler->handle(new BuildEmployeePeriodScheduleQuery(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                fromDate: $rawFrom !== '' ? $rawFrom : null,
+                toDate: $rawTo !== '' ? $rawTo : null,
+                preset: $rawPreset !== '' ? $rawPreset : null,
+                year: $year,
+                referenceDate: $rawRef !== '' ? $rawRef : null,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/employee_schedule.html.twig', [
+            'report' => $view,
+            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
+            ...$this->buildNavigationPermissions($parsedFacilityId),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/annual/{year}',
+        name: 'app_reporting_annual',
+        requirements: ['year' => '\d{4}'],
+        methods: ['GET'],
+    )]
+    public function annualSummary(string $facilityId, int $year): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $view = $this->annualSummaryHandler->handle(new BuildAnnualSummaryQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/annual_summary.html.twig', [
+            'summary' => $view,
+            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
+            ...$this->buildNavigationPermissions($parsedFacilityId),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/year-rollover/{sourceYear}',
+        name: 'app_reporting_year_rollover_preview',
+        requirements: ['sourceYear' => '\d{4}'],
+        methods: ['GET'],
+    )]
+    public function yearRolloverPreview(string $facilityId, int $sourceYear, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $options = $this->extractRolloverOptionsFromQuery($request);
+
+        try {
+            $view = $this->previewRolloverHandler->handle(new PreviewYearRolloverQuery(
+                facilityId: $parsedFacilityId,
+                sourceYear: $sourceYear,
+                options: $options,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/year_rollover.html.twig', [
+            'preview' => $view,
+            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
+            'rolloverCsrfTokenId' => sprintf('year_rollover_%s_%d', $view->facilityId, $view->sourceYear),
+            ...$this->buildNavigationPermissions($parsedFacilityId),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/year-rollover/{sourceYear}',
+        name: 'app_reporting_year_rollover_execute',
+        requirements: ['sourceYear' => '\d{4}'],
+        methods: ['POST'],
+    )]
+    public function yearRolloverExecute(string $facilityId, int $sourceYear, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId);
+        $this->denyAccessUnlessGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject);
+
+        $tokenId = sprintf('year_rollover_%s_%d', $parsedFacilityId->toString(), $sourceYear);
+        $this->assertValidCsrfToken($tokenId, $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $options = new YearRolloverOptions(
+            includeInactiveStaff: $request->request->getBoolean('include_inactive_staff', false),
+            carryOverLeave: $request->request->getBoolean('carry_over_leave', false),
+            carryOverOvertime: $request->request->getBoolean('carry_over_overtime', false),
+            carryOverAzv: $request->request->getBoolean('carry_over_azv', false),
+            carryOverRegeneration: $request->request->getBoolean('carry_over_regeneration', false),
+            updateFacilityPlanningYear: $request->request->getBoolean('update_facility_planning_year', false),
+            confirmOverwrite: $request->request->getBoolean('confirm_overwrite', false),
+        );
+
+        try {
+            $result = $this->executeRolloverHandler->handle(new ExecuteYearRolloverCommand(
+                facilityId: $parsedFacilityId,
+                sourceYear: $sourceYear,
+                options: $options,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (YearRolloverConflictException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('app_reporting_year_rollover_preview', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'sourceYear' => $sourceYear,
+            ]);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if ($result->storageMode === FacilityStorageMode::FileZip) {
+            $this->addFlash('success', sprintf(
+                'Jahreswechsel %d -> %d in der Sitzung erstellt (%d Mitarbeitende uebernommen). Bitte laden Sie jetzt die neue .zip-Arbeitsdatei herunter.',
+                $result->sourceYear,
+                $result->targetYear,
+                $result->transferredStaffCount,
+            ));
+
+            return $this->redirectToRoute('app_workspace_index', [
+                'id' => $parsedFacilityId->toString(),
+                'year' => $result->targetYear,
+            ]);
+        }
+
+        $this->addFlash('success', sprintf(
+            'Jahreswechsel %d -> %d erfolgreich in der Datenbank gespeichert (%d Mitarbeitende uebernommen).',
+            $result->sourceYear,
+            $result->targetYear,
+            $result->transferredStaffCount,
+        ));
+
+        return $this->redirectToRoute('app_reporting_annual', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'year' => $result->targetYear,
+        ]);
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    private function buildNavigationPermissions(FacilityId $facilityId): array
+    {
+        $subject = FacilityAccessSubject::forFacility($facilityId);
+
+        return [
+            'canViewSchedule' => $this->isGranted(Permission::SCHEDULE_VIEW_PUBLIC, $subject),
+            'canViewStaff' => $this->isGranted(Permission::STAFF_VIEW_PLANNING_DATA, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FACILITY_MANAGE_SETTINGS, $subject),
+            'canViewSensitive' => $this->isGranted(Permission::SCHEDULE_VIEW_SENSITIVE, $subject),
+            'canAccessWorkspace' => $this->isGranted(Permission::FACILITY_SWITCH_STORAGE_MODE, $subject)
+                || $this->isGranted(Permission::STAFF_MANAGE, $subject)
+                || $this->isGranted(Permission::SCHEDULE_EDIT, $subject),
+        ];
+    }
+
+    private function extractRolloverOptionsFromQuery(Request $request): YearRolloverOptions
+    {
+        if (!$request->query->has('preview_options')) {
+            return new YearRolloverOptions();
+        }
+
+        return new YearRolloverOptions(
+            includeInactiveStaff: $request->query->getBoolean('include_inactive_staff', false),
+            carryOverLeave: $request->query->getBoolean('carry_over_leave', false),
+            carryOverOvertime: $request->query->getBoolean('carry_over_overtime', false),
+            carryOverAzv: $request->query->getBoolean('carry_over_azv', false),
+            carryOverRegeneration: $request->query->getBoolean('carry_over_regeneration', false),
+            updateFacilityPlanningYear: $request->query->getBoolean('update_facility_planning_year', false),
+        );
+    }
+
+    private function resolveYearParam(Request $request, int $defaultYear): int
+    {
+        $rawYear = $request->query->get('year');
+        if (!is_numeric($rawYear)) {
+            return $defaultYear;
+        }
+
+        $year = (int) $rawYear;
+        if ($year < WorkspaceSnapshot::MIN_PLANNING_YEAR || $year > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+            return $defaultYear;
+        }
+
+        return $year;
+    }
+
+    private function parseFacilityId(string $id): FacilityId
+    {
+        try {
+            return FacilityId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
+        }
+    }
+
+    private function parseStaffId(string $id): StaffId
+    {
+        try {
+            return StaffId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Mitarbeiter-ID.');
+        }
+    }
+
+    private function parseAreaId(string $id): AreaId
+    {
+        try {
+            return AreaId::fromString($id);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Ungueltige Bereichs-ID.');
+        }
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

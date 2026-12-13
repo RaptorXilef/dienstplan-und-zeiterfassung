@@ -1,0 +1,160 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Bereichsplan KW {{ report.weekNumber }}/{{ report.year }}: {{ report.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <div class="report-page report-print-landscape">
+        <section class="page-header no-print">
+            <div>
+                <h1>Etagen- / Bereichsplan: {{ report.facilityName }}</h1>
+                <p class="text-muted">
+                    KW {{ report.weekNumber }} / {{ report.year }} ({{ report.weekRangeLabel }}) - {{ report.storageMode.label }}
+                </p>
+            </div>
+            <div class="card-actions">
+                {% if report.workspaceLoaded %}
+                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: report.facilityId, year: report.year}) }}">Alle Berichte</a>
+                {% if canViewSchedule %}
+                    <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: report.facilityId, year: report.year, week: report.weekNumber}) }}">Wochenplan</a>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if isFileZipMode and report.workspaceLoaded and report.isDirty %}
+            <div class="banner banner-warning no-print" role="status">
+                <div>
+                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
+                    Bitte laden Sie Ihre .zip-Arbeitsdatei herunter, um den aktuellen Stand zu sichern.
+                </div>
+                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: report.facilityId, year: report.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
+            </div>
+        {% endif %}
+
+        {% if not report.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Fuer das Planungsjahr {{ report.year }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                </p>
+                {% if canAccessWorkspace %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: report.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <section class="card report-toolbar no-print" aria-label="Bereichsplan Steuerung">
+                <div class="inline-form">
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.previousYear, week: report.previousWeek, area: report.selectedAreaId}) }}">&larr; KW {{ report.previousWeek }}</a>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.nextYear, week: report.nextWeek, area: report.selectedAreaId}) }}">KW {{ report.nextWeek }} &rarr;</a>
+                </div>
+
+                <form method="get" action="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.year, week: report.weekNumber}) }}" class="inline-form">
+                    <label for="area-report-filter">Bereich / Etage</label>
+                    <select id="area-report-filter" name="area">
+                        <option value="">Alle Bereiche</option>
+                        {% for area in report.availableAreas %}
+                            <option value="{{ area.id }}" {% if report.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-secondary">Filtern</button>
+                </form>
+            </section>
+
+            <article class="card report-sheet">
+                <header class="report-sheet-header">
+                    <div>
+                        <h2 class="report-sheet-title">Etagen- / Bereichsplan - KW {{ report.weekNumber }} / {{ report.year }}</h2>
+                        <p class="report-sheet-subtitle">{{ report.facilityName }} ({{ report.weekRangeLabel }})</p>
+                    </div>
+                    {% if report.isPublicMaskedView %}
+                        <span class="badge badge-muted">Oeffentliche Ansicht (sensible Abwesenheiten maskiert)</span>
+                    {% endif %}
+                </header>
+
+                {% if report.facilityDayNotices is not empty %}
+                    <div class="report-notice-strip">
+                        <strong>Einrichtungs-Hinweise:</strong>
+                        {% for day in report.weekdays %}
+                            {% if report.facilityDayNotices[day.dayOfWeek] is defined %}
+                                <span class="badge">{{ day.shortLabel }} {{ day.dateLabel }}: {{ report.facilityDayNotices[day.dayOfWeek] }}</span>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% if report.areaGroups is empty %}
+                    <p class="text-muted">Fuer die aktuelle Auswahl sind keine Bereiche oder Mitarbeitenden vorhanden.</p>
+                {% else %}
+                    <div class="report-area-groups">
+                        {% for group in report.areaGroups %}
+                            <section class="report-area-group">
+                                <h3 class="report-area-heading">{{ group.areaName }}</h3>
+                                <div class="table-wrap">
+                                    <table class="data-table report-table area-schedule-table">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Mitarbeiter/in</th>
+                                                {% for day in report.weekdays %}
+                                                    <th scope="col">{{ day.shortLabel }} {{ day.dateLabel }}</th>
+                                                {% endfor %}
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% if group.staffEntries is empty %}
+                                                <tr>
+                                                    <td colspan="6" class="text-muted">Keine Mitarbeitenden in diesem Bereich zugeordnet.</td>
+                                                </tr>
+                                            {% else %}
+                                                {% for entry in group.staffEntries %}
+                                                    <tr>
+                                                        <th scope="row">{{ entry.displayName }}</th>
+                                                        {% for day in report.weekdays %}
+                                                            {% set cell = entry.days[day.dayOfWeek] %}
+                                                            <td>
+                                                                {% if cell.block1Formatted %}
+                                                                    <div class="report-shift-time">{{ cell.block1Formatted }}</div>
+                                                                {% endif %}
+                                                                {% if cell.block2Formatted %}
+                                                                    <div class="report-shift-time">B2: {{ cell.block2Formatted }}</div>
+                                                                {% endif %}
+                                                                {% if cell.displayNote %}
+                                                                    <div class="report-shift-note">{{ cell.displayNote }}</div>
+                                                                {% endif %}
+                                                                {% if not cell.block1Formatted and not cell.block2Formatted and not cell.displayNote %}
+                                                                    <span class="text-muted">-</span>
+                                                                {% endif %}
+                                                            </td>
+                                                        {% endfor %}
+                                                    </tr>
+                                                {% endfor %}
+                                            {% endif %}
+                                        </tbody>
+                                        <tfoot>
+                                            <tr class="report-totals-row">
+                                                <th scope="row">Tagesabdeckung</th>
+                                                {% for day in report.weekdays %}
+                                                    {% set cov = group.dailyCoverage[day.dayOfWeek] %}
+                                                    <td>
+                                                        <div><strong>{{ cov.staffOnDutyCount }} im Dienst</strong></div>
+                                                        {% if cov.earliestArrival and cov.latestDeparture %}
+                                                            <div class="report-subvalue">{{ cov.earliestArrival }} - {{ cov.latestDeparture }}</div>
+                                                        {% else %}
+                                                            <div class="report-subvalue">-</div>
+                                                        {% endif %}
+                                                    </td>
+                                                {% endfor %}
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                </div>
+                            </section>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </article>
+        {% endif %}
+    </div>
+{% endblock %}

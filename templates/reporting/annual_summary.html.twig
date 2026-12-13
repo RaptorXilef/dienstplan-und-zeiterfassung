@@ -1,0 +1,153 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Jahreszusammenfassung {{ summary.year }}: {{ summary.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <div class="report-page report-print-landscape">
+        <section class="page-header no-print">
+            <div>
+                <h1>Jahreszusammenfassung {{ summary.year }}: {{ summary.facilityName }}</h1>
+                <p class="text-muted">
+                    Vollstaendige Leitungsuebersicht (KW 1 bis Jahresende) - {{ summary.storageMode.label }}
+                </p>
+            </div>
+            <div class="card-actions">
+                {% if summary.workspaceLoaded %}
+                    <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                    <a class="btn btn-primary" href="{{ path('app_reporting_year_rollover_preview', {facilityId: summary.facilityId, sourceYear: summary.year}) }}">Jahreswechsel {{ summary.year }} -&gt; {{ summary.targetRolloverYear }}</a>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: summary.year - 1}) }}">&larr; {{ summary.year - 1 }}</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: summary.year + 1}) }}">{{ summary.year + 1 }} &rarr;</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: summary.facilityId, year: summary.year}) }}">Alle Berichte</a>
+            </div>
+        </section>
+
+        {% if isFileZipMode and summary.workspaceLoaded and summary.isDirty %}
+            <div class="banner banner-warning no-print" role="status">
+                <div>
+                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
+                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter.
+                </div>
+                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: summary.facilityId, year: summary.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
+            </div>
+        {% endif %}
+
+        {% if not summary.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Fuer das Planungsjahr {{ summary.year }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                </p>
+                {% if canAccessWorkspace %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: summary.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <article class="card report-sheet">
+                <header class="report-sheet-header">
+                    <div>
+                        <h2 class="report-sheet-title">Jahreszusammenfassung {{ summary.year }}</h2>
+                        <p class="report-sheet-subtitle">{{ summary.facilityName }} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)</p>
+                    </div>
+                </header>
+
+                {% if summary.rows is empty %}
+                    <p class="text-muted">Noch keine Mitarbeitenden fuer das Planungsjahr {{ summary.year }} vorhanden.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="data-table report-table annual-summary-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Mitarbeiter/in</th>
+                                    <th scope="col">Bereich</th>
+                                    <th scope="col">Vertrag</th>
+                                    <th scope="col" class="num-col">Soll gesamt</th>
+                                    <th scope="col" class="num-col">Ist gesamt</th>
+                                    <th scope="col" class="num-col">Mehrzeit Start</th>
+                                    <th scope="col" class="num-col">Mehrzeit Ende</th>
+                                    <th scope="col" class="num-col">Urlaub (Start -&gt; Ende)</th>
+                                    <th scope="col" class="num-col">AZV (Start -&gt; Ende)</th>
+                                    <th scope="col" class="num-col">RT (Start -&gt; Ende)</th>
+                                    <th scope="col" class="num-col">BU</th>
+                                    <th scope="col" class="num-col">K</th>
+                                    <th scope="col" class="num-col">KK</th>
+                                    <th scope="col" class="num-col">KA</th>
+                                    <th scope="col" class="num-col">KO</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in summary.rows %}
+                                    <tr>
+                                        <th scope="row">
+                                            <a class="report-link" href="{{ path('app_reporting_timesheet', {facilityId: summary.facilityId, staffId: row.staffId, year: summary.year, month: 1}) }}">{{ row.displayName }}</a>
+                                            {% if not row.isActive %}
+                                                <span class="badge badge-muted">Inaktiv</span>
+                                            {% endif %}
+                                        </th>
+                                        <td>{{ row.areaName ?? 'Ohne Bereich' }}</td>
+                                        <td>{{ row.weeklyHours|number_format(1, ',', '.') }} h / {{ row.weeklyWorkDays }} T</td>
+                                        <td class="num-col">
+                                            {{ row.totalTargetFormatted }}
+                                            <span class="report-subvalue">({{ row.totalTargetDecimal|number_format(2, ',', '.') }})</span>
+                                        </td>
+                                        <td class="num-col">
+                                            {{ row.totalNetFormatted }}
+                                            <span class="report-subvalue">({{ row.totalNetDecimal|number_format(2, ',', '.') }})</span>
+                                        </td>
+                                        <td class="num-col">
+                                            {{ row.startOvertimeFormatted }}
+                                            <span class="report-subvalue">({{ row.startOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                        </td>
+                                        <td class="num-col">
+                                            <strong>{{ row.endOvertimeFormatted }}</strong>
+                                            <span class="report-subvalue">({{ row.endOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                        </td>
+                                        <td class="num-col">{{ row.startLeaveDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endLeaveDays|number_format(2, ',', '.') }}</strong></td>
+                                        <td class="num-col">{{ row.startAzvDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endAzvDays|number_format(2, ',', '.') }}</strong></td>
+                                        <td class="num-col">{{ row.startRegenerationDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endRegenerationDays|number_format(2, ',', '.') }}</strong></td>
+                                        <td class="num-col">{{ row.buCount }}</td>
+                                        <td class="num-col">{{ row.kCount }}</td>
+                                        <td class="num-col">{{ row.kkCount }}</td>
+                                        <td class="num-col">{{ row.kaCount }}</td>
+                                        <td class="num-col">{{ row.koCount }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                            <tfoot>
+                                <tr class="report-totals-row">
+                                    <th scope="row" colspan="3">Einrichtung gesamt ({{ summary.totals.staffCount }} MA)</th>
+                                    <td class="num-col">
+                                        {{ summary.totals.totalTargetFormatted }}
+                                        <span class="report-subvalue">({{ summary.totals.totalTargetDecimal|number_format(2, ',', '.') }})</span>
+                                    </td>
+                                    <td class="num-col">
+                                        {{ summary.totals.totalNetFormatted }}
+                                        <span class="report-subvalue">({{ summary.totals.totalNetDecimal|number_format(2, ',', '.') }})</span>
+                                    </td>
+                                    <td class="num-col">
+                                        {{ summary.totals.totalStartOvertimeFormatted }}
+                                        <span class="report-subvalue">({{ summary.totals.totalStartOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                    </td>
+                                    <td class="num-col">
+                                        {{ summary.totals.totalEndOvertimeFormatted }}
+                                        <span class="report-subvalue">({{ summary.totals.totalEndOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                    </td>
+                                    <td class="num-col">{{ summary.totals.totalStartLeaveDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndLeaveDays|number_format(2, ',', '.') }}</td>
+                                    <td class="num-col">{{ summary.totals.totalStartAzvDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndAzvDays|number_format(2, ',', '.') }}</td>
+                                    <td class="num-col">{{ summary.totals.totalStartRegenerationDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndRegenerationDays|number_format(2, ',', '.') }}</td>
+                                    <td class="num-col">{{ summary.totals.totalBuCount }}</td>
+                                    <td class="num-col">{{ summary.totals.totalKCount }}</td>
+                                    <td class="num-col">{{ summary.totals.totalKkCount }}</td>
+                                    <td class="num-col">{{ summary.totals.totalKaCount }}</td>
+                                    <td class="num-col">{{ summary.totals.totalKoCount }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                {% endif %}
+            </article>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -10,6 +10,7 @@ use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\FacilityId;
 use App\WorkspaceStorage\Application\SwitchToDatabaseMode\SwitchToDatabaseModeCommand;
 use App\WorkspaceStorage\Application\SwitchToDatabaseMode\SwitchToDatabaseModeHandler;
@@ -38,7 +39,7 @@ final class WorkspaceController extends AbstractController
     }
 
     #[Route('/facilities/{id}/workspace', name: 'app_workspace_index', methods: ['GET'])]
-    public function index(string $id): Response
+    public function index(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
         $subject = FacilityAccessSubject::forFacility($facilityId);
@@ -56,15 +57,18 @@ final class WorkspaceController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $sessionSnapshot = $this->fileSessionAdapter->load($facility->id, $facility->planningYear);
-        $sessionDirty = $this->fileSessionAdapter->isDirty($facility->id, $facility->planningYear);
-        $dbOperationalRowCount = $this->databaseAdapter->countOperationalRows($facility->id, $facility->planningYear);
+        $activeYear = $this->resolveActiveYear($request, $facility->planningYear);
+
+        $sessionSnapshot = $this->fileSessionAdapter->load($facility->id, $activeYear);
+        $sessionDirty = $this->fileSessionAdapter->isDirty($facility->id, $activeYear);
+        $dbOperationalRowCount = $this->databaseAdapter->countOperationalRows($facility->id, $activeYear);
         $dbSnapshot = $facility->storageMode === FacilityStorageMode::Database
-            ? $this->databaseAdapter->load($facility->id, $facility->planningYear)
+            ? $this->databaseAdapter->load($facility->id, $activeYear)
             : null;
 
         return $this->render('workspace/index.html.twig', [
             'facility' => $facility,
+            'activeYear' => $activeYear,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'sessionSnapshot' => $sessionSnapshot,
             'sessionDirty' => $sessionDirty,
@@ -157,7 +161,7 @@ final class WorkspaceController extends AbstractController
     }
 
     #[Route('/facilities/{id}/workspace/download', name: 'app_workspace_download', methods: ['GET'])]
-    public function download(string $id): Response
+    public function download(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
         $this->denyUnlessCanOperateFileWorkspace($facilityId);
@@ -173,8 +177,10 @@ final class WorkspaceController extends AbstractController
             return $this->redirectToRoute('app_workspace_index', ['id' => $facilityId->toString()]);
         }
 
+        $activeYear = $this->resolveActiveYear($request, $facility->planningYear);
+
         try {
-            $zipBinary = $this->fileSessionAdapter->exportArchive($facility->id, $facility->planningYear);
+            $zipBinary = $this->fileSessionAdapter->exportArchive($facility->id, $activeYear);
         } catch (WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
 
@@ -183,7 +189,7 @@ final class WorkspaceController extends AbstractController
 
         return $this->createZipDownloadResponse(
             $zipBinary,
-            SwitchToFileZipModeHandler::buildFilename($facility->name, $facility->planningYear),
+            SwitchToFileZipModeHandler::buildFilename($facility->name, $activeYear),
         );
     }
 
@@ -199,7 +205,8 @@ final class WorkspaceController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $this->fileSessionAdapter->clearSession($facility->id, $facility->planningYear);
+        $activeYear = $this->resolveActiveYear($request, $facility->planningYear);
+        $this->fileSessionAdapter->clearSession($facility->id, $activeYear);
         $this->addFlash('success', 'Arbeitsbereich wurde aus der aktuellen Sitzung entfernt.');
 
         return $this->redirectToRoute('app_workspace_index', ['id' => $facilityId->toString()]);
@@ -309,6 +316,21 @@ final class WorkspaceController extends AbstractController
         } catch (\InvalidArgumentException) {
             throw new NotFoundHttpException('Ungueltige Einrichtungs-ID.');
         }
+    }
+
+    private function resolveActiveYear(Request $request, int $defaultYear): int
+    {
+        $rawYear = $request->query->get('year', $request->request->get('year'));
+        if (!is_numeric($rawYear)) {
+            return $defaultYear;
+        }
+
+        $year = (int) $rawYear;
+        if ($year < WorkspaceSnapshot::MIN_PLANNING_YEAR || $year > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+            return $defaultYear;
+        }
+
+        return $year;
     }
 
     private function assertValidCsrfToken(string $tokenId, string $token): void

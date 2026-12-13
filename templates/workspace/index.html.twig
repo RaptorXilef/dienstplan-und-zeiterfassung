@@ -3,16 +3,18 @@
 {% block title %}Arbeitsbereich &amp; Speichermodus: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set downloadParams = activeYear != facility.planningYear ? {id: facility.id.toString, year: activeYear} : {id: facility.id.toString} %}
     <section class="page-header">
         <div>
             <h1>Arbeitsbereich: {{ facility.name }}</h1>
             <p class="text-muted">
-                Planungsjahr {{ facility.planningYear }} - Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>
+                Planungsjahr {{ activeYear }} - Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>
             </p>
         </div>
         <div class="card-actions">
             {% if canViewSchedule %}
                 <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.id.toString}) }}">Berichte</a>
             {% endif %}
             {% if canViewStaff %}
                 <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Mitarbeitende</a>
@@ -30,7 +32,7 @@
                 <strong>Ungespeicherte Aenderungen im Datei-/ZIP-Modus:</strong>
                 Bitte laden Sie den aktuellen Arbeitsbereich als .zip-Datei herunter, bevor Sie die Sitzung beenden.
             </div>
-            <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facility.id.toString}) }}">Jetzt .zip herunterladen</a>
+            <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Jetzt .zip herunterladen</a>
         </div>
     {% endif %}
 
@@ -69,12 +71,13 @@
                     </dl>
 
                     <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facility.id.toString}) }}">Arbeitsdatei (.zip) herunterladen</a>
+                        <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Arbeitsdatei (.zip) herunterladen</a>
                         {% if sessionDirty %}
                             <button type="button" class="btn btn-danger" data-dialog-open="clear-workspace-dialog">Sitzung schliessen</button>
                         {% else %}
                             <form method="post" action="{{ path('app_workspace_clear', {id: facility.id.toString}) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token('workspace_clear_' ~ facility.id.toString) }}">
+                                <input type="hidden" name="year" value="{{ activeYear }}">
                                 <button type="submit" class="btn btn-secondary">Sitzung schliessen</button>
                             </form>
                         {% endif %}
@@ -198,9 +201,10 @@
                 Ihr aktueller Sitzungs-Arbeitsbereich enthaelt ungespeicherte Aenderungen, die noch nicht als .zip-Datei heruntergeladen wurden.
             </p>
             <div class="form-actions">
-                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facility.id.toString}) }}">Zuerst .zip herunterladen</a>
+                <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Zuerst .zip herunterladen</a>
                 <form method="post" action="{{ path('app_workspace_clear', {id: facility.id.toString}) }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('workspace_clear_' ~ facility.id.toString) }}">
+                    <input type="hidden" name="year" value="{{ activeYear }}">
                     <button type="submit" class="btn btn-danger">Trotzdem schliessen</button>
                 </form>
                 <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>

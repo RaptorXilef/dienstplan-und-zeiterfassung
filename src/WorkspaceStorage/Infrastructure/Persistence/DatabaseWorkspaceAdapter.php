@@ -191,7 +191,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         /** @var array<string, StaffMemberEntity> $existingById */
         $existingById = [];
         foreach ($existingList as $entity) {
-            $existingById[$entity->getIdString()] = $entity;
+            $existingById[$entity->getStaffIdString()] = $entity;
         }
 
         /** @var array<string, true> $keptIds */
@@ -203,7 +203,12 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             if (isset($existingById[$idString])) {
                 $existingById[$idString]->updateFromRecord($record);
             } else {
-                $this->entityManager->persist(new StaffMemberEntity($facilityId, $planningYear, $record));
+                $this->entityManager->persist(new StaffMemberEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    facilityId: $facilityId,
+                    planningYear: $planningYear,
+                    record: $record,
+                ));
             }
         }
 

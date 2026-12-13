@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Reporting\Application\EmployeeTimesheet;
+
+final readonly class TimesheetDayView
+{
+    public function __construct(
+        public int $dayOfMonth,
+        public string $isoDate,
+        public string $dateLabel,
+        public string $weekdayShort,
+        public bool $isWeekend,
+        public bool $isFuture,
+        public bool $hasEntry,
+        public ?string $block1Start,
+        public ?string $block1End,
+        public ?string $block2Start,
+        public ?string $block2End,
+        public ?int $breakMinutes,
+        public ?float $weeklyHoursReference,
+        public ?int $targetMinutes,
+        public ?string $targetFormatted,
+        public ?float $targetDecimal,
+        public ?int $netMinutes,
+        public ?string $netFormatted,
+        public ?float $netDecimal,
+        public ?int $dailyDeltaMinutes,
+        public ?string $dailyDeltaFormatted,
+        public ?int $runningOvertimeMinutes,
+        public ?string $runningOvertimeFormatted,
+        public ?float $runningOvertimeDecimal,
+        public string $remark,
+        public ?string $remarkOverride,
+        public string $expandedScheduleNote,
+        public ?float $manualCorrectionDecimal,
+        public int $manualCorrectionMinutes,
+    ) {
+    }
+}
