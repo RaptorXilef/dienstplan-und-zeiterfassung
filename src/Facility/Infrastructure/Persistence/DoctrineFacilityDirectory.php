@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
@@ -18,6 +19,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
 {
     public function __construct(
         private FacilityRepositoryInterface $facilityRepository,
+        private FacilityTypeDirectoryInterface $facilityTypeDirectory,
     ) {
     }
 
@@ -86,6 +88,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             alertWindowDays: $facility->getAlertWindowDays(),
             breakWarningAlertThresholdCount: $facility->getBreakWarningAlertThresholdCount(),
             spontaneousOvertimeAlertThresholdMinutes: $facility->getSpontaneousOvertimeAlertThresholdMinutes(),
+            typeLabel: $this->facilityTypeDirectory->resolveLabel($facility->getType()),
         );
     }
 }

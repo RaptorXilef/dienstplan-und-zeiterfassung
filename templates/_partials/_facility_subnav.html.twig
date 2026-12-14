@@ -65,4 +65,11 @@
             {% if active == 'settings' %}aria-current="page"{% endif %}
         >Einstellungen</a>
     {% endif %}
+    {% if canManageUsers|default(false) %}
+        <a
+            class="facility-subnav-link"
+            href="{{ path('app_identity_users_index', {facility: facilityId}) }}"
+            {% if active == 'users' %}aria-current="page"{% endif %}
+        >Benutzerkonten</a>
+    {% endif %}
 </nav>

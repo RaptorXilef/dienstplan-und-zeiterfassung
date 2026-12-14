@@ -11,6 +11,8 @@ interface CarrierRepositoryInterface
 {
     public function findById(CarrierId $id): ?CarrierEntity;
 
+    public function findByShortCode(string $shortCode): ?CarrierEntity;
+
     /**
      * @return list<CarrierEntity>
      */

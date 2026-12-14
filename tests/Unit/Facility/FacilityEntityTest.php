@@ -25,7 +25,7 @@ final class FacilityEntityTest extends TestCase
         );
 
         self::assertSame('Kita Sonnenschein', $facility->getName());
-        self::assertSame(FacilityType::Kita, $facility->getType());
+        self::assertSame('kita', $facility->getType());
         self::assertSame(2026, $facility->getPlanningYear());
         self::assertSame(FacilityStorageMode::Database, $facility->getStorageMode());
         self::assertSame(BreakCalculationSetting::MinuteExact->value, $facility->getBreakCalculationMode());
@@ -52,7 +52,7 @@ final class FacilityEntityTest extends TestCase
         $facility->switchStorageMode(FacilityStorageMode::FileZip);
 
         self::assertSame('Hort Nord', $facility->getName());
-        self::assertSame(FacilityType::Hort, $facility->getType());
+        self::assertSame('hort', $facility->getType());
         self::assertSame(2027, $facility->getPlanningYear());
         self::assertSame(BreakCalculationSetting::FullDeduction->value, $facility->getBreakCalculationMode());
         self::assertSame(6, $facility->getDefaultViewDetailLevel());

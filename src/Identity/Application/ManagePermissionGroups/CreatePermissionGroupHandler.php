@@ -8,6 +8,7 @@ use App\Contracts\Security\Permission;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Domain\PrivilegeEscalationException;
+use App\Identity\Domain\RoleAllowedPermissionsPolicy;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\PermissionGroupEntity;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -18,6 +19,7 @@ final readonly class CreatePermissionGroupHandler
         private PermissionGroupRepositoryInterface $permissionGroupRepository,
         private IdGeneratorInterface $idGenerator,
         private SecurityAuditLogger $auditLogger,
+        private RoleAllowedPermissionsPolicy $roleAllowedPermissionsPolicy = new RoleAllowedPermissionsPolicy(),
     ) {
     }
 
@@ -26,6 +28,8 @@ final readonly class CreatePermissionGroupHandler
         if (!$command->actor->isSuperAdmin() || !$command->actor->hasEffectivePermission(Permission::SystemManagePermissionGroups)) {
             throw new PrivilegeEscalationException('Nur Superadmins duerfen Berechtigungsgruppen anlegen.');
         }
+
+        $this->roleAllowedPermissionsPolicy->assertAllowedForRole($command->targetRole, $command->permissions);
 
         $normalizedCode = PermissionGroupEntity::normalizeCode($command->code);
         if ($this->permissionGroupRepository->findByCode($normalizedCode) !== null) {

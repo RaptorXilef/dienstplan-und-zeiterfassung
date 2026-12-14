@@ -21,7 +21,7 @@ class UserPasskeyEntity
     #[ORM\Column(name: 'user_id', type: Types::STRING, length: 36)]
     private string $userId;
 
-    #[ORM\Column(name: 'credential_id_hash', type: Types::STRING, length: 64, unique: true)]
+    #[ORM\Column(name: 'credential_id_hash', type: Types::STRING, length: 64)]
     private string $credentialIdHash;
 
     #[ORM\Column(name: 'credential_id', type: Types::TEXT)]

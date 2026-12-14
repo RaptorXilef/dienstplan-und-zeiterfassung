@@ -15,13 +15,15 @@ use App\SharedKernel\Domain\FacilityId;
  */
 final readonly class UpdateFacilitySettingsCommand
 {
+    public string $type;
+
     /**
      * @param list<KeywordColorGroup>|null $keywordColorGroups
      */
     public function __construct(
         public FacilityId $facilityId,
         public string $name,
-        public FacilityType $type,
+        FacilityType|string $type,
         public int $planningYear,
         public string $breakCalculationMode,
         public int $defaultViewDetailLevel,
@@ -29,7 +31,7 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $updateCarrier = false,
         public ?CarrierId $carrierId = null,
         public bool $timeTrackingEnabled = false,
-        public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
+        public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::TrackedTime,
         public bool $autoApproveHourlyOvertimeReduction = false,
         public int $punchDeviationPromptThresholdMinutes = 5,
         public int $breakGracePeriodMinutes = 10,
@@ -37,5 +39,6 @@ final readonly class UpdateFacilitySettingsCommand
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
     ) {
+        $this->type = FacilityType::normalizeCode($type);
     }
 }

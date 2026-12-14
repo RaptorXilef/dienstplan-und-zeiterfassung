@@ -64,7 +64,7 @@ abstract class DatabaseWebTestCase extends WebTestCase
 
     protected function createFacility(
         string $name,
-        FacilityType $type = FacilityType::Kita,
+        FacilityType|string $type = FacilityType::Kita,
         int $planningYear = 2026,
         FacilityStorageMode $storageMode = FacilityStorageMode::Database,
         ?CarrierId $carrierId = null,

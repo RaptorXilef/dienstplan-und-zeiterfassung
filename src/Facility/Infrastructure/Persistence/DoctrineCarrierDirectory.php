@@ -24,13 +24,23 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             return null;
         }
 
-        return new CarrierSummary($carrier->getId(), $carrier->getName());
+        return new CarrierSummary(
+            id: $carrier->getId(),
+            name: $carrier->getName(),
+            shortCode: $carrier->getShortCode(),
+            loginDomainSuffix: $carrier->getLoginDomainSuffix(),
+        );
     }
 
     public function findAllSummaries(): array
     {
         return array_map(
-            static fn (CarrierEntity $carrier): CarrierSummary => new CarrierSummary($carrier->getId(), $carrier->getName()),
+            static fn (CarrierEntity $carrier): CarrierSummary => new CarrierSummary(
+                id: $carrier->getId(),
+                name: $carrier->getName(),
+                shortCode: $carrier->getShortCode(),
+                loginDomainSuffix: $carrier->getLoginDomainSuffix(),
+            ),
             $this->carrierRepository->findAllOrdered(),
         );
     }

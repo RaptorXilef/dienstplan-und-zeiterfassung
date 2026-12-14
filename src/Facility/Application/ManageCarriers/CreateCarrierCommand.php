@@ -8,6 +8,8 @@ final readonly class CreateCarrierCommand
 {
     public function __construct(
         public string $name,
+        public ?string $shortCode = null,
+        public ?string $loginDomainSuffix = null,
     ) {
     }
 }

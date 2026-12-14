@@ -8,6 +8,7 @@ use App\Facility\Application\FacilityNotFoundException;
 use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\Facility\Application\Port\FacilityTypeRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 
 final readonly class UpdateFacilitySettingsHandler
@@ -15,6 +16,7 @@ final readonly class UpdateFacilitySettingsHandler
     public function __construct(
         private FacilityRepositoryInterface $facilityRepository,
         private CarrierRepositoryInterface $carrierRepository,
+        private FacilityTypeRepositoryInterface $facilityTypeRepository,
     ) {
     }
 
@@ -29,9 +31,14 @@ final readonly class UpdateFacilitySettingsHandler
             throw CarrierNotFoundException::withId($command->carrierId);
         }
 
+        $facilityType = $this->facilityTypeRepository->findByCode($command->type);
+        if ($facilityType === null) {
+            throw new \InvalidArgumentException(sprintf('Unbekannter Einrichtungstyp "%s".', $command->type));
+        }
+
         $facility->updateSettings(
             name: $command->name,
-            type: $command->type,
+            type: $facilityType->getCode(),
             planningYear: $command->planningYear,
             breakCalculationMode: $command->breakCalculationMode,
             defaultViewDetailLevel: $command->defaultViewDetailLevel,

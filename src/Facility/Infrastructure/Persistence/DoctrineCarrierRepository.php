@@ -21,6 +21,26 @@ final readonly class DoctrineCarrierRepository implements CarrierRepositoryInter
         return $this->entityManager->find(CarrierEntity::class, $id->toString());
     }
 
+    public function findByShortCode(string $shortCode): ?CarrierEntity
+    {
+        $normalized = strtolower(trim($shortCode));
+        if ($normalized === '') {
+            return null;
+        }
+
+        /** @var CarrierEntity|null $carrier */
+        $carrier = $this->entityManager
+            ->createQueryBuilder()
+            ->select('c')
+            ->from(CarrierEntity::class, 'c')
+            ->where('c.shortCode = :shortCode')
+            ->setParameter('shortCode', $normalized)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $carrier;
+    }
+
     public function findAllOrdered(): array
     {
         /** @var list<CarrierEntity> $carriers */

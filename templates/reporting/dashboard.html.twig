@@ -12,12 +12,11 @@
                 - Angemeldet als {{ dashboard.actorDisplayName }} ({{ dashboard.actorRoleLabel }})
             </p>
         </div>
-        <div class="card-actions">
-            {% if canViewSchedule %}
-                <a class="btn btn-primary" href="{{ path('app_schedule_week', {facilityId: dashboard.facilityId, year: dashboard.currentIsoYear, week: dashboard.currentIsoWeek}) }}">Wochenplan KW {{ dashboard.currentIsoWeek }}</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-        </div>
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -30,6 +29,7 @@
         canViewStaff: canViewStaff,
         canAccessWorkspace: canAccessWorkspace,
         canManageSettings: canManageSettings,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if dashboard.isFileZipMode %}

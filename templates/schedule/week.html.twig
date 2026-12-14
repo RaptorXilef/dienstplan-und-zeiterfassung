@@ -37,29 +37,16 @@
                     KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }}) - {{ schedule.storageMode.label }}
                 </p>
             </div>
-            <div class="card-actions">
-                {% if canSubmitOwnDayEvents %}
-                    <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}">Meine Ereignisse</a>
-                {% endif %}
-                <a class="btn btn-secondary" href="{{ path('app_schedule_changes', {facilityId: schedule.facilityId, date: schedule.weekdays[0].dateIso}) }}">Tausch &amp; Vertretung</a>
-                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: schedule.facilityId, year: schedule.year}) }}">Berichte</a>
-                {% if canViewRequests %}
-                    <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: schedule.facilityId}) }}">Antraege</a>
-                {% endif %}
-                {% if canViewAutomation %}
-                    <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Automatisierung</a>
-                {% endif %}
-                {% if canViewStaff %}
-                    <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: schedule.facilityId}) }}">Mitarbeitende</a>
-                {% endif %}
-                {% if canAccessWorkspace %}
-                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: schedule.facilityId}) }}">Arbeitsbereich / ZIP</a>
-                {% endif %}
-                {% if canManageSettings %}
-                    <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: schedule.facilityId}) }}">Einstellungen</a>
-                {% endif %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-            </div>
+            {% if canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                <div class="card-actions">
+                    {% if canSubmitOwnDayEvents %}
+                        <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}">Meine Ereignisse</a>
+                    {% endif %}
+                    {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                    {% endif %}
+                </div>
+            {% endif %}
         </section>
 
         {% include '_partials/_facility_subnav.html.twig' with {
@@ -71,6 +58,7 @@
             canViewStaff: canViewStaff,
             canAccessWorkspace: canAccessWorkspace,
             canManageSettings: canManageSettings,
+            canManageUsers: app.user and app.user.canAccessAccountManagement,
         } only %}
 
         {% if isFileZipMode and schedule.workspaceLoaded %}

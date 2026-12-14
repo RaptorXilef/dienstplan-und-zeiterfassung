@@ -137,7 +137,7 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertTrue($decoded->facilityId->equals($facilityId));
         self::assertSame(2026, $decoded->planningYear);
         self::assertSame('Kita Sonnenblume', $decoded->facilityName);
-        self::assertSame(FacilityType::Kita, $decoded->facilityType);
+        self::assertSame('kita', $decoded->facilityType);
         self::assertSame(BreakCalculationSetting::FullDeduction, $decoded->breakCalculationSetting);
         self::assertSame(WorkspaceSnapshot::CURRENT_SCHEMA_VERSION, $decoded->schemaVersion);
         self::assertCount(1, $decoded->areas);

@@ -70,7 +70,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $this->client->request('POST', '/facilities/'.$fileZipFacility->getIdString().'/settings', [
             '_token' => $csrfToken,
             'name' => $fileZipFacility->getName(),
-            'type' => $fileZipFacility->getType()->value,
+            'type' => $fileZipFacility->getType(),
             'planning_year' => '2026',
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '3',
@@ -96,7 +96,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $this->client->request('POST', '/facilities/'.$dbFacility->getIdString().'/settings', [
             '_token' => $dbCsrf,
             'name' => $dbFacility->getName(),
-            'type' => $dbFacility->getType()->value,
+            'type' => $dbFacility->getType(),
             'planning_year' => '2026',
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '3',
@@ -224,7 +224,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/settings', [
             '_token' => $settingsToken,
             'name' => $facility->getName(),
-            'type' => $facility->getType()->value,
+            'type' => $facility->getType(),
             'planning_year' => '2026',
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '3',
@@ -334,7 +334,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/settings', [
             '_token' => $settingsToken2,
             'name' => $facility->getName(),
-            'type' => $facility->getType()->value,
+            'type' => $facility->getType(),
             'planning_year' => '2026',
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '3',

@@ -65,8 +65,12 @@ final class CarrierController extends AbstractController
         $this->assertValidCsrfToken('carrier_create', $request->request->getString('_token'));
 
         try {
+            $rawShortCode = trim($request->request->getString('short_code'));
+            $rawSuffix = trim($request->request->getString('login_domain_suffix'));
             $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
+                shortCode: $rawShortCode !== '' ? $rawShortCode : null,
+                loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
             ));
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
@@ -85,12 +89,18 @@ final class CarrierController extends AbstractController
         $this->assertValidCsrfToken('carrier_rename_'.$carrierId->toString(), $request->request->getString('_token'));
 
         try {
+            $updateLoginDomain = $request->request->has('short_code') || $request->request->has('login_domain_suffix');
+            $rawShortCode = trim($request->request->getString('short_code'));
+            $rawSuffix = trim($request->request->getString('login_domain_suffix'));
             $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
                 name: $request->request->getString('name'),
+                updateLoginDomain: $updateLoginDomain,
+                shortCode: $rawShortCode !== '' ? $rawShortCode : null,
+                loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
             ));
 
-            $this->addFlash('success', 'Traeger wurde umbenannt.');
+            $this->addFlash('success', 'Traeger wurde aktualisiert.');
         } catch (CarrierNotFoundException) {
             throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
         } catch (\InvalidArgumentException $exception) {

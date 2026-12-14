@@ -11,6 +11,9 @@ final readonly class RenameCarrierCommand
     public function __construct(
         public CarrierId $carrierId,
         public string $name,
+        public bool $updateLoginDomain = false,
+        public ?string $shortCode = null,
+        public ?string $loginDomainSuffix = null,
     ) {
     }
 }

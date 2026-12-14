@@ -1,0 +1,229 @@
+function setSectionVisible(section: HTMLElement | null, visible: boolean): void {
+  if (!section) {
+    return;
+  }
+
+  section.hidden = !visible;
+  const controls = section.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+    'input, select, textarea'
+  );
+  for (const control of controls) {
+    if (control.type === 'hidden') {
+      continue;
+    }
+    if (!visible && control instanceof HTMLInputElement && control.type === 'checkbox') {
+      control.checked = false;
+    }
+    control.disabled = !visible;
+  }
+}
+
+function normalizePersonnelLocalPart(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '')
+    .replace(/[^a-z0-9._-]/g, '')
+    .replace(/^[._-]+|[._-]+$/g, '');
+}
+
+export function initAccountForm(form: HTMLFormElement): void {
+  const roleSelect = form.querySelector<HTMLSelectElement>('[data-account-role]');
+  if (!roleSelect) {
+    return;
+  }
+
+  const carrierSection = form.querySelector<HTMLElement>('[data-role-section="carrier"]');
+  const facilitySection = form.querySelector<HTMLElement>('[data-role-section="facility"]');
+  const linkedStaffSection = form.querySelector<HTMLElement>('[data-role-section="linked-staff"]');
+  const areasSection = form.querySelector<HTMLElement>('[data-role-section="areas"]');
+  const permissionGroupSection = form.querySelector<HTMLElement>('[data-role-section="permission-group"]');
+  const planerDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="planer-delegations"]');
+  const carrierDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="carrier-delegations"]');
+  const fictionalEmailSection = form.querySelector<HTMLElement>('[data-role-section="fictional-email"]');
+
+  const carrierSelect = form.querySelector<HTMLSelectElement>('[data-account-carrier]');
+  const facilitySelect = form.querySelector<HTMLSelectElement>('[data-account-facility]');
+  const linkedStaffSelect = form.querySelector<HTMLSelectElement>('[data-account-linked-staff]');
+  const permissionGroupSelect = form.querySelector<HTMLSelectElement>('[data-account-permission-group]');
+  const areasList = form.querySelector<HTMLElement>('[data-account-areas-list]');
+
+  const emailInput = form.querySelector<HTMLInputElement>('[data-account-email]');
+  const fictionalPnrInput = form.querySelector<HTMLInputElement>('[data-fictional-pnr]');
+  const fictionalPreview = form.querySelector<HTMLElement>('[data-fictional-preview]');
+  const fictionalApplyButton = form.querySelector<HTMLButtonElement>('[data-fictional-apply]');
+
+  const resolveActiveCarrierDomain = (): { shortCode: string; suffix: string } | null => {
+    const role = roleSelect.value;
+    let sourceOption: HTMLOptionElement | null = null;
+
+    if (role === 'ROLE_CARRIER' && carrierSelect) {
+      sourceOption = carrierSelect.selectedOptions[0] ?? null;
+    } else if ((role === 'ROLE_LEITUNG' || role === 'ROLE_PLANER' || role === 'ROLE_MITARBEITER') && facilitySelect) {
+      sourceOption = facilitySelect.selectedOptions[0] ?? null;
+    }
+
+    const shortCode = (sourceOption?.dataset.carrierShortCode ?? '').trim().toLowerCase();
+    if (shortCode === '') {
+      return null;
+    }
+
+    const suffix = (sourceOption?.dataset.carrierDomainSuffix ?? 'de').trim().toLowerCase() || 'de';
+    return { shortCode, suffix };
+  };
+
+  const syncFictionalEmailHelper = (): void => {
+    if (!fictionalEmailSection || !fictionalPnrInput || !fictionalPreview) {
+      return;
+    }
+
+    const domain = resolveActiveCarrierDomain();
+    if (!domain) {
+      fictionalEmailSection.hidden = true;
+      fictionalPnrInput.disabled = true;
+      if (fictionalApplyButton) {
+        fictionalApplyButton.disabled = true;
+      }
+      fictionalPreview.textContent = '-';
+      return;
+    }
+
+    fictionalEmailSection.hidden = false;
+    fictionalPnrInput.disabled = false;
+    const localPart = normalizePersonnelLocalPart(fictionalPnrInput.value);
+    if (localPart !== '' && !localPart.includes('..')) {
+      const built = `${localPart}@${domain.shortCode}.${domain.suffix}`;
+      fictionalPreview.textContent = built;
+      if (fictionalApplyButton) {
+        fictionalApplyButton.disabled = false;
+      }
+    } else {
+      fictionalPreview.textContent = `[Personalnummer]@${domain.shortCode}.${domain.suffix}`;
+      if (fictionalApplyButton) {
+        fictionalApplyButton.disabled = true;
+      }
+    }
+  };
+
+  const syncPermissionGroups = (role: string): void => {
+    if (!permissionGroupSelect) {
+      return;
+    }
+
+    let matchingCount = 0;
+    for (const option of Array.from(permissionGroupSelect.options)) {
+      const targetRole = option.dataset.targetRole ?? '';
+      if (targetRole === '') {
+        option.hidden = false;
+        option.disabled = false;
+        continue;
+      }
+
+      const matches = targetRole === role;
+      option.hidden = !matches;
+      option.disabled = !matches;
+      if (matches) {
+        matchingCount += 1;
+      } else if (option.selected) {
+        permissionGroupSelect.value = '';
+      }
+    }
+
+    setSectionVisible(permissionGroupSection, matchingCount > 0);
+  };
+
+  const syncFacilityChildren = (): void => {
+    const selectedFacilityId = facilitySelect?.value ?? '';
+
+    if (linkedStaffSelect) {
+      for (const option of Array.from(linkedStaffSelect.options)) {
+        const optionFacilityId = option.dataset.facilityId ?? '';
+        if (optionFacilityId === '') {
+          option.hidden = false;
+          option.disabled = false;
+          continue;
+        }
+        const matches = selectedFacilityId !== '' && optionFacilityId === selectedFacilityId;
+        option.hidden = !matches;
+        option.disabled = !matches;
+        if (!matches && option.selected) {
+          linkedStaffSelect.value = '';
+        }
+      }
+    }
+
+    if (areasList && areasSection && !areasSection.hidden) {
+      let visibleAreas = 0;
+      const labels = areasList.querySelectorAll<HTMLElement>('[data-area-facility-id]');
+      for (const label of labels) {
+        const areaFacilityId = label.dataset.areaFacilityId ?? '';
+        const matches = selectedFacilityId !== '' && areaFacilityId === selectedFacilityId;
+        label.hidden = !matches;
+        const checkbox = label.querySelector<HTMLInputElement>('input[type="checkbox"]');
+        if (checkbox) {
+          if (!matches) {
+            checkbox.checked = false;
+          }
+          checkbox.disabled = !matches;
+        }
+        if (matches) {
+          visibleAreas += 1;
+        }
+      }
+
+      areasSection.hidden = visibleAreas === 0;
+    }
+
+    syncFictionalEmailHelper();
+  };
+
+  const syncByRole = (): void => {
+    const role = roleSelect.value;
+    const isCarrier = role === 'ROLE_CARRIER';
+    const isFacilityRole = role === 'ROLE_LEITUNG' || role === 'ROLE_PLANER' || role === 'ROLE_MITARBEITER';
+    const isPlaner = role === 'ROLE_PLANER';
+
+    setSectionVisible(carrierSection, isCarrier);
+    setSectionVisible(facilitySection, isFacilityRole);
+    setSectionVisible(linkedStaffSection, isFacilityRole);
+    setSectionVisible(areasSection, isPlaner);
+    setSectionVisible(planerDelegationsSection, isPlaner);
+    setSectionVisible(carrierDelegationsSection, isCarrier);
+
+    syncPermissionGroups(role);
+    syncFacilityChildren();
+  };
+
+  roleSelect.addEventListener('change', syncByRole);
+  carrierSelect?.addEventListener('change', syncFictionalEmailHelper);
+  facilitySelect?.addEventListener('change', syncFacilityChildren);
+
+  linkedStaffSelect?.addEventListener('change', () => {
+    if (!fictionalPnrInput) {
+      return;
+    }
+    const selectedOption = linkedStaffSelect.selectedOptions[0];
+    const personnelNumber = (selectedOption?.dataset.personnelNumber ?? '').trim();
+    if (personnelNumber !== '') {
+      fictionalPnrInput.value = personnelNumber;
+      syncFictionalEmailHelper();
+    }
+  });
+
+  fictionalPnrInput?.addEventListener('input', syncFictionalEmailHelper);
+
+  fictionalApplyButton?.addEventListener('click', () => {
+    if (!emailInput || !fictionalPnrInput) {
+      return;
+    }
+    const domain = resolveActiveCarrierDomain();
+    const localPart = normalizePersonnelLocalPart(fictionalPnrInput.value);
+    if (!domain || localPart === '' || localPart.includes('..')) {
+      return;
+    }
+    emailInput.value = `${localPart}@${domain.shortCode}.${domain.suffix}`;
+    emailInput.focus();
+  });
+
+  syncByRole();
+}

@@ -80,9 +80,24 @@
 - [x] **9A:** Rollenabhaengiges Einrichtungs-Heute-Dashboard (`/facilities/{id}/dashboard`) ueber schlanke `Contracts`-Ports, intelligentes Post-Login-Routing fuer Einzel-Einrichtungs-Rollen, gefuehrte Schnellstart-Checkliste fuer neue Einrichtungen, Mobile-First-Navigation/Touch-Ziele (`44px`), gestapelte Responsive-Tabellen (`<= 768px`), mobile-sichere `<dialog>`-Modals, Skip-Link & `aria-current="page"` sowie eigene CSP-konforme Produktions-Fehlerseiten (`403`, `404`, `500`)
 - [x] **9B:** IONOS Produktions- & Sicherheits-Haertung (strikte CSP & HTTP-Security-Header, `Cache-Control: no-store, private` fuer authentifizierte Seiten, Session-/Cookie-Haertung, konfigurierbarer Idle-Session-Timeout, `TRUSTED_PROXIES`, gehaertete `public/.htaccess`, rotierende Produktions-Logs via Monolog & IONOS Go-Live-/Backup-Checkliste in `docs/go-live-ionos.md`)
 
+### Phase 10A: DB-Migrations-Fix, UX-Aufraeumen, Dynamische Einrichtungstypen, Info-Icons & Konten-UX
+
+- [x] Kritischer Fix fuer `staff_members.staff_id` + automatischer `MigrationsSchemaSyncTest`
+- [x] Doppelte Einrichtungs-Menueleiste bereinigen & Reihenfolge `Traeger` vor `Einrichtungen`
+- [x] Dynamische Einrichtungstypen (Admin/Superadmin) inkl. Fallback-Typ beim Loeschen
+- [x] Stempeluhr-Berechnungsgrundlage Standard `TrackedTime` (bei aktiver Stempeluhr) & CSP-sichere `(i)`-Info-Icons
+- [x] Rollenabhaengige Konten-/Berechtigungsgruppen-Formulare & fiktive Traeger-Login-E-Mails (`[Personalnummer]@[Kuerzel].[Endung]`)
+- [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 1
+
+### Phase 10B: Einrichtungs-Kiosk- / Karten-Login mit PIN & 1:1-Profilbildern
+
+- [ ] Dedizierte Einrichtungs-Loginseite mit Mehrspalten-Karten-Grid (alphabetisch / zuletzt eingeloggt, letzte Karte = normaler Login)
+- [ ] Optionaler, gehashter PIN-Login (mind. 4 Stellen) mit pro Traeger konfigurierbarer Merzdauer (Standard 30 Tage / unbegrenzt), strikt auf Ein-/Auschecken (Arbeitszeit + Pause) begrenzt
+- [ ] Optionale quadratische 1:1-Profilbilder pro Mitarbeiter (mit Initialen-Fallback)
+- [ ] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 2
+
 ### Spaetere optionale Ausbaustufen (Backlog)
 
-- [ ] Kiosk-Modus fuer Einrichtungs-Tablet (Stempeluhr per PIN / NFC / QR)
 - [ ] Optionaler Passwort-Schutz / Verschluesselung der `.zip`-Arbeitsdatei im `file_zip`-Modus
 - [ ] Serverseitiger PDF-Export (`dompdf/dompdf`) zusaetzlich zum DIN-A4-Browser-Print-CSS
 

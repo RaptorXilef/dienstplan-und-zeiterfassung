@@ -5,123 +5,276 @@
 {% block body %}
     <section class="page-header">
         <div>
-            <h1>Benutzerkonten</h1>
+            <h1>Benutzerkonten{% if selectedFacilitySummary %}: {{ selectedFacilitySummary.name }}{% endif %}</h1>
             <p class="text-muted">6-stufige Rollenverwaltung mit Mandanten-, Traeger- und Berechtigungssteuerung.</p>
         </div>
-        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            </div>
+        {% endif %}
     </section>
+
+    {% if selectedFacilitySummary and selectedFacilityNav %}
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facilityId: selectedFacilitySummary.id.toString,
+            activeSection: 'users',
+            canViewSchedule: selectedFacilityNav.canViewSchedule,
+            canViewTimeTracking: selectedFacilityNav.canViewTimeTracking,
+            canViewRequests: selectedFacilityNav.canViewRequests,
+            canViewAutomation: selectedFacilityNav.canViewAutomation,
+            canViewStaff: selectedFacilityNav.canViewStaff,
+            canAccessWorkspace: selectedFacilityNav.canAccessWorkspace,
+            canManageSettings: selectedFacilityNav.canManageSettings,
+            canManageUsers: selectedFacilityNav.canManageUsers,
+        } only %}
+    {% endif %}
 
     <section class="card">
         <h2>Neues Benutzerkonto anlegen</h2>
-        <form method="post" action="{{ path('app_identity_users_create') }}" class="form-stack">
+        <form method="post" action="{{ path('app_identity_users_create') }}" class="form-stack" data-account-form>
             <input type="hidden" name="_token" value="{{ csrf_token('identity_user_create') }}">
 
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="user-email">E-Mail-Adresse</label>
-                    <input id="user-email" name="email" type="email" required maxlength="180">
-                </div>
-
-                <div class="form-field">
-                    <label for="user-display-name">Anzeigename</label>
-                    <input id="user-display-name" name="display_name" type="text" required maxlength="160">
-                </div>
-            </div>
-
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="user-password">Initialpasswort (mind. 10 Zeichen)</label>
-                    <input id="user-password" name="password" type="password" required minlength="10">
-                </div>
-
-                <div class="form-field">
-                    <label for="user-role">Rolle</label>
-                    <select id="user-role" name="role">
-                        {% for role in availableRoles %}
-                            <option value="{{ role.value }}">{{ role.label }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+            <div class="form-field">
+                <label for="user-role" class="label-with-tip">
+                    <span>1. Rolle zuerst waehlen</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'account-create-role',
+                        label: 'Rolle',
+                        text: 'Die Rolle bestimmt Reichweite und verfuegbare Felder: Superadmin/Admin wirken global (MFA-Pflicht), Traeger verwaltet alle Einrichtungen eines Traegers, Einrichtungsleitung verwaltet eine Einrichtung vollstaendig, Dienstplaner plant Dienste (optional bereichsbezogen) und Mitarbeiter nutzt Self-Service fuer eigene Zeiten, Antraege und Stempeluhr.'
+                    } only %}
+                </label>
+                <select id="user-role" name="role" data-account-role>
+                    {% for role in availableRoles %}
+                        <option value="{{ role.value }}">{{ role.label }}</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <div class="form-row">
                 {% if actor.systemAdmin %}
-                    <div class="form-field">
-                        <label for="user-carrier">Traeger (nur fuer Rolle Traeger)</label>
-                        <select id="user-carrier" name="carrier_id">
-                            <option value="">Kein Traeger</option>
+                    <div class="form-field" data-role-section="carrier">
+                        <label for="user-carrier" class="label-with-tip">
+                            <span>Traeger</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'account-create-carrier',
+                                label: 'Traeger',
+                                text: 'Ordnet ein Traeger-Konto genau einem Traeger zu. Das Konto sieht alle Einrichtungen dieses Traegers; Schreibrechte werden ueber optionale Delegationen oder eine Berechtigungsgruppe freigegeben.'
+                            } only %}
+                        </label>
+                        <select id="user-carrier" name="carrier_id" data-account-carrier>
+                            <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Traeger waehlen</option>
                             {% for carrier in carriers %}
-                                <option value="{{ carrier.id.toString }}">{{ carrier.name }}</option>
+                                <option
+                                    value="{{ carrier.id.toString }}"
+                                    data-carrier-short-code="{{ carrier.shortCode ?? '' }}"
+                                    data-carrier-domain-suffix="{{ carrier.loginDomainSuffix ?? 'de' }}"
+                                >
+                                    {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                </option>
                             {% endfor %}
                         </select>
                     </div>
                 {% endif %}
 
-                <div class="form-field">
-                    <label for="user-facility">Einrichtung</label>
-                    <select id="user-facility" name="facility_id">
+                <div class="form-field" data-role-section="facility">
+                    <label for="user-facility" class="label-with-tip">
+                        <span>Einrichtung</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-facility',
+                            label: 'Einrichtung',
+                            text: 'Legt fest, fuer welche Einrichtung dieses Konto (Leitung, Dienstplaner oder Mitarbeiter) gilt. Davon abhaengig werden Bereiche, Mitarbeiter-Verknuepfung und ggf. das Traegerkuerzel geladen.'
+                        } only %}
+                    </label>
+                    <select id="user-facility" name="facility_id" data-account-facility>
                         {% if actor.systemAdmin %}
-                            <option value="">Keine (Global / Traeger)</option>
+                            <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Einrichtung waehlen</option>
                         {% endif %}
                         {% for facility in facilities %}
-                            <option value="{{ facility.id.toString }}" {% if selectedFacilityId == facility.id.toString %}selected{% endif %}>
+                            {% set facilityCarrier = facility.carrierId ? (carriersById[facility.carrierId.toString] ?? null) : null %}
+                            <option
+                                value="{{ facility.id.toString }}"
+                                data-carrier-short-code="{{ facilityCarrier ? (facilityCarrier.shortCode ?? '') : '' }}"
+                                data-carrier-domain-suffix="{{ facilityCarrier ? (facilityCarrier.loginDomainSuffix ?? 'de') : 'de' }}"
+                                {% if selectedFacilityId == facility.id.toString %}selected{% endif %}
+                            >
                                 {{ facility.name }}
                             </option>
                         {% endfor %}
                     </select>
                 </div>
 
+                <div class="form-field" data-role-section="linked-staff">
+                    <label for="user-linked-staff" class="label-with-tip">
+                        <span>Verknuepfter Mitarbeiter (optional)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-linked-staff',
+                            label: 'Verknuepfter Mitarbeiter',
+                            text: 'Verbindet das Benutzerkonto mit einer Person aus der Mitarbeiterliste der Einrichtung. Erforderlich fuer Mitarbeiter-Self-Service (eigene Zeiterfassung, Stempeluhr, Antraege, Diensttausch) und optional fuer Leitung/Planer.'
+                        } only %}
+                    </label>
+                    <select id="user-linked-staff" name="linked_staff_id" data-account-linked-staff>
+                        <option value="" data-facility-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
+                        {% for facId, staffList in staffByFacilityId %}
+                            {% for member in staffList %}
+                                <option
+                                    value="{{ member.id }}"
+                                    data-facility-id="{{ facId }}"
+                                    data-personnel-number="{{ member.personnelNumber ?? '' }}"
+                                >
+                                    {{ member.displayName }}{% if member.personnelNumber %} (PNr. {{ member.personnelNumber }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="fictional-email-box" data-role-section="fictional-email" hidden>
+                <div class="label-with-tip">
+                    <strong>Fiktive Traeger-Login-Adresse erzeugen (ohne eigene E-Mail-Adresse)</strong>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'account-create-fictional-email',
+                        label: 'Fiktive Traeger-Login-Adresse',
+                        text: 'Fuer Mitarbeitende ohne dienstliche oder private E-Mail-Adresse erzeugt diese Hilfe einen eindeutigen Login nach dem Muster [Personalnummer]@[Traegerkuerzel].[Endung] (z. B. 1234@jus.de). Es werden keine E-Mails versendet; Passwort-Resets erfolgen ueber Leitung oder Admin.'
+                    } only %}
+                </div>
+                <div class="inline-form">
+                    <label class="sr-only" for="user-fictional-pnr">Personalnummer fuer fiktive Login-Adresse</label>
+                    <input
+                        id="user-fictional-pnr"
+                        type="text"
+                        maxlength="64"
+                        placeholder="Personalnummer (z. B. 1234)"
+                        data-fictional-pnr
+                    >
+                    <span class="text-muted">Vorschau: <code data-fictional-preview>-</code></span>
+                    <button type="button" class="btn btn-secondary" data-fictional-apply>
+                        Fiktive Login-Adresse uebernehmen
+                    </button>
+                </div>
+            </div>
+
+            <div class="form-row">
                 <div class="form-field">
-                    <label for="user-linked-staff">Verknuepfte Mitarbeiter-ID (optional, UUID)</label>
-                    <input id="user-linked-staff" name="linked_staff_id" type="text" maxlength="36" placeholder="Optional fuer Mitarbeiter-Self-Service">
+                    <label for="user-email">E-Mail-Adresse (Login-Name)</label>
+                    <input id="user-email" name="email" type="email" required maxlength="180" data-account-email>
+                </div>
+
+                <div class="form-field">
+                    <label for="user-display-name">Anzeigename</label>
+                    <input id="user-display-name" name="display_name" type="text" required maxlength="160">
+                </div>
+
+                <div class="form-field">
+                    <label for="user-password">Initialpasswort (mind. 10 Zeichen)</label>
+                    <input id="user-password" name="password" type="password" required minlength="10">
                 </div>
             </div>
 
             {% if actor.systemAdmin and permissionGroups is not empty %}
-                <div class="form-field">
-                    <label for="user-permission-group">Berechtigungsgruppe (optional, muss zur Rolle passen)</label>
-                    <select id="user-permission-group" name="permission_group_id">
-                        <option value="">Standardrechte der Rolle</option>
+                <div class="form-field" data-role-section="permission-group">
+                    <label for="user-permission-group" class="label-with-tip">
+                        <span>Berechtigungsgruppe (optional)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-permission-group',
+                            label: 'Berechtigungsgruppe',
+                            text: 'Eine Berechtigungsgruppe ist ein vom Superadmin definiertes, wiederverwendbares Rechte-Profil fuer eine bestimmte Basis-Rolle (z. B. "Stellvertretende Leitung" oder "Traeger - Vollverwaltung"). Ohne Auswahl gelten die Standardrechte der Rolle. Es werden nur Gruppen angezeigt, die zur gewaehlten Rolle passen.'
+                        } only %}
+                    </label>
+                    <select id="user-permission-group" name="permission_group_id" data-account-permission-group>
+                        <option value="" data-target-role="">Standardrechte der Rolle</option>
                         {% for group in permissionGroups %}
-                            <option value="{{ group.id }}">{{ group.name }} ({{ group.targetRole.label }})</option>
+                            <option value="{{ group.id }}" data-target-role="{{ group.targetRole.value }}">
+                                {{ group.name }} ({{ group.targetRole.label }})
+                            </option>
                         {% endfor %}
                     </select>
                 </div>
             {% endif %}
 
-            {% if areas is not empty %}
-                <fieldset class="form-field">
-                    <legend>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</legend>
-                    {% for area in areas %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="allowed_area_ids[]" value="{{ area.id.toString }}">
-                            {{ area.name }}
-                        </label>
-                    {% endfor %}
+            {% set hasAnyAreas = false %}
+            {% for facAreas in areasByFacilityId %}
+                {% if facAreas is not empty %}
+                    {% set hasAnyAreas = true %}
+                {% endif %}
+            {% endfor %}
+            {% if hasAnyAreas %}
+                <fieldset class="form-field" data-role-section="areas">
+                    <legend class="label-with-tip">
+                        <span>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-areas',
+                            label: 'Zugewiesene Bereiche',
+                            text: 'Begrenzt einen Dienstplaner auf ausgewaehlte Gruppen/Etagen der Einrichtung. Bleibt alles abgewaehlt, darf der Dienstplaner die gesamte Einrichtung planen.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid" data-account-areas-list>
+                        {% for facId, facAreas in areasByFacilityId %}
+                            {% for area in facAreas %}
+                                <label class="checkbox-field" data-area-facility-id="{{ facId }}">
+                                    <input type="checkbox" name="allowed_area_ids[]" value="{{ area.id.toString }}">
+                                    {{ area.name }}
+                                </label>
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
                 </fieldset>
             {% endif %}
 
             {% if planerDelegatablePermissions is not empty %}
-                <fieldset class="form-field">
-                    <legend>Optionale delegierbare Rechte fuer Dienstplaner (Mitarbeitende &amp; Stempeluhr; Loeschen bleibt gesperrt)</legend>
-                    {% for perm in planerDelegatablePermissions %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">
-                            {{ perm.label }}
-                        </label>
-                    {% endfor %}
+                <fieldset class="form-field" data-role-section="planer-delegations">
+                    <legend class="label-with-tip">
+                        <span>Optionale delegierbare Rechte fuer Dienstplaner</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-planer-delegations',
+                            label: 'Delegierbare Rechte fuer Dienstplaner',
+                            text: 'Erweitert diesen Dienstplaner gezielt um zusaetzliche Aufgaben (z. B. Mitarbeitende anlegen/bearbeiten oder Stempelzeiten nachtraeglich korrigieren). Das Loeschen von Mitarbeitenden bleibt aus Sicherheitsgruenden immer gesperrt.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid">
+                        {% for perm in planerDelegatablePermissions %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">
+                                    {{ perm.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'create-planer-perm-' ~ perm.value|replace({'.': '-'}),
+                                    label: perm.label,
+                                    text: perm.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
                 </fieldset>
             {% endif %}
 
             {% if carrierDelegatablePermissions is not empty %}
-                <fieldset class="form-field">
-                    <legend>Optionale Schreibrechte fuer Traeger (Standard: nur Einsicht + Konten/MA anlegen)</legend>
-                    {% for perm in carrierDelegatablePermissions %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">
-                            {{ perm.label }}
-                        </label>
-                    {% endfor %}
+                <fieldset class="form-field" data-role-section="carrier-delegations">
+                    <legend class="label-with-tip">
+                        <span>Optionale Schreibrechte fuer Traeger</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-carrier-delegations',
+                            label: 'Optionale Schreibrechte fuer Traeger',
+                            text: 'Standardmaessig hat ein Traeger volle Einsicht in seine Einrichtungen und darf Konten/Mitarbeitende anlegen. Hier koennen Admins/Superadmins zusaetzliche Schreibrechte gezielt freischalten.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid">
+                        {% for perm in carrierDelegatablePermissions %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">
+                                    {{ perm.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'create-carrier-perm-' ~ perm.value|replace({'.': '-'}),
+                                    label: perm.label,
+                                    text: perm.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
                 </fieldset>
             {% endif %}
 

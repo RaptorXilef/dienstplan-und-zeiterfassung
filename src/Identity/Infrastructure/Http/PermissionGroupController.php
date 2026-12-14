@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Http;
 
 use App\Contracts\Security\CurrentActorProviderInterface;
-use App\Contracts\Security\DelegationCeiling;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\ManagePermissionGroups\CreatePermissionGroupCommand;
@@ -17,6 +16,7 @@ use App\Identity\Application\ManagePermissionGroups\UpdatePermissionGroupCommand
 use App\Identity\Application\ManagePermissionGroups\UpdatePermissionGroupHandler;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Domain\PrivilegeEscalationException;
+use App\Identity\Domain\RoleAllowedPermissionsPolicy;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -33,6 +33,7 @@ final class PermissionGroupController extends AbstractController
         private readonly CreatePermissionGroupHandler $createHandler,
         private readonly UpdatePermissionGroupHandler $updateHandler,
         private readonly DeletePermissionGroupHandler $deleteHandler,
+        private readonly RoleAllowedPermissionsPolicy $roleAllowedPermissionsPolicy = new RoleAllowedPermissionsPolicy(),
     ) {
     }
 
@@ -44,7 +45,15 @@ final class PermissionGroupController extends AbstractController
         $groups = $this->permissionGroupRepository->findAllOrdered();
         $allowedByRole = [];
         foreach (UserRole::cases() as $role) {
-            $allowedByRole[$role->value] = DelegationCeiling::maxAllowedPermissionsForRole($role);
+            $allowedByRole[$role->value] = $this->roleAllowedPermissionsPolicy->allowedForRole($role);
+        }
+
+        $allowedRoleValuesByPermission = [];
+        foreach (Permission::cases() as $permission) {
+            $allowedRoleValuesByPermission[$permission->value] = array_map(
+                static fn (UserRole $role): string => $role->value,
+                $this->roleAllowedPermissionsPolicy->allowedRolesForPermission($permission),
+            );
         }
 
         return $this->render('identity/permission_groups.html.twig', [
@@ -52,6 +61,7 @@ final class PermissionGroupController extends AbstractController
             'roles' => UserRole::cases(),
             'allPermissions' => Permission::cases(),
             'allowedByRole' => $allowedByRole,
+            'allowedRoleValuesByPermission' => $allowedRoleValuesByPermission,
         ]);
     }
 

@@ -12,8 +12,119 @@
     </section>
 
     <section class="card">
-        <form method="post" action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}" class="form-stack">
+        <form method="post" action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}" class="form-stack" data-account-form>
             <input type="hidden" name="_token" value="{{ csrf_token('identity_user_edit_' ~ targetUser.idString) }}">
+
+            <div class="form-field">
+                <label for="edit-role" class="label-with-tip">
+                    <span>1. Rolle</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'account-edit-role',
+                        label: 'Rolle',
+                        text: 'Die gewaehlte Rolle steuert, welche Zuordnungen, Berechtigungsgruppen und optionalen Delegationen angezeigt und gespeichert werden.'
+                    } only %}
+                </label>
+                <select id="edit-role" name="role" data-account-role>
+                    {% for role in availableRoles %}
+                        <option value="{{ role.value }}" {% if targetUser.highestRole == role %}selected{% endif %}>{{ role.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-row">
+                {% if actor.systemAdmin %}
+                    <div class="form-field" data-role-section="carrier">
+                        <label for="edit-carrier" class="label-with-tip">
+                            <span>Traeger</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'account-edit-carrier',
+                                label: 'Traeger',
+                                text: 'Nur fuer die Rolle Traeger erforderlich. Bestimmt, auf welche Einrichtungen das Konto zugreifen darf.'
+                            } only %}
+                        </label>
+                        <select id="edit-carrier" name="carrier_id" data-account-carrier>
+                            <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Traeger waehlen</option>
+                            {% for carrier in carriers %}
+                                <option
+                                    value="{{ carrier.id.toString }}"
+                                    data-carrier-short-code="{{ carrier.shortCode ?? '' }}"
+                                    data-carrier-domain-suffix="{{ carrier.loginDomainSuffix ?? 'de' }}"
+                                    {% if targetUser.carrierIdString == carrier.id.toString %}selected{% endif %}
+                                >
+                                    {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+
+                <div class="form-field" data-role-section="facility">
+                    <label for="edit-facility" class="label-with-tip">
+                        <span>Einrichtung</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-facility',
+                            label: 'Einrichtung',
+                            text: 'Gilt fuer Einrichtungsleitung, Dienstplaner und Mitarbeiter.'
+                        } only %}
+                    </label>
+                    <select id="edit-facility" name="facility_id" data-account-facility>
+                        {% if actor.systemAdmin %}
+                            <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Einrichtung waehlen</option>
+                        {% endif %}
+                        {% for facility in facilities %}
+                            {% set facilityCarrier = facility.carrierId ? (carriersById[facility.carrierId.toString] ?? null) : null %}
+                            <option
+                                value="{{ facility.id.toString }}"
+                                data-carrier-short-code="{{ facilityCarrier ? (facilityCarrier.shortCode ?? '') : '' }}"
+                                data-carrier-domain-suffix="{{ facilityCarrier ? (facilityCarrier.loginDomainSuffix ?? 'de') : 'de' }}"
+                                {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}
+                            >
+                                {{ facility.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field" data-role-section="linked-staff">
+                    <label for="edit-linked-staff" class="label-with-tip">
+                        <span>Verknuepfter Mitarbeiter (optional)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-linked-staff',
+                            label: 'Verknuepfter Mitarbeiter',
+                            text: 'Verknuepft das Konto mit einer Mitarbeiterzeile der Einrichtung fuer Zeiterfassung, Stempeluhr, Antraege und Diensttausch.'
+                        } only %}
+                    </label>
+                    {% set linkedStaffMatched = false %}
+                    <select id="edit-linked-staff" name="linked_staff_id" data-account-linked-staff>
+                        <option value="" data-facility-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
+                        {% for facId, staffList in staffByFacilityId %}
+                            {% for member in staffList %}
+                                {% if targetUser.linkedStaffIdString == member.id %}
+                                    {% set linkedStaffMatched = true %}
+                                {% endif %}
+                                <option
+                                    value="{{ member.id }}"
+                                    data-facility-id="{{ facId }}"
+                                    data-personnel-number="{{ member.personnelNumber ?? '' }}"
+                                    {% if targetUser.linkedStaffIdString == member.id %}selected{% endif %}
+                                >
+                                    {{ member.displayName }}{% if member.personnelNumber %} (PNr. {{ member.personnelNumber }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        {% endfor %}
+                        {% if targetUser.linkedStaffIdString and not linkedStaffMatched %}
+                            <option
+                                value="{{ targetUser.linkedStaffIdString }}"
+                                data-facility-id="{{ targetUser.facilityIdString ?? '' }}"
+                                data-personnel-number=""
+                                selected
+                            >
+                                Bestehende Verknuepfung ({{ targetUser.linkedStaffIdString }})
+                            </option>
+                        {% endif %}
+                    </select>
+                </div>
+            </div>
 
             <div class="form-row">
                 <div class="form-field">
@@ -22,64 +133,29 @@
                 </div>
 
                 <div class="form-field">
-                    <label for="edit-role">Rolle</label>
-                    <select id="edit-role" name="role">
-                        {% for role in availableRoles %}
-                            <option value="{{ role.value }}" {% if targetUser.highestRole == role %}selected{% endif %}>{{ role.label }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-            </div>
-
-            <div class="form-row">
-                <div class="form-field">
                     <label for="edit-password">Neues Passwort (optional, mind. 10 Zeichen)</label>
                     <input id="edit-password" name="password" type="password" minlength="10" placeholder="Leer lassen fuer unveraendertes Passwort">
-                </div>
-
-                {% if actor.systemAdmin %}
-                    <div class="form-field">
-                        <label for="edit-carrier">Traeger (nur fuer Rolle Traeger)</label>
-                        <select id="edit-carrier" name="carrier_id">
-                            <option value="">Kein Traeger</option>
-                            {% for carrier in carriers %}
-                                <option value="{{ carrier.id.toString }}" {% if targetUser.carrierIdString == carrier.id.toString %}selected{% endif %}>
-                                    {{ carrier.name }}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                {% endif %}
-            </div>
-
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="edit-facility">Einrichtung</label>
-                    <select id="edit-facility" name="facility_id">
-                        {% if actor.systemAdmin %}
-                            <option value="">Keine (Global / Traeger)</option>
-                        {% endif %}
-                        {% for facility in facilities %}
-                            <option value="{{ facility.id.toString }}" {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}>
-                                {{ facility.name }}
-                            </option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="form-field">
-                    <label for="edit-linked-staff">Verknuepfte Mitarbeiter-ID (optional, UUID)</label>
-                    <input id="edit-linked-staff" name="linked_staff_id" type="text" maxlength="36" value="{{ targetUser.linkedStaffIdString ?? '' }}">
                 </div>
             </div>
 
             {% if actor.systemAdmin and permissionGroups is not empty %}
-                <div class="form-field">
-                    <label for="edit-permission-group">Berechtigungsgruppe (optional)</label>
-                    <select id="edit-permission-group" name="permission_group_id">
-                        <option value="">Standardrechte der Rolle</option>
+                <div class="form-field" data-role-section="permission-group">
+                    <label for="edit-permission-group" class="label-with-tip">
+                        <span>Berechtigungsgruppe (optional)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-permission-group',
+                            label: 'Berechtigungsgruppe',
+                            text: 'Wiederverwendbare Rechte-Vorlage fuer die gewaehlte Basis-Rolle. Es stehen nur Gruppen zur Auswahl, deren Zielrolle mit der Kontorolle uebereinstimmt.'
+                        } only %}
+                    </label>
+                    <select id="edit-permission-group" name="permission_group_id" data-account-permission-group>
+                        <option value="" data-target-role="">Standardrechte der Rolle</option>
                         {% for group in permissionGroups %}
-                            <option value="{{ group.id }}" {% if targetUser.permissionGroupIdString == group.id %}selected{% endif %}>
+                            <option
+                                value="{{ group.id }}"
+                                data-target-role="{{ group.targetRole.value }}"
+                                {% if targetUser.permissionGroupIdString == group.id %}selected{% endif %}
+                            >
                                 {{ group.name }} ({{ group.targetRole.label }})
                             </option>
                         {% endfor %}
@@ -87,40 +163,89 @@
                 </div>
             {% endif %}
 
-            {% if areas is not empty %}
-                <fieldset class="form-field">
-                    <legend>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</legend>
-                    {% for area in areas %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="allowed_area_ids[]" value="{{ area.id.toString }}" {% if area.id.toString in targetUser.allowedAreaIdStrings %}checked{% endif %}>
-                            {{ area.name }}
-                        </label>
-                    {% endfor %}
+            {% set hasAnyAreas = false %}
+            {% for facAreas in areasByFacilityId %}
+                {% if facAreas is not empty %}
+                    {% set hasAnyAreas = true %}
+                {% endif %}
+            {% endfor %}
+            {% if hasAnyAreas %}
+                <fieldset class="form-field" data-role-section="areas">
+                    <legend class="label-with-tip">
+                        <span>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-areas',
+                            label: 'Zugewiesene Bereiche',
+                            text: 'Schraenkt die Dienstplanung dieses Dienstplaners auf ausgewaehlte Bereiche/Etagen ein. Ohne Auswahl gilt die gesamte Einrichtung.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid" data-account-areas-list>
+                        {% for facId, facAreas in areasByFacilityId %}
+                            {% for area in facAreas %}
+                                <label class="checkbox-field" data-area-facility-id="{{ facId }}">
+                                    <input type="checkbox" name="allowed_area_ids[]" value="{{ area.id.toString }}" {% if area.id.toString in targetUser.allowedAreaIdStrings %}checked{% endif %}>
+                                    {{ area.name }}
+                                </label>
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
                 </fieldset>
             {% endif %}
 
             {% set currentDelegated = targetUser.delegatedPermissionValues %}
             {% if planerDelegatablePermissions is not empty %}
-                <fieldset class="form-field">
-                    <legend>Delegierte Rechte fuer Dienstplaner (Mitarbeitende &amp; Stempeluhr; Loeschen bleibt gesperrt)</legend>
-                    {% for perm in planerDelegatablePermissions %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
-                            {{ perm.label }}
-                        </label>
-                    {% endfor %}
+                <fieldset class="form-field" data-role-section="planer-delegations">
+                    <legend class="label-with-tip">
+                        <span>Delegierte Rechte fuer Dienstplaner</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-planer-delegations',
+                            label: 'Delegierte Rechte fuer Dienstplaner',
+                            text: 'Optionale Zusatzrechte fuer Dienstplaner (Mitarbeitende anlegen/bearbeiten, Stempelzeiten nachtraeglich korrigieren). Mitarbeitende loeschen bleibt dauerhaft gesperrt.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid">
+                        {% for perm in planerDelegatablePermissions %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                                    {{ perm.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'edit-planer-perm-' ~ perm.value|replace({'.': '-'}),
+                                    label: perm.label,
+                                    text: perm.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
                 </fieldset>
             {% endif %}
 
             {% if carrierDelegatablePermissions is not empty %}
-                <fieldset class="form-field">
-                    <legend>Delegierte Schreibrechte fuer Traeger</legend>
-                    {% for perm in carrierDelegatablePermissions %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
-                            {{ perm.label }}
-                        </label>
-                    {% endfor %}
+                <fieldset class="form-field" data-role-section="carrier-delegations">
+                    <legend class="label-with-tip">
+                        <span>Delegierte Schreibrechte fuer Traeger</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-carrier-delegations',
+                            label: 'Delegierte Schreibrechte fuer Traeger',
+                            text: 'Freischaltbare Schreibrechte fuer Traeger-Konten ueber die Standard-Einsicht hinaus.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid">
+                        {% for perm in carrierDelegatablePermissions %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                                    {{ perm.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'edit-carrier-perm-' ~ perm.value|replace({'.': '-'}),
+                                    label: perm.label,
+                                    text: perm.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
                 </fieldset>
             {% endif %}
 

@@ -42,7 +42,7 @@ final readonly class WorkspaceSnapshotSerializer
             'facility_id' => $snapshot->facilityId->toString(),
             'planning_year' => $snapshot->planningYear,
             'facility_name' => $snapshot->facilityName,
-            'facility_type' => $snapshot->facilityType->value,
+            'facility_type' => $snapshot->facilityType,
             'break_calculation_setting' => $snapshot->breakCalculationSetting->value,
             'areas' => array_map(
                 static fn (FacilityAreaSummary $area): array => [
@@ -106,8 +106,8 @@ final readonly class WorkspaceSnapshotSerializer
             $facilityName = $this->requireString($data, 'facility_name');
 
             $facilityTypeRaw = $this->requireString($data, 'facility_type');
-            $facilityType = FacilityType::tryFrom($facilityTypeRaw);
-            if ($facilityType === null) {
+            $facilityType = FacilityType::normalizeCode($facilityTypeRaw);
+            if ($facilityType === '' || mb_strlen($facilityType) > 64) {
                 throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Einrichtungstyp "%s".', $facilityTypeRaw));
             }
 

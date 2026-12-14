@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Http;
 
 use App\Contracts\Facility\CarrierDirectoryInterface;
+use App\Contracts\Facility\CarrierSummary;
+use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
 use App\Identity\Application\DeleteUser\DeleteUserCommand;
@@ -49,6 +53,7 @@ final class AccountManagementController extends AbstractController
         private readonly UserRepositoryInterface $userRepository,
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly CarrierDirectoryInterface $carrierDirectory,
+        private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private readonly PermissionGroupRepositoryInterface $permissionGroupRepository,
         private readonly CreateUserHandler $createUserHandler,
         private readonly UpdateUserHandler $updateUserHandler,
@@ -74,8 +79,11 @@ final class AccountManagementController extends AbstractController
 
         $carriers = [];
         $carrierNamesById = [];
+        /** @var array<string, CarrierSummary> $carriersById */
+        $carriersById = [];
         foreach ($this->carrierDirectory->findAllSummaries() as $carrier) {
             $carrierNamesById[$carrier->id->toString()] = $carrier->name;
+            $carriersById[$carrier->id->toString()] = $carrier;
             if ($actor->isSystemAdmin()) {
                 $carriers[] = $carrier;
             }
@@ -172,6 +180,15 @@ final class AccountManagementController extends AbstractController
             ? $this->permissionGroupRepository->findAllOrdered()
             : [];
 
+        $areasByFacilityId = $this->collectAreasByFacilityId($facilities);
+        $staffByFacilityId = $this->collectStaffByFacilityId($facilities);
+        $selectedFacilitySummary = $selectedFacilityId !== null
+            ? ($facilitiesById[$selectedFacilityId->toString()] ?? $this->facilityDirectory->findSummaryById($selectedFacilityId))
+            : null;
+        $selectedFacilityNav = $selectedFacilitySummary !== null
+            ? $this->buildFacilitySubnavPermissions($actor, $selectedFacilitySummary)
+            : null;
+
         return $this->render('identity/users.html.twig', [
             'actor' => $actor,
             'users' => $users,
@@ -181,10 +198,15 @@ final class AccountManagementController extends AbstractController
             'facilities' => $facilities,
             'facilityNamesById' => $facilityNamesById,
             'carriers' => $carriers,
+            'carriersById' => $carriersById,
             'carrierNamesById' => $carrierNamesById,
             'selectedFacilityId' => $selectedFacilityId?->toString(),
+            'selectedFacilitySummary' => $selectedFacilitySummary,
+            'selectedFacilityNav' => $selectedFacilityNav,
             'availableRoles' => $availableRoles,
             'areas' => $areas,
+            'areasByFacilityId' => $areasByFacilityId,
+            'staffByFacilityId' => $staffByFacilityId,
             'permissionGroups' => $permissionGroups,
             'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
             'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
@@ -359,13 +381,22 @@ final class AccountManagementController extends AbstractController
         $areas = $targetUser->getFacilityId() !== null
             ? $this->facilityDirectory->findAreasByFacilityId($targetUser->getFacilityId())
             : [];
+        $allCarriers = $this->carrierDirectory->findAllSummaries();
+        /** @var array<string, CarrierSummary> $carriersById */
+        $carriersById = [];
+        foreach ($allCarriers as $carrier) {
+            $carriersById[$carrier->id->toString()] = $carrier;
+        }
 
         return $this->render('identity/user_edit.html.twig', [
             'actor' => $actor,
             'targetUser' => $targetUser,
             'facilities' => $facilities,
-            'carriers' => $actor->isSystemAdmin() ? $this->carrierDirectory->findAllSummaries() : [],
+            'carriers' => $actor->isSystemAdmin() ? $allCarriers : [],
+            'carriersById' => $carriersById,
             'areas' => $areas,
+            'areasByFacilityId' => $this->collectAreasByFacilityId($facilities),
+            'staffByFacilityId' => $this->collectStaffByFacilityId($facilities),
             'availableRoles' => $this->userManagementPolicy->creatableRolesFor($actor),
             'permissionGroups' => $actor->isSystemAdmin() ? $this->permissionGroupRepository->findAllOrdered() : [],
             'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
@@ -507,6 +538,94 @@ final class AccountManagementController extends AbstractController
         $summary = $this->facilityDirectory->findSummaryById($facilityId);
 
         return $summary !== null ? [$summary] : [];
+    }
+
+    /**
+     * @param list<FacilitySummary> $facilities
+     *
+     * @return array<string, list<FacilityAreaSummary>>
+     */
+    private function collectAreasByFacilityId(array $facilities): array
+    {
+        $areasByFacilityId = [];
+        foreach ($facilities as $facility) {
+            $areasByFacilityId[$facility->id->toString()] = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        }
+
+        return $areasByFacilityId;
+    }
+
+    /**
+     * @param list<FacilitySummary> $facilities
+     *
+     * @return array<string, list<array{id: string, displayName: string, personnelNumber: ?string}>>
+     */
+    private function collectStaffByFacilityId(array $facilities): array
+    {
+        $staffByFacilityId = [];
+        foreach ($facilities as $facility) {
+            if ($facility->storageMode !== FacilityStorageMode::Database) {
+                $staffByFacilityId[$facility->id->toString()] = [];
+                continue;
+            }
+
+            $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+            if ($snapshot === null) {
+                $staffByFacilityId[$facility->id->toString()] = [];
+                continue;
+            }
+
+            $items = [];
+            foreach ($snapshot->staffMembers as $member) {
+                $items[] = [
+                    'id' => $member->id->toString(),
+                    'displayName' => $member->displayName,
+                    'personnelNumber' => $member->personnelNumber,
+                ];
+            }
+            $staffByFacilityId[$facility->id->toString()] = $items;
+        }
+
+        return $staffByFacilityId;
+    }
+
+    /**
+     * @return array{
+     *     canViewSchedule: bool,
+     *     canViewTimeTracking: bool,
+     *     canViewRequests: bool,
+     *     canViewAutomation: bool,
+     *     canViewStaff: bool,
+     *     canAccessWorkspace: bool,
+     *     canManageSettings: bool,
+     *     canManageUsers: bool,
+     * }
+     */
+    private function buildFacilitySubnavPermissions(AuthenticatedActorInterface $actor, FacilitySummary $facility): array
+    {
+        $subject = FacilityAccessSubject::fromSummary($facility);
+
+        return [
+            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
+            'canViewTimeTracking' => $facility->timeTrackingEnabled && (
+                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
+            ),
+            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
+                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
+                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
+            'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
+                || $actor->hasEffectivePermission(Permission::ScheduleEdit),
+            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
+            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+                || $this->isGranted(Permission::StaffCreate->value, $subject)
+                || $this->isGranted(Permission::StaffEdit->value, $subject)
+                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'canManageUsers' => $actor->hasEffectivePermission(Permission::SystemManageSuperAdmins)
+                || $actor->hasEffectivePermission(Permission::AccountManageLeitung)
+                || $actor->hasEffectivePermission(Permission::AccountManageFacilityUsers),
+        ];
     }
 
     private function parseOptionalStaffId(string $rawLinkedStaffId): ?StaffId

@@ -1,0 +1,19 @@
+{# Reusable CSP-safe (i) info popover.
+   Expected variables: id (string), label (string), text (string) #}
+<span class="info-tip" data-info-tip>
+    <button
+        type="button"
+        class="info-tip-trigger"
+        aria-label="Info: {{ label }}"
+        aria-expanded="false"
+        aria-controls="info-tip-{{ id }}"
+        data-info-tip-trigger
+    >i</button>
+    <span
+        id="info-tip-{{ id }}"
+        class="info-tip-panel"
+        role="tooltip"
+        hidden
+        data-info-tip-panel
+    >{{ text }}</span>
+</span>

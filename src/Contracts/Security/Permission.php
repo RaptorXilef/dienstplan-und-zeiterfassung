@@ -80,6 +80,39 @@ enum Permission: string
         };
     }
 
+    public function description(): string
+    {
+        return match ($this) {
+            self::SystemManageSuperAdmins => 'Erlaubt das Anlegen, Bearbeiten, Loeschen und MFA-Zuruecksetzen von Superadmin-Konten sowie Systemwartung unter /admin/system.',
+            self::SystemManagePermissionGroups => 'Erlaubt das Erstellen, Bearbeiten und Loeschen von wiederverwendbaren Berechtigungsgruppen fuer alle Rollen.',
+            self::SystemViewAuditLog => 'Erlaubt die Einsicht in das unveraenderliche Sicherheits-Audit-Log (Login-/Konten-/MFA-/Wartungsereignisse).',
+            self::FacilityCreate => 'Erlaubt das Anlegen neuer Einrichtungen (Mandanten) inkl. Wahl von Typ, Traeger und Speichermodus.',
+            self::CarrierManage => 'Erlaubt das Verwalten von Traegern, Traegerkuerzeln, Zuordnungen und dynamischen Einrichtungstypen.',
+            self::FacilityView => 'Grundrecht zum Oeffnen des Dashboards und der Basis-Ansicht einer zugewiesenen Einrichtung.',
+            self::FacilityManageSettings => 'Erlaubt Aenderungen an Einrichtungsname, Typ, Planungsjahr, Pausenberechnung, Bereichen, Stempeluhr- und Antrags-Optionen.',
+            self::FacilitySwitchStorageMode => 'Erlaubt den Wechsel zwischen Datenbank-Modus und Datei-/ZIP-Modus inklusive Export/Import.',
+            self::AccountManageLeitung => 'Erlaubt das Anlegen und Verwalten von Einrichtungsleitungs-Konten im jeweiligen Zustaendigkeitsbereich.',
+            self::AccountManageFacilityUsers => 'Erlaubt das Anlegen, Bearbeiten, Deaktivieren und Loeschen von Dienstplaner- und Mitarbeiter-Konten der Einrichtung.',
+            self::StaffViewPlanningData => 'Erlaubt die Einsicht in planungsrelevante Mitarbeiterdaten (Name, Bereich, Sollstunden, Qualifikation, Jugendlich).',
+            self::StaffViewSensitiveData => 'Erlaubt die Einsicht in sensible HR-Daten (Urlaubs-/AZV-/RT-Konten, Krankheitszaehler, Geburtsdatum, Zusatzurlaub).',
+            self::StaffCreate => 'Erlaubt das Neuanlegen von Mitarbeitenden in der Mitarbeiterliste der Einrichtung.',
+            self::StaffEdit => 'Erlaubt das Bearbeiten bestehender Mitarbeiter-Stammdaten, Vertraege, Phasen und Qualifikationen.',
+            self::StaffDelete => 'Erlaubt das endgueltige Entfernen von Mitarbeitenden aus dem Arbeitsbereich (fuer Dienstplaner stets gesperrt).',
+            self::ScheduleViewPublic => 'Erlaubt die oeffentliche Einsicht in Einsatzzeiten und Bereiche des Wochenplans (Krankheiten fuer MA datenschutzmaskiert).',
+            self::ScheduleViewSensitive => 'Erlaubt die Einsicht in vollstaendige Abwesenheitsgruende, Salden, Detailgrade 4-6 und Besetzungsberichte.',
+            self::ScheduleEdit => 'Erlaubt das Planen und Aendern von Diensten, Tagesnotizen, Ist-Korrekturen sowie Diensttausch-Freigaben.',
+            self::EmployeeViewOwnRecords => 'Erlaubt Mitarbeitenden die Einsicht in die eigene Monats-Zeiterfassung und den persoenlichen Dienstplan.',
+            self::ReportViewAnnual => 'Erlaubt die Einsicht in die Jahreszusammenfassung aller Mitarbeitenden (Resturlaub, Ueberstunden, Ausfalltage).',
+            self::ReportRunYearRollover => 'Erlaubt die Durchfuehrung des Jahreswechsels (Uebernahme von Endsalden als Startwerte fuer das Folgejahr).',
+            self::TimeTrackingClockOwn => 'Erlaubt das eigene Ein-/Ausstempeln von Arbeitszeit und Pausen sowie die Vier-Augen-Bestaetigung eigener Zeiten.',
+            self::TimeTrackingViewAll => 'Erlaubt die Team-Uebersicht aller Stempelzeiten, Leitungs-Alarme und Revisionsverlaeufe der Einrichtung.',
+            self::TimeTrackingEditRetroactive => 'Erlaubt das nachtraegliche Korrigieren oder Nachtragen von Stempelzeiten mit Pflichtbegruendung und Vier-Augen-Pruefung.',
+            self::AbsenceRequestSubmitOwn => 'Erlaubt das Einreichen eigener Urlaubs-, Mehrzeitabbau- und Zeitkorrektur-Antraege.',
+            self::AbsenceRequestManage => 'Erlaubt das Genehmigen/Ablehnen von Antraegen, Pflegen von Abwesenheits-Kontingenten und Erfassen von Krankmeldungen.',
+            self::DayEventSubmitOwn => 'Erlaubt das Eintragen freigegebener eigener Tagesereignisse (z. B. Elterngespraech, Aushelfen/Springen).',
+        };
+    }
+
     public function isGlobalPermission(): bool
     {
         return match ($this) {

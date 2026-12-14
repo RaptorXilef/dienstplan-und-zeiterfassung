@@ -13,19 +13,11 @@
                 {% endif %}
             </p>
         </div>
-        <div class="card-actions">
-            {% if canViewSchedule %}
-                <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: hub.facilityId}) }}">Wochenplan</a>
-                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: hub.facilityId}) }}">Berichte</a>
-            {% endif %}
-            {% if canViewTimeTracking %}
-                <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: hub.facilityId}) }}">Stempeluhr</a>
-            {% endif %}
-            {% if canManageSettings %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: hub.facilityId}) }}">Einstellungen</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-        </div>
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -35,6 +27,7 @@
         canViewTimeTracking: canViewTimeTracking,
         canViewRequests: true,
         canManageSettings: canManageSettings,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     <nav class="ar-tabs" aria-label="Antragsbereiche">

@@ -11,6 +11,21 @@ final readonly class CarrierSummary
     public function __construct(
         public CarrierId $id,
         public string $name,
+        public ?string $shortCode = null,
+        public ?string $loginDomainSuffix = null,
     ) {
+    }
+
+    public function loginDomain(): ?string
+    {
+        if ($this->shortCode === null || trim($this->shortCode) === '') {
+            return null;
+        }
+
+        $suffix = $this->loginDomainSuffix !== null && trim($this->loginDomainSuffix) !== ''
+            ? $this->loginDomainSuffix
+            : 'de';
+
+        return sprintf('%s.%s', $this->shortCode, $suffix);
     }
 }

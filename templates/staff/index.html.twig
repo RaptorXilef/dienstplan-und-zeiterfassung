@@ -10,25 +10,16 @@
                 Planungsjahr {{ facility.planningYear }} - {{ facility.storageMode.label }}
             </p>
         </div>
-        <div class="card-actions">
-            {% if canCreateStaff and listResult.workspaceLoaded %}
-                <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Mitarbeiter anlegen</a>
-            {% endif %}
-            {% if canViewSchedule %}
-                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
-                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.id.toString}) }}">Berichte</a>
-            {% endif %}
-            {% if canViewAutomation %}
-                <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.id.toString}) }}">Automatisierung</a>
-            {% endif %}
-            {% if canAccessWorkspace %}
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Arbeitsbereich / ZIP</a>
-            {% endif %}
-            {% if canManageSettings %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString}) }}">Einstellungen</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-        </div>
+        {% if (canCreateStaff and listResult.workspaceLoaded) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                {% if canCreateStaff and listResult.workspaceLoaded %}
+                    <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Mitarbeiter anlegen</a>
+                {% endif %}
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                {% endif %}
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -39,6 +30,7 @@
         canViewStaff: true,
         canAccessWorkspace: canAccessWorkspace,
         canManageSettings: canManageSettings,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if isFileZipMode and listResult.workspaceLoaded and listResult.isDirty %}

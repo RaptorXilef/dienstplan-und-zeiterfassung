@@ -25,6 +25,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Table(name: 'app_user')]
 #[ORM\Index(name: 'idx_app_user_facility', columns: ['facility_id'])]
 #[ORM\Index(name: 'idx_app_user_carrier', columns: ['carrier_id'])]
+#[ORM\Index(name: 'idx_app_user_permission_group', columns: ['permission_group_id'])]
 class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, AuthenticatedActorInterface
 {
     #[ORM\Id]

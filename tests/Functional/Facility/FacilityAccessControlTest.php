@@ -162,7 +162,7 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
 
         self::assertNotNull($reloadedA);
         self::assertSame('Kita Alpha Aktualisiert', $reloadedA->getName());
-        self::assertSame(FacilityType::Hort, $reloadedA->getType());
+        self::assertSame('hort', $reloadedA->getType());
         self::assertSame(2027, $reloadedA->getPlanningYear());
         self::assertSame(BreakCalculationSetting::FullDeduction->value, $reloadedA->getBreakCalculationMode());
         self::assertSame(5, $reloadedA->getDefaultViewDetailLevel());
@@ -200,7 +200,7 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
 
         $form = $crawler->selectButton('Einrichtung anlegen')->form([
             'name' => 'Schule Gamma',
-            'type' => FacilityType::School->value,
+            'type' => 'schule',
             'planning_year' => '2027',
             'storage_mode' => FacilityStorageMode::FileZip->value,
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,

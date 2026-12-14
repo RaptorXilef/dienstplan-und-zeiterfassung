@@ -21,7 +21,20 @@ final readonly class RenameCarrierHandler
             throw CarrierNotFoundException::withId($command->carrierId);
         }
 
-        $carrier->rename($command->name);
+        if ($command->updateLoginDomain) {
+            $normalizedShortCode = CarrierEntity::normalizeShortCode($command->shortCode);
+            if ($normalizedShortCode !== null) {
+                $existing = $this->carrierRepository->findByShortCode($normalizedShortCode);
+                if ($existing !== null && !$existing->getId()->equals($carrier->getId())) {
+                    throw new \InvalidArgumentException(sprintf('Das Traegerkuerzel "%s" wird bereits von einem anderen Traeger verwendet.', $normalizedShortCode));
+                }
+            }
+
+            $carrier->updateDetails($command->name, $normalizedShortCode, $command->loginDomainSuffix);
+        } else {
+            $carrier->rename($command->name);
+        }
+
         $this->carrierRepository->save($carrier);
 
         return $carrier;

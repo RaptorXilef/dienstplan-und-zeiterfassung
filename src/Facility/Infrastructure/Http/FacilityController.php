@@ -7,6 +7,7 @@ namespace App\Facility\Infrastructure\Http;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
@@ -46,6 +47,7 @@ final class FacilityController extends AbstractController
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly FacilityRepositoryInterface $facilityRepository,
         private readonly CarrierRepositoryInterface $carrierRepository,
+        private readonly FacilityTypeDirectoryInterface $facilityTypeDirectory,
         private readonly ListFacilitiesForActorHandler $listFacilitiesHandler,
         private readonly CreateFacilityHandler $createFacilityHandler,
         private readonly UpdateFacilitySettingsHandler $updateFacilitySettingsHandler,
@@ -109,10 +111,16 @@ final class FacilityController extends AbstractController
             ];
         }
 
+        $facilityTypeLabels = [];
+        foreach ($this->facilityTypeDirectory->listAll() as $facilityType) {
+            $facilityTypeLabels[$facilityType->code] = $facilityType->name;
+        }
+
         return $this->render('facility/index.html.twig', [
             'actor' => $actor,
             'facilities' => $facilities,
             'carrierNamesById' => $carrierNamesById,
+            'facilityTypeLabels' => $facilityTypeLabels,
             'permissionsByFacility' => $permissionsByFacility,
             'canCreateFacility' => $this->isGranted(Permission::FacilityCreate->value),
             'canManageCarriers' => $this->isGranted(Permission::CarrierManage->value),
@@ -125,10 +133,12 @@ final class FacilityController extends AbstractController
         $this->denyAccessUnlessGranted(Permission::FacilityCreate->value);
 
         $carriers = $this->carrierRepository->findAllOrdered();
+        $facilityTypes = $this->facilityTypeDirectory->listAll();
+        $defaultType = $this->facilityTypeDirectory->getDefault();
         $error = null;
         $formValues = [
             'name' => '',
-            'type' => FacilityType::Kita->value,
+            'type' => $defaultType->code,
             'planning_year' => (int) date('Y'),
             'storage_mode' => FacilityStorageMode::Database->value,
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
@@ -141,7 +151,7 @@ final class FacilityController extends AbstractController
 
             $formValues = [
                 'name' => trim($request->request->getString('name')),
-                'type' => $request->request->getString('type'),
+                'type' => FacilityType::normalizeCode($request->request->getString('type')),
                 'planning_year' => $request->request->getInt('planning_year'),
                 'storage_mode' => $request->request->getString('storage_mode', FacilityStorageMode::Database->value),
                 'break_calculation_mode' => $request->request->getString('break_calculation_mode', BreakCalculationSetting::MinuteExact->value),
@@ -149,10 +159,10 @@ final class FacilityController extends AbstractController
                 'carrier_id' => trim($request->request->getString('carrier_id')),
             ];
 
-            $type = FacilityType::tryFrom($formValues['type']);
+            $resolvedType = $this->facilityTypeDirectory->findByCode($formValues['type']);
             $storageMode = FacilityStorageMode::tryFrom($formValues['storage_mode']);
 
-            if ($type === null || $storageMode === null) {
+            if ($resolvedType === null || $storageMode === null) {
                 $error = 'Bitte gueltigen Einrichtungstyp und Speichermodus waehlen.';
             } else {
                 try {
@@ -162,7 +172,7 @@ final class FacilityController extends AbstractController
 
                     $facility = $this->createFacilityHandler->handle(new CreateFacilityCommand(
                         name: $formValues['name'],
-                        type: $type,
+                        type: $resolvedType->code,
                         planningYear: $formValues['planning_year'],
                         storageMode: $storageMode,
                         breakCalculationMode: $formValues['break_calculation_mode'],
@@ -182,7 +192,7 @@ final class FacilityController extends AbstractController
         return $this->render('facility/create.html.twig', [
             'error' => $error,
             'formValues' => $formValues,
-            'facilityTypes' => FacilityType::cases(),
+            'facilityTypes' => $facilityTypes,
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
             'carriers' => $carriers,
@@ -207,7 +217,7 @@ final class FacilityController extends AbstractController
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
             'areas' => $facility->getAreas(),
-            'facilityTypes' => FacilityType::cases(),
+            'facilityTypes' => $this->facilityTypeDirectory->listAll(),
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
             'overtimeCalculationSources' => OvertimeCalculationSource::cases(),
@@ -244,8 +254,8 @@ final class FacilityController extends AbstractController
 
         $this->assertValidCsrfToken('facility_settings_'.$facilityId->toString(), $request->request->getString('_token'));
 
-        $type = FacilityType::tryFrom($request->request->getString('type'));
-        if ($type === null) {
+        $resolvedType = $this->facilityTypeDirectory->findByCode($request->request->getString('type'));
+        if ($resolvedType === null) {
             $this->addFlash('error', 'Ungueltiger Einrichtungstyp.');
 
             return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
@@ -282,7 +292,7 @@ final class FacilityController extends AbstractController
 
         $rawOvertimeSource = $request->request->getString(
             'overtime_calculation_source',
-            OvertimeCalculationSource::Schedule->value,
+            $facility?->getOvertimeCalculationSource()->value ?? OvertimeCalculationSource::TrackedTime->value,
         );
         $overtimeCalculationSource = OvertimeCalculationSource::tryFrom($rawOvertimeSource);
         if ($overtimeCalculationSource === null) {
@@ -314,7 +324,7 @@ final class FacilityController extends AbstractController
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
                 name: $request->request->getString('name'),
-                type: $type,
+                type: $resolvedType->code,
                 planningYear: $request->request->getInt('planning_year'),
                 breakCalculationMode: $request->request->getString('break_calculation_mode'),
                 defaultViewDetailLevel: $request->request->getInt('default_view_detail_level'),

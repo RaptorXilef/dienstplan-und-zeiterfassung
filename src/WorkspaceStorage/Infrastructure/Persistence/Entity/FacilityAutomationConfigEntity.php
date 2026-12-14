@@ -11,7 +11,6 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'facility_automation_configs')]
 #[ORM\UniqueConstraint(name: 'uniq_automation_config_facility_year', columns: ['facility_id', 'planning_year'])]
-#[ORM\Index(name: 'idx_automation_config_facility_year', columns: ['facility_id', 'planning_year'])]
 class FacilityAutomationConfigEntity
 {
     #[ORM\Id]

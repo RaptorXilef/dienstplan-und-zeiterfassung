@@ -10,16 +10,18 @@
             <h1>Diensttausch, Krankheitsvertretung &amp; Schichtverlaengerung</h1>
             <p class="text-muted">{{ hub.facility.name }} - Planungsjahr {{ hub.facility.planningYear }}</p>
         </div>
-        <div class="card-actions">
-            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: hub.defaultIsoYear, week: hub.defaultIsoWeek}) }}">Zum Wochenplan (KW {{ hub.defaultIsoWeek }})</a>
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-        </div>
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
         facilityId: facilityId,
         activeSection: 'changes',
         canViewSchedule: true,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if not hub.isDatabaseMode %}

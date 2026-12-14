@@ -12,13 +12,16 @@ use App\SharedKernel\Domain\FacilityId;
  */
 final readonly class FacilitySummary
 {
+    public string $type;
+    public string $typeLabel;
+
     /**
      * @param list<KeywordColorGroup> $keywordColorGroups
      */
     public function __construct(
         public FacilityId $id,
         public string $name,
-        public FacilityType $type,
+        FacilityType|string $type,
         public int $planningYear,
         public FacilityStorageMode $storageMode,
         public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
@@ -26,13 +29,18 @@ final readonly class FacilitySummary
         public array $keywordColorGroups = [],
         public ?CarrierId $carrierId = null,
         public bool $timeTrackingEnabled = false,
-        public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
+        public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::TrackedTime,
         public bool $autoApproveHourlyOvertimeReduction = false,
         public int $punchDeviationPromptThresholdMinutes = 5,
         public int $breakGracePeriodMinutes = 10,
         public int $alertWindowDays = 30,
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
+        ?string $typeLabel = null,
     ) {
+        $this->type = FacilityType::normalizeCode($type);
+        $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')
+            ? trim($typeLabel)
+            : FacilityType::fallbackLabel($this->type);
     }
 }

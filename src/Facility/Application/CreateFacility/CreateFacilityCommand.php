@@ -11,14 +11,17 @@ use App\SharedKernel\Domain\CarrierId;
 
 final readonly class CreateFacilityCommand
 {
+    public string $type;
+
     public function __construct(
         public string $name,
-        public FacilityType $type,
+        FacilityType|string $type,
         public int $planningYear,
         public FacilityStorageMode $storageMode = FacilityStorageMode::Database,
         public string $breakCalculationMode = BreakCalculationSetting::MinuteExact->value,
         public int $defaultViewDetailLevel = 3,
         public ?CarrierId $carrierId = null,
     ) {
+        $this->type = FacilityType::normalizeCode($type);
     }
 }

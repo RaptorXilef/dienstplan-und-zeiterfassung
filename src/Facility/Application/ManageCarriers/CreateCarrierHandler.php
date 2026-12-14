@@ -18,9 +18,16 @@ final readonly class CreateCarrierHandler
 
     public function handle(CreateCarrierCommand $command): CarrierEntity
     {
+        $normalizedShortCode = CarrierEntity::normalizeShortCode($command->shortCode);
+        if ($normalizedShortCode !== null && $this->carrierRepository->findByShortCode($normalizedShortCode) !== null) {
+            throw new \InvalidArgumentException(sprintf('Das Traegerkuerzel "%s" wird bereits von einem anderen Traeger verwendet.', $normalizedShortCode));
+        }
+
         $carrier = new CarrierEntity(
             id: $this->idGenerator->generateCarrierId(),
             name: $command->name,
+            shortCode: $normalizedShortCode,
+            loginDomainSuffix: $command->loginDomainSuffix,
         );
 
         $this->carrierRepository->save($carrier);

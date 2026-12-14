@@ -1,0 +1,49 @@
+# UX-Feinschliff, Dynamische Einrichtungstypen & Kiosk-/Karten-Login (Phase 10)
+
+## 1. Phase 10A [Umgesetzt] - Migrations-Fix, Navigation, Dynamische Einrichtungstypen, Info-Icons & Konten-UX
+
+### 1.1 Kritischer DB-Migrations-Fix & Schema-Sync-Absicherung
+
+- Multi-Plattform-Migration (MariaDB/MySQL & SQLite) fuer `staff_members`: fehlende Spalte `staff_id` ergaenzen (bestehende Datensaetze uebernehmen `staff_id = id`, Unique-Index `(facility_id, planning_year, staff_id)` pruefen) und saemtliche Entities gegen alle Migrationen abgleichen.
+- Neuer PHPUnit-Test (`MigrationsSchemaSyncTest`): fuehrt alle Migrationen auf leerer Datenbank aus und validiert das entstandene Schema gegen die Doctrine-ORM-Metadaten, damit fehlende Migrationen kuenftig sofort erkannt werden.
+
+### 1.2 Einheitliche Navigation & Reihenfolge Traeger -> Einrichtungen
+
+- Doppelte Einrichtungs-Menueleiste ("Leiste 1") aus allen Einrichtungs-Templates entfernen, sodass ausschliesslich die einheitliche `_facility_subnav.html.twig` angezeigt wird (ergaenzt um `Benutzerkonten` fuer berechtigte Rollen).
+- In der globalen Navigation und im Admin-/Superadmin-Einstieg steht **Traeger** vor **Einrichtungen** (zuerst Traeger anlegen, danach Einrichtungen - eigenstaendige Einrichtungen ohne Traeger bleiben unveraendert moeglich).
+
+### 1.3 Dynamische Einrichtungstypen (Admin & Superadmin)
+
+- Eigener Verwaltungsbereich fuer `ROLE_SUPER_ADMIN` und `ROLE_ADMIN`: Einrichtungstypen anlegen, umbenennen, sortieren, als **Standard-/Fallback-Typ** festlegen und loeschen.
+- Standardwerte (Seed/Migration): `Kindertagesstaette`, `Hort`, `Schule`.
+- **Sicherheitsregel beim Loeschen:** Der aktuelle Fallback-Typ ist geschuetzt (Loeschen erst nach Wahl eines anderen Fallback-Typs). Wird ein noch genutzter Typ geloescht, werden alle betroffenen Einrichtungen transaktional und fehlerfrei auf den festgelegten Fallback-Typ umgestellt (mit Vorab-Hinweis im `<dialog>`).
+
+### 1.4 Stempeluhr-Standard & Interaktive `(i)`-Info-Hinweise
+
+- In den Einrichtungseinstellungen unter "Optionale Live-Stempeluhr & Ist-Zeiterfassung" ist **"Gestempelte Ist-Zeiten (Stempeluhr)"** der Standardwert fuer die Berechnungsgrundlage (greift automatisch, sobald die Live-Stempeluhr aktiviert ist; bei deaktivierter Stempeluhr oder im `file_zip`-Modus bleibt der Dienstplan Berechnungsgrundlage).
+- Zugaengliche, CSP-konforme `(i)`-Informations-Icons (Klick, Hover & Tastatur, mobil-tauglich) mit verstaendlicher Erklaerung der Optionen und Auswirkungen bei:
+  - Einrichtung anlegen & Einstellungen: `Speichermodus`, `Pausenberechnung`, `Standard-Detailgrad (1-6)` sowie **allen** Optionen unter `Optionale Live-Stempeluhr & Ist-Zeiterfassung`.
+  - Benutzerkonten anlegen/bearbeiten & Berechtigungsgruppen: alle rollenspezifischen Felder und einzelnen Berechtigungen.
+
+### 1.5 Rollenabhaengige Konten-/Gruppenformulare & Fiktive Traeger-Login-E-Mails
+
+- **Rolle zuerst waehlen:** Sowohl beim Anlegen/Bearbeiten von Benutzerkonten als auch bei Berechtigungsgruppen wird die Rolle als erster Punkt ausgewaehlt; nur die fuer diese Rolle gueltigen Felder, Gruppen und optionalen Rechte werden eingeblendet (z. B. kein Einrichtungsfeld bei `Traeger`, nur zulaessige Planer-Delegationen bei `Dienstplaner`).
+- **Fiktive Traeger-Login-E-Mails:** Optionales `shortCode` (z. B. `jus`) und `loginDomainSuffix` (z. B. `de`) am `Carrier`. Beim Anlegen von Benutzerkonten ohne echte E-Mail-Adresse kann mit 1 Klick eine Login-Adresse im Format `[Personalnummer]@[Kuerzel].[Endung]` (z. B. `1234@jus.de`) erzeugt werden.
+
+## 2. Phase 10B [Geplant] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
+
+### 2.1 Spezielle Einrichtungs-Loginseite (Karten-Grid)
+
+- Dedizierte Einrichtungs-Loginseite fuer gemeinsam genutzte Geraete / Tablets (nur im `database`-Modus bei aktiver Stempeluhr).
+- **Mehrspaltiges Karten-Grid (CSS Grid, kein seitliches Scrollen):** Gemerkte Mitarbeitende erscheinen als Kacheln nebeneinander (automatischer Umbruch in weitere Reihen). Als **letzte Karte** erscheint immer der **normale Login (E-Mail & Passwort)**.
+- **Sortierung:** Standardmaessig alphabetisch nach Anzeigenamen; optional umschaltbar/konfigurierbar auf "Zuletzt eingeloggt zuerst".
+
+### 2.2 Optionaler PIN-Login (Opt-In, Browser-gebunden & Stempeluhr-only)
+
+- Nach erfolgreichem normalen Login (E-Mail + Passwort) auf der Kiosk-Seite wird dem Mitarbeiter optional angeboten, den naechsten Login auf diesem Browser per **PIN (mind. 4 Stellen)** zu aktivieren.
+- Die PIN wird ausschliesslich sicher gehasht (`password_hash`) gespeichert; der Browser merkt sich die freigeschalteten Karten ueber ein lokales Geraete-Token fuer eine pro Traeger konfigurierbare Dauer (Standard: `30 Tage`, einstellbar kuerzer, laenger oder `unbegrenzt`).
+- **Strikte Rechtebegrenzung:** Ein Login ueber Karte + PIN oeffnet ausschliesslich eine eingeschraenkte Stempeluhr-Session (**nur Ein-/Auschecken fuer Arbeitszeit & Pause** inkl. 7C-Rueckfragen). Kein Zugriff auf Dienstplan, Stammdaten, Berichte, Antraege oder Einstellungen; automatischer Logout nach Stempelung oder kurzer Inaktivitaet sowie Brute-Force-Sperre nach Fehlversuchen.
+
+### 2.3 Optionale 1:1-Profilbilder
+
+- Mitarbeitende (bzw. Leitung fuer Mitarbeitende) koennen optional ein quadratisches Profilbild (`1:1`) hochladen und wieder loeschen (strikte Format-/Groessenpruefung ohne SVG/XSS-Risiko, quadratischer Zuschnitt, Fallback auf Initialen-Kachel).

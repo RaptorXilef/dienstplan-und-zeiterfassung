@@ -1,0 +1,141 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Tools\SchemaTool;
+use Doctrine\ORM\Tools\SchemaValidator;
+use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+
+final class MigrationsSchemaSyncTest extends WebTestCase
+{
+    public function testFreshMigrationsMatchDoctrineOrmMetadataAndSupportStaffPersistence(): void
+    {
+        static::createClient();
+
+        /** @var EntityManagerInterface $entityManager */
+        $entityManager = static::getContainer()->get(EntityManagerInterface::class);
+        $connection = $entityManager->getConnection();
+        $schemaManager = $connection->createSchemaManager();
+
+        // Start from a completely empty SQLite database (no SchemaTool::createSchema!)
+        $connection->executeStatement('PRAGMA foreign_keys = OFF');
+        foreach ($schemaManager->listTableNames() as $tableName) {
+            $connection->executeStatement(sprintf('DROP TABLE IF EXISTS "%s"', str_replace('"', '""', $tableName)));
+        }
+        $connection->executeStatement('PRAGMA foreign_keys = ON');
+
+        /** @var MigrationRunnerInterface $migrationRunner */
+        $migrationRunner = static::getContainer()->get(MigrationRunnerInterface::class);
+        $result = $migrationRunner->migrateToLatest();
+
+        self::assertGreaterThan(0, $result->executedCount, 'Expected migrations to execute on an empty database.');
+
+        $statusAfter = $migrationRunner->getStatus();
+        self::assertSame([], $statusAfter->pendingVersions, 'Expected zero pending migrations after migrateToLatest().');
+
+        // 1. Validate ORM mappings
+        $validator = new SchemaValidator($entityManager);
+        $mappingErrors = $validator->validateMapping();
+        self::assertSame([], $mappingErrors, "ORM mapping validation errors:\n".print_r($mappingErrors, true));
+
+        // 2. Compare migrated DB schema against ORM metadata via SchemaTool::getUpdateSchemaSql()
+        //    (ignoring Doctrine Migrations' own tracking table `doctrine_migration_versions`).
+        $allMetadata = $entityManager->getMetadataFactory()->getAllMetadata();
+        $schemaTool = new SchemaTool($entityManager);
+        $updateSql = array_values(array_filter(
+            $schemaTool->getUpdateSchemaSql($allMetadata),
+            static fn (string $sql): bool => !str_contains($sql, 'doctrine_migration_versions'),
+        ));
+        self::assertSame(
+            [],
+            $updateSql,
+            "Schema drift detected between migrations and Doctrine ORM metadata:\n".implode("\n", $updateSql),
+        );
+
+        // 3. Explicitly verify critical Milestone 10A tables, columns, and seeded facility types
+        $staffColumns = $schemaManager->listTableColumns('staff_members');
+        self::assertArrayHasKey('staff_id', $staffColumns);
+        self::assertTrue($staffColumns['staff_id']->getNotnull());
+
+        $staffIndexes = $schemaManager->listTableIndexes('staff_members');
+        self::assertArrayHasKey('uniq_staff_members_facility_year_staff', $staffIndexes);
+        self::assertTrue($staffIndexes['uniq_staff_members_facility_year_staff']->isUnique());
+
+        $carrierColumns = $schemaManager->listTableColumns('carriers');
+        self::assertArrayHasKey('short_code', $carrierColumns);
+        self::assertArrayHasKey('login_domain_suffix', $carrierColumns);
+
+        self::assertTrue($schemaManager->tablesExist(['facility_types']));
+        /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */
+        $seededTypes = $connection->fetchAllAssociative('SELECT code, name, is_default FROM facility_types ORDER BY sort_order ASC');
+        self::assertCount(3, $seededTypes);
+        self::assertSame('kita', $seededTypes[0]['code']);
+        self::assertSame('Kindertagesstaette', $seededTypes[0]['name']);
+        self::assertSame(1, (int) $seededTypes[0]['is_default']);
+        self::assertSame('hort', $seededTypes[1]['code']);
+        self::assertSame('schule', $seededTypes[2]['code']);
+
+        // 4. Exercise real ORM + DatabaseWorkspaceAdapter persistence against migrated staff_members table
+        $facilityId = FacilityId::fromString('019b1000-0000-7000-8000-000000000099');
+        $facility = new FacilityEntity(
+            id: $facilityId,
+            name: 'Kita Migration Sync',
+            type: 'kita',
+            planningYear: 2026,
+            storageMode: FacilityStorageMode::Database,
+        );
+        $entityManager->persist($facility);
+        $entityManager->flush();
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepository */
+        $workspaceRepository = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $staffId = StaffId::fromString('019b1000-0000-7000-8000-0000000000aa');
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Migration Sync',
+            facilityType: 'kita',
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: 'Testkraft Migration',
+                    personnelNumber: 'M-100',
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 39.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+            ],
+        );
+
+        $workspaceRepository->save($snapshot);
+        $entityManager->clear();
+
+        $reloaded = $workspaceRepository->load($facilityId, 2026);
+        self::assertNotNull($reloaded);
+        self::assertCount(1, $reloaded->staffMembers);
+        self::assertSame($staffId->toString(), $reloaded->staffMembers[0]->id->toString());
+        self::assertSame('Testkraft Migration', $reloaded->staffMembers[0]->displayName);
+    }
+}

@@ -14,11 +14,9 @@
         </div>
         <div class="card-actions">
             <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facilityId, week: view.defaultFromWeek}) }}">Regeln &amp; Profile</a>
-            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: view.facility.planningYear, week: view.defaultFromWeek}) }}">Wochenplan (KW {{ view.defaultFromWeek }})</a>
-            {% if canAccessWorkspace %}
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facilityId}) }}">Arbeitsbereich / ZIP</a>
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
         </div>
     </section>
 
@@ -28,6 +26,7 @@
         canViewSchedule: true,
         canViewAutomation: true,
         canAccessWorkspace: canAccessWorkspace,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if isFileZipMode and view.workspaceLoaded and view.isDirty %}

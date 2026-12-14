@@ -6,50 +6,89 @@
     <section class="page-header">
         <div>
             <h1>Berechtigungsgruppen</h1>
-            <p class="text-muted">Superadmin-Verwaltung benutzerdefinierter Berechtigungsgruppen innerhalb der jeweiligen Rollen-Obergrenze.</p>
+            <p class="text-muted">Superadmin-Verwaltung wiederverwendbarer Rechte-Profile innerhalb der jeweiligen Rollen-Obergrenze.</p>
         </div>
         <a class="btn btn-secondary" href="{{ path('app_identity_users_index') }}">Zu Benutzerkonten</a>
     </section>
 
     <section class="card">
-        <h2>Neue Berechtigungsgruppe anlegen</h2>
-        <form method="post" action="{{ path('app_admin_permission_groups_create') }}" class="form-stack">
+        <h2 class="label-with-tip">
+            <span>Neue Berechtigungsgruppe anlegen</span>
+            {% include '_partials/_info_tip.html.twig' with {
+                id: 'pg-overview-info',
+                label: 'Wofuer sind Berechtigungsgruppen?',
+                text: 'Berechtigungsgruppen buendeln ein passendes Rechtepaket fuer eine Basis-Rolle (z. B. "Stellvertretende Leitung" fuer Dienstplaner oder "Traeger - Vollverwaltung" fuer Traeger). So lassen sich Rechte einheitlich auf mehrere Konten uebertragen.'
+            } only %}
+        </h2>
+        <form method="post" action="{{ path('app_admin_permission_groups_create') }}" class="form-stack" data-permission-group-form>
             <input type="hidden" name="_token" value="{{ csrf_token('permission_group_create') }}">
+
+            <div class="form-field">
+                <label for="group-role" class="label-with-tip">
+                    <span>1. Zielrolle zuerst waehlen</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'pg-create-role',
+                        label: 'Zielrolle',
+                        text: 'Legt fest, fuer welche Basis-Rolle diese Gruppe gilt. Unten werden automatisch nur die Berechtigungen eingeblendet, die fuer diese Rolle sicherheitstechnisch zulaessig sind (z. B. kein Mitarbeitende-Loeschen fuer Dienstplaner).'
+                    } only %}
+                </label>
+                <select id="group-role" name="target_role" required data-pg-role>
+                    {% for role in roles %}
+                        <option value="{{ role.value }}">{{ role.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
 
             <div class="form-row">
                 <div class="form-field">
-                    <label for="group-code">Code (eindeutiger Slug, z. B. traeger_vollzugriff)</label>
-                    <input id="group-code" name="code" type="text" required maxlength="80" pattern="[a-z0-9][a-z0-9_-]*">
-                </div>
-
-                <div class="form-field">
                     <label for="group-name">Name</label>
-                    <input id="group-name" name="name" type="text" required maxlength="160">
+                    <input id="group-name" name="name" type="text" required maxlength="160" placeholder="z. B. Stellvertretende Leitung">
                 </div>
 
                 <div class="form-field">
-                    <label for="group-role">Zielrolle</label>
-                    <select id="group-role" name="target_role" required>
-                        {% for role in roles %}
-                            <option value="{{ role.value }}">{{ role.label }}</option>
-                        {% endfor %}
-                    </select>
+                    <label for="group-code" class="label-with-tip">
+                        <span>Code (eindeutiger Slug)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'pg-create-code',
+                            label: 'Code',
+                            text: 'Eindeutige technische Kennung aus Kleinbuchstaben, Ziffern, Bindestrichen oder Unterstrichen (z. B. traeger_vollzugriff).'
+                        } only %}
+                    </label>
+                    <input id="group-code" name="code" type="text" required maxlength="80" pattern="[a-z0-9][a-z0-9_-]*" placeholder="z. B. planer_stellvertretung">
                 </div>
             </div>
 
             <div class="form-field">
                 <label for="group-description">Beschreibung (optional)</label>
-                <input id="group-description" name="description" type="text" maxlength="500">
+                <input id="group-description" name="description" type="text" maxlength="500" placeholder="Kurzer Hinweis fuer Admins, wofuer diese Gruppe gedacht ist">
             </div>
 
             <fieldset class="form-field">
-                <legend>Berechtigungen (werden serverseitig gegen die Rollen-Obergrenze geprueft)</legend>
-                <div class="form-row">
+                <legend class="label-with-tip">
+                    <span>Zulaessige Berechtigungen fuer die gewaehlte Zielrolle</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'pg-create-permissions',
+                        label: 'Zulaessige Berechtigungen',
+                        text: 'Es werden nur Berechtigungen innerhalb der Rollen-Obergrenze angeboten und zusaetzlich serverseitig geprueft.'
+                    } only %}
+                </legend>
+                <div class="checkbox-grid">
                     {% for perm in allPermissions %}
-                        <label class="checkbox-field">
-                            <input type="checkbox" name="permissions[]" value="{{ perm.value }}">
-                            {{ perm.label }}
-                        </label>
+                        <div
+                            class="label-with-tip"
+                            data-pg-perm-item
+                            data-allowed-roles="{{ (allowedRoleValuesByPermission[perm.value] ?? [])|join(' ') }}"
+                        >
+                            <label class="checkbox-field">
+                                <input type="checkbox" name="permissions[]" value="{{ perm.value }}">
+                                {{ perm.label }}
+                            </label>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'pg-create-perm-' ~ perm.value|replace({'.': '-'}),
+                                label: perm.label,
+                                text: perm.description
+                            } only %}
+                        </div>
                     {% endfor %}
                 </div>
             </fieldset>
@@ -101,12 +140,19 @@
 
                             <fieldset class="form-field">
                                 <legend>Zulaessige Berechtigungen fuer {{ group.targetRole.label }}</legend>
-                                <div class="form-row">
+                                <div class="checkbox-grid">
                                     {% for perm in allowedPerms %}
-                                        <label class="checkbox-field">
-                                            <input type="checkbox" name="permissions[]" value="{{ perm.value }}" {% if perm.value in group.permissionValues %}checked{% endif %}>
-                                            {{ perm.label }}
-                                        </label>
+                                        <div class="label-with-tip">
+                                            <label class="checkbox-field">
+                                                <input type="checkbox" name="permissions[]" value="{{ perm.value }}" {% if perm.value in group.permissionValues %}checked{% endif %}>
+                                                {{ perm.label }}
+                                            </label>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'pg-edit-' ~ group.id ~ '-' ~ perm.value|replace({'.': '-'}),
+                                                label: perm.label,
+                                                text: perm.description
+                                            } only %}
+                                        </div>
                                     {% endfor %}
                                 </div>
                             </fieldset>

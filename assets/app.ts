@@ -3,6 +3,8 @@ import './styles/schedule.css';
 import './styles/absence-requests.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
+import { initAccountForm } from './identity/account-form.ts';
+import { initPermissionGroupForm } from './identity/permission-group-form.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
@@ -10,6 +12,7 @@ import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
 import { initStaffForm } from './staff/staff-form.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
+import { initInfoPopovers } from './ui/info-popover.ts';
 import { initMobileNav } from './ui/mobile-nav.ts';
 
 function initDialogs(): void {
@@ -53,11 +56,20 @@ function initWorkspace(): void {
   root.dataset.appReady = 'true';
   initDialogs();
   initMobileNav();
+  initInfoPopovers();
   initReportingControls();
   initPasskeyControls();
   initStepUpControls();
   initTimeTrackingUi();
   initAbsenceRequestsUi();
+
+  for (const accountForm of document.querySelectorAll<HTMLFormElement>('[data-account-form]')) {
+    initAccountForm(accountForm);
+  }
+
+  for (const permissionGroupForm of document.querySelectorAll<HTMLFormElement>('[data-permission-group-form]')) {
+    initPermissionGroupForm(permissionGroupForm);
+  }
 
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {

@@ -8,31 +8,11 @@
             <h1>{{ facility.name }}</h1>
             <p class="text-muted">Einrichtungseinstellungen, Speichermodus und Bereiche</p>
         </div>
-        <div class="card-actions">
-            {% if canViewSchedule %}
-                <a class="btn btn-primary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
-                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.idString}) }}">Berichte</a>
-            {% endif %}
-            {% if canViewTimeTracking %}
-                <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.idString}) }}">Stempeluhr</a>
-            {% endif %}
-            {% if canViewRequests %}
-                <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: facility.idString}) }}">Antraege</a>
-            {% endif %}
-            {% if canViewAutomation %}
-                <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.idString}) }}">Automatisierung</a>
-            {% endif %}
-            {% if canViewStaff %}
-                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
-            {% endif %}
-            {% if canAccessWorkspace %}
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich / ZIP</a>
-            {% endif %}
-            {% if canManageUsers %}
-                <a class="btn btn-secondary" href="{{ path('app_identity_users_index', {facility: facility.idString}) }}">Benutzerkonten</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck</a>
-        </div>
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -45,6 +25,7 @@
         canViewStaff: canViewStaff,
         canAccessWorkspace: canAccessWorkspace,
         canManageSettings: true,
+        canManageUsers: canManageUsers,
     } only %}
 
     <div class="settings-grid">
@@ -63,7 +44,7 @@
                         <label for="settings-type">Einrichtungstyp</label>
                         <select id="settings-type" name="type">
                             {% for type in facilityTypes %}
-                                <option value="{{ type.value }}" {% if facility.type == type %}selected{% endif %}>{{ type.label }}</option>
+                                <option value="{{ type.code }}" {% if facility.type == type.code %}selected{% endif %}>{{ type.name }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -76,7 +57,14 @@
 
                 <div class="form-row">
                     <div class="form-field">
-                        <label for="settings-break-mode">Pausenberechnung</label>
+                        <label for="settings-break-mode" class="label-with-tip">
+                            <span>Pausenberechnung</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'settings-break-mode',
+                                label: 'Pausenberechnung',
+                                text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle Mindestpause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Bei Ueberschreiten der gesetzlichen Schwelle wird sofort die volle Mindestpause nach ArbZG/JArbSchG abgezogen.'
+                            } only %}
+                        </label>
                         <select id="settings-break-mode" name="break_calculation_mode">
                             {% for breakMode in breakModes %}
                                 <option value="{{ breakMode.value }}" {% if facility.breakCalculationMode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
@@ -85,7 +73,14 @@
                     </div>
 
                     <div class="form-field">
-                        <label for="settings-detail-level">Standard-Detailgrad (1 bis 6)</label>
+                        <label for="settings-detail-level" class="label-with-tip">
+                            <span>Standard-Detailgrad (1 bis 6)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'settings-detail-level',
+                                label: 'Standard-Detailgrad (1 bis 6)',
+                                text: 'Bestimmt den Standard-Detailgrad im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Hoehere Stufen werden je nach Rolle serverseitig begrenzt.'
+                            } only %}
+                        </label>
                         <input id="settings-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ facility.defaultViewDetailLevel }}">
                     </div>
                 </div>
@@ -94,9 +89,11 @@
                     <div class="form-field">
                         <label for="settings-carrier">Traeger (optional)</label>
                         <select id="settings-carrier" name="carrier_id">
-                            <option value="">Kein Traeger (Eigenstaendig)</option>
+                            <option value="">Eigenstaendig (ohne Traeger)</option>
                             {% for carrier in carriers %}
-                                <option value="{{ carrier.idString }}" {% if facility.carrierIdString == carrier.idString %}selected{% endif %}>{{ carrier.name }}</option>
+                                <option value="{{ carrier.idString }}" {% if facility.carrierIdString == carrier.idString %}selected{% endif %}>
+                                    {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                </option>
                             {% endfor %}
                         </select>
                     </div>
@@ -110,19 +107,34 @@
                                 Hinweis: Im Datei-/ZIP-Modus ist die Live-Stempeluhr nicht verfuegbar, da gestempelte Zeiten und die unveraenderliche Revisionshistorie eine dauerhafte Server-Datenbank erfordern. Wechseln Sie zuerst in den Datenbank-Modus.
                             </p>
                         {% endif %}
-                        <label class="checkbox-field">
-                            <input
-                                id="settings-time-tracking-enabled"
-                                type="checkbox"
-                                name="time_tracking_enabled"
-                                value="1"
-                                {% if facility.timeTrackingEnabled %}checked{% endif %}
-                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
-                            >
-                            Live-Stempeluhr fuer diese Einrichtung aktivieren
-                        </label>
+                        <div class="label-with-tip">
+                            <label class="checkbox-field">
+                                <input
+                                    id="settings-time-tracking-enabled"
+                                    type="checkbox"
+                                    name="time_tracking_enabled"
+                                    value="1"
+                                    {% if facility.timeTrackingEnabled %}checked{% endif %}
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                                Live-Stempeluhr fuer diese Einrichtung aktivieren
+                            </label>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'settings-tt-enabled',
+                                label: 'Live-Stempeluhr aktivieren',
+                                text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie und Vier-Augen-Bestaetigung bei nachtraeglichen Aenderungen. Nur im Datenbank-Modus moeglich.'
+                            } only %}
+                        </div>
+
                         <div class="form-field">
-                            <label for="settings-overtime-source">Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden in Berichten</label>
+                            <label for="settings-overtime-source" class="label-with-tip">
+                                <span>Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden in Berichten</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-overtime-source',
+                                    label: 'Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
+                                    text: 'Standard bei aktiver Stempeluhr: "Gestempelte Ist-Zeiten (Stempeluhr)" nutzt reale Stempelzeiten fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden. "Geplante Dienstzeiten (Dienstplan)" rechnet weiter rein auf Basis des Dienstplans (inkl. Ist-Korrekturen). Bei deaktivierter Stempeluhr oder im Datei-/ZIP-Modus gilt immer der Dienstplan.'
+                                } only %}
+                            </label>
                             <select
                                 id="settings-overtime-source"
                                 name="overtime_calculation_source"
@@ -138,7 +150,14 @@
 
                         <div class="form-row">
                             <div class="form-field">
-                                <label for="settings-punch-deviation-threshold">Rueckfrage-Schwelle bei Stempelabweichung (Minuten, 0-60)</label>
+                                <label for="settings-punch-deviation-threshold" class="label-with-tip">
+                                    <span>Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen (Minuten, 0-60)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'settings-punch-deviation',
+                                        label: 'Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen',
+                                        text: 'Weicht ein Stempelzeitpunkt um mehr als diese Minuten vom geplanten Dienstbeginn oder -ende ab, fragt die Stempeluhr nach, ob die geplante oder die tatsaechliche Zeit abgerechnet werden soll (die physische Anwesenheitszeit bleibt immer dokumentiert).'
+                                    } only %}
+                                </label>
                                 <input
                                     id="settings-punch-deviation-threshold"
                                     name="punch_deviation_prompt_threshold_minutes"
@@ -152,7 +171,14 @@
                             </div>
 
                             <div class="form-field">
-                                <label for="settings-break-grace-period">Pausen-Karenzzeit (Minuten, 0-30)</label>
+                                <label for="settings-break-grace-period" class="label-with-tip">
+                                    <span>Pausen-Karenzzeit (Minuten, 0-30)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'settings-break-grace',
+                                        label: 'Pausen-Karenzzeit',
+                                        text: 'Toleranz in Minuten fuer kurze Wegezeiten bei Pausen-Stempelungen. Eine gestempelte Pause, die die Vorgabe um hoechstens diese Karenzzeit ueber- oder unterschreitet, wird kulant geglaettet.'
+                                    } only %}
+                                </label>
                                 <input
                                     id="settings-break-grace-period"
                                     name="break_grace_period_minutes"
@@ -168,7 +194,14 @@
 
                         <div class="form-row">
                             <div class="form-field">
-                                <label for="settings-alert-window-days">Alarm-Zeitfenster fuer Leitung (Tage, 7-365)</label>
+                                <label for="settings-alert-window-days" class="label-with-tip">
+                                    <span>Alarm-Zeitfenster (Tage, 7-365)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'settings-alert-window',
+                                        label: 'Alarm-Zeitfenster in Tagen',
+                                        text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.'
+                                    } only %}
+                                </label>
                                 <input
                                     id="settings-alert-window-days"
                                     name="alert_window_days"
@@ -182,7 +215,14 @@
                             </div>
 
                             <div class="form-field">
-                                <label for="settings-break-warning-alert-count">Alarm ab Anzahl Pausen-Hinweise (1-50)</label>
+                                <label for="settings-break-warning-alert-count" class="label-with-tip">
+                                    <span>Schwelle fuer Pausen-Hinweise (1-50)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'settings-break-warning-count',
+                                        label: 'Schwelle fuer Pausen-Hinweise',
+                                        text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.'
+                                    } only %}
+                                </label>
                                 <input
                                     id="settings-break-warning-alert-count"
                                     name="break_warning_alert_threshold_count"
@@ -197,7 +237,14 @@
                         </div>
 
                         <div class="form-field">
-                            <label for="settings-spontaneous-overtime-alert-minutes">Alarm ab Summe spontaner Mehrzeit im Zeitfenster (Minuten, 15-1200)</label>
+                            <label for="settings-spontaneous-overtime-alert-minutes" class="label-with-tip">
+                                <span>Schwelle fuer spontane Mehrzeit (Minuten, 15-1200)</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-spontaneous-overtime',
+                                    label: 'Schwelle fuer spontane Mehrzeit in Minuten',
+                                    text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.'
+                                } only %}
+                            </label>
                             <input
                                 id="settings-spontaneous-overtime-alert-minutes"
                                 name="spontaneous_overtime_alert_threshold_minutes"
@@ -220,17 +267,24 @@
                                 Hinweis: Im Datei-/ZIP-Modus sind Self-Service-Antraege und automatische Genehmigungen nicht verfuegbar (erfordern den Datenbank-Modus). Der Krankmeldungs-Assistent bleibt nutzbar.
                             </p>
                         {% endif %}
-                        <label class="checkbox-field">
-                            <input
-                                id="settings-auto-approve-hourly-overtime"
-                                type="checkbox"
-                                name="auto_approve_hourly_overtime_reduction"
-                                value="1"
-                                {% if facility.autoApproveHourlyOvertimeReduction %}checked{% endif %}
-                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
-                            >
-                            Stundenweisen Mehrzeitabbau automatisch genehmigen (solange kein Kontingent-Konflikt vorliegt)
-                        </label>
+                        <div class="label-with-tip">
+                            <label class="checkbox-field">
+                                <input
+                                    id="settings-auto-approve-hourly-overtime"
+                                    type="checkbox"
+                                    name="auto_approve_hourly_overtime_reduction"
+                                    value="1"
+                                    {% if facility.autoApproveHourlyOvertimeReduction %}checked{% endif %}
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                                Stundenweisen Mehrzeitabbau automatisch genehmigen (solange kein Kontingent-Konflikt vorliegt)
+                            </label>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'settings-auto-approve-overtime',
+                                label: 'Stundenweisen Mehrzeitabbau automatisch genehmigen',
+                                text: 'Wenn aktiv, werden Antraege auf stundenweisen Mehrzeitabbau (z. B. frueher gehen / spaeter kommen) sofort genehmigt und in den Dienstplan uebernommen, sofern keine Abwesenheits-Kontingentregel ueberschritten wird. Ganztaegige Antraege erfordern weiterhin die Freigabe durch die Leitung.'
+                            } only %}
+                        </div>
                     </div>
                 </fieldset>
 
@@ -242,7 +296,14 @@
 
         {% if canSwitchStorageMode %}
             <section class="card">
-                <h2>Speichermodus</h2>
+                <h2 class="label-with-tip">
+                    <span>Speichermodus</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'settings-storage-mode',
+                        label: 'Speichermodus',
+                        text: 'Datenbank-Modus speichert alle operativen Daten auf dem Server und erlaubt Live-Stempeluhr, Antraege und Diensttausch. Datei-/ZIP-Modus speichert keine Personal- oder Plandaten dauerhaft auf dem Server; die Leitung arbeitet mit einer lokalen .zip-Arbeitsdatei. Beim Wechsel in den Datei-/ZIP-Modus werden DB-only-Funktionen automatisch deaktiviert.'
+                    } only %}
+                </h2>
                 <p class="text-muted">
                     Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>.
                     Fuer einen sicheren Moduswechsel inklusive ZIP-Export, Import oder optionalem Loeschen der DB-Daten nutzen Sie die

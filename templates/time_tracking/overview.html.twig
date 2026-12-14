@@ -29,15 +29,8 @@
                 </button>
             {% endif %}
             <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
-            {% if canViewRequests %}
-                <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: overview.facilityId}) }}">Antraege</a>
-            {% endif %}
-            {% if canViewSchedule %}
-                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: overview.facilityId}) }}">Wochenplan</a>
-                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: overview.facilityId}) }}">Berichte</a>
-            {% endif %}
-            {% if canManageSettings %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: overview.facilityId}) }}">Einstellungen</a>
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
         </div>
     </section>
@@ -49,6 +42,7 @@
         canViewTimeTracking: true,
         canViewRequests: canViewRequests,
         canManageSettings: canManageSettings,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if not overview.timeTrackingEnabled %}

@@ -16,6 +16,8 @@ final readonly class WorkspaceSnapshot
     public const int MIN_PLANNING_YEAR = 2000;
     public const int MAX_PLANNING_YEAR = 2100;
 
+    public string $facilityType;
+
     /**
      * @var list<FacilityAreaSummary>
      */
@@ -40,7 +42,7 @@ final readonly class WorkspaceSnapshot
         public FacilityId $facilityId,
         public int $planningYear,
         public string $facilityName,
-        public FacilityType $facilityType,
+        FacilityType|string $facilityType,
         public BreakCalculationSetting $breakCalculationSetting,
         array $areas = [],
         array $staffMembers = [],
@@ -55,6 +57,12 @@ final readonly class WorkspaceSnapshot
         if (trim($facilityName) === '') {
             throw new \InvalidArgumentException('Facility name must not be empty.');
         }
+
+        $normalizedType = FacilityType::normalizeCode($facilityType);
+        if ($normalizedType === '' || mb_strlen($normalizedType) > 64) {
+            throw new \InvalidArgumentException('Facility type code must be between 1 and 64 characters.');
+        }
+        $this->facilityType = $normalizedType;
 
         if (trim($schemaVersion) === '') {
             throw new \InvalidArgumentException('Schema version must not be empty.');

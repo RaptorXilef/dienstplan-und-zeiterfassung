@@ -37,6 +37,13 @@
                             </button>
                             <div id="main-nav" class="app-header-menu" data-mobile-nav-panel>
                                 <nav class="app-nav" aria-label="Hauptnavigation">
+                                    {% if is_granted('carrier.manage') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_carrier_index') }}"
+                                            {% if currentRoute starts with 'app_carrier_' %}aria-current="page"{% endif %}
+                                        >Traeger</a>
+                                    {% endif %}
                                     <a
                                         class="app-nav-link"
                                         href="{{ path('app_facility_index') }}"
@@ -45,9 +52,9 @@
                                     {% if is_granted('carrier.manage') %}
                                         <a
                                             class="app-nav-link"
-                                            href="{{ path('app_carrier_index') }}"
-                                            {% if currentRoute starts with 'app_carrier_' %}aria-current="page"{% endif %}
-                                        >Traeger</a>
+                                            href="{{ path('app_admin_facility_types_index') }}"
+                                            {% if currentRoute starts with 'app_admin_facility_types_' %}aria-current="page"{% endif %}
+                                        >Einrichtungstypen</a>
                                     {% endif %}
                                     {% if app.user.canAccessAccountManagement %}
                                         <a
@@ -63,13 +70,6 @@
                                             {% if currentRoute starts with 'app_admin_permission_groups_' %}aria-current="page"{% endif %}
                                         >Berechtigungsgruppen</a>
                                     {% endif %}
-                                    {% if is_granted('system.view_audit_log') %}
-                                        <a
-                                            class="app-nav-link"
-                                            href="{{ path('app_admin_audit_log_index') }}"
-                                            {% if currentRoute starts with 'app_admin_audit_log_' %}aria-current="page"{% endif %}
-                                        >Audit-Log</a>
-                                    {% endif %}
                                     {% if is_granted('ROLE_SUPER_ADMIN') %}
                                         <a
                                             class="app-nav-link"
@@ -83,6 +83,13 @@
                                             href="{{ path('app_admin_system_index') }}"
                                             {% if currentRoute starts with 'app_admin_system_' %}aria-current="page"{% endif %}
                                         >Systemwartung</a>
+                                    {% endif %}
+                                    {% if is_granted('system.view_audit_log') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_audit_log_index') }}"
+                                            {% if currentRoute starts with 'app_admin_audit_log_' %}aria-current="page"{% endif %}
+                                        >Audit-Log</a>
                                     {% endif %}
                                 </nav>
                                 <div class="app-user-bar">

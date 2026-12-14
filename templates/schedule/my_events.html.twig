@@ -16,7 +16,6 @@
             </p>
         </div>
         <div class="card-actions">
-            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: view.year, week: view.weekNumber}) }}">Zurueck zum Wochenplan</a>
             <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.previousYear, week: view.previousWeek}) }}">&larr; KW {{ view.previousWeek }}</a>
             <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.nextYear, week: view.nextWeek}) }}">KW {{ view.nextWeek }} &rarr;</a>
         </div>
@@ -26,6 +25,7 @@
         facilityId: facilityId,
         activeSection: 'schedule',
         canViewSchedule: true,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if view.databaseModeRequired %}

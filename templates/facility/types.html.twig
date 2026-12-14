@@ -1,0 +1,143 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Einrichtungstypen - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Einrichtungstypen verwalten</h1>
+            <p class="text-muted">
+                Definieren Sie frei benennbare Einrichtungstypen (z. B. Kindertagesstaette, Hort, Schule, Foerderzentrum) sowie einen geschuetzten Standard-/Fallback-Typ.
+            </p>
+        </div>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zu Einrichtungen</a>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Neuen Einrichtungstyp anlegen</h2>
+        <form method="post" action="{{ path('app_admin_facility_types_create') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('facility_type_create') }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="facility-type-name">Anzeigename</label>
+                    <input id="facility-type-name" name="name" type="text" required maxlength="120" placeholder="z. B. Foerderzentrum">
+                </div>
+
+                <div class="form-field">
+                    <label for="facility-type-code" class="label-with-tip">
+                        <span>Technischer Code / Slug (optional)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'facility-type-code',
+                            label: 'Technischer Code / Slug',
+                            text: 'Eindeutiger Kleinbuchstaben-Schluessel (z. B. foerderzentrum). Wenn das Feld leer bleibt, wird der Code automatisch aus dem Namen erzeugt.'
+                        } only %}
+                    </label>
+                    <input id="facility-type-code" name="code" type="text" maxlength="64" pattern="[a-z0-9][a-z0-9_-]*" placeholder="Wird automatisch aus Name erzeugt">
+                </div>
+
+                <div class="form-field">
+                    <label for="facility-type-sort">Sortierreihenfolge</label>
+                    <input id="facility-type-sort" name="sort_order" type="number" min="0" max="9999" value="0">
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Einrichtungstyp anlegen</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="card">
+        <h2>Vorhandene Einrichtungstypen</h2>
+        <p class="text-muted">
+            Aktiver Standard-/Fallback-Typ: <strong>{{ defaultType.name }}</strong> (<code>{{ defaultType.code }}</code>).
+            Wird ein anderer Typ geloescht, werden alle betroffenen Einrichtungen automatisch und fehlerfrei auf diesen Fallback-Typ umgestellt.
+        </p>
+
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>Anzeigename &amp; Reihenfolge</th>
+                        <th>Zugeordnete Einrichtungen</th>
+                        <th>Standard / Fallback</th>
+                        <th>Aktionen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for type in facilityTypes %}
+                        <tr>
+                            <td><code>{{ type.code }}</code></td>
+                            <td>
+                                <form method="post" action="{{ path('app_admin_facility_types_update', {id: type.id}) }}" class="inline-form">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('facility_type_update_' ~ type.id) }}">
+                                    <label class="sr-only" for="type-name-{{ type.id }}">Name</label>
+                                    <input id="type-name-{{ type.id }}" name="name" type="text" required maxlength="120" value="{{ type.name }}">
+                                    <label class="sr-only" for="type-sort-{{ type.id }}">Sortierung</label>
+                                    <input id="type-sort-{{ type.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ type.sortOrder }}" class="input-compact">
+                                    <button type="submit" class="btn btn-secondary">Speichern</button>
+                                </form>
+                            </td>
+                            <td>
+                                <span class="badge {{ type.assignedFacilityCount > 0 ? '' : 'badge-muted' }}">
+                                    {{ type.assignedFacilityCount }} Einrichtung{{ type.assignedFacilityCount == 1 ? '' : 'en' }}
+                                </span>
+                            </td>
+                            <td>
+                                {% if type.isDefault %}
+                                    <span class="badge">Standard / Fallback</span>
+                                {% else %}
+                                    <form method="post" action="{{ path('app_admin_facility_types_set_default', {id: type.id}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('facility_type_default_' ~ type.id) }}">
+                                        <button type="submit" class="btn btn-secondary">Als Standard festlegen</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if type.isDefault %}
+                                    <button type="button" class="btn btn-danger" disabled title="Der aktive Standard-/Fallback-Typ ist geschuetzt.">
+                                        Loeschen
+                                    </button>
+                                {% else %}
+                                    <button type="button" class="btn btn-danger" data-dialog-open="delete-facility-type-{{ type.id }}">
+                                        Loeschen
+                                    </button>
+
+                                    <dialog id="delete-facility-type-{{ type.id }}" class="app-dialog" aria-labelledby="delete-facility-type-title-{{ type.id }}">
+                                        <h3 id="delete-facility-type-title-{{ type.id }}">Einrichtungstyp loeschen?</h3>
+                                        <p>
+                                            Soll der Einrichtungstyp <strong>{{ type.name }}</strong> (<code>{{ type.code }}</code>) geloescht werden?
+                                        </p>
+                                        {% if type.assignedFacilityCount > 0 %}
+                                            <p>
+                                                Aktuell nutzen <strong>{{ type.assignedFacilityCount }}</strong> Einrichtung{{ type.assignedFacilityCount == 1 ? '' : 'en' }} diesen Typ.
+                                                Beim Loeschen werden alle betroffenen Einrichtungen automatisch auf den Standard-/Fallback-Typ
+                                                <strong>{{ defaultType.name }}</strong> umgestellt.
+                                            </p>
+                                        {% else %}
+                                            <p class="text-muted">
+                                                Aktuell ist keine Einrichtung diesem Typ zugeordnet. Falls spaeter alte Sicherungen diesen Code enthalten, greift der Fallback-Typ <strong>{{ defaultType.name }}</strong>.
+                                            </p>
+                                        {% endif %}
+                                        <div class="form-actions">
+                                            <form method="post" action="{{ path('app_admin_facility_types_delete', {id: type.id}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('facility_type_delete_' ~ type.id) }}">
+                                                <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+                                            </form>
+                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                        </div>
+                                    </dialog>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}

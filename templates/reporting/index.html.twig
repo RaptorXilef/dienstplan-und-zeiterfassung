@@ -10,24 +10,11 @@
                 Planungsjahr {{ year }} - {{ facility.storageMode.label }}
             </p>
         </div>
-        <div class="card-actions">
-            {% if canViewSchedule %}
-                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.id.toString}) }}">Wochenplan</a>
-            {% endif %}
-            {% if canViewTimeTracking %}
-                <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.id.toString}) }}">Stempeluhr</a>
-            {% endif %}
-            {% if canViewStaff %}
-                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Mitarbeitende</a>
-            {% endif %}
-            {% if canAccessWorkspace %}
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Arbeitsbereich / ZIP</a>
-            {% endif %}
-            {% if canManageSettings %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString}) }}">Einstellungen</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-        </div>
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -38,6 +25,7 @@
         canViewStaff: canViewStaff,
         canAccessWorkspace: canAccessWorkspace,
         canManageSettings: canManageSettings,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if isFileZipMode and workspaceLoaded and isDirty %}

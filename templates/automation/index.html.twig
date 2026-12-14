@@ -12,23 +12,16 @@
                 Planungsjahr {{ hub.facility.planningYear }} - {{ hub.facility.storageMode.label }}
             </p>
         </div>
-        <div class="card-actions">
-            {% if hub.canApplyAutomation %}
-                <a class="btn btn-primary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: hub.facility.planningYear, week: hub.previewWeek}) }}">Wochenplan (KW {{ hub.previewWeek }})</a>
-            <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facilityId, year: hub.facility.planningYear}) }}">Berichte</a>
-            {% if canViewStaff %}
-                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facilityId}) }}">Mitarbeitende</a>
-            {% endif %}
-            {% if canAccessWorkspace %}
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facilityId}) }}">Arbeitsbereich / ZIP</a>
-            {% endif %}
-            {% if canManageSettings %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facilityId}) }}">Einstellungen</a>
-            {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-        </div>
+        {% if hub.canApplyAutomation or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            <div class="card-actions">
+                {% if hub.canApplyAutomation %}
+                    <a class="btn btn-primary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer</a>
+                {% endif %}
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                {% endif %}
+            </div>
+        {% endif %}
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -39,6 +32,7 @@
         canViewStaff: canViewStaff,
         canAccessWorkspace: canAccessWorkspace,
         canManageSettings: canManageSettings,
+        canManageUsers: app.user and app.user.canAccessAccountManagement,
     } only %}
 
     {% if isFileZipMode and hub.workspaceLoaded and hub.isDirty %}

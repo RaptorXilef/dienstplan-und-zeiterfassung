@@ -12,13 +12,14 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'permission_groups')]
+#[ORM\UniqueConstraint(name: 'uniq_permission_groups_code', columns: ['code'])]
 class PermissionGroupEntity
 {
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
     private string $id;
 
-    #[ORM\Column(type: Types::STRING, length: 80, unique: true)]
+    #[ORM\Column(type: Types::STRING, length: 80)]
     private string $code;
 
     #[ORM\Column(type: Types::STRING, length: 160)]

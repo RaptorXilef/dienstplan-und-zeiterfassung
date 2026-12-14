@@ -55,8 +55,8 @@ class FacilityEntity
     #[ORM\Column(name: 'carrier_id', type: Types::STRING, length: 36, nullable: true)]
     private ?string $carrierId = null;
 
-    #[ORM\Column(type: Types::STRING, length: 32, enumType: FacilityType::class)]
-    private FacilityType $type;
+    #[ORM\Column(type: Types::STRING, length: 64)]
+    private string $type;
 
     #[ORM\Column(name: 'planning_year', type: Types::SMALLINT)]
     private int $planningYear;
@@ -79,8 +79,8 @@ class FacilityEntity
     #[ORM\Column(name: 'time_tracking_enabled', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $timeTrackingEnabled = false;
 
-    #[ORM\Column(name: 'overtime_calculation_source', type: Types::STRING, length: 32, enumType: OvertimeCalculationSource::class, options: ['default' => 'schedule'])]
-    private OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule;
+    #[ORM\Column(name: 'overtime_calculation_source', type: Types::STRING, length: 32, enumType: OvertimeCalculationSource::class, options: ['default' => 'tracked_time'])]
+    private OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::TrackedTime;
 
     #[ORM\Column(name: 'auto_approve_hourly_overtime_reduction', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $autoApproveHourlyOvertimeReduction = false;
@@ -110,7 +110,6 @@ class FacilityEntity
      * @var Collection<int, FacilityAreaEntity>
      */
     #[ORM\OneToMany(targetEntity: FacilityAreaEntity::class, mappedBy: 'facility', cascade: ['persist', 'remove'], orphanRemoval: true)]
-    #[ORM\OrderBy(['sortOrder' => 'ASC', 'name' => 'ASC'])]
     private Collection $areas;
 
     /**
@@ -119,7 +118,7 @@ class FacilityEntity
     public function __construct(
         FacilityId $id,
         string $name,
-        FacilityType $type,
+        FacilityType|string $type,
         int $planningYear,
         FacilityStorageMode $storageMode = FacilityStorageMode::Database,
         string $breakCalculationMode = BreakCalculationSetting::MinuteExact->value,
@@ -178,9 +177,20 @@ class FacilityEntity
         $this->touch($now);
     }
 
-    public function getType(): FacilityType
+    public function getType(): string
     {
         return $this->type;
+    }
+
+    public function changeType(FacilityType|string $type, ?\DateTimeImmutable $now = null): void
+    {
+        $normalizedType = FacilityType::normalizeCode($type);
+        if ($normalizedType === '' || mb_strlen($normalizedType) > 64) {
+            throw new \InvalidArgumentException('Einrichtungstyp darf nicht leer sein und hoechstens 64 Zeichen lang sein.');
+        }
+
+        $this->type = $normalizedType;
+        $this->touch($now);
     }
 
     public function getPlanningYear(): int
@@ -280,14 +290,14 @@ class FacilityEntity
      */
     public function updateSettings(
         string $name,
-        FacilityType $type,
+        FacilityType|string $type,
         int $planningYear,
         string $breakCalculationMode,
         int $defaultViewDetailLevel,
         ?array $keywordColorGroups = null,
         ?\DateTimeImmutable $now = null,
         bool $timeTrackingEnabled = false,
-        OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
+        OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::TrackedTime,
         bool $autoApproveHourlyOvertimeReduction = false,
         int $punchDeviationPromptThresholdMinutes = self::DEFAULT_PUNCH_DEVIATION_THRESHOLD,
         int $breakGracePeriodMinutes = self::DEFAULT_BREAK_GRACE_PERIOD,
@@ -298,6 +308,11 @@ class FacilityEntity
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
             throw new \InvalidArgumentException('Facility name must be between 1 and 160 characters.');
+        }
+
+        $normalizedType = FacilityType::normalizeCode($type);
+        if ($normalizedType === '' || mb_strlen($normalizedType) > 64) {
+            throw new \InvalidArgumentException('Einrichtungstyp darf nicht leer sein und hoechstens 64 Zeichen lang sein.');
         }
 
         if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
@@ -341,14 +356,12 @@ class FacilityEntity
         }
 
         $this->name = $trimmedName;
-        $this->type = $type;
+        $this->type = $normalizedType;
         $this->planningYear = $planningYear;
         $this->breakCalculationMode = $breakCalculationMode;
         $this->defaultViewDetailLevel = $defaultViewDetailLevel;
         $this->timeTrackingEnabled = $timeTrackingEnabled;
-        $this->overtimeCalculationSource = $timeTrackingEnabled
-            ? $overtimeCalculationSource
-            : OvertimeCalculationSource::Schedule;
+        $this->overtimeCalculationSource = $overtimeCalculationSource;
         $this->autoApproveHourlyOvertimeReduction = $autoApproveHourlyOvertimeReduction;
         $this->punchDeviationPromptThresholdMinutes = $punchDeviationPromptThresholdMinutes;
         $this->breakGracePeriodMinutes = $breakGracePeriodMinutes;

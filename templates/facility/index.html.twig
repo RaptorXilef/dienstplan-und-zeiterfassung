@@ -10,13 +10,24 @@
         </div>
         <div class="card-actions">
             {% if canManageCarriers %}
-                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+                <a class="btn btn-primary" href="{{ path('app_carrier_index') }}">1. Traeger verwalten</a>
             {% endif %}
             {% if canCreateFacility %}
-                <a class="btn btn-primary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
+                <a class="btn {{ canManageCarriers ? 'btn-secondary' : 'btn-primary' }}" href="{{ path('app_facility_create') }}">2. Neue Einrichtung anlegen</a>
+            {% endif %}
+            {% if canManageCarriers %}
+                <a class="btn btn-secondary" href="{{ path('app_admin_facility_types_index') }}">Einrichtungstypen</a>
             {% endif %}
         </div>
     </section>
+
+    {% if canManageCarriers and canCreateFacility %}
+        <section class="card">
+            <p class="text-muted">
+                <strong>Empfohlener Ablauf:</strong> Legen Sie zuerst bei Bedarf einen <a href="{{ path('app_carrier_index') }}">Traeger</a> an (optional inklusive Traegerkuerzel fuer fiktive Login-Adressen) und anschliessend die zugehoerigen <a href="{{ path('app_facility_create') }}">Einrichtungen</a>. Eigenstaendige Einrichtungen ohne Traeger bleiben jederzeit moeglich.
+            </p>
+        </section>
+    {% endif %}
 
     {% if facilities is empty %}
         <div class="card">
@@ -29,7 +40,7 @@
                 <article class="card">
                     <div class="card-header">
                         <h2>{{ facility.name }}</h2>
-                        <span class="badge">{{ facility.type.label }}</span>
+                        <span class="badge">{{ facilityTypeLabels[facility.type] ?? facility.type }}</span>
                     </div>
                     <dl class="meta-list">
                         <div>

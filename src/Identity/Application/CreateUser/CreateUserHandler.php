@@ -86,6 +86,10 @@ final readonly class CreateUserHandler
             if ($permissionGroup === null) {
                 throw new \InvalidArgumentException(sprintf('Permission group "%s" does not exist.', $command->permissionGroupId));
             }
+
+            if ($permissionGroup->getTargetRole() !== $command->role) {
+                throw new \InvalidArgumentException(sprintf('Berechtigungsgruppe "%s" passt nicht zur Rolle "%s".', $permissionGroup->getName(), $command->role->label()));
+            }
         }
 
         if ($command->actor !== null) {

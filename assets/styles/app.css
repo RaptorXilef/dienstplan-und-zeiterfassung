@@ -1497,6 +1497,103 @@
       }
     }
   }
+
+  .label-with-tip:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .info-tip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .info-tip-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 55%, var(--color-border));
+    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    color: var(--color-primary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--color-primary);
+      color: var(--color-surface);
+      outline: 2px solid color-mix(in srgb, var(--color-primary) 35%, transparent);
+      outline-offset: 2px;
+    }
+  }
+
+  .info-tip-panel {
+    position: absolute;
+    top: calc(100% + 0.4rem);
+    left: 0;
+    z-index: 60;
+    width: max-content;
+    max-width: min(23rem, calc(100vw - 2rem));
+    padding: 0.65rem 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-size: 0.84rem;
+    font-weight: 400;
+    line-height: 1.45;
+    white-space: normal;
+    box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text) 16%, transparent);
+
+    &.is-align-right {
+      left: auto;
+      right: 0;
+    }
+
+    &.is-align-left {
+      left: 0;
+      right: auto;
+    }
+
+    &.is-above {
+      top: auto;
+      bottom: calc(100% + 0.4rem);
+    }
+  }
+
+  .fictional-email-box:not([hidden]) {
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--color-primary) 6%, var(--color-surface));
+  }
+
+  .form-field[hidden],
+  .checkbox-field[hidden] {
+    display: none;
+  }
+
+  .checkbox-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: 0.5rem 1rem;
+    align-items: start;
+  }
+
+  .input-compact {
+    max-width: 7.5rem;
+  }
 }
 
 @layer modals {

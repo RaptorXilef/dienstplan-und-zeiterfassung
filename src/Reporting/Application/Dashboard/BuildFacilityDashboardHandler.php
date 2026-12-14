@@ -267,7 +267,7 @@ final readonly class BuildFacilityDashboardHandler
         return new FacilityDashboardView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            facilityTypeLabel: $facility->type->label(),
+            facilityTypeLabel: $facility->typeLabel,
             planningYear: $facility->planningYear,
             storageMode: $facility->storageMode,
             isFileZipMode: $isFileZipMode,

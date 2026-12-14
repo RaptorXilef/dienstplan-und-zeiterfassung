@@ -6,9 +6,12 @@
     <section class="page-header">
         <div>
             <h1>Neue Einrichtung anlegen</h1>
-            <p class="text-muted">Mandant fuer Dienstplan und Zeiterfassung anlegen.</p>
+            <p class="text-muted">Mandant fuer Dienstplan und Zeiterfassung anlegen (mit Traeger oder eigenstaendig).</p>
         </div>
-        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zur Uebersicht</a>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zur Uebersicht</a>
+        </div>
     </section>
 
     {% if error %}
@@ -19,9 +22,23 @@
         <form method="post" action="{{ path('app_facility_create') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('facility_create') }}">
 
-            <div class="form-field">
-                <label for="facility-name">Name der Einrichtung</label>
-                <input id="facility-name" name="name" type="text" required maxlength="160" value="{{ formValues.name }}">
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="facility-carrier">Traeger (optional)</label>
+                    <select id="facility-carrier" name="carrier_id">
+                        <option value="">Eigenstaendig (ohne Traeger)</option>
+                        {% for carrier in carriers %}
+                            <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>
+                                {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="facility-name">Name der Einrichtung</label>
+                    <input id="facility-name" name="name" type="text" required maxlength="160" value="{{ formValues.name }}">
+                </div>
             </div>
 
             <div class="form-row">
@@ -29,7 +46,7 @@
                     <label for="facility-type">Einrichtungstyp</label>
                     <select id="facility-type" name="type">
                         {% for type in facilityTypes %}
-                            <option value="{{ type.value }}" {% if formValues.type == type.value %}selected{% endif %}>{{ type.label }}</option>
+                            <option value="{{ type.code }}" {% if formValues.type == type.code %}selected{% endif %}>{{ type.name }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -42,7 +59,14 @@
 
             <div class="form-row">
                 <div class="form-field">
-                    <label for="facility-storage-mode">Speichermodus</label>
+                    <label for="facility-storage-mode" class="label-with-tip">
+                        <span>Speichermodus</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'create-storage-mode',
+                            label: 'Speichermodus',
+                            text: 'Datenbank-Modus speichert Dienstplaene, Personaldaten, Live-Stempeluhr, Antraege und Diensttausch dauerhaft auf dem Server. Datei-/ZIP-Modus speichert keine operativen Personaldaten auf dem Server - Daten werden per lokaler .zip-Arbeitsdatei geladen und heruntergeladen (ohne Live-Stempeluhr, Self-Service-Antraege und Diensttausch).'
+                        } only %}
+                    </label>
                     <select id="facility-storage-mode" name="storage_mode">
                         {% for mode in storageModes %}
                             <option value="{{ mode.value }}" {% if formValues.storage_mode == mode.value %}selected{% endif %}>{{ mode.label }}</option>
@@ -51,7 +75,14 @@
                 </div>
 
                 <div class="form-field">
-                    <label for="facility-break-mode">Pausenberechnung</label>
+                    <label for="facility-break-mode" class="label-with-tip">
+                        <span>Pausenberechnung</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'create-break-mode',
+                            label: 'Pausenberechnung',
+                            text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (bzw. 4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle gesetzliche Pause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Sobald eine ArbZG-/JArbSchG-Schwelle ueberschritten wird, wird sofort die volle gesetzliche Mindestpause abgezogen.'
+                        } only %}
+                    </label>
                     <select id="facility-break-mode" name="break_calculation_mode">
                         {% for breakMode in breakModes %}
                             <option value="{{ breakMode.value }}" {% if formValues.break_calculation_mode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
@@ -60,21 +91,16 @@
                 </div>
             </div>
 
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="facility-detail-level">Standard-Detailgrad (1 bis 6)</label>
-                    <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
-                </div>
-
-                <div class="form-field">
-                    <label for="facility-carrier">Traeger (optional)</label>
-                    <select id="facility-carrier" name="carrier_id">
-                        <option value="">Kein Traeger (Eigenstaendig)</option>
-                        {% for carrier in carriers %}
-                            <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>{{ carrier.name }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+            <div class="form-field">
+                <label for="facility-detail-level" class="label-with-tip">
+                    <span>Standard-Detailgrad (1 bis 6)</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'create-detail-level',
+                        label: 'Standard-Detailgrad (1 bis 6)',
+                        text: 'Legt die Standard-Spaltenansicht im Wochenplan fest: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Sensible Stufen werden serverseitig automatisch durch die Benutzerrolle begrenzt.'
+                    } only %}
+                </label>
+                <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
             </div>
 
             <div class="form-actions">

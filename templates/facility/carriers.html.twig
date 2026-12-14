@@ -6,9 +6,12 @@
     <section class="page-header">
         <div>
             <h1>Traeger-Verwaltung</h1>
-            <p class="text-muted">Optionale uebergeordnete Traeger fuer mehrere Einrichtungen (Kita, Hort, Schule).</p>
+            <p class="text-muted">Optionale uebergeordnete Traeger fuer mehrere Einrichtungen sowie Traegerkuerzel fuer fiktive Login-Adressen.</p>
         </div>
-        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+        <div class="card-actions">
+            <a class="btn btn-primary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
+            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zu Einrichtungen</a>
+        </div>
     </section>
 
     <div class="settings-grid">
@@ -19,6 +22,31 @@
                 <div class="form-field">
                     <label for="carrier-name">Name des Traegers</label>
                     <input id="carrier-name" name="name" type="text" required maxlength="160" placeholder="z. B. Traegerverbund Nord">
+                </div>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="carrier-short-code" class="label-with-tip">
+                            <span>Traegerkuerzel (optional)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'carrier-short-code',
+                                label: 'Traegerkuerzel',
+                                text: 'Kurzes eindeutiges Kuerzel (2-20 Kleinbuchstaben/Ziffern/Bindestrich, z. B. "jus"). Ermoeglicht beim Anlegen von Konten ohne echte E-Mail-Adresse fiktive Login-Adressen nach dem Muster [Personalnummer]@[Kuerzel].[Endung], z. B. 1234@jus.de. Es werden keine E-Mails versendet.'
+                            } only %}
+                        </label>
+                        <input id="carrier-short-code" name="short_code" type="text" maxlength="20" pattern="[a-z0-9][a-z0-9-]{0,18}[a-z0-9]" placeholder="z. B. jus">
+                    </div>
+
+                    <div class="form-field">
+                        <label for="carrier-domain-suffix" class="label-with-tip">
+                            <span>Domain-Endung (optional)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'carrier-domain-suffix',
+                                label: 'Domain-Endung',
+                                text: 'Endung fuer fiktive Login-Adressen (Standard: "de", 2-10 Buchstaben, z. B. "de", "org", "local"). Ergibt zusammen mit dem Traegerkuerzel z. B. 1234@jus.de.'
+                            } only %}
+                        </label>
+                        <input id="carrier-domain-suffix" name="login_domain_suffix" type="text" maxlength="16" pattern="[a-zA-Z]{2,10}" placeholder="de">
+                    </div>
                 </div>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Traeger anlegen</button>
@@ -63,40 +91,53 @@
         {% if carriers is empty %}
             <p class="text-muted">Noch keine Traeger angelegt. Einrichtungen koennen auch eigenstaendig ohne Traeger betrieben werden.</p>
         {% else %}
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Zugeordnete Einrichtungen</th>
-                        <th>Umbenennen</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for carrier in carriers %}
-                        {% set assigned = facilitiesByCarrierId[carrier.idString] ?? [] %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td><strong>{{ carrier.name }}</strong></td>
-                            <td>
-                                {% if assigned is empty %}
-                                    <span class="text-muted">Keine Einrichtungen zugeordnet</span>
-                                {% else %}
-                                    {% for facility in assigned %}
-                                        <span class="badge">{{ facility.name }} ({{ facility.storageMode.label }})</span>
-                                    {% endfor %}
-                                {% endif %}
-                            </td>
-                            <td>
-                                <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="inline-form">
-                                    <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
-                                    <label class="sr-only" for="rename-carrier-{{ carrier.idString }}">Neuer Name</label>
-                                    <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
-                                    <button type="submit" class="btn btn-secondary">Umbenennen</button>
-                                </form>
-                            </td>
+                            <th>Name &amp; Login-Domain</th>
+                            <th>Zugeordnete Einrichtungen</th>
+                            <th>Bearbeiten</th>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {% for carrier in carriers %}
+                            {% set assigned = facilitiesByCarrierId[carrier.idString] ?? [] %}
+                            <tr>
+                                <td>
+                                    <strong>{{ carrier.name }}</strong>
+                                    {% if carrier.loginDomain %}
+                                        <div class="text-muted">Login-Domain: <code>*@{{ carrier.loginDomain }}</code></div>
+                                    {% else %}
+                                        <div class="text-muted">Kein Traegerkuerzel hinterlegt</div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if assigned is empty %}
+                                        <span class="text-muted">Keine Einrichtungen zugeordnet</span>
+                                    {% else %}
+                                        {% for facility in assigned %}
+                                            <span class="badge">{{ facility.name }} ({{ facility.storageMode.label }})</span>
+                                        {% endfor %}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="inline-form">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
+                                        <label class="sr-only" for="rename-carrier-{{ carrier.idString }}">Name</label>
+                                        <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
+                                        <label class="sr-only" for="short-code-carrier-{{ carrier.idString }}">Traegerkuerzel</label>
+                                        <input id="short-code-carrier-{{ carrier.idString }}" name="short_code" type="text" maxlength="20" value="{{ carrier.shortCode ?? '' }}" placeholder="Kuerzel" class="input-compact">
+                                        <label class="sr-only" for="suffix-carrier-{{ carrier.idString }}">Domain-Endung</label>
+                                        <input id="suffix-carrier-{{ carrier.idString }}" name="login_domain_suffix" type="text" maxlength="16" value="{{ carrier.loginDomainSuffix ?? '' }}" placeholder="de" class="input-compact">
+                                        <button type="submit" class="btn btn-secondary">Speichern</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         {% endif %}
     </section>
 {% endblock %}
