@@ -240,6 +240,7 @@ final readonly class FillRemainingWeekScheduleHandler
                 : ($existingDay->manualOvertimeCorrectionMinutes ?? 0);
             $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
             $timesheetRemarkOverride = $existingDay?->timesheetRemarkOverride;
+            $dayEvents = $existingDay->dayEvents ?? [];
 
             $isEmptyDay = $block1 === null
                 && $block2 === null
@@ -248,7 +249,8 @@ final readonly class FillRemainingWeekScheduleHandler
                 && $overtimeDecimal === 0.0
                 && $overtimeMinutes === 0
                 && $weeklyHoursOverride === null
-                && $timesheetRemarkOverride === null;
+                && $timesheetRemarkOverride === null
+                && $dayEvents === [];
 
             if ($isEmptyDay) {
                 continue;
@@ -265,6 +267,7 @@ final readonly class FillRemainingWeekScheduleHandler
                     manualOvertimeCorrectionMinutes: $overtimeMinutes,
                     weeklyHoursOverride: $weeklyHoursOverride,
                     timesheetRemarkOverride: $timesheetRemarkOverride,
+                    dayEvents: $dayEvents,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: %s', $employeeName, $day, $exception->getMessage()), previous: $exception);

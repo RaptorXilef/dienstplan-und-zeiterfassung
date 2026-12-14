@@ -8,6 +8,9 @@ use App\Contracts\AbsenceRequests\ApprovedAbsenceBadge;
 
 final readonly class DayScheduleView
 {
+    /**
+     * @param list<DayEventView> $dayEvents
+     */
     public function __construct(
         public int $dayOfWeek,
         public string $dateIso,
@@ -36,6 +39,7 @@ final readonly class DayScheduleView
         public bool $isInactiveDay = false,
         public ?string $inactiveReason = null,
         public bool $isExternalWorkDay = false,
+        public array $dayEvents = [],
     ) {
     }
 
@@ -51,7 +55,8 @@ final readonly class DayScheduleView
             || ($this->manualBreakCorrectionMinutes !== null && $this->manualBreakCorrectionMinutes !== 0)
             || ($this->manualOvertimeCorrectionDecimal !== null && $this->manualOvertimeCorrectionDecimal !== 0.0)
             || ($this->manualOvertimeCorrectionMinutes !== null && $this->manualOvertimeCorrectionMinutes !== 0)
-            || $this->weeklyHoursOverride !== null;
+            || $this->weeklyHoursOverride !== null
+            || $this->dayEvents !== [];
     }
 
     /**
@@ -84,6 +89,23 @@ final readonly class DayScheduleView
      *     isInactiveDay: bool,
      *     inactiveReason: ?string,
      *     isExternalWorkDay: bool,
+     *     dayEvents: list<array{
+     *         id: string,
+     *         templateId: ?string,
+     *         code: string,
+     *         title: string,
+     *         start: ?string,
+     *         end: ?string,
+     *         timeRangeFormatted: ?string,
+     *         countsInGroupCoverage: bool,
+     *         targetAreaId: ?string,
+     *         targetAreaName: ?string,
+     *         note: ?string,
+     *         privateNote: ?string,
+     *         enteredByEmployee: bool,
+     *         createdByDisplayName: ?string,
+     *         pillLabel: string,
+     *     }>,
      *     absenceBadge: ?array{
      *         date: string,
      *         staffId: string,
@@ -128,6 +150,10 @@ final readonly class DayScheduleView
             'isInactiveDay' => $this->isInactiveDay,
             'inactiveReason' => $this->inactiveReason,
             'isExternalWorkDay' => $this->isExternalWorkDay,
+            'dayEvents' => array_map(
+                static fn (DayEventView $event): array => $event->toArray(),
+                $this->dayEvents,
+            ),
             'absenceBadge' => $this->absenceBadge?->toArray(),
         ];
     }

@@ -9,23 +9,24 @@ use App\Contracts\Automation\CoverageWindowIssue;
 use App\Contracts\Automation\DayRuleCoverageFinding;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Automation\WeekCoverageReport;
-use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
-use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\IsoWeek;
-use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
 final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvaluatorInterface
 {
+    private CoverageIntervalSplitter $intervalSplitter;
+
     public function __construct(
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        ?CoverageIntervalSplitter $intervalSplitter = null,
     ) {
+        $this->intervalSplitter = $intervalSplitter ?? new CoverageIntervalSplitter($absenceCatalog, $employmentResolver);
     }
 
     /**
@@ -155,24 +156,18 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
         $eligiblePresence = [];
 
         foreach ($activeStaffById as $staffIdString => $staff) {
-            if (!$this->staffMatchesRuleScope($staff, $rule)) {
-                continue;
-            }
-
-            if ($dayDate !== null && !$this->employmentResolver->isEmployedAndActiveOnDate($staff, $dayDate)) {
-                continue;
-            }
-
             $dayEntry = $rowsByStaffId[$staffIdString]->days[$dayOfWeek] ?? null;
-            if ($dayEntry === null || $this->isFullAbsence($dayEntry)) {
+            if ($dayEntry === null) {
                 continue;
             }
 
-            if ($this->employmentResolver->matchesExternalWorkDay($staff, $dayEntry->dayNote)) {
+            $dayCoverage = $this->intervalSplitter->splitDay($staff, $dayEntry, $dayDate);
+            $scopedIntervals = $dayCoverage->intervalsForScope($rule->areaId);
+            if ($scopedIntervals === []) {
                 continue;
             }
 
-            $intervals = $this->extractClippedIntervals($dayEntry, $ruleStart, $ruleEnd);
+            $intervals = $this->intervalSplitter->clipIntervals($scopedIntervals, $ruleStart, $ruleEnd);
             if ($intervals === []) {
                 continue;
             }
@@ -322,73 +317,6 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
             status: $status,
             issues: $mergedIssues,
         );
-    }
-
-    private function staffMatchesRuleScope(StaffMemberRecord $staff, StaffingRuleRecord $rule): bool
-    {
-        if ($rule->areaId === null) {
-            return true;
-        }
-
-        return $staff->areaId !== null && $staff->areaId->equals($rule->areaId);
-    }
-
-    private function isFullAbsence(DayEntryRecord $dayEntry): bool
-    {
-        $category = $this->absenceCatalog->classify($dayEntry->dayNote);
-        if ($category === null) {
-            return false;
-        }
-
-        return match ($category) {
-            AbsenceCategory::FullPaid,
-            AbsenceCategory::UnpaidNoTargetReduction,
-            AbsenceCategory::NonWorkingDayTargetReduction => true,
-            default => false,
-        };
-    }
-
-    /**
-     * @return list<array{start: int, end: int}>
-     */
-    private function extractClippedIntervals(DayEntryRecord $dayEntry, int $ruleStart, int $ruleEnd): array
-    {
-        $intervals = [];
-        foreach ([$dayEntry->block1, $dayEntry->block2] as $block) {
-            $clipped = $this->clipBlock($block, $ruleStart, $ruleEnd);
-            if ($clipped !== null) {
-                $intervals[] = $clipped;
-            }
-        }
-
-        return $intervals;
-    }
-
-    /**
-     * @return ?array{start: int, end: int}
-     */
-    private function clipBlock(?ShiftBlockRecord $block, int $ruleStart, int $ruleEnd): ?array
-    {
-        if ($block === null) {
-            return null;
-        }
-
-        $blockStart = ($block->startHour * 60) + $block->startMinute;
-        $blockEnd = ($block->endHour * 60) + $block->endMinute;
-        if ($blockEnd <= $blockStart) {
-            return null;
-        }
-
-        $clippedStart = max($blockStart, $ruleStart);
-        $clippedEnd = min($blockEnd, $ruleEnd);
-        if ($clippedEnd <= $clippedStart) {
-            return null;
-        }
-
-        return [
-            'start' => $clippedStart,
-            'end' => $clippedEnd,
-        ];
     }
 
     /**

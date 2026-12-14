@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Automation\Domain\AutoSchedule;
 
 use App\Automation\Domain\ApplyConflictMode;
+use App\Automation\Domain\CoverageIntervalSplitter;
 use App\Automation\Domain\StaffingCoverageEvaluator;
 use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
@@ -44,12 +46,16 @@ final readonly class AutoScheduleSolver
         5 => 'Fr',
     ];
 
+    private CoverageIntervalSplitter $intervalSplitter;
+
     public function __construct(
         private DailyShiftDurationCalculator $durationCalculator = new DailyShiftDurationCalculator(),
         private StaffingCoverageEvaluatorInterface $coverageEvaluator = new StaffingCoverageEvaluator(),
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        ?CoverageIntervalSplitter $intervalSplitter = null,
     ) {
+        $this->intervalSplitter = $intervalSplitter ?? new CoverageIntervalSplitter($absenceCatalog, $employmentResolver);
     }
 
     public function solve(AutoScheduleRequest $request): AutoScheduleDraftResult
@@ -426,6 +432,16 @@ final readonly class AutoScheduleSolver
             $consumedExternalWorkdays[$staffKey] = $consumedExternal;
         }
 
+        /** @var array<string, array<int, list<DayEventRecord>>> $existingEventsByStaffDay */
+        $existingEventsByStaffDay = [];
+        foreach ($existingRowsByStaff as $staffKey => $existingRow) {
+            foreach ($existingRow->days as $dayNum => $existingDay) {
+                if ($existingDay->dayEvents !== []) {
+                    $existingEventsByStaffDay[$staffKey][$dayNum] = $existingDay->dayEvents;
+                }
+            }
+        }
+
         // Pre-Phase 1: Assign configured NonFacilityDayRule (Frei or ExternalWorkDay such as IT-Tag)
         $this->assignNonFacilityDays(
             activeStaff: $activeStaff,
@@ -435,6 +451,7 @@ final readonly class AutoScheduleSolver
             workingDaysByStaff: $workingDaysByStaff,
             schedulable: $schedulable,
             consumedExternalWorkdays: $consumedExternalWorkdays,
+            existingEventsByStaffDay: $existingEventsByStaffDay,
         );
 
         // Compute per-day shift durations (respecting contract phases, CustomFixed, CustomFlexiblePool, and day-exact minor status)
@@ -571,6 +588,7 @@ final readonly class AutoScheduleSolver
                     fairnessWarnings: $fairnessWarnings,
                     weekNotes: $weekNotes,
                     assignedAreasToday: $lateBoundaryAreasByDay[$dayOfWeek],
+                    existingEventsByStaffDay: $existingEventsByStaffDay,
                 );
                 $assignedShifts += $assignedToday;
             }
@@ -618,6 +636,7 @@ final readonly class AutoScheduleSolver
                     fairnessWarnings: $fairnessWarnings,
                     weekNotes: $weekNotes,
                     assignedAreasToday: $earlyAreasToday,
+                    existingEventsByStaffDay: $existingEventsByStaffDay,
                 );
                 $assignedShifts += $assignedToday;
             }
@@ -664,6 +683,7 @@ final readonly class AutoScheduleSolver
                     fairnessWarnings: $fairnessWarnings,
                     weekNotes: $weekNotes,
                     assignedAreasToday: $lateBoundaryAreasByDay[$dayOfWeek],
+                    existingEventsByStaffDay: $existingEventsByStaffDay,
                 );
                 $assignedShifts += $assignedToday;
             }
@@ -752,10 +772,29 @@ final readonly class AutoScheduleSolver
                     manualOvertimeCorrectionMinutes: 0,
                     weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
                     timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                    dayEvents: $existingEventsByStaffDay[$staffKey][$dayOfWeek] ?? [],
                 );
                 $schedulable[$staffKey][$dayOfWeek] = false;
                 --$remainingWorkdays[$staffKey];
                 ++$assignedShifts;
+            }
+        }
+
+        // Preserve any pre-existing dayEvents on days that remained unscheduled
+        foreach ($existingEventsByStaffDay as $staffKey => $daysWithEvents) {
+            foreach ($daysWithEvents as $dayNum => $events) {
+                if (!isset($workingDaysByStaff[$staffKey][$dayNum])) {
+                    $existingDay = $existingRowsByStaff[$staffKey]->days[$dayNum] ?? null;
+                    $workingDaysByStaff[$staffKey][$dayNum] = new DayEntryRecord(
+                        dayOfWeek: $dayNum,
+                        block1: null,
+                        block2: null,
+                        dayNote: $this->preserveNonAbsenceNote($existingDay),
+                        weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
+                        timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                        dayEvents: $events,
+                    );
+                }
             }
         }
 
@@ -909,13 +948,14 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param list<StaffMemberRecord>                        $activeStaff
-     * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
-     * @param list<StaffingRuleRecord>                       $activeRules
-     * @param list<AreaId>                                   $allowedAreaIds
-     * @param array<string, array<int, DayEntryRecord>>      $workingDaysByStaff
-     * @param array<string, array<int, bool>>                $schedulable
-     * @param array<string, int>                             $consumedExternalWorkdays
+     * @param list<StaffMemberRecord>                         $activeStaff
+     * @param array<string, EmployeeSchedulingProfileRecord>  $profilesByStaff
+     * @param list<StaffingRuleRecord>                        $activeRules
+     * @param list<AreaId>                                    $allowedAreaIds
+     * @param array<string, array<int, DayEntryRecord>>       $workingDaysByStaff
+     * @param array<string, array<int, bool>>                 $schedulable
+     * @param array<string, int>                              $consumedExternalWorkdays
+     * @param array<string, array<int, list<DayEventRecord>>> $existingEventsByStaffDay
      */
     private function assignNonFacilityDays(
         array $activeStaff,
@@ -925,6 +965,7 @@ final readonly class AutoScheduleSolver
         array &$workingDaysByStaff,
         array &$schedulable,
         array &$consumedExternalWorkdays,
+        array $existingEventsByStaffDay = [],
     ): void {
         foreach ($activeStaff as $staff) {
             $rule = $staff->nonFacilityDayRule;
@@ -1024,6 +1065,7 @@ final readonly class AutoScheduleSolver
                     block1: null,
                     block2: null,
                     dayNote: $rule->label,
+                    dayEvents: $existingEventsByStaffDay[$staffKey][$day] ?? [],
                 );
                 $schedulable[$staffKey][$day] = false;
                 if ($rule->kind === NonFacilityDayKind::ExternalWorkDay) {
@@ -1244,6 +1286,7 @@ final readonly class AutoScheduleSolver
      * @param list<string>                                                                    $fairnessWarnings
      * @param list<string>                                                                    $weekNotes
      * @param array<string, int>                                                              $assignedAreasToday
+     * @param array<string, array<int, list<DayEventRecord>>>                                 $existingEventsByStaffDay
      */
     private function assignBoundaryRuleForDay(
         string $phase,
@@ -1274,6 +1317,7 @@ final readonly class AutoScheduleSolver
         array &$fairnessWarnings,
         array &$weekNotes,
         array &$assignedAreasToday,
+        array $existingEventsByStaffDay = [],
     ): int {
         $assigned = 0;
 
@@ -1337,6 +1381,7 @@ final readonly class AutoScheduleSolver
                 prevWeekFridayEnds: $prevWeekFridayEnds,
                 assignedAreasToday: $assignedAreasToday,
                 blockedByMonthlyCap: $blockedByMonthlyCap,
+                existingEventsByStaffDay: $existingEventsByStaffDay,
             );
 
             if ($bestCandidate === null) {
@@ -1373,6 +1418,7 @@ final readonly class AutoScheduleSolver
                 block1: $block,
                 block2: null,
                 dayNote: null,
+                dayEvents: $existingEventsByStaffDay[$staffKey][$dayOfWeek] ?? [],
             );
             $schedulable[$staffKey][$dayOfWeek] = false;
             --$remainingWorkdays[$staffKey];
@@ -1417,6 +1463,7 @@ final readonly class AutoScheduleSolver
      * @param array<string, list<int>>                                                        $fridayLateWeeksByStaff
      * @param array<string, int>                                                              $prevWeekFridayEnds
      * @param array<string, int>                                                              $assignedAreasToday
+     * @param array<string, array<int, list<DayEventRecord>>>                                 $existingEventsByStaffDay
      *
      * @return ?array{staff: StaffMemberRecord, block: ShiftBlockRecord, violatesRollingFriday: bool}
      */
@@ -1452,6 +1499,7 @@ final readonly class AutoScheduleSolver
         array $prevWeekFridayEnds,
         array $assignedAreasToday,
         bool &$blockedByMonthlyCap,
+        array $existingEventsByStaffDay = [],
     ): ?array {
         /** @var list<array{staff: StaffMemberRecord, block: ShiftBlockRecord, score: int, violatesRollingFriday: bool}> $compliant */
         $compliant = [];
@@ -1467,6 +1515,9 @@ final readonly class AutoScheduleSolver
                 continue;
             }
             if (!$this->staffMatchesRuleScope($staff, $rule)) {
+                continue;
+            }
+            if ($this->hasNonCoverageConflictWithWindow($existingEventsByStaffDay[$staffKey][$dayOfWeek] ?? [], $ruleStart, $ruleEnd)) {
                 continue;
             }
 
@@ -1943,15 +1994,17 @@ final readonly class AutoScheduleSolver
         /** @var list<array{isQualified: bool, isKeyHolder: bool, intervals: list<array{start: int, end: int}>}> $presences */
         $presences = [];
         foreach ($activeStaff as $member) {
-            if (!$this->staffMatchesRuleScope($member, $rule)) {
-                continue;
-            }
             $memberKey = $member->id->toString();
             $dayEntry = $workingDaysByStaff[$memberKey][$dayOfWeek] ?? null;
-            if ($dayEntry === null || $this->isFullAbsence($dayEntry) || $this->employmentResolver->matchesExternalWorkDay($member, $dayEntry->dayNote)) {
+            if ($dayEntry === null) {
                 continue;
             }
-            $intervals = $this->extractClippedIntervals($dayEntry, $overlapStart, $overlapEnd);
+            $dayCoverage = $this->intervalSplitter->splitDay($member, $dayEntry);
+            $scopedIntervals = $dayCoverage->intervalsForScope($rule->areaId);
+            if ($scopedIntervals === []) {
+                continue;
+            }
+            $intervals = $this->intervalSplitter->clipIntervals($scopedIntervals, $overlapStart, $overlapEnd);
             if ($intervals === []) {
                 continue;
             }
@@ -2772,25 +2825,23 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @return list<array{start: int, end: int}>
+     * @param list<DayEventRecord> $dayEvents
      */
-    private function extractClippedIntervals(DayEntryRecord $entry, int $windowStart, int $windowEnd): array
+    private function hasNonCoverageConflictWithWindow(array $dayEvents, int $windowStart, int $windowEnd): bool
     {
-        $intervals = [];
-        foreach ([$entry->block1, $entry->block2] as $block) {
-            if ($block === null) {
+        foreach ($dayEvents as $event) {
+            if ($event->countsInGroupCoverage) {
                 continue;
             }
-            $bStart = ($block->startHour * 60) + $block->startMinute;
-            $bEnd = ($block->endHour * 60) + $block->endMinute;
-            $clippedStart = max($bStart, $windowStart);
-            $clippedEnd = min($bEnd, $windowEnd);
-            if ($clippedEnd > $clippedStart) {
-                $intervals[] = ['start' => $clippedStart, 'end' => $clippedEnd];
+
+            $eventStart = $event->startTotalMinutes() ?? 0;
+            $eventEnd = $event->endTotalMinutes() ?? self::MINUTES_PER_DAY;
+            if ($eventStart < $windowEnd && $eventEnd > $windowStart) {
+                return true;
             }
         }
 
-        return $intervals;
+        return false;
     }
 
     /**

@@ -21,6 +21,7 @@ final readonly class WeekScheduleView
      * @param list<string>                                                                        $suggestedNotes
      * @param array<int, string>                                                                  $facilityDayNotices
      * @param list<EmployeeWeekView>                                                              $rows
+     * @param list<array<string, mixed>>                                                          $dayEventTemplates
      */
     public function __construct(
         public string $facilityId,
@@ -52,6 +53,7 @@ final readonly class WeekScheduleView
         public bool $hasSensitiveAccess,
         public array $rows,
         public ?WeekCoverageReport $coverageReport = null,
+        public array $dayEventTemplates = [],
     ) {
     }
 
@@ -101,6 +103,7 @@ final readonly class WeekScheduleView
                 $this->rows,
             ),
             'coverageReport' => $this->coverageReport?->toArray(),
+            'dayEventTemplates' => $this->dayEventTemplates,
         ];
     }
 }

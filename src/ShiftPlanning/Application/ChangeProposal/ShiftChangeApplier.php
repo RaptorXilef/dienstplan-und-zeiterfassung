@@ -138,6 +138,7 @@ final readonly class ShiftChangeApplier
             actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
             actualCorrectionReason: $existingDay?->actualCorrectionReason,
             actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
+            dayEvents: $existingDay->dayEvents ?? [],
         );
 
         return new EmployeeWeekRecord(

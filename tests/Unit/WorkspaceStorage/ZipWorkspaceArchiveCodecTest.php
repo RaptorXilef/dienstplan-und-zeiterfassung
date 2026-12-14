@@ -11,6 +11,8 @@ use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\ContractPhaseRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
+use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\InactivePeriodRecord;
@@ -658,6 +660,140 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertNull($legacyStaff->nonFacilityDayRule);
         self::assertSame([], $legacyStaff->kitaRoles);
         self::assertSame([], $legacyStaff->inactivePeriods);
+    }
+
+    public function testDayEventTemplatesAndDayEventsRoundtripAndLegacySchema10Compatibility(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000007701');
+        $area1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000007711');
+        $area2 = AreaId::fromString('0195b6a0-0000-7000-8000-000000007712');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000007721');
+
+        $counter = 0;
+        $templates = DayEventTemplateRecord::defaultTemplates(static function () use (&$counter): string {
+            ++$counter;
+
+            return sprintf('0195b6a0-0000-7000-8100-0000000000%02d', $counter);
+        });
+
+        $event1 = new DayEventRecord(
+            id: '0195b6a0-0000-7000-8200-000000000001',
+            templateId: $templates[0]->id,
+            code: 'springen',
+            title: 'Aushelfen / Springen',
+            startHour: 10,
+            startMinute: 0,
+            endHour: 12,
+            endMinute: 0,
+            countsInGroupCoverage: true,
+            targetAreaId: $area2,
+            note: 'Spontane Aushilfe',
+            privateNote: null,
+            enteredByEmployee: true,
+            createdByDisplayName: 'MA Test',
+        );
+        $event2 = new DayEventRecord(
+            id: '0195b6a0-0000-7000-8200-000000000002',
+            templateId: $templates[3]->id,
+            code: 'elterngespraech',
+            title: 'Elterngespraech',
+            startHour: 14,
+            startMinute: 0,
+            endHour: 14,
+            endMinute: 45,
+            countsInGroupCoverage: false,
+            targetAreaId: null,
+            note: 'Raum 2',
+            privateNote: 'Familie K.',
+            enteredByEmployee: true,
+            createdByDisplayName: 'MA Test',
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita ZIP Events',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [
+                new FacilityAreaSummary($area1, $facilityId, 'Gruppe 1', 1),
+                new FacilityAreaSummary($area2, $facilityId, 'Gruppe 2', 2),
+            ],
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: 'MA Test',
+                    personnelNumber: null,
+                    areaId: $area1,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 39.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+            ],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: 12,
+                    employeeRows: [
+                        new EmployeeWeekRecord($staffId, [
+                            2 => new DayEntryRecord(
+                                dayOfWeek: 2,
+                                block1: new ShiftBlockRecord(8, 0, 16, 0),
+                                dayEvents: [$event1, $event2],
+                            ),
+                        ]),
+                    ],
+                ),
+            ],
+            automationConfig: AutomationConfigRecord::withDefaultShiftTypes()->withDayEventTemplates($templates),
+        );
+
+        $zipBinary = $this->codec->encode($snapshot);
+        $decoded = $this->codec->decode($zipBinary, expectedFacilityId: $facilityId);
+
+        self::assertNotNull($decoded->automationConfig);
+        self::assertCount(8, $decoded->automationConfig->dayEventTemplates);
+        self::assertSame('springen', $decoded->automationConfig->dayEventTemplates[0]->code);
+        self::assertTrue($decoded->automationConfig->dayEventTemplates[0]->requiresTargetArea);
+        self::assertTrue($decoded->automationConfig->dayEventTemplates[0]->allowEmployeeSelfEntry);
+
+        $decodedEvents = $decoded->weeks[0]->employeeRows[0]->days[2]->dayEvents;
+        self::assertCount(2, $decodedEvents);
+        self::assertSame('0195b6a0-0000-7000-8200-000000000001', $decodedEvents[0]->id);
+        self::assertTrue($decodedEvents[0]->targetAreaId?->equals($area2) ?? false);
+        self::assertTrue($decodedEvents[0]->enteredByEmployee);
+        self::assertSame('Familie K.', $decodedEvents[1]->privateNote);
+        self::assertFalse($decodedEvents[1]->countsInGroupCoverage);
+
+        // Legacy schema 1.0 ZIP lacking day_event_templates and day_events MUST decode cleanly
+        $legacyZip = $this->mutateZip($zipBinary, static function (\ZipArchive $zip): void {
+            $workspaceRaw = $zip->getFromName('workspace.json');
+            self::assertIsString($workspaceRaw);
+            /** @var array<string, mixed> $workspace */
+            $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
+            unset($workspace['automation']['day_event_templates']);
+            unset($workspace['weeks'][0]['employee_rows'][0]['days']['2']['day_events']);
+            $updatedWorkspaceJson = json_encode($workspace, \JSON_THROW_ON_ERROR);
+            $manifestRaw = $zip->getFromName('manifest.json');
+            self::assertIsString($manifestRaw);
+            /** @var array<string, mixed> $manifest */
+            $manifest = json_decode($manifestRaw, true, 16, \JSON_THROW_ON_ERROR);
+            $manifest['checksum_sha256'] = hash('sha256', $updatedWorkspaceJson);
+            $zip->addFromString('workspace.json', $updatedWorkspaceJson);
+            $zip->addFromString('manifest.json', json_encode($manifest, \JSON_THROW_ON_ERROR));
+        });
+
+        $decodedLegacy = $this->codec->decode($legacyZip, expectedFacilityId: $facilityId);
+        self::assertNotNull($decodedLegacy->automationConfig);
+        self::assertSame([], $decodedLegacy->automationConfig->dayEventTemplates);
+        self::assertCount(8, $decodedLegacy->automationConfig->effectiveDayEventTemplates());
+        self::assertSame([], $decodedLegacy->weeks[0]->employeeRows[0]->days[2]->dayEvents);
     }
 
     private function createMinimalSnapshot(): WorkspaceSnapshot

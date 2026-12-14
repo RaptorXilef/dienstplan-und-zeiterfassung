@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\SaveWeekSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\IsoWeek;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
@@ -27,6 +30,8 @@ final readonly class SaveWeekScheduleHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private WeekScheduleCalculatorService $calculatorService = new WeekScheduleCalculatorService(),
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+        private ?IdGeneratorInterface $idGenerator = null,
+        private DayEventInputParser $dayEventParser = new DayEventInputParser(),
     ) {
     }
 
@@ -85,6 +90,22 @@ final readonly class SaveWeekScheduleHandler
         }
 
         $canEditOvertime = $this->policy->canEditOvertimeCorrections($command->actor);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
+        /** @var array<string, true> $validAreaIdSet */
+        $validAreaIdSet = [];
+        foreach ($areas as $area) {
+            $validAreaIdSet[$area->id->toString()] = true;
+        }
+        foreach ($snapshot->areas as $area) {
+            $validAreaIdSet[$area->id->toString()] = true;
+        }
+
+        $automationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
+        /** @var array<string, DayEventTemplateRecord> $templatesById */
+        $templatesById = [];
+        foreach ($automationConfig->effectiveDayEventTemplates() as $template) {
+            $templatesById[$template->id] = $template;
+        }
 
         foreach ($command->employeeRows as $rowInput) {
             $staffIdString = $rowInput->staffId->toString();
@@ -98,12 +119,18 @@ final readonly class SaveWeekScheduleHandler
             }
 
             $existingRow = $updatedRowsByStaffId[$staffIdString] ?? null;
+            $isOwnRow = $this->policy->isOwnStaffRow($command->actor, $staff);
+            $canViewPrivateNote = $this->policy->canViewEventPrivateNote($command->actor, $isOwnRow);
+
             $newRecord = $this->buildEmployeeWeekRecord(
                 input: $rowInput,
                 existingRow: $existingRow,
                 employeeName: $staff->displayName,
                 canEditOvertime: $canEditOvertime,
+                canViewPrivateNote: $canViewPrivateNote,
                 actorDisplayName: $command->actor->getDisplayName(),
+                templatesById: $templatesById,
+                validAreaIdSet: $validAreaIdSet,
             );
 
             if ($newRecord === null) {
@@ -132,7 +159,6 @@ final readonly class SaveWeekScheduleHandler
         $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
         $this->workspaceRepository->save($updatedSnapshot);
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
         $isDirty = $this->workspaceRepository->isDirty($command->facilityId, $command->year);
 
         $view = $this->calculatorService->calculateWeekView(
@@ -173,12 +199,19 @@ final readonly class SaveWeekScheduleHandler
         return $normalized;
     }
 
+    /**
+     * @param array<string, DayEventTemplateRecord> $templatesById
+     * @param array<string, true>                   $validAreaIdSet
+     */
     private function buildEmployeeWeekRecord(
         EmployeeWeekInput $input,
         ?EmployeeWeekRecord $existingRow,
         string $employeeName,
         bool $canEditOvertime,
+        bool $canViewPrivateNote,
         string $actorDisplayName,
+        array $templatesById,
+        array $validAreaIdSet,
     ): ?EmployeeWeekRecord {
         if ($input->weeklyWorkDaysOverride !== null && ($input->weeklyWorkDaysOverride < 1 || $input->weeklyWorkDaysOverride > 5)) {
             throw new ScheduleInputValidationException(sprintf('%s: Wochenarbeitstage muessen zwischen 1 und 5 liegen.', $employeeName));
@@ -245,6 +278,22 @@ final readonly class SaveWeekScheduleHandler
             $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
             $timesheetRemarkOverride = $existingDay?->timesheetRemarkOverride;
 
+            if ($dayInput !== null && $dayInput->dayEvents !== null) {
+                $dayEvents = $this->dayEventParser->parseList(
+                    inputs: $dayInput->dayEvents,
+                    existingEvents: $existingDay->dayEvents ?? [],
+                    templatesById: $templatesById,
+                    validAreaIdSet: $validAreaIdSet,
+                    employeeName: $employeeName,
+                    dayOfWeek: $day,
+                    canViewPrivateNote: $canViewPrivateNote,
+                    actorDisplayName: $actorDisplayName,
+                    idFactory: fn (): string => $this->generateEventId(),
+                );
+            } else {
+                $dayEvents = $existingDay->dayEvents ?? [];
+            }
+
             $isEmptyDay = $block1 === null
                 && $block2 === null
                 && $actualBlock1 === null
@@ -253,7 +302,8 @@ final readonly class SaveWeekScheduleHandler
                 && $overtimeDecimal === 0.0
                 && $overtimeMinutes === 0
                 && $weeklyHoursOverride === null
-                && $timesheetRemarkOverride === null;
+                && $timesheetRemarkOverride === null
+                && $dayEvents === [];
 
             if ($isEmptyDay) {
                 continue;
@@ -275,6 +325,7 @@ final readonly class SaveWeekScheduleHandler
                     actualBreakCorrectionMinutes: $actualBreakCorrection,
                     actualCorrectionReason: $actualReason,
                     actualRecordedByDisplayName: $actualRecordedBy,
+                    dayEvents: $dayEvents,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: %s', $employeeName, $day, $exception->getMessage()), previous: $exception);
@@ -321,5 +372,14 @@ final readonly class SaveWeekScheduleHandler
             endHour: $blockInput->end->hour,
             endMinute: $blockInput->end->minute,
         );
+    }
+
+    private function generateEventId(): string
+    {
+        if ($this->idGenerator !== null) {
+            return $this->idGenerator->generateUuidV7();
+        }
+
+        return sprintf('evt-%s', bin2hex(random_bytes(8)));
     }
 }

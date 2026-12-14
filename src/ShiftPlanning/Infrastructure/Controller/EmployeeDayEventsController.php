@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Infrastructure\Controller;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\SharedKernel\Domain\FacilityId;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Application\SelfDayEvents\EmployeeDayEventsService;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class EmployeeDayEventsController extends AbstractController
+{
+    public function __construct(
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly EmployeeDayEventsService $service,
+    ) {
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/my-events', name: 'app_schedule_my_events', methods: ['GET'])]
+    public function index(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::DayEventSubmitOwn->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $rawYear = trim($request->query->getString('year'));
+        $rawWeek = trim($request->query->getString('week'));
+        $requestedYear = ($rawYear !== '' && ctype_digit($rawYear)) ? (int) $rawYear : null;
+        $requestedWeek = ($rawWeek !== '' && ctype_digit($rawWeek)) ? (int) $rawWeek : null;
+
+        try {
+            $view = $this->service->loadView($parsedFacilityId, $actor, $requestedYear, $requestedWeek);
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('schedule/my_events.html.twig', [
+            'view' => $view,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/my-events/add', name: 'app_schedule_my_events_add', methods: ['POST'])]
+    public function add(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::DayEventSubmitOwn->value, $subject);
+
+        $token = $request->request->getString('_token');
+        if (!$this->isCsrfTokenValid('schedule_my_events_add_'.$parsedFacilityId->toString(), $token)) {
+            throw new BadRequestHttpException('Ungueltiges Sicherheits-Token (CSRF).');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $defaultYear = $facility !== null ? $facility->planningYear : (int) date('Y');
+        $fallbackYear = $request->request->getInt('return_year', $defaultYear);
+        $fallbackWeek = $request->request->getInt('return_week', 1);
+
+        try {
+            $result = $this->service->addSelfEvent(
+                facilityId: $parsedFacilityId,
+                actor: $actor,
+                dateIso: $request->request->getString('date'),
+                templateId: $request->request->getString('template_id'),
+                startTime: $request->request->getString('start_time'),
+                endTime: $request->request->getString('end_time'),
+                targetAreaIdRaw: $request->request->getString('target_area_id'),
+                note: $request->request->getString('note'),
+                privateNote: $request->request->getString('private_note'),
+            );
+
+            $this->addFlash('success', 'Tagesereignis wurde eingetragen.');
+            foreach ($result['coverageWarnings'] as $warning) {
+                $this->addFlash('warning', $warning);
+            }
+
+            return $this->redirectToRoute('app_schedule_my_events', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'year' => $result['year'],
+                'week' => $result['week'],
+            ]);
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (ScheduleInputValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('app_schedule_my_events', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'year' => $fallbackYear,
+                'week' => $fallbackWeek,
+            ]);
+        }
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/my-events/delete', name: 'app_schedule_my_events_delete', methods: ['POST'])]
+    public function delete(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::DayEventSubmitOwn->value, $subject);
+
+        $eventId = trim($request->request->getString('event_id'));
+        $token = $request->request->getString('_token');
+        if ($eventId === '' || !$this->isCsrfTokenValid('schedule_my_events_delete_'.$eventId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges Sicherheits-Token (CSRF).');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $defaultYear = $facility !== null ? $facility->planningYear : (int) date('Y');
+        $year = $request->request->getInt('year', $defaultYear);
+        $week = $request->request->getInt('week', 1);
+        $dayOfWeek = $request->request->getInt('day_of_week', 1);
+
+        try {
+            $result = $this->service->deleteSelfEvent(
+                facilityId: $parsedFacilityId,
+                actor: $actor,
+                year: $year,
+                weekNumber: $week,
+                dayOfWeek: $dayOfWeek,
+                eventId: $eventId,
+            );
+            $this->addFlash('success', 'Eigenes Tagesereignis wurde entfernt.');
+
+            return $this->redirectToRoute('app_schedule_my_events', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'year' => $result['year'],
+                'week' => $result['week'],
+            ]);
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (ScheduleInputValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('app_schedule_my_events', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'year' => $year,
+                'week' => $week,
+            ]);
+        }
+    }
+
+    private function parseFacilityId(string $raw): FacilityId
+    {
+        try {
+            return FacilityId::fromString($raw);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+    }
+}

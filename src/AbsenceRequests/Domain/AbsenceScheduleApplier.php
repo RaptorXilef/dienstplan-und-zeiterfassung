@@ -53,6 +53,7 @@ final readonly class AbsenceScheduleApplier
                 manualOvertimeCorrectionMinutes: 0,
                 weeklyHoursOverride: $existing?->weeklyHoursOverride,
                 timesheetRemarkOverride: $existing?->timesheetRemarkOverride,
+                dayEvents: $existing->dayEvents ?? [],
             ),
         );
     }
@@ -138,6 +139,7 @@ final readonly class AbsenceScheduleApplier
             manualOvertimeCorrectionMinutes: $existing->manualOvertimeCorrectionMinutes ?? 0,
             weeklyHoursOverride: $existing?->weeklyHoursOverride,
             timesheetRemarkOverride: $existing?->timesheetRemarkOverride,
+            dayEvents: $existing->dayEvents ?? [],
         );
     }
 

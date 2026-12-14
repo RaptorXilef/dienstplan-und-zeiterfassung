@@ -27,6 +27,8 @@
         data-fill-remaining-url="{{ path('app_schedule_fill_remaining', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
         data-csrf-token="{{ csrf_token(csrfTokenId) }}"
         data-keyword-groups="{{ schedule.keywordColorGroups|json_encode }}"
+        data-day-event-templates="{{ schedule.dayEventTemplates|json_encode }}"
+        data-areas="{{ schedule.areas|json_encode }}"
     >
         <section class="page-header">
             <div>
@@ -36,6 +38,9 @@
                 </p>
             </div>
             <div class="card-actions">
+                {% if canSubmitOwnDayEvents %}
+                    <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}">Meine Ereignisse</a>
+                {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_schedule_changes', {facilityId: schedule.facilityId, date: schedule.weekdays[0].dateIso}) }}">Tausch &amp; Vertretung</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: schedule.facilityId, year: schedule.year}) }}">Berichte</a>
                 {% if canViewRequests %}
@@ -431,6 +436,7 @@
                                                 data-actual-block2-end="{{ day.actualBlock2 ? (day.actualBlock2.end ?? '') : '' }}"
                                                 data-actual-break="{{ day.actualBreakCorrectionMinutes is not null ? day.actualBreakCorrectionMinutes : '' }}"
                                                 data-actual-reason="{{ day.actualCorrectionReason ?? '' }}"
+                                                data-day-events="{{ day.dayEvents|map(e => e.toArray)|json_encode }}"
                                             >
                                                 {% if day.isInactiveDay %}
                                                     <div class="schedule-inactive-badge" data-inactive-badge>
@@ -520,9 +526,26 @@
                                                                 type="button"
                                                                 class="schedule-detail-btn{% if day.hasOverrides %} has-overrides{% endif %}"
                                                                 data-day-detail-open
-                                                                title="Block 2, Pausen- und Stundenkorrekturen bearbeiten"
+                                                                title="Block 2, Tagesereignisse, Pausen- und Stundenkorrekturen bearbeiten"
                                                                 aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
                                                             >...</button>
+                                                        </div>
+
+                                                        <div class="schedule-events-list" data-day-events-list{% if day.dayEvents is empty %} hidden{% endif %}>
+                                                            {% for ev in day.dayEvents %}
+                                                                <span
+                                                                    class="schedule-event-pill schedule-event-{{ ev.targetAreaId is not null ? 'transfer' : (ev.countsInGroupCoverage ? 'neutral' : 'non-coverage') }}"
+                                                                    title="{{ ev.note ?? ev.title }}"
+                                                                >
+                                                                    {{ ev.pillLabel }}
+                                                                    {% if ev.enteredByEmployee %}
+                                                                        <span class="schedule-event-ma-tag">MA-Meldung</span>
+                                                                    {% endif %}
+                                                                    {% if ev.privateNote is not null %}
+                                                                        <span class="schedule-event-private-note">({{ ev.privateNote }})</span>
+                                                                    {% endif %}
+                                                                </span>
+                                                            {% endfor %}
                                                         </div>
 
                                                         {% if showBreakCol or showHoursCol %}
@@ -555,8 +578,26 @@
                                                                 data-note-group="{{ day.colorKey ?? '' }}"
                                                                 data-note-color="{{ day.colorHex ?? '' }}"
                                                             >{{ day.dayNote }}</span>
-                                                        {% elseif day.block1 is null and day.block2 is null %}
+                                                        {% elseif day.block1 is null and day.block2 is null and day.dayEvents is empty %}
                                                             <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                        {% if day.dayEvents is not empty %}
+                                                            <div class="schedule-events-list" data-day-events-list>
+                                                                {% for ev in day.dayEvents %}
+                                                                    <span
+                                                                        class="schedule-event-pill schedule-event-{{ ev.targetAreaId is not null ? 'transfer' : (ev.countsInGroupCoverage ? 'neutral' : 'non-coverage') }}"
+                                                                        title="{{ ev.note ?? ev.title }}"
+                                                                    >
+                                                                        {{ ev.pillLabel }}
+                                                                        {% if ev.enteredByEmployee %}
+                                                                            <span class="schedule-event-ma-tag">MA-Meldung</span>
+                                                                        {% endif %}
+                                                                        {% if ev.privateNote is not null %}
+                                                                            <span class="schedule-event-private-note">({{ ev.privateNote }})</span>
+                                                                        {% endif %}
+                                                                    </span>
+                                                                {% endfor %}
+                                                            </div>
                                                         {% endif %}
                                                         {% if (showBreakCol and day.totalBreakMinutes is not null) or (showHoursCol and day.netFormatted is not null) %}
                                                             <div class="schedule-day-metrics">
@@ -755,6 +796,53 @@
                             <label for="dialog-actual-reason">Grund fuer Abweichung</label>
                             <input id="dialog-actual-reason" type="text" maxlength="255" placeholder="z. B. Kind verspaetet abgeholt" data-dialog-field="actualCorrectionReason">
                         </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="schedule-events-fieldset">
+                    <legend>Tagesereignisse &amp; Hinweise (Springen, MPA, Homeoffice, Elterngespraech)</legend>
+                    <div class="schedule-dialog-events-list" data-dialog-events-list></div>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-event-template">Vorlage</label>
+                            <select id="dialog-event-template" data-event-add-template></select>
+                        </div>
+                        <div class="form-field">
+                            <label for="dialog-event-title">Bezeichnung</label>
+                            <input id="dialog-event-title" type="text" maxlength="120" placeholder="z. B. Elterngespraech" data-event-add-title>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-event-start">Von (optional, HH:MM)</label>
+                            <input id="dialog-event-start" type="text" inputmode="numeric" maxlength="5" placeholder="ganztags" data-event-add-start>
+                        </div>
+                        <div class="form-field">
+                            <label for="dialog-event-end">Bis (optional, HH:MM)</label>
+                            <input id="dialog-event-end" type="text" inputmode="numeric" maxlength="5" placeholder="ganztags" data-event-add-end>
+                        </div>
+                    </div>
+                    <div class="form-field" data-event-target-area-wrap hidden>
+                        <label for="dialog-event-target-area">Zielgruppe (fuer Aushelfen / Springen)</label>
+                        <select id="dialog-event-target-area" data-event-add-target-area></select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-event-note">Hinweis (optional, fuer Team sichtbar)</label>
+                            <input id="dialog-event-note" type="text" maxlength="255" placeholder="z. B. Raum 2" data-event-add-note>
+                        </div>
+                        <div class="form-field" data-event-private-note-wrap hidden>
+                            <label for="dialog-event-private-note">Vertrauliche Notiz (maskiert fuer Kollegium)</label>
+                            <input id="dialog-event-private-note" type="text" maxlength="255" placeholder="z. B. Initialen" data-event-add-private-note>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label class="checkbox-label">
+                            <input type="checkbox" data-event-add-counts>
+                            Zaehlt fuer Gruppenabdeckung
+                        </label>
+                        <button type="button" class="btn btn-secondary" data-event-add-btn>Ereignis hinzufuegen</button>
                     </div>
                 </fieldset>
 

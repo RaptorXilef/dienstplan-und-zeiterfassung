@@ -47,7 +47,7 @@
   - Tage vor Eintritt oder nach Austritt werden im Dienstplan als inaktiv markiert und im Auto-Planer ausgeschlossen.
   - Integrierter **Anteiliger-Urlaub-Vorschlag** (Zwoelftelung nach vollen Beschaeftigungsmonaten + Hinweis auf gesetzliche/tarifliche Besonderheiten), den die Leitung mit 1 Klick uebernehmen oder manuell anpassen kann.
 
-## 2. Phase 8B [Geplant] - Strukturierte Tagesereignisse, Vorlagen & Gruppenabdeckung
+## 2. Phase 8B [Erledigt] - Strukturierte Tagesereignisse, Vorlagen & Gruppenabdeckung
 
 ### 2.1 Einrichtungs-Ereignisvorlagen (konfigurierbar)
 

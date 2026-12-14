@@ -15,6 +15,7 @@ use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\ContractPhaseRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -1179,6 +1180,115 @@ final class AutoScheduleSolverTest extends TestCase
 
         // Elternzeit employee MUST NOT be scheduled at all
         self::assertArrayNotHasKey($elternzeitId->toString(), $rows);
+    }
+
+    public function testSolverPreservesDayEventsAndCompensatesForMpaCoverageGap(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000009001');
+        $group1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000009101');
+        $staff1 = $this->makeStaff('0195b6a0-0000-7000-8000-000000009011', 'MA Eins', $group1, false, 40.0, 1);
+        $staff2 = $this->makeStaff('0195b6a0-0000-7000-8000-000000009012', 'MA Zwei', $group1, false, 40.0, 2);
+
+        $mpaEvent = new DayEventRecord(
+            id: 'evt-mpa-solver',
+            templateId: null,
+            code: 'mpa',
+            title: 'MPA',
+            startHour: 10,
+            startMinute: 0,
+            endHour: 12,
+            endMinute: 0,
+            countsInGroupCoverage: false,
+        );
+        $talkEvent = new DayEventRecord(
+            id: 'evt-talk-solver',
+            templateId: null,
+            code: 'elterngespraech',
+            title: 'Elterngespraech',
+            startHour: 14,
+            startMinute: 0,
+            endHour: 14,
+            endMinute: 45,
+            countsInGroupCoverage: false,
+            privateNote: 'Initialen X.Y.',
+        );
+
+        $config = AutomationConfigRecord::withDefaultShiftTypes()->withStaffingRules([
+            new StaffingRuleRecord(
+                id: 'rule-g1-midday',
+                name: 'Gruppe 1 Kernzeit',
+                areaId: $group1,
+                weekdays: [1],
+                shiftTypeId: null,
+                startHour: 10,
+                startMinute: 0,
+                endHour: 12,
+                endMinute: 0,
+                minStaff: 1,
+                minQualifiedAdults: 1,
+            ),
+        ]);
+
+        // Staff1 already has a shift on Mon 08:00-16:30 WITH MPA 10:00-12:00 (not counting in coverage!)
+        // Staff2 has a pre-existing Elterngespraech 14:00-14:45 on Mon (no shift yet)
+        $existingWeek = new WeekScheduleRecord(
+            weekNumber: 10,
+            employeeRows: [
+                new EmployeeWeekRecord($staff1->id, [
+                    1 => new DayEntryRecord(
+                        dayOfWeek: 1,
+                        block1: new ShiftBlockRecord(8, 0, 16, 30),
+                        dayEvents: [$mpaEvent],
+                    ),
+                ]),
+                new EmployeeWeekRecord($staff2->id, [
+                    1 => new DayEntryRecord(
+                        dayOfWeek: 1,
+                        block1: null,
+                        dayEvents: [$talkEvent],
+                    ),
+                ]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Solver Events',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($group1, $facilityId, 'Gruppe 1', 1)],
+            staffMembers: [$staff1, $staff2],
+            weeks: [$existingWeek],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 10,
+            toWeek: 10,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        self::assertCount(1, $result->weeks);
+        $draftWeek = $result->weeks[0];
+
+        // Coverage for Mon 10:00-12:00 must be Optimal because Staff2 is scheduled to cover the MPA gap!
+        self::assertSame(CoverageStatus::Optimal, $draftWeek->coverageReport->dayStatus(1));
+
+        $rowsByStaff = [];
+        foreach ($draftWeek->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        // Both pre-existing events MUST be preserved cleanly
+        self::assertCount(1, $rowsByStaff[$staff1->id->toString()]->days[1]->dayEvents);
+        self::assertSame('evt-mpa-solver', $rowsByStaff[$staff1->id->toString()]->days[1]->dayEvents[0]->id);
+
+        self::assertNotNull($rowsByStaff[$staff2->id->toString()]->days[1]->block1);
+        self::assertCount(1, $rowsByStaff[$staff2->id->toString()]->days[1]->dayEvents);
+        self::assertSame('evt-talk-solver', $rowsByStaff[$staff2->id->toString()]->days[1]->dayEvents[0]->id);
+        self::assertSame('Initialen X.Y.', $rowsByStaff[$staff2->id->toString()]->days[1]->dayEvents[0]->privateNote);
     }
 
     private function makeStaff(

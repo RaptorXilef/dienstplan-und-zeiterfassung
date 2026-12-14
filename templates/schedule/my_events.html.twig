@@ -1,0 +1,208 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Meine Tagesereignisse KW {{ view.weekNumber }}/{{ view.year }}: {{ view.facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    {% set facilityId = view.facility.id.toString %}
+
+    <section class="page-header">
+        <div>
+            <h1>Meine Tagesereignisse: {{ view.facility.name }}</h1>
+            <p class="text-muted">
+                KW {{ view.weekNumber }} / {{ view.year }} ({{ view.weekRangeLabel }})
+                {% if view.staffDisplayName %}
+                    - {{ view.staffDisplayName }}{% if view.primaryAreaName %} (Stammgruppe: {{ view.primaryAreaName }}){% endif %}
+                {% endif %}
+            </p>
+        </div>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: view.year, week: view.weekNumber}) }}">Zurueck zum Wochenplan</a>
+            <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.previousYear, week: view.previousWeek}) }}">&larr; KW {{ view.previousWeek }}</a>
+            <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: facilityId, year: view.nextYear, week: view.nextWeek}) }}">KW {{ view.nextWeek }} &rarr;</a>
+        </div>
+    </section>
+
+    {% if view.databaseModeRequired %}
+        <section class="card empty-state">
+            <h2>Datenbank-Modus erforderlich</h2>
+            <p class="text-muted">
+                Die Selbst-Eintragung von Tagesereignissen (z. B. Elterngespraeche oder spontanes Aushelfen/Springen) erfordert den Datenbank-Modus.
+                Im Datei-/ZIP-Modus koennen Tagesereignisse direkt durch die Leitung bzw. Planung im Wochenplan gepflegt werden.
+            </p>
+        </section>
+    {% elseif not view.workspaceLoaded %}
+        <section class="card empty-state">
+            <h2>Kein Arbeitsbereich fuer {{ view.year }} geladen</h2>
+            <p class="text-muted">
+                Fuer das Planungsjahr {{ view.year }} ist noch kein Arbeitsbereich angelegt.
+            </p>
+        </section>
+    {% else %}
+        <section class="card">
+            <h2>Neues Tagesereignis eintragen</h2>
+            {% if view.selfEntryTemplates is empty %}
+                <p class="text-muted">
+                    Aktuell hat die Leitung keine Tagesereignis-Vorlagen fuer die Mitarbeiter-Selbst-Eintragung freigegeben.
+                </p>
+            {% else %}
+                <form
+                    method="post"
+                    action="{{ path('app_schedule_my_events_add', {facilityId: facilityId}) }}"
+                    class="form-stack"
+                    data-my-events-form
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token('schedule_my_events_add_' ~ facilityId) }}">
+                    <input type="hidden" name="return_year" value="{{ view.year }}">
+                    <input type="hidden" name="return_week" value="{{ view.weekNumber }}">
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="my-event-date">Arbeitstag (Mo-Fr)</label>
+                            <select id="my-event-date" name="date" required>
+                                {% for day in view.days %}
+                                    <option value="{{ day.dateIso }}">
+                                        {{ day.shortLabel }} {{ day.dateLabel }} ({{ day.dateIso }}){% if day.shiftSummary %} - Dienst {{ day.shiftSummary }}{% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="my-event-template">Ereignis-Vorlage</label>
+                            <select id="my-event-template" name="template_id" required data-my-event-template>
+                                {% for tpl in view.selfEntryTemplates %}
+                                    <option
+                                        value="{{ tpl.id }}"
+                                        data-requires-target-area="{{ tpl.requiresTargetArea ? '1' : '0' }}"
+                                        data-supports-private-note="{{ tpl.supportsPrivateNote ? '1' : '0' }}"
+                                    >
+                                        {{ tpl.name }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="my-event-start">Von (HH:MM, optional fuer ganztags)</label>
+                            <input id="my-event-start" name="start_time" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 10:00" data-my-event-time>
+                        </div>
+                        <div class="form-field">
+                            <label for="my-event-end">Bis (HH:MM, optional fuer ganztags)</label>
+                            <input id="my-event-end" name="end_time" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 10:45" data-my-event-time>
+                        </div>
+                    </div>
+
+                    <div class="form-field" data-my-event-target-area-wrap>
+                        <label for="my-event-target-area">Zielgruppe (fuer Aushelfen / Springen)</label>
+                        <select id="my-event-target-area" name="target_area_id" data-my-event-target-area>
+                            <option value="">-- Zielgruppe waehlen --</option>
+                            {% for area in view.targetAreas %}
+                                <option value="{{ area.id }}">{{ area.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-field">
+                        <label for="my-event-note">Allgemeiner Hinweis (optional, im Team sichtbar)</label>
+                        <input id="my-event-note" name="note" type="text" maxlength="255" placeholder="z. B. Raum 2 oder spontane Vertretung">
+                    </div>
+
+                    <div class="form-field" data-my-event-private-note-wrap>
+                        <label for="my-event-private-note">Vertrauliche Gespraechsnotiz (optional)</label>
+                        <input id="my-event-private-note" name="private_note" type="text" maxlength="255" placeholder="z. B. Familie M.">
+                        <p class="text-muted">
+                            Datenschutz-Hinweis: Bitte moeglichst nur Initialen angeben. Details sind fuer andere Mitarbeitende nicht sichtbar.
+                        </p>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Ereignis eintragen</button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+
+        <section class="card">
+            <h2>Meine Woche (KW {{ view.weekNumber }} / {{ view.year }}) &amp; eingetragene Ereignisse</h2>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Tag</th>
+                            <th>Geplanter Dienst</th>
+                            <th>Eingetragene Tagesereignisse</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for day in view.days %}
+                            <tr>
+                                <td>
+                                    <strong>{{ day.shortLabel }} {{ day.dateLabel }}</strong>
+                                    <div class="text-muted">{{ day.dateIso }}</div>
+                                </td>
+                                <td>
+                                    {% if day.shiftSummary %}
+                                        <span>{{ day.shiftSummary }}</span>
+                                    {% else %}
+                                        <span class="text-muted">Kein Dienst eingetragen</span>
+                                    {% endif %}
+                                    {% if day.dayNote %}
+                                        <div class="text-muted">{{ day.dayNote }}</div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if day.events is empty %}
+                                        <span class="text-muted">Keine Ereignisse</span>
+                                    {% else %}
+                                        <div class="schedule-dialog-events-list">
+                                            {% for ev in day.events %}
+                                                <div class="schedule-dialog-event-item">
+                                                    <div>
+                                                        <strong>{{ ev.pillLabel }}</strong>
+                                                        {% if ev.enteredByEmployee %}
+                                                            <span class="schedule-event-ma-tag">MA-Meldung</span>
+                                                        {% else %}
+                                                            <span class="badge badge-muted">Planung</span>
+                                                        {% endif %}
+                                                        {% if ev.note %}
+                                                            <div class="text-muted">{{ ev.note }}</div>
+                                                        {% endif %}
+                                                        {% if ev.privateNote %}
+                                                            <div class="text-muted">Vertraulich (nur fuer Sie &amp; Leitung): {{ ev.privateNote }}</div>
+                                                        {% endif %}
+                                                    </div>
+                                                    {% if ev.enteredByEmployee %}
+                                                        <div>
+                                                            <button type="button" class="btn btn-danger" data-dialog-open="delete-my-event-{{ ev.id }}">Entfernen</button>
+                                                            <dialog id="delete-my-event-{{ ev.id }}" class="app-dialog" aria-labelledby="delete-me-title-{{ ev.id }}">
+                                                                <h3 id="delete-me-title-{{ ev.id }}">Eigenes Ereignis entfernen?</h3>
+                                                                <p>Soll das Ereignis <strong>{{ ev.pillLabel }}</strong> am {{ day.shortLabel }} {{ day.dateLabel }} entfernt werden?</p>
+                                                                <div class="form-actions">
+                                                                    <form method="post" action="{{ path('app_schedule_my_events_delete', {facilityId: facilityId}) }}">
+                                                                        <input type="hidden" name="_token" value="{{ csrf_token('schedule_my_events_delete_' ~ ev.id) }}">
+                                                                        <input type="hidden" name="year" value="{{ view.year }}">
+                                                                        <input type="hidden" name="week" value="{{ view.weekNumber }}">
+                                                                        <input type="hidden" name="day_of_week" value="{{ day.dayOfWeek }}">
+                                                                        <input type="hidden" name="event_id" value="{{ ev.id }}">
+                                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                                                                    </form>
+                                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                                </div>
+                                                            </dialog>
+                                                        </div>
+                                                    {% endif %}
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}

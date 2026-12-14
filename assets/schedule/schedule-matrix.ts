@@ -4,10 +4,14 @@ import type {
   ApiErrorResponse,
   DayDetailState,
   DayDraftPayload,
+  DayEventDto,
+  DayEventPayload,
+  DayEventTemplateDto,
   DayRuleCoverageFindingDto,
   DayScheduleDto,
   EmployeeRowPayload,
   EmployeeWeekDto,
+  FacilityAreaOption,
   FillRemainingApiResponse,
   KeywordColorGroup,
   PreviewApiResponse,
@@ -111,6 +115,163 @@ function parseKeywordGroups(raw: string | undefined): KeywordColorGroup[] {
   }
 }
 
+function parseDayEventTemplates(raw: string | undefined): DayEventTemplateDto[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const templates: DayEventTemplateDto[] = [];
+    for (const item of parsed) {
+      if (
+        typeof item === 'object' &&
+        item !== null &&
+        'id' in item &&
+        'code' in item &&
+        'name' in item &&
+        typeof item.id === 'string' &&
+        typeof item.code === 'string' &&
+        typeof item.name === 'string'
+      ) {
+        const rec = item as Record<string, unknown>;
+        templates.push({
+          id: item.id,
+          code: item.code,
+          name: item.name,
+          countsInGroupCoverage: rec.countsInGroupCoverage === true,
+          requiresTargetArea: rec.requiresTargetArea === true,
+          allowEmployeeSelfEntry: rec.allowEmployeeSelfEntry === true,
+          supportsPrivateNote: rec.supportsPrivateNote === true,
+          sortOrder: typeof rec.sortOrder === 'number' ? rec.sortOrder : 0,
+          isActive: rec.isActive !== false,
+        });
+      }
+    }
+    return templates;
+  } catch {
+    return [];
+  }
+}
+
+function parseFacilityAreas(raw: string | undefined): FacilityAreaOption[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const areas: FacilityAreaOption[] = [];
+    for (const item of parsed) {
+      if (
+        typeof item === 'object' &&
+        item !== null &&
+        'id' in item &&
+        'name' in item &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string'
+      ) {
+        areas.push({ id: item.id, name: item.name });
+      }
+    }
+    return areas;
+  } catch {
+    return [];
+  }
+}
+
+function parseDayEvents(raw: string | undefined): DayEventDto[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const events: DayEventDto[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) {
+        continue;
+      }
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.title !== 'string') {
+        continue;
+      }
+      events.push({
+        id: typeof rec.id === 'string' ? rec.id : '',
+        templateId: typeof rec.templateId === 'string' ? rec.templateId : null,
+        code: typeof rec.code === 'string' ? rec.code : 'custom',
+        title: rec.title,
+        start: typeof rec.start === 'string' ? rec.start : null,
+        end: typeof rec.end === 'string' ? rec.end : null,
+        timeRangeFormatted: typeof rec.timeRangeFormatted === 'string' ? rec.timeRangeFormatted : null,
+        countsInGroupCoverage: rec.countsInGroupCoverage === true,
+        targetAreaId: typeof rec.targetAreaId === 'string' ? rec.targetAreaId : null,
+        targetAreaName: typeof rec.targetAreaName === 'string' ? rec.targetAreaName : null,
+        note: typeof rec.note === 'string' ? rec.note : null,
+        privateNote: typeof rec.privateNote === 'string' ? rec.privateNote : null,
+        enteredByEmployee: rec.enteredByEmployee === true,
+        createdByDisplayName: typeof rec.createdByDisplayName === 'string' ? rec.createdByDisplayName : null,
+        pillLabel: typeof rec.pillLabel === 'string' ? rec.pillLabel : rec.title,
+      });
+    }
+    return events;
+  } catch {
+    return [];
+  }
+}
+
+function renderCellDayEventPills(cell: HTMLElement, events: DayEventDto[]): void {
+  const container = cell.querySelector<HTMLElement>('[data-day-events-list]');
+  if (!container) {
+    return;
+  }
+
+  if (events.length === 0) {
+    container.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+
+  const pills: HTMLSpanElement[] = [];
+  for (const ev of events) {
+    const pill = document.createElement('span');
+    const variant =
+      ev.targetAreaId !== null
+        ? 'schedule-event-transfer'
+        : ev.countsInGroupCoverage
+          ? 'schedule-event-neutral'
+          : 'schedule-event-non-coverage';
+    pill.className = `schedule-event-pill ${variant}`;
+    pill.title = ev.note ?? ev.title;
+    pill.textContent = ev.pillLabel;
+
+    if (ev.enteredByEmployee) {
+      const maTag = document.createElement('span');
+      maTag.className = 'schedule-event-ma-tag';
+      maTag.textContent = 'MA-Meldung';
+      pill.append(' ', maTag);
+    }
+
+    if (ev.privateNote) {
+      const priv = document.createElement('span');
+      priv.className = 'schedule-event-private-note';
+      priv.textContent = `(${ev.privateNote})`;
+      pill.append(' ', priv);
+    }
+
+    pills.push(pill);
+  }
+
+  container.hidden = false;
+  container.replaceChildren(...pills);
+}
+
 function readCellDetailState(cell: HTMLElement): DayDetailState {
   const manualBreak = Number.parseInt(cell.dataset.manualBreak ?? '0', 10);
   const overtimeDecimal = Number.parseFloat(cell.dataset.overtimeDecimal ?? '0');
@@ -133,6 +294,7 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
     actualBlock2End: cell.dataset.actualBlock2End ?? '',
     actualBreakCorrectionMinutes: Number.isInteger(actualBreakParsed) ? actualBreakParsed : null,
     actualCorrectionReason: cell.dataset.actualReason ?? '',
+    dayEvents: parseDayEvents(cell.dataset.dayEvents),
   };
 }
 
@@ -150,6 +312,8 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
   cell.dataset.actualBreak =
     state.actualBreakCorrectionMinutes !== null ? String(state.actualBreakCorrectionMinutes) : '';
   cell.dataset.actualReason = state.actualCorrectionReason;
+  cell.dataset.dayEvents = JSON.stringify(state.dayEvents);
+  renderCellDayEventPills(cell, state.dayEvents);
 
   const block2Summary = cell.querySelector<HTMLElement>('[data-block2-summary]');
   if (block2Summary) {
@@ -187,7 +351,8 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
       state.manualBreakCorrectionMinutes !== 0 ||
       state.manualOvertimeCorrectionDecimal !== 0 ||
       state.manualOvertimeCorrectionMinutes !== 0 ||
-      state.weeklyHoursOverride !== null;
+      state.weeklyHoursOverride !== null ||
+      state.dayEvents.length > 0;
     detailButton.classList.toggle('has-overrides', hasOverrides);
   }
 }
@@ -203,6 +368,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const selectedAreaId = root.dataset.selectedAreaId ?? '';
   const detailLevel = Number.parseInt(root.dataset.detailLevel ?? '1', 10) || 1;
   const keywordGroups = parseKeywordGroups(root.dataset.keywordGroups);
+  const dayEventTemplates = parseDayEventTemplates(root.dataset.dayEventTemplates);
+  const facilityAreas = parseFacilityAreas(root.dataset.areas);
 
   const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
   const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
@@ -387,6 +554,21 @@ export function initScheduleMatrix(root: HTMLElement): void {
         const block1End = normalizeTimeInput(block1EndInput?.value ?? '');
         const dayNote = (dayNoteInput?.value ?? '').trim();
 
+        const dayEventPayloads: DayEventPayload[] = detailState.dayEvents.map((ev) => ({
+          id: ev.id !== '' ? ev.id : null,
+          templateId: ev.templateId,
+          code: ev.code,
+          title: ev.title,
+          start: ev.start,
+          end: ev.end,
+          countsInGroupCoverage: ev.countsInGroupCoverage,
+          targetAreaId: ev.targetAreaId,
+          note: ev.note,
+          privateNote: ev.privateNote,
+          enteredByEmployee: ev.enteredByEmployee,
+          createdByDisplayName: ev.createdByDisplayName,
+        }));
+
         days[String(dayOfWeek)] = {
           dayOfWeek,
           block1Start: block1Start !== '' ? block1Start : null,
@@ -404,6 +586,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
           actualBlock2End: detailState.actualBlock2End !== '' ? detailState.actualBlock2End : null,
           actualBreakCorrectionMinutes: detailState.actualBreakCorrectionMinutes,
           actualCorrectionReason: detailState.actualCorrectionReason !== '' ? detailState.actualCorrectionReason : null,
+          dayEvents: dayEventPayloads,
         };
       }
 
@@ -494,6 +677,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
       }
 
       cell.classList.toggle('schedule-cell-external', dayDto.isExternalWorkDay);
+      cell.dataset.dayEvents = JSON.stringify(dayDto.dayEvents);
+      renderCellDayEventPills(cell, dayDto.dayEvents);
     }
 
     // Live remaining / over-planned weekly hours badge
@@ -1048,6 +1233,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
           state: readCellDetailState(cell),
           weeklyWorkDaysOverride: Number.isInteger(parsedWorkDaysOverride) ? parsedWorkDaysOverride : null,
           canEditOvertime,
+          templates: dayEventTemplates,
+          areas: facilityAreas,
           onApply: (nextState, nextWeeklyWorkDaysOverride) => {
             writeCellDetailState(cell, nextState);
             row.dataset.weeklyWorkdaysOverride =

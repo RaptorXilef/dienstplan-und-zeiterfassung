@@ -9,9 +9,11 @@ use App\Automation\Application\AutoSchedule\StoredAutoScheduleDraft;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutoSchedule\AutoScheduleDiagnostics;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -146,6 +148,25 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                         'manual_overtime_correction_minutes' => $day->manualOvertimeCorrectionMinutes,
                         'weekly_hours_override' => $day->weeklyHoursOverride,
                         'timesheet_remark_override' => $day->timesheetRemarkOverride,
+                        'day_events' => array_map(
+                            static fn (DayEventRecord $event): array => [
+                                'id' => $event->id,
+                                'template_id' => $event->templateId,
+                                'code' => $event->code,
+                                'title' => $event->title,
+                                'start_hour' => $event->startHour,
+                                'start_minute' => $event->startMinute,
+                                'end_hour' => $event->endHour,
+                                'end_minute' => $event->endMinute,
+                                'counts_in_group_coverage' => $event->countsInGroupCoverage,
+                                'target_area_id' => $event->targetAreaId?->toString(),
+                                'note' => $event->note,
+                                'private_note' => $event->privateNote,
+                                'entered_by_employee' => $event->enteredByEmployee,
+                                'created_by_display_name' => $event->createdByDisplayName,
+                            ],
+                            $day->dayEvents,
+                        ),
                     ];
                 }
 
@@ -228,6 +249,32 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                         if (!is_array($dayRaw) || !is_int($dayRaw['day_of_week'] ?? null)) {
                             continue;
                         }
+                        $dayEvents = [];
+                        if (is_array($dayRaw['day_events'] ?? null)) {
+                            foreach ($dayRaw['day_events'] as $eventRaw) {
+                                if (!is_array($eventRaw) || !is_string($eventRaw['id'] ?? null) || !is_string($eventRaw['title'] ?? null)) {
+                                    continue;
+                                }
+                                $targetAreaRaw = is_string($eventRaw['target_area_id'] ?? null) ? $eventRaw['target_area_id'] : null;
+                                $dayEvents[] = new DayEventRecord(
+                                    id: $eventRaw['id'],
+                                    templateId: is_string($eventRaw['template_id'] ?? null) ? $eventRaw['template_id'] : null,
+                                    code: is_string($eventRaw['code'] ?? null) ? $eventRaw['code'] : 'custom',
+                                    title: $eventRaw['title'],
+                                    startHour: is_int($eventRaw['start_hour'] ?? null) ? $eventRaw['start_hour'] : null,
+                                    startMinute: is_int($eventRaw['start_minute'] ?? null) ? $eventRaw['start_minute'] : null,
+                                    endHour: is_int($eventRaw['end_hour'] ?? null) ? $eventRaw['end_hour'] : null,
+                                    endMinute: is_int($eventRaw['end_minute'] ?? null) ? $eventRaw['end_minute'] : null,
+                                    countsInGroupCoverage: is_bool($eventRaw['counts_in_group_coverage'] ?? null) ? $eventRaw['counts_in_group_coverage'] : false,
+                                    targetAreaId: $targetAreaRaw !== null ? AreaId::fromString($targetAreaRaw) : null,
+                                    note: is_string($eventRaw['note'] ?? null) ? $eventRaw['note'] : null,
+                                    privateNote: is_string($eventRaw['private_note'] ?? null) ? $eventRaw['private_note'] : null,
+                                    enteredByEmployee: is_bool($eventRaw['entered_by_employee'] ?? null) ? $eventRaw['entered_by_employee'] : false,
+                                    createdByDisplayName: is_string($eventRaw['created_by_display_name'] ?? null) ? $eventRaw['created_by_display_name'] : null,
+                                );
+                            }
+                        }
+
                         $dayOfWeek = $dayRaw['day_of_week'];
                         $days[$dayOfWeek] = new DayEntryRecord(
                             dayOfWeek: $dayOfWeek,
@@ -239,6 +286,7 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                             manualOvertimeCorrectionMinutes: is_int($dayRaw['manual_overtime_correction_minutes'] ?? null) ? $dayRaw['manual_overtime_correction_minutes'] : 0,
                             weeklyHoursOverride: (is_float($dayRaw['weekly_hours_override'] ?? null) || is_int($dayRaw['weekly_hours_override'] ?? null)) ? (float) $dayRaw['weekly_hours_override'] : null,
                             timesheetRemarkOverride: is_string($dayRaw['timesheet_remark_override'] ?? null) ? $dayRaw['timesheet_remark_override'] : null,
+                            dayEvents: $dayEvents,
                         );
                     }
 

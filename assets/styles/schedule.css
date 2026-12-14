@@ -691,11 +691,90 @@
     background-color: color-mix(in srgb, var(--color-muted) 16%, var(--color-surface));
     color: var(--color-muted);
   }
+
+  .schedule-events-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.22rem;
+    margin-top: 0.2rem;
+  }
+
+  .schedule-event-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.1rem 0.38rem;
+    border-radius: 0.3rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.25;
+    border: 1px solid var(--color-border);
+
+    &.schedule-event-transfer {
+      border-color: color-mix(in srgb, #2563eb 45%, var(--color-border));
+      background-color: color-mix(in srgb, #3b82f6 12%, var(--color-surface));
+      color: #1d4ed8;
+    }
+
+    &.schedule-event-non-coverage {
+      border-color: color-mix(in srgb, #d97706 45%, var(--color-border));
+      background-color: color-mix(in srgb, #f59e0b 12%, var(--color-surface));
+      color: #92400e;
+    }
+
+    &.schedule-event-neutral {
+      background-color: color-mix(in srgb, var(--color-muted) 12%, var(--color-surface));
+      color: var(--color-text);
+    }
+  }
+
+  .schedule-event-ma-tag {
+    padding: 0.04rem 0.26rem;
+    border-radius: 0.2rem;
+    font-size: 0.65rem;
+    font-weight: 700;
+    background-color: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+    color: var(--color-primary);
+  }
+
+  .schedule-event-private-note {
+    font-weight: 400;
+    color: var(--color-muted);
+  }
+
+  .schedule-events-fieldset {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: 0.75rem 0.9rem;
+    display: grid;
+    gap: 0.65rem;
+
+    & legend {
+      font-weight: 600;
+      padding: 0 0.3rem;
+    }
+  }
+
+  .schedule-dialog-events-list {
+    display: grid;
+    gap: 0.4rem;
+  }
+
+  .schedule-dialog-event-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--color-surface) 92%, var(--color-bg));
+  }
 }
 
 @layer modals {
   .schedule-dialog {
-    width: min(36rem, calc(100% - 2rem));
+    width: min(42rem, calc(100% - 2rem));
   }
 
   .schedule-dialog-error {

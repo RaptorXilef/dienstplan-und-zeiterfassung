@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Automation;
 use App\Automation\Domain\StaffingCoverageEvaluator;
 use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\NonFacilityDayKind;
@@ -18,7 +19,13 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\TimeOfDay;
+use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\DailyShiftEntry;
+use App\ShiftPlanning\Domain\DailyWorkTimeCalculator;
 use PHPUnit\Framework\TestCase;
 
 final class StaffingCoverageEvaluatorTest extends TestCase
@@ -420,6 +427,224 @@ final class StaffingCoverageEvaluatorTest extends TestCase
         self::assertSame(CoverageStatus::Optimal, $report->dayStatus(3), 'On 18th birthday specialist must pass minQualifiedAdults');
         self::assertSame(CoverageStatus::Violation, $report->dayStatus(4), 'External IT-Tag must be excluded from facility coverage');
         self::assertSame(0, $report->findingsByDay()[4][0]->minObservedStaff);
+    }
+
+    public function testMpaAndHomeofficeExcludedFromGroupCoverageWhilePreservingWorkingTime(): void
+    {
+        $group1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000004001');
+        $staffA = $this->makeStaff('0195b6a0-0000-7000-8000-000000004011', 'Fachkraft Eins', StaffQualification::Fachkraft, false, true, $group1);
+
+        $group1Rule = new StaffingRuleRecord(
+            id: 'rule-group1-core',
+            name: 'Gruppe 1 Kernzeit',
+            areaId: $group1,
+            weekdays: [1, 2, 3],
+            shiftTypeId: null,
+            startHour: 8,
+            startMinute: 0,
+            endHour: 16,
+            endMinute: 0,
+            minStaff: 1,
+            minQualifiedAdults: 1,
+        );
+
+        $week = new WeekScheduleRecord(
+            weekNumber: 20,
+            employeeRows: [
+                new EmployeeWeekRecord($staffA->id, [
+                    // Mon: 08:00-16:00 with MPA 10:00-12:00 -> gap ONLY during 10:00-12:00!
+                    1 => new DayEntryRecord(
+                        dayOfWeek: 1,
+                        block1: new ShiftBlockRecord(8, 0, 16, 0),
+                        dayEvents: [
+                            new DayEventRecord(
+                                id: 'evt-mpa',
+                                templateId: null,
+                                code: 'mpa',
+                                title: 'MPA',
+                                startHour: 10,
+                                startMinute: 0,
+                                endHour: 12,
+                                endMinute: 0,
+                                countsInGroupCoverage: false,
+                            ),
+                        ],
+                    ),
+                    // Tue: legacy dayNote "Homeoffice" -> 0 coverage all day
+                    2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(8, 0, 16, 0), dayNote: 'Homeoffice'),
+                    // Wed: legacy dayNote "MPA" -> 0 coverage all day
+                    3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 16, 0), dayNote: 'MPA'),
+                ]),
+            ],
+        );
+
+        $report = $this->evaluator->evaluate($week, [$staffA], [$group1Rule], [$group1->toString() => 'Gruppe 1'], 2026);
+
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(1));
+        $monFinding = $report->findingsByDay()[1][0];
+        self::assertCount(1, $monFinding->issues);
+        self::assertSame('10:00', $monFinding->issues[0]->startFormatted);
+        self::assertSame('12:00', $monFinding->issues[0]->endFormatted);
+        self::assertSame(0, $monFinding->issues[0]->observedStaff);
+
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(2));
+        self::assertSame(0, $report->findingsByDay()[2][0]->maxObservedStaff);
+
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(3));
+        self::assertSame(0, $report->findingsByDay()[3][0]->maxObservedStaff);
+
+        // Verify employee still earns full normal working time for MPA and Homeoffice
+        $workCalc = new DailyWorkTimeCalculator();
+        $mpaWorkResult = $workCalc->calculate(
+            new DailyShiftEntry(
+                firstBlock: new TimeRange(new TimeOfDay(8, 0), new TimeOfDay(16, 0)),
+                note: 'MPA',
+            ),
+            Minutes::fromInt(480),
+            false,
+            BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(480, $mpaWorkResult->grossTime->toInt());
+        self::assertSame(450, $mpaWorkResult->netTime->toInt());
+
+        $hoWorkResult = $workCalc->calculate(
+            new DailyShiftEntry(note: 'Homeoffice'),
+            Minutes::fromInt(480),
+            false,
+            BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(480, $hoWorkResult->netTime->toInt());
+    }
+
+    public function testCrossGroupSpringenTransfersQualifiedKeyHolderWithoutFacilityDoubleCount(): void
+    {
+        $group1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000005001');
+        $group2 = AreaId::fromString('0195b6a0-0000-7000-8000-000000005002');
+        $jumper = $this->makeStaff('0195b6a0-0000-7000-8000-000000005011', 'Springer Fachkraft', StaffQualification::Fachkraft, false, true, $group1);
+        $peerG1 = $this->makeStaff('0195b6a0-0000-7000-8000-000000005012', 'Kollege G1', StaffQualification::Ergaenzungskraft, false, false, $group1);
+
+        $rules = [
+            new StaffingRuleRecord(
+                id: 'rule-g1',
+                name: 'Gruppe 1',
+                areaId: $group1,
+                weekdays: [1, 2],
+                shiftTypeId: null,
+                startHour: 10,
+                startMinute: 0,
+                endHour: 12,
+                endMinute: 0,
+                minStaff: 2,
+            ),
+            new StaffingRuleRecord(
+                id: 'rule-g2',
+                name: 'Gruppe 2',
+                areaId: $group2,
+                weekdays: [1, 2],
+                shiftTypeId: null,
+                startHour: 10,
+                startMinute: 0,
+                endHour: 12,
+                endMinute: 0,
+                minStaff: 1,
+                minQualifiedAdults: 1,
+                requireKeyHolder: true,
+            ),
+            new StaffingRuleRecord(
+                id: 'rule-house',
+                name: 'Gesamthaus',
+                areaId: null,
+                weekdays: [1, 2],
+                shiftTypeId: null,
+                startHour: 10,
+                startMinute: 0,
+                endHour: 12,
+                endMinute: 0,
+                minStaff: 2,
+                maxStaff: 2,
+            ),
+        ];
+
+        $week = new WeekScheduleRecord(
+            weekNumber: 21,
+            employeeRows: [
+                new EmployeeWeekRecord($jumper->id, [
+                    // Mon: planner-entered Springen 10:00-12:00 G1 -> G2
+                    1 => new DayEntryRecord(
+                        dayOfWeek: 1,
+                        block1: new ShiftBlockRecord(8, 0, 16, 0),
+                        dayEvents: [
+                            new DayEventRecord(
+                                id: 'evt-spring-planned',
+                                templateId: null,
+                                code: 'springen',
+                                title: 'Aushelfen / Springen',
+                                startHour: 10,
+                                startMinute: 0,
+                                endHour: 12,
+                                endMinute: 0,
+                                countsInGroupCoverage: true,
+                                targetAreaId: $group2,
+                                enteredByEmployee: false,
+                            ),
+                        ],
+                    ),
+                    // Tue: spontaneous employee-entered Springen 10:00-12:00 G1 -> G2
+                    2 => new DayEntryRecord(
+                        dayOfWeek: 2,
+                        block1: new ShiftBlockRecord(8, 0, 16, 0),
+                        dayEvents: [
+                            new DayEventRecord(
+                                id: 'evt-spring-spontaneous',
+                                templateId: null,
+                                code: 'springen',
+                                title: 'Aushelfen / Springen',
+                                startHour: 10,
+                                startMinute: 0,
+                                endHour: 12,
+                                endMinute: 0,
+                                countsInGroupCoverage: true,
+                                targetAreaId: $group2,
+                                enteredByEmployee: true,
+                            ),
+                        ],
+                    ),
+                ]),
+                new EmployeeWeekRecord($peerG1->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 16, 0)),
+                    2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(8, 0, 16, 0)),
+                ]),
+            ],
+        );
+
+        $report = $this->evaluator->evaluate(
+            $week,
+            [$jumper, $peerG1],
+            $rules,
+            [$group1->toString() => 'Gruppe 1', $group2->toString() => 'Gruppe 2'],
+            2026,
+        );
+
+        foreach ([1, 2] as $day) {
+            $findingsByRule = [];
+            foreach ($report->findingsByDay()[$day] as $finding) {
+                $findingsByRule[$finding->ruleId] = $finding;
+            }
+
+            // Group 1 drops from 2 to 1 during 10:00-12:00 -> Violation
+            self::assertSame(CoverageStatus::Violation, $findingsByRule['rule-g1']->status);
+            self::assertSame(1, $findingsByRule['rule-g1']->minObservedStaff);
+
+            // Group 2 receives jumper (qualified adult + key holder) -> Optimal
+            self::assertSame(CoverageStatus::Optimal, $findingsByRule['rule-g2']->status);
+            self::assertSame(1, $findingsByRule['rule-g2']->minObservedStaff);
+            self::assertSame(1, $findingsByRule['rule-g2']->minObservedQualifiedAdults);
+            self::assertTrue($findingsByRule['rule-g2']->keyHolderCovered);
+
+            // Facility-wide sees EXACTLY 2 staff (maxStaff=2 NOT violated -> no double counting!)
+            self::assertSame(CoverageStatus::Optimal, $findingsByRule['rule-house']->status);
+            self::assertSame(2, $findingsByRule['rule-house']->maxObservedStaff);
+        }
     }
 
     private function makeStaff(

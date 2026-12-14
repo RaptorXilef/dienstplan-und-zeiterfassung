@@ -115,6 +115,7 @@ final readonly class AutomationConfigService
             staffMembers: $snapshot->staffMembers,
             rules: $config->staffingRules,
             areaNamesById: $areaNamesById,
+            planningYear: $facility->planningYear,
         );
 
         $rotationPreviews = [];

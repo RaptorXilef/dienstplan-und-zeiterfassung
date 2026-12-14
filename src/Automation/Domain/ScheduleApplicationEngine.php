@@ -105,6 +105,7 @@ final readonly class ScheduleApplicationEngine
                         manualOvertimeCorrectionMinutes: 0,
                         weeklyHoursOverride: $templateDay->weeklyHoursOverride,
                         timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                        dayEvents: $existingDay->dayEvents ?? $templateDay->dayEvents,
                     );
                     ++$appliedDays;
                     $rowChanged = true;
@@ -218,6 +219,7 @@ final readonly class ScheduleApplicationEngine
                         manualOvertimeCorrectionMinutes: 0,
                         weeklyHoursOverride: $patternDay->weeklyHoursOverride,
                         timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                        dayEvents: $existingDay->dayEvents ?? $patternDay->dayEvents,
                     );
                     ++$appliedDays;
                     $rowChanged = true;
@@ -341,6 +343,7 @@ final readonly class ScheduleApplicationEngine
                     manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
                     weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
                     timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                    dayEvents: $existingDay->dayEvents ?? [],
                 );
                 ++$appliedDays;
                 $rowChanged = true;

@@ -107,7 +107,7 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            {% if group.staffEntries is empty %}
+                                            {% if group.staffEntries is empty and group.incomingSupportEntries is empty %}
                                                 <tr>
                                                     <td colspan="6" class="text-muted">Keine Mitarbeitenden in diesem Bereich zugeordnet.</td>
                                                 </tr>
@@ -127,7 +127,49 @@
                                                                 {% if cell.displayNote %}
                                                                     <div class="report-shift-note">{{ cell.displayNote }}</div>
                                                                 {% endif %}
-                                                                {% if not cell.block1Formatted and not cell.block2Formatted and not cell.displayNote %}
+                                                                {% if cell.dayEvents is not empty %}
+                                                                    <div class="schedule-events-list">
+                                                                        {% for ev in cell.dayEvents %}
+                                                                            <span class="schedule-event-pill schedule-event-{{ ev.variant == 'outgoing' or ev.variant == 'incoming' ? 'transfer' : ev.variant }}">
+                                                                                {{ ev.label }}
+                                                                                {% if ev.enteredByEmployee %}
+                                                                                    <span class="schedule-event-ma-tag">MA</span>
+                                                                                {% endif %}
+                                                                                {% if ev.privateNote is not null %}
+                                                                                    <span class="schedule-event-private-note">({{ ev.privateNote }})</span>
+                                                                                {% endif %}
+                                                                            </span>
+                                                                        {% endfor %}
+                                                                    </div>
+                                                                {% endif %}
+                                                                {% if not cell.block1Formatted and not cell.block2Formatted and not cell.displayNote and cell.dayEvents is empty %}
+                                                                    <span class="text-muted">-</span>
+                                                                {% endif %}
+                                                            </td>
+                                                        {% endfor %}
+                                                    </tr>
+                                                {% endfor %}
+                                                {% for guest in group.incomingSupportEntries %}
+                                                    <tr>
+                                                        <th scope="row">
+                                                            {{ guest.effectiveLabel(report.useShortNames) }}
+                                                            <div class="text-muted">Aushilfe / Springer</div>
+                                                        </th>
+                                                        {% for day in report.weekdays %}
+                                                            {% set cell = guest.days[day.dayOfWeek] %}
+                                                            <td>
+                                                                {% if cell.dayEvents is not empty %}
+                                                                    <div class="schedule-events-list">
+                                                                        {% for ev in cell.dayEvents %}
+                                                                            <span class="schedule-event-pill schedule-event-transfer">
+                                                                                {{ ev.label }}
+                                                                                {% if ev.enteredByEmployee %}
+                                                                                    <span class="schedule-event-ma-tag">MA</span>
+                                                                                {% endif %}
+                                                                            </span>
+                                                                        {% endfor %}
+                                                                    </div>
+                                                                {% else %}
                                                                     <span class="text-muted">-</span>
                                                                 {% endif %}
                                                             </td>

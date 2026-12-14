@@ -60,6 +60,7 @@
         <nav class="automation-subnav" aria-label="Automatisierungs-Bereiche">
             <a class="btn btn-secondary" href="#live-coverage">Live-Besetzungspruefung</a>
             <a class="btn btn-secondary" href="#shift-types">Schichttypen ({{ hub.config.shiftTypes|length }})</a>
+            <a class="btn btn-secondary" href="#event-templates">Tagesereignis-Vorlagen ({{ hub.config.effectiveDayEventTemplates|length }})</a>
             <a class="btn btn-secondary" href="#staffing-rules">Besetzungsregeln ({{ hub.config.staffingRules|length }})</a>
             <a class="btn btn-secondary" href="#week-templates">Wochenvorlagen ({{ hub.config.weekTemplates|length }})</a>
             <a class="btn btn-secondary" href="#recurring-patterns">Wiederkehrende Muster ({{ hub.config.recurringPatterns|length }})</a>
@@ -246,6 +247,160 @@
                 </div>
             {% else %}
                 <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Schichttypen bearbeiten.</p>
+            {% endif %}
+        </section>
+
+        {# ----------------------------------------------------------------- #}
+        {# 1b. Tagesereignis-Vorlagen                                        #}
+        {# ----------------------------------------------------------------- #}
+        <section id="event-templates" class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Tagesereignis-Vorlagen (Springen, MPA, Homeoffice, Elterngespraech)</h2>
+                    <p class="text-muted">
+                        Steuert, welche strukturierten Ereignisse im Wochenplan und fuer die Mitarbeiter-Selbst-Eintragung verfuegbar sind
+                        und wie sie auf die Gruppenabdeckung wirken.
+                    </p>
+                </div>
+                {% if hub.canManageFacilityRules %}
+                    <form method="post" action="{{ path('app_automation_event_template_restore_defaults', {facilityId: facilityId}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_restore_' ~ facilityId) }}">
+                        <button type="submit" class="btn btn-secondary">Standard-Vorlagen wiederherstellen</button>
+                    </form>
+                {% endif %}
+            </div>
+
+            {% set eventTemplates = hub.config.effectiveDayEventTemplates %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Vorlage</th>
+                            <th>Eigenschaften</th>
+                            <th>Status</th>
+                            {% if hub.canManageFacilityRules %}
+                                <th>Aktionen</th>
+                            {% endif %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for tpl in eventTemplates %}
+                            <tr>
+                                <td>
+                                    <strong>{{ tpl.name }}</strong>
+                                    <div class="text-muted"><code>{{ tpl.code }}</code></div>
+                                </td>
+                                <td>
+                                    <div class="badge-group">
+                                        {% if tpl.countsInGroupCoverage %}
+                                            <span class="badge badge-success-soft">Zaehlt fuer Gruppenabdeckung: Ja</span>
+                                        {% else %}
+                                            <span class="badge badge-warning">Zaehlt fuer Gruppenabdeckung: Nein</span>
+                                        {% endif %}
+                                        {% if tpl.requiresTargetArea %}
+                                            <span class="badge">Zielgruppe erforderlich</span>
+                                        {% endif %}
+                                        {% if tpl.allowEmployeeSelfEntry %}
+                                            <span class="badge badge-success-soft">Mitarbeiter-Selbst-Eintragung: Erlaubt</span>
+                                        {% else %}
+                                            <span class="badge badge-muted">Mitarbeiter-Selbst-Eintragung: Gesperrt</span>
+                                        {% endif %}
+                                        {% if tpl.supportsPrivateNote %}
+                                            <span class="badge badge-muted">Vertrauliche Notiz</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    {% if tpl.isActive %}
+                                        <span class="badge badge-success-soft">Aktiv</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Inaktiv</span>
+                                    {% endif %}
+                                </td>
+                                {% if hub.canManageFacilityRules %}
+                                    <td>
+                                        <div class="inline-form">
+                                            <form method="post" action="{{ path('app_automation_event_template_toggle_self_entry', {facilityId: facilityId, templateId: tpl.id}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_self_entry_' ~ tpl.id) }}">
+                                                <button type="submit" class="btn btn-secondary">
+                                                    {% if tpl.allowEmployeeSelfEntry %}Selbst-Eintrag sperren{% else %}Selbst-Eintrag erlauben{% endif %}
+                                                </button>
+                                            </form>
+                                            <form method="post" action="{{ path('app_automation_event_template_toggle_active', {facilityId: facilityId, templateId: tpl.id}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_active_' ~ tpl.id) }}">
+                                                <button type="submit" class="btn btn-secondary">
+                                                    {% if tpl.isActive %}Deaktivieren{% else %}Aktivieren{% endif %}
+                                                </button>
+                                            </form>
+                                            <button type="button" class="btn btn-danger" data-dialog-open="delete-event-tpl-{{ tpl.id }}">Entfernen</button>
+                                            <dialog id="delete-event-tpl-{{ tpl.id }}" class="app-dialog" aria-labelledby="delete-et-title-{{ tpl.id }}">
+                                                <h3 id="delete-et-title-{{ tpl.id }}">Tagesereignis-Vorlage entfernen?</h3>
+                                                <p>Soll die Vorlage <strong>{{ tpl.name }}</strong> entfernt werden? Bereits eingetragene Ereignisse im Dienstplan bleiben erhalten.</p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_automation_event_template_delete', {facilityId: facilityId, templateId: tpl.id}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_delete_' ~ tpl.id) }}">
+                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        </div>
+                                    </td>
+                                {% endif %}
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if hub.canManageFacilityRules %}
+                <div class="automation-form-block">
+                    <h3>Neue Tagesereignis-Vorlage anlegen</h3>
+                    <form method="post" action="{{ path('app_automation_event_template_save', {facilityId: facilityId}) }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('automation_event_template_save_' ~ facilityId) }}">
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="et-name">Bezeichnung</label>
+                                <input id="et-name" name="name" type="text" required maxlength="120" placeholder="z. B. Konzepttag / Arbeitskreis">
+                            </div>
+                            <div class="form-field">
+                                <label for="et-code">Kurzcode (optional)</label>
+                                <input id="et-code" name="code" type="text" maxlength="48" placeholder="z. B. arbeitskreis">
+                            </div>
+                            <div class="form-field">
+                                <label for="et-sort">Sortierung</label>
+                                <input id="et-sort" name="sort_order" type="number" min="0" value="{{ (eventTemplates|length + 1) * 10 }}">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="counts_in_group_coverage" value="1">
+                                Zaehlt fuer Gruppenabdeckung
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="requires_target_area" value="1">
+                                Zielgruppe erforderlich (z. B. Springen)
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="allow_employee_self_entry" value="1">
+                                Mitarbeiter-Selbst-Eintragung erlauben
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="supports_private_note" value="1">
+                                Vertrauliche Notiz (maskiert fuer Kollegium)
+                            </label>
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="is_active" value="1" checked>
+                                Aktiv
+                            </label>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Vorlage speichern</button>
+                        </div>
+                    </form>
+                </div>
+            {% else %}
+                <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Tagesereignis-Vorlagen verwalten.</p>
             {% endif %}
         </section>
 

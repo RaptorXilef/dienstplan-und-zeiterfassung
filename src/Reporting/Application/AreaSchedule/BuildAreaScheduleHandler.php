@@ -6,8 +6,10 @@ namespace App\Reporting\Application\AreaSchedule;
 
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -136,6 +138,12 @@ final readonly class BuildAreaScheduleHandler
         /** @var list<StaffMemberRecord> $unassignedStaff */
         $unassignedStaff = [];
 
+        /** @var array<string, string> $allAreaNamesById */
+        $allAreaNamesById = [];
+        foreach ($allAreas as $area) {
+            $allAreaNamesById[$area->id->toString()] = $area->name;
+        }
+
         /** @var array<string, FacilityAreaSummary> $allowedAreasById */
         $allowedAreasById = [];
         foreach ($allowedAreas as $area) {
@@ -182,6 +190,8 @@ final readonly class BuildAreaScheduleHandler
                 areaId: $areaIdString,
                 areaName: $area->name,
                 staffMembers: $members,
+                allStaffMembers: $snapshot->staffMembers,
+                allAreaNamesById: $allAreaNamesById,
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
                 facilityCarrierId: $facility->carrierId,
@@ -193,6 +203,8 @@ final readonly class BuildAreaScheduleHandler
                 areaId: null,
                 areaName: self::UNASSIGNED_AREA_LABEL,
                 staffMembers: $unassignedStaff,
+                allStaffMembers: $snapshot->staffMembers,
+                allAreaNamesById: $allAreaNamesById,
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
                 facilityCarrierId: $facility->carrierId,
@@ -225,12 +237,16 @@ final readonly class BuildAreaScheduleHandler
 
     /**
      * @param list<StaffMemberRecord>           $staffMembers
+     * @param list<StaffMemberRecord>           $allStaffMembers
+     * @param array<string, string>             $allAreaNamesById
      * @param array<string, EmployeeWeekRecord> $rowsByStaffId
      */
     private function buildAreaGroup(
         ?string $areaId,
         string $areaName,
         array $staffMembers,
+        array $allStaffMembers,
+        array $allAreaNamesById,
         array $rowsByStaffId,
         BuildAreaScheduleQuery $query,
         ?\App\SharedKernel\Domain\CarrierId $facilityCarrierId = null,
@@ -248,6 +264,8 @@ final readonly class BuildAreaScheduleHandler
         foreach ($staffMembers as $staff) {
             $weekRow = $rowsByStaffId[$staff->id->toString()] ?? null;
             $maskSensitive = $this->accessPolicy->shouldMaskSensitiveNote($query->actor, $query->facilityId, $staff, $facilityCarrierId);
+            $canViewPrivateNote = $query->actor->hasEffectivePermission(Permission::ScheduleViewSensitive)
+                || ($query->actor->getLinkedStaffId()?->equals($staff->id) ?? false);
 
             /** @var array<int, AreaScheduleDayCellView> $dayCells */
             $dayCells = [];
@@ -280,6 +298,12 @@ final readonly class BuildAreaScheduleHandler
                 }
 
                 $displayNote = $this->resolveDisplayNote($dayRecord, $maskSensitive);
+                $dayEvents = $this->buildHomeDayEventViews(
+                    events: $dayRecord->dayEvents ?? [],
+                    homeAreaId: $areaId,
+                    allAreaNamesById: $allAreaNamesById,
+                    canViewPrivateNote: $canViewPrivateNote,
+                );
 
                 $dayCells[$day] = new AreaScheduleDayCellView(
                     dayOfWeek: $day,
@@ -287,6 +311,7 @@ final readonly class BuildAreaScheduleHandler
                     block2Formatted: $this->formatBlock($dayRecord?->block2),
                     displayNote: $displayNote,
                     isOnDuty: $isOnDuty,
+                    dayEvents: $dayEvents,
                 );
             }
 
@@ -297,6 +322,73 @@ final readonly class BuildAreaScheduleHandler
                 days: $dayCells,
                 shortName: $staff->shortName,
             );
+        }
+
+        /** @var list<AreaScheduleStaffEntryView> $incomingSupportEntries */
+        $incomingSupportEntries = [];
+        if ($areaId !== null) {
+            foreach ($allStaffMembers as $guestStaff) {
+                $guestHomeAreaId = $guestStaff->areaId?->toString();
+                if ($guestHomeAreaId === $areaId) {
+                    continue;
+                }
+
+                $guestWeekRow = $rowsByStaffId[$guestStaff->id->toString()] ?? null;
+                if ($guestWeekRow === null) {
+                    continue;
+                }
+
+                $hasAnyIncoming = false;
+                /** @var array<int, AreaScheduleDayCellView> $guestDayCells */
+                $guestDayCells = [];
+                $homeLabel = $guestHomeAreaId !== null
+                    ? ($allAreaNamesById[$guestHomeAreaId] ?? self::UNASSIGNED_AREA_LABEL)
+                    : 'Springer';
+
+                for ($day = 1; $day <= 5; ++$day) {
+                    $guestDayRecord = $guestWeekRow->days[$day] ?? null;
+                    /** @var list<AreaScheduleDayEventView> $incomingEvents */
+                    $incomingEvents = [];
+                    foreach ($guestDayRecord->dayEvents ?? [] as $event) {
+                        if (!$event->countsInGroupCoverage || $event->targetAreaId === null) {
+                            continue;
+                        }
+                        if ($event->targetAreaId->toString() !== $areaId) {
+                            continue;
+                        }
+                        $hasAnyIncoming = true;
+                        $timeRange = $event->timeRangeFormatted();
+                        $label = $timeRange !== null
+                            ? sprintf('Aushilfe aus %s: %s', $homeLabel, $timeRange)
+                            : sprintf('Aushilfe aus %s', $homeLabel);
+                        $incomingEvents[] = new AreaScheduleDayEventView(
+                            label: $label,
+                            variant: 'incoming',
+                            privateNote: null,
+                            enteredByEmployee: $event->enteredByEmployee,
+                        );
+                    }
+
+                    $guestDayCells[$day] = new AreaScheduleDayCellView(
+                        dayOfWeek: $day,
+                        block1Formatted: null,
+                        block2Formatted: null,
+                        displayNote: null,
+                        isOnDuty: $incomingEvents !== [],
+                        dayEvents: $incomingEvents,
+                    );
+                }
+
+                if ($hasAnyIncoming) {
+                    $incomingSupportEntries[] = new AreaScheduleStaffEntryView(
+                        staffId: $guestStaff->id->toString(),
+                        displayName: $guestStaff->displayName,
+                        isActive: $guestStaff->isActive,
+                        days: $guestDayCells,
+                        shortName: $guestStaff->shortName,
+                    );
+                }
+            }
         }
 
         /** @var array<int, AreaDayCoverageView> $dailyCoverage */
@@ -315,7 +407,48 @@ final readonly class BuildAreaScheduleHandler
             areaName: $areaName,
             staffEntries: $entries,
             dailyCoverage: $dailyCoverage,
+            incomingSupportEntries: $incomingSupportEntries,
         );
+    }
+
+    /**
+     * @param list<DayEventRecord>  $events
+     * @param array<string, string> $allAreaNamesById
+     *
+     * @return list<AreaScheduleDayEventView>
+     */
+    private function buildHomeDayEventViews(
+        array $events,
+        ?string $homeAreaId,
+        array $allAreaNamesById,
+        bool $canViewPrivateNote,
+    ): array {
+        $views = [];
+        foreach ($events as $event) {
+            $timeRange = $event->timeRangeFormatted();
+            $targetAreaId = $event->targetAreaId?->toString();
+            if ($event->countsInGroupCoverage && $targetAreaId !== null && $targetAreaId !== $homeAreaId) {
+                $targetName = $allAreaNamesById[$targetAreaId] ?? 'anderer Bereich';
+                $label = $timeRange !== null
+                    ? sprintf('Aushilfe in %s: %s', $targetName, $timeRange)
+                    : sprintf('Aushilfe in %s', $targetName);
+                $variant = 'outgoing';
+            } else {
+                $label = $timeRange !== null
+                    ? sprintf('%s %s', $event->title, $timeRange)
+                    : $event->title;
+                $variant = $event->countsInGroupCoverage ? 'neutral' : 'non-coverage';
+            }
+
+            $views[] = new AreaScheduleDayEventView(
+                label: $label,
+                variant: $variant,
+                privateNote: $canViewPrivateNote ? $event->privateNote : null,
+                enteredByEmployee: $event->enteredByEmployee,
+            );
+        }
+
+        return $views;
     }
 
     /**

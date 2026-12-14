@@ -4,6 +4,7 @@ import './styles/absence-requests.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
+import { initMyEventsForm } from './schedule/my-events-form.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
@@ -64,6 +65,11 @@ function initWorkspace(): void {
   const staffFormRoot = document.querySelector<HTMLElement>('[data-staff-form]');
   if (staffFormRoot) {
     initStaffForm(staffFormRoot);
+  }
+
+  const myEventsForm = document.querySelector<HTMLFormElement>('[data-my-events-form]');
+  if (myEventsForm) {
+    initMyEventsForm(myEventsForm);
   }
 }
 

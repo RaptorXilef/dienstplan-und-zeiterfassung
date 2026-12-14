@@ -14,8 +14,11 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
+use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\ResolvedWeekContract;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -28,9 +31,11 @@ use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Application\SaveWeekSchedule\DayEventInputParser;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
 use App\ShiftPlanning\Application\View\AnnualCountersView;
+use App\ShiftPlanning\Application\View\DayEventView;
 use App\ShiftPlanning\Application\View\DayScheduleView;
 use App\ShiftPlanning\Application\View\EmployeeWeekView;
 use App\ShiftPlanning\Application\View\ShiftBlockView;
@@ -72,6 +77,7 @@ final readonly class WeekScheduleCalculatorService
         private ?StaffingCoverageEvaluatorInterface $coverageEvaluator = null,
         private ?ApprovedAbsenceLookupInterface $approvedAbsenceLookup = null,
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private DayEventInputParser $dayEventParser = new DayEventInputParser(),
     ) {
     }
 
@@ -210,8 +216,21 @@ final readonly class WeekScheduleCalculatorService
 
             $resolvedTargetWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $isoWeek->monday());
 
+            $automationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
+            /** @var array<string, DayEventTemplateRecord> $templatesById */
+            $templatesById = [];
+            foreach ($automationConfig->effectiveDayEventTemplates() as $template) {
+                $templatesById[$template->id] = $template;
+            }
+            /** @var array<string, true> $validAreaIdSet */
+            $validAreaIdSet = [];
+            foreach ($areaNamesById as $areaKey => $_areaLabel) {
+                $validAreaIdSet[$areaKey] = true;
+            }
+
             // Target week: either live preview override or persisted record
             if ($targetOverrideInput !== null) {
+                $isOwnRowForParse = $this->policy->isOwnStaffRow($actor, $staff);
                 $targetData = $this->buildOverrideWeekData(
                     staff: $staff,
                     resolvedWeek: $resolvedTargetWeek,
@@ -219,6 +238,10 @@ final readonly class WeekScheduleCalculatorService
                     persistedRow: $targetPersistedRow,
                     facilityDayNotices: $targetNotices,
                     canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
+                    canViewPrivateNote: $this->policy->canViewEventPrivateNote($actor, $isOwnRowForParse),
+                    actorDisplayName: $actor->getDisplayName(),
+                    templatesById: $templatesById,
+                    validAreaIdSet: $validAreaIdSet,
                     applyScheduleActualCorrections: $applyScheduleActualCorrections,
                 );
                 $weeklyWorkDaysOverride = $targetOverrideInput->weeklyWorkDaysOverride;
@@ -249,6 +272,7 @@ final readonly class WeekScheduleCalculatorService
                 staff: $staff,
                 resolvedWeek: $resolvedTargetWeek,
                 areaName: $staff->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null,
+                areaNamesById: $areaNamesById,
                 actor: $actor,
                 facility: $facility,
                 workdays: $workdays,
@@ -272,6 +296,11 @@ final readonly class WeekScheduleCalculatorService
             actor: $actor,
         );
 
+        $activeEventTemplates = array_map(
+            static fn (DayEventTemplateRecord $template): array => $template->toViewArray(),
+            ($snapshot->automationConfig ?? AutomationConfigRecord::empty())->activeDayEventTemplates(),
+        );
+
         return $this->createWeekScheduleView(
             facility: $facility,
             areas: $areas,
@@ -284,13 +313,15 @@ final readonly class WeekScheduleCalculatorService
             facilityDayNotices: $targetNotices,
             rows: $rows,
             coverageReport: $coverageReport,
+            dayEventTemplates: $activeEventTemplates,
         );
     }
 
     /**
-     * @param list<FacilityAreaSummary> $areas
-     * @param array<int, string>        $facilityDayNotices
-     * @param list<EmployeeWeekView>    $rows
+     * @param list<FacilityAreaSummary>  $areas
+     * @param array<int, string>         $facilityDayNotices
+     * @param list<EmployeeWeekView>     $rows
+     * @param list<array<string, mixed>> $dayEventTemplates
      */
     private function createWeekScheduleView(
         FacilitySummary $facility,
@@ -304,6 +335,7 @@ final readonly class WeekScheduleCalculatorService
         array $facilityDayNotices,
         array $rows,
         ?WeekCoverageReport $coverageReport = null,
+        array $dayEventTemplates = [],
     ): WeekScheduleView {
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
@@ -371,6 +403,7 @@ final readonly class WeekScheduleCalculatorService
             hasSensitiveAccess: $this->policy->canViewSensitive($actor),
             rows: $rows,
             coverageReport: $coverageReport,
+            dayEventTemplates: $dayEventTemplates,
         );
     }
 
@@ -400,11 +433,25 @@ final readonly class WeekScheduleCalculatorService
             return null;
         }
 
+        $automationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
+        /** @var array<string, DayEventTemplateRecord> $templatesById */
+        $templatesById = [];
+        foreach ($automationConfig->effectiveDayEventTemplates() as $template) {
+            $templatesById[$template->id] = $template;
+        }
+        /** @var array<string, true> $validAreaIdSet */
+        $validAreaIdSet = [];
+        foreach ($areaNamesById as $areaKey => $_areaLabel) {
+            $validAreaIdSet[$areaKey] = true;
+        }
+
         $effectiveRowsByStaff = $persistedWeekRows;
         foreach ($overrideEmployeeInputs as $staffIdString => $overrideInput) {
+            $persistedRow = $persistedWeekRows[$staffIdString] ?? null;
             $days = [];
             for ($day = 1; $day <= 5; ++$day) {
                 $dayInput = $overrideInput->days[$day] ?? null;
+                $persistedDay = $persistedRow?->days[$day] ?? null;
                 if ($dayInput === null) {
                     continue;
                 }
@@ -425,7 +472,28 @@ final readonly class WeekScheduleCalculatorService
                 $rawNote = $dayInput->dayNote;
                 $dayNote = ($rawNote !== null && trim($rawNote) !== '') ? trim($rawNote) : null;
 
-                if ($block1 === null && $block2 === null && $dayNote === null) {
+                if ($dayInput->dayEvents !== null) {
+                    $previewCounter = 0;
+                    $dayEvents = $this->dayEventParser->parseList(
+                        inputs: $dayInput->dayEvents,
+                        existingEvents: $persistedDay->dayEvents ?? [],
+                        templatesById: $templatesById,
+                        validAreaIdSet: $validAreaIdSet,
+                        employeeName: $staffIdString,
+                        dayOfWeek: $day,
+                        canViewPrivateNote: true,
+                        actorDisplayName: $actor->getDisplayName(),
+                        idFactory: static function () use (&$previewCounter): string {
+                            ++$previewCounter;
+
+                            return sprintf('preview-evt-%d', $previewCounter);
+                        },
+                    );
+                } else {
+                    $dayEvents = $persistedDay->dayEvents ?? [];
+                }
+
+                if ($block1 === null && $block2 === null && $dayNote === null && $dayEvents === []) {
                     continue;
                 }
 
@@ -434,6 +502,7 @@ final readonly class WeekScheduleCalculatorService
                     block1: $block1,
                     block2: $block2,
                     dayNote: $dayNote,
+                    dayEvents: $dayEvents,
                 );
             }
 
@@ -536,6 +605,7 @@ final readonly class WeekScheduleCalculatorService
      *         manualOvertimeCorrectionMinutes: int,
      *         weeklyHoursOverride: ?float,
      *         isExternalWorkDay: bool,
+     *         dayEvents: list<DayEventRecord>,
      *     }>,
      * }
      */
@@ -611,6 +681,7 @@ final readonly class WeekScheduleCalculatorService
                 'manualOvertimeCorrectionMinutes' => $record->manualOvertimeCorrectionMinutes ?? 0,
                 'weeklyHoursOverride' => $record?->weeklyHoursOverride,
                 'isExternalWorkDay' => $isExternal,
+                'dayEvents' => $record->dayEvents ?? [],
             ];
         }
 
@@ -622,7 +693,9 @@ final readonly class WeekScheduleCalculatorService
     }
 
     /**
-     * @param array<int, string> $facilityDayNotices
+     * @param array<int, string>                    $facilityDayNotices
+     * @param array<string, DayEventTemplateRecord> $templatesById
+     * @param array<string, true>                   $validAreaIdSet
      *
      * @return array{
      *     entries: list<DailyShiftEntry>,
@@ -641,6 +714,7 @@ final readonly class WeekScheduleCalculatorService
      *         manualOvertimeCorrectionMinutes: int,
      *         weeklyHoursOverride: ?float,
      *         isExternalWorkDay: bool,
+     *         dayEvents: list<DayEventRecord>,
      *     }>,
      * }
      */
@@ -651,6 +725,10 @@ final readonly class WeekScheduleCalculatorService
         ?EmployeeWeekRecord $persistedRow,
         array $facilityDayNotices,
         bool $canEditOvertimeCorrections,
+        bool $canViewPrivateNote,
+        string $actorDisplayName,
+        array $templatesById,
+        array $validAreaIdSet,
         bool $applyScheduleActualCorrections = true,
     ): array {
         $entries = [];
@@ -736,6 +814,27 @@ final readonly class WeekScheduleCalculatorService
                 note: $normalizedNote,
             );
 
+            if ($dayInput !== null && $dayInput->dayEvents !== null) {
+                $previewCounter = 0;
+                $dayEvents = $this->dayEventParser->parseList(
+                    inputs: $dayInput->dayEvents,
+                    existingEvents: $persistedDay->dayEvents ?? [],
+                    templatesById: $templatesById,
+                    validAreaIdSet: $validAreaIdSet,
+                    employeeName: $staff->displayName,
+                    dayOfWeek: $day,
+                    canViewPrivateNote: $canViewPrivateNote,
+                    actorDisplayName: $actorDisplayName,
+                    idFactory: static function () use (&$previewCounter): string {
+                        ++$previewCounter;
+
+                        return sprintf('preview-evt-%d', $previewCounter);
+                    },
+                );
+            } else {
+                $dayEvents = $persistedDay->dayEvents ?? [];
+            }
+
             $dayStates[$day] = [
                 'block1' => $firstInput->isEmpty() ? null : new ShiftBlockView($firstInput->start?->format(), $firstInput->end?->format()),
                 'block2' => $secondInput->isEmpty() ? null : new ShiftBlockView($secondInput->start?->format(), $secondInput->end?->format()),
@@ -750,6 +849,7 @@ final readonly class WeekScheduleCalculatorService
                 'manualOvertimeCorrectionMinutes' => $overtimeMinutes,
                 'weeklyHoursOverride' => $weeklyHoursOverride,
                 'isExternalWorkDay' => $isExternal,
+                'dayEvents' => $dayEvents,
             ];
         }
 
@@ -776,7 +876,9 @@ final readonly class WeekScheduleCalculatorService
      *     manualOvertimeCorrectionMinutes: int,
      *     weeklyHoursOverride: ?float,
      *     isExternalWorkDay: bool,
+     *     dayEvents: list<DayEventRecord>,
      * }> $dayStates
+     * @param array<string, string>               $areaNamesById
      * @param list<ShiftValidationError>          $validationErrors
      * @param array<string, ApprovedAbsenceBadge> $staffAbsenceBadgesByDate
      */
@@ -784,6 +886,7 @@ final readonly class WeekScheduleCalculatorService
         StaffMemberRecord $staff,
         ResolvedWeekContract $resolvedWeek,
         ?string $areaName,
+        array $areaNamesById,
         AuthenticatedActorInterface $actor,
         FacilitySummary $facility,
         array $workdays,
@@ -799,6 +902,7 @@ final readonly class WeekScheduleCalculatorService
         $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow);
         $canViewBalances = $this->policy->canViewBalances($actor, $isOwnRow);
         $canViewSensitive = $this->policy->canViewSensitive($actor);
+        $canViewEventPrivateNote = $this->policy->canViewEventPrivateNote($actor, $isOwnRow);
         $canViewRemainingHours = $actor->hasEffectivePermission(Permission::ScheduleEdit)
             || $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
         $maskSensitiveNotes = $this->policy->shouldMaskSensitiveNote($actor, $staff, $isOwnRow);
@@ -857,6 +961,14 @@ final readonly class WeekScheduleCalculatorService
                 isInactiveDay: $isInactiveDay,
                 inactiveReason: $inactiveReason,
                 isExternalWorkDay: $state['isExternalWorkDay'],
+                dayEvents: array_map(
+                    static fn (DayEventRecord $event): DayEventView => DayEventView::fromRecord(
+                        event: $event,
+                        areaNamesById: $areaNamesById,
+                        canViewPrivateNote: $canViewEventPrivateNote,
+                    ),
+                    $state['dayEvents'],
+                ),
             );
         }
 

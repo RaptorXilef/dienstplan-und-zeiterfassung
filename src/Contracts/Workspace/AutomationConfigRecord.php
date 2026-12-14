@@ -96,12 +96,18 @@ final readonly class AutomationConfigRecord
     public ?FairnessPolicyRecord $fairnessPolicy;
 
     /**
+     * @var list<DayEventTemplateRecord>
+     */
+    public array $dayEventTemplates;
+
+    /**
      * @param list<ShiftTypeRecord>                 $shiftTypes
      * @param list<StaffingRuleRecord>              $staffingRules
      * @param list<WeekTemplateRecord>              $weekTemplates
      * @param list<RecurringPatternRecord>          $recurringPatterns
      * @param list<RollingRotationRecord>           $rollingRotations
      * @param list<EmployeeSchedulingProfileRecord> $employeeProfiles
+     * @param list<DayEventTemplateRecord>          $dayEventTemplates
      */
     public function __construct(
         array $shiftTypes = [],
@@ -111,6 +117,7 @@ final readonly class AutomationConfigRecord
         array $rollingRotations = [],
         array $employeeProfiles = [],
         ?FairnessPolicyRecord $fairnessPolicy = null,
+        array $dayEventTemplates = [],
     ) {
         $sortedShiftTypes = $shiftTypes;
         usort(
@@ -124,6 +131,12 @@ final readonly class AutomationConfigRecord
         }
         ksort($dedupedProfiles);
 
+        $sortedEventTemplates = $dayEventTemplates;
+        usort(
+            $sortedEventTemplates,
+            static fn (DayEventTemplateRecord $left, DayEventTemplateRecord $right): int => [$left->sortOrder, $left->name, $left->id] <=> [$right->sortOrder, $right->name, $right->id],
+        );
+
         $this->shiftTypes = $sortedShiftTypes;
         $this->staffingRules = $staffingRules;
         $this->weekTemplates = $weekTemplates;
@@ -131,6 +144,7 @@ final readonly class AutomationConfigRecord
         $this->rollingRotations = $rollingRotations;
         $this->employeeProfiles = array_values($dedupedProfiles);
         $this->fairnessPolicy = $fairnessPolicy;
+        $this->dayEventTemplates = $sortedEventTemplates;
     }
 
     public static function empty(): self
@@ -178,6 +192,7 @@ final readonly class AutomationConfigRecord
             rollingRotations: $this->rollingRotations,
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
     }
 
@@ -194,6 +209,7 @@ final readonly class AutomationConfigRecord
             rollingRotations: $this->rollingRotations,
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
     }
 
@@ -210,6 +226,7 @@ final readonly class AutomationConfigRecord
             rollingRotations: $this->rollingRotations,
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
     }
 
@@ -226,6 +243,7 @@ final readonly class AutomationConfigRecord
             rollingRotations: $this->rollingRotations,
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
     }
 
@@ -242,6 +260,7 @@ final readonly class AutomationConfigRecord
             rollingRotations: $rollingRotations,
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
     }
 
@@ -258,6 +277,7 @@ final readonly class AutomationConfigRecord
             rollingRotations: $this->rollingRotations,
             employeeProfiles: $employeeProfiles,
             fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
     }
 
@@ -271,7 +291,68 @@ final readonly class AutomationConfigRecord
             rollingRotations: $this->rollingRotations,
             employeeProfiles: $this->employeeProfiles,
             fairnessPolicy: $fairnessPolicy,
+            dayEventTemplates: $this->dayEventTemplates,
         );
+    }
+
+    /**
+     * @param list<DayEventTemplateRecord> $dayEventTemplates
+     */
+    public function withDayEventTemplates(array $dayEventTemplates): self
+    {
+        return new self(
+            shiftTypes: $this->shiftTypes,
+            staffingRules: $this->staffingRules,
+            weekTemplates: $this->weekTemplates,
+            recurringPatterns: $this->recurringPatterns,
+            rollingRotations: $this->rollingRotations,
+            employeeProfiles: $this->employeeProfiles,
+            fairnessPolicy: $this->fairnessPolicy,
+            dayEventTemplates: $dayEventTemplates,
+        );
+    }
+
+    /**
+     * @return list<DayEventTemplateRecord>
+     */
+    public function effectiveDayEventTemplates(): array
+    {
+        return $this->dayEventTemplates !== []
+            ? $this->dayEventTemplates
+            : DayEventTemplateRecord::deterministicDefaults();
+    }
+
+    /**
+     * @return list<DayEventTemplateRecord>
+     */
+    public function activeDayEventTemplates(): array
+    {
+        return array_values(array_filter(
+            $this->effectiveDayEventTemplates(),
+            static fn (DayEventTemplateRecord $template): bool => $template->isActive,
+        ));
+    }
+
+    /**
+     * @return list<DayEventTemplateRecord>
+     */
+    public function selfEntryDayEventTemplates(): array
+    {
+        return array_values(array_filter(
+            $this->effectiveDayEventTemplates(),
+            static fn (DayEventTemplateRecord $template): bool => $template->isActive && $template->allowEmployeeSelfEntry,
+        ));
+    }
+
+    public function findDayEventTemplateById(string $id): ?DayEventTemplateRecord
+    {
+        foreach ($this->effectiveDayEventTemplates() as $template) {
+            if ($template->id === $id) {
+                return $template;
+            }
+        }
+
+        return null;
     }
 
     public function findEmployeeProfile(StaffId $staffId): ?EmployeeSchedulingProfileRecord

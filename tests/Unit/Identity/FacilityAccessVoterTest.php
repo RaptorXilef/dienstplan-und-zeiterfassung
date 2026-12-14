@@ -230,7 +230,7 @@ final class FacilityAccessVoterTest extends TestCase
         $allFacilityPerms = Permission::facilityScopedPermissions();
 
         // 1. SuperAdmin & Admin: granted all facility-scoped permissions across all facilities (except own-staff permissions without linkedStaffId)
-        $requiresLinkedStaff = [Permission::TimeTrackingClockOwn, Permission::AbsenceRequestSubmitOwn];
+        $requiresLinkedStaff = [Permission::TimeTrackingClockOwn, Permission::AbsenceRequestSubmitOwn, Permission::DayEventSubmitOwn];
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffA : $subjectArea1A;
             $subjectB = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffB : $subjectArea1B;
@@ -338,6 +338,7 @@ final class FacilityAccessVoterTest extends TestCase
                     Permission::ScheduleViewPublic,
                     Permission::TimeTrackingClockOwn,
                     Permission::AbsenceRequestSubmitOwn,
+                    Permission::DayEventSubmitOwn,
                 ],
                 true,
             )
@@ -355,6 +356,8 @@ final class FacilityAccessVoterTest extends TestCase
         yield 'mitarbeiter A denied clock own for other staffId' => [$mitarbeiterA, Permission::TimeTrackingClockOwn->value, $subjectOtherStaffA, VoterInterface::ACCESS_DENIED];
         yield 'mitarbeiter unlinked A denied submit own absence' => [$mitarbeiterUnlinkedA, Permission::AbsenceRequestSubmitOwn->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'mitarbeiter A denied submit own absence for other staffId' => [$mitarbeiterA, Permission::AbsenceRequestSubmitOwn->value, $subjectOtherStaffA, VoterInterface::ACCESS_DENIED];
+        yield 'mitarbeiter unlinked A denied submit own day event' => [$mitarbeiterUnlinkedA, Permission::DayEventSubmitOwn->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
+        yield 'mitarbeiter A denied submit own day event for other staffId' => [$mitarbeiterA, Permission::DayEventSubmitOwn->value, $subjectOtherStaffA, VoterInterface::ACCESS_DENIED];
     }
 
     public function testAbstainsOnUnsupportedAttributeOrSubject(): void

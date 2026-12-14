@@ -9,6 +9,8 @@ use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\DayEventRecord;
+use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -277,6 +279,27 @@ final readonly class WorkspaceSnapshotSerializer
             if ($day->actualRecordedByDisplayName !== null) {
                 $item['actual_recorded_by_display_name'] = $day->actualRecordedByDisplayName;
             }
+            if ($day->dayEvents !== []) {
+                $item['day_events'] = array_map(
+                    static fn (DayEventRecord $event): array => [
+                        'id' => $event->id,
+                        'template_id' => $event->templateId,
+                        'code' => $event->code,
+                        'title' => $event->title,
+                        'start_hour' => $event->startHour,
+                        'start_minute' => $event->startMinute,
+                        'end_hour' => $event->endHour,
+                        'end_minute' => $event->endMinute,
+                        'counts_in_group_coverage' => $event->countsInGroupCoverage,
+                        'target_area_id' => $event->targetAreaId?->toString(),
+                        'note' => $event->note,
+                        'private_note' => $event->privateNote,
+                        'entered_by_employee' => $event->enteredByEmployee,
+                        'created_by_display_name' => $event->createdByDisplayName,
+                    ],
+                    $day->dayEvents,
+                );
+            }
 
             $serialized[$dayOfWeek] = $item;
         }
@@ -297,6 +320,30 @@ final readonly class WorkspaceSnapshotSerializer
                 throw new InvalidWorkspaceArchiveException('Tageseintrag ist ungueltig.');
             }
 
+            $dayEvents = [];
+            foreach ($this->optionalList($dayRaw, 'day_events') as $eventIndex => $eventRaw) {
+                if (!is_array($eventRaw)) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Tagesereignis #%d ist ungueltig.', $eventIndex));
+                }
+                $targetAreaRaw = $this->optionalString($eventRaw, 'target_area_id');
+                $dayEvents[] = new DayEventRecord(
+                    id: $this->requireString($eventRaw, 'id'),
+                    templateId: $this->optionalString($eventRaw, 'template_id'),
+                    code: $this->optionalString($eventRaw, 'code') ?? 'custom',
+                    title: $this->requireString($eventRaw, 'title'),
+                    startHour: $this->optionalInt($eventRaw, 'start_hour'),
+                    startMinute: $this->optionalInt($eventRaw, 'start_minute'),
+                    endHour: $this->optionalInt($eventRaw, 'end_hour'),
+                    endMinute: $this->optionalInt($eventRaw, 'end_minute'),
+                    countsInGroupCoverage: $this->optionalBool($eventRaw, 'counts_in_group_coverage', false),
+                    targetAreaId: $targetAreaRaw !== null ? AreaId::fromString($targetAreaRaw) : null,
+                    note: $this->optionalString($eventRaw, 'note'),
+                    privateNote: $this->optionalString($eventRaw, 'private_note'),
+                    enteredByEmployee: $this->optionalBool($eventRaw, 'entered_by_employee', false),
+                    createdByDisplayName: $this->optionalString($eventRaw, 'created_by_display_name'),
+                );
+            }
+
             $dayOfWeek = $this->requireInt($dayRaw, 'day_of_week');
             $days[$dayOfWeek] = new DayEntryRecord(
                 dayOfWeek: $dayOfWeek,
@@ -313,6 +360,7 @@ final readonly class WorkspaceSnapshotSerializer
                 actualBreakCorrectionMinutes: $this->optionalInt($dayRaw, 'actual_break_correction_minutes'),
                 actualCorrectionReason: $this->optionalString($dayRaw, 'actual_correction_reason'),
                 actualRecordedByDisplayName: $this->optionalString($dayRaw, 'actual_recorded_by_display_name'),
+                dayEvents: $dayEvents,
             );
         }
 
@@ -328,6 +376,7 @@ final readonly class WorkspaceSnapshotSerializer
      *     rolling_rotations: list<array<string, mixed>>,
      *     employee_profiles: list<array<string, mixed>>,
      *     fairness_policy: ?array<string, mixed>,
+     *     day_event_templates: list<array<string, mixed>>,
      * }
      */
     public function automationConfigToArray(AutomationConfigRecord $config): array
@@ -455,6 +504,20 @@ final readonly class WorkspaceSnapshotSerializer
                 'default_max_late_shifts_per_month' => $config->fairnessPolicy->defaultMaxLateShiftsPerMonth,
                 'default_max_late_shifts_per_weekday_in_month' => $this->weekdayIntMapToArray($config->fairnessPolicy->defaultMaxLateShiftsPerWeekdayInMonth),
             ] : null,
+            'day_event_templates' => array_map(
+                static fn (DayEventTemplateRecord $template): array => [
+                    'id' => $template->id,
+                    'code' => $template->code,
+                    'name' => $template->name,
+                    'counts_in_group_coverage' => $template->countsInGroupCoverage,
+                    'requires_target_area' => $template->requiresTargetArea,
+                    'allow_employee_self_entry' => $template->allowEmployeeSelfEntry,
+                    'supports_private_note' => $template->supportsPrivateNote,
+                    'sort_order' => $template->sortOrder,
+                    'is_active' => $template->isActive,
+                ],
+                $config->dayEventTemplates,
+            ),
         ];
     }
 
@@ -637,6 +700,24 @@ final readonly class WorkspaceSnapshotSerializer
             );
         }
 
+        $dayEventTemplates = [];
+        foreach ($this->optionalList($data, 'day_event_templates') as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Tagesereignis-Vorlage #%d ist ungueltig.', $index));
+            }
+            $dayEventTemplates[] = new DayEventTemplateRecord(
+                id: $this->requireString($raw, 'id'),
+                code: $this->requireString($raw, 'code'),
+                name: $this->requireString($raw, 'name'),
+                countsInGroupCoverage: $this->optionalBool($raw, 'counts_in_group_coverage', false),
+                requiresTargetArea: $this->optionalBool($raw, 'requires_target_area', false),
+                allowEmployeeSelfEntry: $this->optionalBool($raw, 'allow_employee_self_entry', false),
+                supportsPrivateNote: $this->optionalBool($raw, 'supports_private_note', false),
+                sortOrder: $this->optionalInt($raw, 'sort_order') ?? 0,
+                isActive: $this->optionalBool($raw, 'is_active', true),
+            );
+        }
+
         return new AutomationConfigRecord(
             shiftTypes: $shiftTypes,
             staffingRules: $staffingRules,
@@ -645,6 +726,7 @@ final readonly class WorkspaceSnapshotSerializer
             rollingRotations: $rollingRotations,
             employeeProfiles: $employeeProfiles,
             fairnessPolicy: $fairnessPolicy,
+            dayEventTemplates: $dayEventTemplates,
         );
     }
 

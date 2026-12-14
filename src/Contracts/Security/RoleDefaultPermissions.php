@@ -40,6 +40,7 @@ final readonly class RoleDefaultPermissions
                 Permission::TimeTrackingEditRetroactive,
                 Permission::AbsenceRequestSubmitOwn,
                 Permission::AbsenceRequestManage,
+                Permission::DayEventSubmitOwn,
             ],
 
             UserRole::Carrier => [
@@ -75,6 +76,7 @@ final readonly class RoleDefaultPermissions
                 Permission::TimeTrackingEditRetroactive,
                 Permission::AbsenceRequestSubmitOwn,
                 Permission::AbsenceRequestManage,
+                Permission::DayEventSubmitOwn,
             ],
 
             UserRole::Planer => [
@@ -85,6 +87,7 @@ final readonly class RoleDefaultPermissions
                 Permission::TimeTrackingClockOwn,
                 Permission::TimeTrackingViewAll,
                 Permission::AbsenceRequestSubmitOwn,
+                Permission::DayEventSubmitOwn,
             ],
 
             UserRole::Mitarbeiter => [
@@ -93,6 +96,7 @@ final readonly class RoleDefaultPermissions
                 Permission::EmployeeViewOwnRecords,
                 Permission::TimeTrackingClockOwn,
                 Permission::AbsenceRequestSubmitOwn,
+                Permission::DayEventSubmitOwn,
             ],
         };
     }

@@ -72,8 +72,8 @@
 
 ### Phase 8A & 8B: Erweiterte Stammdaten, Flexible Arbeitswoche & Tagesereignisse
 
-- [x **8A:** Zeitraum-Vertragsphasen (`von - bis`), ungleichmaessige Tagesstunden-Verteilung (z. B. 4x 6h + 1x 8h), flexible 3-/4-Tage-Woche (fest, automatisch optimal oder aus Auswahl + `Frei` vs. externer Arbeitstag wie `IT-Tag`), Live-Restzeit-/Ueberplanungs-Anzeige im manuellen Wochenplan, Geburtsdatum (auto ArbZG/JArbSchG), Bildungsstand + Fachkraft-Flag, Kita-Zusatzfunktionen, Zusatzurlaub, Plan-Kuerzel & Ein-/Austritt inkl. anteiligem Urlaubsrechner (siehe `06-stammdaten-und-tagesereignisse.md` Abschnitt 1)
-- [ ] **8B:** Strukturierte Tagesereignisse & Vorlagen (`Springen` in Zielgruppe, `MPA`, `Homeoffice`, `Elterngespraech`, `Etagenbesprechung`, `Dienstberatung`, `Jour-Fixe`, Freitext), Mitarbeiter-Selbst-Eintragung (inkl. spontanes Aushelfen in anderer Gruppe) & exakte Gruppenabdeckungs-Wirkung im `StaffingCoverageEvaluator` (siehe `06-stammdaten-und-tagesereignisse.md` Abschnitt 2)
+- [x] **8A:** Zeitraum-Vertragsphasen (`von - bis`), ungleichmaessige Tagesstunden-Verteilung (z. B. 4x 6h + 1x 8h), flexible 3-/4-Tage-Woche (fest, automatisch optimal oder aus Auswahl + `Frei` vs. externer Arbeitstag wie `IT-Tag`), Live-Restzeit-/Ueberplanungs-Anzeige im manuellen Wochenplan, Geburtsdatum (auto ArbZG/JArbSchG), Bildungsstand + Fachkraft-Flag, Kita-Zusatzfunktionen, Zusatzurlaub, Plan-Kuerzel & Ein-/Austritt inkl. anteiligem Urlaubsrechner (siehe `06-stammdaten-und-tagesereignisse.md` Abschnitt 1)
+- [x] **8B:** Strukturierte Tagesereignisse & Vorlagen (`Springen` in Zielgruppe, `MPA`, `Homeoffice`, `Elterngespraech`, `Etagenbesprechung`, `Dienstberatung`, `Jour-Fixe`, Freitext), Mitarbeiter-Selbst-Eintragung (inkl. spontanes Aushelfen in anderer Gruppe) & exakte Gruppenabdeckungs-Wirkung im `StaffingCoverageEvaluator` (siehe `06-stammdaten-und-tagesereignisse.md` Abschnitt 2)
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 

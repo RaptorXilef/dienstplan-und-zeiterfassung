@@ -7,6 +7,9 @@ namespace App\Automation\Infrastructure\Http;
 use App\Automation\Application\AutomationAccessDeniedException;
 use App\Automation\Application\AutomationAccessPolicy;
 use App\Automation\Application\AutomationConfigService;
+use App\Automation\Application\DayEventTemplates\DeleteDayEventTemplateHandler;
+use App\Automation\Application\DayEventTemplates\RestoreDefaultDayEventTemplatesHandler;
+use App\Automation\Application\DayEventTemplates\SaveDayEventTemplateHandler;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutomationApplySummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
@@ -45,6 +48,9 @@ final class AutomationController extends AbstractController
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly AutomationConfigService $automationService,
+        private readonly SaveDayEventTemplateHandler $saveDayEventTemplateHandler,
+        private readonly DeleteDayEventTemplateHandler $deleteDayEventTemplateHandler,
+        private readonly RestoreDefaultDayEventTemplatesHandler $restoreDefaultDayEventTemplatesHandler,
         private readonly AutomationAccessPolicy $accessPolicy = new AutomationAccessPolicy(),
     ) {
     }
@@ -130,6 +136,100 @@ final class AutomationController extends AbstractController
         }
 
         return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'shift-types']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/event-templates/save', name: 'app_automation_event_template_save', methods: ['POST'])]
+    public function saveDayEventTemplate(string $facilityId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_event_template_save_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        try {
+            $id = trim($request->request->getString('template_id'));
+            $this->saveDayEventTemplateHandler->handle(
+                facilityId: $facility->id,
+                id: $id !== '' ? $id : null,
+                code: $request->request->getString('code'),
+                name: $request->request->getString('name'),
+                countsInGroupCoverage: $request->request->getBoolean('counts_in_group_coverage'),
+                requiresTargetArea: $request->request->getBoolean('requires_target_area'),
+                allowEmployeeSelfEntry: $request->request->getBoolean('allow_employee_self_entry'),
+                supportsPrivateNote: $request->request->getBoolean('supports_private_note'),
+                sortOrder: max(0, $request->request->getInt('sort_order', 0)),
+                isActive: $request->request->getBoolean('is_active', true),
+            );
+            $this->addFlash('success', 'Tagesereignis-Vorlage wurde gespeichert.');
+        } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'event-templates']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/event-templates/{templateId}/toggle-self-entry', name: 'app_automation_event_template_toggle_self_entry', methods: ['POST'])]
+    public function toggleDayEventTemplateSelfEntry(string $facilityId, string $templateId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_event_template_self_entry_'.$templateId, $request->request->getString('_token'));
+
+        try {
+            $updated = $this->saveDayEventTemplateHandler->toggleSelfEntry($facility->id, $templateId);
+            $statusText = $updated->allowEmployeeSelfEntry ? 'erlaubt' : 'gesperrt';
+            $this->addFlash('success', sprintf('Mitarbeiter-Selbst-Eintragung fuer "%s" wurde auf "%s" gestellt.', $updated->name, $statusText));
+        } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'event-templates']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/event-templates/{templateId}/toggle-active', name: 'app_automation_event_template_toggle_active', methods: ['POST'])]
+    public function toggleDayEventTemplateActive(string $facilityId, string $templateId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_event_template_active_'.$templateId, $request->request->getString('_token'));
+
+        try {
+            $updated = $this->saveDayEventTemplateHandler->toggleActive($facility->id, $templateId);
+            $statusText = $updated->isActive ? 'aktiviert' : 'deaktiviert';
+            $this->addFlash('success', sprintf('Tagesereignis-Vorlage "%s" wurde %s.', $updated->name, $statusText));
+        } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'event-templates']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/event-templates/{templateId}/delete', name: 'app_automation_event_template_delete', methods: ['POST'])]
+    public function deleteDayEventTemplate(string $facilityId, string $templateId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_event_template_delete_'.$templateId, $request->request->getString('_token'));
+
+        try {
+            $this->deleteDayEventTemplateHandler->handle($facility->id, $templateId);
+            $this->addFlash('success', 'Tagesereignis-Vorlage wurde entfernt.');
+        } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'event-templates']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/event-templates/restore-defaults', name: 'app_automation_event_template_restore_defaults', methods: ['POST'])]
+    public function restoreDefaultDayEventTemplates(string $facilityId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_event_template_restore_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->restoreDefaultDayEventTemplatesHandler->handle($facility->id);
+            $this->addFlash('success', 'Standard-Tagesereignis-Vorlagen wurden wiederhergestellt.');
+        } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'event-templates']);
     }
 
     #[Route('/facilities/{facilityId}/automation/staffing-rules/save', name: 'app_automation_staffing_rule_save', methods: ['POST'])]

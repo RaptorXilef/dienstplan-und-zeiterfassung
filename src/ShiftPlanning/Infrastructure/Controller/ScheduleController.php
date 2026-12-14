@@ -22,6 +22,7 @@ use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleHandler;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleQuery;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleQuery;
+use App\ShiftPlanning\Application\SaveWeekSchedule\DayEventInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleCommand;
@@ -127,6 +128,7 @@ final class ScheduleController extends AbstractController
             'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
             'canViewAutomation' => $canViewAutomation,
             'canViewRequests' => $canViewRequests,
+            'canSubmitOwnDayEvents' => $this->isGranted(Permission::DayEventSubmitOwn->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
             'canAccessWorkspace' => $canAccessWorkspace,
         ]);
@@ -405,6 +407,33 @@ final class ScheduleController extends AbstractController
                     throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d.', $dayOfWeek));
                 }
 
+                $dayEvents = null;
+                if (array_key_exists('dayEvents', $rawDayData)) {
+                    if (!is_array($rawDayData['dayEvents'])) {
+                        throw new ScheduleInputValidationException('Ungueltiges Format fuer dayEvents.');
+                    }
+                    $dayEvents = [];
+                    foreach ($rawDayData['dayEvents'] as $rawEvent) {
+                        if (!is_array($rawEvent)) {
+                            continue;
+                        }
+                        $dayEvents[] = new DayEventInput(
+                            id: $this->extractNullableString($rawEvent, 'id'),
+                            templateId: $this->extractNullableString($rawEvent, 'templateId'),
+                            code: $this->extractNullableString($rawEvent, 'code') ?? 'custom',
+                            title: $this->extractNullableString($rawEvent, 'title') ?? '',
+                            startTime: $this->extractNullableString($rawEvent, 'start'),
+                            endTime: $this->extractNullableString($rawEvent, 'end'),
+                            countsInGroupCoverage: isset($rawEvent['countsInGroupCoverage']) && (bool) $rawEvent['countsInGroupCoverage'],
+                            targetAreaId: $this->extractNullableString($rawEvent, 'targetAreaId'),
+                            note: $this->extractNullableString($rawEvent, 'note'),
+                            privateNote: $this->extractNullableString($rawEvent, 'privateNote'),
+                            enteredByEmployee: isset($rawEvent['enteredByEmployee']) && (bool) $rawEvent['enteredByEmployee'],
+                            createdByDisplayName: $this->extractNullableString($rawEvent, 'createdByDisplayName'),
+                        );
+                    }
+                }
+
                 $days[$dayOfWeek] = new DayScheduleInput(
                     dayOfWeek: $dayOfWeek,
                     block1Start: $this->extractNullableString($rawDayData, 'block1Start'),
@@ -422,6 +451,7 @@ final class ScheduleController extends AbstractController
                     actualBlock2End: $this->extractNullableString($rawDayData, 'actualBlock2End'),
                     actualBreakCorrectionMinutes: $this->parseNullableIntValue($rawDayData['actualBreakCorrectionMinutes'] ?? null, 'Ist-Pausenkorrektur'),
                     actualCorrectionReason: $this->extractNullableString($rawDayData, 'actualCorrectionReason'),
+                    dayEvents: $dayEvents,
                 );
             }
 

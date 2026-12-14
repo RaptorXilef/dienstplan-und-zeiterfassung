@@ -44,6 +44,9 @@ enum Permission: string
     case AbsenceRequestSubmitOwn = 'absence_request.submit_own';
     case AbsenceRequestManage = 'absence_request.manage';
 
+    // Structured Day Events (facility-scoped)
+    case DayEventSubmitOwn = 'day_event.submit_own';
+
     public function label(): string
     {
         return match ($this) {
@@ -73,6 +76,7 @@ enum Permission: string
             self::TimeTrackingEditRetroactive => 'Stempelzeiten nachtraeglich korrigieren',
             self::AbsenceRequestSubmitOwn => 'Eigene Abwesenheits- und Korrekturantraege stellen',
             self::AbsenceRequestManage => 'Antraege genehmigen, Kontingente und Krankmeldungen verwalten',
+            self::DayEventSubmitOwn => 'Eigene Tagesereignisse eintragen (Elterngespraech / Springen)',
         };
     }
 

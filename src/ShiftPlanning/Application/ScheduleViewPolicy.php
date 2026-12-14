@@ -151,6 +151,11 @@ final readonly class ScheduleViewPolicy
         return !$this->canEditStaffRow($actor, $staff);
     }
 
+    public function canViewEventPrivateNote(AuthenticatedActorInterface $actor, bool $isOwnRow): bool
+    {
+        return $this->canViewSensitive($actor) || $isOwnRow;
+    }
+
     public function isOwnStaffRow(AuthenticatedActorInterface $actor, StaffMemberRecord $staff): bool
     {
         $linkedStaffId = $actor->getLinkedStaffId();

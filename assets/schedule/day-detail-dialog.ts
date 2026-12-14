@@ -1,5 +1,5 @@
 import { formatSignedMinutes, normalizeTimeInput, parseSignedMinutes } from './time-input.ts';
-import type { DayDetailState } from './types.ts';
+import type { DayDetailState, DayEventDto, DayEventTemplateDto, FacilityAreaOption } from './types.ts';
 
 export interface DayDetailDialogContext {
   employeeName: string;
@@ -7,7 +7,25 @@ export interface DayDetailDialogContext {
   state: DayDetailState;
   weeklyWorkDaysOverride: number | null;
   canEditOvertime: boolean;
+  templates: DayEventTemplateDto[];
+  areas: FacilityAreaOption[];
   onApply: (nextState: DayDetailState, nextWeeklyWorkDaysOverride: number | null) => void;
+}
+
+function parseTimeToMinutes(value: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) {
+    return null;
+  }
+  const hour = Number.parseInt(match[1] ?? '', 10);
+  const minute = Number.parseInt(match[2] ?? '', 10);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute) || minute < 0 || minute > 59) {
+    return null;
+  }
+  if (hour < 0 || hour > 24 || (hour === 24 && minute !== 0)) {
+    return null;
+  }
+  return hour * 60 + minute;
 }
 
 export class DayDetailDialogController {
@@ -29,7 +47,20 @@ export class DayDetailDialogController {
   private readonly actualBlock2EndInput: HTMLInputElement | null;
   private readonly actualBreakInput: HTMLInputElement | null;
   private readonly actualReasonInput: HTMLInputElement | null;
+  private readonly eventsListEl: HTMLElement | null;
+  private readonly eventTemplateSelect: HTMLSelectElement | null;
+  private readonly eventTitleInput: HTMLInputElement | null;
+  private readonly eventStartInput: HTMLInputElement | null;
+  private readonly eventEndInput: HTMLInputElement | null;
+  private readonly eventTargetAreaWrap: HTMLElement | null;
+  private readonly eventTargetAreaSelect: HTMLSelectElement | null;
+  private readonly eventCountsCheckbox: HTMLInputElement | null;
+  private readonly eventNoteInput: HTMLInputElement | null;
+  private readonly eventPrivateNoteWrap: HTMLElement | null;
+  private readonly eventPrivateNoteInput: HTMLInputElement | null;
+  private readonly eventAddButton: HTMLButtonElement | null;
   private activeContext: DayDetailDialogContext | null = null;
+  private workingEvents: DayEventDto[] = [];
 
   public constructor(dialog: HTMLDialogElement) {
     const form = dialog.querySelector<HTMLFormElement>('[data-day-detail-form]');
@@ -82,12 +113,25 @@ export class DayDetailDialogController {
       '[data-dialog-field="actualBreakCorrectionMinutes"]'
     );
     this.actualReasonInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualCorrectionReason"]');
+    this.eventsListEl = dialog.querySelector<HTMLElement>('[data-dialog-events-list]');
+    this.eventTemplateSelect = dialog.querySelector<HTMLSelectElement>('[data-event-add-template]');
+    this.eventTitleInput = dialog.querySelector<HTMLInputElement>('[data-event-add-title]');
+    this.eventStartInput = dialog.querySelector<HTMLInputElement>('[data-event-add-start]');
+    this.eventEndInput = dialog.querySelector<HTMLInputElement>('[data-event-add-end]');
+    this.eventTargetAreaWrap = dialog.querySelector<HTMLElement>('[data-event-target-area-wrap]');
+    this.eventTargetAreaSelect = dialog.querySelector<HTMLSelectElement>('[data-event-add-target-area]');
+    this.eventCountsCheckbox = dialog.querySelector<HTMLInputElement>('[data-event-add-counts]');
+    this.eventNoteInput = dialog.querySelector<HTMLInputElement>('[data-event-add-note]');
+    this.eventPrivateNoteWrap = dialog.querySelector<HTMLElement>('[data-event-private-note-wrap]');
+    this.eventPrivateNoteInput = dialog.querySelector<HTMLInputElement>('[data-event-add-private-note]');
+    this.eventAddButton = dialog.querySelector<HTMLButtonElement>('[data-event-add-btn]');
 
     this.bindEvents();
   }
 
   public open(context: DayDetailDialogContext): void {
     this.activeContext = context;
+    this.workingEvents = context.state.dayEvents.map((ev) => ({ ...ev }));
     this.heading.textContent = `Tagesdetails: ${context.employeeName}`;
     this.subheading.textContent = context.weekdayLabel;
     this.clearError();
@@ -128,6 +172,9 @@ export class DayDetailDialogController {
       this.actualReasonInput.value = context.state.actualCorrectionReason;
     }
 
+    this.populateEventControls(context.templates, context.areas);
+    this.renderWorkingEvents();
+
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
@@ -142,6 +189,8 @@ export class DayDetailDialogController {
       this.actualBlock1EndInput,
       this.actualBlock2StartInput,
       this.actualBlock2EndInput,
+      this.eventStartInput,
+      this.eventEndInput,
     ];
     for (const input of timeInputs) {
       if (!input) {
@@ -152,10 +201,232 @@ export class DayDetailDialogController {
       });
     }
 
+    if (this.eventTemplateSelect) {
+      this.eventTemplateSelect.addEventListener('change', () => {
+        this.syncTemplateSelection();
+      });
+    }
+
+    if (this.eventAddButton) {
+      this.eventAddButton.addEventListener('click', () => {
+        this.handleAddEvent();
+      });
+    }
+
     this.form.addEventListener('submit', (event: SubmitEvent) => {
       event.preventDefault();
       this.handleSubmit();
     });
+  }
+
+  private populateEventControls(templates: DayEventTemplateDto[], areas: FacilityAreaOption[]): void {
+    if (this.eventTemplateSelect) {
+      const options: HTMLOptionElement[] = [];
+      for (const tpl of templates) {
+        const option = document.createElement('option');
+        option.value = tpl.id;
+        option.textContent = tpl.name;
+        options.push(option);
+      }
+      this.eventTemplateSelect.replaceChildren(...options);
+    }
+
+    if (this.eventTargetAreaSelect) {
+      const options: HTMLOptionElement[] = [];
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = '-- Zielgruppe waehlen --';
+      options.push(placeholder);
+      for (const area of areas) {
+        const option = document.createElement('option');
+        option.value = area.id;
+        option.textContent = area.name;
+        options.push(option);
+      }
+      this.eventTargetAreaSelect.replaceChildren(...options);
+    }
+
+    this.resetEventAddFields();
+    this.syncTemplateSelection();
+  }
+
+  private resetEventAddFields(): void {
+    if (this.eventStartInput) {
+      this.eventStartInput.value = '';
+    }
+    if (this.eventEndInput) {
+      this.eventEndInput.value = '';
+    }
+    if (this.eventTargetAreaSelect) {
+      this.eventTargetAreaSelect.value = '';
+    }
+    if (this.eventNoteInput) {
+      this.eventNoteInput.value = '';
+    }
+    if (this.eventPrivateNoteInput) {
+      this.eventPrivateNoteInput.value = '';
+    }
+  }
+
+  private getSelectedTemplate(): DayEventTemplateDto | null {
+    const context = this.activeContext;
+    if (!context || !this.eventTemplateSelect) {
+      return null;
+    }
+    const selectedId = this.eventTemplateSelect.value;
+    return context.templates.find((tpl) => tpl.id === selectedId) ?? null;
+  }
+
+  private syncTemplateSelection(): void {
+    const tpl = this.getSelectedTemplate();
+    if (!tpl) {
+      return;
+    }
+    if (this.eventTitleInput) {
+      this.eventTitleInput.value = tpl.code === 'individuelle_notiz' ? '' : tpl.name;
+    }
+    if (this.eventTargetAreaWrap) {
+      this.eventTargetAreaWrap.hidden = !tpl.requiresTargetArea;
+    }
+    if (this.eventPrivateNoteWrap) {
+      this.eventPrivateNoteWrap.hidden = !tpl.supportsPrivateNote;
+    }
+    if (this.eventCountsCheckbox) {
+      this.eventCountsCheckbox.checked = tpl.countsInGroupCoverage;
+      this.eventCountsCheckbox.disabled = tpl.code !== 'individuelle_notiz';
+    }
+  }
+
+  private handleAddEvent(): void {
+    const context = this.activeContext;
+    if (!context) {
+      return;
+    }
+
+    this.clearError();
+    const tpl = this.getSelectedTemplate();
+    const rawTitle = (this.eventTitleInput?.value ?? '').trim();
+    const title = rawTitle !== '' ? rawTitle : (tpl?.name ?? '');
+    if (title === '') {
+      this.showError('Bitte geben Sie eine Bezeichnung fuer das Tagesereignis ein.');
+      return;
+    }
+
+    const start = normalizeTimeInput(this.eventStartInput?.value ?? '');
+    const end = normalizeTimeInput(this.eventEndInput?.value ?? '');
+    if ((start !== '') !== (end !== '')) {
+      this.showError('Fuer ein zeitliches Ereignis muessen Beginn und Ende gemeinsam angegeben werden.');
+      return;
+    }
+    if (start !== '' && end !== '') {
+      const startMinutes = parseTimeToMinutes(start);
+      const endMinutes = parseTimeToMinutes(end);
+      if (startMinutes === null || endMinutes === null || startMinutes >= endMinutes) {
+        this.showError('Die Startzeit des Tagesereignisses muss vor der Endzeit liegen.');
+        return;
+      }
+    }
+
+    const targetAreaId = (this.eventTargetAreaSelect?.value ?? '').trim();
+    if (tpl?.requiresTargetArea && targetAreaId === '') {
+      this.showError(`Fuer "${tpl.name}" muss eine Zielgruppe ausgewaehlt werden.`);
+      return;
+    }
+
+    const targetArea = targetAreaId !== '' ? (context.areas.find((a) => a.id === targetAreaId) ?? null) : null;
+    const countsInGroupCoverage =
+      tpl && tpl.code !== 'individuelle_notiz'
+        ? tpl.countsInGroupCoverage
+        : (this.eventCountsCheckbox?.checked ?? false);
+    const note = (this.eventNoteInput?.value ?? '').trim();
+    const privateNote = (this.eventPrivateNoteInput?.value ?? '').trim();
+    const timeRangeFormatted = start !== '' && end !== '' ? `${start}-${end}` : null;
+    const baseLabel = targetArea ? `Springen -> ${targetArea.name}` : title;
+    const pillLabel = timeRangeFormatted ? `${baseLabel} ${timeRangeFormatted}` : baseLabel;
+
+    this.workingEvents.push({
+      id: '',
+      templateId: tpl?.id ?? null,
+      code: tpl?.code ?? 'custom',
+      title,
+      start: start !== '' ? start : null,
+      end: end !== '' ? end : null,
+      timeRangeFormatted,
+      countsInGroupCoverage,
+      targetAreaId: targetAreaId !== '' ? targetAreaId : null,
+      targetAreaName: targetArea?.name ?? null,
+      note: note !== '' ? note : null,
+      privateNote: privateNote !== '' ? privateNote : null,
+      enteredByEmployee: false,
+      createdByDisplayName: null,
+      pillLabel,
+    });
+
+    this.resetEventAddFields();
+    this.syncTemplateSelection();
+    this.renderWorkingEvents();
+  }
+
+  private renderWorkingEvents(): void {
+    const container = this.eventsListEl;
+    if (!container) {
+      return;
+    }
+
+    if (this.workingEvents.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'text-muted';
+      empty.textContent = 'Keine Tagesereignisse fuer diesen Tag eingetragen.';
+      container.replaceChildren(empty);
+      return;
+    }
+
+    const items: HTMLDivElement[] = [];
+    for (let index = 0; index < this.workingEvents.length; index += 1) {
+      const ev = this.workingEvents[index];
+      if (!ev) {
+        continue;
+      }
+
+      const row = document.createElement('div');
+      row.className = 'schedule-dialog-event-item';
+
+      const info = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = ev.pillLabel;
+      info.append(strong);
+
+      const metaParts: string[] = [];
+      metaParts.push(ev.countsInGroupCoverage ? 'Zaehlt in Gruppenabdeckung' : 'Nicht in Gruppenabdeckung');
+      if (ev.enteredByEmployee) {
+        metaParts.push('MA-Meldung');
+      }
+      if (ev.note) {
+        metaParts.push(ev.note);
+      }
+      if (ev.privateNote) {
+        metaParts.push(`Vertraulich: ${ev.privateNote}`);
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'text-muted';
+      meta.textContent = metaParts.join(' - ');
+      info.append(meta);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-danger';
+      removeBtn.textContent = 'Entfernen';
+      removeBtn.addEventListener('click', () => {
+        this.workingEvents.splice(index, 1);
+        this.renderWorkingEvents();
+      });
+
+      row.append(info, removeBtn);
+      items.push(row);
+    }
+
+    container.replaceChildren(...items);
   }
 
   private handleSubmit(): void {
@@ -265,6 +536,7 @@ export class DayDetailDialogController {
         actualBlock2End: actualBlock1Start !== '' ? actualBlock2End : '',
         actualBreakCorrectionMinutes: actualBlock1Start !== '' ? actualBreakCorrectionMinutes : null,
         actualCorrectionReason: actualBlock1Start !== '' ? actualCorrectionReason : '',
+        dayEvents: this.workingEvents.map((ev) => ({ ...ev })),
       },
       weeklyWorkDaysOverride
     );

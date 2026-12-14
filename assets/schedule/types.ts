@@ -5,6 +5,56 @@ export interface KeywordColorGroup {
   keywords: string[];
 }
 
+export interface FacilityAreaOption {
+  id: string;
+  name: string;
+}
+
+export interface DayEventTemplateDto {
+  id: string;
+  code: string;
+  name: string;
+  countsInGroupCoverage: boolean;
+  requiresTargetArea: boolean;
+  allowEmployeeSelfEntry: boolean;
+  supportsPrivateNote: boolean;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface DayEventDto {
+  id: string;
+  templateId: string | null;
+  code: string;
+  title: string;
+  start: string | null;
+  end: string | null;
+  timeRangeFormatted: string | null;
+  countsInGroupCoverage: boolean;
+  targetAreaId: string | null;
+  targetAreaName: string | null;
+  note: string | null;
+  privateNote: string | null;
+  enteredByEmployee: boolean;
+  createdByDisplayName: string | null;
+  pillLabel: string;
+}
+
+export interface DayEventPayload {
+  id: string | null;
+  templateId: string | null;
+  code: string;
+  title: string;
+  start: string | null;
+  end: string | null;
+  countsInGroupCoverage: boolean;
+  targetAreaId: string | null;
+  note: string | null;
+  privateNote: string | null;
+  enteredByEmployee: boolean;
+  createdByDisplayName: string | null;
+}
+
 interface ShiftBlockDto {
   start: string | null;
   end: string | null;
@@ -54,6 +104,7 @@ export interface DayScheduleDto {
   isInactiveDay: boolean;
   inactiveReason: string | null;
   isExternalWorkDay: boolean;
+  dayEvents: DayEventDto[];
 }
 
 export interface EmployeeWeekDto {
@@ -208,6 +259,7 @@ export interface DayDraftPayload {
   actualBlock2End: string | null;
   actualBreakCorrectionMinutes: number | null;
   actualCorrectionReason: string | null;
+  dayEvents: DayEventPayload[];
 }
 
 export interface EmployeeRowPayload {
@@ -237,4 +289,5 @@ export interface DayDetailState {
   actualBlock2End: string;
   actualBreakCorrectionMinutes: number | null;
   actualCorrectionReason: string;
+  dayEvents: DayEventDto[];
 }

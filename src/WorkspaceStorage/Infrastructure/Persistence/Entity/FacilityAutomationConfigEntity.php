@@ -123,6 +123,7 @@ class FacilityAutomationConfigEntity
             'rolling_rotations' => $this->rollingRotationsJson,
             'employee_profiles' => $this->autoSchedulerJson['employee_profiles'] ?? [],
             'fairness_policy' => $this->autoSchedulerJson['fairness_policy'] ?? null,
+            'day_event_templates' => $this->autoSchedulerJson['day_event_templates'] ?? [],
         ];
     }
 

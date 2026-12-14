@@ -11,6 +11,14 @@ final readonly class DayEntryRecord
     public ?string $actualCorrectionReason;
     public ?string $actualRecordedByDisplayName;
 
+    /**
+     * @var list<DayEventRecord>
+     */
+    public array $dayEvents;
+
+    /**
+     * @param list<DayEventRecord> $dayEvents
+     */
     public function __construct(
         public int $dayOfWeek,
         public ?ShiftBlockRecord $block1 = null,
@@ -26,6 +34,7 @@ final readonly class DayEntryRecord
         public ?int $actualBreakCorrectionMinutes = null,
         ?string $actualCorrectionReason = null,
         ?string $actualRecordedByDisplayName = null,
+        array $dayEvents = [],
     ) {
         if ($dayOfWeek < 1 || $dayOfWeek > 5) {
             throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 5, got %d.', $dayOfWeek));
@@ -54,10 +63,36 @@ final readonly class DayEntryRecord
 
         $trimmedRecordedBy = $actualRecordedByDisplayName !== null ? trim($actualRecordedByDisplayName) : null;
         $this->actualRecordedByDisplayName = $trimmedRecordedBy === '' ? null : $trimmedRecordedBy;
+
+        $this->dayEvents = $dayEvents;
     }
 
     public function hasActualCorrection(): bool
     {
         return $this->actualBlock1 !== null;
+    }
+
+    /**
+     * @param list<DayEventRecord> $dayEvents
+     */
+    public function withDayEvents(array $dayEvents): self
+    {
+        return new self(
+            dayOfWeek: $this->dayOfWeek,
+            block1: $this->block1,
+            block2: $this->block2,
+            dayNote: $this->dayNote,
+            manualBreakCorrectionMinutes: $this->manualBreakCorrectionMinutes,
+            manualOvertimeCorrectionDecimal: $this->manualOvertimeCorrectionDecimal,
+            manualOvertimeCorrectionMinutes: $this->manualOvertimeCorrectionMinutes,
+            weeklyHoursOverride: $this->weeklyHoursOverride,
+            timesheetRemarkOverride: $this->timesheetRemarkOverride,
+            actualBlock1: $this->actualBlock1,
+            actualBlock2: $this->actualBlock2,
+            actualBreakCorrectionMinutes: $this->actualBreakCorrectionMinutes,
+            actualCorrectionReason: $this->actualCorrectionReason,
+            actualRecordedByDisplayName: $this->actualRecordedByDisplayName,
+            dayEvents: $dayEvents,
+        );
     }
 }
