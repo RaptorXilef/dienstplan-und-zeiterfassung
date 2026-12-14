@@ -78,7 +78,7 @@
 ### Phase 9A & 9B: Heute-Dashboard, Onboarding, Mobile-UX & Produktions-Haertung
 
 - [x] **9A:** Rollenabhaengiges Einrichtungs-Heute-Dashboard (`/facilities/{id}/dashboard`) ueber schlanke `Contracts`-Ports, intelligentes Post-Login-Routing fuer Einzel-Einrichtungs-Rollen, gefuehrte Schnellstart-Checkliste fuer neue Einrichtungen, Mobile-First-Navigation/Touch-Ziele (`44px`), gestapelte Responsive-Tabellen (`<= 768px`), mobile-sichere `<dialog>`-Modals, Skip-Link & `aria-current="page"` sowie eigene CSP-konforme Produktions-Fehlerseiten (`403`, `404`, `500`)
-- [ ] **9B:** IONOS Produktions- & Sicherheits-Haertung (HTTP-Security-Header / strikte CSP, Rate-Limiting fuer Login & Passkeys, Session-/Cookie-Haertung, finale Produktions-Checkliste)
+- [x] **9B:** IONOS Produktions- & Sicherheits-Haertung (strikte CSP & HTTP-Security-Header, `Cache-Control: no-store, private` fuer authentifizierte Seiten, Session-/Cookie-Haertung, konfigurierbarer Idle-Session-Timeout, `TRUSTED_PROXIES`, gehaertete `public/.htaccess`, rotierende Produktions-Logs via Monolog & IONOS Go-Live-/Backup-Checkliste in `docs/go-live-ionos.md`)
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 

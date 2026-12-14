@@ -1,0 +1,131 @@
+# IONOS Go-Live-, Sicherheits- & Backup-Checkliste
+
+Diese Checkliste begleitet die produktive Inbetriebnahme und den laufenden Betrieb von "Dienstplan & Zeiterfassung" auf IONOS Shared Hosting (ohne SSH-Zwang, ohne Node.js oder Docker auf dem Server).
+
+---
+
+## 1. IONOS Hosting-Voraussetzungen
+
+Pruefe vor dem ersten Deployment im IONOS-Kundenpanel:
+
+- **PHP-Version:** PHP `8.3` fuer die Ziel-Domain aktivieren (entspricht `config.platform.php: 8.3.0`).
+- **Document Root:** Domain-Zielverzeichnis zwingend auf den Unterordner `public/` legen (niemals auf das Projekt-Root!).
+- **SSL/TLS-Zertifikat:** Kostenloses IONOS-SSL-Zertifikat aktivieren. Fuer erzwungene HTTPS-Weiterleitung optional den vorbereiteten Block in `public/.htaccess` einkommentieren.
+- **Datenbank:** MariaDB `10.11+` (oder kompatible MySQL-Version) im IONOS-Panel anlegen und Host, Datenbankname, Benutzer sowie Passwort notieren.
+- **Benoetigte PHP-Extensions:** `pdo_mysql`, `zip`, `openssl`, `mbstring`, `intl`, `ctype`, `iconv`.
+- **Log-Hygiene:** In `prod` schreibt Monolog automatisch ueber `rotating_file` nach `var/log/` (max. 14 Tagesdateien fuer Fehler ab Level `error` unter Ausschluss von `404`/`405`, max. 7 fuer `deprecation`), sodass der Shared-Hosting-Speicher nicht volllaeuft.
+
+---
+
+## 2. Sichere `.env.prod.local` Vorlage & Schluesselverwaltung
+
+Lege `.env.prod.local` per FTPS/SFTP direkt im Projekt-Root auf dem IONOS-Server ab (Vorlage: `.env.prod.local.example`). Diese Datei wird niemals in Git eingecheckt und durch `.github/workflows/release.yml` beim Deployment nicht ueberschrieben oder geloescht.
+
+```dotenv
+APP_ENV=prod
+APP_DEBUG=0
+
+# 32-Zeichen-Hex-Secret: php -r "echo bin2hex(random_bytes(16));"
+APP_SECRET=HIER_32_ZEICHEN_HEX_SECRET_EINTRAGEN
+
+# 64-Zeichen-Hex-Schluessel (AES-256-GCM fuer TOTP-Secrets): php -r "echo bin2hex(random_bytes(32));"
+APP_ENCRYPTION_KEY=HIER_64_ZEICHEN_HEX_SCHLUESSEL_EINTRAGEN
+APP_ENCRYPTION_KEY_PREVIOUS=
+
+# Nur fuer die einmalige Browser-Ersteinrichtung (/setup) setzen und danach entfernen:
+APP_SETUP_TOKEN=HIER_MINDESTENS_16_ZEICHEN_EINMAL_TOKEN_EINTRAGEN
+
+# Optional fuer automatische Post-Deploy-Migrationen (/deploy/migrate) und Browser-Fallback (/deploy):
+# Mindestens 32 Zeichen: php -r "echo bin2hex(random_bytes(32));" (leer = 404 deaktiviert)
+APP_DEPLOY_TOKEN=HIER_MINDESTENS_32_ZEICHEN_HEX_DEPLOY_TOKEN_EINTRAGEN
+
+# Produktive Domain, Reverse-Proxy-Vertrauen und WebAuthn-Passkeys
+DEFAULT_URI=https://deine-domain.de
+TRUSTED_PROXIES=REMOTE_ADDR
+WEBAUTHN_RP_ID=deine-domain.de
+
+# Automatische Abmeldung nach Inaktivitaet auf geteilten Kita-PCs (Sekunden; 7200 = 2 Stunden; 0 deaktiviert)
+APP_SESSION_IDLE_TIMEOUT=7200
+
+# IONOS MariaDB-Verbindung (Sonderzeichen im Passwort URL-enkodieren!)
+DATABASE_URL="mysql://DB_BENUTZER:DB_PASSWORT@DB_HOST:3306/DB_NAME?serverVersion=10.11.2-MariaDB&charset=utf8mb4"
+```
+
+Wichtige Hinweise zu den Variablen:
+
+- **`TRUSTED_PROXIES=REMOTE_ADDR`:** Ermoeglicht korrekte HTTPS-Erkennung hinter dem IONOS-Reverse-Proxy, sodass `Strict-Transport-Security`, `cookie_secure: auto` und WebAuthn-Passkey-Origins (`https://...`) zuverlaessig funktionieren.
+- **`WEBAUTHN_RP_ID`:** Muss exakt zur produktiven Domain ohne Protokoll passen (z. B. `deine-domain.de`).
+- **`APP_ENCRYPTION_KEY`:** Verschluesselt TOTP-Secrets in der Datenbank. Schluessel sicher im Passwortmanager der Organisation ablegen; Aenderungen im laufenden Betrieb nur ueber `/admin/system` (Schluesselrotation mit `APP_ENCRYPTION_KEY_PREVIOUS`).
+
+---
+
+## 3. GitHub Actions Deployment & automatische Migration
+
+In `.github/workflows/release.yml` werden alle Qualitaetspruefungen, Vite-Production-Assets (`public/build/`) und `vendor/` (`--no-dev --optimize-autoloader --classmap-authoritative`) vollstaendig in GitHub Actions gebaut und per FTPS auf IONOS uebertragen.
+
+Hinterlege in GitHub unter **Settings -> Secrets and variables -> Actions**:
+
+- **Pflicht-Secrets fuer FTPS-Upload:**
+  - `FTP_SERVER`: FTPS-Host aus dem IONOS-Panel
+  - `FTP_USERNAME`: FTPS-Benutzername
+  - `FTP_PASSWORD`: FTPS-Passwort
+  - `SERVER_DIR`: Zielpfad auf dem Server (mit abschliessendem `/`, z. B. `/dienstplan/`)
+- **Optionale Secrets fuer automatische Post-Deploy-Migration:**
+  - `DEPLOY_MIGRATE_URL`: `https://deine-domain.de/deploy/migrate`
+  - `DEPLOY_TOKEN`: Exakt derselbe Wert wie `APP_DEPLOY_TOKEN` in `.env.prod.local`
+- **Manueller Browser-Fallback (`/deploy`):**
+  - Falls automatische Migrationen nicht genutzt werden oder eine Migration an `app_user` den regulaeren Login blockiert, kann `/deploy` direkt im Browser mit `APP_DEPLOY_TOKEN` aufgerufen werden (Status-Vorschau, Migrationen ausfuehren, App-Cache leeren).
+
+---
+
+## 4. Erstinbetriebnahme (`/setup` & Pflicht-MFA)
+
+1. Stelle sicher, dass `.env.prod.local` mit `APP_SETUP_TOKEN` (mind. 16 Zeichen) auf dem Server liegt und das erste Release ausgerollt wurde.
+2. Oeffne `https://deine-domain.de/setup` im Browser.
+3. **Schritt 1:** Gib `APP_SETUP_TOKEN` ein und klicke auf **"Datenbank-Tabellen anlegen / Migrationen ausfuehren"**.
+4. **Schritt 2:** Lege das erste Superadmin-Konto an (starkes Passwort mit mindestens 12 Zeichen). Unmittelbar danach sperrt sich `/setup` dauerhaft selbst (`HTTP 404 Not Found`).
+5. **Token entfernen:** Loesche die Zeile `APP_SETUP_TOKEN=...` sofort per FTPS aus `.env.prod.local`.
+6. **Pflicht-MFA einrichten:** Melde dich unter `/login` an. Du wirst automatisch auf `/account/security` weitergeleitet.
+   - Richte eine Authenticator-App (TOTP) ein und sichere alle 8 Einmal-Wiederherstellungscodes offline (z. B. Tresor/Passwortmanager).
+   - Registriere zusaetzlich mindestens einen WebAuthn-Passkey (z. B. Windows Hello, Touch ID oder Sicherheitsschluessel).
+   - Wiederhole die Pflicht-MFA-Einrichtung fuer jedes weitere `ROLE_ADMIN`- oder `ROLE_SUPER_ADMIN`-Konto.
+
+---
+
+## 5. Sicherheits- & Datenschutz-Check nach dem Go-Live
+
+Pruefe unmittelbar nach der Inbetriebnahme folgende Punkte:
+
+- [ ] **HTTPS aktiv:** Aufruf von `http://deine-domain.de` leitet auf `https://deine-domain.de` weiter; Zertifikat gueltig.
+- [ ] **HTTP-Security- & CSP-Header pruefen** (Browser DevTools -> Netzwerk -> Antwort-Header auf `/login`):
+  - `Content-Security-Policy` aktiv mit `script-src 'self'`, `style-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests` (kein `'unsafe-inline'`).
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains` vorhanden.
+  - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` vorhanden.
+- [ ] **Datenschutz-Cache pruefen** (eingeloggt auf `/facilities` oder Dashboard):
+  - `Cache-Control` enthaelt `no-store` und `private`, `Pragma: no-cache` gesetzt (kein Zurueck-Button-Cache auf geteilten Kita-PCs).
+- [ ] **Dotfiles & Verzeichnisse geschuetzt:**
+  - Aufrufe wie `/.env`, `/.env.prod.local`, `/.git/config` liefern `HTTP 403` oder `404` (niemals Dateiinhalt).
+  - `/setup` liefert nach Abschluss `HTTP 404 Not Found`.
+- [ ] **Passkey- & MFA-Test:** Passkey-Login auf `/login` sowie Anmeldung mit Passwort + TOTP funktionieren ohne Fehler.
+- [ ] **Step-Up-Pruefung unter `/admin/system`:** Superadmin-Wartungsbereich oeffnen und pruefen, dass ausfuehrende Aktionen eine frische Step-Up-Bestaetigung verlangen und im `/admin/audit-log` protokolliert werden.
+- [ ] **Idle-Timeout-Verhalten:** Session-Cookie hat `HttpOnly`, `Secure` (ueber HTTPS) und `SameSite=Lax`; Inaktivitaets-Ablauf (`APP_SESSION_IDLE_TIMEOUT`) ist auf den gewuenschten Wert (Standard `7200` Sekunden) eingestellt.
+
+---
+
+## 6. Backup- & Wiederherstellungs-Plan
+
+Ein verlaesslicher Betrieb mit realen Personal- und Arbeitszeitdaten erfordert klare Backup-Routinen:
+
+1. **Regelmaessige MariaDB-Backups (Datenbank-Modus `database`):**
+   - Im IONOS-Kundenpanel automatische taegliche Datenbanksicherungen pruefen und zusaetzlich vor jedem groesseren Release einen manuellen SQL-Dump (z. B. ueber phpMyAdmin / IONOS Backup) verschluesselt ablegen.
+   - Einmal pro Quartal eine Test-Wiederherstellung in einer separaten Testdatenbank verifizieren.
+2. **Sichere Aufbewahrung von `APP_ENCRYPTION_KEY` & `.env.prod.local`:**
+   - Bewahre `APP_ENCRYPTION_KEY` und `APP_SECRET` getrennt vom Datenbank-Backup in einem gesicherten Passwortmanager auf.
+   - Ohne `APP_ENCRYPTION_KEY` koennen verschluesselte TOTP-Secrets nach einer Wiederherstellung nicht entschluesselt werden (in diesem Fall waere ein Reset ueber `/admin/system` bzw. CLI notwendig).
+3. **Lokale `.zip`-Sicherungen fuer `file_zip`-Einrichtungen:**
+   - Einrichtungen im Datei-/Session-Modus (`file_zip`) speichern bewusst keine operativen Mitarbeiter- oder Plandaten in der Server-Datenbank.
+   - Die Einrichtungsleitung exportiert am Ende jeder Bearbeitungssitzung die versionierte `.zip`-Arbeitsdatei und sichert diese lokal bzw. im verschluesselten Kita-Ordner (inkl. Generationen-Sicherung, z. B. pro Woche/Monat).
+4. **Wiederherstellung im Notfall:**
+   - Code-Stand ueber das letzte bekannte GitHub-Release neu ausrollen (`workflow_dispatch` in `release.yml`).
+   - MariaDB-Backup einspielen und `.env.prod.local` (inkl. passendem `APP_ENCRYPTION_KEY`) pruefen.
+   - Bei Verdacht auf Serverkompromittierung in `/admin/system` den Notfall-Breach-Reset ausfuehren und anschliessend `APP_SECRET`, `APP_ENCRYPTION_KEY`, `APP_DEPLOY_TOKEN` sowie das Datenbankpasswort rotieren.

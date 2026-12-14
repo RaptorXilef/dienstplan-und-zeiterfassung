@@ -289,6 +289,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Break 12:00 - 12:30
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 12:00:00', $utc));
+        $this->loginUserWithMfa($employee);
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
             '_token' => $punchToken,
             'action' => 'start_break',
@@ -301,6 +302,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Step 2: At 16:20 (planned 16:00) -> Check-Out prompt shown, employee chooses planned (07:30-16:00)
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 16:20:00', $utc));
+        $this->loginUserWithMfa($employee);
         $coCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#tt-checkout-choice-dialog');
@@ -340,6 +342,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Reporting timesheet shows 07:30-16:00 billed AND "Anwesend: 07:20-16:20"
         $testClock->setNow(new \DateTimeImmutable('2026-07-05 10:00:00', $utc));
+        $this->loginUserWithMfa($leitung);
         $this->client->request('GET', sprintf('/facilities/%s/reports/timesheet/%s/2026/6', $facility->getIdString(), $staffId->toString()));
         self::assertResponseIsSuccessful();
         $timesheetHtml = (string) $this->client->getResponse()->getContent();
@@ -373,6 +376,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // At 14:20 -> all 4 combinations are rendered
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 14:20:00', $utc));
+        $this->loginUserWithMfa($employee);
         $coCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         self::assertResponseIsSuccessful();
         $dialogText = $coCrawler->filter('#tt-checkout-choice-dialog')->text();
@@ -433,6 +437,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         ]);
 
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 14:30:00', $utc));
+        $this->loginUserWithMfa($employee);
         $coCrawler1 = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         self::assertSelectorExists('#tt-checkout-choice-dialog input[name="spontaneous_overtime_without_break"]');
         $coToken1 = $coCrawler1->filter('#tt-checkout-choice-dialog input[name="_token"]')->attr('value');
@@ -461,6 +466,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // Day 2 (Tuesday 2026-06-16): 08:00 - 14:30 without break, spontaneous flag + reason -> exceeds both thresholds (2 warnings, 60 min >= 50 min)
         $testClock->setNow(new \DateTimeImmutable('2026-06-16 08:00:00', $utc));
+        $this->loginUserWithMfa($employee);
         $crawler2 = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         $token2 = $crawler2->filter('form[action$="/punch"] input[name="_token"]')->first()->attr('value');
 
@@ -470,6 +476,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         ]);
 
         $testClock->setNow(new \DateTimeImmutable('2026-06-16 14:30:00', $utc));
+        $this->loginUserWithMfa($employee);
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
             '_token' => $token2,
             'action' => 'check_out',

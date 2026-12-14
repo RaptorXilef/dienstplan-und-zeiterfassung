@@ -248,6 +248,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
 
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 12:00:00', $utc));
+        $this->loginUserWithMfa($employee);
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
             '_token' => $punchToken,
             'action' => 'start_break',
@@ -262,6 +263,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
 
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 16:30:00', $utc));
+        $this->loginUserWithMfa($employee);
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
             '_token' => $punchToken,
             'action' => 'check_out',

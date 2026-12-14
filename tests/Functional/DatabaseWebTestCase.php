@@ -23,6 +23,7 @@ use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\Security\RecoveryCodeGenerator;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Identity\Infrastructure\Security\SessionIdleTimeoutSubscriber;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -184,6 +185,7 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $session->start();
         $session->set('_identity_mfa.verified_user_id', $managed->getIdString());
         $session->set('_identity_mfa.setup_required', false);
+        $session->remove(SessionIdleTimeoutSubscriber::SESSION_KEY);
         $session->save();
     }
 }
