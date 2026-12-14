@@ -70,12 +70,12 @@ final class PasskeyLoginController extends AbstractController
 
         if ($result->userVerified) {
             $this->mfaSessionState->markVerified($result->user->getId());
-            $redirect = $this->generateUrl('app_facility_index');
+            $redirect = $this->generateUrl('app_home');
         } elseif ($result->user->isTotpEnabled()) {
             $redirect = $this->generateUrl('identity_mfa_verify');
         } else {
             $this->mfaSessionState->markVerified($result->user->getId());
-            $redirect = $this->generateUrl('app_facility_index');
+            $redirect = $this->generateUrl('app_home');
         }
 
         return new JsonResponse([

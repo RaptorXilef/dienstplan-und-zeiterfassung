@@ -97,6 +97,29 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         return $records;
     }
 
+    /**
+     * @return list<TimeRecordEntity>
+     */
+    public function findPendingOrDisputedByFacility(FacilityId $facilityId): array
+    {
+        /** @var list<TimeRecordEntity> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(TimeRecordEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->andWhere('r.confirmationStatus IN (:statuses)')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('statuses', [
+                TimeEntryConfirmationStatus::PendingEmployeeConfirmation,
+                TimeEntryConfirmationStatus::DisputedByEmployee,
+            ])
+            ->orderBy('r.workDate', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $records;
+    }
+
     public function findByFacilityInRange(
         FacilityId $facilityId,
         \DateTimeImmutable $fromDate,

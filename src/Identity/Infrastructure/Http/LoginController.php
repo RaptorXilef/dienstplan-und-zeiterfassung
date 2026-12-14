@@ -23,7 +23,7 @@ final class LoginController extends AbstractController
     public function login(AuthenticationUtils $authenticationUtils): Response
     {
         if ($this->getUser() !== null) {
-            return $this->redirectToRoute('app_facility_index');
+            return $this->redirectToRoute('app_home');
         }
 
         $authError = $authenticationUtils->getLastAuthenticationError();

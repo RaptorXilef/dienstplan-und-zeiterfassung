@@ -35,6 +35,18 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: facility.idString,
+        activeSection: 'settings',
+        canViewSchedule: canViewSchedule,
+        canViewTimeTracking: canViewTimeTracking,
+        canViewRequests: canViewRequests,
+        canViewAutomation: canViewAutomation,
+        canViewStaff: canViewStaff,
+        canAccessWorkspace: canAccessWorkspace,
+        canManageSettings: true,
+    } only %}
+
     <div class="settings-grid">
         <section class="card">
             <h2>Allgemeine Einstellungen</h2>

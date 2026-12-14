@@ -1,0 +1,11 @@
+{% extends 'bundles/TwigBundle/Exception/_error_layout.html.twig' %}
+
+{% block error_title %}Zugriff verweigert - 403 - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block error_code %}Fehler 403{% endblock %}
+{% block error_heading %}Zugriff verweigert - 403{% endblock %}
+{% block error_message %}
+    Sie haben keine Berechtigung, diese Seite oder Einrichtung aufzurufen.
+{% endblock %}
+{% block error_hint %}
+    Falls Sie Zugriff benoetigen, wenden Sie sich bitte an Ihre Einrichtungsleitung oder Administration.
+{% endblock %}

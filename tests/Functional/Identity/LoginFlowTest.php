@@ -20,7 +20,7 @@ final class LoginFlowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/login');
     }
 
-    public function testValidCredentialsLogInAndRedirectToFacilities(): void
+    public function testValidCredentialsLogInAndRedirectToDashboardForSingleFacilityUser(): void
     {
         $facility = $this->createFacility('Kita Testheim');
         $this->createUser(
@@ -33,11 +33,12 @@ final class LoginFlowTest extends DatabaseWebTestCase
 
         $this->submitLoginForm('leitung-login@example.test', 'StrongPassword123!');
 
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('h1', 'Einrichtungen');
-        self::assertSelectorTextContains('body', 'Kita Testheim');
+        self::assertSelectorTextContains('h1', 'Heute in Kita Testheim');
     }
 
     public function testInvalidCredentialsAreRejected(): void
@@ -91,6 +92,7 @@ final class LoginFlowTest extends DatabaseWebTestCase
         );
 
         $this->submitLoginForm('logout-user@example.test', 'StrongPassword123!');
+        $this->client->followRedirect();
         $crawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 

@@ -11,6 +11,7 @@
   .ar-tab {
     display: inline-flex;
     align-items: center;
+    min-height: 44px;
     gap: 0.45rem;
     padding: 0.5rem 0.9rem;
     border-radius: var(--radius-md);
@@ -35,7 +36,7 @@
 
   .ar-two-col {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
     gap: 1.25rem;
     margin-bottom: 1.25rem;
   }

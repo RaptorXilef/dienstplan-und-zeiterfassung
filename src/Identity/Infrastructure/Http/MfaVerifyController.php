@@ -58,7 +58,7 @@ final class MfaVerifyController extends AbstractController
         $hasMfa = $user->isTotpEnabled() || $passkeyCount > 0;
 
         if ($this->mfaSessionState->isVerifiedFor($user->getId())) {
-            return $this->redirectToRoute('app_facility_index');
+            return $this->redirectToRoute('app_home');
         }
 
         if (!$hasMfa) {
@@ -66,7 +66,7 @@ final class MfaVerifyController extends AbstractController
                 return $this->redirectToRoute('identity_security_index');
             }
 
-            return $this->redirectToRoute('app_facility_index');
+            return $this->redirectToRoute('app_home');
         }
 
         if ($request->isMethod('POST')) {
@@ -261,7 +261,7 @@ final class MfaVerifyController extends AbstractController
         }
         $this->mfaSessionState->markVerified($user->getId());
 
-        return $targetPath ?? $this->generateUrl('app_facility_index');
+        return $targetPath ?? $this->generateUrl('app_home');
     }
 
     private function terminateSession(Request $request): void

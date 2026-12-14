@@ -62,6 +62,17 @@
             </div>
         </section>
 
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facilityId: schedule.facilityId,
+            activeSection: 'schedule',
+            canViewSchedule: true,
+            canViewRequests: canViewRequests,
+            canViewAutomation: canViewAutomation,
+            canViewStaff: canViewStaff,
+            canAccessWorkspace: canAccessWorkspace,
+            canManageSettings: canManageSettings,
+        } only %}
+
         {% if isFileZipMode and schedule.workspaceLoaded %}
             <div
                 class="banner banner-warning"

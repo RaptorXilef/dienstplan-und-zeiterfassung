@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>{% block error_title %}Fehler - Dienstplan &amp; Zeiterfassung{% endblock %}</title>
+        {{ vite_entry_link_tags('app') }}
+    </head>
+    <body>
+        <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
+        <div class="app-shell">
+            <header class="app-header">
+                <div class="app-header-inner">
+                    <a class="app-brand" href="/">Dienstplan &amp; Zeiterfassung</a>
+                </div>
+            </header>
+            <main id="main-content" class="app-main error-page">
+                <article class="card error-card">
+                    <span class="badge error-status-badge">{% block error_code %}500{% endblock %}</span>
+                    <h1>{% block error_heading %}Ein unerwarteter Fehler ist aufgetreten{% endblock %}</h1>
+                    <p class="error-description">{% block error_message %}{% endblock %}</p>
+                    <p class="text-muted">{% block error_hint %}{% endblock %}</p>
+                    <div class="card-actions error-actions">
+                        <a class="btn btn-primary touch-action" href="/">Zur Startseite</a>
+                        <a class="btn btn-secondary touch-action" href="/login">Zur Anmeldung</a>
+                    </div>
+                </article>
+            </main>
+        </div>
+    </body>
+</html>

@@ -1,0 +1,11 @@
+{% extends 'bundles/TwigBundle/Exception/_error_layout.html.twig' %}
+
+{% block error_title %}Ein unerwarteter Fehler ist aufgetreten - {{ status_code|default(500) }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block error_code %}Fehler {{ status_code|default(500) }}{% endblock %}
+{% block error_heading %}Ein unerwarteter Fehler ist aufgetreten - {{ status_code|default(500) }}{% endblock %}
+{% block error_message %}
+    Beim Verarbeiten Ihrer Anfrage ist ein technisches Problem aufgetreten. Ihre gespeicherten Daten bleiben davon unberuehrt.
+{% endblock %}
+{% block error_hint %}
+    Bitte versuchen Sie es in einem Moment erneut. Besteht das Problem weiterhin, informieren Sie bitte Ihre Administration.
+{% endblock %}

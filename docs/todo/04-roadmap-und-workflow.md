@@ -75,6 +75,11 @@
 - [x] **8A:** Zeitraum-Vertragsphasen (`von - bis`), ungleichmaessige Tagesstunden-Verteilung (z. B. 4x 6h + 1x 8h), flexible 3-/4-Tage-Woche (fest, automatisch optimal oder aus Auswahl + `Frei` vs. externer Arbeitstag wie `IT-Tag`), Live-Restzeit-/Ueberplanungs-Anzeige im manuellen Wochenplan, Geburtsdatum (auto ArbZG/JArbSchG), Bildungsstand + Fachkraft-Flag, Kita-Zusatzfunktionen, Zusatzurlaub, Plan-Kuerzel & Ein-/Austritt inkl. anteiligem Urlaubsrechner (siehe `06-stammdaten-und-tagesereignisse.md` Abschnitt 1)
 - [x] **8B:** Strukturierte Tagesereignisse & Vorlagen (`Springen` in Zielgruppe, `MPA`, `Homeoffice`, `Elterngespraech`, `Etagenbesprechung`, `Dienstberatung`, `Jour-Fixe`, Freitext), Mitarbeiter-Selbst-Eintragung (inkl. spontanes Aushelfen in anderer Gruppe) & exakte Gruppenabdeckungs-Wirkung im `StaffingCoverageEvaluator` (siehe `06-stammdaten-und-tagesereignisse.md` Abschnitt 2)
 
+### Phase 9A & 9B: Heute-Dashboard, Onboarding, Mobile-UX & Produktions-Haertung
+
+- [x] **9A:** Rollenabhaengiges Einrichtungs-Heute-Dashboard (`/facilities/{id}/dashboard`) ueber schlanke `Contracts`-Ports, intelligentes Post-Login-Routing fuer Einzel-Einrichtungs-Rollen, gefuehrte Schnellstart-Checkliste fuer neue Einrichtungen, Mobile-First-Navigation/Touch-Ziele (`44px`), gestapelte Responsive-Tabellen (`<= 768px`), mobile-sichere `<dialog>`-Modals, Skip-Link & `aria-current="page"` sowie eigene CSP-konforme Produktions-Fehlerseiten (`403`, `404`, `500`)
+- [ ] **9B:** IONOS Produktions- & Sicherheits-Haertung (HTTP-Security-Header / strikte CSP, Rate-Limiting fuer Login & Passkeys, Session-/Cookie-Haertung, finale Produktions-Checkliste)
+
 ### Spaetere optionale Ausbaustufen (Backlog)
 
 - [ ] Kiosk-Modus fuer Einrichtungs-Tablet (Stempeluhr per PIN / NFC / QR)

@@ -10,6 +10,7 @@ import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
 import { initStaffForm } from './staff/staff-form.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
+import { initMobileNav } from './ui/mobile-nav.ts';
 
 function initDialogs(): void {
   const openTriggers = document.querySelectorAll<HTMLElement>('[data-dialog-open]');
@@ -51,6 +52,7 @@ function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
   initDialogs();
+  initMobileNav();
   initReportingControls();
   initPasskeyControls();
   initStepUpControls();

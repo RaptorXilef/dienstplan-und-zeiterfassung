@@ -35,6 +35,15 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: dashboard.facilityId,
+        activeSection: 'time_tracking',
+        canViewSchedule: canViewSchedule,
+        canViewTimeTracking: true,
+        canViewRequests: canViewRequests,
+        canManageSettings: canManageSettings,
+    } only %}
+
     {% if not dashboard.timeTrackingEnabled %}
         <section class="card empty-state">
             <h2>Live-Stempeluhr ist nicht aktiviert</h2>
@@ -119,11 +128,11 @@
                                 <form method="post" action="{{ path('app_time_tracking_respond', {facilityId: dashboard.facilityId, recordId: record.id}) }}">
                                     <input type="hidden" name="_token" value="{{ csrf_token('time_tracking_respond_' ~ record.id) }}">
                                     <input type="hidden" name="decision" value="confirm">
-                                    <button type="submit" class="btn btn-primary">Aenderung bestaetigen</button>
+                                    <button type="submit" class="btn btn-primary touch-action">Aenderung bestaetigen</button>
                                 </form>
                                 <button
                                     type="button"
-                                    class="btn btn-secondary"
+                                    class="btn btn-secondary touch-action"
                                     data-dispute-trigger
                                     data-dispute-action="{{ path('app_time_tracking_respond', {facilityId: dashboard.facilityId, recordId: record.id}) }}"
                                     data-dispute-token="{{ csrf_token('time_tracking_respond_' ~ record.id) }}"
@@ -186,14 +195,14 @@
                 {% if dashboard.canClockOwn %}
                     <div class="tt-punch-actions">
                         {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
-                            <button type="button" class="btn btn-primary" data-dialog-open="tt-checkin-choice-dialog">
+                            <button type="button" class="btn btn-primary touch-action" data-dialog-open="tt-checkin-choice-dialog">
                                 Einchecken
                             </button>
                         {% else %}
                             <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                                 <input type="hidden" name="action" value="check_in">
-                                <button type="submit" class="btn btn-primary" {% if not dashboard.canCheckIn %}disabled{% endif %}>
+                                <button type="submit" class="btn btn-primary touch-action" {% if not dashboard.canCheckIn %}disabled{% endif %}>
                                     {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
                                 </button>
                             </form>
@@ -202,7 +211,7 @@
                         <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                             <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                             <input type="hidden" name="action" value="start_break">
-                            <button type="submit" class="btn btn-secondary" {% if not dashboard.canStartBreak %}disabled{% endif %}>
+                            <button type="submit" class="btn btn-secondary touch-action" {% if not dashboard.canStartBreak %}disabled{% endif %}>
                                 Pause starten
                             </button>
                         </form>
@@ -210,20 +219,20 @@
                         <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                             <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                             <input type="hidden" name="action" value="end_break">
-                            <button type="submit" class="btn btn-secondary" {% if not dashboard.canEndBreak %}disabled{% endif %}>
+                            <button type="submit" class="btn btn-secondary touch-action" {% if not dashboard.canEndBreak %}disabled{% endif %}>
                                 Pause beenden
                             </button>
                         </form>
 
                         {% if dashboard.checkOutPrompt is not null and dashboard.checkOutPrompt.shouldPrompt and dashboard.canCheckOut %}
-                            <button type="button" class="btn btn-danger" data-dialog-open="tt-checkout-choice-dialog">
+                            <button type="button" class="btn btn-danger touch-action" data-dialog-open="tt-checkout-choice-dialog">
                                 Auschecken
                             </button>
                         {% else %}
                             <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                                 <input type="hidden" name="action" value="check_out">
-                                <button type="submit" class="btn btn-danger" {% if not dashboard.canCheckOut %}disabled{% endif %}>
+                                <button type="submit" class="btn btn-danger touch-action" {% if not dashboard.canCheckOut %}disabled{% endif %}>
                                     Auschecken
                                 </button>
                             </form>
@@ -278,7 +287,7 @@
                     <p class="text-muted">In den letzten 14 Tagen liegen noch keine Stempelzeiten vor.</p>
                 {% else %}
                     <div class="table-wrap">
-                        <table class="data-table">
+                        <table class="data-table responsive-table">
                             <thead>
                                 <tr>
                                     <th scope="col">Datum</th>
@@ -293,9 +302,9 @@
                             <tbody>
                                 {% for record in dashboard.recentRecords %}
                                     <tr>
-                                        <td>{{ record.workDateLabel }}</td>
-                                        <td><span class="badge badge-muted">{{ record.status.label }}</span></td>
-                                        <td>
+                                        <td data-label="Datum">{{ record.workDateLabel }}</td>
+                                        <td data-label="Status"><span class="badge badge-muted">{{ record.status.label }}</span></td>
+                                        <td data-label="Abgerechnetes Ist / Anwesenheit">
                                             <div>{{ record.segmentsSummary }}</div>
                                             {% if record.hasPhysicalDeviation %}
                                                 <div class="tt-presence-note">Anwesend: {{ record.physicalSegmentsSummary }}</div>
@@ -304,7 +313,7 @@
                                                 <div class="tt-presence-note">Grund: {{ record.spontaneousOvertimeReason }}</div>
                                             {% endif %}
                                         </td>
-                                        <td>
+                                        <td data-label="Pause (gest. / wirksam)">
                                             {{ record.rawStampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
                                             {% if record.appliedBreakGraceMinutes > 0 %}
                                                 <span class="badge badge-success-soft">-{{ record.appliedBreakGraceMinutes }}m Karenz</span>
@@ -316,8 +325,8 @@
                                                 <span class="badge badge-warning">Pausenhinweis</span>
                                             {% endif %}
                                         </td>
-                                        <td><strong>{{ record.netFormatted }}</strong></td>
-                                        <td>
+                                        <td data-label="Netto"><strong>{{ record.netFormatted }}</strong></td>
+                                        <td data-label="Pruefstatus">
                                             {% if record.confirmationStatus.value == 'pending_employee_confirmation' %}
                                                 <span class="badge badge-warning">{{ record.confirmationStatus.label }}</span>
                                             {% elseif record.confirmationStatus.value == 'disputed_by_employee' %}
@@ -328,9 +337,9 @@
                                                 <span class="text-muted">Unveraendert</span>
                                             {% endif %}
                                         </td>
-                                        <td>
+                                        <td data-label="Historie">
                                             {% if record.revisions is not empty %}
-                                                <button type="button" class="btn btn-secondary" data-dialog-open="rev-dialog-{{ record.id }}">
+                                                <button type="button" class="btn btn-secondary touch-action" data-dialog-open="rev-dialog-{{ record.id }}">
                                                     Historie ({{ record.revisions|length }})
                                                 </button>
                                             {% else %}

@@ -16,6 +16,12 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: facilityId,
+        activeSection: 'changes',
+        canViewSchedule: true,
+    } only %}
+
     {% if not hub.isDatabaseMode %}
         <section class="card">
             <h2>Datenbank-Modus erforderlich</h2>
@@ -71,9 +77,9 @@
                             <div class="inline-form">
                                 <form method="post" action="{{ path('app_schedule_changes_accept_partner', {facilityId: facilityId, proposalId: item.id}) }}">
                                     <input type="hidden" name="_token" value="{{ csrf_token('shift_change_accept_partner_' ~ item.id) }}">
-                                    <button type="submit" class="btn btn-primary">Tausch zustimmen</button>
+                                    <button type="submit" class="btn btn-primary touch-action">Tausch zustimmen</button>
                                 </form>
-                                <button type="button" class="btn btn-danger" data-dialog-open="reject-partner-{{ item.id }}">Ablehnen</button>
+                                <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-partner-{{ item.id }}">Ablehnen</button>
                             </div>
                             <dialog id="reject-partner-{{ item.id }}" class="app-dialog" aria-labelledby="reject-partner-title-{{ item.id }}">
                                 <h3 id="reject-partner-title-{{ item.id }}">Diensttausch ablehnen</h3>
@@ -141,9 +147,9 @@
                                 <div class="inline-form">
                                     <form method="post" action="{{ path('app_schedule_changes_approve', {facilityId: facilityId, proposalId: item.id}) }}">
                                         <input type="hidden" name="_token" value="{{ csrf_token('shift_change_approve_' ~ item.id) }}">
-                                        <button type="submit" class="btn btn-primary">Bestaetigen &amp; Uebernehmen</button>
+                                        <button type="submit" class="btn btn-primary touch-action">Bestaetigen &amp; Uebernehmen</button>
                                     </form>
-                                    <button type="button" class="btn btn-danger" data-dialog-open="reject-planner-{{ item.id }}">Ablehnen</button>
+                                    <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-planner-{{ item.id }}">Ablehnen</button>
                                 </div>
                                 <dialog id="reject-planner-{{ item.id }}" class="app-dialog" aria-labelledby="reject-planner-title-{{ item.id }}">
                                     <h3 id="reject-planner-title-{{ item.id }}">Vorschlag ablehnen</h3>
@@ -376,7 +382,7 @@
             <section class="card">
                 <h2>Abgeschlossene Aenderungen</h2>
                 <div class="table-wrap">
-                    <table class="data-table">
+                    <table class="data-table responsive-table">
                         <thead>
                             <tr>
                                 <th>Datum</th>
@@ -389,9 +395,9 @@
                         <tbody>
                             {% for item in hub.historyProposals %}
                                 <tr>
-                                    <td>{{ item.workDateFormatted }} (KW {{ item.isoWeek }})</td>
-                                    <td>{{ item.type.label }}</td>
-                                    <td>
+                                    <td data-label="Datum">{{ item.workDateFormatted }} (KW {{ item.isoWeek }})</td>
+                                    <td data-label="Typ">{{ item.type.label }}</td>
+                                    <td data-label="Beteiligte &amp; Zeiten">
                                         <div><strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; {{ item.initiatorProposedSummary }}</div>
                                         {% if item.partnerName %}
                                             {% if item.type.value == 'shift_swap' %}
@@ -404,8 +410,8 @@
                                             <div class="text-muted">{{ item.coverageWarningSummary }}</div>
                                         {% endif %}
                                     </td>
-                                    <td><span class="badge">{{ item.status.label }}</span></td>
-                                    <td>
+                                    <td data-label="Status"><span class="badge">{{ item.status.label }}</span></td>
+                                    <td data-label="Entscheidung">
                                         {% if item.approvedByDisplayName %}
                                             {{ item.approvedByDisplayName }}
                                             {% if item.decidedAtFormatted %}({{ item.decidedAtFormatted }}){% endif %}

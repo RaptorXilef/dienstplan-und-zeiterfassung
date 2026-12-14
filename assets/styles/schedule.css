@@ -323,8 +323,10 @@
     background-color: var(--color-surface);
     color: var(--color-text);
 
-    &:focus {
-      outline: 2px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+    &:focus,
+    &:focus-visible {
+      outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+      outline-offset: 1px;
       border-color: var(--color-primary);
     }
   }
@@ -774,7 +776,9 @@
 
 @layer modals {
   .schedule-dialog {
-    width: min(42rem, calc(100% - 2rem));
+    width: min(96vw, 42rem);
+    max-height: 90dvh;
+    overflow-y: auto;
   }
 
   .schedule-dialog-error {

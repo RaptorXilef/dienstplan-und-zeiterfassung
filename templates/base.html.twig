@@ -9,46 +9,100 @@
         {% endblock %}
     </head>
     <body>
+        <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
         <div class="app-shell">
             {% block header %}
                 {% if app.user %}
+                    {% set currentRoute = app.request ? app.request.attributes.get('_route', '') : '' %}
+                    {% set isFacilityAreaRoute = currentRoute starts with 'app_facility_'
+                        or currentRoute starts with 'app_schedule_'
+                        or currentRoute starts with 'app_reporting_'
+                        or currentRoute starts with 'app_staff_'
+                        or currentRoute starts with 'app_automation_'
+                        or currentRoute starts with 'app_time_tracking_'
+                        or currentRoute starts with 'app_absence_requests_'
+                        or currentRoute starts with 'app_workspace_'
+                    %}
                     <header class="app-header">
                         <div class="app-header-inner">
-                            <a class="app-brand" href="{{ path('app_facility_index') }}">Dienstplan &amp; Zeiterfassung</a>
-                            <nav class="app-nav" aria-label="Hauptnavigation">
-                                <a class="app-nav-link" href="{{ path('app_facility_index') }}">Einrichtungen</a>
-                                {% if is_granted('carrier.manage') %}
-                                    <a class="app-nav-link" href="{{ path('app_carrier_index') }}">Traeger</a>
-                                {% endif %}
-                                {% if app.user.canAccessAccountManagement %}
-                                    <a class="app-nav-link" href="{{ path('app_identity_users_index') }}">Benutzerkonten</a>
-                                {% endif %}
-                                {% if is_granted('system.manage_permission_groups') %}
-                                    <a class="app-nav-link" href="{{ path('app_admin_permission_groups_index') }}">Berechtigungsgruppen</a>
-                                {% endif %}
-                                {% if is_granted('system.view_audit_log') %}
-                                    <a class="app-nav-link" href="{{ path('app_admin_audit_log_index') }}">Audit-Log</a>
-                                {% endif %}
-                                {% if is_granted('ROLE_SUPER_ADMIN') %}
-                                    <a class="app-nav-link" href="{{ path('app_admin_security_settings_index') }}">Sicherheitsrichtlinie</a>
-                                {% endif %}
-                                {% if is_granted('system.manage_super_admins') %}
-                                    <a class="app-nav-link" href="{{ path('app_admin_system_index') }}">Systemwartung</a>
-                                {% endif %}
-                            </nav>
-                            <div class="app-user-bar">
-                                <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.highestRole.label }})</span>
-                                <a class="btn btn-secondary" href="{{ path('identity_security_index') }}">Sicherheit</a>
-                                <form method="post" action="{{ path('app_logout') }}">
-                                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
-                                    <button type="submit" class="btn btn-secondary">Abmelden</button>
-                                </form>
+                            <a class="app-brand" href="{{ path('app_home') }}">Dienstplan &amp; Zeiterfassung</a>
+                            <button
+                                type="button"
+                                class="app-nav-toggle"
+                                aria-expanded="false"
+                                aria-controls="main-nav"
+                                data-mobile-nav-toggle
+                            >
+                                Menue
+                            </button>
+                            <div id="main-nav" class="app-header-menu" data-mobile-nav-panel>
+                                <nav class="app-nav" aria-label="Hauptnavigation">
+                                    <a
+                                        class="app-nav-link"
+                                        href="{{ path('app_facility_index') }}"
+                                        {% if isFacilityAreaRoute %}aria-current="page"{% endif %}
+                                    >Einrichtungen</a>
+                                    {% if is_granted('carrier.manage') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_carrier_index') }}"
+                                            {% if currentRoute starts with 'app_carrier_' %}aria-current="page"{% endif %}
+                                        >Traeger</a>
+                                    {% endif %}
+                                    {% if app.user.canAccessAccountManagement %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_identity_users_index') }}"
+                                            {% if currentRoute starts with 'app_identity_users_' %}aria-current="page"{% endif %}
+                                        >Benutzerkonten</a>
+                                    {% endif %}
+                                    {% if is_granted('system.manage_permission_groups') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_permission_groups_index') }}"
+                                            {% if currentRoute starts with 'app_admin_permission_groups_' %}aria-current="page"{% endif %}
+                                        >Berechtigungsgruppen</a>
+                                    {% endif %}
+                                    {% if is_granted('system.view_audit_log') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_audit_log_index') }}"
+                                            {% if currentRoute starts with 'app_admin_audit_log_' %}aria-current="page"{% endif %}
+                                        >Audit-Log</a>
+                                    {% endif %}
+                                    {% if is_granted('ROLE_SUPER_ADMIN') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_security_settings_index') }}"
+                                            {% if currentRoute starts with 'app_admin_security_settings_' %}aria-current="page"{% endif %}
+                                        >Sicherheitsrichtlinie</a>
+                                    {% endif %}
+                                    {% if is_granted('system.manage_super_admins') %}
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_system_index') }}"
+                                            {% if currentRoute starts with 'app_admin_system_' %}aria-current="page"{% endif %}
+                                        >Systemwartung</a>
+                                    {% endif %}
+                                </nav>
+                                <div class="app-user-bar">
+                                    <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.highestRole.label }})</span>
+                                    <a
+                                        class="btn btn-secondary"
+                                        href="{{ path('identity_security_index') }}"
+                                        {% if currentRoute starts with 'identity_security_' %}aria-current="page"{% endif %}
+                                    >Sicherheit</a>
+                                    <form method="post" action="{{ path('app_logout') }}">
+                                        <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                                        <button type="submit" class="btn btn-secondary">Abmelden</button>
+                                    </form>
+                                </div>
                             </div>
                         </div>
                     </header>
                 {% endif %}
             {% endblock %}
-            <main class="app-main">
+            <main id="main-content" class="app-main">
                 {% for label, messages in app.flashes %}
                     {% for message in messages %}
                         <div class="flash flash-{{ label }}" role="status">{{ message }}</div>

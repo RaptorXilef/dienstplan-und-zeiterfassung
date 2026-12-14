@@ -28,6 +28,15 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: hub.facilityId,
+        activeSection: 'requests',
+        canViewSchedule: canViewSchedule,
+        canViewTimeTracking: canViewTimeTracking,
+        canViewRequests: true,
+        canManageSettings: canManageSettings,
+    } only %}
+
     <nav class="ar-tabs" aria-label="Antragsbereiche">
         {% if hub.canSubmitOwn %}
             <a
@@ -271,7 +280,7 @@
                     <p class="text-muted">Sie haben noch keine Abwesenheitsantraege eingereicht.</p>
                 {% else %}
                     <div class="table-wrap">
-                        <table class="data-table">
+                        <table class="data-table responsive-table">
                             <thead>
                                 <tr>
                                     <th scope="col">Art</th>
@@ -284,21 +293,21 @@
                             <tbody>
                                 {% for item in hub.ownAbsenceRequests %}
                                     <tr>
-                                        <td>
+                                        <td data-label="Art">
                                             <strong>{{ item.type.label }}</strong>
                                             {% if item.hourlyWindow %}
                                                 <div class="text-muted">{{ item.hourlyWindow }}</div>
                                             {% endif %}
                                         </td>
-                                        <td>{{ item.dateRangeLabel }}</td>
-                                        <td>
+                                        <td data-label="Zeitraum">{{ item.dateRangeLabel }}</td>
+                                        <td data-label="Status">
                                             {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : (item.status.value == 'pending' ? 'badge-warning' : 'badge-muted')) %}
                                             <span class="badge {{ stClass }}">{{ item.status.label }}</span>
                                             {% if item.quotaExceededAtSubmission %}
                                                 <span class="badge badge-warning">Ueber Kontingent</span>
                                             {% endif %}
                                         </td>
-                                        <td>
+                                        <td data-label="Rueckmeldung / Hinweis">
                                             {% if item.decisionReason %}
                                                 <div><strong>Begruendung:</strong> {{ item.decisionReason }}</div>
                                             {% endif %}
@@ -310,11 +319,11 @@
                                                 <span class="text-muted">-</span>
                                             {% endif %}
                                         </td>
-                                        <td>
+                                        <td data-label="Aktion">
                                             {% if item.status.value == 'pending' %}
                                                 <form method="post" action="{{ path('app_absence_requests_cancel', {facilityId: hub.facilityId, requestId: item.id}) }}">
                                                     <input type="hidden" name="_token" value="{{ csrf_token('absence_request_cancel_' ~ item.id) }}">
-                                                    <button type="submit" class="btn btn-secondary">Zurueckziehen</button>
+                                                    <button type="submit" class="btn btn-secondary touch-action">Zurueckziehen</button>
                                                 </form>
                                             {% else %}
                                                 <span class="text-muted">-</span>
@@ -335,7 +344,7 @@
                         <p class="text-muted">Keine Arbeitszeitkorrektur-Antraege vorhanden.</p>
                     {% else %}
                         <div class="table-wrap">
-                            <table class="data-table">
+                            <table class="data-table responsive-table">
                                 <thead>
                                     <tr>
                                         <th scope="col">Datum</th>
@@ -349,15 +358,15 @@
                                 <tbody>
                                     {% for tc in hub.ownTimeCorrectionRequests %}
                                         <tr>
-                                            <td>{{ tc.workDateLabel }}</td>
-                                            <td><strong>{{ tc.proposedTimeRange }}</strong></td>
-                                            <td>{{ tc.proposedBreakMinutes }} min</td>
-                                            <td>{{ tc.reason }}</td>
-                                            <td>
+                                            <td data-label="Datum">{{ tc.workDateLabel }}</td>
+                                            <td data-label="Beantragte Zeit"><strong>{{ tc.proposedTimeRange }}</strong></td>
+                                            <td data-label="Pause">{{ tc.proposedBreakMinutes }} min</td>
+                                            <td data-label="Begruendung">{{ tc.reason }}</td>
+                                            <td data-label="Status">
                                                 {% set tcClass = tc.status.value == 'approved' ? 'badge-success-soft' : (tc.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
                                                 <span class="badge {{ tcClass }}">{{ tc.status.label }}</span>
                                             </td>
-                                            <td>
+                                            <td data-label="Rueckmeldung">
                                                 {% if tc.decisionReason %}
                                                     <div>{{ tc.decisionReason }}</div>
                                                 {% endif %}
@@ -432,11 +441,11 @@
                                         <form method="post" action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('absence_request_decide_' ~ item.id) }}">
                                             <input type="hidden" name="decision" value="approve">
-                                            <button type="submit" class="btn btn-primary">Genehmigen (1-Klick)</button>
+                                            <button type="submit" class="btn btn-primary touch-action">Genehmigen (1-Klick)</button>
                                         </form>
                                         <button
                                             type="button"
-                                            class="btn btn-danger"
+                                            class="btn btn-danger touch-action"
                                             data-reject-trigger
                                             data-reject-action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
                                             data-reject-token="{{ csrf_token('absence_request_decide_' ~ item.id) }}"
@@ -486,11 +495,11 @@
                                         <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
                                             <input type="hidden" name="decision" value="approve">
-                                            <button type="submit" class="btn btn-primary">Korrektur genehmigen (1-Klick)</button>
+                                            <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
                                         </form>
                                         <button
                                             type="button"
-                                            class="btn btn-danger"
+                                            class="btn btn-danger touch-action"
                                             data-reject-trigger
                                             data-reject-action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}"
                                             data-reject-token="{{ csrf_token('time_correction_decide_' ~ tc.id) }}"

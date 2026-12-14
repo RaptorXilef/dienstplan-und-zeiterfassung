@@ -42,6 +42,29 @@
     margin-top: 0;
     line-height: 1.25;
   }
+
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .skip-link {
+    position: fixed;
+    top: -4rem;
+    left: 1rem;
+    z-index: 100;
+    padding: 0.65rem 1rem;
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary);
+    color: var(--color-surface);
+    font-weight: 700;
+    text-decoration: none;
+
+    &:focus,
+    &:focus-visible {
+      top: 0.75rem;
+    }
+  }
 }
 
 @layer layout {
@@ -86,14 +109,40 @@
 
   .card-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
     gap: 1rem;
   }
 
   .settings-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
     gap: 1.25rem;
+  }
+
+  .dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(19rem, 100%), 1fr));
+    gap: 1rem;
+  }
+
+  .app-header-menu {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .error-page {
+    align-content: center;
+    justify-items: center;
+    padding-block: 3rem;
+  }
+
+  .error-card {
+    width: min(38rem, 100%);
+    display: grid;
+    gap: 0.85rem;
   }
 
   .auth-container {
@@ -123,11 +172,42 @@
   }
 
   .app-nav-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.6rem;
+    border-radius: var(--radius-md);
     color: var(--color-muted);
     text-decoration: none;
     font-weight: 500;
 
     &:hover {
+      color: var(--color-primary);
+      background-color: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+    }
+
+    &[aria-current="page"] {
+      color: var(--color-primary);
+      font-weight: 700;
+      background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+    }
+  }
+
+  .app-nav-toggle {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      border-color: var(--color-primary);
       color: var(--color-primary);
     }
   }
@@ -1055,11 +1135,376 @@
     padding: 0.25rem 0.55rem;
     font-size: 0.82rem;
   }
+
+  .touch-action {
+    min-height: 44px;
+    padding-block: 0.6rem;
+  }
+
+  .facility-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+  }
+
+  .facility-subnav-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0.45rem 0.85rem;
+    border-radius: calc(var(--radius-md) - 0.1rem);
+    color: var(--color-muted);
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+    white-space: nowrap;
+
+    &:hover {
+      color: var(--color-primary);
+      background-color: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
+    }
+
+    &[aria-current="page"] {
+      background-color: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+      color: var(--color-primary);
+    }
+  }
+
+  .page-subtitle {
+    margin: 0.25rem 0 0;
+    color: var(--color-muted);
+  }
+
+  .dashboard-section {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .dashboard-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+
+    & h2 {
+      margin: 0;
+    }
+  }
+
+  .dashboard-callout-stack {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .dashboard-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+
+    & p {
+      margin: 0.25rem 0 0;
+    }
+  }
+
+  .dashboard-inline-note {
+    margin-bottom: 0.75rem;
+  }
+
+  .dashboard-card {
+    display: grid;
+    gap: 0.85rem;
+    align-content: start;
+  }
+
+  .dashboard-shift-meta {
+    margin: 0;
+  }
+
+  .dashboard-events {
+    display: grid;
+    gap: 0.5rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--color-border);
+
+    & h4 {
+      margin: 0;
+      font-size: 0.92rem;
+    }
+  }
+
+  .dashboard-event-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .dashboard-event-item {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    display: grid;
+    gap: 0.25rem;
+
+    & p {
+      margin: 0;
+      font-size: 0.88rem;
+    }
+  }
+
+  .dashboard-event-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .dashboard-private-note {
+    color: var(--color-primary);
+    font-weight: 500;
+  }
+
+  .dashboard-quick-links {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0.55rem;
+  }
+
+  .dashboard-upcoming-card {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .dashboard-quickstart {
+    display: grid;
+    gap: 1rem;
+    border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+    background-color: color-mix(in srgb, var(--color-primary) 3%, var(--color-surface));
+  }
+
+  .quickstart-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .quickstart-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 0.95rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+
+    &.is-completed {
+      background-color: color-mix(in srgb, #15803d 5%, var(--color-surface));
+    }
+  }
+
+  .quickstart-step-body {
+    display: grid;
+    gap: 0.2rem;
+
+    & p {
+      margin: 0;
+      font-size: 0.9rem;
+    }
+  }
+
+  .quickstart-step-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .dashboard-team-card {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .dashboard-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.75rem;
+  }
+
+  .dashboard-kpi {
+    padding: 0.8rem 0.95rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .dashboard-kpi-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+  }
+
+  .dashboard-kpi-label {
+    font-size: 0.84rem;
+    color: var(--color-muted);
+    font-weight: 600;
+  }
+
+  .dashboard-cert-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .dashboard-cert-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-bg);
+    font-size: 0.9rem;
+  }
+
+  .error-status-badge {
+    justify-self: start;
+  }
+
+  .error-description {
+    margin: 0;
+    font-size: 1.02rem;
+  }
+
+  .error-actions {
+    margin-top: 0.35rem;
+  }
+
+  @media (max-width: 900px) {
+    .app-nav-toggle {
+      display: inline-flex;
+    }
+
+    .app-header-menu {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.85rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--color-border);
+
+      &.is-open {
+        display: flex;
+      }
+    }
+
+    .app-nav {
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .app-nav-link {
+      min-height: 44px;
+      padding: 0.55rem 0.75rem;
+    }
+
+    .app-user-bar {
+      flex-wrap: wrap;
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--color-border);
+
+      & .btn {
+        min-height: 44px;
+      }
+    }
+  }
+
+  @media (max-width: 768px) {
+    .app-header-inner,
+    .app-main {
+      width: calc(100% - 1.25rem);
+    }
+
+    .app-main {
+      padding-block: 1rem;
+    }
+
+    .facility-subnav {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .responsive-table {
+      display: block;
+
+      & thead {
+        display: none;
+      }
+
+      & tbody {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      & tr {
+        display: grid;
+        gap: 0.35rem;
+        padding: 0.75rem;
+        border: 1px solid var(--color-border);
+        border-radius: var(--radius-md);
+        background-color: var(--color-surface);
+      }
+
+      & td {
+        display: grid;
+        grid-template-columns: minmax(7rem, 42%) 1fr;
+        gap: 0.5rem;
+        align-items: start;
+        padding: 0.3rem 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--color-border) 50%, transparent);
+
+        &:last-child {
+          border-bottom: none;
+        }
+
+        &::before {
+          content: attr(data-label);
+          font-weight: 600;
+          font-size: 0.82rem;
+          color: var(--color-muted);
+        }
+      }
+    }
+  }
 }
 
 @layer modals {
   .app-dialog {
-    width: min(32rem, calc(100% - 2rem));
+    width: min(96vw, 34rem);
+    max-height: 90dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 1.5rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -1074,6 +1519,12 @@
   .tt-history-dialog,
   .tt-edit-dialog,
   .tt-choice-dialog {
-    width: min(40rem, calc(100% - 2rem));
+    width: min(96vw, 42rem);
+  }
+
+  @media (max-width: 640px) {
+    .app-dialog {
+      padding: 1rem;
+    }
   }
 }

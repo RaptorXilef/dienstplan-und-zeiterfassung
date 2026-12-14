@@ -31,6 +31,16 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: facility.id.toString,
+        activeSection: 'staff',
+        canViewSchedule: canViewSchedule,
+        canViewAutomation: canViewAutomation,
+        canViewStaff: true,
+        canAccessWorkspace: canAccessWorkspace,
+        canManageSettings: canManageSettings,
+    } only %}
+
     {% if isFileZipMode and listResult.workspaceLoaded and listResult.isDirty %}
         <div class="banner banner-warning" role="status">
             <div>

@@ -30,9 +30,9 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
             role: UserRole::Admin,
         );
 
-        // 1. Admin logs in without MFA -> blocked from /facilities & /accounts until enrollment
+        // 1. Admin logs in without MFA -> blocked from / & /facilities until enrollment
         $this->submitLoginForm($admin->getEmail(), 'StrongPassword123!');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
         $this->client->followRedirect();
         self::assertResponseRedirects('/account/security');
 
@@ -186,6 +186,8 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($crawler->selectButton('Wiederherstellungscode einloesen')->form([
             'recovery_code' => $firstRecoveryCode,
         ]));
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
         self::assertResponseRedirects('/facilities');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
@@ -219,9 +221,11 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
             facilityId: $facility->getId(),
         );
 
-        // 1. Without MFA, ROLE_MITARBEITER accesses /facilities immediately
+        // 1. Without MFA, ROLE_MITARBEITER accesses facility dashboard immediately
         $this->submitLoginForm($employee->getEmail(), 'EmployeePassword123!');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
@@ -258,7 +262,7 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($crawler->selectButton('Code bestaetigen')->form([
             'code' => $totpService->computeCode($secret),
         ]));
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
 
         // 4. Optional role CAN disable TOTP again cleanly
         $crawler = $this->client->request('GET', '/account/security');

@@ -29,7 +29,9 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         );
 
         $this->submitLoginForm($user->getEmail(), 'OldPassword123!');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
@@ -107,7 +109,9 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/login');
 
         $this->submitLoginForm($user->getEmail(), 'BrandNewSecurePass123!');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
     }
@@ -131,7 +135,9 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         );
 
         $this->submitLoginForm($user->getEmail(), 'EmailPassword123!');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');
         $this->client->followRedirect();
 
         // 1. Wrong current password rejected
@@ -194,7 +200,9 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/login');
 
         $this->submitLoginForm('new-mail@example.test', 'EmailPassword123!');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
     }
@@ -325,6 +333,8 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         $this->client->submit($crawler->selectButton('Code bestaetigen')->form([
             'code' => $totpService->computeCode($manualSecret, config: $sha256EightDigitConfig),
         ]));
+        self::assertResponseRedirects('/');
+        $this->client->followRedirect();
         self::assertResponseRedirects('/facilities');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();

@@ -60,6 +60,15 @@ final class FacilityController extends AbstractController
     #[Route('/', name: 'app_home', methods: ['GET'])]
     public function home(): Response
     {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $assignedFacilityId = $actor->getFacilityId();
+
+        if ($assignedFacilityId !== null) {
+            return $this->redirectToRoute('app_facility_dashboard', [
+                'facilityId' => $assignedFacilityId->toString(),
+            ]);
+        }
+
         return $this->redirectToRoute('app_facility_index');
     }
 

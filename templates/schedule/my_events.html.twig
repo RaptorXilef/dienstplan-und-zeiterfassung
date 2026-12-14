@@ -22,6 +22,12 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: facilityId,
+        activeSection: 'schedule',
+        canViewSchedule: true,
+    } only %}
+
     {% if view.databaseModeRequired %}
         <section class="card empty-state">
             <h2>Datenbank-Modus erforderlich</h2>
@@ -127,7 +133,7 @@
         <section class="card">
             <h2>Meine Woche (KW {{ view.weekNumber }} / {{ view.year }}) &amp; eingetragene Ereignisse</h2>
             <div class="table-wrap">
-                <table class="data-table">
+                <table class="data-table responsive-table">
                     <thead>
                         <tr>
                             <th>Tag</th>
@@ -138,11 +144,11 @@
                     <tbody>
                         {% for day in view.days %}
                             <tr>
-                                <td>
+                                <td data-label="Tag">
                                     <strong>{{ day.shortLabel }} {{ day.dateLabel }}</strong>
                                     <div class="text-muted">{{ day.dateIso }}</div>
                                 </td>
-                                <td>
+                                <td data-label="Geplanter Dienst">
                                     {% if day.shiftSummary %}
                                         <span>{{ day.shiftSummary }}</span>
                                     {% else %}
@@ -152,7 +158,7 @@
                                         <div class="text-muted">{{ day.dayNote }}</div>
                                     {% endif %}
                                 </td>
-                                <td>
+                                <td data-label="Eingetragene Tagesereignisse">
                                     {% if day.events is empty %}
                                         <span class="text-muted">Keine Ereignisse</span>
                                     {% else %}

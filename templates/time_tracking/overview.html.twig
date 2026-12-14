@@ -42,6 +42,15 @@
         </div>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facilityId: overview.facilityId,
+        activeSection: 'time_tracking',
+        canViewSchedule: canViewSchedule,
+        canViewTimeTracking: true,
+        canViewRequests: canViewRequests,
+        canManageSettings: canManageSettings,
+    } only %}
+
     {% if not overview.timeTrackingEnabled %}
         <section class="card empty-state">
             <h2>Live-Stempeluhr ist derzeit deaktiviert</h2>
