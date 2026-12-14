@@ -14,6 +14,16 @@ final readonly class AreaScheduleStaffEntryView
         public string $displayName,
         public bool $isActive,
         public array $days,
+        public ?string $shortName = null,
     ) {
+    }
+
+    public function effectiveLabel(bool $useShortNames): string
+    {
+        if ($useShortNames && $this->shortName !== null && $this->shortName !== '') {
+            return $this->shortName;
+        }
+
+        return $this->displayName;
     }
 }

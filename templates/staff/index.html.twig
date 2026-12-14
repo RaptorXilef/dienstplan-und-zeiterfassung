@@ -68,9 +68,9 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Name</th>
+                            <th>Name &amp; Qualifikation</th>
                             <th>Bereich</th>
-                            <th>Vertrag</th>
+                            <th>Vertrag &amp; Phasen</th>
                             <th>Urlaub / Rest</th>
                             <th>Uebertrag</th>
                             <th>AZV / RT</th>
@@ -85,17 +85,30 @@
                             <tr>
                                 <td>
                                     <strong>{{ member.displayName }}</strong>
+                                    {% if member.shortName %}
+                                        <span class="badge badge-muted">{{ member.shortName }}</span>
+                                    {% endif %}
                                     {% if member.personnelNumber %}
                                         <div class="text-muted">PNr: {{ member.personnelNumber }}</div>
                                     {% endif %}
                                     <div class="badge-group">
-                                        <span class="badge badge-muted">{{ member.qualification.label }}</span>
+                                        <span class="badge badge-muted">
+                                            {{ member.educationStatus.label }}{% if member.educationSpecialization %} ({{ member.educationSpecialization }}){% endif %}
+                                        </span>
+                                        {% if member.countsAsQualifiedSpecialist %}
+                                            <span class="badge badge-success-soft">Fachkraft</span>
+                                        {% endif %}
                                         {% if member.isKeyHolder %}
                                             <span class="badge">Schluessel</span>
                                         {% endif %}
                                         {% if member.isMinor %}
                                             <span class="badge badge-warning">Jugendlich (&lt; 18)</span>
                                         {% endif %}
+                                        {% for role in member.kitaRoleBadges %}
+                                            <span class="badge{% if role.isExpired %} badge-danger-soft{% elseif role.isExpiringSoon %} badge-warning{% else %} badge-muted{% endif %}">
+                                                {{ role.label }}{% if role.validUntil %} (bis {{ role.validUntil }}){% endif %}{% if role.isExpired %} - abgelaufen{% elseif role.isExpiringSoon %} - laeuft bald ab{% endif %}
+                                            </span>
+                                        {% endfor %}
                                     </div>
                                 </td>
                                 <td>
@@ -108,12 +121,34 @@
                                         <div class="text-muted">Springer: {{ member.secondaryAreaNames|join(', ') }}</div>
                                     {% endif %}
                                 </td>
-                                <td>{{ member.weeklyHours|number_format(1, ',', '.') }} h / {{ member.weeklyWorkDays }} Tage</td>
-                                <td>{{ member.annualLeaveDays|number_format(2, ',', '.') }} / {{ member.carryoverLeaveDays|number_format(2, ',', '.') }} T</td>
+                                <td>
+                                    <div>{{ member.weeklyHours|number_format(1, ',', '.') }} h / {{ member.weeklyWorkDays }} Tage</div>
+                                    {% if member.contractPhases is not empty %}
+                                        <div class="text-muted">{{ member.contractPhases|length }} Vertragsphase(n)</div>
+                                    {% endif %}
+                                    {% if member.nonFacilityDayRule is not null %}
+                                        <div class="text-muted">{{ member.nonFacilityDayRule.label }} ({{ member.nonFacilityDayRule.mode.label }})</div>
+                                    {% endif %}
+                                    {% if member.entryDate or member.exitDate %}
+                                        <div class="text-muted">
+                                            {% if member.entryDate %}Ab {{ member.entryDate }}{% endif %}
+                                            {% if member.entryDate and member.exitDate %} / {% endif %}
+                                            {% if member.exitDate %}Bis {{ member.exitDate }}{% endif %}
+                                        </div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div>{{ member.totalAnnualLeaveEntitlement|number_format(2, ',', '.') }} / {{ member.carryoverLeaveDays|number_format(2, ',', '.') }} T</div>
+                                    {% if member.additionalLeaveDays > 0 %}
+                                        <div class="text-muted">davon {{ member.additionalLeaveDays|number_format(2, ',', '.') }} T Zusatzurlaub</div>
+                                    {% endif %}
+                                </td>
                                 <td>{{ member.formatOvertimeCarryover }}</td>
                                 <td>{{ member.azvDays|number_format(2, ',', '.') }} / {{ member.regenerationDays|number_format(2, ',', '.') }} T</td>
                                 <td>
-                                    {% if member.isActive %}
+                                    {% if member.currentInactiveReason %}
+                                        <span class="badge badge-warning">{{ member.currentInactiveReason }}</span>
+                                    {% elseif member.isActive %}
                                         <span class="badge">Aktiv</span>
                                     {% else %}
                                         <span class="badge badge-muted">Inaktiv</span>
@@ -168,7 +203,7 @@
             </section>
         {% else %}
             <section class="card table-wrap">
-                <p class="text-muted">Planungsansicht ohne sensible Konten- und Saldendaten.</p>
+                <p class="text-muted">Planungsansicht ohne sensible Konten-, Geburts- und Gesundheitsdaten.</p>
                 <table class="data-table">
                     <thead>
                         <tr>
@@ -188,11 +223,20 @@
                             <tr>
                                 <td>
                                     <strong>{{ member.displayName }}</strong>
+                                    {% if member.shortName %}
+                                        <span class="badge badge-muted">{{ member.shortName }}</span>
+                                    {% endif %}
                                     <div class="badge-group">
-                                        <span class="badge badge-muted">{{ member.qualification.label }}</span>
+                                        <span class="badge badge-muted">{{ member.educationStatus.label }}</span>
+                                        {% if member.countsAsQualifiedSpecialist %}
+                                            <span class="badge badge-success-soft">Fachkraft</span>
+                                        {% endif %}
                                         {% if member.isKeyHolder %}
                                             <span class="badge">Schluessel</span>
                                         {% endif %}
+                                        {% for roleLabel in member.kitaRoleLabels %}
+                                            <span class="badge badge-muted">{{ roleLabel }}</span>
+                                        {% endfor %}
                                     </div>
                                 </td>
                                 <td>
@@ -205,11 +249,21 @@
                                         <div class="text-muted">Springer: {{ member.secondaryAreaNames|join(', ') }}</div>
                                     {% endif %}
                                 </td>
-                                <td>{{ member.weeklyHours|number_format(1, ',', '.') }} h</td>
+                                <td>
+                                    <div>{{ member.weeklyHours|number_format(1, ',', '.') }} h</div>
+                                    {% if member.contractPhases is not empty %}
+                                        <div class="text-muted">{{ member.contractPhases|length }} Vertragsphase(n)</div>
+                                    {% endif %}
+                                    {% if member.nonFacilityDayRule is not null %}
+                                        <div class="text-muted">{{ member.nonFacilityDayRule.label }}</div>
+                                    {% endif %}
+                                </td>
                                 <td>{{ member.weeklyWorkDays }} Tage</td>
                                 <td>{{ member.isMinor ? 'Jugendlich (< 18)' : 'Erwachsen' }}</td>
                                 <td>
-                                    {% if member.isActive %}
+                                    {% if member.currentInactiveStatus %}
+                                        <span class="badge badge-warning">{{ member.currentInactiveStatus }}</span>
+                                    {% elseif member.isActive %}
                                         <span class="badge">Aktiv</span>
                                     {% else %}
                                         <span class="badge badge-muted">Inaktiv</span>

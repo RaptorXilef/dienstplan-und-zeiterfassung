@@ -9,12 +9,17 @@ use App\Automation\Domain\StaffingCoverageEvaluator;
 use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
+use App\Contracts\Workspace\NonFacilityDayKind;
+use App\Contracts\Workspace\NonFacilityDayMode;
+use App\Contracts\Workspace\ResolvedWeekContract;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\ShiftTypeRecord;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
@@ -43,6 +48,7 @@ final readonly class AutoScheduleSolver
         private DailyShiftDurationCalculator $durationCalculator = new DailyShiftDurationCalculator(),
         private StaffingCoverageEvaluatorInterface $coverageEvaluator = new StaffingCoverageEvaluator(),
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -275,14 +281,38 @@ final readonly class AutoScheduleSolver
             $activeStaffById[$staff->id->toString()] = $staff;
         }
 
-        /** @var array<string, DailyShiftDuration> $durationsByStaff */
-        $durationsByStaff = [];
+        $targetIsoWeek = new IsoWeek($planningYear, $weekNumber);
+
+        /** @var array<string, ResolvedWeekContract> $resolvedWeeksByStaff */
+        $resolvedWeeksByStaff = [];
+        /** @var array<string, array<int, bool>> $dailyQualifiedByStaff */
+        $dailyQualifiedByStaff = [];
+        /** @var array<string, array<int, bool>> $dailyMinorByStaff */
+        $dailyMinorByStaff = [];
+
+        foreach ($activeStaff as $staff) {
+            $staffKey = $staff->id->toString();
+            $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $targetIsoWeek->monday());
+            $resolvedWeeksByStaff[$staffKey] = $resolvedWeek;
+            for ($d = 1; $d <= 5; ++$d) {
+                $dayDate = $targetIsoWeek->weekday($d);
+                $dailyMinorByStaff[$staffKey][$d] = $resolvedWeek->dailyIsMinor[$d];
+                $dailyQualifiedByStaff[$staffKey][$d] = $this->employmentResolver->isQualifiedAdultOnDate($staff, $dayDate);
+            }
+        }
+
+        /** @var array<string, array<int, DailyShiftDuration>> $durationsByStaffDay */
+        $durationsByStaffDay = [];
         /** @var array<string, array<int, DayEntryRecord>> $workingDaysByStaff */
         $workingDaysByStaff = [];
         /** @var array<string, array<int, bool>> $schedulable */
         $schedulable = [];
         /** @var array<string, int> $remainingWorkdays */
         $remainingWorkdays = [];
+        /** @var array<string, int> $consumedNonExternalWorkdays */
+        $consumedNonExternalWorkdays = [];
+        /** @var array<string, int> $consumedExternalWorkdays */
+        $consumedExternalWorkdays = [];
 
         $preservedAbsences = 0;
         $preservedHolidays = 0;
@@ -305,27 +335,38 @@ final readonly class AutoScheduleSolver
             $staffKey = $staff->id->toString();
             $existingRow = $existingRowsByStaff[$staffKey] ?? null;
             $profile = $profilesByStaff[$staffKey];
+            $resolvedWeek = $resolvedWeeksByStaff[$staffKey];
             $inScope = $this->isStaffInScope($staff, $allowedAreaIds);
-
-            $durationsByStaff[$staffKey] = $this->durationCalculator->calculate(
-                staff: $staff,
-                breakMode: $breakMode,
-                existingRow: $existingRow,
-                enforceMaxDailyWorkTime: $policy->enforceMaxDailyWorkTime,
-            );
 
             $workingDaysByStaff[$staffKey] = [];
             $schedulable[$staffKey] = [];
             $consumedWorkdays = 0;
+            $consumedExternal = 0;
 
             for ($d = 1; $d <= 5; ++$d) {
                 $existingDay = $existingRow->days[$d] ?? null;
+
+                if (!$resolvedWeek->dailyActive[$d]) {
+                    if ($existingDay !== null) {
+                        $workingDaysByStaff[$staffKey][$d] = $existingDay;
+                    }
+                    $schedulable[$staffKey][$d] = false;
+                    continue;
+                }
 
                 if ($isHolidayDay[$d]) {
                     if ($existingDay !== null) {
                         $workingDaysByStaff[$staffKey][$d] = $existingDay;
                     }
                     ++$consumedWorkdays;
+                    $schedulable[$staffKey][$d] = false;
+                    continue;
+                }
+
+                if ($existingDay !== null && $this->employmentResolver->matchesExternalWorkDay($staff, $existingDay->dayNote)) {
+                    $workingDaysByStaff[$staffKey][$d] = $existingDay;
+                    ++$preservedAbsences;
+                    ++$consumedExternal;
                     $schedulable[$staffKey][$d] = false;
                     continue;
                 }
@@ -364,7 +405,13 @@ final readonly class AutoScheduleSolver
                     continue;
                 }
 
-                if (!$profile->allowsWeekday($d) || $durationsByStaff[$staffKey]->grossMinutes <= 0) {
+                $dayContract = $resolvedWeek->dailyContracts[$d];
+                if ($dayContract->distributionMode === DailyDistributionMode::CustomFixed && ($dayContract->fixedWeekdayHours[$d] ?? 0.0) <= 0.0) {
+                    $schedulable[$staffKey][$d] = false;
+                    continue;
+                }
+
+                if (!$profile->allowsWeekday($d)) {
                     if ($existingDay !== null && $conflictMode === ApplyConflictMode::PreserveAbsencesAndExisting) {
                         $workingDaysByStaff[$staffKey][$d] = $existingDay;
                     }
@@ -375,7 +422,48 @@ final readonly class AutoScheduleSolver
                 $schedulable[$staffKey][$d] = true;
             }
 
-            $remainingWorkdays[$staffKey] = max(0, $durationsByStaff[$staffKey]->effectiveWorkdays - $consumedWorkdays);
+            $consumedNonExternalWorkdays[$staffKey] = $consumedWorkdays;
+            $consumedExternalWorkdays[$staffKey] = $consumedExternal;
+        }
+
+        // Pre-Phase 1: Assign configured NonFacilityDayRule (Frei or ExternalWorkDay such as IT-Tag)
+        $this->assignNonFacilityDays(
+            activeStaff: $activeStaff,
+            profilesByStaff: $profilesByStaff,
+            activeRules: $activeRules,
+            allowedAreaIds: $allowedAreaIds,
+            workingDaysByStaff: $workingDaysByStaff,
+            schedulable: $schedulable,
+            consumedExternalWorkdays: $consumedExternalWorkdays,
+        );
+
+        // Compute per-day shift durations (respecting contract phases, CustomFixed, CustomFlexiblePool, and day-exact minor status)
+        foreach ($activeStaff as $staff) {
+            $staffKey = $staff->id->toString();
+            $existingRow = $existingRowsByStaff[$staffKey] ?? null;
+            $resolvedWeek = $resolvedWeeksByStaff[$staffKey];
+
+            [$dayDurations, $remainingCount] = $this->resolveWeeklyStaffDurations(
+                staff: $staff,
+                resolvedWeek: $resolvedWeek,
+                existingRow: $existingRow,
+                workingDays: $workingDaysByStaff[$staffKey],
+                schedulableDays: $schedulable[$staffKey],
+                consumedNonExternalWorkdays: $consumedNonExternalWorkdays[$staffKey],
+                consumedExternalWorkdays: $consumedExternalWorkdays[$staffKey],
+                activeRules: $activeRules,
+                breakMode: $breakMode,
+                enforceMaxDailyWorkTime: $policy->enforceMaxDailyWorkTime,
+            );
+
+            $durationsByStaffDay[$staffKey] = $dayDurations;
+            $remainingWorkdays[$staffKey] = $remainingCount;
+
+            for ($d = 1; $d <= 5; ++$d) {
+                if (($schedulable[$staffKey][$d] ?? false) && $durationsByStaffDay[$staffKey][$d]->grossMinutes <= 0) {
+                    $schedulable[$staffKey][$d] = false;
+                }
+            }
         }
 
         // Preserve any rows belonging to inactive staff unchanged
@@ -390,7 +478,6 @@ final readonly class AutoScheduleSolver
         $earlyCountByStaff = [];
         $lateGapCountByStaff = [];
 
-        $targetIsoWeek = new IsoWeek($planningYear, $weekNumber);
         /** @var array<int, string> $weekMonthKeys */
         $weekMonthKeys = [];
         for ($d = 1; $d <= 5; ++$d) {
@@ -466,7 +553,9 @@ final readonly class AutoScheduleSolver
                     shiftType: $lateShiftType,
                     activeStaff: $activeStaff,
                     profilesByStaff: $profilesByStaff,
-                    durationsByStaff: $durationsByStaff,
+                    durationsByStaffDay: $durationsByStaffDay,
+                    dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                    dailyMinorByStaff: $dailyMinorByStaff,
                     activeRules: $activeRules,
                     policy: $policy,
                     workingDaysByStaff: $workingDaysByStaff,
@@ -511,7 +600,9 @@ final readonly class AutoScheduleSolver
                     shiftType: $earlyShiftType,
                     activeStaff: $activeStaff,
                     profilesByStaff: $profilesByStaff,
-                    durationsByStaff: $durationsByStaff,
+                    durationsByStaffDay: $durationsByStaffDay,
+                    dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                    dailyMinorByStaff: $dailyMinorByStaff,
                     activeRules: $activeRules,
                     policy: $policy,
                     workingDaysByStaff: $workingDaysByStaff,
@@ -555,7 +646,9 @@ final readonly class AutoScheduleSolver
                     shiftType: $lateGapShiftType,
                     activeStaff: $activeStaff,
                     profilesByStaff: $profilesByStaff,
-                    durationsByStaff: $durationsByStaff,
+                    durationsByStaffDay: $durationsByStaffDay,
+                    dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                    dailyMinorByStaff: $dailyMinorByStaff,
                     activeRules: $activeRules,
                     policy: $policy,
                     workingDaysByStaff: $workingDaysByStaff,
@@ -606,18 +699,19 @@ final readonly class AutoScheduleSolver
                     dayOfWeek: $dayOfWeek,
                     staff: $candidateStaff,
                     profile: $profilesByStaff[$cKey],
-                    grossMinutes: $durationsByStaff[$cKey]->grossMinutes,
+                    grossMinutes: $durationsByStaffDay[$cKey][$dayOfWeek]->grossMinutes,
                     activeStaff: $activeStaff,
+                    dailyQualifiedByStaff: $dailyQualifiedByStaff,
                     activeRules: $activeRules,
                     workingDaysByStaff: $workingDaysByStaff,
                 );
             }
 
-            usort($unassignedToday, static function (StaffMemberRecord $a, StaffMemberRecord $b) use ($feasibleCountByStaff, $profilesByStaff, $durationsByStaff): int {
+            usort($unassignedToday, static function (StaffMemberRecord $a, StaffMemberRecord $b) use ($feasibleCountByStaff, $profilesByStaff, $durationsByStaffDay, $dayOfWeek): int {
                 $aKey = $a->id->toString();
                 $bKey = $b->id->toString();
-                $aSlack = ($profilesByStaff[$aKey]->latestEndMinutes() - $profilesByStaff[$aKey]->earliestStartMinutes()) - $durationsByStaff[$aKey]->grossMinutes;
-                $bSlack = ($profilesByStaff[$bKey]->latestEndMinutes() - $profilesByStaff[$bKey]->earliestStartMinutes()) - $durationsByStaff[$bKey]->grossMinutes;
+                $aSlack = ($profilesByStaff[$aKey]->latestEndMinutes() - $profilesByStaff[$aKey]->earliestStartMinutes()) - $durationsByStaffDay[$aKey][$dayOfWeek]->grossMinutes;
+                $bSlack = ($profilesByStaff[$bKey]->latestEndMinutes() - $profilesByStaff[$bKey]->earliestStartMinutes()) - $durationsByStaffDay[$bKey][$dayOfWeek]->grossMinutes;
 
                 return [$feasibleCountByStaff[$aKey], $aSlack, $a->sortOrder, $a->displayName, $aKey]
                     <=> [$feasibleCountByStaff[$bKey], $bSlack, $b->sortOrder, $b->displayName, $bKey];
@@ -626,14 +720,17 @@ final readonly class AutoScheduleSolver
             foreach ($unassignedToday as $staff) {
                 $staffKey = $staff->id->toString();
                 $profile = $profilesByStaff[$staffKey];
-                $duration = $durationsByStaff[$staffKey];
+                $duration = $durationsByStaffDay[$staffKey][$dayOfWeek];
 
                 $bestBlock = $this->chooseBestCoreShiftBlock(
                     dayOfWeek: $dayOfWeek,
                     staff: $staff,
                     profile: $profile,
                     grossMinutes: $duration->grossMinutes,
+                    isQualified: $dailyQualifiedByStaff[$staffKey][$dayOfWeek],
+                    isMinor: $dailyMinorByStaff[$staffKey][$dayOfWeek],
                     activeStaff: $activeStaff,
+                    dailyQualifiedByStaff: $dailyQualifiedByStaff,
                     activeRules: $activeRules,
                     policy: $policy,
                     workingDaysByStaff: $workingDaysByStaff,
@@ -759,6 +856,7 @@ final readonly class AutoScheduleSolver
             staffMembers: $allStaff,
             rules: $activeRules,
             areaNamesById: $areaNamesById,
+            planningYear: $planningYear,
         );
 
         $coverageExplanations = [];
@@ -811,10 +909,327 @@ final readonly class AutoScheduleSolver
     }
 
     /**
+     * @param list<StaffMemberRecord>                        $activeStaff
+     * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
+     * @param list<StaffingRuleRecord>                       $activeRules
+     * @param list<AreaId>                                   $allowedAreaIds
+     * @param array<string, array<int, DayEntryRecord>>      $workingDaysByStaff
+     * @param array<string, array<int, bool>>                $schedulable
+     * @param array<string, int>                             $consumedExternalWorkdays
+     */
+    private function assignNonFacilityDays(
+        array $activeStaff,
+        array $profilesByStaff,
+        array $activeRules,
+        array $allowedAreaIds,
+        array &$workingDaysByStaff,
+        array &$schedulable,
+        array &$consumedExternalWorkdays,
+    ): void {
+        foreach ($activeStaff as $staff) {
+            $rule = $staff->nonFacilityDayRule;
+            if ($rule === null || $rule->daysPerWeek <= 0) {
+                continue;
+            }
+
+            if (!$this->isStaffInScope($staff, $allowedAreaIds)) {
+                continue;
+            }
+
+            $staffKey = $staff->id->toString();
+            if (!$profilesByStaff[$staffKey]->autoScheduleEnabled) {
+                continue;
+            }
+
+            $alreadyAssigned = 0;
+            for ($d = 1; $d <= 5; ++$d) {
+                $existing = $workingDaysByStaff[$staffKey][$d] ?? null;
+                if ($existing === null) {
+                    continue;
+                }
+                if ($rule->kind === NonFacilityDayKind::ExternalWorkDay && $rule->matchesDayNote($existing->dayNote)) {
+                    ++$alreadyAssigned;
+                } elseif (
+                    $rule->kind === NonFacilityDayKind::Frei
+                    && $this->absenceCatalog->classify($existing->dayNote) === AbsenceCategory::NonWorkingDayTargetReduction
+                ) {
+                    ++$alreadyAssigned;
+                }
+            }
+
+            $needed = max(0, $rule->daysPerWeek - $alreadyAssigned);
+            if ($needed === 0) {
+                continue;
+            }
+
+            $rawCandidates = match ($rule->mode) {
+                NonFacilityDayMode::Fixed => $rule->fixedWeekdays,
+                NonFacilityDayMode::AutoFromSelection => $rule->candidateWeekdays,
+                NonFacilityDayMode::AutoOptimal => [1, 2, 3, 4, 5],
+            };
+
+            $candidates = array_values(array_filter(
+                $rawCandidates,
+                static fn (int $d): bool => $schedulable[$staffKey][$d] ?? false,
+            ));
+
+            if ($candidates === []) {
+                continue;
+            }
+
+            if ($rule->mode !== NonFacilityDayMode::Fixed) {
+                // Score candidate days by staffing surplus (prefer days where removing this employee causes least deficit)
+                $scores = [];
+                foreach ($candidates as $day) {
+                    $availablePeers = 0;
+                    foreach ($activeStaff as $other) {
+                        $otherKey = $other->id->toString();
+                        if ($otherKey === $staffKey) {
+                            continue;
+                        }
+                        if ($staff->areaId !== null && ($other->areaId === null || !$other->areaId->equals($staff->areaId))) {
+                            continue;
+                        }
+                        $otherEntry = $workingDaysByStaff[$otherKey][$day] ?? null;
+                        if (
+                            ($schedulable[$otherKey][$day] ?? false)
+                            || ($otherEntry !== null && $this->hasExistingShift($otherEntry) && !$this->isFullAbsence($otherEntry) && !$this->employmentResolver->matchesExternalWorkDay($other, $otherEntry->dayNote))
+                        ) {
+                            ++$availablePeers;
+                        }
+                    }
+
+                    $maxMinStaff = 0;
+                    $totalRuleDemand = 0;
+                    foreach ($activeRules as $sRule) {
+                        if (!in_array($day, $sRule->weekdays, true) || !$this->staffMatchesRuleScope($staff, $sRule)) {
+                            continue;
+                        }
+                        $maxMinStaff = max($maxMinStaff, $sRule->minStaff);
+                        $duration = (($sRule->endHour * 60) + $sRule->endMinute) - (($sRule->startHour * 60) + $sRule->startMinute);
+                        $totalRuleDemand += max(0, $duration) * $sRule->minStaff;
+                    }
+
+                    $surplus = $availablePeers - $maxMinStaff;
+                    $scores[$day] = [$surplus, -$totalRuleDemand, -$day];
+                }
+
+                usort($candidates, static fn (int $a, int $b): int => $scores[$b] <=> $scores[$a]);
+            }
+
+            $chosen = array_slice($candidates, 0, $needed);
+            foreach ($chosen as $day) {
+                $workingDaysByStaff[$staffKey][$day] = new DayEntryRecord(
+                    dayOfWeek: $day,
+                    block1: null,
+                    block2: null,
+                    dayNote: $rule->label,
+                );
+                $schedulable[$staffKey][$day] = false;
+                if ($rule->kind === NonFacilityDayKind::ExternalWorkDay) {
+                    ++$consumedExternalWorkdays[$staffKey];
+                }
+            }
+        }
+    }
+
+    /**
+     * @param array<int, DayEntryRecord> $workingDays
+     * @param array<int, bool>           $schedulableDays
+     * @param list<StaffingRuleRecord>   $activeRules
+     *
+     * @return array{0: array<int, DailyShiftDuration>, 1: int}
+     */
+    private function resolveWeeklyStaffDurations(
+        StaffMemberRecord $staff,
+        ResolvedWeekContract $resolvedWeek,
+        ?EmployeeWeekRecord $existingRow,
+        array $workingDays,
+        array $schedulableDays,
+        int $consumedNonExternalWorkdays,
+        int $consumedExternalWorkdays,
+        array $activeRules,
+        BreakCalculationMode $breakMode,
+        bool $enforceMaxDailyWorkTime,
+    ): array {
+        $zeroDuration = new DailyShiftDuration(0, 0, 0, 0, false);
+        /** @var array<int, DailyShiftDuration> $dayDurations */
+        $dayDurations = [
+            1 => $zeroDuration,
+            2 => $zeroDuration,
+            3 => $zeroDuration,
+            4 => $zeroDuration,
+            5 => $zeroDuration,
+        ];
+
+        $schedulableList = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            if ($schedulableDays[$d] ?? false) {
+                $schedulableList[] = $d;
+            }
+        }
+
+        if ($resolvedWeek->isWholeWeekInactive) {
+            return [$dayDurations, 0];
+        }
+
+        $primaryContract = $resolvedWeek->primaryContract();
+
+        if ($primaryContract->distributionMode === DailyDistributionMode::CustomFixed) {
+            $remainingCount = 0;
+            for ($d = 1; $d <= 5; ++$d) {
+                if (!$resolvedWeek->dailyActive[$d]) {
+                    continue;
+                }
+                $dayContract = $resolvedWeek->dailyContracts[$d];
+                $hours = $dayContract->fixedWeekdayHours[$d] ?? 0.0;
+                if ($hours <= 0.0) {
+                    continue;
+                }
+                $dur = $this->durationCalculator->calculateForTargetNetMinutes(
+                    rawTargetNetMinutes: (int) round($hours * 60.0),
+                    isMinor: $resolvedWeek->dailyIsMinor[$d],
+                    breakMode: $breakMode,
+                    enforceMaxDailyWorkTime: $enforceMaxDailyWorkTime,
+                );
+                $dayDurations[$d] = $dur;
+                if (($schedulableDays[$d] ?? false) && $dur->grossMinutes > 0) {
+                    ++$remainingCount;
+                }
+            }
+
+            return [$dayDurations, $remainingCount];
+        }
+
+        if ($primaryContract->distributionMode === DailyDistributionMode::CustomFlexiblePool) {
+            $pool = $primaryContract->flexibleDailyHourPool;
+            rsort($pool, \SORT_NUMERIC);
+
+            $consumedTotal = $consumedNonExternalWorkdays + $consumedExternalWorkdays;
+            if ($consumedTotal > 0 && $pool !== []) {
+                $removeCount = min($consumedTotal, count($pool));
+                $pool = array_slice($pool, 0, count($pool) - $removeCount);
+            }
+
+            // Rank schedulable days by total staffing rule demand (longest shifts on highest-demand days)
+            $rankedDays = $schedulableList;
+            $demandByDay = [];
+            foreach ($rankedDays as $day) {
+                $demand = 0;
+                foreach ($activeRules as $rule) {
+                    if (!in_array($day, $rule->weekdays, true) || !$this->staffMatchesRuleScope($staff, $rule)) {
+                        continue;
+                    }
+                    $duration = (($rule->endHour * 60) + $rule->endMinute) - (($rule->startHour * 60) + $rule->startMinute);
+                    $demand += max(0, $duration) * $rule->minStaff;
+                }
+                $demandByDay[$day] = $demand;
+            }
+            usort($rankedDays, static fn (int $a, int $b): int => [$demandByDay[$b], $a] <=> [$demandByDay[$a], $b]);
+
+            $assignCount = min(count($pool), count($rankedDays));
+            for ($i = 0; $i < $assignCount; ++$i) {
+                $day = $rankedDays[$i];
+                $hours = $pool[$i];
+                $dayDurations[$day] = $this->durationCalculator->calculateForTargetNetMinutes(
+                    rawTargetNetMinutes: (int) round($hours * 60.0),
+                    isMinor: $resolvedWeek->dailyIsMinor[$day],
+                    breakMode: $breakMode,
+                    enforceMaxDailyWorkTime: $enforceMaxDailyWorkTime,
+                    effectiveWorkdays: count($primaryContract->flexibleDailyHourPool),
+                );
+            }
+
+            return [$dayDurations, $assignCount];
+        }
+
+        // Standard Even distribution (with NonFacilityDayRule support)
+        $rule = $staff->nonFacilityDayRule;
+        $baseWorkdays = ($existingRow !== null && $existingRow->weeklyWorkDaysOverride !== null)
+            ? $existingRow->weeklyWorkDaysOverride
+            : $resolvedWeek->baseWeeklyWorkDays;
+
+        if ($rule !== null && $rule->kind === NonFacilityDayKind::ExternalWorkDay && $consumedExternalWorkdays > 0) {
+            $externalHoursPerDay = $rule->externalWorkHours ?? ($primaryContract->weeklyHours / max(1, $baseWorkdays));
+            $targetFacilityDays = max(0, $baseWorkdays - $consumedExternalWorkdays);
+            for ($d = 1; $d <= 5; ++$d) {
+                if (!$resolvedWeek->dailyActive[$d]) {
+                    continue;
+                }
+                $dayWeeklyHours = $resolvedWeek->dailyContracts[$d]->weeklyHours;
+                $remainingHours = max(0.0, $dayWeeklyHours - ($consumedExternalWorkdays * $externalHoursPerDay));
+                $rawNet = $targetFacilityDays > 0 ? (int) round(($remainingHours * 60.0) / $targetFacilityDays) : 0;
+                $dayDurations[$d] = $this->durationCalculator->calculateForTargetNetMinutes(
+                    rawTargetNetMinutes: $rawNet,
+                    isMinor: $resolvedWeek->dailyIsMinor[$d],
+                    breakMode: $breakMode,
+                    enforceMaxDailyWorkTime: $enforceMaxDailyWorkTime,
+                    effectiveWorkdays: $targetFacilityDays,
+                );
+            }
+
+            return [$dayDurations, max(0, $targetFacilityDays - $consumedNonExternalWorkdays)];
+        }
+
+        if ($rule !== null && $rule->kind === NonFacilityDayKind::Frei) {
+            $freiDays = 0;
+            for ($d = 1; $d <= 5; ++$d) {
+                $entry = $workingDays[$d] ?? null;
+                if ($entry !== null && $this->absenceCatalog->classify($entry->dayNote) === AbsenceCategory::NonWorkingDayTargetReduction) {
+                    ++$freiDays;
+                }
+            }
+            $targetFacilityDays = min($baseWorkdays, max(0, 5 - $freiDays));
+            for ($d = 1; $d <= 5; ++$d) {
+                if (!$resolvedWeek->dailyActive[$d]) {
+                    continue;
+                }
+                $dayWeeklyHours = $resolvedWeek->dailyContracts[$d]->weeklyHours;
+                $rawNet = $targetFacilityDays > 0 ? (int) round(($dayWeeklyHours * 60.0) / $targetFacilityDays) : 0;
+                $dayDurations[$d] = $this->durationCalculator->calculateForTargetNetMinutes(
+                    rawTargetNetMinutes: $rawNet,
+                    isMinor: $resolvedWeek->dailyIsMinor[$d],
+                    breakMode: $breakMode,
+                    enforceMaxDailyWorkTime: $enforceMaxDailyWorkTime,
+                    effectiveWorkdays: $targetFacilityDays,
+                );
+            }
+
+            return [$dayDurations, max(0, $targetFacilityDays - $consumedNonExternalWorkdays)];
+        }
+
+        $effectiveWorkdaysRef = 0;
+        for ($d = 1; $d <= 5; ++$d) {
+            if (!$resolvedWeek->dailyActive[$d]) {
+                continue;
+            }
+            $dur = $this->durationCalculator->calculate(
+                staff: $staff,
+                breakMode: $breakMode,
+                existingRow: $existingRow,
+                enforceMaxDailyWorkTime: $enforceMaxDailyWorkTime,
+                isMinorOverride: $resolvedWeek->dailyIsMinor[$d],
+                weeklyHoursOverride: $resolvedWeek->dailyContracts[$d]->weeklyHours,
+                weeklyWorkDaysOverride: ($existingRow !== null && $existingRow->weeklyWorkDaysOverride !== null)
+                    ? $existingRow->weeklyWorkDaysOverride
+                    : $resolvedWeek->dailyContracts[$d]->weeklyWorkDays,
+            );
+            $dayDurations[$d] = $dur;
+            if ($effectiveWorkdaysRef === 0) {
+                $effectiveWorkdaysRef = $dur->effectiveWorkdays;
+            }
+        }
+
+        return [$dayDurations, max(0, $effectiveWorkdaysRef - $consumedNonExternalWorkdays)];
+    }
+
+    /**
      * @param 'early'|'late'|'late_gap'                                                       $phase
      * @param list<StaffMemberRecord>                                                         $activeStaff
      * @param array<string, EmployeeSchedulingProfileRecord>                                  $profilesByStaff
-     * @param array<string, DailyShiftDuration>                                               $durationsByStaff
+     * @param array<string, array<int, DailyShiftDuration>>                                   $durationsByStaffDay
+     * @param array<string, array<int, bool>>                                                 $dailyQualifiedByStaff
+     * @param array<string, array<int, bool>>                                                 $dailyMinorByStaff
      * @param list<StaffingRuleRecord>                                                        $activeRules
      * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
      * @param array<string, array<int, bool>>                                                 $schedulable
@@ -841,7 +1256,9 @@ final readonly class AutoScheduleSolver
         ?ShiftTypeRecord $shiftType,
         array $activeStaff,
         array $profilesByStaff,
-        array $durationsByStaff,
+        array $durationsByStaffDay,
+        array $dailyQualifiedByStaff,
+        array $dailyMinorByStaff,
         array $activeRules,
         FairnessPolicyRecord $policy,
         array &$workingDaysByStaff,
@@ -867,6 +1284,7 @@ final readonly class AutoScheduleSolver
                 ruleStart: $ruleStart,
                 ruleEnd: $ruleEnd,
                 activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
                 workingDaysByStaff: $workingDaysByStaff,
             );
 
@@ -902,7 +1320,9 @@ final readonly class AutoScheduleSolver
                 needKeyHolder: $needKeyHolder,
                 activeStaff: $activeStaff,
                 profilesByStaff: $profilesByStaff,
-                durationsByStaff: $durationsByStaff,
+                durationsByStaffDay: $durationsByStaffDay,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                dailyMinorByStaff: $dailyMinorByStaff,
                 activeRules: $activeRules,
                 policy: $policy,
                 workingDaysByStaff: $workingDaysByStaff,
@@ -982,7 +1402,9 @@ final readonly class AutoScheduleSolver
      * @param 'early'|'late'|'late_gap'                                                       $phase
      * @param list<StaffMemberRecord>                                                         $activeStaff
      * @param array<string, EmployeeSchedulingProfileRecord>                                  $profilesByStaff
-     * @param array<string, DailyShiftDuration>                                               $durationsByStaff
+     * @param array<string, array<int, DailyShiftDuration>>                                   $durationsByStaffDay
+     * @param array<string, array<int, bool>>                                                 $dailyQualifiedByStaff
+     * @param array<string, array<int, bool>>                                                 $dailyMinorByStaff
      * @param list<StaffingRuleRecord>                                                        $activeRules
      * @param array<string, array<int, DayEntryRecord>>                                       $workingDaysByStaff
      * @param array<string, array<int, bool>>                                                 $schedulable
@@ -1013,7 +1435,9 @@ final readonly class AutoScheduleSolver
         bool $needKeyHolder,
         array $activeStaff,
         array $profilesByStaff,
-        array $durationsByStaff,
+        array $durationsByStaffDay,
+        array $dailyQualifiedByStaff,
+        array $dailyMinorByStaff,
         array $activeRules,
         FairnessPolicyRecord $policy,
         array $workingDaysByStaff,
@@ -1046,7 +1470,7 @@ final readonly class AutoScheduleSolver
                 continue;
             }
 
-            $isQualified = $staff->qualification->isQualifiedAdult($staff->isMinor);
+            $isQualified = $dailyQualifiedByStaff[$staffKey][$dayOfWeek];
             if ($mustBeQualified && !$isQualified) {
                 continue;
             }
@@ -1055,7 +1479,7 @@ final readonly class AutoScheduleSolver
             }
 
             $profile = $profilesByStaff[$staffKey];
-            $duration = $durationsByStaff[$staffKey];
+            $duration = $durationsByStaffDay[$staffKey][$dayOfWeek];
             if ($duration->grossMinutes <= 0) {
                 continue;
             }
@@ -1127,7 +1551,7 @@ final readonly class AutoScheduleSolver
                 dayOfWeek: $dayOfWeek,
                 candidateStart: $candidateStart,
                 candidateEnd: $candidateEnd,
-                staff: $staff,
+                isMinor: $dailyMinorByStaff[$staffKey][$dayOfWeek],
                 policy: $policy,
                 staffDays: $workingDaysByStaff[$staffKey],
                 prevWeekFridayEnd: $prevWeekFridayEnds[$staffKey] ?? null,
@@ -1142,6 +1566,7 @@ final readonly class AutoScheduleSolver
                 candidateStart: $candidateStart,
                 candidateEnd: $candidateEnd,
                 activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
                 activeRules: $activeRules,
                 workingDaysByStaff: $workingDaysByStaff,
             )) {
@@ -1203,7 +1628,7 @@ final readonly class AutoScheduleSolver
                     excludingStaffKey: $staffKey,
                     activeStaff: $activeStaff,
                     profilesByStaff: $profilesByStaff,
-                    durationsByStaff: $durationsByStaff,
+                    durationsByStaffDay: $durationsByStaffDay,
                     activeRules: $activeRules,
                     workingDaysByStaff: $workingDaysByStaff,
                     schedulable: $schedulable,
@@ -1266,6 +1691,7 @@ final readonly class AutoScheduleSolver
      * Counts candidate start times within the employee's window that do not violate any active maxStaff cap.
      *
      * @param list<StaffMemberRecord>                   $activeStaff
+     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
      * @param list<StaffingRuleRecord>                  $activeRules
      * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
      */
@@ -1275,6 +1701,7 @@ final readonly class AutoScheduleSolver
         EmployeeSchedulingProfileRecord $profile,
         int $grossMinutes,
         array $activeStaff,
+        array $dailyQualifiedByStaff,
         array $activeRules,
         array $workingDaysByStaff,
     ): int {
@@ -1292,6 +1719,7 @@ final readonly class AutoScheduleSolver
                 candidateStart: $t,
                 candidateEnd: $t + $grossMinutes,
                 activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
                 activeRules: $activeRules,
                 workingDaysByStaff: $workingDaysByStaff,
             )) {
@@ -1304,6 +1732,7 @@ final readonly class AutoScheduleSolver
 
     /**
      * @param list<StaffMemberRecord>                   $activeStaff
+     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
      * @param list<StaffingRuleRecord>                  $activeRules
      * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
      * @param array<string, int>                        $prevWeekFridayEnds
@@ -1313,7 +1742,10 @@ final readonly class AutoScheduleSolver
         StaffMemberRecord $staff,
         EmployeeSchedulingProfileRecord $profile,
         int $grossMinutes,
+        bool $isQualified,
+        bool $isMinor,
         array $activeStaff,
+        array $dailyQualifiedByStaff,
         array $activeRules,
         FairnessPolicyRecord $policy,
         array $workingDaysByStaff,
@@ -1362,7 +1794,6 @@ final readonly class AutoScheduleSolver
         ));
 
         $staffKey = $staff->id->toString();
-        $isQualified = $staff->qualification->isQualifiedAdult($staff->isMinor);
         $bestStart = null;
         $bestScore = \PHP_INT_MIN;
 
@@ -1376,7 +1807,7 @@ final readonly class AutoScheduleSolver
                 dayOfWeek: $dayOfWeek,
                 candidateStart: $start,
                 candidateEnd: $end,
-                staff: $staff,
+                isMinor: $isMinor,
                 policy: $policy,
                 staffDays: $workingDaysByStaff[$staffKey],
                 prevWeekFridayEnd: $prevWeekFridayEnds[$staffKey] ?? null,
@@ -1393,6 +1824,7 @@ final readonly class AutoScheduleSolver
                 preferredStart: $preferredStart,
                 relevantRules: $relevantRules,
                 activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
                 workingDaysByStaff: $workingDaysByStaff,
             );
 
@@ -1412,6 +1844,7 @@ final readonly class AutoScheduleSolver
     /**
      * @param list<StaffingRuleRecord>                  $relevantRules
      * @param list<StaffMemberRecord>                   $activeStaff
+     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
      * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
      */
     private function scoreCoreCandidate(
@@ -1423,6 +1856,7 @@ final readonly class AutoScheduleSolver
         ?int $preferredStart,
         array $relevantRules,
         array $activeStaff,
+        array $dailyQualifiedByStaff,
         array $workingDaysByStaff,
     ): int {
         $score = 0;
@@ -1443,6 +1877,7 @@ final readonly class AutoScheduleSolver
                 overlapStart: $overlapStart,
                 overlapEnd: $overlapEnd,
                 activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
                 workingDaysByStaff: $workingDaysByStaff,
             );
 
@@ -1486,6 +1921,7 @@ final readonly class AutoScheduleSolver
 
     /**
      * @param list<StaffMemberRecord>                   $activeStaff
+     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
      * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
      *
      * @return list<array{start: int, end: int, staff: int, qualified: int, keyHolders: int}>
@@ -1496,6 +1932,7 @@ final readonly class AutoScheduleSolver
         int $overlapStart,
         int $overlapEnd,
         array $activeStaff,
+        array $dailyQualifiedByStaff,
         array $workingDaysByStaff,
     ): array {
         $boundaries = [
@@ -1509,8 +1946,9 @@ final readonly class AutoScheduleSolver
             if (!$this->staffMatchesRuleScope($member, $rule)) {
                 continue;
             }
-            $dayEntry = $workingDaysByStaff[$member->id->toString()][$dayOfWeek] ?? null;
-            if ($dayEntry === null || $this->isFullAbsence($dayEntry)) {
+            $memberKey = $member->id->toString();
+            $dayEntry = $workingDaysByStaff[$memberKey][$dayOfWeek] ?? null;
+            if ($dayEntry === null || $this->isFullAbsence($dayEntry) || $this->employmentResolver->matchesExternalWorkDay($member, $dayEntry->dayNote)) {
                 continue;
             }
             $intervals = $this->extractClippedIntervals($dayEntry, $overlapStart, $overlapEnd);
@@ -1522,7 +1960,7 @@ final readonly class AutoScheduleSolver
                 $boundaries[$interval['end']] = $interval['end'];
             }
             $presences[] = [
-                'isQualified' => $member->qualification->isQualifiedAdult($member->isMinor),
+                'isQualified' => $dailyQualifiedByStaff[$memberKey][$dayOfWeek],
                 'isKeyHolder' => $member->isKeyHolder,
                 'intervals' => $intervals,
             ];
@@ -1571,6 +2009,7 @@ final readonly class AutoScheduleSolver
 
     /**
      * @param list<StaffMemberRecord>                   $activeStaff
+     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
      * @param list<StaffingRuleRecord>                  $activeRules
      * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
      */
@@ -1580,6 +2019,7 @@ final readonly class AutoScheduleSolver
         int $candidateStart,
         int $candidateEnd,
         array $activeStaff,
+        array $dailyQualifiedByStaff,
         array $activeRules,
         array $workingDaysByStaff,
     ): bool {
@@ -1605,6 +2045,7 @@ final readonly class AutoScheduleSolver
                 overlapStart: $overlapStart,
                 overlapEnd: $overlapEnd,
                 activeStaff: $activeStaff,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
                 workingDaysByStaff: $workingDaysByStaff,
             );
 
@@ -1625,7 +2066,7 @@ final readonly class AutoScheduleSolver
      * @param 'early'|'late'|'late_gap'                      $phase
      * @param list<StaffMemberRecord>                        $activeStaff
      * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
-     * @param array<string, DailyShiftDuration>              $durationsByStaff
+     * @param array<string, array<int, DailyShiftDuration>>  $durationsByStaffDay
      * @param list<StaffingRuleRecord>                       $activeRules
      * @param array<string, array<int, DayEntryRecord>>      $workingDaysByStaff
      * @param array<string, array<int, bool>>                $schedulable
@@ -1638,7 +2079,7 @@ final readonly class AutoScheduleSolver
         string $excludingStaffKey,
         array $activeStaff,
         array $profilesByStaff,
-        array $durationsByStaff,
+        array $durationsByStaffDay,
         array $activeRules,
         array $workingDaysByStaff,
         array $schedulable,
@@ -1673,7 +2114,7 @@ final readonly class AutoScheduleSolver
             }
 
             $existingEntry = $workingDaysByStaff[$memberKey][$dayOfWeek] ?? null;
-            if ($existingEntry !== null && !$this->isFullAbsence($existingEntry) && $this->entryCoversMinute($existingEntry, $checkTime)) {
+            if ($existingEntry !== null && !$this->isFullAbsence($existingEntry) && !$this->employmentResolver->matchesExternalWorkDay($member, $existingEntry->dayNote) && $this->entryCoversMinute($existingEntry, $checkTime)) {
                 ++$capable;
                 continue;
             }
@@ -1683,7 +2124,7 @@ final readonly class AutoScheduleSolver
             }
 
             $memberProfile = $profilesByStaff[$memberKey];
-            $memberGross = $durationsByStaff[$memberKey]->grossMinutes;
+            $memberGross = $durationsByStaffDay[$memberKey][$dayOfWeek]->grossMinutes;
             if ($memberGross <= 0) {
                 continue;
             }
@@ -1706,6 +2147,7 @@ final readonly class AutoScheduleSolver
 
     /**
      * @param list<StaffMemberRecord>                   $activeStaff
+     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
      * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
      *
      * @return array{0: int, 1: int, 2: int} [minStaff, minQualified, minKeyHolders] across the rule window
@@ -1716,6 +2158,7 @@ final readonly class AutoScheduleSolver
         int $ruleStart,
         int $ruleEnd,
         array $activeStaff,
+        array $dailyQualifiedByStaff,
         array $workingDaysByStaff,
     ): array {
         $slices = $this->collectOverlapSlices(
@@ -1724,6 +2167,7 @@ final readonly class AutoScheduleSolver
             overlapStart: $ruleStart,
             overlapEnd: $ruleEnd,
             activeStaff: $activeStaff,
+            dailyQualifiedByStaff: $dailyQualifiedByStaff,
             workingDaysByStaff: $workingDaysByStaff,
         );
 
@@ -1751,7 +2195,7 @@ final readonly class AutoScheduleSolver
         int $dayOfWeek,
         int $candidateStart,
         int $candidateEnd,
-        StaffMemberRecord $staff,
+        bool $isMinor,
         FairnessPolicyRecord $policy,
         array $staffDays,
         ?int $prevWeekFridayEnd,
@@ -1760,7 +2204,7 @@ final readonly class AutoScheduleSolver
             return true;
         }
 
-        $minRest = $this->durationCalculator->minRestMinutes($staff->isMinor);
+        $minRest = $this->durationCalculator->minRestMinutes($isMinor);
 
         // Check previous day -> candidate day
         if ($dayOfWeek > 1) {

@@ -136,6 +136,7 @@ final readonly class BuildAnnualSummaryHandler
                 kkCount: $emp->annualCounters->kindkrank,
                 kaCount: $emp->annualCounters->krankMitAttest,
                 koCount: $emp->annualCounters->karenztag,
+                additionalLeaveDays: $emp->staff->additionalLeaveDays,
             );
         }
 

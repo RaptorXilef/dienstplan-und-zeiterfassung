@@ -47,8 +47,8 @@
         {% else %}
             <section class="card report-toolbar no-print" aria-label="Bereichsplan Steuerung">
                 <div class="inline-form">
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.previousYear, week: report.previousWeek, area: report.selectedAreaId}) }}">&larr; KW {{ report.previousWeek }}</a>
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.nextYear, week: report.nextWeek, area: report.selectedAreaId}) }}">KW {{ report.nextWeek }} &rarr;</a>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.previousYear, week: report.previousWeek, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}">&larr; KW {{ report.previousWeek }}</a>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.nextYear, week: report.nextWeek, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}">KW {{ report.nextWeek }} &rarr;</a>
                 </div>
 
                 <form method="get" action="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.year, week: report.weekNumber}) }}" class="inline-form">
@@ -59,6 +59,10 @@
                             <option value="{{ area.id }}" {% if report.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
                         {% endfor %}
                     </select>
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="compact" value="1" {% if report.useShortNames %}checked{% endif %}>
+                        <span>Kuerzel (kompakt)</span>
+                    </label>
                     <button type="submit" class="btn btn-secondary">Filtern</button>
                 </form>
             </section>
@@ -110,7 +114,7 @@
                                             {% else %}
                                                 {% for entry in group.staffEntries %}
                                                     <tr>
-                                                        <th scope="row">{{ entry.displayName }}</th>
+                                                        <th scope="row">{{ entry.effectiveLabel(report.useShortNames) }}</th>
                                                         {% for day in report.weekdays %}
                                                             {% set cell = entry.days[day.dayOfWeek] %}
                                                             <td>

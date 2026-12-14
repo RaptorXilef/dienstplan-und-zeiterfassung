@@ -387,6 +387,13 @@
                                                         Vertrag: {{ row.contractWeeklyHours|number_format(1, ',', '.') }} h / {{ row.contractWeeklyWorkDays }} T
                                                     </span>
                                                 {% endif %}
+                                                {% if row.remainingPlannableLabel is not null %}
+                                                    <span
+                                                        class="schedule-remaining-pill schedule-remaining-{{ row.remainingPlannableStatus ?? 'exact' }}"
+                                                        data-metric="remainingPlannable"
+                                                        data-status="{{ row.remainingPlannableStatus ?? 'exact' }}"
+                                                    >{{ row.remainingPlannableLabel }}</span>
+                                                {% endif %}
                                                 <div
                                                     class="schedule-validation-box"
                                                     data-validation-box
@@ -407,7 +414,7 @@
                                             {% set day = row.days[d] %}
                                             {% set badge = day.absenceBadge %}
                                             <td
-                                                class="schedule-day-cell{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}"
+                                                class="schedule-day-cell{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}"
                                                 data-day-cell
                                                 data-staff-id="{{ row.staffId }}"
                                                 data-day="{{ d }}"
@@ -425,6 +432,11 @@
                                                 data-actual-break="{{ day.actualBreakCorrectionMinutes is not null ? day.actualBreakCorrectionMinutes : '' }}"
                                                 data-actual-reason="{{ day.actualCorrectionReason ?? '' }}"
                                             >
+                                                {% if day.isInactiveDay %}
+                                                    <div class="schedule-inactive-badge" data-inactive-badge>
+                                                        {{ day.inactiveReason ?? 'Inaktiv' }}
+                                                    </div>
+                                                {% endif %}
                                                 {% if badge is not null %}
                                                     <div
                                                         class="schedule-absence-badge schedule-absence-badge-{{ badge.category }}"

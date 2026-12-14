@@ -75,21 +75,6 @@ final readonly class ReorderStaffMembersHandler
 
     private function withSortOrder(StaffMemberRecord $member, int $sortOrder): StaffMemberRecord
     {
-        return new StaffMemberRecord(
-            id: $member->id,
-            displayName: $member->displayName,
-            personnelNumber: $member->personnelNumber,
-            areaId: $member->areaId,
-            isMinor: $member->isMinor,
-            weeklyWorkDays: $member->weeklyWorkDays,
-            weeklyHours: $member->weeklyHours,
-            annualLeaveDays: $member->annualLeaveDays,
-            carryoverLeaveDays: $member->carryoverLeaveDays,
-            overtimeCarryoverMinutes: $member->overtimeCarryoverMinutes,
-            azvDays: $member->azvDays,
-            regenerationDays: $member->regenerationDays,
-            sortOrder: $sortOrder,
-            isActive: $member->isActive,
-        );
+        return $member->withSortOrder($sortOrder);
     }
 }

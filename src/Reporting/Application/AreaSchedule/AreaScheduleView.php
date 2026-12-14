@@ -34,6 +34,7 @@ final readonly class AreaScheduleView
         public ?string $selectedAreaId,
         public bool $isPublicMaskedView,
         public array $areaGroups,
+        public bool $useShortNames = false,
     ) {
     }
 }

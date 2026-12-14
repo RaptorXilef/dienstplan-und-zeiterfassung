@@ -12,11 +12,18 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\ContractPhaseRecord;
+use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeSchedulingProfileRecord;
 use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\InactivePeriodType;
+use App\Contracts\Workspace\NonFacilityDayKind;
+use App\Contracts\Workspace\NonFacilityDayMode;
+use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -890,6 +897,288 @@ final class AutoScheduleSolverTest extends TestCase
         );
 
         return [$snapshot, $staffHId, $staffFId];
+    }
+
+    public function testUneven32HourDistributionFlexiblePoolAndFixedAchieveExactWeeklyNet(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000090');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000000091');
+        $fixedId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000901');
+        $poolId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000902');
+
+        $fixedStaff = new StaffMemberRecord(
+            id: $fixedId,
+            displayName: 'Fest 32h',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 32.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 0,
+            isActive: true,
+            contractPhases: [
+                new ContractPhaseRecord(
+                    validFrom: '2027-01-01',
+                    validTo: '2027-12-31',
+                    weeklyHours: 32.0,
+                    weeklyWorkDays: 5,
+                    distributionMode: DailyDistributionMode::CustomFixed,
+                    fixedWeekdayHours: [1 => 6.0, 2 => 6.0, 3 => 6.0, 4 => 6.0, 5 => 8.0],
+                ),
+            ],
+        );
+
+        $poolStaff = new StaffMemberRecord(
+            id: $poolId,
+            displayName: 'Pool 32h',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 32.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 1,
+            isActive: true,
+            contractPhases: [
+                new ContractPhaseRecord(
+                    validFrom: '2027-01-01',
+                    validTo: '2027-12-31',
+                    weeklyHours: 32.0,
+                    weeklyWorkDays: 5,
+                    distributionMode: DailyDistributionMode::CustomFlexiblePool,
+                    flexibleDailyHourPool: [6.0, 6.0, 6.0, 6.0, 8.0],
+                ),
+            ],
+        );
+
+        $rule = new StaffingRuleRecord(
+            id: 'rule-core',
+            name: 'Kernzeit',
+            areaId: $areaId,
+            weekdays: [1, 2, 3, 4, 5],
+            shiftTypeId: null,
+            startHour: 7,
+            startMinute: 30,
+            endHour: 17,
+            endMinute: 0,
+            minStaff: 1,
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Uneven',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe 1', 0)],
+            staffMembers: [$fixedStaff, $poolStaff],
+            weeks: [],
+            automationConfig: new AutomationConfigRecord(staffingRules: [$rule]),
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest($snapshot, 10, 10, ApplyConflictMode::PreserveAbsencesOnly));
+        $rows = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rows[$row->staffId->toString()] = $row;
+        }
+
+        // Fixed: Mon-Thu 6:00 (360m gross, 0m break), Fri 8:30 (510m gross, 30m break = 480m net) -> 1920m = 32h
+        $fixedRow = $rows[$fixedId->toString()];
+        $fixedGrossDurations = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $b = $fixedRow->days[$d]->block1;
+            self::assertNotNull($b);
+            $fixedGrossDurations[$d] = (($b->endHour * 60) + $b->endMinute) - (($b->startHour * 60) + $b->startMinute);
+        }
+        self::assertSame([1 => 360, 2 => 360, 3 => 360, 4 => 360, 5 => 510], $fixedGrossDurations);
+
+        // Pool: exactly four 360m gross (6h net) days and one 510m gross (8h net + 30m break) day -> 32h net total!
+        $poolRow = $rows[$poolId->toString()];
+        $poolGrossDurations = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            $b = $poolRow->days[$d]->block1;
+            self::assertNotNull($b);
+            $poolGrossDurations[] = (($b->endHour * 60) + $b->endMinute) - (($b->startHour * 60) + $b->startMinute);
+        }
+        sort($poolGrossDurations);
+        self::assertSame([360, 360, 360, 360, 510], $poolGrossDurations);
+    }
+
+    public function testFlexibleFourDayWeekFixedAutoFromSelectionExternalItTagAndInactiveSkipping(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000095');
+        $areaId = AreaId::fromString('0195b6a0-0000-7000-8000-000000000096');
+        $fixedFreeId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000911');
+        $autoSelectionId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000912');
+        $itTagId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000913');
+        $elternzeitId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000914');
+
+        $fixedFree = new StaffMemberRecord(
+            id: $fixedFreeId,
+            displayName: 'Fest Mi Frei',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 4,
+            weeklyHours: 32.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 0,
+            isActive: true,
+            nonFacilityDayRule: new NonFacilityDayRuleRecord(
+                mode: NonFacilityDayMode::Fixed,
+                kind: NonFacilityDayKind::Frei,
+                label: 'Frei',
+                fixedWeekdays: [3],
+                daysPerWeek: 1,
+            ),
+        );
+
+        $autoSelection = new StaffMemberRecord(
+            id: $autoSelectionId,
+            displayName: 'Auto Mi-Fr Frei',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 4,
+            weeklyHours: 32.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 1,
+            isActive: true,
+            nonFacilityDayRule: new NonFacilityDayRuleRecord(
+                mode: NonFacilityDayMode::AutoFromSelection,
+                kind: NonFacilityDayKind::Frei,
+                label: 'Frei',
+                candidateWeekdays: [3, 4, 5],
+                daysPerWeek: 1,
+            ),
+        );
+
+        $itTagStaff = new StaffMemberRecord(
+            id: $itTagId,
+            displayName: 'IT Tag Fachkraft',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 2,
+            isActive: true,
+            nonFacilityDayRule: new NonFacilityDayRuleRecord(
+                mode: NonFacilityDayMode::Fixed,
+                kind: NonFacilityDayKind::ExternalWorkDay,
+                label: 'IT-Tag',
+                externalWorkHours: 8.0,
+                fixedWeekdays: [4],
+                daysPerWeek: 1,
+            ),
+        );
+
+        // KW 20 of 2027 is 2027-05-17..2027-05-21 -> covered by Elternzeit!
+        $elternzeitStaff = new StaffMemberRecord(
+            id: $elternzeitId,
+            displayName: 'Elternzeit MA',
+            personnelNumber: null,
+            areaId: $areaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 3,
+            isActive: true,
+            inactivePeriods: [
+                new InactivePeriodRecord(InactivePeriodType::Elternzeit, '2027-05-01', '2027-08-31'),
+            ],
+        );
+
+        $rule = new StaffingRuleRecord(
+            id: 'rule-main',
+            name: 'Gruppe',
+            areaId: $areaId,
+            weekdays: [1, 2, 3, 4, 5],
+            shiftTypeId: null,
+            startHour: 7,
+            startMinute: 30,
+            endHour: 17,
+            endMinute: 0,
+            minStaff: 1,
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Flex',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($areaId, $facilityId, 'Gruppe 1', 0)],
+            staffMembers: [$fixedFree, $autoSelection, $itTagStaff, $elternzeitStaff],
+            weeks: [],
+            automationConfig: new AutomationConfigRecord(staffingRules: [$rule]),
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest($snapshot, 20, 20, ApplyConflictMode::PreserveAbsencesOnly));
+        $rows = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rows[$row->staffId->toString()] = $row;
+        }
+
+        // Fixed free: always Wed (3) is "Frei" without shift block; 4 other days have 8:30 gross (8h net + 30m break)
+        $fixedRow = $rows[$fixedFreeId->toString()];
+        self::assertSame('Frei', $fixedRow->days[3]->dayNote);
+        self::assertNull($fixedRow->days[3]->block1);
+        foreach ([1, 2, 4, 5] as $workDay) {
+            self::assertNotNull($fixedRow->days[$workDay]->block1);
+        }
+
+        // AutoFromSelection (Wed/Thu/Fri): free day MUST be in [3, 4, 5], NEVER Mon (1) or Tue (2)
+        $autoRow = $rows[$autoSelectionId->toString()];
+        $autoFreeDays = [];
+        for ($d = 1; $d <= 5; ++$d) {
+            if (($autoRow->days[$d]->dayNote ?? null) === 'Frei') {
+                $autoFreeDays[] = $d;
+                self::assertNull($autoRow->days[$d]->block1);
+            }
+        }
+        self::assertCount(1, $autoFreeDays);
+        self::assertContains($autoFreeDays[0], [3, 4, 5]);
+        self::assertNotNull($autoRow->days[1]->block1);
+        self::assertNotNull($autoRow->days[2]->block1);
+
+        // IT-Tag: Thu (4) has "IT-Tag" and NO facility shift block; Mon/Tue/Wed/Fri have 8:30 gross shifts
+        $itRow = $rows[$itTagId->toString()];
+        self::assertSame('IT-Tag', $itRow->days[4]->dayNote);
+        self::assertNull($itRow->days[4]->block1);
+        foreach ([1, 2, 3, 5] as $workDay) {
+            self::assertNotNull($itRow->days[$workDay]->block1);
+        }
+
+        // Elternzeit employee MUST NOT be scheduled at all
+        self::assertArrayNotHasKey($elternzeitId->toString(), $rows);
     }
 
     private function makeStaff(

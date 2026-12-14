@@ -8,9 +8,19 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\AutomationConfigRecord;
+use App\Contracts\Workspace\ContractPhaseRecord;
+use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\InactivePeriodType;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
+use App\Contracts\Workspace\KitaAdditionalRole;
+use App\Contracts\Workspace\KitaRoleAssignmentRecord;
+use App\Contracts\Workspace\NonFacilityDayKind;
+use App\Contracts\Workspace\NonFacilityDayMode;
+use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -519,6 +529,135 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertSame(StaffQualification::Fachkraft, $decodedLegacy->staffMembers[0]->qualification);
         self::assertFalse($decodedLegacy->staffMembers[0]->isKeyHolder);
         self::assertSame([], $decodedLegacy->staffMembers[0]->secondaryAreaIds);
+    }
+
+    public function testExtendedStaffMasterDataRoundtripAndLegacySchema10BackwardsCompatibility(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000088');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000881');
+
+        $staff = new StaffMemberRecord(
+            id: $staffId,
+            displayName: 'Samira Erweiterung',
+            personnelNumber: 'PN-88',
+            areaId: null,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 35.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 2.0,
+            overtimeCarryoverMinutes: 30,
+            azvDays: 1.0,
+            regenerationDays: 2.0,
+            sortOrder: 0,
+            isActive: true,
+            qualification: StaffQualification::Fachkraft,
+            shortName: 'S. Erw',
+            birthDate: '2009-05-12',
+            educationStatus: EducationStatus::Facherzieher,
+            educationSpecialization: 'Integration',
+            countsAsQualifiedSpecialist: true,
+            entryDate: '2027-02-01',
+            exitDate: '2027-11-30',
+            contractEndDate: '2027-11-30',
+            probationEndDate: '2027-07-31',
+            additionalLeaveDays: 5.0,
+            contractPhases: [
+                new ContractPhaseRecord('2027-01-01', '2027-04-30', 35.0, 5),
+                new ContractPhaseRecord(
+                    validFrom: '2027-05-01',
+                    validTo: '2027-12-31',
+                    weeklyHours: 32.0,
+                    weeklyWorkDays: 5,
+                    distributionMode: DailyDistributionMode::CustomFlexiblePool,
+                    flexibleDailyHourPool: [6.0, 6.0, 6.0, 6.0, 8.0],
+                ),
+            ],
+            nonFacilityDayRule: new NonFacilityDayRuleRecord(
+                mode: NonFacilityDayMode::AutoFromSelection,
+                kind: NonFacilityDayKind::ExternalWorkDay,
+                label: 'IT-Tag',
+                externalWorkHours: 8.0,
+                candidateWeekdays: [3, 4, 5],
+                daysPerWeek: 1,
+            ),
+            kitaRoles: [
+                new KitaRoleAssignmentRecord(KitaAdditionalRole::Ersthelfer, '2028-06-30'),
+                new KitaRoleAssignmentRecord(KitaAdditionalRole::Praxisanleiter, null),
+            ],
+            inactivePeriods: [
+                new InactivePeriodRecord(InactivePeriodType::Mutterschutz, '2027-08-01', '2027-09-30', 'Vertraulich'),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Extended ZIP',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$staff],
+        );
+
+        $zipBinary = $this->codec->encode($snapshot);
+        $decoded = $this->codec->decode($zipBinary, expectedFacilityId: $facilityId);
+
+        self::assertCount(1, $decoded->staffMembers);
+        $restored = $decoded->staffMembers[0];
+        self::assertSame('S. Erw', $restored->shortName);
+        self::assertSame('2009-05-12', $restored->birthDate);
+        self::assertSame(EducationStatus::Facherzieher, $restored->educationStatus);
+        self::assertSame('Integration', $restored->educationSpecialization);
+        self::assertTrue($restored->countsAsQualifiedSpecialist);
+        self::assertSame('2027-02-01', $restored->entryDate);
+        self::assertSame('2027-11-30', $restored->exitDate);
+        self::assertSame('2027-11-30', $restored->contractEndDate);
+        self::assertSame('2027-07-31', $restored->probationEndDate);
+        self::assertSame(5.0, $restored->additionalLeaveDays);
+        self::assertCount(2, $restored->contractPhases);
+        self::assertSame(DailyDistributionMode::CustomFlexiblePool, $restored->contractPhases[1]->distributionMode);
+        self::assertSame([6.0, 6.0, 6.0, 6.0, 8.0], $restored->contractPhases[1]->flexibleDailyHourPool);
+        self::assertNotNull($restored->nonFacilityDayRule);
+        self::assertSame('IT-Tag', $restored->nonFacilityDayRule->label);
+        self::assertSame([3, 4, 5], $restored->nonFacilityDayRule->candidateWeekdays);
+        self::assertCount(2, $restored->kitaRoles);
+        self::assertSame('2028-06-30', $restored->kitaRoles[0]->validUntil);
+        self::assertCount(1, $restored->inactivePeriods);
+        self::assertSame(InactivePeriodType::Mutterschutz, $restored->inactivePeriods[0]->type);
+
+        // Strip all new 8A fields to simulate a pure legacy schema 1.0 archive
+        $legacyZip = $this->mutateZip($zipBinary, static function (\ZipArchive $zip): void {
+            $workspaceRaw = $zip->getFromName('workspace.json');
+            self::assertIsString($workspaceRaw);
+            /** @var array<string, mixed> $workspace */
+            $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
+            foreach ([
+                'short_name', 'birth_date', 'education_status', 'education_specialization',
+                'counts_as_qualified_specialist', 'entry_date', 'exit_date', 'contract_end_date',
+                'probation_end_date', 'additional_leave_days', 'contract_phases',
+                'non_facility_day_rule', 'kita_roles', 'inactive_periods',
+            ] as $key) {
+                unset($workspace['staff_members'][0][$key]);
+            }
+            $updatedWorkspaceJson = json_encode($workspace, \JSON_THROW_ON_ERROR);
+            $manifestRaw = $zip->getFromName('manifest.json');
+            self::assertIsString($manifestRaw);
+            /** @var array<string, mixed> $manifest */
+            $manifest = json_decode($manifestRaw, true, 16, \JSON_THROW_ON_ERROR);
+            $manifest['checksum_sha256'] = hash('sha256', $updatedWorkspaceJson);
+            $zip->addFromString('workspace.json', $updatedWorkspaceJson);
+            $zip->addFromString('manifest.json', json_encode($manifest, \JSON_THROW_ON_ERROR));
+        });
+
+        $decodedLegacy = $this->codec->decode($legacyZip, expectedFacilityId: $facilityId);
+        $legacyStaff = $decodedLegacy->staffMembers[0];
+        self::assertNull($legacyStaff->shortName);
+        self::assertNull($legacyStaff->birthDate);
+        self::assertSame(0.0, $legacyStaff->additionalLeaveDays);
+        self::assertSame([], $legacyStaff->contractPhases);
+        self::assertNull($legacyStaff->nonFacilityDayRule);
+        self::assertSame([], $legacyStaff->kitaRoles);
+        self::assertSame([], $legacyStaff->inactivePeriods);
     }
 
     private function createMinimalSnapshot(): WorkspaceSnapshot

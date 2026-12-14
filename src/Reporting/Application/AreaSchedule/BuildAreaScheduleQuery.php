@@ -16,6 +16,7 @@ final readonly class BuildAreaScheduleQuery
         public int $weekNumber,
         public ?AreaId $selectedAreaId,
         public AuthenticatedActorInterface $actor,
+        public bool $useShortNames = false,
     ) {
     }
 }

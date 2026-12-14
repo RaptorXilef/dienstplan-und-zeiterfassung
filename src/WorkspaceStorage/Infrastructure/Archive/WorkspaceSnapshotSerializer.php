@@ -72,6 +72,13 @@ final readonly class WorkspaceSnapshotSerializer
                         static fn (AreaId $areaId): string => $areaId->toString(),
                         $staff->secondaryAreaIds,
                     ),
+                    'short_name' => $staff->shortName,
+                    'birth_date' => $staff->birthDate,
+                    'counts_as_qualified_specialist' => $staff->countsAsQualifiedSpecialist,
+                    'entry_date' => $staff->entryDate,
+                    'exit_date' => $staff->exitDate,
+                    'additional_leave_days' => $staff->additionalLeaveDays,
+                    ...StaffExtendedProfileCodec::encodeExtendedProfile($staff),
                 ],
                 $snapshot->staffMembers,
             ),
@@ -152,6 +159,16 @@ final readonly class WorkspaceSnapshotSerializer
                     }
                 }
 
+                $countsAsQualifiedSpecialist = null;
+                if (array_key_exists('counts_as_qualified_specialist', $memberRaw) && $memberRaw['counts_as_qualified_specialist'] !== null) {
+                    if (!is_bool($memberRaw['counts_as_qualified_specialist'])) {
+                        throw new InvalidWorkspaceArchiveException('Feld "counts_as_qualified_specialist" muss ein Wahrheitswert oder null sein.');
+                    }
+                    $countsAsQualifiedSpecialist = $memberRaw['counts_as_qualified_specialist'];
+                }
+
+                $extended = StaffExtendedProfileCodec::decodeExtendedProfile($memberRaw);
+
                 $staffMembers[] = new StaffMemberRecord(
                     id: StaffId::fromString($this->requireString($memberRaw, 'id')),
                     displayName: $this->requireString($memberRaw, 'display_name'),
@@ -170,6 +187,20 @@ final readonly class WorkspaceSnapshotSerializer
                     qualification: $qualification,
                     isKeyHolder: $isKeyHolder,
                     secondaryAreaIds: $secondaryAreaIds,
+                    shortName: $this->optionalString($memberRaw, 'short_name'),
+                    birthDate: $this->optionalString($memberRaw, 'birth_date'),
+                    educationStatus: $extended['educationStatus'],
+                    educationSpecialization: $extended['educationSpecialization'],
+                    countsAsQualifiedSpecialist: $countsAsQualifiedSpecialist,
+                    entryDate: $this->optionalString($memberRaw, 'entry_date'),
+                    exitDate: $this->optionalString($memberRaw, 'exit_date'),
+                    contractEndDate: $extended['contractEndDate'],
+                    probationEndDate: $extended['probationEndDate'],
+                    additionalLeaveDays: $this->optionalFloat($memberRaw, 'additional_leave_days') ?? 0.0,
+                    contractPhases: $extended['contractPhases'],
+                    nonFacilityDayRule: $extended['nonFacilityDayRule'],
+                    kitaRoles: $extended['kitaRoles'],
+                    inactivePeriods: $extended['inactivePeriods'],
                 );
             }
 

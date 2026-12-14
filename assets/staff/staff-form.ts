@@ -1,0 +1,155 @@
+function countFullEmployedMonths(planningYear: number, entryIso: string, exitIso: string): number {
+  const yearStart = `${String(planningYear).padStart(4, '0')}-01-01`;
+  const yearEnd = `${String(planningYear).padStart(4, '0')}-12-31`;
+
+  const effectiveStart = entryIso !== '' && entryIso > yearStart ? entryIso : yearStart;
+  const effectiveEnd = exitIso !== '' && exitIso < yearEnd ? exitIso : yearEnd;
+
+  if (effectiveStart > effectiveEnd) {
+    return 0;
+  }
+
+  let months = 0;
+  for (let month = 1; month <= 12; month += 1) {
+    const mm = String(month).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(planningYear, month, 0)).getUTCDate();
+    const monthStart = `${String(planningYear).padStart(4, '0')}-${mm}-01`;
+    const monthEnd = `${String(planningYear).padStart(4, '0')}-${mm}-${String(lastDay).padStart(2, '0')}`;
+
+    if (effectiveStart <= monthStart && effectiveEnd >= monthEnd) {
+      months += 1;
+    }
+  }
+
+  return months;
+}
+
+function parseNumber(raw: string): number {
+  const normalized = raw.trim().replace(',', '.');
+  const parsed = Number.parseFloat(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function wireDynamicList(
+  container: HTMLElement,
+  listSelector: string,
+  templateSelector: string,
+  addSelector: string,
+  rowSelector: string
+): void {
+  const list = container.querySelector<HTMLElement>(listSelector);
+  const template = container.querySelector<HTMLTemplateElement>(templateSelector);
+  const addButton = container.querySelector<HTMLButtonElement>(addSelector);
+
+  if (!list || !template || !addButton) {
+    return;
+  }
+
+  let nextIndex = list.querySelectorAll(rowSelector).length;
+
+  list.addEventListener('click', (event: MouseEvent) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) {
+      return;
+    }
+    const removeButton = target.closest('[data-remove-row]');
+    if (!removeButton) {
+      return;
+    }
+    const row = removeButton.closest(rowSelector);
+    if (row) {
+      row.remove();
+    }
+  });
+
+  addButton.addEventListener('click', () => {
+    const fragment = template.content.cloneNode(true);
+    if (!(fragment instanceof DocumentFragment)) {
+      return;
+    }
+    const indexStr = String(nextIndex);
+    nextIndex += 1;
+
+    const namedElements = fragment.querySelectorAll<HTMLElement>('[name]');
+    for (const el of namedElements) {
+      const currentName = el.getAttribute('name');
+      if (currentName !== null) {
+        el.setAttribute('name', currentName.replaceAll('__INDEX__', indexStr));
+      }
+    }
+
+    list.append(fragment);
+  });
+}
+
+export function initStaffForm(root: HTMLElement): void {
+  const planningYear = Number.parseInt(root.dataset.planningYear ?? '', 10) || new Date().getFullYear();
+
+  // Sync default specialist flag when education status changes
+  const educationSelect = root.querySelector<HTMLSelectElement>('[data-education-status-select]');
+  const specialistCheckbox = root.querySelector<HTMLInputElement>('[data-specialist-checkbox]');
+  if (educationSelect && specialistCheckbox) {
+    educationSelect.addEventListener('change', () => {
+      const selected = educationSelect.selectedOptions[0];
+      if (selected) {
+        specialistCheckbox.checked = selected.dataset.defaultSpecialist === '1';
+      }
+    });
+  }
+
+  // Pro-rata leave calculator
+  const entryInput = root.querySelector<HTMLInputElement>('[data-pro-rata-entry]');
+  const exitInput = root.querySelector<HTMLInputElement>('[data-pro-rata-exit]');
+  const fullLeaveInput = root.querySelector<HTMLInputElement>('[data-pro-rata-full]');
+  const targetLeaveInput = root.querySelector<HTMLInputElement>('[data-pro-rata-target]');
+  const outputEl = root.querySelector<HTMLElement>('[data-pro-rata-output]');
+  const applyButton = root.querySelector<HTMLButtonElement>('[data-pro-rata-apply]');
+
+  let lastSuggested = 30.0;
+
+  const recalculate = (): void => {
+    const fullLeave = parseNumber(fullLeaveInput?.value ?? '30');
+    const entryIso = entryInput?.value.trim() ?? '';
+    const exitIso = exitInput?.value.trim() ?? '';
+
+    if (entryIso !== '' && exitIso !== '' && entryIso > exitIso) {
+      if (outputEl) {
+        outputEl.textContent = 'Hinweis: Eintrittsdatum liegt nach dem Austrittsdatum.';
+      }
+      return;
+    }
+
+    const months = countFullEmployedMonths(planningYear, entryIso, exitIso);
+    lastSuggested = Math.round(fullLeave * (months / 12) * 100) / 100;
+
+    if (outputEl) {
+      outputEl.textContent = `${months}/12 volle Monate -> Vorschlag: ${lastSuggested.toFixed(2).replace('.', ',')} Tage`;
+    }
+  };
+
+  if (entryInput && exitInput && fullLeaveInput) {
+    entryInput.addEventListener('input', recalculate);
+    entryInput.addEventListener('change', recalculate);
+    exitInput.addEventListener('input', recalculate);
+    exitInput.addEventListener('change', recalculate);
+    fullLeaveInput.addEventListener('input', recalculate);
+    recalculate();
+  }
+
+  if (applyButton && targetLeaveInput) {
+    applyButton.addEventListener('click', () => {
+      recalculate();
+      targetLeaveInput.value = lastSuggested.toFixed(2);
+    });
+  }
+
+  // Dynamic rows for contract phases & inactive periods
+  wireDynamicList(root, '[data-phase-list]', '[data-phase-template]', '[data-add-phase]', '[data-phase-row]');
+  wireDynamicList(
+    root,
+    '[data-inactive-list]',
+    '[data-inactive-template]',
+    '[data-add-inactive]',
+    '[data-inactive-row]'
+  );
+}

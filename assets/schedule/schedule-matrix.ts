@@ -492,6 +492,23 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (noteInput) {
         applyNoteTint(noteInput, dayDto.colorKey, dayDto.colorHex);
       }
+
+      cell.classList.toggle('schedule-cell-external', dayDto.isExternalWorkDay);
+    }
+
+    // Live remaining / over-planned weekly hours badge
+    const remainingEl = rowElement.querySelector<HTMLElement>('[data-metric="remainingPlannable"]');
+    if (remainingEl && rowDto.remainingPlannableLabel !== null) {
+      const nextStatus = rowDto.remainingPlannableStatus ?? 'exact';
+      remainingEl.textContent = rowDto.remainingPlannableLabel;
+      remainingEl.dataset.status = nextStatus;
+      remainingEl.classList.remove(
+        'schedule-remaining-under',
+        'schedule-remaining-exact',
+        'schedule-remaining-over',
+        'schedule-remaining-inactive'
+      );
+      remainingEl.classList.add(`schedule-remaining-${nextStatus}`);
     }
 
     // Weekly summary metrics
@@ -758,7 +775,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
       for (let day = 1; day <= 5; day += 1) {
         const dayDto: DayScheduleDto | undefined = rowDto.days[String(day)];
-        if (!dayDto?.block1) {
+        if (!dayDto) {
           continue;
         }
 
@@ -769,14 +786,23 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
         const startInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
         const endInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
-        if (!startInput || !endInput) {
-          continue;
-        }
+        const noteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
 
         // Only populate previously empty cells so manually typed entries remain untouched
-        if (startInput.value.trim() === '' && endInput.value.trim() === '') {
+        if (dayDto.block1 && startInput && endInput && startInput.value.trim() === '' && endInput.value.trim() === '') {
           startInput.value = dayDto.block1.start ?? '';
           endInput.value = dayDto.block1.end ?? '';
+        }
+
+        if (
+          dayDto.dayNote !== null &&
+          dayDto.dayNote !== '' &&
+          noteInput &&
+          noteInput.value.trim() === '' &&
+          (startInput?.value.trim() ?? '') === '' &&
+          (endInput?.value.trim() ?? '') === ''
+        ) {
+          noteInput.value = dayDto.dayNote;
         }
       }
     }

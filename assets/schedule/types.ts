@@ -51,15 +51,20 @@ export interface DayScheduleDto {
   manualOvertimeCorrectionTimeFormatted: string | null;
   weeklyHoursOverride: number | null;
   hasOverrides: boolean;
+  isInactiveDay: boolean;
+  inactiveReason: string | null;
+  isExternalWorkDay: boolean;
 }
 
 export interface EmployeeWeekDto {
   staffId: string;
   displayName: string;
+  shortName: string | null;
   areaId: string | null;
   areaName: string | null;
   isMinor: boolean | null;
   isActive: boolean;
+  isWholeWeekInactive: boolean;
   isOwnRow: boolean;
   canEdit: boolean;
   contractWeeklyWorkDays: number | null;
@@ -75,9 +80,13 @@ export interface EmployeeWeekDto {
   weeklyActualFormatted: string | null;
   weeklyDeltaMinutes: number | null;
   weeklyDeltaFormatted: string | null;
+  remainingPlannableMinutes: number | null;
+  remainingPlannableLabel: string | null;
+  remainingPlannableStatus: 'under' | 'exact' | 'over' | 'inactive' | null;
   overtimeBalanceMinutes: number | null;
   overtimeBalanceFormatted: string | null;
   remainingLeaveDays: number | null;
+  additionalLeaveDays: number | null;
   remainingAzvDays: number | null;
   remainingRegenerationDays: number | null;
   annualCounters: AnnualCountersDto | null;

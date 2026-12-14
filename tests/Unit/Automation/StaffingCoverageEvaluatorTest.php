@@ -7,7 +7,11 @@ namespace App\Tests\Unit\Automation;
 use App\Automation\Domain\StaffingCoverageEvaluator;
 use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\NonFacilityDayKind;
+use App\Contracts\Workspace\NonFacilityDayMode;
+use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -304,6 +308,118 @@ final class StaffingCoverageEvaluatorTest extends TestCase
         self::assertSame(0, $report->findingsByDay()[3][0]->minObservedStaff);
 
         self::assertSame(CoverageStatus::HolidaySkipped, $report->dayStatus(4));
+    }
+
+    public function testCountsAsQualifiedSpecialistDayExactEighteenthBirthdayAndExternalItTagExclusion(): void
+    {
+        // KW 19 of 2027: Mon 2027-05-10, Tue 2027-05-11 (age 17), Wed 2027-05-12 (18th birthday!)
+        $fsjStaff = new StaffMemberRecord(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000000301'),
+            displayName: 'FSJ Kraft',
+            personnelNumber: null,
+            areaId: null,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 0,
+            isActive: true,
+            qualification: StaffQualification::SchuelerPraktikant,
+            educationStatus: EducationStatus::FsjBfd,
+            countsAsQualifiedSpecialist: false,
+        );
+
+        $birthdaySpecialist = new StaffMemberRecord(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000000302'),
+            displayName: 'Geburtstag Fachkraft',
+            personnelNumber: null,
+            areaId: null,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 1,
+            isActive: true,
+            qualification: StaffQualification::Fachkraft,
+            birthDate: '2009-05-12',
+            educationStatus: EducationStatus::StaatlichAnerkannterErzieher,
+            countsAsQualifiedSpecialist: true,
+        );
+
+        $itStaff = new StaffMemberRecord(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000000303'),
+            displayName: 'IT Fachkraft',
+            personnelNumber: null,
+            areaId: null,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 40.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 2,
+            isActive: true,
+            qualification: StaffQualification::Fachkraft,
+            nonFacilityDayRule: new NonFacilityDayRuleRecord(
+                mode: NonFacilityDayMode::Fixed,
+                kind: NonFacilityDayKind::ExternalWorkDay,
+                label: 'IT-Tag',
+                externalWorkHours: 8.0,
+                fixedWeekdays: [4],
+                daysPerWeek: 1,
+            ),
+        );
+
+        $rule = new StaffingRuleRecord(
+            id: '0195b6a0-0000-7000-8000-000000003001',
+            name: 'Kernzeit',
+            areaId: null,
+            weekdays: [1, 2, 3, 4],
+            shiftTypeId: null,
+            startHour: 8,
+            startMinute: 0,
+            endHour: 12,
+            endMinute: 0,
+            minStaff: 1,
+            minQualifiedAdults: 1,
+        );
+
+        $week = new WeekScheduleRecord(
+            weekNumber: 19,
+            employeeRows: [
+                // Mon: only FSJ (countsAsQualifiedSpecialist = false) -> violation!
+                new EmployeeWeekRecord($fsjStaff->id, [
+                    1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(8, 0, 12, 0)),
+                ]),
+                // Tue (age 17 -> violation!) & Wed (18th birthday -> optimal!)
+                new EmployeeWeekRecord($birthdaySpecialist->id, [
+                    2 => new DayEntryRecord(2, block1: new ShiftBlockRecord(8, 0, 12, 0)),
+                    3 => new DayEntryRecord(3, block1: new ShiftBlockRecord(8, 0, 12, 0)),
+                ]),
+                // Thu: IT-Tag (even if someone typed a block, external workday MUST NOT count toward facility coverage!)
+                new EmployeeWeekRecord($itStaff->id, [
+                    4 => new DayEntryRecord(4, block1: new ShiftBlockRecord(8, 0, 12, 0), dayNote: 'IT-Tag'),
+                ]),
+            ],
+        );
+
+        $report = $this->evaluator->evaluate($week, [$fsjStaff, $birthdaySpecialist, $itStaff], [$rule], [], 2027);
+
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(1), 'FSJ must fail minQualifiedAdults');
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(2), 'Day before 18th birthday must fail minQualifiedAdults');
+        self::assertSame(CoverageStatus::Optimal, $report->dayStatus(3), 'On 18th birthday specialist must pass minQualifiedAdults');
+        self::assertSame(CoverageStatus::Violation, $report->dayStatus(4), 'External IT-Tag must be excluded from facility coverage');
+        self::assertSame(0, $report->findingsByDay()[4][0]->minObservedStaff);
     }
 
     private function makeStaff(

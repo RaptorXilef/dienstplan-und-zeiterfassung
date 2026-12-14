@@ -9,6 +9,7 @@ use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\WorkspaceStorage\Infrastructure\Archive\StaffExtendedProfileCodec;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -82,6 +83,30 @@ class StaffMemberEntity
     #[ORM\Column(name: 'secondary_area_ids', type: Types::JSON)]
     private array $secondaryAreaIds = [];
 
+    #[ORM\Column(name: 'short_name', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $shortName = null;
+
+    #[ORM\Column(name: 'birth_date', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $birthDate = null;
+
+    #[ORM\Column(name: 'entry_date', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $entryDate = null;
+
+    #[ORM\Column(name: 'exit_date', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $exitDate = null;
+
+    #[ORM\Column(name: 'counts_as_qualified_specialist', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $countsAsQualifiedSpecialist = null;
+
+    #[ORM\Column(name: 'additional_leave_days', type: Types::FLOAT, options: ['default' => 0])]
+    private float $additionalLeaveDays = 0.0;
+
+    /**
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(name: 'extended_profile_json', type: Types::JSON, nullable: true)]
+    private ?array $extendedProfileJson = null;
+
     public function __construct(
         string $id,
         FacilityId $facilityId,
@@ -136,6 +161,15 @@ class StaffMemberEntity
             static fn (AreaId $areaId): string => $areaId->toString(),
             $record->secondaryAreaIds,
         );
+        $this->shortName = $record->shortName;
+        $this->birthDate = self::toDateImmutable($record->birthDate);
+        $this->entryDate = self::toDateImmutable($record->entryDate);
+        $this->exitDate = self::toDateImmutable($record->exitDate);
+        $this->countsAsQualifiedSpecialist = $record->countsAsQualifiedSpecialist;
+        $this->additionalLeaveDays = $record->additionalLeaveDays;
+        $this->extendedProfileJson = StaffExtendedProfileCodec::hasExtendedProfileData($record)
+            ? StaffExtendedProfileCodec::encodeExtendedProfile($record)
+            : null;
     }
 
     public function toRecord(): StaffMemberRecord
@@ -145,6 +179,19 @@ class StaffMemberEntity
             static fn (string $id): AreaId => AreaId::fromString($id),
             $this->secondaryAreaIds,
         );
+
+        $extended = $this->extendedProfileJson !== null
+            ? StaffExtendedProfileCodec::decodeExtendedProfile($this->extendedProfileJson)
+            : [
+                'educationStatus' => null,
+                'educationSpecialization' => null,
+                'contractEndDate' => null,
+                'probationEndDate' => null,
+                'contractPhases' => [],
+                'nonFacilityDayRule' => null,
+                'kitaRoles' => [],
+                'inactivePeriods' => [],
+            ];
 
         return new StaffMemberRecord(
             id: StaffId::fromString($this->staffId),
@@ -164,6 +211,31 @@ class StaffMemberEntity
             qualification: $qualification,
             isKeyHolder: $this->isKeyHolder,
             secondaryAreaIds: $secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate?->format('Y-m-d'),
+            educationStatus: $extended['educationStatus'],
+            educationSpecialization: $extended['educationSpecialization'],
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate?->format('Y-m-d'),
+            exitDate: $this->exitDate?->format('Y-m-d'),
+            contractEndDate: $extended['contractEndDate'],
+            probationEndDate: $extended['probationEndDate'],
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $extended['contractPhases'],
+            nonFacilityDayRule: $extended['nonFacilityDayRule'],
+            kitaRoles: $extended['kitaRoles'],
+            inactivePeriods: $extended['inactivePeriods'],
         );
+    }
+
+    private static function toDateImmutable(?string $isoDate): ?\DateTimeImmutable
+    {
+        if ($isoDate === null) {
+            return null;
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $isoDate);
+
+        return $parsed !== false ? $parsed : null;
     }
 }

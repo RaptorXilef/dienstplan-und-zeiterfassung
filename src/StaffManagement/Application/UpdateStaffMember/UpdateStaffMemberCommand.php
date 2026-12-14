@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\StaffManagement\Application\UpdateStaffMember;
 
+use App\Contracts\Workspace\ContractPhaseRecord;
+use App\Contracts\Workspace\EducationStatus;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\KitaRoleAssignmentRecord;
+use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -12,7 +17,10 @@ use App\SharedKernel\Domain\StaffId;
 final readonly class UpdateStaffMemberCommand
 {
     /**
-     * @param list<AreaId> $secondaryAreaIds
+     * @param list<AreaId>                   $secondaryAreaIds
+     * @param list<ContractPhaseRecord>      $contractPhases
+     * @param list<KitaRoleAssignmentRecord> $kitaRoles
+     * @param list<InactivePeriodRecord>     $inactivePeriods
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -32,6 +40,21 @@ final readonly class UpdateStaffMemberCommand
         public StaffQualification $qualification = StaffQualification::Fachkraft,
         public bool $isKeyHolder = false,
         public array $secondaryAreaIds = [],
+        public ?string $shortName = null,
+        public ?string $birthDate = null,
+        public ?EducationStatus $educationStatus = null,
+        public ?string $educationSpecialization = null,
+        public ?bool $countsAsQualifiedSpecialist = null,
+        public ?string $entryDate = null,
+        public ?string $exitDate = null,
+        public ?string $contractEndDate = null,
+        public ?string $probationEndDate = null,
+        public float $additionalLeaveDays = 0.0,
+        public array $contractPhases = [],
+        public ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
+        public array $kitaRoles = [],
+        public array $inactivePeriods = [],
+        public bool $preserveConfidentialFields = false,
     ) {
     }
 }

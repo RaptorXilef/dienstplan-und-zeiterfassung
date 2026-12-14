@@ -20,5 +20,6 @@ interface StaffingCoverageEvaluatorInterface
         array $staffMembers,
         array $rules,
         array $areaNamesById = [],
+        ?int $planningYear = null,
     ): WeekCoverageReport;
 }

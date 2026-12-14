@@ -106,7 +106,12 @@
                                             <strong>{{ row.endOvertimeFormatted }}</strong>
                                             <span class="report-subvalue">({{ row.endOvertimeDecimal|number_format(2, ',', '.') }})</span>
                                         </td>
-                                        <td class="num-col">{{ row.startLeaveDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endLeaveDays|number_format(2, ',', '.') }}</strong></td>
+                                        <td class="num-col">
+                                            {{ row.startLeaveDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endLeaveDays|number_format(2, ',', '.') }}</strong>
+                                            {% if row.additionalLeaveDays > 0 %}
+                                                <span class="report-subvalue">(davon {{ row.additionalLeaveDays|number_format(2, ',', '.') }} T Zusatzurlaub)</span>
+                                            {% endif %}
+                                        </td>
                                         <td class="num-col">{{ row.startAzvDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endAzvDays|number_format(2, ',', '.') }}</strong></td>
                                         <td class="num-col">{{ row.startRegenerationDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endRegenerationDays|number_format(2, ',', '.') }}</strong></td>
                                         <td class="num-col">{{ row.buCount }}</td>

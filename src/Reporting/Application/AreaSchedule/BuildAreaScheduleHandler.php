@@ -116,6 +116,7 @@ final readonly class BuildAreaScheduleHandler
                 selectedAreaId: $query->selectedAreaId?->toString(),
                 isPublicMaskedView: $isPublicMaskedView,
                 areaGroups: [],
+                useShortNames: $query->useShortNames,
             );
         }
 
@@ -218,6 +219,7 @@ final readonly class BuildAreaScheduleHandler
             selectedAreaId: $query->selectedAreaId?->toString(),
             isPublicMaskedView: $isPublicMaskedView,
             areaGroups: $areaGroups,
+            useShortNames: $query->useShortNames,
         );
     }
 
@@ -293,6 +295,7 @@ final readonly class BuildAreaScheduleHandler
                 displayName: $staff->displayName,
                 isActive: $staff->isActive,
                 days: $dayCells,
+                shortName: $staff->shortName,
             );
         }
 

@@ -51,6 +51,10 @@ final readonly class CreateStaffMemberHandler
             }
         }
 
+        $legacyQualification = $command->educationStatus !== null
+            ? $command->educationStatus->toLegacyQualification()
+            : $command->qualification;
+
         $created = new StaffMemberRecord(
             id: $this->idGenerator->generateStaffId(),
             displayName: $command->displayName,
@@ -66,9 +70,23 @@ final readonly class CreateStaffMemberHandler
             regenerationDays: $command->regenerationDays,
             sortOrder: $nextSortOrder,
             isActive: $command->isActive,
-            qualification: $command->qualification,
+            qualification: $legacyQualification,
             isKeyHolder: $command->isKeyHolder,
             secondaryAreaIds: $command->secondaryAreaIds,
+            shortName: $command->shortName,
+            birthDate: $command->birthDate,
+            educationStatus: $command->educationStatus,
+            educationSpecialization: $command->educationSpecialization,
+            countsAsQualifiedSpecialist: $command->countsAsQualifiedSpecialist,
+            entryDate: $command->entryDate,
+            exitDate: $command->exitDate,
+            contractEndDate: $command->contractEndDate,
+            probationEndDate: $command->probationEndDate,
+            additionalLeaveDays: $command->additionalLeaveDays,
+            contractPhases: $command->contractPhases,
+            nonFacilityDayRule: $command->nonFacilityDayRule,
+            kitaRoles: $command->kitaRoles,
+            inactivePeriods: $command->inactivePeriods,
         );
 
         $staffMembers = $snapshot->staffMembers;

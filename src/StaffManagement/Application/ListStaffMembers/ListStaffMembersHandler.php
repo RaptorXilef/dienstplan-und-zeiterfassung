@@ -9,8 +9,12 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\KitaRoleAssignmentRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class ListStaffMembersHandler
@@ -18,6 +22,8 @@ final readonly class ListStaffMembersHandler
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private ?ClockInterface $clock = null,
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -53,16 +59,17 @@ final readonly class ListStaffMembersHandler
         }
 
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $facility->planningYear);
+        $today = $this->clock !== null ? $this->clock->today() : new \DateTimeImmutable('today');
 
         if ($includesSensitive) {
             $detailMembers = array_map(
-                static fn (StaffMemberRecord $member): StaffMemberDetailView => new StaffMemberDetailView(
+                fn (StaffMemberRecord $member): StaffMemberDetailView => new StaffMemberDetailView(
                     id: $member->id,
                     displayName: $member->displayName,
                     personnelNumber: $member->personnelNumber,
                     areaId: $member->areaId,
                     areaName: $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
-                    isMinor: $member->isMinor,
+                    isMinor: $this->employmentResolver->isMinorOnDate($member, $today),
                     weeklyWorkDays: $member->weeklyWorkDays,
                     weeklyHours: $member->weeklyHours,
                     annualLeaveDays: $member->annualLeaveDays,
@@ -76,9 +83,32 @@ final readonly class ListStaffMembersHandler
                     isKeyHolder: $member->isKeyHolder,
                     secondaryAreaIds: $member->secondaryAreaIds,
                     secondaryAreaNames: array_values(array_filter(array_map(
-                        static fn (\App\SharedKernel\Domain\AreaId $areaId): ?string => $areaNamesById[$areaId->toString()] ?? null,
+                        static fn (AreaId $areaId): ?string => $areaNamesById[$areaId->toString()] ?? null,
                         $member->secondaryAreaIds,
                     ), static fn (?string $name): bool => $name !== null)),
+                    shortName: $member->shortName,
+                    birthDate: $member->birthDate,
+                    educationStatus: $member->effectiveEducationStatus(),
+                    educationSpecialization: $member->educationSpecialization,
+                    countsAsQualifiedSpecialist: $member->effectiveCountsAsQualifiedSpecialist(),
+                    entryDate: $member->entryDate,
+                    exitDate: $member->exitDate,
+                    contractEndDate: $member->contractEndDate,
+                    probationEndDate: $member->probationEndDate,
+                    additionalLeaveDays: $member->additionalLeaveDays,
+                    contractPhases: $member->contractPhases,
+                    nonFacilityDayRule: $member->nonFacilityDayRule,
+                    kitaRoleBadges: array_map(
+                        static fn (KitaRoleAssignmentRecord $role): array => [
+                            'label' => $role->role->label(),
+                            'validUntil' => $role->validUntil,
+                            'isExpired' => $role->isExpiredOn($today),
+                            'isExpiringSoon' => $role->isExpiringSoonOn($today, 60),
+                        ],
+                        $member->kitaRoles,
+                    ),
+                    inactivePeriods: $member->inactivePeriods,
+                    currentInactiveReason: $this->employmentResolver->inactiveReasonOnDate($member, $today, false),
                 ),
                 $snapshot->staffMembers,
             );
@@ -92,12 +122,12 @@ final readonly class ListStaffMembersHandler
         }
 
         $planningMembers = array_map(
-            static fn (StaffMemberRecord $member): StaffMemberPlanningView => new StaffMemberPlanningView(
+            fn (StaffMemberRecord $member): StaffMemberPlanningView => new StaffMemberPlanningView(
                 id: $member->id,
                 displayName: $member->displayName,
                 areaId: $member->areaId,
                 areaName: $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
-                isMinor: $member->isMinor,
+                isMinor: $this->employmentResolver->isMinorOnDate($member, $today),
                 weeklyWorkDays: $member->weeklyWorkDays,
                 weeklyHours: $member->weeklyHours,
                 sortOrder: $member->sortOrder,
@@ -106,9 +136,22 @@ final readonly class ListStaffMembersHandler
                 isKeyHolder: $member->isKeyHolder,
                 secondaryAreaIds: $member->secondaryAreaIds,
                 secondaryAreaNames: array_values(array_filter(array_map(
-                    static fn (\App\SharedKernel\Domain\AreaId $areaId): ?string => $areaNamesById[$areaId->toString()] ?? null,
+                    static fn (AreaId $areaId): ?string => $areaNamesById[$areaId->toString()] ?? null,
                     $member->secondaryAreaIds,
                 ), static fn (?string $name): bool => $name !== null)),
+                shortName: $member->shortName,
+                educationStatus: $member->effectiveEducationStatus(),
+                educationSpecialization: $member->educationSpecialization,
+                countsAsQualifiedSpecialist: $member->effectiveCountsAsQualifiedSpecialist(),
+                entryDate: $member->entryDate,
+                exitDate: $member->exitDate,
+                contractPhases: $member->contractPhases,
+                nonFacilityDayRule: $member->nonFacilityDayRule,
+                kitaRoleLabels: array_map(
+                    static fn (KitaRoleAssignmentRecord $role): string => $role->role->label(),
+                    $member->kitaRoles,
+                ),
+                currentInactiveStatus: $this->employmentResolver->inactiveReasonOnDate($member, $today, true),
             ),
             $snapshot->staffMembers,
         );

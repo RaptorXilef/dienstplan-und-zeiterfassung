@@ -34,22 +34,7 @@ final readonly class ToggleStaffActiveHandler
         $updatedStaff = [];
         foreach ($snapshot->staffMembers as $member) {
             if ($member->id->equals($command->staffId)) {
-                $toggled = new StaffMemberRecord(
-                    id: $member->id,
-                    displayName: $member->displayName,
-                    personnelNumber: $member->personnelNumber,
-                    areaId: $member->areaId,
-                    isMinor: $member->isMinor,
-                    weeklyWorkDays: $member->weeklyWorkDays,
-                    weeklyHours: $member->weeklyHours,
-                    annualLeaveDays: $member->annualLeaveDays,
-                    carryoverLeaveDays: $member->carryoverLeaveDays,
-                    overtimeCarryoverMinutes: $member->overtimeCarryoverMinutes,
-                    azvDays: $member->azvDays,
-                    regenerationDays: $member->regenerationDays,
-                    sortOrder: $member->sortOrder,
-                    isActive: !$member->isActive,
-                );
+                $toggled = $member->withActive(!$member->isActive);
                 $updatedStaff[] = $toggled;
             } else {
                 $updatedStaff[] = $member;

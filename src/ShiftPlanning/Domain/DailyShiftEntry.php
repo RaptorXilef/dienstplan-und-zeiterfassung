@@ -21,6 +21,12 @@ final readonly class DailyShiftEntry
         public ?TimeRange $actualFirstBlock = null,
         public ?TimeRange $actualSecondBlock = null,
         public ?Minutes $actualBreakCorrection = null,
+        public ?bool $isYouthOverride = null,
+        public bool $isInactiveDay = false,
+        public bool $isExternalWorkDay = false,
+        public ?Minutes $externalWorkDayDuration = null,
+        public ?float $phaseWeeklyHours = null,
+        public ?Minutes $customDailyTarget = null,
     ) {
         if (!is_finite($manualOvertimeCorrectionDecimalHours)) {
             throw new \InvalidArgumentException('Manual overtime correction decimal hours must be finite.');
@@ -28,6 +34,10 @@ final readonly class DailyShiftEntry
 
         if ($overrideWeeklyTargetHours !== null && (!is_finite($overrideWeeklyTargetHours) || $overrideWeeklyTargetHours < 0.0)) {
             throw new \InvalidArgumentException('Override weekly target hours must be a non-negative finite number.');
+        }
+
+        if ($phaseWeeklyHours !== null && (!is_finite($phaseWeeklyHours) || $phaseWeeklyHours < 0.0)) {
+            throw new \InvalidArgumentException('Phase weekly hours must be a non-negative finite number.');
         }
     }
 
@@ -57,12 +67,20 @@ final readonly class DailyShiftEntry
 
     public function hasAnyEntry(AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog()): bool
     {
+        if ($this->isInactiveDay) {
+            return false;
+        }
+
         if (
             $this->firstBlock !== null
             || $this->secondBlock !== null
             || $this->actualFirstBlock !== null
             || $this->actualSecondBlock !== null
         ) {
+            return true;
+        }
+
+        if ($this->isExternalWorkDay) {
             return true;
         }
 

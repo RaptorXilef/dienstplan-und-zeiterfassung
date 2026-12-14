@@ -43,6 +43,10 @@ final readonly class UpdateStaffMemberHandler
             throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
         }
 
+        $legacyQualification = $command->educationStatus !== null
+            ? $command->educationStatus->toLegacyQualification()
+            : $command->qualification;
+
         $updatedRecord = null;
         $updatedStaff = [];
         foreach ($snapshot->staffMembers as $member) {
@@ -62,9 +66,23 @@ final readonly class UpdateStaffMemberHandler
                     regenerationDays: $command->regenerationDays,
                     sortOrder: $member->sortOrder,
                     isActive: $command->isActive,
-                    qualification: $command->qualification,
+                    qualification: $legacyQualification,
                     isKeyHolder: $command->isKeyHolder,
                     secondaryAreaIds: $command->secondaryAreaIds,
+                    shortName: $command->shortName,
+                    birthDate: $command->preserveConfidentialFields ? $member->birthDate : $command->birthDate,
+                    educationStatus: $command->educationStatus,
+                    educationSpecialization: $command->educationSpecialization,
+                    countsAsQualifiedSpecialist: $command->countsAsQualifiedSpecialist,
+                    entryDate: $command->entryDate,
+                    exitDate: $command->exitDate,
+                    contractEndDate: $command->preserveConfidentialFields ? $member->contractEndDate : $command->contractEndDate,
+                    probationEndDate: $command->preserveConfidentialFields ? $member->probationEndDate : $command->probationEndDate,
+                    additionalLeaveDays: $command->preserveConfidentialFields ? $member->additionalLeaveDays : $command->additionalLeaveDays,
+                    contractPhases: $command->contractPhases,
+                    nonFacilityDayRule: $command->nonFacilityDayRule,
+                    kitaRoles: $command->kitaRoles,
+                    inactivePeriods: $command->preserveConfidentialFields ? $member->inactivePeriods : $command->inactivePeriods,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

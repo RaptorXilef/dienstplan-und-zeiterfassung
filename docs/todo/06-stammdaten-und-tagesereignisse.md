@@ -1,6 +1,6 @@
 # Erweiterte Stammdaten, Flexible Arbeitswoche & Tagesereignisse (Phase 8)
 
-## 1. Phase 8A [Geplant] - Erweiterte Stammdaten, Vertragsphasen, Flexible Arbeitswoche & Live-Restzeit
+## 1. Phase 8A [Erledigt] - Erweiterte Stammdaten, Vertragsphasen, Flexible Arbeitswoche & Live-Restzeit
 
 ### 1.1 Zeitlich befristete Vertragsphasen (Wochenarbeitszeit von - bis)
 

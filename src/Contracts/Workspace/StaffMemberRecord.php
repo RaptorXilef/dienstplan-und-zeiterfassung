@@ -16,6 +16,13 @@ final readonly class StaffMemberRecord
 
     public string $displayName;
     public ?string $personnelNumber;
+    public ?string $shortName;
+    public ?string $birthDate;
+    public ?string $educationSpecialization;
+    public ?string $entryDate;
+    public ?string $exitDate;
+    public ?string $contractEndDate;
+    public ?string $probationEndDate;
 
     /**
      * @var list<AreaId>
@@ -23,7 +30,25 @@ final readonly class StaffMemberRecord
     public array $secondaryAreaIds;
 
     /**
-     * @param list<AreaId> $secondaryAreaIds
+     * @var list<ContractPhaseRecord>
+     */
+    public array $contractPhases;
+
+    /**
+     * @var list<KitaRoleAssignmentRecord>
+     */
+    public array $kitaRoles;
+
+    /**
+     * @var list<InactivePeriodRecord>
+     */
+    public array $inactivePeriods;
+
+    /**
+     * @param list<AreaId>                   $secondaryAreaIds
+     * @param list<ContractPhaseRecord>      $contractPhases
+     * @param list<KitaRoleAssignmentRecord> $kitaRoles
+     * @param list<InactivePeriodRecord>     $inactivePeriods
      */
     public function __construct(
         public StaffId $id,
@@ -43,18 +68,38 @@ final readonly class StaffMemberRecord
         public StaffQualification $qualification = StaffQualification::Fachkraft,
         public bool $isKeyHolder = false,
         array $secondaryAreaIds = [],
+        ?string $shortName = null,
+        ?string $birthDate = null,
+        public ?EducationStatus $educationStatus = null,
+        ?string $educationSpecialization = null,
+        public ?bool $countsAsQualifiedSpecialist = null,
+        ?string $entryDate = null,
+        ?string $exitDate = null,
+        ?string $contractEndDate = null,
+        ?string $probationEndDate = null,
+        public float $additionalLeaveDays = 0.0,
+        array $contractPhases = [],
+        public ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
+        array $kitaRoles = [],
+        array $inactivePeriods = [],
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
             throw new \InvalidArgumentException('Mitarbeitername muss zwischen 1 und 160 Zeichen lang sein.');
         }
 
-        $trimmedPersonnelNumber = $personnelNumber !== null ? trim($personnelNumber) : null;
-        if ($trimmedPersonnelNumber === '') {
-            $trimmedPersonnelNumber = null;
-        }
-        if ($trimmedPersonnelNumber !== null && mb_strlen($trimmedPersonnelNumber) > 64) {
-            throw new \InvalidArgumentException('Personalnummer darf maximal 64 Zeichen lang sein.');
+        $trimmedPersonnelNumber = self::normalizeOptionalString($personnelNumber, 64, 'Personalnummer');
+        $trimmedShortName = self::normalizeOptionalString($shortName, 32, 'Kuerzel / Rufname');
+        $trimmedSpecialization = self::normalizeOptionalString($educationSpecialization, 80, 'Fachrichtung');
+
+        $normalizedBirthDate = self::normalizeOptionalIsoDate($birthDate, 'Geburtsdatum');
+        $normalizedEntryDate = self::normalizeOptionalIsoDate($entryDate, 'Eintrittsdatum');
+        $normalizedExitDate = self::normalizeOptionalIsoDate($exitDate, 'Austrittsdatum');
+        $normalizedContractEnd = self::normalizeOptionalIsoDate($contractEndDate, 'Vertragsende / Befristung');
+        $normalizedProbationEnd = self::normalizeOptionalIsoDate($probationEndDate, 'Ende der Probezeit');
+
+        if ($normalizedEntryDate !== null && $normalizedExitDate !== null && $normalizedEntryDate > $normalizedExitDate) {
+            throw new \InvalidArgumentException(sprintf('Eintrittsdatum (%s) darf nicht nach dem Austrittsdatum (%s) liegen.', $normalizedEntryDate, $normalizedExitDate));
         }
 
         if ($weeklyWorkDays < self::MIN_WEEKLY_WORK_DAYS || $weeklyWorkDays > self::MAX_WEEKLY_WORK_DAYS) {
@@ -69,6 +114,10 @@ final readonly class StaffMemberRecord
         self::assertFinite($carryoverLeaveDays, 'Resturlaub Vorjahr');
         self::assertFinite($azvDays, 'AZV-Tage');
         self::assertFinite($regenerationDays, 'Regenerationstage');
+        self::assertFinite($additionalLeaveDays, 'Zusatzurlaub');
+        if ($additionalLeaveDays < 0.0) {
+            throw new \InvalidArgumentException('Zusatzurlaub darf nicht negativ sein.');
+        }
 
         if ($sortOrder < 0) {
             throw new \InvalidArgumentException('Sortierreihenfolge darf nicht negativ sein.');
@@ -88,9 +137,144 @@ final readonly class StaffMemberRecord
             $normalizedSecondary[] = $secondaryAreaId;
         }
 
+        $sortedPhases = $contractPhases;
+        usort($sortedPhases, static fn (ContractPhaseRecord $a, ContractPhaseRecord $b): int => $a->validFrom <=> $b->validFrom);
+        $phaseCount = count($sortedPhases);
+        for ($i = 1; $i < $phaseCount; ++$i) {
+            if ($sortedPhases[$i]->validFrom <= $sortedPhases[$i - 1]->validTo) {
+                throw new \InvalidArgumentException(sprintf('Vertragsphasen duerfen sich nicht ueberschneiden (%s bis %s und %s bis %s).', $sortedPhases[$i - 1]->validFrom, $sortedPhases[$i - 1]->validTo, $sortedPhases[$i]->validFrom, $sortedPhases[$i]->validTo));
+            }
+        }
+
+        $dedupedRoles = [];
+        $seenRoles = [];
+        foreach ($kitaRoles as $roleAssignment) {
+            $roleKey = $roleAssignment->role->value;
+            if (isset($seenRoles[$roleKey])) {
+                continue;
+            }
+            $seenRoles[$roleKey] = true;
+            $dedupedRoles[] = $roleAssignment;
+        }
+
+        $sortedInactive = $inactivePeriods;
+        usort($sortedInactive, static fn (InactivePeriodRecord $a, InactivePeriodRecord $b): int => $a->fromDate <=> $b->fromDate);
+
         $this->displayName = $trimmedName;
         $this->personnelNumber = $trimmedPersonnelNumber;
+        $this->shortName = $trimmedShortName;
+        $this->birthDate = $normalizedBirthDate;
+        $this->educationSpecialization = $trimmedSpecialization;
+        $this->entryDate = $normalizedEntryDate;
+        $this->exitDate = $normalizedExitDate;
+        $this->contractEndDate = $normalizedContractEnd;
+        $this->probationEndDate = $normalizedProbationEnd;
         $this->secondaryAreaIds = $normalizedSecondary;
+        $this->contractPhases = $sortedPhases;
+        $this->kitaRoles = $dedupedRoles;
+        $this->inactivePeriods = $sortedInactive;
+    }
+
+    public function effectiveEducationStatus(): EducationStatus
+    {
+        return $this->educationStatus ?? EducationStatus::fromLegacyQualification($this->qualification);
+    }
+
+    public function effectiveCountsAsQualifiedSpecialist(): bool
+    {
+        if ($this->countsAsQualifiedSpecialist !== null) {
+            return $this->countsAsQualifiedSpecialist;
+        }
+
+        if ($this->educationStatus !== null) {
+            return $this->educationStatus->defaultCountsAsQualifiedSpecialist();
+        }
+
+        return $this->qualification->isQualifiedAdult(false);
+    }
+
+    public function compactDisplayName(): string
+    {
+        return $this->shortName ?? $this->displayName;
+    }
+
+    public function totalAnnualLeaveEntitlement(): float
+    {
+        return round($this->annualLeaveDays + $this->additionalLeaveDays, 2);
+    }
+
+    public function withSortOrder(int $sortOrder): self
+    {
+        return new self(
+            id: $this->id,
+            displayName: $this->displayName,
+            personnelNumber: $this->personnelNumber,
+            areaId: $this->areaId,
+            isMinor: $this->isMinor,
+            weeklyWorkDays: $this->weeklyWorkDays,
+            weeklyHours: $this->weeklyHours,
+            annualLeaveDays: $this->annualLeaveDays,
+            carryoverLeaveDays: $this->carryoverLeaveDays,
+            overtimeCarryoverMinutes: $this->overtimeCarryoverMinutes,
+            azvDays: $this->azvDays,
+            regenerationDays: $this->regenerationDays,
+            sortOrder: $sortOrder,
+            isActive: $this->isActive,
+            qualification: $this->qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $this->secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate,
+            educationStatus: $this->educationStatus,
+            educationSpecialization: $this->educationSpecialization,
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate,
+            exitDate: $this->exitDate,
+            contractEndDate: $this->contractEndDate,
+            probationEndDate: $this->probationEndDate,
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $this->contractPhases,
+            nonFacilityDayRule: $this->nonFacilityDayRule,
+            kitaRoles: $this->kitaRoles,
+            inactivePeriods: $this->inactivePeriods,
+        );
+    }
+
+    public function withActive(bool $isActive): self
+    {
+        return new self(
+            id: $this->id,
+            displayName: $this->displayName,
+            personnelNumber: $this->personnelNumber,
+            areaId: $this->areaId,
+            isMinor: $this->isMinor,
+            weeklyWorkDays: $this->weeklyWorkDays,
+            weeklyHours: $this->weeklyHours,
+            annualLeaveDays: $this->annualLeaveDays,
+            carryoverLeaveDays: $this->carryoverLeaveDays,
+            overtimeCarryoverMinutes: $this->overtimeCarryoverMinutes,
+            azvDays: $this->azvDays,
+            regenerationDays: $this->regenerationDays,
+            sortOrder: $this->sortOrder,
+            isActive: $isActive,
+            qualification: $this->qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $this->secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate,
+            educationStatus: $this->educationStatus,
+            educationSpecialization: $this->educationSpecialization,
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate,
+            exitDate: $this->exitDate,
+            contractEndDate: $this->contractEndDate,
+            probationEndDate: $this->probationEndDate,
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $this->contractPhases,
+            nonFacilityDayRule: $this->nonFacilityDayRule,
+            kitaRoles: $this->kitaRoles,
+            inactivePeriods: $this->inactivePeriods,
+        );
     }
 
     private static function assertFinite(float $value, string $fieldLabel): void
@@ -98,5 +282,40 @@ final readonly class StaffMemberRecord
         if (!is_finite($value)) {
             throw new \InvalidArgumentException(sprintf('%s muss eine gueltige Zahl sein.', $fieldLabel));
         }
+    }
+
+    private static function normalizeOptionalString(?string $value, int $maxLength, string $label): ?string
+    {
+        $trimmed = $value !== null ? trim($value) : null;
+        if ($trimmed === '') {
+            return null;
+        }
+        if ($trimmed !== null && mb_strlen($trimmed) > $maxLength) {
+            throw new \InvalidArgumentException(sprintf('%s darf maximal %d Zeichen lang sein.', $label, $maxLength));
+        }
+
+        return $trimmed;
+    }
+
+    private static function normalizeOptionalIsoDate(?string $value, string $label): ?string
+    {
+        $trimmed = $value !== null ? trim($value) : null;
+        if ($trimmed === '') {
+            return null;
+        }
+        if ($trimmed === null) {
+            return null;
+        }
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed)) {
+            throw new \InvalidArgumentException(sprintf('%s muss im Format JJJJ-MM-TT angegeben werden.', $label));
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed);
+        if ($parsed === false || $parsed->format('Y-m-d') !== $trimmed) {
+            throw new \InvalidArgumentException(sprintf('%s "%s" ist kein gueltiges Kalenderdatum.', $label, $trimmed));
+        }
+
+        return $trimmed;
     }
 }

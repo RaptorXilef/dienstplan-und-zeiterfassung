@@ -20,6 +20,18 @@ final readonly class DailyWorkTimeCalculator
         bool $isYouth,
         BreakCalculationMode $breakMode,
     ): DailyWorkTimeResult {
+        if ($entry->isInactiveDay) {
+            return new DailyWorkTimeResult(
+                workedTime: Minutes::zero(),
+                grossTime: Minutes::zero(),
+                automaticBreakTime: Minutes::zero(),
+                breakTime: Minutes::zero(),
+                manualCorrectionTime: Minutes::zero(),
+                netTime: Minutes::zero(),
+                absenceCategory: null,
+            );
+        }
+
         $effectiveFirstBlock = $entry->effectiveFirstBlock();
         $effectiveSecondBlock = $entry->effectiveSecondBlock();
         $effectiveBreakCorrection = $entry->effectiveBreakCorrection();
@@ -37,6 +49,31 @@ final readonly class DailyWorkTimeCalculator
         $isFacilityFree = $this->catalog->isFacilityFreeDay($entry->facilityDayInfo);
         $absenceCategory = $this->catalog->classify($entry->note);
 
+        $decimalCorrection = Minutes::fromDecimalHours($entry->manualOvertimeCorrectionDecimalHours);
+        $manualCorrection = $decimalCorrection->add($entry->manualOvertimeCorrectionTime);
+
+        if (
+            $entry->isExternalWorkDay
+            && !$workedTime->isPositive()
+            && !$isFacilityFree
+            && $absenceCategory !== AbsenceCategory::FullPaid
+        ) {
+            $grossTime = $entry->externalWorkDayDuration ?? $dailyTarget;
+            $automaticBreak = Minutes::zero();
+            $totalBreak = Minutes::zero()->max($effectiveBreakCorrection);
+            $netTime = $grossTime->subtract($totalBreak)->add($manualCorrection);
+
+            return new DailyWorkTimeResult(
+                workedTime: $workedTime,
+                grossTime: $grossTime,
+                automaticBreakTime: $automaticBreak,
+                breakTime: $totalBreak,
+                manualCorrectionTime: $manualCorrection,
+                netTime: $netTime,
+                absenceCategory: $absenceCategory,
+            );
+        }
+
         $grossTime = $this->resolveGrossTime($isFacilityFree, $absenceCategory, $dailyTarget, $workedTime);
 
         $breakResult = $this->breakCalculator->calculate(
@@ -48,9 +85,6 @@ final readonly class DailyWorkTimeCalculator
             facilityDayInfo: $entry->facilityDayInfo,
             manualCorrection: $effectiveBreakCorrection,
         );
-
-        $decimalCorrection = Minutes::fromDecimalHours($entry->manualOvertimeCorrectionDecimalHours);
-        $manualCorrection = $decimalCorrection->add($entry->manualOvertimeCorrectionTime);
 
         $netTime = $grossTime
             ->subtract($breakResult->totalBreak)

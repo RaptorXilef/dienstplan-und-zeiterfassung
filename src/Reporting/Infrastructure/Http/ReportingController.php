@@ -325,6 +325,7 @@ final class ReportingController extends AbstractController
 
         $rawArea = trim($request->query->getString('area'));
         $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+        $useShortNames = $request->query->getBoolean('compact', false);
         $actor = $this->actorProvider->requireCurrentActor();
 
         try {
@@ -334,6 +335,7 @@ final class ReportingController extends AbstractController
                 weekNumber: $week,
                 selectedAreaId: $selectedAreaId,
                 actor: $actor,
+                useShortNames: $useShortNames,
             ));
         } catch (ReportingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

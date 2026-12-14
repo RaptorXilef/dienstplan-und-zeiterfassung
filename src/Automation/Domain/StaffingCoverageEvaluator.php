@@ -12,9 +12,11 @@ use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\SharedKernel\Domain\IsoWeek;
 use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
@@ -22,6 +24,7 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
 {
     public function __construct(
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -35,6 +38,7 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
         array $staffMembers,
         array $rules,
         array $areaNamesById = [],
+        ?int $planningYear = null,
     ): WeekCoverageReport {
         /** @var array<string, StaffMemberRecord> $activeStaffById */
         $activeStaffById = [];
@@ -49,6 +53,8 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
         foreach ($weekSchedule->employeeRows as $row) {
             $rowsByStaffId[$row->staffId->toString()] = $row;
         }
+
+        $isoWeek = $planningYear !== null ? new IsoWeek($planningYear, $weekSchedule->weekNumber) : null;
 
         $findings = [];
         $violationCount = 0;
@@ -65,11 +71,14 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
             $areaName = $areaIdString !== null ? ($areaNamesById[$areaIdString] ?? null) : null;
 
             foreach ($rule->weekdays as $dayOfWeek) {
+                $dayDate = $isoWeek?->weekday($dayOfWeek);
+
                 $finding = $this->evaluateRuleForDay(
                     rule: $rule,
                     areaIdString: $areaIdString,
                     areaName: $areaName,
                     dayOfWeek: $dayOfWeek,
+                    dayDate: $dayDate,
                     facilityDayNotice: $weekSchedule->facilityDayNotices[$dayOfWeek] ?? null,
                     activeStaffById: $activeStaffById,
                     rowsByStaffId: $rowsByStaffId,
@@ -105,6 +114,7 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
         ?string $areaIdString,
         ?string $areaName,
         int $dayOfWeek,
+        ?\DateTimeImmutable $dayDate,
         ?string $facilityDayNotice,
         array $activeStaffById,
         array $rowsByStaffId,
@@ -149,8 +159,16 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
                 continue;
             }
 
+            if ($dayDate !== null && !$this->employmentResolver->isEmployedAndActiveOnDate($staff, $dayDate)) {
+                continue;
+            }
+
             $dayEntry = $rowsByStaffId[$staffIdString]->days[$dayOfWeek] ?? null;
             if ($dayEntry === null || $this->isFullAbsence($dayEntry)) {
+                continue;
+            }
+
+            if ($this->employmentResolver->matchesExternalWorkDay($staff, $dayEntry->dayNote)) {
                 continue;
             }
 
@@ -164,8 +182,12 @@ final readonly class StaffingCoverageEvaluator implements StaffingCoverageEvalua
                 $boundaryMap[$interval['end']] = $interval['end'];
             }
 
+            $isQualifiedAdult = $dayDate !== null
+                ? $this->employmentResolver->isQualifiedAdultOnDate($staff, $dayDate)
+                : (!$staff->isMinor && $this->employmentResolver->effectiveCountsAsQualifiedSpecialist($staff));
+
             $eligiblePresence[] = [
-                'isQualifiedAdult' => $staff->qualification->isQualifiedAdult($staff->isMinor),
+                'isQualifiedAdult' => $isQualifiedAdult,
                 'isKeyHolder' => $staff->isKeyHolder,
                 'intervals' => $intervals,
             ];

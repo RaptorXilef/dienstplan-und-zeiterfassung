@@ -17,9 +17,15 @@ final readonly class WeeklyBalanceCalculator
     public function calculate(WeeklyCalculationInput $input): WeeklyBalanceResult
     {
         $isEmptyWeek = true;
+        $anyActiveDay = false;
         $targetReductionDays = 0;
 
         foreach ($input->days as $day) {
+            if ($day->isInactiveDay) {
+                continue;
+            }
+
+            $anyActiveDay = true;
             if ($day->hasAnyEntry($this->catalog)) {
                 $isEmptyWeek = false;
             }
@@ -50,24 +56,36 @@ final readonly class WeeklyBalanceCalculator
         $koCount = 0;
 
         foreach ($input->days as $day) {
-            $dayWeeklyHours = $day->overrideWeeklyTargetHours ?? $input->contractWeeklyHours;
-            $weeklyHoursSum += $dayWeeklyHours;
+            if ($day->isInactiveDay) {
+                $dailyTarget = Minutes::zero();
+            } else {
+                $dayWeeklyHours = $day->overrideWeeklyTargetHours ?? $day->phaseWeeklyHours ?? $input->contractWeeklyHours;
+                $weeklyHoursSum += $dayWeeklyHours;
 
-            $dailyTarget = $effectiveWorkdays > 0
-                ? Minutes::fromDecimalHours($dayWeeklyHours / $effectiveWorkdays)
-                : Minutes::zero();
+                if ($day->customDailyTarget !== null) {
+                    $dailyTarget = $day->customDailyTarget;
+                } else {
+                    $dailyTarget = $effectiveWorkdays > 0
+                        ? Minutes::fromDecimalHours($dayWeeklyHours / $effectiveWorkdays)
+                        : Minutes::zero();
+                }
+            }
 
             $dailyTargets[] = $dailyTarget;
 
             $dayResult = $this->dailyCalculator->calculate(
                 entry: $day,
                 dailyTarget: $dailyTarget,
-                isYouth: $input->isYouth,
+                isYouth: $day->isYouthOverride ?? $input->isYouth,
                 breakMode: $input->breakMode,
             );
 
             $dailyResults[] = $dayResult;
             $weeklyActual = $weeklyActual->add($dayResult->netTime);
+
+            if ($day->isInactiveDay) {
+                continue;
+            }
 
             $accountType = $this->catalog->rollingAccountType($day->note);
             if ($accountType !== null && $dayResult->absenceCategory !== null) {
@@ -96,7 +114,7 @@ final readonly class WeeklyBalanceCalculator
             }
         }
 
-        $weeklyTarget = $isEmptyWeek
+        $weeklyTarget = (!$anyActiveDay || $isEmptyWeek)
             ? Minutes::zero()
             : Minutes::fromDecimalHours($weeklyHoursSum / WeeklyCalculationInput::WORKDAYS_PER_WEEK);
 

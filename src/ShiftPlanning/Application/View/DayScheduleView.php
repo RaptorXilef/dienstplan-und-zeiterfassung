@@ -33,6 +33,9 @@ final readonly class DayScheduleView
         public ?int $actualBreakCorrectionMinutes = null,
         public ?string $actualCorrectionReason = null,
         public ?string $actualRecordedByDisplayName = null,
+        public bool $isInactiveDay = false,
+        public ?string $inactiveReason = null,
+        public bool $isExternalWorkDay = false,
     ) {
     }
 
@@ -78,6 +81,9 @@ final readonly class DayScheduleView
      *     manualOvertimeCorrectionTimeFormatted: ?string,
      *     weeklyHoursOverride: ?float,
      *     hasOverrides: bool,
+     *     isInactiveDay: bool,
+     *     inactiveReason: ?string,
+     *     isExternalWorkDay: bool,
      *     absenceBadge: ?array{
      *         date: string,
      *         staffId: string,
@@ -119,6 +125,9 @@ final readonly class DayScheduleView
             'manualOvertimeCorrectionTimeFormatted' => $this->manualOvertimeCorrectionTimeFormatted,
             'weeklyHoursOverride' => $this->weeklyHoursOverride,
             'hasOverrides' => $this->hasOverrides(),
+            'isInactiveDay' => $this->isInactiveDay,
+            'inactiveReason' => $this->inactiveReason,
+            'isExternalWorkDay' => $this->isExternalWorkDay,
             'absenceBadge' => $this->absenceBadge?->toArray(),
         ];
     }

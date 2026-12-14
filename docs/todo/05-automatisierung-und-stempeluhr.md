@@ -99,7 +99,7 @@ Pro Mitarbeiter (plus Einrichtungs-Standardwerte):
 - **Monatslimits im Auto-Scheduler:**
   - Konfigurierbare Monatsgrenzen pro Schichttyp (z. B. max. 5x/Monat Spaetdienst) sowie wochentagsspezifische Monatsgrenzen (z. B. max. 3x/Monat montags Spaetdienst).
 
-## 6. Phase 7C [Offen / In Arbeit] - 3-Ebenen-Zeitmodell, Stempeluhr-Praxis & Leitungs-Alarme
+## 6. Phase 7C [Erledigt] - 3-Ebenen-Zeitmodell, Stempeluhr-Praxis & Leitungs-Alarme
 
 ### 6.1 3-Ebenen-Zeitmodell (Plan vs. Abrechnungs-Ist vs. Physische Anwesenheit)
 

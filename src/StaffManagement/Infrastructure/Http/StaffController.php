@@ -9,6 +9,16 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\ContractPhaseRecord;
+use App\Contracts\Workspace\DailyDistributionMode;
+use App\Contracts\Workspace\EducationStatus;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\InactivePeriodType;
+use App\Contracts\Workspace\KitaAdditionalRole;
+use App\Contracts\Workspace\KitaRoleAssignmentRecord;
+use App\Contracts\Workspace\NonFacilityDayKind;
+use App\Contracts\Workspace\NonFacilityDayMode;
+use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
@@ -109,32 +119,22 @@ final class StaffController extends AbstractController
             return $this->redirectToRoute('app_workspace_index', ['id' => $facility->id->toString()]);
         }
 
+        $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
         $error = null;
-        $formValues = [
-            'display_name' => '',
-            'personnel_number' => '',
-            'area_id' => '',
-            'qualification' => StaffQualification::Fachkraft->value,
-            'is_key_holder' => false,
-            'secondary_area_ids' => [],
-            'is_minor' => false,
-            'weekly_work_days' => '5',
-            'weekly_hours' => '39.0',
-            'annual_leave_days' => '30.0',
-            'carryover_leave_days' => '0.0',
-            'overtime_carryover_minutes' => '0',
-            'azv_days' => '0.0',
-            'regeneration_days' => '0.0',
-            'is_active' => true,
-        ];
+        $formValues = $this->defaultFormValues();
 
         if ($request->isMethod('POST')) {
             $this->assertValidCsrfToken('staff_create_'.$facility->id->toString(), $request->request->getString('_token'));
 
-            $formValues = $this->extractFormValues($request);
+            $formValues = $this->extractFormValues($request, $canManageSensitiveData);
 
             try {
+                $educationStatus = $this->parseOptionalEducationStatus($formValues['education_status']);
+                $qualification = $educationStatus !== null
+                    ? $educationStatus->toLegacyQualification()
+                    : $this->parseQualification($formValues['qualification']);
+
                 $this->createHandler->handle(new CreateStaffMemberCommand(
                     facilityId: $facility->id,
                     displayName: $formValues['display_name'],
@@ -149,9 +149,23 @@ final class StaffController extends AbstractController
                     azvDays: $this->parseFloatField($formValues['azv_days'], 'AZV-Tage'),
                     regenerationDays: $this->parseFloatField($formValues['regeneration_days'], 'Regenerationstage'),
                     isActive: $formValues['is_active'],
-                    qualification: $this->parseQualification($formValues['qualification']),
+                    qualification: $qualification,
                     isKeyHolder: $formValues['is_key_holder'],
                     secondaryAreaIds: $this->parseSecondaryAreaIds($formValues['secondary_area_ids']),
+                    shortName: $formValues['short_name'] !== '' ? $formValues['short_name'] : null,
+                    birthDate: $canManageSensitiveData && $formValues['birth_date'] !== '' ? $formValues['birth_date'] : null,
+                    educationStatus: $educationStatus,
+                    educationSpecialization: $formValues['education_specialization'] !== '' ? $formValues['education_specialization'] : null,
+                    countsAsQualifiedSpecialist: $formValues['counts_as_qualified_specialist'],
+                    entryDate: $formValues['entry_date'] !== '' ? $formValues['entry_date'] : null,
+                    exitDate: $formValues['exit_date'] !== '' ? $formValues['exit_date'] : null,
+                    contractEndDate: $canManageSensitiveData && $formValues['contract_end_date'] !== '' ? $formValues['contract_end_date'] : null,
+                    probationEndDate: $canManageSensitiveData && $formValues['probation_end_date'] !== '' ? $formValues['probation_end_date'] : null,
+                    additionalLeaveDays: $canManageSensitiveData ? $this->parseFloatField($formValues['additional_leave_days'], 'Zusatzurlaub') : 0.0,
+                    contractPhases: $this->parseContractPhases($formValues['contract_phases']),
+                    nonFacilityDayRule: $this->parseNonFacilityDayRule($formValues),
+                    kitaRoles: $this->parseKitaRoles($formValues['kita_roles']),
+                    inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
                 ));
 
                 $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
@@ -162,16 +176,16 @@ final class StaffController extends AbstractController
             }
         }
 
-        return $this->render('staff/form.html.twig', [
-            'facility' => $facility,
-            'areas' => $areas,
-            'qualifications' => StaffQualification::cases(),
-            'isEdit' => false,
-            'staffId' => null,
-            'error' => $error,
-            'formValues' => $formValues,
-            'csrfTokenId' => 'staff_create_'.$facility->id->toString(),
-        ]);
+        return $this->render('staff/form.html.twig', $this->buildFormTemplateParams(
+            facility: $facility,
+            areas: $areas,
+            isEdit: false,
+            staffId: null,
+            error: $error,
+            formValues: $formValues,
+            csrfTokenId: 'staff_create_'.$facility->id->toString(),
+            canManageSensitiveData: $canManageSensitiveData,
+        ));
     }
 
     #[Route('/facilities/{id}/staff/{staffId}/edit', name: 'app_staff_edit', methods: ['GET', 'POST'])]
@@ -199,35 +213,22 @@ final class StaffController extends AbstractController
             throw new NotFoundHttpException('Mitarbeiter wurde nicht gefunden.');
         }
 
+        $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
         $error = null;
-        $formValues = [
-            'display_name' => $existing->displayName,
-            'personnel_number' => $existing->personnelNumber ?? '',
-            'area_id' => $existing->areaId?->toString() ?? '',
-            'qualification' => $existing->qualification->value,
-            'is_key_holder' => $existing->isKeyHolder,
-            'secondary_area_ids' => array_map(
-                static fn (AreaId $areaId): string => $areaId->toString(),
-                $existing->secondaryAreaIds,
-            ),
-            'is_minor' => $existing->isMinor,
-            'weekly_work_days' => (string) $existing->weeklyWorkDays,
-            'weekly_hours' => (string) $existing->weeklyHours,
-            'annual_leave_days' => (string) $existing->annualLeaveDays,
-            'carryover_leave_days' => (string) $existing->carryoverLeaveDays,
-            'overtime_carryover_minutes' => (string) $existing->overtimeCarryoverMinutes,
-            'azv_days' => (string) $existing->azvDays,
-            'regeneration_days' => (string) $existing->regenerationDays,
-            'is_active' => $existing->isActive,
-        ];
+        $formValues = $this->formValuesFromRecord($existing, $canManageSensitiveData);
 
         if ($request->isMethod('POST')) {
             $this->assertValidCsrfToken('staff_edit_'.$parsedStaffId->toString(), $request->request->getString('_token'));
 
-            $formValues = $this->extractFormValues($request);
+            $formValues = $this->extractFormValues($request, $canManageSensitiveData);
 
             try {
+                $educationStatus = $this->parseOptionalEducationStatus($formValues['education_status']);
+                $qualification = $educationStatus !== null
+                    ? $educationStatus->toLegacyQualification()
+                    : $this->parseQualification($formValues['qualification']);
+
                 $this->updateHandler->handle(new UpdateStaffMemberCommand(
                     facilityId: $facility->id,
                     staffId: $parsedStaffId,
@@ -243,9 +244,24 @@ final class StaffController extends AbstractController
                     azvDays: $this->parseFloatField($formValues['azv_days'], 'AZV-Tage'),
                     regenerationDays: $this->parseFloatField($formValues['regeneration_days'], 'Regenerationstage'),
                     isActive: $formValues['is_active'],
-                    qualification: $this->parseQualification($formValues['qualification']),
+                    qualification: $qualification,
                     isKeyHolder: $formValues['is_key_holder'],
                     secondaryAreaIds: $this->parseSecondaryAreaIds($formValues['secondary_area_ids']),
+                    shortName: $formValues['short_name'] !== '' ? $formValues['short_name'] : null,
+                    birthDate: $canManageSensitiveData && $formValues['birth_date'] !== '' ? $formValues['birth_date'] : null,
+                    educationStatus: $educationStatus,
+                    educationSpecialization: $formValues['education_specialization'] !== '' ? $formValues['education_specialization'] : null,
+                    countsAsQualifiedSpecialist: $formValues['counts_as_qualified_specialist'],
+                    entryDate: $formValues['entry_date'] !== '' ? $formValues['entry_date'] : null,
+                    exitDate: $formValues['exit_date'] !== '' ? $formValues['exit_date'] : null,
+                    contractEndDate: $canManageSensitiveData && $formValues['contract_end_date'] !== '' ? $formValues['contract_end_date'] : null,
+                    probationEndDate: $canManageSensitiveData && $formValues['probation_end_date'] !== '' ? $formValues['probation_end_date'] : null,
+                    additionalLeaveDays: $canManageSensitiveData ? $this->parseFloatField($formValues['additional_leave_days'], 'Zusatzurlaub') : 0.0,
+                    contractPhases: $this->parseContractPhases($formValues['contract_phases']),
+                    nonFacilityDayRule: $this->parseNonFacilityDayRule($formValues),
+                    kitaRoles: $this->parseKitaRoles($formValues['kita_roles']),
+                    inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
+                    preserveConfidentialFields: !$canManageSensitiveData,
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -258,16 +274,16 @@ final class StaffController extends AbstractController
             }
         }
 
-        return $this->render('staff/form.html.twig', [
-            'facility' => $facility,
-            'areas' => $areas,
-            'qualifications' => StaffQualification::cases(),
-            'isEdit' => true,
-            'staffId' => $parsedStaffId->toString(),
-            'error' => $error,
-            'formValues' => $formValues,
-            'csrfTokenId' => 'staff_edit_'.$parsedStaffId->toString(),
-        ]);
+        return $this->render('staff/form.html.twig', $this->buildFormTemplateParams(
+            facility: $facility,
+            areas: $areas,
+            isEdit: true,
+            staffId: $parsedStaffId->toString(),
+            error: $error,
+            formValues: $formValues,
+            csrfTokenId: 'staff_edit_'.$parsedStaffId->toString(),
+            canManageSensitiveData: $canManageSensitiveData,
+        ));
     }
 
     #[Route('/facilities/{id}/staff/{staffId}/toggle-active', name: 'app_staff_toggle_active', methods: ['POST'])]
@@ -357,6 +373,182 @@ final class StaffController extends AbstractController
     }
 
     /**
+     * @param list<\App\Contracts\Facility\FacilityAreaSummary> $areas
+     * @param array<string, mixed>                              $formValues
+     *
+     * @return array<string, mixed>
+     */
+    private function buildFormTemplateParams(
+        \App\Contracts\Facility\FacilitySummary $facility,
+        array $areas,
+        bool $isEdit,
+        ?string $staffId,
+        ?string $error,
+        array $formValues,
+        string $csrfTokenId,
+        bool $canManageSensitiveData,
+    ): array {
+        return [
+            'facility' => $facility,
+            'areas' => $areas,
+            'qualifications' => StaffQualification::cases(),
+            'educationStatuses' => EducationStatus::cases(),
+            'distributionModes' => DailyDistributionMode::cases(),
+            'nonFacilityModes' => NonFacilityDayMode::cases(),
+            'nonFacilityKinds' => NonFacilityDayKind::cases(),
+            'kitaRoles' => KitaAdditionalRole::cases(),
+            'inactivePeriodTypes' => InactivePeriodType::cases(),
+            'weekdays' => [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr'],
+            'isEdit' => $isEdit,
+            'staffId' => $staffId,
+            'error' => $error,
+            'formValues' => $formValues,
+            'csrfTokenId' => $csrfTokenId,
+            'canManageSensitiveData' => $canManageSensitiveData,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function defaultFormValues(): array
+    {
+        $kitaRoles = [];
+        foreach (KitaAdditionalRole::cases() as $role) {
+            $kitaRoles[$role->value] = ['enabled' => false, 'valid_until' => ''];
+        }
+
+        return [
+            'display_name' => '',
+            'short_name' => '',
+            'personnel_number' => '',
+            'area_id' => '',
+            'qualification' => StaffQualification::Fachkraft->value,
+            'education_status' => EducationStatus::StaatlichAnerkannterErzieher->value,
+            'education_specialization' => '',
+            'counts_as_qualified_specialist' => true,
+            'is_key_holder' => false,
+            'secondary_area_ids' => [],
+            'is_minor' => false,
+            'birth_date' => '',
+            'entry_date' => '',
+            'exit_date' => '',
+            'contract_end_date' => '',
+            'probation_end_date' => '',
+            'weekly_work_days' => '5',
+            'weekly_hours' => '39.0',
+            'annual_leave_days' => '30.0',
+            'additional_leave_days' => '0.0',
+            'carryover_leave_days' => '0.0',
+            'overtime_carryover_minutes' => '0',
+            'azv_days' => '0.0',
+            'regeneration_days' => '0.0',
+            'is_active' => true,
+            'contract_phases' => [],
+            'non_facility_enabled' => false,
+            'non_facility_mode' => NonFacilityDayMode::Fixed->value,
+            'non_facility_kind' => NonFacilityDayKind::Frei->value,
+            'non_facility_label' => 'Frei',
+            'non_facility_external_hours' => '',
+            'non_facility_days_per_week' => '1',
+            'non_facility_fixed_weekdays' => [],
+            'non_facility_candidate_weekdays' => [],
+            'kita_roles' => $kitaRoles,
+            'inactive_periods' => [],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formValuesFromRecord(StaffMemberRecord $existing, bool $canManageSensitiveData): array
+    {
+        $kitaRoles = [];
+        foreach (KitaAdditionalRole::cases() as $role) {
+            $kitaRoles[$role->value] = ['enabled' => false, 'valid_until' => ''];
+        }
+        foreach ($existing->kitaRoles as $assigned) {
+            $kitaRoles[$assigned->role->value] = [
+                'enabled' => true,
+                'valid_until' => $assigned->validUntil ?? '',
+            ];
+        }
+
+        $contractPhases = [];
+        foreach ($existing->contractPhases as $phase) {
+            $fixedStrings = [];
+            for ($d = 1; $d <= 5; ++$d) {
+                $fixedStrings[$d] = isset($phase->fixedWeekdayHours[$d]) ? (string) $phase->fixedWeekdayHours[$d] : '';
+            }
+            $contractPhases[] = [
+                'valid_from' => $phase->validFrom,
+                'valid_to' => $phase->validTo,
+                'weekly_hours' => (string) $phase->weeklyHours,
+                'weekly_work_days' => (string) $phase->weeklyWorkDays,
+                'distribution_mode' => $phase->distributionMode->value,
+                'fixed_weekday_hours' => $fixedStrings,
+                'flexible_pool' => implode(', ', array_map(static fn (float $h): string => (string) $h, $phase->flexibleDailyHourPool)),
+            ];
+        }
+
+        $inactivePeriods = [];
+        if ($canManageSensitiveData) {
+            foreach ($existing->inactivePeriods as $period) {
+                $inactivePeriods[] = [
+                    'type' => $period->type->value,
+                    'from_date' => $period->fromDate,
+                    'to_date' => $period->toDate,
+                    'note' => $period->note ?? '',
+                ];
+            }
+        }
+
+        $rule = $existing->nonFacilityDayRule;
+
+        return [
+            'display_name' => $existing->displayName,
+            'short_name' => $existing->shortName ?? '',
+            'personnel_number' => $existing->personnelNumber ?? '',
+            'area_id' => $existing->areaId?->toString() ?? '',
+            'qualification' => $existing->qualification->value,
+            'education_status' => $existing->effectiveEducationStatus()->value,
+            'education_specialization' => $existing->educationSpecialization ?? '',
+            'counts_as_qualified_specialist' => $existing->effectiveCountsAsQualifiedSpecialist(),
+            'is_key_holder' => $existing->isKeyHolder,
+            'secondary_area_ids' => array_map(
+                static fn (AreaId $areaId): string => $areaId->toString(),
+                $existing->secondaryAreaIds,
+            ),
+            'is_minor' => $existing->isMinor,
+            'birth_date' => $canManageSensitiveData ? ($existing->birthDate ?? '') : '',
+            'entry_date' => $existing->entryDate ?? '',
+            'exit_date' => $existing->exitDate ?? '',
+            'contract_end_date' => $canManageSensitiveData ? ($existing->contractEndDate ?? '') : '',
+            'probation_end_date' => $canManageSensitiveData ? ($existing->probationEndDate ?? '') : '',
+            'weekly_work_days' => (string) $existing->weeklyWorkDays,
+            'weekly_hours' => (string) $existing->weeklyHours,
+            'annual_leave_days' => (string) $existing->annualLeaveDays,
+            'additional_leave_days' => $canManageSensitiveData ? (string) $existing->additionalLeaveDays : '0.0',
+            'carryover_leave_days' => (string) $existing->carryoverLeaveDays,
+            'overtime_carryover_minutes' => (string) $existing->overtimeCarryoverMinutes,
+            'azv_days' => (string) $existing->azvDays,
+            'regeneration_days' => (string) $existing->regenerationDays,
+            'is_active' => $existing->isActive,
+            'contract_phases' => $contractPhases,
+            'non_facility_enabled' => $rule !== null,
+            'non_facility_mode' => $rule !== null ? $rule->mode->value : NonFacilityDayMode::Fixed->value,
+            'non_facility_kind' => $rule !== null ? $rule->kind->value : NonFacilityDayKind::Frei->value,
+            'non_facility_label' => $rule !== null ? $rule->label : 'Frei',
+            'non_facility_external_hours' => ($rule !== null && $rule->externalWorkHours !== null) ? (string) $rule->externalWorkHours : '',
+            'non_facility_days_per_week' => $rule !== null ? (string) $rule->daysPerWeek : '1',
+            'non_facility_fixed_weekdays' => $rule !== null ? $rule->fixedWeekdays : [],
+            'non_facility_candidate_weekdays' => $rule !== null ? $rule->candidateWeekdays : [],
+            'kita_roles' => $kitaRoles,
+            'inactive_periods' => $inactivePeriods,
+        ];
+    }
+
+    /**
      * @param list<StaffMemberRecord> $staffMembers
      */
     private function findStaffInSnapshot(array $staffMembers, StaffId $staffId): ?StaffMemberRecord
@@ -371,25 +563,9 @@ final class StaffController extends AbstractController
     }
 
     /**
-     * @return array{
-     *     display_name: string,
-     *     personnel_number: string,
-     *     area_id: string,
-     *     qualification: string,
-     *     is_key_holder: bool,
-     *     secondary_area_ids: list<string>,
-     *     is_minor: bool,
-     *     weekly_work_days: string,
-     *     weekly_hours: string,
-     *     annual_leave_days: string,
-     *     carryover_leave_days: string,
-     *     overtime_carryover_minutes: string,
-     *     azv_days: string,
-     *     regeneration_days: string,
-     *     is_active: bool,
-     * }
+     * @return array<string, mixed>
      */
-    private function extractFormValues(Request $request): array
+    private function extractFormValues(Request $request, bool $canManageSensitiveData): array
     {
         $rawSecondary = $request->request->all('secondary_area_ids');
         $secondaryAreaIds = [];
@@ -399,23 +575,280 @@ final class StaffController extends AbstractController
             }
         }
 
+        $fixedWeekdays = [];
+        foreach ($request->request->all('non_facility_fixed_weekdays') as $rawDay) {
+            if (is_scalar($rawDay) && preg_match('/^[1-5]$/', (string) $rawDay)) {
+                $fixedWeekdays[] = (int) $rawDay;
+            }
+        }
+
+        $candidateWeekdays = [];
+        foreach ($request->request->all('non_facility_candidate_weekdays') as $rawDay) {
+            if (is_scalar($rawDay) && preg_match('/^[1-5]$/', (string) $rawDay)) {
+                $candidateWeekdays[] = (int) $rawDay;
+            }
+        }
+
+        $kitaRoles = [];
+        $rawKitaRoles = $request->request->all('kita_roles');
+        foreach (KitaAdditionalRole::cases() as $role) {
+            $entry = is_array($rawKitaRoles[$role->value] ?? null) ? $rawKitaRoles[$role->value] : [];
+            $kitaRoles[$role->value] = [
+                'enabled' => !empty($entry['enabled']),
+                'valid_until' => is_string($entry['valid_until'] ?? null) ? trim($entry['valid_until']) : '',
+            ];
+        }
+
+        $contractPhases = [];
+        $rawPhases = $request->request->all('contract_phases');
+        foreach ($rawPhases as $rawPhase) {
+            if (!is_array($rawPhase)) {
+                continue;
+            }
+            $validFrom = is_string($rawPhase['valid_from'] ?? null) ? trim($rawPhase['valid_from']) : '';
+            $validTo = is_string($rawPhase['valid_to'] ?? null) ? trim($rawPhase['valid_to']) : '';
+            $weeklyHours = is_string($rawPhase['weekly_hours'] ?? null) ? trim($rawPhase['weekly_hours']) : '';
+            $weeklyWorkDays = is_string($rawPhase['weekly_work_days'] ?? null) ? trim($rawPhase['weekly_work_days']) : '';
+            if ($validFrom === '' && $validTo === '' && $weeklyHours === '' && $weeklyWorkDays === '') {
+                continue;
+            }
+            $fixedStrings = [];
+            $rawFixed = is_array($rawPhase['fixed_weekday_hours'] ?? null) ? $rawPhase['fixed_weekday_hours'] : [];
+            for ($d = 1; $d <= 5; ++$d) {
+                $val = $rawFixed[$d] ?? $rawFixed[(string) $d] ?? '';
+                $fixedStrings[$d] = is_string($val) ? trim($val) : '';
+            }
+            $contractPhases[] = [
+                'valid_from' => $validFrom,
+                'valid_to' => $validTo,
+                'weekly_hours' => $weeklyHours,
+                'weekly_work_days' => $weeklyWorkDays,
+                'distribution_mode' => is_string($rawPhase['distribution_mode'] ?? null) ? trim($rawPhase['distribution_mode']) : DailyDistributionMode::Even->value,
+                'fixed_weekday_hours' => $fixedStrings,
+                'flexible_pool' => is_string($rawPhase['flexible_pool'] ?? null) ? trim($rawPhase['flexible_pool']) : '',
+            ];
+        }
+
+        $inactivePeriods = [];
+        if ($canManageSensitiveData) {
+            $rawPeriods = $request->request->all('inactive_periods');
+            foreach ($rawPeriods as $rawPeriod) {
+                if (!is_array($rawPeriod)) {
+                    continue;
+                }
+                $fromDate = is_string($rawPeriod['from_date'] ?? null) ? trim($rawPeriod['from_date']) : '';
+                $toDate = is_string($rawPeriod['to_date'] ?? null) ? trim($rawPeriod['to_date']) : '';
+                $note = is_string($rawPeriod['note'] ?? null) ? trim($rawPeriod['note']) : '';
+                if ($fromDate === '' && $toDate === '' && $note === '') {
+                    continue;
+                }
+                $inactivePeriods[] = [
+                    'type' => is_string($rawPeriod['type'] ?? null) ? trim($rawPeriod['type']) : InactivePeriodType::Elternzeit->value,
+                    'from_date' => $fromDate,
+                    'to_date' => $toDate,
+                    'note' => $note,
+                ];
+            }
+        }
+
+        $hasSpecialistFlagSubmitted = $request->request->has('counts_as_qualified_specialist_present');
+        $countsAsQualified = $hasSpecialistFlagSubmitted
+            ? $request->request->getBoolean('counts_as_qualified_specialist', false)
+            : null;
+
         return [
             'display_name' => trim($request->request->getString('display_name')),
+            'short_name' => trim($request->request->getString('short_name')),
             'personnel_number' => trim($request->request->getString('personnel_number')),
             'area_id' => trim($request->request->getString('area_id')),
             'qualification' => trim($request->request->getString('qualification', StaffQualification::Fachkraft->value)),
+            'education_status' => trim($request->request->getString('education_status')),
+            'education_specialization' => trim($request->request->getString('education_specialization')),
+            'counts_as_qualified_specialist' => $countsAsQualified,
             'is_key_holder' => $request->request->getBoolean('is_key_holder', false),
             'secondary_area_ids' => $secondaryAreaIds,
             'is_minor' => $request->request->getBoolean('is_minor', false),
+            'birth_date' => $canManageSensitiveData ? trim($request->request->getString('birth_date')) : '',
+            'entry_date' => trim($request->request->getString('entry_date')),
+            'exit_date' => trim($request->request->getString('exit_date')),
+            'contract_end_date' => $canManageSensitiveData ? trim($request->request->getString('contract_end_date')) : '',
+            'probation_end_date' => $canManageSensitiveData ? trim($request->request->getString('probation_end_date')) : '',
             'weekly_work_days' => trim($request->request->getString('weekly_work_days')),
             'weekly_hours' => trim($request->request->getString('weekly_hours')),
             'annual_leave_days' => trim($request->request->getString('annual_leave_days', '0')),
+            'additional_leave_days' => $canManageSensitiveData ? trim($request->request->getString('additional_leave_days', '0')) : '0',
             'carryover_leave_days' => trim($request->request->getString('carryover_leave_days', '0')),
             'overtime_carryover_minutes' => trim($request->request->getString('overtime_carryover_minutes', '0')),
             'azv_days' => trim($request->request->getString('azv_days', '0')),
             'regeneration_days' => trim($request->request->getString('regeneration_days', '0')),
             'is_active' => $request->request->getBoolean('is_active', false),
+            'contract_phases' => $contractPhases,
+            'non_facility_enabled' => $request->request->getBoolean('non_facility_enabled', false),
+            'non_facility_mode' => trim($request->request->getString('non_facility_mode', NonFacilityDayMode::Fixed->value)),
+            'non_facility_kind' => trim($request->request->getString('non_facility_kind', NonFacilityDayKind::Frei->value)),
+            'non_facility_label' => trim($request->request->getString('non_facility_label', 'Frei')),
+            'non_facility_external_hours' => trim($request->request->getString('non_facility_external_hours')),
+            'non_facility_days_per_week' => trim($request->request->getString('non_facility_days_per_week', '1')),
+            'non_facility_fixed_weekdays' => $fixedWeekdays,
+            'non_facility_candidate_weekdays' => $candidateWeekdays,
+            'kita_roles' => $kitaRoles,
+            'inactive_periods' => $inactivePeriods,
         ];
+    }
+
+    private function parseOptionalEducationStatus(string $raw): ?EducationStatus
+    {
+        if ($raw === '') {
+            return null;
+        }
+
+        $status = EducationStatus::tryFrom($raw);
+        if ($status === null) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiger Bildungsstand "%s".', $raw));
+        }
+
+        return $status;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rawPhases
+     *
+     * @return list<ContractPhaseRecord>
+     */
+    private function parseContractPhases(array $rawPhases): array
+    {
+        $phases = [];
+        foreach ($rawPhases as $phase) {
+            $modeRaw = is_string($phase['distribution_mode'] ?? null) ? $phase['distribution_mode'] : DailyDistributionMode::Even->value;
+            $mode = DailyDistributionMode::tryFrom($modeRaw);
+            if ($mode === null) {
+                throw new \InvalidArgumentException(sprintf('Ungueltiger Verteilungsmodus "%s".', $modeRaw));
+            }
+
+            $fixedHours = [];
+            if ($mode === DailyDistributionMode::CustomFixed && is_array($phase['fixed_weekday_hours'] ?? null)) {
+                for ($d = 1; $d <= 5; ++$d) {
+                    $rawH = is_string($phase['fixed_weekday_hours'][$d] ?? null) ? trim($phase['fixed_weekday_hours'][$d]) : '';
+                    if ($rawH !== '') {
+                        $fixedHours[$d] = $this->parseFloatField($rawH, sprintf('Feste Tagesstunden Tag %d', $d));
+                    }
+                }
+            }
+
+            $pool = [];
+            if ($mode === DailyDistributionMode::CustomFlexiblePool) {
+                $rawPool = is_string($phase['flexible_pool'] ?? null) ? trim($phase['flexible_pool']) : '';
+                if ($rawPool !== '') {
+                    $parts = preg_split('/[;,\s]+/', $rawPool) ?: [];
+                    foreach ($parts as $part) {
+                        $trimmed = trim($part);
+                        if ($trimmed !== '') {
+                            $pool[] = $this->parseFloatField($trimmed, 'Flexibles Tagesstunden-Kontingent');
+                        }
+                    }
+                }
+            }
+
+            $phases[] = new ContractPhaseRecord(
+                validFrom: is_string($phase['valid_from'] ?? null) ? $phase['valid_from'] : '',
+                validTo: is_string($phase['valid_to'] ?? null) ? $phase['valid_to'] : '',
+                weeklyHours: $this->parseFloatField(is_string($phase['weekly_hours'] ?? null) ? $phase['weekly_hours'] : '', 'Vertragsphase Wochenstunden'),
+                weeklyWorkDays: $this->parseIntField(is_string($phase['weekly_work_days'] ?? null) ? $phase['weekly_work_days'] : '', 'Vertragsphase Wochenarbeitstage'),
+                distributionMode: $mode,
+                fixedWeekdayHours: $fixedHours,
+                flexibleDailyHourPool: $pool,
+            );
+        }
+
+        return $phases;
+    }
+
+    /**
+     * @param array<string, mixed> $formValues
+     */
+    private function parseNonFacilityDayRule(array $formValues): ?NonFacilityDayRuleRecord
+    {
+        if (empty($formValues['non_facility_enabled'])) {
+            return null;
+        }
+
+        $modeRaw = is_string($formValues['non_facility_mode'] ?? null) ? $formValues['non_facility_mode'] : NonFacilityDayMode::Fixed->value;
+        $mode = NonFacilityDayMode::tryFrom($modeRaw);
+        if ($mode === null) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiger Modus fuer Nicht-Einrichtungstag "%s".', $modeRaw));
+        }
+
+        $kindRaw = is_string($formValues['non_facility_kind'] ?? null) ? $formValues['non_facility_kind'] : NonFacilityDayKind::Frei->value;
+        $kind = NonFacilityDayKind::tryFrom($kindRaw);
+        if ($kind === null) {
+            throw new \InvalidArgumentException(sprintf('Ungueltige Art fuer Nicht-Einrichtungstag "%s".', $kindRaw));
+        }
+
+        $externalHoursRaw = is_string($formValues['non_facility_external_hours'] ?? null) ? trim($formValues['non_facility_external_hours']) : '';
+        $externalHours = ($kind === NonFacilityDayKind::ExternalWorkDay && $externalHoursRaw !== '')
+            ? $this->parseFloatField($externalHoursRaw, 'Stunden fuer externen Arbeitstag')
+            : null;
+
+        /** @var list<int> $fixedWeekdays */
+        $fixedWeekdays = is_array($formValues['non_facility_fixed_weekdays'] ?? null) ? $formValues['non_facility_fixed_weekdays'] : [];
+        /** @var list<int> $candidateWeekdays */
+        $candidateWeekdays = is_array($formValues['non_facility_candidate_weekdays'] ?? null) ? $formValues['non_facility_candidate_weekdays'] : [];
+
+        return new NonFacilityDayRuleRecord(
+            mode: $mode,
+            kind: $kind,
+            label: is_string($formValues['non_facility_label'] ?? null) ? $formValues['non_facility_label'] : 'Frei',
+            externalWorkHours: $externalHours,
+            fixedWeekdays: $fixedWeekdays,
+            candidateWeekdays: $candidateWeekdays,
+            daysPerWeek: $this->parseIntField(is_string($formValues['non_facility_days_per_week'] ?? null) ? $formValues['non_facility_days_per_week'] : '1', 'Nicht-Einrichtungstage pro Woche'),
+        );
+    }
+
+    /**
+     * @param array<string, array{enabled: bool, valid_until: string}> $rawKitaRoles
+     *
+     * @return list<KitaRoleAssignmentRecord>
+     */
+    private function parseKitaRoles(array $rawKitaRoles): array
+    {
+        $roles = [];
+        foreach (KitaAdditionalRole::cases() as $role) {
+            $entry = $rawKitaRoles[$role->value] ?? null;
+            if ($entry === null || !$entry['enabled']) {
+                continue;
+            }
+            $roles[] = new KitaRoleAssignmentRecord(
+                role: $role,
+                validUntil: $entry['valid_until'] !== '' ? $entry['valid_until'] : null,
+            );
+        }
+
+        return $roles;
+    }
+
+    /**
+     * @param list<array{type: string, from_date: string, to_date: string, note: string}> $rawPeriods
+     *
+     * @return list<InactivePeriodRecord>
+     */
+    private function parseInactivePeriods(array $rawPeriods): array
+    {
+        $periods = [];
+        foreach ($rawPeriods as $raw) {
+            $type = InactivePeriodType::tryFrom($raw['type']);
+            if ($type === null) {
+                throw new \InvalidArgumentException(sprintf('Ungueltiger Typ fuer ruhende Phase "%s".', $raw['type']));
+            }
+            $periods[] = new InactivePeriodRecord(
+                type: $type,
+                fromDate: $raw['from_date'],
+                toDate: $raw['to_date'],
+                note: $raw['note'] !== '' ? $raw['note'] : null,
+            );
+        }
+
+        return $periods;
     }
 
     private function parseQualification(string $raw): StaffQualification

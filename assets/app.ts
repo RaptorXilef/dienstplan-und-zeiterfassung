@@ -7,6 +7,7 @@ import { initReportingControls } from './reporting/print-controls.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
+import { initStaffForm } from './staff/staff-form.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 
 function initDialogs(): void {
@@ -58,6 +59,11 @@ function initWorkspace(): void {
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {
     initScheduleMatrix(scheduleRoot);
+  }
+
+  const staffFormRoot = document.querySelector<HTMLElement>('[data-staff-form]');
+  if (staffFormRoot) {
+    initStaffForm(staffFormRoot);
   }
 }
 
