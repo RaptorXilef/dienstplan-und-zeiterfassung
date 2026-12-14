@@ -133,6 +133,11 @@ final readonly class ShiftChangeApplier
             manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
             weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
             timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+            actualBlock1: $existingDay?->actualBlock1,
+            actualBlock2: $existingDay?->actualBlock2,
+            actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
+            actualCorrectionReason: $existingDay?->actualCorrectionReason,
+            actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
         );
 
         return new EmployeeWeekRecord(

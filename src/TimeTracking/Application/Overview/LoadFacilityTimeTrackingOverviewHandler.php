@@ -15,6 +15,8 @@ use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Application\View\TimeRecordViewFormatter;
+use App\TimeTracking\Domain\ManagementAlertEvaluator;
+use App\TimeTracking\Domain\ManagementAlertRecordInput;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 
 final readonly class LoadFacilityTimeTrackingOverviewHandler
@@ -43,6 +45,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
         private ClockInterface $clock,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
+        private ManagementAlertEvaluator $alertEvaluator = new ManagementAlertEvaluator(),
     ) {
     }
 
@@ -183,6 +186,51 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             );
         }
 
+        $managementAlerts = [];
+        if ($isEnabled) {
+            $today = $this->clock->today()->setTime(0, 0, 0);
+            $alertWindowStart = $today->modify(sprintf('-%d days', max(1, $facility->alertWindowDays)));
+            $alertWindowRecords = $this->timeRecordRepository->findByFacilityInRange(
+                $query->facilityId,
+                $alertWindowStart,
+                $today,
+            );
+
+            $alertInputs = [];
+            foreach ($alertWindowRecords as $alertRecord) {
+                $alertStaffIdStr = $alertRecord->getStaffIdString();
+                $alertStaff = $staffById[$alertStaffIdStr] ?? null;
+                $alertStaffAreaId = $alertStaff?->areaId;
+
+                if (!$this->accessPolicy->canViewStaffInOverview($query->actor, $facility, $alertStaffAreaId)) {
+                    continue;
+                }
+
+                if ($query->selectedAreaId !== null && ($alertStaffAreaId === null || !$query->selectedAreaId->equals($alertStaffAreaId))) {
+                    continue;
+                }
+
+                $alertAreaName = $alertStaffAreaId !== null ? ($areaNamesById[$alertStaffAreaId->toString()] ?? null) : null;
+                $alertInputs[] = new ManagementAlertRecordInput(
+                    staffId: $alertStaffIdStr,
+                    staffDisplayName: $alertStaff !== null ? $alertStaff->displayName : $alertStaffIdStr,
+                    areaName: $alertAreaName,
+                    workDateIso: $alertRecord->getWorkDateIso(),
+                    statutoryBreakWarningTriggered: $alertRecord->isStatutoryBreakWarningTriggered(),
+                    spontaneousOvertimeMinutes: $alertRecord->getSpontaneousOvertimeMinutes(),
+                    spontaneousOvertimeReason: $alertRecord->getSpontaneousOvertimeReason(),
+                );
+            }
+
+            $managementAlerts = $this->alertEvaluator->evaluate(
+                records: $alertInputs,
+                referenceDate: $today,
+                alertWindowDays: $facility->alertWindowDays,
+                breakWarningAlertThresholdCount: $facility->breakWarningAlertThresholdCount,
+                spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
+            );
+        }
+
         return new FacilityTimeTrackingOverviewView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -205,6 +253,10 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             availableAreas: $availableAreas,
             editableStaffOptions: $editableStaffOptions,
             defaultEditDateIso: $defaultEditDateIso,
+            managementAlerts: $managementAlerts,
+            alertWindowDays: $facility->alertWindowDays,
+            breakWarningAlertThresholdCount: $facility->breakWarningAlertThresholdCount,
+            spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
         );
     }
 }

@@ -28,12 +28,23 @@ final readonly class DayScheduleView
         public ?string $manualOvertimeCorrectionTimeFormatted,
         public ?float $weeklyHoursOverride,
         public ?ApprovedAbsenceBadge $absenceBadge = null,
+        public ?ShiftBlockView $actualBlock1 = null,
+        public ?ShiftBlockView $actualBlock2 = null,
+        public ?int $actualBreakCorrectionMinutes = null,
+        public ?string $actualCorrectionReason = null,
+        public ?string $actualRecordedByDisplayName = null,
     ) {
+    }
+
+    public function hasActualCorrection(): bool
+    {
+        return $this->actualBlock1 !== null && ($this->actualBlock1->start !== null || $this->actualBlock1->end !== null);
     }
 
     public function hasOverrides(): bool
     {
         return ($this->block2 !== null && ($this->block2->start !== null || $this->block2->end !== null))
+            || $this->hasActualCorrection()
             || ($this->manualBreakCorrectionMinutes !== null && $this->manualBreakCorrectionMinutes !== 0)
             || ($this->manualOvertimeCorrectionDecimal !== null && $this->manualOvertimeCorrectionDecimal !== 0.0)
             || ($this->manualOvertimeCorrectionMinutes !== null && $this->manualOvertimeCorrectionMinutes !== 0)
@@ -46,6 +57,12 @@ final readonly class DayScheduleView
      *     dateIso: string,
      *     block1: ?array{start: ?string, end: ?string},
      *     block2: ?array{start: ?string, end: ?string},
+     *     actualBlock1: ?array{start: ?string, end: ?string},
+     *     actualBlock2: ?array{start: ?string, end: ?string},
+     *     actualBreakCorrectionMinutes: ?int,
+     *     actualCorrectionReason: ?string,
+     *     actualRecordedByDisplayName: ?string,
+     *     hasActualCorrection: bool,
      *     dayNote: ?string,
      *     colorKey: ?string,
      *     colorHex: ?string,
@@ -81,6 +98,12 @@ final readonly class DayScheduleView
             'dateIso' => $this->dateIso,
             'block1' => $this->block1?->toArray(),
             'block2' => $this->block2?->toArray(),
+            'actualBlock1' => $this->actualBlock1?->toArray(),
+            'actualBlock2' => $this->actualBlock2?->toArray(),
+            'actualBreakCorrectionMinutes' => $this->actualBreakCorrectionMinutes,
+            'actualCorrectionReason' => $this->actualCorrectionReason,
+            'actualRecordedByDisplayName' => $this->actualRecordedByDisplayName,
+            'hasActualCorrection' => $this->hasActualCorrection(),
             'dayNote' => $this->dayNote,
             'colorKey' => $this->colorKey,
             'colorHex' => $this->colorHex,

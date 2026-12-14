@@ -17,6 +17,12 @@ final readonly class DayScheduleInput
         public float $manualOvertimeCorrectionDecimal = 0.0,
         public int $manualOvertimeCorrectionMinutes = 0,
         public ?float $weeklyHoursOverride = null,
+        public ?string $actualBlock1Start = null,
+        public ?string $actualBlock1End = null,
+        public ?string $actualBlock2Start = null,
+        public ?string $actualBlock2End = null,
+        public ?int $actualBreakCorrectionMinutes = null,
+        public ?string $actualCorrectionReason = null,
     ) {
     }
 }

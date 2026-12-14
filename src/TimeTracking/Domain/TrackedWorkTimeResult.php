@@ -8,6 +8,8 @@ use App\SharedKernel\Domain\Minutes;
 
 final readonly class TrackedWorkTimeResult
 {
+    public Minutes $rawStampedBreakMinutes;
+
     public function __construct(
         public Minutes $grossMinutes,
         public Minutes $stampedBreakMinutes,
@@ -15,11 +17,22 @@ final readonly class TrackedWorkTimeResult
         public Minutes $effectiveBreakMinutes,
         public Minutes $statutoryBreakTopUpMinutes,
         public Minutes $netMinutes,
+        ?Minutes $rawStampedBreakMinutes = null,
+        public Minutes $appliedBreakGraceMinutes = new Minutes(0),
+        public bool $statutoryBreakWarningTriggered = false,
+        public ?string $statutoryBreakWarningMessage = null,
+        public int $spontaneousOvertimeMinutes = 0,
     ) {
+        $this->rawStampedBreakMinutes = $rawStampedBreakMinutes ?? $stampedBreakMinutes;
     }
 
     public function hasStatutoryBreakTopUp(): bool
     {
         return $this->statutoryBreakTopUpMinutes->isPositive();
+    }
+
+    public function hasAppliedBreakGrace(): bool
+    {
+        return $this->appliedBreakGraceMinutes->isPositive();
     }
 }

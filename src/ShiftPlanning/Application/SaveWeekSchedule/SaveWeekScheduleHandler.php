@@ -98,7 +98,13 @@ final readonly class SaveWeekScheduleHandler
             }
 
             $existingRow = $updatedRowsByStaffId[$staffIdString] ?? null;
-            $newRecord = $this->buildEmployeeWeekRecord($rowInput, $existingRow, $staff->displayName, $canEditOvertime);
+            $newRecord = $this->buildEmployeeWeekRecord(
+                input: $rowInput,
+                existingRow: $existingRow,
+                employeeName: $staff->displayName,
+                canEditOvertime: $canEditOvertime,
+                actorDisplayName: $command->actor->getDisplayName(),
+            );
 
             if ($newRecord === null) {
                 unset($updatedRowsByStaffId[$staffIdString]);
@@ -172,6 +178,7 @@ final readonly class SaveWeekScheduleHandler
         ?EmployeeWeekRecord $existingRow,
         string $employeeName,
         bool $canEditOvertime,
+        string $actorDisplayName,
     ): ?EmployeeWeekRecord {
         if ($input->weeklyWorkDaysOverride !== null && ($input->weeklyWorkDaysOverride < 1 || $input->weeklyWorkDaysOverride > 5)) {
             throw new ScheduleInputValidationException(sprintf('%s: Wochenarbeitstage muessen zwischen 1 und 5 liegen.', $employeeName));
@@ -189,6 +196,37 @@ final readonly class SaveWeekScheduleHandler
             $block2 = $dayInput !== null
                 ? $this->parseCompleteBlock($dayInput->block2Start, $dayInput->block2End, $employeeName, $day, 2)
                 : null;
+
+            $actualBlock1 = $dayInput !== null
+                ? $this->parseCompleteBlock($dayInput->actualBlock1Start, $dayInput->actualBlock1End, $employeeName, $day, 1, 'Ist-Korrektur ')
+                : null;
+            $actualBlock2 = $dayInput !== null
+                ? $this->parseCompleteBlock($dayInput->actualBlock2Start, $dayInput->actualBlock2End, $employeeName, $day, 2, 'Ist-Korrektur ')
+                : null;
+
+            if ($actualBlock2 !== null && $actualBlock1 === null) {
+                throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Fuer Ist-Korrektur Block 2 muss zuerst Ist-Korrektur Block 1 angegeben werden.', $employeeName, $day));
+            }
+
+            $actualBreakCorrection = $actualBlock1 !== null ? $dayInput->actualBreakCorrectionMinutes : null;
+            if ($actualBreakCorrection !== null && ($actualBreakCorrection < -480 || $actualBreakCorrection > 480)) {
+                throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Ist-Pausenkorrektur muss zwischen -480 und 480 Minuten liegen.', $employeeName, $day));
+            }
+
+            $rawActualReason = $actualBlock1 !== null ? $dayInput->actualCorrectionReason : null;
+            $actualReason = ($rawActualReason !== null && trim($rawActualReason) !== '') ? trim($rawActualReason) : null;
+
+            $actualRecordedBy = null;
+            if ($actualBlock1 !== null) {
+                $actualUnchanged = $existingDay !== null
+                    && $existingDay->actualBlock1 == $actualBlock1
+                    && $existingDay->actualBlock2 == $actualBlock2
+                    && $existingDay->actualBreakCorrectionMinutes === $actualBreakCorrection
+                    && $existingDay->actualCorrectionReason === $actualReason;
+                $actualRecordedBy = ($actualUnchanged && $existingDay->actualRecordedByDisplayName !== null)
+                    ? $existingDay->actualRecordedByDisplayName
+                    : $actorDisplayName;
+            }
 
             $rawNote = $dayInput?->dayNote;
             $dayNote = ($rawNote !== null && trim($rawNote) !== '') ? trim($rawNote) : null;
@@ -209,6 +247,7 @@ final readonly class SaveWeekScheduleHandler
 
             $isEmptyDay = $block1 === null
                 && $block2 === null
+                && $actualBlock1 === null
                 && $dayNote === null
                 && $manualBreak === 0
                 && $overtimeDecimal === 0.0
@@ -231,6 +270,11 @@ final readonly class SaveWeekScheduleHandler
                     manualOvertimeCorrectionMinutes: $overtimeMinutes,
                     weeklyHoursOverride: $weeklyHoursOverride,
                     timesheetRemarkOverride: $timesheetRemarkOverride,
+                    actualBlock1: $actualBlock1,
+                    actualBlock2: $actualBlock2,
+                    actualBreakCorrectionMinutes: $actualBreakCorrection,
+                    actualCorrectionReason: $actualReason,
+                    actualRecordedByDisplayName: $actualRecordedBy,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: %s', $employeeName, $day, $exception->getMessage()), previous: $exception);
@@ -255,11 +299,12 @@ final readonly class SaveWeekScheduleHandler
         string $employeeName,
         int $dayOfWeek,
         int $blockNumber,
+        string $prefix = '',
     ): ?ShiftBlockRecord {
         try {
             $blockInput = ShiftBlockInput::fromStrings($start, $end);
         } catch (\InvalidArgumentException $exception) {
-            throw new ScheduleInputValidationException(sprintf('%s, Tag %d, Block %d: Ungueltige Zeitangabe (%s).', $employeeName, $dayOfWeek, $blockNumber, $exception->getMessage()), previous: $exception);
+            throw new ScheduleInputValidationException(sprintf('%s, Tag %d, %sBlock %d: Ungueltige Zeitangabe (%s).', $employeeName, $dayOfWeek, $prefix, $blockNumber, $exception->getMessage()), previous: $exception);
         }
 
         if ($blockInput->isEmpty()) {
@@ -267,7 +312,7 @@ final readonly class SaveWeekScheduleHandler
         }
 
         if ($blockInput->isIncomplete() || $blockInput->start === null || $blockInput->end === null) {
-            throw new ScheduleInputValidationException(sprintf('%s, Tag %d, Block %d: Start- und Endzeit muessen zusammen angegeben werden.', $employeeName, $dayOfWeek, $blockNumber));
+            throw new ScheduleInputValidationException(sprintf('%s, Tag %d, %sBlock %d: Start- und Endzeit muessen zusammen angegeben werden.', $employeeName, $dayOfWeek, $prefix, $blockNumber));
         }
 
         return new ShiftBlockRecord(

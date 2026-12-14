@@ -39,6 +39,11 @@ final readonly class UpdateFacilitySettingsHandler
             timeTrackingEnabled: $command->timeTrackingEnabled,
             overtimeCalculationSource: $command->overtimeCalculationSource,
             autoApproveHourlyOvertimeReduction: $command->autoApproveHourlyOvertimeReduction,
+            punchDeviationPromptThresholdMinutes: $command->punchDeviationPromptThresholdMinutes,
+            breakGracePeriodMinutes: $command->breakGracePeriodMinutes,
+            alertWindowDays: $command->alertWindowDays,
+            breakWarningAlertThresholdCount: $command->breakWarningAlertThresholdCount,
+            spontaneousOvertimeAlertThresholdMinutes: $command->spontaneousOvertimeAlertThresholdMinutes,
         );
 
         if ($command->updateCarrier) {

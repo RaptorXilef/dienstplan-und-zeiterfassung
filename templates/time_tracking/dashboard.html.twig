@@ -53,6 +53,15 @@
             {% endif %}
         </section>
     {% else %}
+        {% if dashboard.todayStatutoryBreakWarningMessage is not null %}
+            <div class="banner tt-break-warning-banner" role="alert" data-statutory-break-warning>
+                <div>
+                    <strong>Gesetzlicher Pausenhinweis (ArbZG / JArbSchG):</strong>
+                    {{ dashboard.todayStatutoryBreakWarningMessage }}
+                </div>
+            </div>
+        {% endif %}
+
         {% if dashboard.pendingConfirmations is not empty %}
             <section class="card tt-pending-card" aria-labelledby="tt-pending-heading">
                 <div class="card-header">
@@ -151,7 +160,12 @@
             >
                 <div class="tt-clock-top">
                     <div>
-                        <p class="text-muted">Mitarbeiter/in: <strong>{{ dashboard.linkedStaffDisplayName }}</strong></p>
+                        <p class="text-muted">
+                            Mitarbeiter/in: <strong>{{ dashboard.linkedStaffDisplayName }}</strong>
+                            {% if dashboard.plannedShiftSummary %}
+                                <span class="badge">Geplanter Dienst: {{ dashboard.plannedShiftSummary }}</span>
+                            {% endif %}
+                        </p>
                         <div class="tt-clock-display" data-live-clock>--:--:--</div>
                         <p class="text-muted" data-elapsed-label>
                             {% if dashboard.todayStatus.value == 'working' %}
@@ -171,13 +185,19 @@
 
                 {% if dashboard.canClockOwn %}
                     <div class="tt-punch-actions">
-                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
-                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
-                            <input type="hidden" name="action" value="check_in">
-                            <button type="submit" class="btn btn-primary" {% if not dashboard.canCheckIn %}disabled{% endif %}>
-                                {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
+                        {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
+                            <button type="button" class="btn btn-primary" data-dialog-open="tt-checkin-choice-dialog">
+                                Einchecken
                             </button>
-                        </form>
+                        {% else %}
+                            <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                                <input type="hidden" name="action" value="check_in">
+                                <button type="submit" class="btn btn-primary" {% if not dashboard.canCheckIn %}disabled{% endif %}>
+                                    {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
+                                </button>
+                            </form>
+                        {% endif %}
 
                         <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                             <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
@@ -195,13 +215,19 @@
                             </button>
                         </form>
 
-                        <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
-                            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
-                            <input type="hidden" name="action" value="check_out">
-                            <button type="submit" class="btn btn-danger" {% if not dashboard.canCheckOut %}disabled{% endif %}>
+                        {% if dashboard.checkOutPrompt is not null and dashboard.checkOutPrompt.shouldPrompt and dashboard.canCheckOut %}
+                            <button type="button" class="btn btn-danger" data-dialog-open="tt-checkout-choice-dialog">
                                 Auschecken
                             </button>
-                        </form>
+                        {% else %}
+                            <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                                <input type="hidden" name="action" value="check_out">
+                                <button type="submit" class="btn btn-danger" {% if not dashboard.canCheckOut %}disabled{% endif %}>
+                                    Auschecken
+                                </button>
+                            </form>
+                        {% endif %}
                     </div>
                 {% endif %}
 
@@ -209,8 +235,13 @@
                     {% set today = dashboard.todayRecord %}
                     <dl class="tt-today-metrics">
                         <div>
-                            <dt>Heutige Bloecke</dt>
-                            <dd>{{ today.segmentsSummary }}</dd>
+                            <dt>Abgerechnetes Ist (Bloecke)</dt>
+                            <dd>
+                                {{ today.segmentsSummary }}
+                                {% if today.hasPhysicalDeviation %}
+                                    <div class="tt-presence-note">Physisch anwesend: {{ today.physicalSegmentsSummary }}</div>
+                                {% endif %}
+                            </dd>
                         </div>
                         <div>
                             <dt>Brutto</dt>
@@ -219,7 +250,10 @@
                         <div>
                             <dt>Pause (gestempelt / wirksam)</dt>
                             <dd>
-                                {{ today.stampedBreakMinutes }} min / <strong>{{ today.effectiveBreakMinutes }} min</strong>
+                                {{ today.rawStampedBreakMinutes }} min / <strong>{{ today.effectiveBreakMinutes }} min</strong>
+                                {% if today.appliedBreakGraceMinutes > 0 %}
+                                    <span class="badge badge-success-soft">-{{ today.appliedBreakGraceMinutes }} min Karenz</span>
+                                {% endif %}
                                 {% if today.statutoryBreakTopUpMinutes > 0 %}
                                     <span class="badge badge-warning">+{{ today.statutoryBreakTopUpMinutes }} min gesetzl. Mindestpause</span>
                                 {% endif %}
@@ -227,7 +261,12 @@
                         </div>
                         <div>
                             <dt>Netto-Arbeitszeit</dt>
-                            <dd><strong>{{ today.netFormatted }} h</strong></dd>
+                            <dd>
+                                <strong>{{ today.netFormatted }} h</strong>
+                                {% if today.spontaneousOvertimeMinutes > 0 %}
+                                    <div class="tt-presence-note">Spontane Mehrzeit: +{{ today.spontaneousOvertimeMinutes }} min{% if today.spontaneousOvertimeReason %} ({{ today.spontaneousOvertimeReason }}){% endif %}</div>
+                                {% endif %}
+                            </dd>
                         </div>
                     </dl>
                 {% endif %}
@@ -244,7 +283,7 @@
                                 <tr>
                                     <th scope="col">Datum</th>
                                     <th scope="col">Status</th>
-                                    <th scope="col">Arbeitszeiten</th>
+                                    <th scope="col">Abgerechnetes Ist / Anwesenheit</th>
                                     <th scope="col">Pause (gest. / wirksam)</th>
                                     <th scope="col">Netto</th>
                                     <th scope="col">Pruefstatus</th>
@@ -256,11 +295,25 @@
                                     <tr>
                                         <td>{{ record.workDateLabel }}</td>
                                         <td><span class="badge badge-muted">{{ record.status.label }}</span></td>
-                                        <td>{{ record.segmentsSummary }}</td>
                                         <td>
-                                            {{ record.stampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
+                                            <div>{{ record.segmentsSummary }}</div>
+                                            {% if record.hasPhysicalDeviation %}
+                                                <div class="tt-presence-note">Anwesend: {{ record.physicalSegmentsSummary }}</div>
+                                            {% endif %}
+                                            {% if record.spontaneousOvertimeReason %}
+                                                <div class="tt-presence-note">Grund: {{ record.spontaneousOvertimeReason }}</div>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {{ record.rawStampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
+                                            {% if record.appliedBreakGraceMinutes > 0 %}
+                                                <span class="badge badge-success-soft">-{{ record.appliedBreakGraceMinutes }}m Karenz</span>
+                                            {% endif %}
                                             {% if record.statutoryBreakTopUpMinutes > 0 %}
                                                 <span class="badge badge-warning">+{{ record.statutoryBreakTopUpMinutes }}m</span>
+                                            {% endif %}
+                                            {% if record.statutoryBreakWarningTriggered %}
+                                                <span class="badge badge-warning">Pausenhinweis</span>
                                             {% endif %}
                                         </td>
                                         <td><strong>{{ record.netFormatted }}</strong></td>
@@ -319,6 +372,116 @@
                     {% endfor %}
                 {% endif %}
             </section>
+        {% endif %}
+
+        {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
+            {% set ciPrompt = dashboard.checkInPrompt %}
+            <dialog id="tt-checkin-choice-dialog" class="app-dialog tt-choice-dialog" aria-labelledby="tt-checkin-choice-title">
+                <h2 id="tt-checkin-choice-title">Arbeitsbeginn waehlen</h2>
+                <p>{{ ciPrompt.promptMessage }}</p>
+                <p class="text-muted">
+                    Hinweis: Ihre tatsaechliche Ankunft (<strong>{{ ciPrompt.physicalStartFormatted }} Uhr</strong>) wird in jedem Fall unveraenderlich im physischen Anwesenheitsnachweis (Versicherungsdokumentation) gespeichert.
+                </p>
+                <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                    <input type="hidden" name="action" value="check_in">
+
+                    <div class="tt-choice-list">
+                        <label class="tt-choice-option">
+                            <input type="radio" name="billing_start_choice" value="planned" checked>
+                            <span>
+                                <strong>{{ ciPrompt.plannedOptionLabel }}</strong>
+                                <span class="text-muted">Abrechnung startet mit dem Dienstplan ({{ ciPrompt.plannedShiftSummary }}).</span>
+                            </span>
+                        </label>
+                        <label class="tt-choice-option">
+                            <input type="radio" name="billing_start_choice" value="physical">
+                            <span>
+                                <strong>{{ ciPrompt.physicalOptionLabel }}</strong>
+                                <span class="text-muted">Abrechnung startet sofort mit der aktuellen Stempelzeit.</span>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Einchecken bestaetigen</button>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                </form>
+            </dialog>
+        {% endif %}
+
+        {% if dashboard.checkOutPrompt is not null and dashboard.checkOutPrompt.shouldPrompt and dashboard.canCheckOut %}
+            {% set coPrompt = dashboard.checkOutPrompt %}
+            <dialog id="tt-checkout-choice-dialog" class="app-dialog tt-choice-dialog" aria-labelledby="tt-checkout-choice-title">
+                <h2 id="tt-checkout-choice-title">Abrechnungszeit beim Auschecken waehlen</h2>
+                <p class="text-muted">
+                    Geplanter Dienst: <strong>{{ coPrompt.plannedShiftSummary }}</strong> | Physisch gestempelt: <strong>{{ coPrompt.physicalStartFormatted }} - {{ coPrompt.physicalEndFormatted }}</strong>.
+                </p>
+                <p class="text-muted">
+                    Hinweis: Ihre tatsaechliche Ausstempelzeit (<strong>{{ coPrompt.physicalEndFormatted }} Uhr</strong>) wird unabhaengig von Ihrer Auswahl immer unveraenderlich im physischen Anwesenheitsnachweis dokumentiert.
+                </p>
+
+                <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack" data-checkout-choice-form>
+                    <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+                    <input type="hidden" name="action" value="check_out">
+
+                    <div class="tt-choice-list">
+                        {% for opt in coPrompt.options %}
+                            <label class="tt-choice-option">
+                                <input
+                                    type="radio"
+                                    name="billing_combination"
+                                    value="{{ opt.key }}"
+                                    data-checkout-option
+                                    data-exceeds-plan="{{ opt.exceedsPlannedShift ? '1' : '0' }}"
+                                    data-crosses-break="{{ opt.crossesStatutoryBreakThreshold ? '1' : '0' }}"
+                                    {% if opt.isDefault %}checked{% endif %}
+                                >
+                                <span>
+                                    <strong>{{ opt.rangeLabel }}</strong>
+                                    <span class="text-muted">{{ opt.description }}</span>
+                                </span>
+                            </label>
+                        {% endfor %}
+                    </div>
+
+                    {% if coPrompt.canUseSpontaneousOvertimeWithoutBreak %}
+                        <label class="checkbox-field tt-spontaneous-checkbox">
+                            <input
+                                type="checkbox"
+                                name="spontaneous_overtime_without_break"
+                                value="1"
+                                data-spontaneous-no-break
+                            >
+                            Spontane Mehrzeit ohne Pause als Arbeitszeit zaehlen (Begruendung erforderlich; gesetzl. Pausenhinweis nach ArbZG/JArbSchG wird angezeigt)
+                        </label>
+                    {% endif %}
+
+                    <div class="form-field">
+                        <label for="tt-checkout-reason">Grund fuer Abweichung / spontane Mehrzeit (optional, bei spontaner Mehrzeit ohne Pause Pflicht)</label>
+                        <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung">
+                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Spontane Gruppenvertretung">Spontane Gruppenvertretung</button>
+                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Kind verspaetet abgeholt">Kind verspaetet abgeholt</button>
+                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Elterngespraech">Elterngespraech</button>
+                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Uebergabe">Uebergabe</button>
+                        </div>
+                        <textarea
+                            id="tt-checkout-reason"
+                            name="spontaneous_overtime_reason"
+                            rows="2"
+                            maxlength="500"
+                            placeholder="z. B. Spontane Gruppenvertretung oder Kind verspaetet abgeholt"
+                            data-checkout-reason
+                        ></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-danger">Auschecken bestaetigen</button>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                </form>
+            </dialog>
         {% endif %}
 
         <dialog id="employee-dispute-dialog" class="app-dialog" aria-labelledby="employee-dispute-title">

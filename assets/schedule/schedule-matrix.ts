@@ -117,6 +117,8 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
   const overtimeMinutes = Number.parseInt(cell.dataset.overtimeMinutes ?? '0', 10);
   const weeklyHoursRaw = cell.dataset.weeklyHoursOverride ?? '';
   const weeklyHoursParsed = weeklyHoursRaw !== '' ? Number.parseFloat(weeklyHoursRaw) : Number.NaN;
+  const actualBreakRaw = cell.dataset.actualBreak ?? '';
+  const actualBreakParsed = actualBreakRaw !== '' ? Number.parseInt(actualBreakRaw, 10) : Number.NaN;
 
   return {
     block2Start: cell.dataset.block2Start ?? '',
@@ -125,6 +127,12 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
     manualOvertimeCorrectionDecimal: Number.isFinite(overtimeDecimal) ? overtimeDecimal : 0,
     manualOvertimeCorrectionMinutes: Number.isInteger(overtimeMinutes) ? overtimeMinutes : 0,
     weeklyHoursOverride: Number.isFinite(weeklyHoursParsed) ? weeklyHoursParsed : null,
+    actualBlock1Start: cell.dataset.actualBlock1Start ?? '',
+    actualBlock1End: cell.dataset.actualBlock1End ?? '',
+    actualBlock2Start: cell.dataset.actualBlock2Start ?? '',
+    actualBlock2End: cell.dataset.actualBlock2End ?? '',
+    actualBreakCorrectionMinutes: Number.isInteger(actualBreakParsed) ? actualBreakParsed : null,
+    actualCorrectionReason: cell.dataset.actualReason ?? '',
   };
 }
 
@@ -135,6 +143,13 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
   cell.dataset.overtimeDecimal = String(state.manualOvertimeCorrectionDecimal);
   cell.dataset.overtimeMinutes = String(state.manualOvertimeCorrectionMinutes);
   cell.dataset.weeklyHoursOverride = state.weeklyHoursOverride !== null ? String(state.weeklyHoursOverride) : '';
+  cell.dataset.actualBlock1Start = state.actualBlock1Start;
+  cell.dataset.actualBlock1End = state.actualBlock1End;
+  cell.dataset.actualBlock2Start = state.actualBlock2Start;
+  cell.dataset.actualBlock2End = state.actualBlock2End;
+  cell.dataset.actualBreak =
+    state.actualBreakCorrectionMinutes !== null ? String(state.actualBreakCorrectionMinutes) : '';
+  cell.dataset.actualReason = state.actualCorrectionReason;
 
   const block2Summary = cell.querySelector<HTMLElement>('[data-block2-summary]');
   if (block2Summary) {
@@ -143,11 +158,32 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
     block2Summary.textContent = hasBlock2 ? `B2: ${state.block2Start}-${state.block2End}` : '';
   }
 
+  const actualSummary = cell.querySelector<HTMLElement>('[data-actual-summary]');
+  if (actualSummary) {
+    const hasActual = state.actualBlock1Start !== '' && state.actualBlock1End !== '';
+    actualSummary.hidden = !hasActual;
+    if (hasActual) {
+      const b2Suffix =
+        state.actualBlock2Start !== '' && state.actualBlock2End !== ''
+          ? ` / ${state.actualBlock2Start}-${state.actualBlock2End}`
+          : '';
+      actualSummary.textContent = `Ist: ${state.actualBlock1Start}-${state.actualBlock1End}${b2Suffix}`;
+      actualSummary.title =
+        state.actualCorrectionReason !== ''
+          ? state.actualCorrectionReason
+          : 'Tatsaechliche Abweichung (Originalplan bleibt unveraendert)';
+    } else {
+      actualSummary.textContent = '';
+    }
+  }
+
   const detailButton = cell.querySelector<HTMLButtonElement>('[data-day-detail-open]');
   if (detailButton) {
     const hasOverrides =
       state.block2Start !== '' ||
       state.block2End !== '' ||
+      state.actualBlock1Start !== '' ||
+      state.actualBlock1End !== '' ||
       state.manualBreakCorrectionMinutes !== 0 ||
       state.manualOvertimeCorrectionDecimal !== 0 ||
       state.manualOvertimeCorrectionMinutes !== 0 ||
@@ -362,6 +398,12 @@ export function initScheduleMatrix(root: HTMLElement): void {
           manualOvertimeCorrectionDecimal: detailState.manualOvertimeCorrectionDecimal,
           manualOvertimeCorrectionMinutes: detailState.manualOvertimeCorrectionMinutes,
           weeklyHoursOverride: detailState.weeklyHoursOverride,
+          actualBlock1Start: detailState.actualBlock1Start !== '' ? detailState.actualBlock1Start : null,
+          actualBlock1End: detailState.actualBlock1End !== '' ? detailState.actualBlock1End : null,
+          actualBlock2Start: detailState.actualBlock2Start !== '' ? detailState.actualBlock2Start : null,
+          actualBlock2End: detailState.actualBlock2End !== '' ? detailState.actualBlock2End : null,
+          actualBreakCorrectionMinutes: detailState.actualBreakCorrectionMinutes,
+          actualCorrectionReason: detailState.actualCorrectionReason !== '' ? detailState.actualCorrectionReason : null,
         };
       }
 

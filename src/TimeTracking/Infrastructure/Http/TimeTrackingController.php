@@ -27,6 +27,7 @@ use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingDisabledException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
+use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\InvalidPunchTransitionException;
 use App\TimeTracking\Domain\PunchAction;
 use App\TimeTracking\Domain\RetroactiveEditValidationException;
@@ -108,14 +109,45 @@ final class TimeTrackingController extends AbstractController
             return $this->redirectToRoute('app_time_tracking_dashboard', ['facilityId' => $parsedFacilityId->toString()]);
         }
 
+        $billingStartChoice = null;
+        $billingEndChoice = null;
+
+        $rawCombination = trim($request->request->getString('billing_combination'));
+        if ($rawCombination !== '' && str_contains($rawCombination, ':')) {
+            [$rawComboStart, $rawComboEnd] = explode(':', $rawCombination, 2);
+            $billingStartChoice = BillingTimeChoice::tryFrom(trim($rawComboStart));
+            $billingEndChoice = BillingTimeChoice::tryFrom(trim($rawComboEnd));
+        }
+
+        $rawStartChoice = trim($request->request->getString('billing_start_choice'));
+        if ($rawStartChoice !== '') {
+            $billingStartChoice = BillingTimeChoice::tryFrom($rawStartChoice);
+        }
+
+        $rawEndChoice = trim($request->request->getString('billing_end_choice'));
+        if ($rawEndChoice !== '') {
+            $billingEndChoice = BillingTimeChoice::tryFrom($rawEndChoice);
+        }
+
+        $spontaneousOvertimeWithoutBreak = $request->request->getBoolean('spontaneous_overtime_without_break', false);
+        $rawSpontaneousReason = trim($request->request->getString('spontaneous_overtime_reason'));
+        $spontaneousOvertimeReason = $rawSpontaneousReason !== '' ? $rawSpontaneousReason : null;
+
         try {
-            $this->clockActionHandler->handle(new ClockActionCommand(
+            $record = $this->clockActionHandler->handle(new ClockActionCommand(
                 facilityId: $parsedFacilityId,
                 action: $action,
                 actor: $actor,
+                billingStartChoice: $billingStartChoice,
+                billingEndChoice: $billingEndChoice,
+                spontaneousOvertimeWithoutBreak: $spontaneousOvertimeWithoutBreak,
+                spontaneousOvertimeReason: $spontaneousOvertimeReason,
             ));
 
             $this->addFlash('success', sprintf('Aktion "%s" wurde erfolgreich gespeichert.', $action->label()));
+            if ($action === PunchAction::CheckOut && $record->isStatutoryBreakWarningTriggered()) {
+                $this->addFlash('warning', \App\TimeTracking\Domain\TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
+            }
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (TimeTrackingNotFoundException $exception) {

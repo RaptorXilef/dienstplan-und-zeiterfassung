@@ -128,6 +128,39 @@ function initRetroactiveEditDialog(): void {
   }
 }
 
+function initCheckoutChoiceDialog(): void {
+  const dialog = document.getElementById('tt-checkout-choice-dialog');
+  if (!(dialog instanceof HTMLDialogElement)) {
+    return;
+  }
+
+  const reasonInput = dialog.querySelector<HTMLTextAreaElement>('[data-checkout-reason]');
+  const spontaneousCheckbox = dialog.querySelector<HTMLInputElement>('[data-spontaneous-no-break]');
+  const presetButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-reason-preset]');
+
+  for (const button of presetButtons) {
+    button.addEventListener('click', () => {
+      if (!reasonInput) {
+        return;
+      }
+      const preset = button.dataset.reasonPreset ?? '';
+      if (preset === '') {
+        return;
+      }
+      reasonInput.value = preset;
+      reasonInput.focus();
+    });
+  }
+
+  if (spontaneousCheckbox && reasonInput) {
+    const syncRequired = (): void => {
+      reasonInput.required = spontaneousCheckbox.checked;
+    };
+    spontaneousCheckbox.addEventListener('change', syncRequired);
+    syncRequired();
+  }
+}
+
 export function initTimeTrackingUi(): void {
   const clockRoot = document.querySelector<HTMLElement>('[data-time-tracking-clock]');
   if (clockRoot) {
@@ -135,4 +168,5 @@ export function initTimeTrackingUi(): void {
   }
   initDisputeDialog();
   initRetroactiveEditDialog();
+  initCheckoutChoiceDialog();
 }

@@ -24,6 +24,10 @@ final readonly class TrackedDaySummary
         public ?int $secondBlockStartMinute = null,
         public ?int $secondBlockEndHour = null,
         public ?int $secondBlockEndMinute = null,
+        public ?string $physicalPresenceLabel = null,
+        public ?string $spontaneousOvertimeReason = null,
+        public bool $statutoryBreakWarningTriggered = false,
+        public int $appliedBreakGraceMinutes = 0,
     ) {
     }
 }

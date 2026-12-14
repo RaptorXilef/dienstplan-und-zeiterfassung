@@ -416,6 +416,12 @@ final class ScheduleController extends AbstractController
                     manualOvertimeCorrectionDecimal: $this->parseFloatValue($rawDayData['manualOvertimeCorrectionDecimal'] ?? 0.0, 'Mehrzeit-Korrektur (Dezimal)'),
                     manualOvertimeCorrectionMinutes: $this->parseOvertimeMinutes($rawDayData),
                     weeklyHoursOverride: $this->parseNullableFloatValue($rawDayData['weeklyHoursOverride'] ?? null, 'Wochenstunden-Ueberschreibung'),
+                    actualBlock1Start: $this->extractNullableString($rawDayData, 'actualBlock1Start'),
+                    actualBlock1End: $this->extractNullableString($rawDayData, 'actualBlock1End'),
+                    actualBlock2Start: $this->extractNullableString($rawDayData, 'actualBlock2Start'),
+                    actualBlock2End: $this->extractNullableString($rawDayData, 'actualBlock2End'),
+                    actualBreakCorrectionMinutes: $this->parseNullableIntValue($rawDayData['actualBreakCorrectionMinutes'] ?? null, 'Ist-Pausenkorrektur'),
+                    actualCorrectionReason: $this->extractNullableString($rawDayData, 'actualCorrectionReason'),
                 );
             }
 
@@ -497,6 +503,15 @@ final class ScheduleController extends AbstractController
         }
 
         return $this->parseFloatValue($value, $label);
+    }
+
+    private function parseNullableIntValue(mixed $value, string $label): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return $this->parseIntValue($value, $label);
     }
 
     /**

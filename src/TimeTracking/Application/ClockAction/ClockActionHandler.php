@@ -7,6 +7,7 @@ namespace App\TimeTracking\Application\ClockAction;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -17,7 +18,12 @@ use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingDisabledException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
+use App\TimeTracking\Domain\BillingTimeChoice;
+use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
+use App\TimeTracking\Domain\PunchAction;
+use App\TimeTracking\Domain\PunchState;
 use App\TimeTracking\Domain\PunchStateMachine;
+use App\TimeTracking\Domain\TimeInterval;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
@@ -29,8 +35,10 @@ final readonly class ClockActionHandler
         private TimeRecordRepositoryInterface $timeRecordRepository,
         private ClockInterface $clock,
         private IdGeneratorInterface $idGenerator,
+        private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
         private PunchStateMachine $stateMachine = new PunchStateMachine(),
         private TrackedWorkTimeCalculator $calculator = new TrackedWorkTimeCalculator(),
+        private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
     ) {
     }
@@ -57,6 +65,7 @@ final readonly class ClockActionHandler
 
         $now = $this->clock->now();
         $today = $this->clock->today()->setTime(0, 0, 0);
+        $todayIso = $today->format('Y-m-d');
 
         $record = $this->timeRecordRepository->findByFacilityStaffAndDate(
             $command->facilityId,
@@ -74,19 +83,106 @@ final readonly class ClockActionHandler
             );
         }
 
-        $newState = $this->stateMachine->apply($record->toPunchState(), $command->action, $now);
+        $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
+            $command->facilityId,
+            $linkedStaffId,
+            $todayIso,
+        );
+
+        // Tier 3: ALWAYS transition immutable physical punch state with real $now timestamp
+        $newPhysicalState = $this->stateMachine->apply($record->toPhysicalPunchState(), $command->action, $now);
+
+        $existingBilledSegments = $record->getSegments();
+        $billedSegments = $existingBilledSegments;
+        $plannedShiftSummary = $plannedShift?->formatSummary() ?? $record->getPlannedShiftSummary();
+        $resolvedStartChoice = $record->getBillingStartChoice() !== null
+            ? BillingTimeChoice::tryFrom($record->getBillingStartChoice())
+            : null;
+        $resolvedEndChoice = $record->getBillingEndChoice() !== null
+            ? BillingTimeChoice::tryFrom($record->getBillingEndChoice())
+            : null;
+        $spontaneousWithoutBreak = $record->isSpontaneousOvertimeWithoutBreak();
+        $spontaneousReason = $record->getSpontaneousOvertimeReason();
+
+        if ($command->action === PunchAction::CheckIn) {
+            if (count($newPhysicalState->segments) === 1) {
+                $chosenStart = $command->billingStartChoice ?? BillingTimeChoice::Physical;
+                $resolvedStartChoice = $chosenStart;
+                $billedStart = $this->choiceEvaluator->resolveBilledStart($now, $plannedShift, $chosenStart);
+                $billedSegments = [new TimeInterval($billedStart, null)];
+            } else {
+                $billedSegments[] = new TimeInterval($now, null);
+            }
+        } elseif ($command->action === PunchAction::CheckOut) {
+            $trimmedReason = $command->spontaneousOvertimeReason !== null ? trim($command->spontaneousOvertimeReason) : null;
+            if ($trimmedReason === '') {
+                $trimmedReason = null;
+            }
+
+            if ($command->spontaneousOvertimeWithoutBreak && $trimmedReason === null) {
+                throw new \InvalidArgumentException('Fuer spontane Mehrzeit ohne Pause ist eine Begruendung erforderlich.');
+            }
+
+            $spontaneousWithoutBreak = $command->spontaneousOvertimeWithoutBreak;
+            $spontaneousReason = $trimmedReason;
+
+            if (count($newPhysicalState->segments) === 1 && $plannedShift !== null) {
+                $physicalSegment = $newPhysicalState->segments[0];
+                $chosenStart = $command->billingStartChoice ?? $resolvedStartChoice ?? BillingTimeChoice::Physical;
+                $chosenEnd = $command->billingEndChoice ?? BillingTimeChoice::Physical;
+                $resolvedStartChoice = $chosenStart;
+                $resolvedEndChoice = $chosenEnd;
+
+                $billedSegments = [
+                    $this->choiceEvaluator->resolveBilledSegment(
+                        physicalStart: $physicalSegment->startAt,
+                        physicalEnd: $physicalSegment->endAt ?? $now,
+                        plannedShift: $plannedShift,
+                        startChoice: $chosenStart,
+                        endChoice: $chosenEnd,
+                    ),
+                ];
+            } elseif ($billedSegments !== []) {
+                $lastIndex = count($billedSegments) - 1;
+                if ($billedSegments[$lastIndex]->isOpen()) {
+                    $billedSegments[$lastIndex] = $billedSegments[$lastIndex]->close($now);
+                }
+            } else {
+                $billedSegments = $newPhysicalState->segments;
+            }
+        }
+
+        $billedState = new PunchState(
+            status: $newPhysicalState->status,
+            segments: $billedSegments,
+            breaks: $newPhysicalState->breaks,
+        );
 
         $isMinor = $this->resolveIsMinor($command->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear);
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
 
         $calculation = $this->calculator->calculate(
-            segments: $newState->segments,
-            breaks: $newState->breaks,
+            segments: $billedState->segments,
+            breaks: $billedState->breaks,
             isMinor: $isMinor,
             breakMode: $breakMode,
+            breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
+            spontaneousOvertimeWithoutBreak: $spontaneousWithoutBreak,
+            spontaneousOvertimeReason: $spontaneousReason,
+            plannedGrossMinutes: $plannedShift?->plannedDurationMinutes(),
         );
 
-        $record->applyPunchTransition($newState, $calculation, $now);
+        $record->applyPunchTransition(
+            newState: $billedState,
+            calculation: $calculation,
+            now: $now,
+            physicalState: $newPhysicalState,
+            plannedShiftSummary: $plannedShiftSummary,
+            billingStartChoice: $resolvedStartChoice?->value,
+            billingEndChoice: $resolvedEndChoice?->value,
+            spontaneousOvertimeWithoutBreak: $spontaneousWithoutBreak,
+            spontaneousOvertimeReason: $spontaneousReason,
+        );
         $this->timeRecordRepository->save($record);
 
         return $record;

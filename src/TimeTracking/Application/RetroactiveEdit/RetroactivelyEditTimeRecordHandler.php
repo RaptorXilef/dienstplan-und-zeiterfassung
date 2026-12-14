@@ -123,6 +123,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
             isMinor: $staff->isMinor,
             breakMode: $breakMode,
             overrideStampedBreakMinutes: $command->stampedBreakMinutes,
+            breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
         );
 
         $record = $existingRecord ?? new TimeRecordEntity(

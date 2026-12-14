@@ -18,6 +18,9 @@ final readonly class DailyShiftEntry
         public float $manualOvertimeCorrectionDecimalHours = 0.0,
         public Minutes $manualOvertimeCorrectionTime = new Minutes(0),
         public ?float $overrideWeeklyTargetHours = null,
+        public ?TimeRange $actualFirstBlock = null,
+        public ?TimeRange $actualSecondBlock = null,
+        public ?Minutes $actualBreakCorrection = null,
     ) {
         if (!is_finite($manualOvertimeCorrectionDecimalHours)) {
             throw new \InvalidArgumentException('Manual overtime correction decimal hours must be finite.');
@@ -28,9 +31,38 @@ final readonly class DailyShiftEntry
         }
     }
 
+    public function hasActualOverride(): bool
+    {
+        return $this->actualFirstBlock !== null;
+    }
+
+    public function effectiveFirstBlock(): ?TimeRange
+    {
+        return $this->actualFirstBlock ?? $this->firstBlock;
+    }
+
+    public function effectiveSecondBlock(): ?TimeRange
+    {
+        return $this->actualFirstBlock !== null
+            ? $this->actualSecondBlock
+            : $this->secondBlock;
+    }
+
+    public function effectiveBreakCorrection(): Minutes
+    {
+        return ($this->actualFirstBlock !== null && $this->actualBreakCorrection !== null)
+            ? $this->actualBreakCorrection
+            : $this->manualBreakCorrection;
+    }
+
     public function hasAnyEntry(AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog()): bool
     {
-        if ($this->firstBlock !== null || $this->secondBlock !== null) {
+        if (
+            $this->firstBlock !== null
+            || $this->secondBlock !== null
+            || $this->actualFirstBlock !== null
+            || $this->actualSecondBlock !== null
+        ) {
             return true;
         }
 

@@ -418,6 +418,12 @@
                                                 data-overtime-decimal="{{ day.manualOvertimeCorrectionDecimal ?? 0 }}"
                                                 data-overtime-minutes="{{ day.manualOvertimeCorrectionMinutes ?? 0 }}"
                                                 data-weekly-hours-override="{{ day.weeklyHoursOverride is not null ? day.weeklyHoursOverride : '' }}"
+                                                data-actual-block1-start="{{ day.actualBlock1 ? (day.actualBlock1.start ?? '') : '' }}"
+                                                data-actual-block1-end="{{ day.actualBlock1 ? (day.actualBlock1.end ?? '') : '' }}"
+                                                data-actual-block2-start="{{ day.actualBlock2 ? (day.actualBlock2.start ?? '') : '' }}"
+                                                data-actual-block2-end="{{ day.actualBlock2 ? (day.actualBlock2.end ?? '') : '' }}"
+                                                data-actual-break="{{ day.actualBreakCorrectionMinutes is not null ? day.actualBreakCorrectionMinutes : '' }}"
+                                                data-actual-reason="{{ day.actualCorrectionReason ?? '' }}"
                                             >
                                                 {% if badge is not null %}
                                                     <div
@@ -475,6 +481,17 @@
                                                             {% endif %}
                                                         </div>
 
+                                                        <div
+                                                            class="schedule-actual-pill"
+                                                            data-actual-summary
+                                                            title="{{ day.actualCorrectionReason ?? 'Tatsaechliche Abweichung (Originalplan bleibt unveraendert)' }}"
+                                                            {% if not day.hasActualCorrection %}hidden{% endif %}
+                                                        >
+                                                            {% if day.hasActualCorrection and day.actualBlock1 is not null %}
+                                                                Ist: {{ day.actualBlock1.start ?? '' }}-{{ day.actualBlock1.end ?? '' }}{% if day.actualBlock2 is not null and (day.actualBlock2.start or day.actualBlock2.end) %} / {{ day.actualBlock2.start ?? '' }}-{{ day.actualBlock2.end ?? '' }}{% endif %}
+                                                            {% endif %}
+                                                        </div>
+
                                                         <div class="schedule-note-row">
                                                             <input
                                                                 class="schedule-note-input"
@@ -514,6 +531,11 @@
                                                         {% endif %}
                                                         {% if day.block2 is not null and (day.block2.start or day.block2.end) %}
                                                             <span class="schedule-block2-pill">B2: {{ day.block2.start ?? '' }} - {{ day.block2.end ?? '' }}</span>
+                                                        {% endif %}
+                                                        {% if day.hasActualCorrection and day.actualBlock1 is not null %}
+                                                            <span class="schedule-actual-pill" title="{{ day.actualCorrectionReason ?? 'Tatsaechliche Abweichung' }}">
+                                                                Ist: {{ day.actualBlock1.start ?? '' }}-{{ day.actualBlock1.end ?? '' }}{% if day.actualBlock2 is not null and (day.actualBlock2.start or day.actualBlock2.end) %} / {{ day.actualBlock2.start ?? '' }}-{{ day.actualBlock2.end ?? '' }}{% endif %}
+                                                            </span>
                                                         {% endif %}
                                                         {% if day.dayNote %}
                                                             <span
@@ -686,6 +708,43 @@
                         </div>
                     </div>
                 {% endif %}
+
+                <fieldset class="schedule-actual-fieldset">
+                    <legend>Tatsaechliche Abweichung (Ist-Korrektur, Originalplan bleibt erhalten)</legend>
+                    <p class="text-muted">
+                        Erfassen Sie hier nur reale Abweichungen (z. B. laenger gearbeitet). Der geplante Dienst im Wochenplan bleibt unveraendert sichtbar; Mehrzeit und Zeiterfassung rechnen mit diesen Ist-Zeiten.
+                    </p>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-actual-block1-start">Ist Block 1 von (HH:MM)</label>
+                            <input id="dialog-actual-block1-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 08:00" data-dialog-field="actualBlock1Start">
+                        </div>
+                        <div class="form-field">
+                            <label for="dialog-actual-block1-end">Ist Block 1 bis (HH:MM)</label>
+                            <input id="dialog-actual-block1-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:30" data-dialog-field="actualBlock1End">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-actual-block2-start">Ist Block 2 von (optional, HH:MM)</label>
+                            <input id="dialog-actual-block2-start" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-dialog-field="actualBlock2Start">
+                        </div>
+                        <div class="form-field">
+                            <label for="dialog-actual-block2-end">Ist Block 2 bis (optional, HH:MM)</label>
+                            <input id="dialog-actual-block2-end" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-dialog-field="actualBlock2End">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="dialog-actual-break">Ist-Pausenkorrektur (Minuten, optional)</label>
+                            <input id="dialog-actual-break" type="number" min="-480" max="480" step="1" placeholder="Automatisch" data-dialog-field="actualBreakCorrectionMinutes">
+                        </div>
+                        <div class="form-field">
+                            <label for="dialog-actual-reason">Grund fuer Abweichung</label>
+                            <input id="dialog-actual-reason" type="text" maxlength="255" placeholder="z. B. Kind verspaetet abgeholt" data-dialog-field="actualCorrectionReason">
+                        </div>
+                    </div>
+                </fieldset>
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Uebernehmen</button>

@@ -115,10 +115,17 @@ final readonly class UpdateTimesheetRemarksHandler
                 manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
                 weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
                 timesheetRemarkOverride: $overrideValue,
+                actualBlock1: $existingDay?->actualBlock1,
+                actualBlock2: $existingDay?->actualBlock2,
+                actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
+                actualCorrectionReason: $existingDay?->actualCorrectionReason,
+                actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
             );
 
             $isEmptyDay = $updatedDay->block1 === null
                 && $updatedDay->block2 === null
+                && $updatedDay->actualBlock1 === null
+                && $updatedDay->actualBlock2 === null
                 && $updatedDay->dayNote === null
                 && $updatedDay->manualBreakCorrectionMinutes === 0
                 && $updatedDay->manualOvertimeCorrectionDecimal === 0.0

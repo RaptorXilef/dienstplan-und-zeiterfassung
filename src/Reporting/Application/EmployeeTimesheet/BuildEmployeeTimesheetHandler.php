@@ -265,6 +265,11 @@ final readonly class BuildEmployeeTimesheetHandler
                 trackedTimeUsed: $projected !== null && $projected->trackedTimeUsed,
                 wasRetroactivelyEdited: $projected !== null && $projected->wasRetroactivelyEdited,
                 trackedConfirmationStatus: $projected?->trackedConfirmationStatus,
+                actualCorrectionUsed: $projected !== null && $projected->actualCorrectionUsed,
+                plannedShiftLabel: $projected?->plannedShiftLabel,
+                actualCorrectionReason: $projected?->actualCorrectionReason,
+                physicalPresenceLabel: $projected?->physicalPresenceLabel,
+                spontaneousOvertimeReason: $projected?->spontaneousOvertimeReason,
             );
         }
 

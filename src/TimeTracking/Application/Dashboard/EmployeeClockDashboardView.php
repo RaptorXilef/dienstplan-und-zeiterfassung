@@ -7,6 +7,8 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\TimeTracking\Application\View\TimeRecordView;
+use App\TimeTracking\Domain\CheckInBillingPrompt;
+use App\TimeTracking\Domain\CheckOutBillingPrompt;
 use App\TimeTracking\Domain\PunchSessionStatus;
 
 final readonly class EmployeeClockDashboardView
@@ -37,6 +39,11 @@ final readonly class EmployeeClockDashboardView
         public bool $canCheckOut,
         public array $pendingConfirmations,
         public array $recentRecords,
+        public ?string $plannedShiftSummary = null,
+        public ?CheckInBillingPrompt $checkInPrompt = null,
+        public ?CheckOutBillingPrompt $checkOutPrompt = null,
+        public int $breakGracePeriodMinutes = 10,
+        public ?string $todayStatutoryBreakWarningMessage = null,
     ) {
     }
 }

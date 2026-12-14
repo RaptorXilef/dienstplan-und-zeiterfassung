@@ -50,6 +50,45 @@
             </p>
         </section>
     {% else %}
+        {% if overview.managementAlerts is not empty %}
+            <section class="card tt-alerts-section" aria-labelledby="tt-alerts-heading" data-management-alerts>
+                <div class="card-header">
+                    <h2 id="tt-alerts-heading">Leitungs-Meldungen (Alarme der letzten {{ overview.alertWindowDays }} Tage)</h2>
+                    <span class="badge badge-danger-soft">{{ overview.managementAlerts|length }} aktiv</span>
+                </div>
+                <p class="text-muted">
+                    Konfigurierte Schwellen: ab {{ overview.breakWarningAlertThresholdCount }} Pausen-Hinweisen oder ab {{ overview.spontaneousOvertimeAlertThresholdMinutes }} Min. spontaner Mehrzeit in {{ overview.alertWindowDays }} Tagen.
+                </p>
+                <div class="tt-alert-grid">
+                    {% for alert in overview.managementAlerts %}
+                        <article class="tt-alert-card tt-alert-card-{{ alert.type.value }}" data-management-alert-card>
+                            <div class="tt-alert-card-header">
+                                <div>
+                                    <strong>{{ alert.staffDisplayName }}</strong>
+                                    {% if alert.areaName %}
+                                        <span class="badge">{{ alert.areaName }}</span>
+                                    {% endif %}
+                                </div>
+                                <span class="badge {{ alert.type.value == 'break_warning_frequency' ? 'badge-danger-soft' : 'badge-warning' }}">
+                                    {{ alert.type.label }}
+                                </span>
+                            </div>
+                            <p>{{ alert.summaryMessage }}</p>
+                            {% if alert.recentEntries is not empty %}
+                                <ul class="tt-alert-entries">
+                                    {% for entry in alert.recentEntries %}
+                                        <li>
+                                            <strong>{{ entry.dateLabel }}</strong>{% if entry.minutes > 0 %} (+{{ entry.minutes }} min){% endif %}{% if entry.reason %}: {{ entry.reason }}{% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
+        {% endif %}
+
         <section class="card">
             <form method="get" action="{{ path('app_time_tracking_overview', {facilityId: overview.facilityId}) }}" class="inline-form">
                 <div class="form-field">
@@ -102,10 +141,12 @@
                             <tr>
                                 <th scope="col">Mitarbeiter/in</th>
                                 <th scope="col">Datum</th>
-                                <th scope="col">Status</th>
-                                <th scope="col">Arbeitszeiten</th>
-                                <th scope="col">Pause (gest. / wirksam)</th>
+                                <th scope="col">Plan</th>
+                                <th scope="col">Abgerechnetes Ist</th>
+                                <th scope="col">Physische Anwesenheit</th>
+                                <th scope="col">Pause / Karenz</th>
                                 <th scope="col">Netto</th>
+                                <th scope="col">Spontane Mehrzeit / Grund</th>
                                 <th scope="col">Vier-Augen-Status</th>
                                 <th scope="col">Aktionen</th>
                             </tr>
@@ -119,16 +160,43 @@
                                             <div class="text-muted">{{ record.areaName }}</div>
                                         {% endif %}
                                     </td>
-                                    <td>{{ record.workDateLabel }}</td>
-                                    <td><span class="badge badge-muted">{{ record.status.label }}</span></td>
-                                    <td>{{ record.segmentsSummary }}</td>
                                     <td>
-                                        {{ record.stampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
+                                        <div>{{ record.workDateLabel }}</div>
+                                        <span class="badge badge-muted">{{ record.status.label }}</span>
+                                    </td>
+                                    <td>{{ record.plannedShiftSummary ?? '-' }}</td>
+                                    <td><strong>{{ record.segmentsSummary }}</strong></td>
+                                    <td>
+                                        <span>{{ record.physicalSegmentsSummary }}</span>
+                                        {% if record.hasPhysicalDeviation %}
+                                            <div><span class="badge badge-muted">Abweichend von Abrechnung</span></div>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {{ record.rawStampedBreakMinutes }} / {{ record.effectiveBreakMinutes }} min
+                                        {% if record.appliedBreakGraceMinutes > 0 %}
+                                            <div><span class="badge badge-success-soft">-{{ record.appliedBreakGraceMinutes }}m Karenz</span></div>
+                                        {% endif %}
                                         {% if record.statutoryBreakTopUpMinutes > 0 %}
-                                            <span class="badge badge-warning">+{{ record.statutoryBreakTopUpMinutes }}m</span>
+                                            <div><span class="badge badge-warning">+{{ record.statutoryBreakTopUpMinutes }}m Pflicht</span></div>
                                         {% endif %}
                                     </td>
                                     <td><strong>{{ record.netFormatted }}</strong></td>
+                                    <td>
+                                        {% if record.spontaneousOvertimeMinutes > 0 or record.spontaneousOvertimeReason or record.statutoryBreakWarningTriggered %}
+                                            {% if record.spontaneousOvertimeMinutes > 0 %}
+                                                <div><strong>+{{ record.spontaneousOvertimeMinutes }} min</strong></div>
+                                            {% endif %}
+                                            {% if record.statutoryBreakWarningTriggered %}
+                                                <div><span class="badge badge-warning">Ohne Pause (ArbZG-Hinweis)</span></div>
+                                            {% endif %}
+                                            {% if record.spontaneousOvertimeReason %}
+                                                <div class="text-muted">{{ record.spontaneousOvertimeReason }}</div>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
                                     <td>
                                         <div class="badge-group">
                                             {% if record.wasRetroactivelyEdited %}

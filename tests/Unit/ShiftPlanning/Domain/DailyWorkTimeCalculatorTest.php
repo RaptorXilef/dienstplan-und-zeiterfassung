@@ -151,4 +151,35 @@ final class DailyWorkTimeCalculatorTest extends TestCase
         yield 'S' => ['S'];
         yield 'Frei' => ['Frei'];
     }
+
+    public function testTier2ActualCorrectionOverridesCalculationWhileKeepingPlannedBlockUntouched(): void
+    {
+        $plannedBlock = TimeRange::fromStrings('08:00', '14:00');
+        $actualBlock = TimeRange::fromStrings('08:00', '14:30');
+
+        $entry = new DailyShiftEntry(
+            firstBlock: $plannedBlock,
+            actualFirstBlock: $actualBlock,
+            actualBreakCorrection: Minutes::fromInt(-30),
+        );
+
+        $result = $this->calculator->calculate(
+            entry: $entry,
+            dailyTarget: Minutes::fromHours(6),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+
+        // Original planned block remains 08:00-14:00 untouched
+        self::assertNotNull($entry->firstBlock);
+        self::assertSame('08:00', $entry->firstBlock->start->format());
+        self::assertSame('14:00', $entry->firstBlock->end->format());
+        self::assertTrue($entry->hasActualOverride());
+
+        // Calculation uses actual block (08:00-14:30 = 390 min) with actual break correction (-30 -> 0m break) -> 390 min net (+30 min over 6h target)
+        self::assertSame(390, $result->workedTime->value);
+        self::assertSame(30, $result->automaticBreakTime->value);
+        self::assertSame(0, $result->breakTime->value);
+        self::assertSame(390, $result->netTime->value);
+    }
 }

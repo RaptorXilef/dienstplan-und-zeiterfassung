@@ -76,7 +76,10 @@
     "post-update-cmd": [
       "@auto-scripts"
     ],
-    "test": "@php bin/phpunit",
+    "test": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php bin/phpunit"
+    ],
     "analyse": "phpstan analyse src tests",
     "deptrac": "deptrac analyse --config-file=deptrac.yaml",
     "cs-check": "php-cs-fixer fix --dry-run --diff",

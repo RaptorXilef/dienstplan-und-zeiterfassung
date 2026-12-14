@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Domain;
+
+final readonly class ManagementAlertRecordInput
+{
+    public function __construct(
+        public string $staffId,
+        public string $staffDisplayName,
+        public ?string $areaName,
+        public string $workDateIso,
+        public bool $statutoryBreakWarningTriggered,
+        public int $spontaneousOvertimeMinutes,
+        public ?string $spontaneousOvertimeReason = null,
+    ) {
+    }
+}

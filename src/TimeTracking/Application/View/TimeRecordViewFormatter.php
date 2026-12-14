@@ -25,6 +25,7 @@ final readonly class TimeRecordViewFormatter
         array $revisions = [],
     ): TimeRecordView {
         $segments = $record->getSegments();
+        $physicalSegments = $record->getPhysicalSegments();
         $breaks = $record->getBreaks();
 
         $firstSegment = $segments[0] ?? null;
@@ -36,12 +37,24 @@ final readonly class TimeRecordViewFormatter
             if ($lastBreak->isOpen()) {
                 $activeSinceIso = $lastBreak->startAt->format(\DateTimeInterface::ATOM);
             }
+        } elseif ($record->getStatus() === PunchSessionStatus::Working && $physicalSegments !== []) {
+            $lastSegment = $physicalSegments[count($physicalSegments) - 1];
+            if ($lastSegment->isOpen()) {
+                $activeSinceIso = $lastSegment->startAt->format(\DateTimeInterface::ATOM);
+            }
         } elseif ($record->getStatus() === PunchSessionStatus::Working && $segments !== []) {
             $lastSegment = $segments[count($segments) - 1];
             if ($lastSegment->isOpen()) {
                 $activeSinceIso = $lastSegment->startAt->format(\DateTimeInterface::ATOM);
             }
         }
+
+        $billedSummary = $this->formatSegments($segments);
+        $physicalSummary = $this->formatSegments($physicalSegments);
+        $hasPhysicalDeviation = $physicalSummary !== '-' && $physicalSummary !== $billedSummary;
+        $rawStampedBreak = $record->getRawStampedBreakMinutes() > 0
+            ? $record->getRawStampedBreakMinutes()
+            : $record->getStampedBreakMinutes();
 
         $topUp = max(0, $record->getEffectiveBreakMinutes() - $record->getStampedBreakMinutes());
 
@@ -54,7 +67,7 @@ final readonly class TimeRecordViewFormatter
             workDateIso: $record->getWorkDateIso(),
             workDateLabel: $record->getWorkDate()->format('d.m.Y'),
             status: $record->getStatus(),
-            segmentsSummary: $this->formatSegments($segments),
+            segmentsSummary: $billedSummary,
             block1Start: $firstSegment?->startAt->format('H:i'),
             block1End: $firstSegment?->endAt?->format('H:i'),
             block2Start: $secondSegment?->startAt->format('H:i'),
@@ -77,6 +90,17 @@ final readonly class TimeRecordViewFormatter
                 fn (TimeRecordRevisionEntity $rev): TimeRecordRevisionView => $this->formatRevision($rev),
                 $revisions,
             ),
+            physicalSegmentsSummary: $physicalSummary,
+            hasPhysicalDeviation: $hasPhysicalDeviation,
+            rawStampedBreakMinutes: $rawStampedBreak,
+            appliedBreakGraceMinutes: $record->getAppliedBreakGraceMinutes(),
+            plannedShiftSummary: $record->getPlannedShiftSummary(),
+            billingStartChoice: $record->getBillingStartChoice(),
+            billingEndChoice: $record->getBillingEndChoice(),
+            spontaneousOvertimeWithoutBreak: $record->isSpontaneousOvertimeWithoutBreak(),
+            spontaneousOvertimeReason: $record->getSpontaneousOvertimeReason(),
+            spontaneousOvertimeMinutes: $record->getSpontaneousOvertimeMinutes(),
+            statutoryBreakWarningTriggered: $record->isStatutoryBreakWarningTriggered(),
         );
     }
 

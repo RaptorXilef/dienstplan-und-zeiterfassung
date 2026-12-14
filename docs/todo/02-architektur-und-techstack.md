@@ -1,92 +1,99 @@
 # Architektur & Tech-Stack
 
-## 1. Vorhandener Tech-Stack (Repository-Ist-Stand)
+## 1. Vorhandener Tech-Stack (aktueller Projektstand)
 
 ### Backend
 
-- **Framework:** Symfony 7.4 LTS (`symfony/framework-bundle`, `twig-bundle`, `validator`, `console`, `dotenv`, `yaml`)
-- **PHP:** Zielplattform `PHP 8.3.0` (`composer.json -> config.platform.php: 8.3.0` fuer IONOS Shared Hosting), lokale Entwicklung unter PHP 8.6 / XAMPP
+- **Framework:** Symfony 7.4 LTS (`symfony/framework-bundle`, `twig-bundle`, `validator`, `console`, `dotenv`, `yaml`, `security-bundle`, `uid`)
+- **PHP:** Zielplattform `PHP 8.3.0` (`composer.json -> config.platform.php: 8.3.0` fuer IONOS Shared Hosting), lokale Entwicklung unter PHP 8.5.13 / XAMPP
 - **Strictness:** Jede PHP-Datei startet mit `declare(strict_types=1);`
-- **Datenbank / ORM:** Doctrine ORM 3.3, Doctrine Bundle 2.18, MariaDB/MySQL (lokal XAMPP MariaDB 10.4.32, Produktion IONOS MariaDB)
-- **Zusaetzlich zu installieren (ab Phase 2):** `symfony/security-bundle`, `symfony/uid` (UUIDv7), `doctrine/doctrine-migrations-bundle`, fuer PDF-Export spaeter z. B. `dompdf/dompdf` oder Browser-Print-CSS
+- **Datenbank / ORM:** Doctrine ORM 3.3, Doctrine Bundle 2.18, Doctrine Migrations Bundle, MariaDB/MySQL (lokal XAMPP MariaDB 10.4.32, Produktion IONOS MariaDB, Tests via SQLite + Multi-Plattform-Migrationen)
+- **Security & Extensions:** `ext-zip`, `ext-openssl`, `web-auth/webauthn-lib:^5.3` (Passkeys), `chillerlan/php-qrcode` (SVG-QR-Codes); fuer spaeteren serverseitigen PDF-Export optional `dompdf/dompdf` zusaetzlich zum vorhandenen DIN-A4-Browser-Print-CSS
 
 ### Frontend
 
 - **Bundler:** Vite 8.4 + `pentatrion/vite-bundle` 8.2 + `vite-plugin-symfony` 8.2.4
 - **Sprache:** Striktes TypeScript 7 (`strict: true`, `noImplicitAny`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly: true`, `verbatimModuleSyntax: true`) - **kein React, kein Vue, kein SCSS**
-- **Styling:** Natives CSS unter `assets/styles/` mit `@layer base, layout, components, modals;`, CSS-Nesting und `color-mix()`. Kein `!important`.
+- **Styling:** Natives CSS unter `assets/styles/` mit `@layer base, layout, components, modals;`, CSS-Nesting, `color-mix()` und DIN-A4-`@media print`. Kein `!important`.
 
 ### Qualitaetssicherung & CI/CD
 
-- **PHP:** PHP-CS-Fixer (`@Symfony`, `declare_strict_types`, `yoda_style: false`), PHPStan Level 6 (`phpstan-symfony`, `phpstan-doctrine`, `phpstan-phpunit`, `phpstan-disallowed-calls`), PHPUnit 12, Rector 2.9 (Ziel: PHP 8.3)
-- **Architektur-Guard:** Deptrac (Vorlage liegt als `deptrac.yaml.txt` im Repo und wird auf die Ziel-Slices angepasst)
+- **PHP:** PHP-CS-Fixer (`@Symfony`, `declare_strict_types`, `yoda_style: false`), PHPStan Level 6 (`phpstan-symfony`, `phpstan-doctrine`, `phpstan-phpunit`, `phpstan-disallowed-calls`), PHPUnit 12 (mit `bin/phpunit`-Wrapper fuer SQLite/ZIP), Rector 2.9 (Ziel: PHP 8.3)
+- **Architektur-Guard:** Deptrac (`deptrac.yaml`, fest in `composer deptrac` und CI integriert, 0 Verstoesse, 0 Uncovered)
 - **Frontend:** Biome 2.6, `tsc --noEmit`, Knip 6.48 (Unused Code)
-- **Git & Release:** Husky (`pre-commit`, `commit-msg`), Commitlint (Conventional Commits), Release-it, GitHub Actions CI (`ci.yml`) + FTPS-Deployment auf IONOS (`release.yml`)
+- **Git & Release:** Husky (`pre-commit`, `commit-msg`), Commitlint (Conventional Commits), Release-it, GitHub Actions CI (`ci.yml`) + FTPS-Deployment auf IONOS inkl. optionalem automatischem Post-Deploy-Migrationsaufruf (`release.yml`)
 
 ## 2. Architekturprinzipien (KISS + VSA + gezieltes DDD)
 
 - **Vertical Slice Architecture (VSA):** Gliederung nach fachlichen Bounded Contexts. Jeder Slice kapselt seine eigenen Use Cases (Commands/Queries/Handler), DTOs, Controller, Templates und Ports.
-- **Gezieltes DDD:** Reines Domain-Modell nur dort, wo echte Fachregeln liegen (insbesondere `ShiftPlanning` / `TimeTracking`). Keine ueberkonstruierten Abstraktionen fuer simples CRUD.
-- **Strikte Schichtentrennung:**
+- **Gezieltes DDD:** Reines Domain-Modell nur dort, wo echte Fachregeln liegen (insbesondere `SharedKernel/Domain`, `ShiftPlanning/Domain`, `Automation/Domain`, `TimeTracking/Domain`, `AbsenceRequests/Domain`). Keine ueberkonstruierten Abstraktionen fuer simples CRUD.
+- **Strikte Schichtentrennung (durch `deptrac.yaml` erzwungen):**
   - `Domain/`: Reines PHP (Value Objects, Entities, Policies, Domain Services, Repository-Interfaces). **Null** Symfony- oder Doctrine-Imports.
   - `Application/`: Use Cases, Command/Query-DTOs, Ports.
   - `Infrastructure/`: Doctrine-Entities/Mapper/Repositories, File-/ZIP-Adapter, Security-Voter, Controller.
+- **Slice-Kommunikation:** Ausschliesslich ueber schlanke Ports und immutable DTOs unter `src/Contracts/`.
 
-### Ziel-Verzeichnisstruktur unter `src/`
+### Aktuelle Verzeichnisstruktur unter `src/`
 
 ```text
 src/
-├── SharedKernel/             # Value Objects (TimeOfDay, TimeRange, Minutes, IsoWeek, FacilityId), Clock
-├── Contracts/                # Schlanke Read-DTOs / Schnittstellen zwischen Slices (Deptrac-ueberwacht)
-├── Identity/                 # Benutzerkonten, Authentifizierung, Rollen, Facility-Zuordnung, Voter
-├── Facility/                 # Einrichtungen (Tenants), StorageMode (DB vs. File/ZIP), Bereiche/Etagen,
-│                             # Pausen-Variante, Keyword-Farben, Druck-/Detailgrad-Einstellungen
-├── StaffManagement/          # Mitarbeitende, Vertragsstunden-Historie, Jugendlich-Flag, Konten-Startwerte
-├── ShiftPlanning/            # Kern-DDD-Slice: Wochenplaene, Dienstbloecke, Pausen-Engine,
-│                             # Arbeitszeit-/Salden-Engine, Live-Plausibilitaetspruefung
-├── WorkspaceStorage/         # Dual-Storage-Adapter: Doctrine-Persistenz vs. versionierter JSON/ZIP-Export/Import
-├── Reporting/                # Read-Models & Projektionen: Zeiterfassung, Etagenplan, Einzel-MA-Zeitraum,
-│                             # Jahreszusammenfassung, Print/PDF-Ansichten
-└── Automation/               # Spaeter (Phase 5): Wochenvorlagen, feste Muster, rollende Dienste, Mindestbesetzung
+├── SharedKernel/             # Pure Domain Value Objects (TimeOfDay, TimeRange, Minutes, IsoWeek, UUID-IDs, ClockInterface) + Infrastructure (SystemClock, UuidV7)
+├── Contracts/                # Schlanke Read-DTOs / Ports zwischen Slices (Deptrac-ueberwacht)
+├── Identity/                 # 6-stufiges RBAC, PermissionGroups, Delegationen, Voter, MFA (TOTP RFC 6238 + Passkeys), Audit-Log, Setup/System/Deploy
+├── Facility/                 # Traeger (Carriers), Einrichtungen (Tenants), StorageMode (DB vs. File/ZIP), Bereiche/Etagen, Pausen-Variante, Keyword-Farben, Einstellungen
+├── StaffManagement/          # Mitarbeitende, Qualifikationen, Vertragsstunden, Startkonten (persistenzentkoppelt)
+├── ShiftPlanning/            # Kern-DDD-Slice: Wochenplaene, Dienstbloecke, Pausen-/Arbeitszeit-/Salden-Engine, Live-Validierung, Diensttausch & Vertretung
+├── WorkspaceStorage/         # Dual-Storage-Adapter: Doctrine-Persistenz vs. versionierter JSON/ZIP-Export/Import + Moduswechsel
+├── Reporting/                # Read-Models & Projektionen: Monats-Zeiterfassung, Etagen-/Bereichsplan, Einzel-MA-Zeitraum, Jahreszusammenfassung, Jahreswechsel, Print-CSS
+├── Automation/               # Pure Domain (Besetzungspruefung, Vorlagen, Muster, Rollende Dienste, regelbasierter Auto-Scheduler) + Automatisierungs-Hub
+├── TimeTracking/             # Pure Domain (PunchStateMachine, TrackedWorkTimeCalculator, Alerts) + Optionale Live-Stempeluhr, Revisionshistorie & Vier-Augen-Freigabe
+└── AbsenceRequests/          # Pure Domain (Kontingente, Zeitraum-Expander) + Urlaubs-/Mehrzeit-/Zeitkorrektur-Antraege & Krankmeldungs-Assistent
+
 ```
 
 ## 3. Dual-Storage-Konzept (pro Einrichtung umschaltbar)
 
-Das Umschalten zwischen **Datenbank-Modus** und **Datei-/Session-Modus** erfolgt **pro Einrichtung** (`Facility.storageMode`).
+Das Umschalten zwischen **Datenbank-Modus** (`database`) und **Datei-/Session-Modus** (`file_zip`) erfolgt **pro Einrichtung** (`Facility.storageMode`).
 
 ### 3.1 Technische Trennung ueber Ports & Adapters
 
-- Alle Use Cases in `StaffManagement`, `ShiftPlanning` und `Reporting` arbeiten gegen ein gemeinsames Port-Interface (z. B. `PlanningWorkspaceRepositoryInterface`).
-- Ein `StorageModeResolver` waehlt anhand der aktiven Einrichtung die passende Implementierung:
-  - **`DatabaseWorkspaceAdapter`:** Liest und schreibt ueber Doctrine ORM in MariaDB/MySQL (Mandanten-Isolation ueber `facility_id` in jeder Query).
-  - **`FileSessionWorkspaceAdapter`:** Speichert **keine** Mitarbeiter- oder Dienstplandaten in der Datenbank. Beim Oeffnen laedt die Leitung ihre lokale `.zip`-Arbeitsdatei hoch; Aenderungen werden im Client/fluechtiger Session gehalten und beim Speichern als neue, versionierte `.zip`-Datei heruntergeladen.
+- Alle planungsbezogenen Use Cases in `StaffManagement`, `ShiftPlanning`, `Reporting` und `Automation` arbeiten gegen das gemeinsame Port-Interface `PlanningWorkspaceRepositoryInterface` in `src/Contracts/Workspace/`.
+- `DelegatingWorkspaceRepository` waehlt anhand der aktiven Einrichtung automatisch die passende Implementierung:
+- **`DatabaseWorkspaceAdapter`:** Liest und schreibt transaktional ueber Doctrine ORM in MariaDB/MySQL (Mandanten-Isolation ueber `facility_id` in jeder Query).
+- **`FileSessionWorkspaceAdapter`:** Speichert **keine** operativen Mitarbeiter-, Plan- oder Automationsdaten in der Datenbank. Beim Oeffnen laedt die Leitung ihre lokale `.zip`-Arbeitsdatei hoch; Aenderungen werden in fluechtiger Symfony-Session gehalten (mit Dirty-Flag) und beim Speichern als neue, versionierte `.zip`-Datei heruntergeladen.
+
+- **Guardrail fuer kollaborative Workflows:** Live-Stempeluhr (`TimeTracking`), asynchrone Abwesenheits-/Zeitkorrektur-Antraege (`AbsenceRequests`) und Diensttausch-Vorschlaege (`ShiftChangeProposal`) erfordern den Datenbank-Modus (`database`). Der Krankmeldungs-Assistent, Planung, Reports, Vorlagen und Auto-Scheduler laufen in beiden Modi.
 
 ### 3.2 Format der Arbeitsdatei (`.zip`)
 
-Ein ZIP-Archiv mit strukturierter JSON-Datei (kompakt, pruefbar, abwaertskompatibel):
+Ein ZIP-Archiv mit strukturierter JSON-Datei (kompakt, pruefbar, abwaertskompatibel, inkl. Zip-Slip- und 10-MB-Groessenschutz):
 
-- `manifest.json`: `schema_version` (z. B. `"1.0"`), `app_version`, `facility_type`, `exported_at`, `checksum_sha256`
+- `manifest.json`: `schema_version` (`"1.0"`), `app_version`, `facility_id`, `planning_year`, `exported_at`, `checksum_sha256`
 - `workspace.json`:
-  - `facility`: Einstellungen, Bereiche/Etagen, Pausen-Variante, Keyword-Farben, Feiertage/freie Tage
-  - `staff`: Mitarbeitende, Stammdaten, Konten-Startwerte
-  - `weeks`: KW 1-53 (Einrichtungs-Tagesinfos, Dienstbloecke, Tagesnotizen, Korrekturen)
+- `facility`: Einstellungen, Bereiche/Etagen, Pausen-Variante, Keyword-Farben, Feiertage/freie Tage
+- `staff`: Mitarbeitende, Stammdaten, Qualifikationen, Konten-Startwerte
+- `weeks`: KW 1-53 (Einrichtungs-Tagesinfos, Dienstbloecke, Tagesnotizen, Korrekturen, Bemerkungs-Overrides, ab Phase 7C Ist-Abweichungen)
+- `automation`: Schichttypen, Besetzungsregeln, Vorlagen, Muster, Rollende Dienste, Fairness-/Monatslimits, Mitarbeiter-Planungsprofile
+
 - Optional: Passwort-Schutz / Verschluesselung der Arbeitsdatei als spaetere Ausbaustufe.
 
 ### 3.3 Modus-Wechsel pro Einrichtung
 
-- **DB -&gt; Datei-Modus:** Exportiert den kompletten Einrichtungsstand als `.zip`, optional mit anschliessendem Loeschen der operativen Personal-/Plandaten aus der DB (nach expliziter Bestaetigung im `<dialog>`).
-- **Datei -&gt; DB-Modus:** Importiert eine validierte `.zip`-Datei atomar in die Datenbank der Einrichtung.
+- **DB -> Datei-Modus:** Exportiert den kompletten Einrichtungsstand als `.zip`, optional mit anschliessendem Loeschen der operativen Personal-/Plandaten aus der DB (nach expliziter Bestaetigung im `<dialog>`). Dabei werden DB-only-Funktionen wie `timeTrackingEnabled` und `autoApproveHourlyOvertimeReduction` automatisch deaktiviert.
+- **Datei -> DB-Modus:** Importiert eine validierte `.zip`-Datei (oder den aktiven Session-Stand) atomar in die Datenbank der Einrichtung und leert die fluechtige Session-Kopie.
 
 ## 4. Sicherheit, CSP & UX-Leitplanken (aus `GEMINI.md`)
 
 - Strikte CSP: Keine Inline-Event-Handler (`onclick=`, `oninput=`) in Twig oder JS/TS.
-- Twig Auto-Escaping immer aktiv (`|raw` vermeiden).
-- Keine nativen `alert()`, `confirm()`, `prompt()` - stattdessen zugangliche `<dialog>`-Modals und Toast-Benachrichtigungen.
+- Twig Auto-Escaping immer aktiv (`|raw` vermeiden; TOTP-QR-Codes ueber eigenen `image/svg+xml`-Endpunkt).
+- Keine nativen `alert()`, `confirm()`, `prompt()` - stattdessen zugaengliche `<dialog>`-Modals und Toast-Benachrichtigungen.
+- TOTP-Secrets werden mit dediziertem `APP_ENCRYPTION_KEY` (AES-256-GCM, versioniert `v2:`, Rotations-Fallback ueber `APP_ENCRYPTION_KEY_PREVIOUS`) verschluesselt.
 - Keine echten personenbezogenen Daten in Tests, Fixtures, Logs oder im Git-Repo.
 - Keine Secrets in committeten `.env*`-Dateien.
 
 ## 5. Betrieb ohne CLI / SSH (IONOS Shared Hosting & Free-Hoster)
 
-- **Kein Konsolenzwang:** Alle Erstinstallations- und Wartungsaufgaben (DB-Migrationen, ersten Superadmin anlegen, Cache leeren, Schluesselrotation, Notfall-Reset) muessen vollstaendig per FTP + Browser bedienbar sein (CLI-Befehle bleiben als optionale Alternative erhalten).
-- **Erst-Setup (`/setup`):** Erkennt fehlende DB-Tabellen oder fehlenden Superadmin, fuehrt Migrationen aus und legt den ersten Superadmin an. In `prod` durch `APP_SETUP_TOKEN` (per FTP in `.env.prod.local`) geschuetzt; nach erfolgreichem Abschluss dauerhaft gesperrt (`404`).
+- **Kein Konsolenzwang:** Alle Erstinstallations-, Update- und Wartungsaufgaben (DB-Migrationen, ersten Superadmin anlegen, Cache leeren, Schluesselrotation, Notfall-Reset) sind vollstaendig per FTP + Browser bzw. GitHub Actions bedienbar (CLI-Befehle bleiben als optionale Alternative erhalten).
+- **Erst-Setup (`/setup`):** Erkennt fehlende DB-Tabellen oder fehlenden Superadmin, fuehrt Migrationen direkt in PHP aus und legt den ersten Superadmin an. In `prod` durch `APP_SETUP_TOKEN` (per FTP in `.env.prod.local`) geschuetzt; nach erfolgreichem Abschluss dauerhaft gesperrt (`404`).
 - **Superadmin-Wartungsbereich (`/admin/system`):** Exklusiv fuer `ROLE_SUPER_ADMIN`. Jede ausfuehrende Wartungsaktion erfordert frische Step-Up-Bestaetigung (aktuelles Passwort + frischer TOTP-Code ODER frische Passkey-Bestaetigung) und schreibt einen Audit-Log-Eintrag.
+- **Automatisierte Post-Deploy-Migration (`/deploy/migrate` & `/deploy`):** Isolierte `deploy`-Firewall (`security: false` vor `main`, unabhaengig von `app_user`), geschuetzt durch `APP_DEPLOY_TOKEN` + DB-unabhaengiges Rate-Limit (deaktiviert = `404`). Wird von `.github/workflows/release.yml` nach FTPS-Upload automatisch aufgerufen und steht als Browser-Fallback bereit.

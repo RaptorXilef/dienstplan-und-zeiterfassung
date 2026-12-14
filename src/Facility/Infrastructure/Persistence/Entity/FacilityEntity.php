@@ -29,6 +29,21 @@ class FacilityEntity
     public const int MAX_PLANNING_YEAR = 2100;
     public const int MIN_DETAIL_LEVEL = 1;
     public const int MAX_DETAIL_LEVEL = 6;
+    public const int MIN_PUNCH_DEVIATION_THRESHOLD = 0;
+    public const int MAX_PUNCH_DEVIATION_THRESHOLD = 60;
+    public const int DEFAULT_PUNCH_DEVIATION_THRESHOLD = 5;
+    public const int MIN_BREAK_GRACE_PERIOD = 0;
+    public const int MAX_BREAK_GRACE_PERIOD = 30;
+    public const int DEFAULT_BREAK_GRACE_PERIOD = 10;
+    public const int MIN_ALERT_WINDOW_DAYS = 7;
+    public const int MAX_ALERT_WINDOW_DAYS = 365;
+    public const int DEFAULT_ALERT_WINDOW_DAYS = 30;
+    public const int MIN_BREAK_WARNING_ALERT_COUNT = 1;
+    public const int MAX_BREAK_WARNING_ALERT_COUNT = 50;
+    public const int DEFAULT_BREAK_WARNING_ALERT_COUNT = 3;
+    public const int MIN_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 15;
+    public const int MAX_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 1200;
+    public const int DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 120;
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
@@ -69,6 +84,21 @@ class FacilityEntity
 
     #[ORM\Column(name: 'auto_approve_hourly_overtime_reduction', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $autoApproveHourlyOvertimeReduction = false;
+
+    #[ORM\Column(name: 'punch_deviation_prompt_threshold_minutes', type: Types::SMALLINT, options: ['default' => self::DEFAULT_PUNCH_DEVIATION_THRESHOLD])]
+    private int $punchDeviationPromptThresholdMinutes = self::DEFAULT_PUNCH_DEVIATION_THRESHOLD;
+
+    #[ORM\Column(name: 'break_grace_period_minutes', type: Types::SMALLINT, options: ['default' => self::DEFAULT_BREAK_GRACE_PERIOD])]
+    private int $breakGracePeriodMinutes = self::DEFAULT_BREAK_GRACE_PERIOD;
+
+    #[ORM\Column(name: 'alert_window_days', type: Types::SMALLINT, options: ['default' => self::DEFAULT_ALERT_WINDOW_DAYS])]
+    private int $alertWindowDays = self::DEFAULT_ALERT_WINDOW_DAYS;
+
+    #[ORM\Column(name: 'break_warning_alert_threshold_count', type: Types::SMALLINT, options: ['default' => self::DEFAULT_BREAK_WARNING_ALERT_COUNT])]
+    private int $breakWarningAlertThresholdCount = self::DEFAULT_BREAK_WARNING_ALERT_COUNT;
+
+    #[ORM\Column(name: 'spontaneous_overtime_alert_threshold_minutes', type: Types::SMALLINT, options: ['default' => self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES])]
+    private int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -196,6 +226,31 @@ class FacilityEntity
         return $this->autoApproveHourlyOvertimeReduction;
     }
 
+    public function getPunchDeviationPromptThresholdMinutes(): int
+    {
+        return $this->punchDeviationPromptThresholdMinutes;
+    }
+
+    public function getBreakGracePeriodMinutes(): int
+    {
+        return $this->breakGracePeriodMinutes;
+    }
+
+    public function getAlertWindowDays(): int
+    {
+        return $this->alertWindowDays;
+    }
+
+    public function getBreakWarningAlertThresholdCount(): int
+    {
+        return $this->breakWarningAlertThresholdCount;
+    }
+
+    public function getSpontaneousOvertimeAlertThresholdMinutes(): int
+    {
+        return $this->spontaneousOvertimeAlertThresholdMinutes;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -234,6 +289,11 @@ class FacilityEntity
         bool $timeTrackingEnabled = false,
         OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
         bool $autoApproveHourlyOvertimeReduction = false,
+        int $punchDeviationPromptThresholdMinutes = self::DEFAULT_PUNCH_DEVIATION_THRESHOLD,
+        int $breakGracePeriodMinutes = self::DEFAULT_BREAK_GRACE_PERIOD,
+        int $alertWindowDays = self::DEFAULT_ALERT_WINDOW_DAYS,
+        int $breakWarningAlertThresholdCount = self::DEFAULT_BREAK_WARNING_ALERT_COUNT,
+        int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -260,6 +320,26 @@ class FacilityEntity
             throw new \InvalidArgumentException('Die automatische Genehmigung fuer stundenweisen Mehrzeitabbau erfordert den Datenbank-Modus.');
         }
 
+        if ($punchDeviationPromptThresholdMinutes < self::MIN_PUNCH_DEVIATION_THRESHOLD || $punchDeviationPromptThresholdMinutes > self::MAX_PUNCH_DEVIATION_THRESHOLD) {
+            throw new \InvalidArgumentException(sprintf('Die Rueckfrage-Schwelle bei Stempelabweichung muss zwischen %d und %d Minuten liegen.', self::MIN_PUNCH_DEVIATION_THRESHOLD, self::MAX_PUNCH_DEVIATION_THRESHOLD));
+        }
+
+        if ($breakGracePeriodMinutes < self::MIN_BREAK_GRACE_PERIOD || $breakGracePeriodMinutes > self::MAX_BREAK_GRACE_PERIOD) {
+            throw new \InvalidArgumentException(sprintf('Die Pausen-Karenzzeit muss zwischen %d und %d Minuten liegen.', self::MIN_BREAK_GRACE_PERIOD, self::MAX_BREAK_GRACE_PERIOD));
+        }
+
+        if ($alertWindowDays < self::MIN_ALERT_WINDOW_DAYS || $alertWindowDays > self::MAX_ALERT_WINDOW_DAYS) {
+            throw new \InvalidArgumentException(sprintf('Der Betrachtungszeitraum fuer Leitungs-Alarme muss zwischen %d und %d Tagen liegen.', self::MIN_ALERT_WINDOW_DAYS, self::MAX_ALERT_WINDOW_DAYS));
+        }
+
+        if ($breakWarningAlertThresholdCount < self::MIN_BREAK_WARNING_ALERT_COUNT || $breakWarningAlertThresholdCount > self::MAX_BREAK_WARNING_ALERT_COUNT) {
+            throw new \InvalidArgumentException(sprintf('Die Alarmschwelle fuer Pausen-Hinweise muss zwischen %d und %d liegen.', self::MIN_BREAK_WARNING_ALERT_COUNT, self::MAX_BREAK_WARNING_ALERT_COUNT));
+        }
+
+        if ($spontaneousOvertimeAlertThresholdMinutes < self::MIN_SPONTANEOUS_OVERTIME_ALERT_MINUTES || $spontaneousOvertimeAlertThresholdMinutes > self::MAX_SPONTANEOUS_OVERTIME_ALERT_MINUTES) {
+            throw new \InvalidArgumentException(sprintf('Die Alarmschwelle fuer spontane Mehrzeit muss zwischen %d und %d Minuten liegen.', self::MIN_SPONTANEOUS_OVERTIME_ALERT_MINUTES, self::MAX_SPONTANEOUS_OVERTIME_ALERT_MINUTES));
+        }
+
         $this->name = $trimmedName;
         $this->type = $type;
         $this->planningYear = $planningYear;
@@ -270,6 +350,11 @@ class FacilityEntity
             ? $overtimeCalculationSource
             : OvertimeCalculationSource::Schedule;
         $this->autoApproveHourlyOvertimeReduction = $autoApproveHourlyOvertimeReduction;
+        $this->punchDeviationPromptThresholdMinutes = $punchDeviationPromptThresholdMinutes;
+        $this->breakGracePeriodMinutes = $breakGracePeriodMinutes;
+        $this->alertWindowDays = $alertWindowDays;
+        $this->breakWarningAlertThresholdCount = $breakWarningAlertThresholdCount;
+        $this->spontaneousOvertimeAlertThresholdMinutes = $spontaneousOvertimeAlertThresholdMinutes;
 
         if ($keywordColorGroups !== null) {
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);

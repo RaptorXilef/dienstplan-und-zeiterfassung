@@ -1,30 +1,33 @@
 # Fachlogik & Rechenkern (Excel-Migration)
 
-Alle Berechnungen liegen als reines PHP ohne Framework- oder Doctrine-Abhaengigkeiten im Domain-Kern. Zeiten werden intern als ganze Minuten (Integer) bzw. exakte Value Objects verwaltet, um Rundungsfehler zu vermeiden.
+Alle Berechnungen liegen als reines PHP ohne Framework- oder Doctrine-Abhaengigkeiten im Domain-Kern (`src/SharedKernel/Domain/`, `src/ShiftPlanning/Domain/`). Zeiten werden intern als ganze Minuten (Integer) bzw. exakte Value Objects verwaltet, um Rundungsfehler zu vermeiden.
 
 ## 1. Einrichtungsdaten & Globale Einstellungen
 
 - **Planungsjahr:** z. B. 2026 / 2027 (Kalenderwochen 1 bis 52 bzw. 53; Montag bis Freitag).
 - **Einrichtungstyp:** `Hort`, `Kindertagesstaette`, `Schule`.
-- **Einrichtungsname** und optionale **Bereiche / Etagen / Gruppen** (Erweiterung gegenueber Excel fuer gefilterte Ansichten).
+- **Einrichtungsname**, optionaler **Traeger** und optionale **Bereiche / Etagen / Gruppen** (Erweiterung gegenueber Excel fuer gefilterte Ansichten).
 - **Speichermodus pro Einrichtung:** `database` oder `file_zip`.
 - **Pausen-Berechnungsmodus:**
-  - `Variante 1`: Minutengenaue Pausenberechnung (anhand der Arbeitszeit-Schwellen).
-  - `Variante 2`: Gesamtabzug nach Stufenmodell.
+  - `Variante 1` (`MinuteExact`): Minutengenaue Pausenberechnung (anhand der Arbeitszeit-Schwellen).
+  - `Variante 2` (`FullDeduction`): Gesamtabzug nach Stufenmodell.
 - **Keyword-Farbgruppen:** Konfigurierbare Schluesselwoerter fuer farbige Hervorhebung in der Tagesnotiz-Zeile (z. B. Urlaub, Krank, Fortbildung, Schule, Frei).
-- **Anzeige- & Druck-Detailgrad:** 6 stufenweise Detailgrade (von reinen Dienstzeiten bis hin zu vollstaendigen Leitungsdaten inkl. Krankheits- und Bildungsurlaubszaehlern).
+- **Anzeige- & Druck-Detailgrad:** 6 stufenweise Detailgrade (von reinen Dienstzeiten bis hin zu vollstaendigen Leitungsdaten inkl. Krankheits- und Bildungsurlaubszaehlern, rollengefiltert).
+- **Optionale Erweiterungen (nur DB-Modus):** Stempeluhr (`timeTrackingEnabled`), Mehrzeit-Berechnungsquelle (`Schedule` Standard vs. `TrackedTime`), automatische Genehmigung fuer stundenweisen Mehrzeitabbau (`autoApproveHourlyOvertimeReduction`), Abweichungsschwelle fuer Check-in/Check-out-Rueckfragen, Pausen-Karenzzeit und Leitungs-Alarmschwellen.
 
 ## 2. Mitarbeiter-Stammdaten & Startwerte
 
 Pro Mitarbeiter (in Excel bisher bis zu 70 Plaetze, in der Web-App dynamisch):
 
-- Name, Personalnummer (optional), zugeordneter Bereich/Etage
-- Jugendlich-Status (`unter 18 Jahre`: Ja/Nein -> steuert ArbZG vs. JArbSchG)
+- Name, Personalnummer (optional), zugeordneter Stammbereich/Etage + optionale Vertretungsbereiche ("Springer")
+- Jugendlich-Status (`unter 18 Jahre`: Ja/Nein -> steuert ArbZG vs. JArbSchG; ab Phase 8A zusaetzlich tagesgenau aus `birthDate` abgeleitet)
+- Qualifikation (`Fachkraft`, `Ergaenzungskraft`, `Auszubildender`, `Schueler/Praktikant`; ab Phase 8A feingranularer Bildungsstand + explizites Fachkraft-Flag) & `isKeyHolder`
 - Vertrags-Wochenarbeitstage (`1` bis `5`)
 - Vertrags-Wochenstunden (`1` bis `60`, dezimal, z. B. `39.4`)
   - Pro Woche und Tag (Mo-Fr) ueberschreibbar (`BA..BE`); Wochen-Sollstunden (`BF`) ergeben sich als Durchschnitt der Tageswerte Mo-Fr (wird nur angesetzt, wenn in der Woche mindestens ein Eintrag existiert, sonst 0).
+  - Ab Phase 8A zusaetzlich zeitraumbezogene Vertragsphasen (`von - bis`), individuelle Tagesstunden-Verteilung (z. B. 4x 6h + 1x 8h), flexible 3-/4-Tage-Woche (inkl. externer Tage wie `IT-Tag`) sowie Ein-/Austrittsdatum.
 - Startwerte fuer Jahresanfang / Uebertrag:
-  - Jahresurlaub + Resturlaub Vorjahr
+  - Jahresurlaub (2 Nachkommastellen) + Resturlaub Vorjahr
   - Ueberstunden-/Mehrarbeitszeit-Uebertrag
   - AZV-Tage (Arbeitszeitverkuerzung)
   - Regenerationstage (RT)
@@ -39,6 +42,8 @@ Pro Arbeitstag (Mo-Fr) existieren:
 - **Tagesnotiz / Abwesenheits-Code:** z. B. `Urlaub`, `U`, `AZV`, `RT`, `Krank`, `K`, `Schule`, `S`, `Frei`, `ohnePause`, `oP`, oder anteilige Codes (`0,25`, `0,5`, `0,50`, `0,75`).
 - **Manuelle Pausenkorrektur:** Ganze Minuten (`V9:Z9`), die auf die berechnete Pause addiert werden.
 - **Manuelle Mehrzeit-Korrektur (`AU..AY`):** Pro Tag als Dezimalstunden (`-100` bis `100`) und/oder Zeitwert (`HH:MM`).
+- **Zeiterfassungs-Bemerkungs-Override (`Zeiterfassung` Spalte `T` / `timesheetRemarkOverride`):** Leer (automatisch ausgeschrieben), `"x"` (ausgeblendet) oder individueller Text.
+- **Ist-Korrektur im 3-Ebenen-Modell (Phase 7C):** Optionaler tatsaechlicher Abweichungsblock (`actualBlock1/2`, Grund) fuer den Standard-Planmodus, ohne den Original-Dienstplan zu ueberschreiben.
 
 ## 4. Pausen-Engine (ArbZG & JArbSchG)
 
@@ -47,14 +52,14 @@ Pro Arbeitstag (Mo-Fr) existieren:
 Automatische Pause ist `0`, wenn mindestens eine Bedingung greift:
 
 - Einrichtungsweiter Tag ist `Frei` oder `Feiertag`
-- Tagesnotiz ist `ohnePause` oder `oP`
+- Tagesnotiz ist `ohnePause`, `ohne Pause` oder `oP`
 - Tagesnotiz steht in `Listen!C:C` (voll bezahlte Abwesenheit) oder `Listen!E:E` (0-Stunden-Abwesenheit)
 
 ### 4.2 Erwachsene (`Jugendlich = Nein`, ArbZG)
 
 - **Schwellenwert Blockdauer:** `6:00 h` (`360 min`), Maximalpause bei Blockaddition: `45 min`.
 - **Fall A - Beide Einzelbloecke kleiner 6:00 h:**
-  - Betrachte Gesamtarbeitszeit des Tages (`Brutto`, `AA9`) ueber `PauseZeitErw`.
+  - Betrachte Gesamtarbeitszeit des Tages (`Brutto`, `AA9`) ueber `PauseZeitErw` (`> 6:00 h` -> `30 min`, `> 9:00 h` -> `45 min`).
   - Bei geteiltem Dienst: Berechne Zwischenzeit `Luecke = Block2.Start - Block1.Ende`.
   - Ist `Luecke < 14:30 min` (870 Sekunden), wird die Zwischenzeit NICHT als Pause angerechnet -> voller Pausenanspruch aus Tabelle.
   - Ist `Luecke >= 14:30 min`, wird `Luecke` vom Pausenanspruch abgezogen: `max(0, Tabellenpause - Luecke)`.
@@ -64,7 +69,7 @@ Automatische Pause ist `0`, wenn mindestens eine Bedingung greift:
 ### 4.3 Jugendliche (`Jugendlich = Ja`, JArbSchG)
 
 - **Schwellenwert Blockdauer:** `4:30 h` (`270 min`), Maximalpause bei Blockaddition: `60 min`.
-- **Logik:** Identische Fallunterscheidung wie bei Erwachsenen (Fall A mit `14:30 min`-Schwelle fuer Zwischenpausen; Fall B blockweise gedeckelt bei `60 min`), jedoch gegen `PauseZeitJug`.
+- **Logik:** Identische Fallunterscheidung wie bei Erwachsenen (Fall A mit `14:30 min`-Schwelle fuer Zwischenpausen; Fall B blockweise gedeckelt bei `60 min`), jedoch gegen `PauseZeitJug` (`> 4:30 h` -> `30 min`, `> 6:00 h` -> `60 min`).
 
 ### 4.4 Manuelle Korrektur
 
@@ -110,7 +115,7 @@ Alle Konten werden chronologisch von Woche 1 bis Woche 52/53 fortgeschrieben (St
 - **Kumulierte Zaehler (aufsteigend):**
   - Bildungsurlaub (`AN`): `Bildungsurlaub`, `BU`
   - Krank (`AO`): `Krank`, `K`
-  - Kindkrank (`AP`): `Kindkrank`, `KK`, `Krank Kind` (Hinweis: Excel hatte hier in `AP11..AP215` einen Copy-Paste-Bug ohne `Krank Kind` - in der Web-App fuer alle Mitarbeitenden einheitlich unterstuetzen!)
+  - Kindkrank (`AP`): `Kindkrank`, `KK`, `Krank Kind` (Hinweis: Excel hatte hier in `AP11..AP215` einen Copy-Paste-Bug ohne `Krank Kind` - in der Web-App fuer alle Mitarbeitenden einheitlich unterstuetzt!)
   - Krank mit Attest (`AQ`): `Krank mit Attest`, `KA`
   - Karenztag (`AR`): `Karenztag`, `KO`, `Krank ohne Attest`
 
@@ -131,15 +136,15 @@ Pro Mitarbeiter und Datum (Mo-Fr ueber KW 1-53) werden fuer die Zeiterfassung ag
 
 - Kalenderwoche, Datum, Mitarbeitername
 - Dienstblock 1 (`von`/`bis`), Dienstblock 2 (`von`/`bis`)
-- Notiz / Abwesenheitscode
+- Notiz / Abwesenheitscode (plus optionaler Bemerkungs-Override)
 - Berechnete Pause (Minuten)
-- Netto-Arbeitszeit
+- Netto-Arbeitszeit (aus Plan, Ist-Korrektur oder gestempelter Ist-Zeit je nach Einrichtungsmodus)
 - Gueltige Wochenstunden & effektive Arbeitstage
 - Tageskorrektur (Dezimal + Zeitwert)
 
 ## 9. Abwesenheits- & Notiz-Kategorien (aus Blatt `Listen`)
 
-Die Codes werden in 5 fachliche Kategorien mit konfigurierbarer Mapping-Tabelle abgebildet (Groß-/Kleinschreibung im Domain-Kern robust normalisieren):
+Die Codes werden in 5 fachliche Kategorien mit konfigurierbarer Mapping-Tabelle abgebildet (Gross-/Kleinschreibung und Umlaute im Domain-Kern robust normalisiert):
 
 1. **Voll bezahlte Abwesenheit (`Listen!C:C`, Brutto = TagesSoll, Pause = 0):**
    - `AE`, `AZV`, `Bildungsurlaub`, `BU`, `BlockSchule`, `BS`, `Feiertag`, `Fobi`, `Fortbildung`, `HO`, `Homeoffice`, `KA`, `Karenztag`, `KO`, `Kindkrank`, `KK`, `Krank`, `K`, `Krank mit Attest`, `Regenerationstag`, `RT`, `Urlaub`, `U` (sowie ggf. weitere Einrichtungs-Codes wie `Team Fobi`, `T-Fobi`, `Team-Fortbildung`)

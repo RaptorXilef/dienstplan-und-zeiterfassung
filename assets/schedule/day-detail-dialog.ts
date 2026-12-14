@@ -23,6 +23,12 @@ export class DayDetailDialogController {
   private readonly weeklyWorkDaysInput: HTMLInputElement;
   private readonly overtimeDecimalInput: HTMLInputElement | null;
   private readonly overtimeTimeInput: HTMLInputElement | null;
+  private readonly actualBlock1StartInput: HTMLInputElement | null;
+  private readonly actualBlock1EndInput: HTMLInputElement | null;
+  private readonly actualBlock2StartInput: HTMLInputElement | null;
+  private readonly actualBlock2EndInput: HTMLInputElement | null;
+  private readonly actualBreakInput: HTMLInputElement | null;
+  private readonly actualReasonInput: HTMLInputElement | null;
   private activeContext: DayDetailDialogContext | null = null;
 
   public constructor(dialog: HTMLDialogElement) {
@@ -68,6 +74,14 @@ export class DayDetailDialogController {
     this.overtimeTimeInput = dialog.querySelector<HTMLInputElement>(
       '[data-dialog-field="manualOvertimeCorrectionTime"]'
     );
+    this.actualBlock1StartInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock1Start"]');
+    this.actualBlock1EndInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock1End"]');
+    this.actualBlock2StartInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock2Start"]');
+    this.actualBlock2EndInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock2End"]');
+    this.actualBreakInput = dialog.querySelector<HTMLInputElement>(
+      '[data-dialog-field="actualBreakCorrectionMinutes"]'
+    );
+    this.actualReasonInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualCorrectionReason"]');
 
     this.bindEvents();
   }
@@ -94,6 +108,26 @@ export class DayDetailDialogController {
       this.overtimeTimeInput.value = formatSignedMinutes(context.state.manualOvertimeCorrectionMinutes);
     }
 
+    if (this.actualBlock1StartInput) {
+      this.actualBlock1StartInput.value = context.state.actualBlock1Start;
+    }
+    if (this.actualBlock1EndInput) {
+      this.actualBlock1EndInput.value = context.state.actualBlock1End;
+    }
+    if (this.actualBlock2StartInput) {
+      this.actualBlock2StartInput.value = context.state.actualBlock2Start;
+    }
+    if (this.actualBlock2EndInput) {
+      this.actualBlock2EndInput.value = context.state.actualBlock2End;
+    }
+    if (this.actualBreakInput) {
+      this.actualBreakInput.value =
+        context.state.actualBreakCorrectionMinutes !== null ? String(context.state.actualBreakCorrectionMinutes) : '';
+    }
+    if (this.actualReasonInput) {
+      this.actualReasonInput.value = context.state.actualCorrectionReason;
+    }
+
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
@@ -101,7 +135,18 @@ export class DayDetailDialogController {
   }
 
   private bindEvents(): void {
-    for (const input of [this.block2StartInput, this.block2EndInput]) {
+    const timeInputs = [
+      this.block2StartInput,
+      this.block2EndInput,
+      this.actualBlock1StartInput,
+      this.actualBlock1EndInput,
+      this.actualBlock2StartInput,
+      this.actualBlock2EndInput,
+    ];
+    for (const input of timeInputs) {
+      if (!input) {
+        continue;
+      }
       input.addEventListener('blur', () => {
         input.value = normalizeTimeInput(input.value);
       });
@@ -172,6 +217,37 @@ export class DayDetailDialogController {
       overtimeMinutes = parsedTime;
     }
 
+    const actualBlock1Start = normalizeTimeInput(this.actualBlock1StartInput?.value ?? '');
+    const actualBlock1End = normalizeTimeInput(this.actualBlock1EndInput?.value ?? '');
+    const actualBlock2Start = normalizeTimeInput(this.actualBlock2StartInput?.value ?? '');
+    const actualBlock2End = normalizeTimeInput(this.actualBlock2EndInput?.value ?? '');
+
+    if ((actualBlock1Start !== '') !== (actualBlock1End !== '')) {
+      this.showError('Fuer Ist Block 1 muessen Beginn und Ende gemeinsam angegeben werden.');
+      return;
+    }
+    if ((actualBlock2Start !== '') !== (actualBlock2End !== '')) {
+      this.showError('Fuer Ist Block 2 muessen Beginn und Ende gemeinsam angegeben werden.');
+      return;
+    }
+    if (actualBlock2Start !== '' && actualBlock1Start === '') {
+      this.showError('Fuer Ist Block 2 muss zuerst Ist Block 1 angegeben werden.');
+      return;
+    }
+
+    let actualBreakCorrectionMinutes: number | null = null;
+    const actualBreakRaw = (this.actualBreakInput?.value ?? '').trim();
+    if (actualBreakRaw !== '') {
+      const parsedActualBreak = Number.parseInt(actualBreakRaw, 10);
+      if (!Number.isInteger(parsedActualBreak) || parsedActualBreak < -480 || parsedActualBreak > 480) {
+        this.showError('Die Ist-Pausenkorrektur muss zwischen -480 und 480 Minuten liegen.');
+        return;
+      }
+      actualBreakCorrectionMinutes = parsedActualBreak;
+    }
+
+    const actualCorrectionReason = (this.actualReasonInput?.value ?? '').trim();
+
     this.clearError();
     this.dialog.close();
 
@@ -183,6 +259,12 @@ export class DayDetailDialogController {
         manualOvertimeCorrectionDecimal: overtimeDecimal,
         manualOvertimeCorrectionMinutes: overtimeMinutes,
         weeklyHoursOverride,
+        actualBlock1Start,
+        actualBlock1End,
+        actualBlock2Start: actualBlock1Start !== '' ? actualBlock2Start : '',
+        actualBlock2End: actualBlock1Start !== '' ? actualBlock2End : '',
+        actualBreakCorrectionMinutes: actualBlock1Start !== '' ? actualBreakCorrectionMinutes : null,
+        actualCorrectionReason: actualBlock1Start !== '' ? actualCorrectionReason : '',
       },
       weeklyWorkDaysOverride
     );

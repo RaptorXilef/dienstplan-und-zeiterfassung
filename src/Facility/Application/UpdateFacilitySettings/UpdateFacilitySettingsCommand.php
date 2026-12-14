@@ -31,6 +31,11 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $timeTrackingEnabled = false,
         public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
         public bool $autoApproveHourlyOvertimeReduction = false,
+        public int $punchDeviationPromptThresholdMinutes = 5,
+        public int $breakGracePeriodMinutes = 10,
+        public int $alertWindowDays = 30,
+        public int $breakWarningAlertThresholdCount = 3,
+        public int $spontaneousOvertimeAlertThresholdMinutes = 120,
     ) {
     }
 }

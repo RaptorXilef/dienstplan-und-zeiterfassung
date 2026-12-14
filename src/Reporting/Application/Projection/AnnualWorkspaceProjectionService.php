@@ -211,8 +211,13 @@ final readonly class AnnualWorkspaceProjectionService
                     );
                 } else {
                     $appliedTrackedDays[$day] = null;
-                    $displayBlock1[$day] = $dayRecord?->block1;
-                    $displayBlock2[$day] = $dayRecord?->block2;
+                    if ($dayRecord !== null && $dayRecord->actualBlock1 !== null) {
+                        $displayBlock1[$day] = $dayRecord->actualBlock1;
+                        $displayBlock2[$day] = $dayRecord->actualBlock2;
+                    } else {
+                        $displayBlock1[$day] = $dayRecord?->block1;
+                        $displayBlock2[$day] = $dayRecord?->block2;
+                    }
                     $domainDays[] = $this->toDailyShiftEntry($dayRecord, $facilityNotice);
                 }
             }
@@ -270,6 +275,8 @@ final readonly class AnnualWorkspaceProjectionService
                 );
 
                 $appliedTracked = $appliedTrackedDays[$day];
+                $actualCorrectionUsed = $appliedTracked === null && $dayRecord !== null && $dayRecord->actualBlock1 !== null;
+                $plannedShiftLabel = $actualCorrectionUsed ? $this->formatShiftBlocksLabel($dayRecord->block1, $dayRecord->block2) : null;
 
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
                     date: $date,
@@ -296,6 +303,11 @@ final readonly class AnnualWorkspaceProjectionService
                     trackedTimeUsed: $appliedTracked !== null,
                     wasRetroactivelyEdited: $appliedTracked !== null && $appliedTracked->wasRetroactivelyEdited,
                     trackedConfirmationStatus: $appliedTracked?->confirmationStatus,
+                    actualCorrectionUsed: $actualCorrectionUsed,
+                    plannedShiftLabel: $plannedShiftLabel,
+                    actualCorrectionReason: $actualCorrectionUsed ? $dayRecord->actualCorrectionReason : null,
+                    physicalPresenceLabel: $appliedTracked?->physicalPresenceLabel,
+                    spontaneousOvertimeReason: $appliedTracked?->spontaneousOvertimeReason,
                 );
             }
         }
@@ -338,6 +350,12 @@ final readonly class AnnualWorkspaceProjectionService
             return new DailyShiftEntry(facilityDayInfo: $facilityDayNotice);
         }
 
+        $actualFirst = $this->toTimeRange($record->actualBlock1);
+        $actualSecond = $actualFirst !== null ? $this->toTimeRange($record->actualBlock2) : null;
+        $actualBreak = ($actualFirst !== null && $record->actualBreakCorrectionMinutes !== null)
+            ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
+            : null;
+
         return new DailyShiftEntry(
             firstBlock: $this->toTimeRange($record->block1),
             secondBlock: $this->toTimeRange($record->block2),
@@ -347,7 +365,37 @@ final readonly class AnnualWorkspaceProjectionService
             manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal,
             manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes),
             overrideWeeklyTargetHours: $record->weeklyHoursOverride,
+            actualFirstBlock: $actualFirst,
+            actualSecondBlock: $actualSecond,
+            actualBreakCorrection: $actualBreak,
         );
+    }
+
+    private function formatShiftBlocksLabel(?ShiftBlockRecord $block1, ?ShiftBlockRecord $block2): ?string
+    {
+        if ($block1 === null) {
+            return null;
+        }
+
+        $label = sprintf(
+            '%02d:%02d-%02d:%02d',
+            $block1->startHour,
+            $block1->startMinute,
+            $block1->endHour,
+            $block1->endMinute,
+        );
+
+        if ($block2 !== null) {
+            $label .= sprintf(
+                ', %02d:%02d-%02d:%02d',
+                $block2->startHour,
+                $block2->startMinute,
+                $block2->endHour,
+                $block2->endMinute,
+            );
+        }
+
+        return $label;
     }
 
     private function shouldApplyTrackedDay(?DayEntryRecord $scheduleRecord, ?string $facilityDayNotice): bool

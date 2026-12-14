@@ -20,12 +20,16 @@ final readonly class DailyWorkTimeCalculator
         bool $isYouth,
         BreakCalculationMode $breakMode,
     ): DailyWorkTimeResult {
-        $firstDuration = ($entry->firstBlock !== null && $entry->firstBlock->isValid())
-            ? $entry->firstBlock->duration()
+        $effectiveFirstBlock = $entry->effectiveFirstBlock();
+        $effectiveSecondBlock = $entry->effectiveSecondBlock();
+        $effectiveBreakCorrection = $entry->effectiveBreakCorrection();
+
+        $firstDuration = ($effectiveFirstBlock !== null && $effectiveFirstBlock->isValid())
+            ? $effectiveFirstBlock->duration()
             : Minutes::zero();
 
-        $secondDuration = ($entry->secondBlock !== null && $entry->secondBlock->isValid())
-            ? $entry->secondBlock->duration()
+        $secondDuration = ($effectiveSecondBlock !== null && $effectiveSecondBlock->isValid())
+            ? $effectiveSecondBlock->duration()
             : Minutes::zero();
 
         $workedTime = $firstDuration->add($secondDuration);
@@ -36,13 +40,13 @@ final readonly class DailyWorkTimeCalculator
         $grossTime = $this->resolveGrossTime($isFacilityFree, $absenceCategory, $dailyTarget, $workedTime);
 
         $breakResult = $this->breakCalculator->calculate(
-            firstBlock: $entry->firstBlock,
-            secondBlock: $entry->secondBlock,
+            firstBlock: $effectiveFirstBlock,
+            secondBlock: $effectiveSecondBlock,
             isYouth: $isYouth,
             mode: $breakMode,
             note: $entry->note,
             facilityDayInfo: $entry->facilityDayInfo,
-            manualCorrection: $entry->manualBreakCorrection,
+            manualCorrection: $effectiveBreakCorrection,
         );
 
         $decimalCorrection = Minutes::fromDecimalHours($entry->manualOvertimeCorrectionDecimalHours);

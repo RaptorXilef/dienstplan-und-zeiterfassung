@@ -81,6 +81,11 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             timeTrackingEnabled: $facility->isTimeTrackingEnabled(),
             overtimeCalculationSource: $facility->getOvertimeCalculationSource(),
             autoApproveHourlyOvertimeReduction: $facility->isAutoApproveHourlyOvertimeReduction(),
+            punchDeviationPromptThresholdMinutes: $facility->getPunchDeviationPromptThresholdMinutes(),
+            breakGracePeriodMinutes: $facility->getBreakGracePeriodMinutes(),
+            alertWindowDays: $facility->getAlertWindowDays(),
+            breakWarningAlertThresholdCount: $facility->getBreakWarningAlertThresholdCount(),
+            spontaneousOvertimeAlertThresholdMinutes: $facility->getSpontaneousOvertimeAlertThresholdMinutes(),
         );
     }
 }

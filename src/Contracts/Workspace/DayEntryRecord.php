@@ -8,6 +8,8 @@ final readonly class DayEntryRecord
 {
     public ?string $dayNote;
     public ?string $timesheetRemarkOverride;
+    public ?string $actualCorrectionReason;
+    public ?string $actualRecordedByDisplayName;
 
     public function __construct(
         public int $dayOfWeek,
@@ -19,6 +21,11 @@ final readonly class DayEntryRecord
         public int $manualOvertimeCorrectionMinutes = 0,
         public ?float $weeklyHoursOverride = null,
         ?string $timesheetRemarkOverride = null,
+        public ?ShiftBlockRecord $actualBlock1 = null,
+        public ?ShiftBlockRecord $actualBlock2 = null,
+        public ?int $actualBreakCorrectionMinutes = null,
+        ?string $actualCorrectionReason = null,
+        ?string $actualRecordedByDisplayName = null,
     ) {
         if ($dayOfWeek < 1 || $dayOfWeek > 5) {
             throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 5, got %d.', $dayOfWeek));
@@ -32,10 +39,25 @@ final readonly class DayEntryRecord
             throw new \InvalidArgumentException(sprintf('Weekly hours override must be between 0 and 60, got %s.', (string) $weeklyHoursOverride));
         }
 
+        if ($actualBreakCorrectionMinutes !== null && ($actualBreakCorrectionMinutes < -480 || $actualBreakCorrectionMinutes > 480)) {
+            throw new \InvalidArgumentException(sprintf('Actual break correction minutes must be between -480 and 480, got %d.', $actualBreakCorrectionMinutes));
+        }
+
         $trimmedNote = $dayNote !== null ? trim($dayNote) : null;
         $this->dayNote = $trimmedNote === '' ? null : $trimmedNote;
 
         $trimmedOverride = $timesheetRemarkOverride !== null ? trim($timesheetRemarkOverride) : null;
         $this->timesheetRemarkOverride = $trimmedOverride === '' ? null : $trimmedOverride;
+
+        $trimmedActualReason = $actualCorrectionReason !== null ? trim($actualCorrectionReason) : null;
+        $this->actualCorrectionReason = $trimmedActualReason === '' ? null : $trimmedActualReason;
+
+        $trimmedRecordedBy = $actualRecordedByDisplayName !== null ? trim($actualRecordedByDisplayName) : null;
+        $this->actualRecordedByDisplayName = $trimmedRecordedBy === '' ? null : $trimmedRecordedBy;
+    }
+
+    public function hasActualCorrection(): bool
+    {
+        return $this->actualBlock1 !== null;
     }
 }

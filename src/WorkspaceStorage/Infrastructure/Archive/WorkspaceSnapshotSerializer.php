@@ -219,7 +219,7 @@ final readonly class WorkspaceSnapshotSerializer
     {
         $serialized = [];
         foreach ($days as $dayOfWeek => $day) {
-            $serialized[$dayOfWeek] = [
+            $item = [
                 'day_of_week' => $day->dayOfWeek,
                 'block1' => $day->block1 !== null ? $this->blockToArray($day->block1) : null,
                 'block2' => $day->block2 !== null ? $this->blockToArray($day->block2) : null,
@@ -230,6 +230,24 @@ final readonly class WorkspaceSnapshotSerializer
                 'weekly_hours_override' => $day->weeklyHoursOverride,
                 'timesheet_remark_override' => $day->timesheetRemarkOverride,
             ];
+
+            if ($day->actualBlock1 !== null) {
+                $item['actual_block1'] = $this->blockToArray($day->actualBlock1);
+            }
+            if ($day->actualBlock2 !== null) {
+                $item['actual_block2'] = $this->blockToArray($day->actualBlock2);
+            }
+            if ($day->actualBreakCorrectionMinutes !== null) {
+                $item['actual_break_correction_minutes'] = $day->actualBreakCorrectionMinutes;
+            }
+            if ($day->actualCorrectionReason !== null) {
+                $item['actual_correction_reason'] = $day->actualCorrectionReason;
+            }
+            if ($day->actualRecordedByDisplayName !== null) {
+                $item['actual_recorded_by_display_name'] = $day->actualRecordedByDisplayName;
+            }
+
+            $serialized[$dayOfWeek] = $item;
         }
 
         return $serialized;
@@ -259,6 +277,11 @@ final readonly class WorkspaceSnapshotSerializer
                 manualOvertimeCorrectionMinutes: $this->requireInt($dayRaw, 'manual_overtime_correction_minutes'),
                 weeklyHoursOverride: $this->optionalFloat($dayRaw, 'weekly_hours_override'),
                 timesheetRemarkOverride: $this->optionalString($dayRaw, 'timesheet_remark_override'),
+                actualBlock1: $this->optionalBlock($dayRaw, 'actual_block1'),
+                actualBlock2: $this->optionalBlock($dayRaw, 'actual_block2'),
+                actualBreakCorrectionMinutes: $this->optionalInt($dayRaw, 'actual_break_correction_minutes'),
+                actualCorrectionReason: $this->optionalString($dayRaw, 'actual_correction_reason'),
+                actualRecordedByDisplayName: $this->optionalString($dayRaw, 'actual_recorded_by_display_name'),
             );
         }
 

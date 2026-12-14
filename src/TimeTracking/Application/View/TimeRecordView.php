@@ -41,6 +41,17 @@ final readonly class TimeRecordView
         public bool $canEdit,
         public bool $canRespond,
         public array $revisions,
+        public string $physicalSegmentsSummary = '-',
+        public bool $hasPhysicalDeviation = false,
+        public int $rawStampedBreakMinutes = 0,
+        public int $appliedBreakGraceMinutes = 0,
+        public ?string $plannedShiftSummary = null,
+        public ?string $billingStartChoice = null,
+        public ?string $billingEndChoice = null,
+        public bool $spontaneousOvertimeWithoutBreak = false,
+        public ?string $spontaneousOvertimeReason = null,
+        public int $spontaneousOvertimeMinutes = 0,
+        public bool $statutoryBreakWarningTriggered = false,
     ) {
     }
 }

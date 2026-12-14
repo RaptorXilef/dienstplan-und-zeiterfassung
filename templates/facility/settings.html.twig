@@ -123,6 +123,80 @@
                                 {% endfor %}
                             </select>
                         </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="settings-punch-deviation-threshold">Rueckfrage-Schwelle bei Stempelabweichung (Minuten, 0-60)</label>
+                                <input
+                                    id="settings-punch-deviation-threshold"
+                                    name="punch_deviation_prompt_threshold_minutes"
+                                    type="number"
+                                    min="0"
+                                    max="60"
+                                    required
+                                    value="{{ facility.punchDeviationPromptThresholdMinutes }}"
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                            </div>
+
+                            <div class="form-field">
+                                <label for="settings-break-grace-period">Pausen-Karenzzeit (Minuten, 0-30)</label>
+                                <input
+                                    id="settings-break-grace-period"
+                                    name="break_grace_period_minutes"
+                                    type="number"
+                                    min="0"
+                                    max="30"
+                                    required
+                                    value="{{ facility.breakGracePeriodMinutes }}"
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                            </div>
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="settings-alert-window-days">Alarm-Zeitfenster fuer Leitung (Tage, 7-365)</label>
+                                <input
+                                    id="settings-alert-window-days"
+                                    name="alert_window_days"
+                                    type="number"
+                                    min="7"
+                                    max="365"
+                                    required
+                                    value="{{ facility.alertWindowDays }}"
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                            </div>
+
+                            <div class="form-field">
+                                <label for="settings-break-warning-alert-count">Alarm ab Anzahl Pausen-Hinweise (1-50)</label>
+                                <input
+                                    id="settings-break-warning-alert-count"
+                                    name="break_warning_alert_threshold_count"
+                                    type="number"
+                                    min="1"
+                                    max="50"
+                                    required
+                                    value="{{ facility.breakWarningAlertThresholdCount }}"
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="settings-spontaneous-overtime-alert-minutes">Alarm ab Summe spontaner Mehrzeit im Zeitfenster (Minuten, 15-1200)</label>
+                            <input
+                                id="settings-spontaneous-overtime-alert-minutes"
+                                name="spontaneous_overtime_alert_threshold_minutes"
+                                type="number"
+                                min="15"
+                                max="1200"
+                                required
+                                value="{{ facility.spontaneousOvertimeAlertThresholdMinutes }}"
+                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                            >
+                        </div>
                     </div>
                 </fieldset>
 

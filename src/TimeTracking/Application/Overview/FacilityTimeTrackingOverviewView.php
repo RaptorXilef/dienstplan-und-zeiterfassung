@@ -7,6 +7,7 @@ namespace App\TimeTracking\Application\Overview;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\TimeTracking\Application\View\TimeRecordView;
+use App\TimeTracking\Domain\ManagementTimeTrackingAlert;
 
 final readonly class FacilityTimeTrackingOverviewView
 {
@@ -14,6 +15,7 @@ final readonly class FacilityTimeTrackingOverviewView
      * @param list<TimeRecordView>                                            $records
      * @param list<array{id: string, name: string}>                           $availableAreas
      * @param list<array{id: string, displayName: string, areaName: ?string}> $editableStaffOptions
+     * @param list<ManagementTimeTrackingAlert>                               $managementAlerts
      */
     public function __construct(
         public string $facilityId,
@@ -37,6 +39,10 @@ final readonly class FacilityTimeTrackingOverviewView
         public array $availableAreas,
         public array $editableStaffOptions,
         public string $defaultEditDateIso,
+        public array $managementAlerts = [],
+        public int $alertWindowDays = 30,
+        public int $breakWarningAlertThresholdCount = 3,
+        public int $spontaneousOvertimeAlertThresholdMinutes = 120,
     ) {
     }
 }

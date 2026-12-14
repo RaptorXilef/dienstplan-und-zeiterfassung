@@ -39,6 +39,11 @@ final readonly class TimesheetDayView
         public bool $trackedTimeUsed = false,
         public bool $wasRetroactivelyEdited = false,
         public ?string $trackedConfirmationStatus = null,
+        public bool $actualCorrectionUsed = false,
+        public ?string $plannedShiftLabel = null,
+        public ?string $actualCorrectionReason = null,
+        public ?string $physicalPresenceLabel = null,
+        public ?string $spontaneousOvertimeReason = null,
     ) {
     }
 }

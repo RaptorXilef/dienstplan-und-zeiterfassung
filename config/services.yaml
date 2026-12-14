@@ -21,6 +21,7 @@ services:
     App\Contracts\Automation\AutoScheduleFillPortInterface: '@App\Automation\Application\AutoSchedule\AutoScheduleFillAdapter'
     App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTrackedWorkTimeProvider'
     App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineApprovedTimeCorrectionApplier'
+    App\Contracts\TimeTracking\PlannedShiftLookupInterface: '@App\WorkspaceStorage\Infrastructure\WorkspacePlannedShiftLookup'
     App\Contracts\AbsenceRequests\ApprovedAbsenceLookupInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineApprovedAbsenceLookup'
     App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalRepositoryInterface: '@App\ShiftPlanning\Infrastructure\Persistence\Repository\DoctrineShiftChangeProposalRepository'
     App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'

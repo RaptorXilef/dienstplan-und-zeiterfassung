@@ -285,6 +285,22 @@ final class FacilityController extends AbstractController
         $timeTrackingEnabled = $request->request->getBoolean('time_tracking_enabled', false);
         $autoApproveHourlyOvertimeReduction = $request->request->getBoolean('auto_approve_hourly_overtime_reduction', false);
 
+        $punchDeviationThreshold = $request->request->has('punch_deviation_prompt_threshold_minutes')
+            ? $request->request->getInt('punch_deviation_prompt_threshold_minutes')
+            : ($facility?->getPunchDeviationPromptThresholdMinutes() ?? 5);
+        $breakGracePeriod = $request->request->has('break_grace_period_minutes')
+            ? $request->request->getInt('break_grace_period_minutes')
+            : ($facility?->getBreakGracePeriodMinutes() ?? 10);
+        $alertWindowDays = $request->request->has('alert_window_days')
+            ? $request->request->getInt('alert_window_days')
+            : ($facility?->getAlertWindowDays() ?? 30);
+        $breakWarningAlertCount = $request->request->has('break_warning_alert_threshold_count')
+            ? $request->request->getInt('break_warning_alert_threshold_count')
+            : ($facility?->getBreakWarningAlertThresholdCount() ?? 3);
+        $spontaneousOvertimeAlertMinutes = $request->request->has('spontaneous_overtime_alert_threshold_minutes')
+            ? $request->request->getInt('spontaneous_overtime_alert_threshold_minutes')
+            : ($facility?->getSpontaneousOvertimeAlertThresholdMinutes() ?? 120);
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -298,6 +314,11 @@ final class FacilityController extends AbstractController
                 timeTrackingEnabled: $timeTrackingEnabled,
                 overtimeCalculationSource: $overtimeCalculationSource,
                 autoApproveHourlyOvertimeReduction: $autoApproveHourlyOvertimeReduction,
+                punchDeviationPromptThresholdMinutes: $punchDeviationThreshold,
+                breakGracePeriodMinutes: $breakGracePeriod,
+                alertWindowDays: $alertWindowDays,
+                breakWarningAlertThresholdCount: $breakWarningAlertCount,
+                spontaneousOvertimeAlertThresholdMinutes: $spontaneousOvertimeAlertMinutes,
             ));
 
             if ($requestedStorageMode !== null) {

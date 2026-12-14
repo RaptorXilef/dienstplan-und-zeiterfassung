@@ -11,6 +11,7 @@ use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -115,6 +116,10 @@ final readonly class WeekScheduleCalculatorService
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
+        $applyScheduleActualCorrections = !(
+            $facility->timeTrackingEnabled
+            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime
+        );
 
         /** @var array<string, string> $areaNamesById */
         $areaNamesById = [];
@@ -183,7 +188,7 @@ final readonly class WeekScheduleCalculatorService
                 $weekResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
                     baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $staff->weeklyWorkDays,
                     contractWeeklyHours: $staff->weeklyHours,
-                    days: $this->buildPersistedDailyEntries($weekRow, $weekNotices),
+                    days: $this->buildPersistedDailyEntries($weekRow, $weekNotices, $applyScheduleActualCorrections),
                     isYouth: $staff->isMinor,
                     breakMode: $breakMode,
                     previousOvertimeBalance: $overtimeBalance,
@@ -203,11 +208,12 @@ final readonly class WeekScheduleCalculatorService
                     persistedRow: $targetPersistedRow,
                     facilityDayNotices: $targetNotices,
                     canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
+                    applyScheduleActualCorrections: $applyScheduleActualCorrections,
                 );
                 $weeklyWorkDaysOverride = $targetOverrideInput->weeklyWorkDaysOverride;
                 $extraRowVisible = $targetOverrideInput->extraRowVisible;
             } else {
-                $targetData = $this->buildPersistedWeekData($targetPersistedRow, $targetNotices);
+                $targetData = $this->buildPersistedWeekData($targetPersistedRow, $targetNotices, $applyScheduleActualCorrections);
                 $weeklyWorkDaysOverride = $targetPersistedRow?->weeklyWorkDaysOverride;
                 $extraRowVisible = $targetPersistedRow->extraRowVisible ?? false;
             }
@@ -447,10 +453,17 @@ final readonly class WeekScheduleCalculatorService
     private function buildPersistedDailyEntries(
         ?EmployeeWeekRecord $weekRow,
         array $facilityDayNotices,
+        bool $applyScheduleActualCorrections = true,
     ): array {
         $entries = [];
         for ($day = 1; $day <= 5; ++$day) {
             $record = $weekRow?->days[$day] ?? null;
+            $actualFirst = $applyScheduleActualCorrections ? $this->blockRecordToRange($record?->actualBlock1) : null;
+            $actualSecond = ($applyScheduleActualCorrections && $actualFirst !== null) ? $this->blockRecordToRange($record?->actualBlock2) : null;
+            $actualBreak = ($applyScheduleActualCorrections && $actualFirst !== null && $record?->actualBreakCorrectionMinutes !== null)
+                ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
+                : null;
+
             $entries[] = new DailyShiftEntry(
                 firstBlock: $this->blockRecordToRange($record?->block1),
                 secondBlock: $this->blockRecordToRange($record?->block2),
@@ -460,6 +473,9 @@ final readonly class WeekScheduleCalculatorService
                 manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
                 manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
                 overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+                actualFirstBlock: $actualFirst,
+                actualSecondBlock: $actualSecond,
+                actualBreakCorrection: $actualBreak,
             );
         }
 
@@ -475,6 +491,11 @@ final readonly class WeekScheduleCalculatorService
      *     dayStates: array<int, array{
      *         block1: ?ShiftBlockView,
      *         block2: ?ShiftBlockView,
+     *         actualBlock1: ?ShiftBlockView,
+     *         actualBlock2: ?ShiftBlockView,
+     *         actualBreakCorrectionMinutes: ?int,
+     *         actualCorrectionReason: ?string,
+     *         actualRecordedByDisplayName: ?string,
      *         dayNote: ?string,
      *         manualBreakCorrectionMinutes: int,
      *         manualOvertimeCorrectionDecimal: float,
@@ -486,6 +507,7 @@ final readonly class WeekScheduleCalculatorService
     private function buildPersistedWeekData(
         ?EmployeeWeekRecord $weekRow,
         array $facilityDayNotices,
+        bool $applyScheduleActualCorrections = true,
     ): array {
         $entries = [];
         $drafts = [];
@@ -495,6 +517,11 @@ final readonly class WeekScheduleCalculatorService
             $record = $weekRow?->days[$day] ?? null;
             $firstRange = $this->blockRecordToRange($record?->block1);
             $secondRange = $this->blockRecordToRange($record?->block2);
+            $actualFirstRange = $this->blockRecordToRange($record?->actualBlock1);
+            $actualSecondRange = $actualFirstRange !== null ? $this->blockRecordToRange($record?->actualBlock2) : null;
+            $actualBreakCorrection = ($actualFirstRange !== null && $record?->actualBreakCorrectionMinutes !== null)
+                ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
+                : null;
 
             $entries[] = new DailyShiftEntry(
                 firstBlock: $firstRange,
@@ -505,6 +532,9 @@ final readonly class WeekScheduleCalculatorService
                 manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
                 manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
                 overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+                actualFirstBlock: $applyScheduleActualCorrections ? $actualFirstRange : null,
+                actualSecondBlock: $applyScheduleActualCorrections ? $actualSecondRange : null,
+                actualBreakCorrection: $applyScheduleActualCorrections ? $actualBreakCorrection : null,
             );
 
             $drafts[] = new DailyShiftDraft(
@@ -516,6 +546,11 @@ final readonly class WeekScheduleCalculatorService
             $dayStates[$day] = [
                 'block1' => $firstRange !== null ? new ShiftBlockView($firstRange->start->format(), $firstRange->end->format()) : null,
                 'block2' => $secondRange !== null ? new ShiftBlockView($secondRange->start->format(), $secondRange->end->format()) : null,
+                'actualBlock1' => $actualFirstRange !== null ? new ShiftBlockView($actualFirstRange->start->format(), $actualFirstRange->end->format()) : null,
+                'actualBlock2' => $actualSecondRange !== null ? new ShiftBlockView($actualSecondRange->start->format(), $actualSecondRange->end->format()) : null,
+                'actualBreakCorrectionMinutes' => $actualFirstRange !== null ? $record?->actualBreakCorrectionMinutes : null,
+                'actualCorrectionReason' => $actualFirstRange !== null ? $record?->actualCorrectionReason : null,
+                'actualRecordedByDisplayName' => $actualFirstRange !== null ? $record?->actualRecordedByDisplayName : null,
                 'dayNote' => $record?->dayNote,
                 'manualBreakCorrectionMinutes' => $record->manualBreakCorrectionMinutes ?? 0,
                 'manualOvertimeCorrectionDecimal' => $record->manualOvertimeCorrectionDecimal ?? 0.0,
@@ -540,6 +575,11 @@ final readonly class WeekScheduleCalculatorService
      *     dayStates: array<int, array{
      *         block1: ?ShiftBlockView,
      *         block2: ?ShiftBlockView,
+     *         actualBlock1: ?ShiftBlockView,
+     *         actualBlock2: ?ShiftBlockView,
+     *         actualBreakCorrectionMinutes: ?int,
+     *         actualCorrectionReason: ?string,
+     *         actualRecordedByDisplayName: ?string,
      *         dayNote: ?string,
      *         manualBreakCorrectionMinutes: int,
      *         manualOvertimeCorrectionDecimal: float,
@@ -553,6 +593,7 @@ final readonly class WeekScheduleCalculatorService
         ?EmployeeWeekRecord $persistedRow,
         array $facilityDayNotices,
         bool $canEditOvertimeCorrections,
+        bool $applyScheduleActualCorrections = true,
     ): array {
         $entries = [];
         $drafts = [];
@@ -571,6 +612,21 @@ final readonly class WeekScheduleCalculatorService
             $secondInput = $dayInput !== null
                 ? $this->parseShiftBlockInput($dayInput->block2Start, $dayInput->block2End, $day, 2)
                 : new ShiftBlockInput();
+
+            $actualFirstInput = $dayInput !== null
+                ? $this->parseShiftBlockInput($dayInput->actualBlock1Start, $dayInput->actualBlock1End, $day, 1)
+                : new ShiftBlockInput();
+
+            $actualSecondInput = $dayInput !== null
+                ? $this->parseShiftBlockInput($dayInput->actualBlock2Start, $dayInput->actualBlock2End, $day, 2)
+                : new ShiftBlockInput();
+
+            $actualFirstRange = $actualFirstInput->toTimeRange();
+            $actualSecondRange = $actualFirstRange !== null ? $actualSecondInput->toTimeRange() : null;
+            $actualBreakMinutes = $actualFirstRange !== null ? $dayInput?->actualBreakCorrectionMinutes : null;
+            $rawActualReason = $actualFirstRange !== null ? $dayInput?->actualCorrectionReason : null;
+            $trimmedActualReason = $rawActualReason !== null ? trim($rawActualReason) : null;
+            $normalizedActualReason = $trimmedActualReason === '' ? null : $trimmedActualReason;
 
             $rawNote = $dayInput?->dayNote;
             $trimmedNote = $rawNote !== null ? trim($rawNote) : null;
@@ -594,6 +650,9 @@ final readonly class WeekScheduleCalculatorService
                 manualOvertimeCorrectionDecimalHours: $overtimeDecimal,
                 manualOvertimeCorrectionTime: Minutes::fromInt($overtimeMinutes),
                 overrideWeeklyTargetHours: $weeklyHoursOverride,
+                actualFirstBlock: $applyScheduleActualCorrections ? $actualFirstRange : null,
+                actualSecondBlock: $applyScheduleActualCorrections ? $actualSecondRange : null,
+                actualBreakCorrection: ($applyScheduleActualCorrections && $actualBreakMinutes !== null) ? Minutes::fromInt($actualBreakMinutes) : null,
             );
 
             $drafts[] = new DailyShiftDraft(
@@ -605,6 +664,11 @@ final readonly class WeekScheduleCalculatorService
             $dayStates[$day] = [
                 'block1' => $firstInput->isEmpty() ? null : new ShiftBlockView($firstInput->start?->format(), $firstInput->end?->format()),
                 'block2' => $secondInput->isEmpty() ? null : new ShiftBlockView($secondInput->start?->format(), $secondInput->end?->format()),
+                'actualBlock1' => $actualFirstInput->isEmpty() ? null : new ShiftBlockView($actualFirstInput->start?->format(), $actualFirstInput->end?->format()),
+                'actualBlock2' => $actualSecondInput->isEmpty() ? null : new ShiftBlockView($actualSecondInput->start?->format(), $actualSecondInput->end?->format()),
+                'actualBreakCorrectionMinutes' => $actualBreakMinutes,
+                'actualCorrectionReason' => $normalizedActualReason,
+                'actualRecordedByDisplayName' => $persistedDay?->actualRecordedByDisplayName,
                 'dayNote' => $normalizedNote,
                 'manualBreakCorrectionMinutes' => $manualBreak,
                 'manualOvertimeCorrectionDecimal' => $overtimeDecimal,
@@ -625,6 +689,11 @@ final readonly class WeekScheduleCalculatorService
      * @param array<int, array{
      *     block1: ?ShiftBlockView,
      *     block2: ?ShiftBlockView,
+     *     actualBlock1: ?ShiftBlockView,
+     *     actualBlock2: ?ShiftBlockView,
+     *     actualBreakCorrectionMinutes: ?int,
+     *     actualCorrectionReason: ?string,
+     *     actualRecordedByDisplayName: ?string,
      *     dayNote: ?string,
      *     manualBreakCorrectionMinutes: int,
      *     manualOvertimeCorrectionDecimal: float,
@@ -695,6 +764,11 @@ final readonly class WeekScheduleCalculatorService
                     : null,
                 weeklyHoursOverride: $canViewPlanning ? $state['weeklyHoursOverride'] : null,
                 absenceBadge: $visibleBadge,
+                actualBlock1: $canViewPlanning ? $state['actualBlock1'] : null,
+                actualBlock2: $canViewPlanning ? $state['actualBlock2'] : null,
+                actualBreakCorrectionMinutes: $canViewPlanning ? $state['actualBreakCorrectionMinutes'] : null,
+                actualCorrectionReason: $canViewPlanning ? $state['actualCorrectionReason'] : null,
+                actualRecordedByDisplayName: $canViewPlanning ? $state['actualRecordedByDisplayName'] : null,
             );
         }
 

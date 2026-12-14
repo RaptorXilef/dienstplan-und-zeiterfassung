@@ -52,8 +52,30 @@ class TimeRecordEntity
     #[ORM\Column(name: 'breaks_json', type: Types::JSON)]
     private array $breaksJson = [];
 
+    /**
+     * Immutable physical presence segments (never overwritten by billing time choices or retroactive edits).
+     *
+     * @var list<SerializedTimeInterval>|null
+     */
+    #[ORM\Column(name: 'physical_segments_json', type: Types::JSON, nullable: true)]
+    private ?array $physicalSegmentsJson = null;
+
+    /**
+     * Immutable physical break punches.
+     *
+     * @var list<SerializedTimeInterval>|null
+     */
+    #[ORM\Column(name: 'physical_breaks_json', type: Types::JSON, nullable: true)]
+    private ?array $physicalBreaksJson = null;
+
     #[ORM\Column(name: 'stamped_break_minutes', type: Types::INTEGER)]
     private int $stampedBreakMinutes = 0;
+
+    #[ORM\Column(name: 'raw_stamped_break_minutes', type: Types::INTEGER, options: ['default' => 0])]
+    private int $rawStampedBreakMinutes = 0;
+
+    #[ORM\Column(name: 'applied_break_grace_minutes', type: Types::INTEGER, options: ['default' => 0])]
+    private int $appliedBreakGraceMinutes = 0;
 
     #[ORM\Column(name: 'effective_break_minutes', type: Types::INTEGER)]
     private int $effectiveBreakMinutes = 0;
@@ -63,6 +85,27 @@ class TimeRecordEntity
 
     #[ORM\Column(name: 'net_minutes', type: Types::INTEGER)]
     private int $netMinutes = 0;
+
+    #[ORM\Column(name: 'planned_shift_summary', type: Types::STRING, length: 64, nullable: true)]
+    private ?string $plannedShiftSummary = null;
+
+    #[ORM\Column(name: 'billing_start_choice', type: Types::STRING, length: 16, nullable: true)]
+    private ?string $billingStartChoice = null;
+
+    #[ORM\Column(name: 'billing_end_choice', type: Types::STRING, length: 16, nullable: true)]
+    private ?string $billingEndChoice = null;
+
+    #[ORM\Column(name: 'spontaneous_overtime_without_break', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $spontaneousOvertimeWithoutBreak = false;
+
+    #[ORM\Column(name: 'spontaneous_overtime_reason', type: Types::TEXT, nullable: true)]
+    private ?string $spontaneousOvertimeReason = null;
+
+    #[ORM\Column(name: 'spontaneous_overtime_minutes', type: Types::INTEGER, options: ['default' => 0])]
+    private int $spontaneousOvertimeMinutes = 0;
+
+    #[ORM\Column(name: 'statutory_break_warning_triggered', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $statutoryBreakWarningTriggered = false;
 
     #[ORM\Column(name: 'was_retroactively_edited', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $wasRetroactivelyEdited = false;
@@ -161,6 +204,32 @@ class TimeRecordEntity
         );
     }
 
+    /**
+     * @return list<TimeInterval>
+     */
+    public function getPhysicalSegments(): array
+    {
+        $source = $this->physicalSegmentsJson ?? $this->segmentsJson;
+
+        return array_map(
+            static fn (array $item): TimeInterval => TimeInterval::fromArray($item),
+            $source,
+        );
+    }
+
+    /**
+     * @return list<TimeInterval>
+     */
+    public function getPhysicalBreaks(): array
+    {
+        $source = $this->physicalBreaksJson ?? $this->breaksJson;
+
+        return array_map(
+            static fn (array $item): TimeInterval => TimeInterval::fromArray($item),
+            $source,
+        );
+    }
+
     public function toPunchState(): PunchState
     {
         return new PunchState(
@@ -170,9 +239,28 @@ class TimeRecordEntity
         );
     }
 
+    public function toPhysicalPunchState(): PunchState
+    {
+        return new PunchState(
+            status: $this->status,
+            segments: $this->getPhysicalSegments(),
+            breaks: $this->getPhysicalBreaks(),
+        );
+    }
+
     public function getStampedBreakMinutes(): int
     {
         return $this->stampedBreakMinutes;
+    }
+
+    public function getRawStampedBreakMinutes(): int
+    {
+        return $this->rawStampedBreakMinutes;
+    }
+
+    public function getAppliedBreakGraceMinutes(): int
+    {
+        return $this->appliedBreakGraceMinutes;
     }
 
     public function getEffectiveBreakMinutes(): int
@@ -188,6 +276,41 @@ class TimeRecordEntity
     public function getNetMinutes(): int
     {
         return $this->netMinutes;
+    }
+
+    public function getPlannedShiftSummary(): ?string
+    {
+        return $this->plannedShiftSummary;
+    }
+
+    public function getBillingStartChoice(): ?string
+    {
+        return $this->billingStartChoice;
+    }
+
+    public function getBillingEndChoice(): ?string
+    {
+        return $this->billingEndChoice;
+    }
+
+    public function isSpontaneousOvertimeWithoutBreak(): bool
+    {
+        return $this->spontaneousOvertimeWithoutBreak;
+    }
+
+    public function getSpontaneousOvertimeReason(): ?string
+    {
+        return $this->spontaneousOvertimeReason;
+    }
+
+    public function getSpontaneousOvertimeMinutes(): int
+    {
+        return $this->spontaneousOvertimeMinutes;
+    }
+
+    public function isStatutoryBreakWarningTriggered(): bool
+    {
+        return $this->statutoryBreakWarningTriggered;
     }
 
     public function wasRetroactivelyEdited(): bool
@@ -248,7 +371,15 @@ class TimeRecordEntity
         PunchState $newState,
         TrackedWorkTimeResult $calculation,
         \DateTimeImmutable $now,
+        ?PunchState $physicalState = null,
+        ?string $plannedShiftSummary = null,
+        ?string $billingStartChoice = null,
+        ?string $billingEndChoice = null,
+        ?bool $spontaneousOvertimeWithoutBreak = null,
+        ?string $spontaneousOvertimeReason = null,
     ): void {
+        $resolvedPhysical = $physicalState ?? $newState;
+
         $this->status = $newState->status;
         $this->segmentsJson = array_map(
             static fn (TimeInterval $interval): array => $interval->toArray(),
@@ -258,10 +389,39 @@ class TimeRecordEntity
             static fn (TimeInterval $interval): array => $interval->toArray(),
             $newState->breaks,
         );
+        $this->physicalSegmentsJson = array_map(
+            static fn (TimeInterval $interval): array => $interval->toArray(),
+            $resolvedPhysical->segments,
+        );
+        $this->physicalBreaksJson = array_map(
+            static fn (TimeInterval $interval): array => $interval->toArray(),
+            $resolvedPhysical->breaks,
+        );
         $this->stampedBreakMinutes = $calculation->stampedBreakMinutes->toInt();
+        $this->rawStampedBreakMinutes = $calculation->rawStampedBreakMinutes->toInt();
+        $this->appliedBreakGraceMinutes = $calculation->appliedBreakGraceMinutes->toInt();
         $this->effectiveBreakMinutes = $calculation->effectiveBreakMinutes->toInt();
         $this->grossMinutes = $calculation->grossMinutes->toInt();
         $this->netMinutes = $calculation->netMinutes->toInt();
+
+        if ($plannedShiftSummary !== null) {
+            $this->plannedShiftSummary = $plannedShiftSummary;
+        }
+        if ($billingStartChoice !== null) {
+            $this->billingStartChoice = $billingStartChoice;
+        }
+        if ($billingEndChoice !== null) {
+            $this->billingEndChoice = $billingEndChoice;
+        }
+        if ($spontaneousOvertimeWithoutBreak !== null) {
+            $this->spontaneousOvertimeWithoutBreak = $spontaneousOvertimeWithoutBreak;
+        }
+        if ($spontaneousOvertimeReason !== null) {
+            $trimmedReason = trim($spontaneousOvertimeReason);
+            $this->spontaneousOvertimeReason = $trimmedReason === '' ? null : $trimmedReason;
+        }
+        $this->spontaneousOvertimeMinutes = $calculation->spontaneousOvertimeMinutes;
+        $this->statutoryBreakWarningTriggered = $calculation->statutoryBreakWarningTriggered;
         $this->updatedAt = $now;
     }
 
@@ -285,6 +445,8 @@ class TimeRecordEntity
             $newBreaks,
         );
         $this->stampedBreakMinutes = $calculation->stampedBreakMinutes->toInt();
+        $this->rawStampedBreakMinutes = $calculation->rawStampedBreakMinutes->toInt();
+        $this->appliedBreakGraceMinutes = $calculation->appliedBreakGraceMinutes->toInt();
         $this->effectiveBreakMinutes = $calculation->effectiveBreakMinutes->toInt();
         $this->grossMinutes = $calculation->grossMinutes->toInt();
         $this->netMinutes = $calculation->netMinutes->toInt();

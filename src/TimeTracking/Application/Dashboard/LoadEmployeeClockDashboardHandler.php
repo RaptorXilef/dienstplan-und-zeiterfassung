@@ -6,7 +6,9 @@ namespace App\TimeTracking\Application\Dashboard;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -16,8 +18,11 @@ use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Application\View\TimeRecordViewFormatter;
+use App\TimeTracking\Domain\BillingTimeChoice;
+use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
+use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 
 final readonly class LoadEmployeeClockDashboardHandler
 {
@@ -27,8 +32,10 @@ final readonly class LoadEmployeeClockDashboardHandler
         private TimeRecordRepositoryInterface $timeRecordRepository,
         private TimeRecordRevisionRepositoryInterface $revisionRepository,
         private ClockInterface $clock,
+        private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
+        private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
     ) {
     }
 
@@ -53,9 +60,10 @@ final readonly class LoadEmployeeClockDashboardHandler
         $canViewOverview = $this->accessPolicy->canViewAll($query->actor, $facility);
 
         $linkedStaffId = $query->actor->getLinkedStaffId();
-        $linkedStaffDisplayName = $linkedStaffId !== null
-            ? $this->resolveStaffName($query->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear)
+        $linkedStaffMember = $linkedStaffId !== null
+            ? $this->resolveStaffMember($query->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear)
             : null;
+        $linkedStaffDisplayName = $linkedStaffMember?->displayName;
 
         if (!$isEnabled || $linkedStaffId === null) {
             return new EmployeeClockDashboardView(
@@ -158,6 +166,53 @@ final readonly class LoadEmployeeClockDashboardHandler
             );
         }
 
+        $canCheckIn = $canClockOwn && ($todayStatus === PunchSessionStatus::NotStarted || $todayStatus === PunchSessionStatus::CheckedOut);
+        $canStartBreak = $canClockOwn && $todayStatus === PunchSessionStatus::Working;
+        $canEndBreak = $canClockOwn && $todayStatus === PunchSessionStatus::OnBreak;
+        $canCheckOut = $canClockOwn && $todayStatus === PunchSessionStatus::Working;
+
+        $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
+            $query->facilityId,
+            $linkedStaffId,
+            $todayIso,
+        );
+
+        $checkInPrompt = null;
+        if ($canCheckIn && $todayStatus === PunchSessionStatus::NotStarted && $plannedShift !== null) {
+            $checkInPrompt = $this->choiceEvaluator->evaluateCheckIn(
+                plannedShift: $plannedShift,
+                physicalCheckIn: $now,
+                thresholdMinutes: $facility->punchDeviationPromptThresholdMinutes,
+            );
+        }
+
+        $checkOutPrompt = null;
+        if ($canCheckOut && $todayEntity !== null && $plannedShift !== null) {
+            $physicalSegments = $todayEntity->getPhysicalSegments();
+            if (count($physicalSegments) === 1) {
+                $previousStartChoice = $todayEntity->getBillingStartChoice() !== null
+                    ? BillingTimeChoice::tryFrom($todayEntity->getBillingStartChoice())
+                    : null;
+                $rawBreakMinutes = $todayEntity->getRawStampedBreakMinutes() > 0
+                    ? $todayEntity->getRawStampedBreakMinutes()
+                    : $todayEntity->getStampedBreakMinutes();
+
+                $checkOutPrompt = $this->choiceEvaluator->evaluateCheckOut(
+                    plannedShift: $plannedShift,
+                    physicalCheckIn: $physicalSegments[0]->startAt,
+                    physicalCheckOut: $now,
+                    previousStartChoice: $previousStartChoice,
+                    thresholdMinutes: $facility->punchDeviationPromptThresholdMinutes,
+                    stampedBreakMinutes: $rawBreakMinutes,
+                    isMinor: $linkedStaffMember !== null && $linkedStaffMember->isMinor,
+                );
+            }
+        }
+
+        $todayStatutoryBreakWarningMessage = ($todayEntity !== null && $todayEntity->isStatutoryBreakWarningTriggered())
+            ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
+            : null;
+
         return new EmployeeClockDashboardView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -174,21 +229,26 @@ final readonly class LoadEmployeeClockDashboardHandler
             currentServerTimeIso: $now->format(\DateTimeInterface::ATOM),
             todayStatus: $todayStatus,
             todayRecord: $todayView,
-            canCheckIn: $canClockOwn && ($todayStatus === PunchSessionStatus::NotStarted || $todayStatus === PunchSessionStatus::CheckedOut),
-            canStartBreak: $canClockOwn && $todayStatus === PunchSessionStatus::Working,
-            canEndBreak: $canClockOwn && $todayStatus === PunchSessionStatus::OnBreak,
-            canCheckOut: $canClockOwn && $todayStatus === PunchSessionStatus::Working,
+            canCheckIn: $canCheckIn,
+            canStartBreak: $canStartBreak,
+            canEndBreak: $canEndBreak,
+            canCheckOut: $canCheckOut,
             pendingConfirmations: $pendingViews,
             recentRecords: $recentViews,
+            plannedShiftSummary: $plannedShift?->formatSummary() ?? $todayEntity?->getPlannedShiftSummary(),
+            checkInPrompt: $checkInPrompt,
+            checkOutPrompt: $checkOutPrompt,
+            breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
+            todayStatutoryBreakWarningMessage: $todayStatutoryBreakWarningMessage,
         );
     }
 
-    private function resolveStaffName(
+    private function resolveStaffMember(
         FacilityId $facilityId,
         StaffId $staffId,
         int $currentYear,
         int $fallbackYear,
-    ): ?string {
+    ): ?StaffMemberRecord {
         $snapshot = $this->workspaceRepository->load($facilityId, $currentYear);
         if ($snapshot === null && $fallbackYear !== $currentYear) {
             $snapshot = $this->workspaceRepository->load($facilityId, $fallbackYear);
@@ -200,7 +260,7 @@ final readonly class LoadEmployeeClockDashboardHandler
 
         foreach ($snapshot->staffMembers as $member) {
             if ($member->id->equals($staffId)) {
-                return $member->displayName;
+                return $member;
             }
         }
 

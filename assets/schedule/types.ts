@@ -30,6 +30,12 @@ export interface DayScheduleDto {
   dateIso: string;
   block1: ShiftBlockDto | null;
   block2: ShiftBlockDto | null;
+  actualBlock1: ShiftBlockDto | null;
+  actualBlock2: ShiftBlockDto | null;
+  actualBreakCorrectionMinutes: number | null;
+  actualCorrectionReason: string | null;
+  actualRecordedByDisplayName: string | null;
+  hasActualCorrection: boolean;
   dayNote: string | null;
   colorKey: string | null;
   colorHex: string | null;
@@ -187,6 +193,12 @@ export interface DayDraftPayload {
   manualOvertimeCorrectionDecimal: number;
   manualOvertimeCorrectionMinutes: number;
   weeklyHoursOverride: number | null;
+  actualBlock1Start: string | null;
+  actualBlock1End: string | null;
+  actualBlock2Start: string | null;
+  actualBlock2End: string | null;
+  actualBreakCorrectionMinutes: number | null;
+  actualCorrectionReason: string | null;
 }
 
 export interface EmployeeRowPayload {
@@ -210,4 +222,10 @@ export interface DayDetailState {
   manualOvertimeCorrectionDecimal: number;
   manualOvertimeCorrectionMinutes: number;
   weeklyHoursOverride: number | null;
+  actualBlock1Start: string;
+  actualBlock1End: string;
+  actualBlock2Start: string;
+  actualBlock2End: string;
+  actualBreakCorrectionMinutes: number | null;
+  actualCorrectionReason: string;
 }
