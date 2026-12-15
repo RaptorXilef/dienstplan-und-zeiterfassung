@@ -10,6 +10,7 @@ final readonly class CreateCarrierCommand
         public string $name,
         public ?string $shortCode = null,
         public ?string $loginDomainSuffix = null,
+        public ?int $kioskPinRetentionDays = 30,
     ) {
     }
 }

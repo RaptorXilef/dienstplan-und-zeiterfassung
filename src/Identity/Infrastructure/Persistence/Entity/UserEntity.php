@@ -102,6 +102,15 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     #[ORM\Column(name: 'recovery_code_hashes', type: Types::JSON)]
     private array $recoveryCodeHashes = [];
 
+    #[ORM\Column(name: 'kiosk_pin_hash', type: Types::STRING, length: 255, nullable: true)]
+    private ?string $kioskPinHash = null;
+
+    #[ORM\Column(name: 'kiosk_pin_updated_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $kioskPinUpdatedAt = null;
+
+    #[ORM\Column(name: 'avatar_filename', type: Types::STRING, length: 120, nullable: true)]
+    private ?string $avatarFilename = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -434,6 +443,88 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->disableTotp();
     }
 
+    public function hasKioskPin(): bool
+    {
+        return $this->kioskPinHash !== null && $this->kioskPinHash !== '';
+    }
+
+    public function getKioskPinHash(): ?string
+    {
+        return $this->kioskPinHash;
+    }
+
+    public function getKioskPinUpdatedAt(): ?\DateTimeImmutable
+    {
+        return $this->kioskPinUpdatedAt;
+    }
+
+    public function setKioskPinHash(string $kioskPinHash, ?\DateTimeImmutable $updatedAt = null): void
+    {
+        if (trim($kioskPinHash) === '') {
+            throw new \InvalidArgumentException('Kiosk PIN hash must not be empty.');
+        }
+
+        $this->kioskPinHash = $kioskPinHash;
+        $this->kioskPinUpdatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public function clearKioskPin(): void
+    {
+        $this->kioskPinHash = null;
+        $this->kioskPinUpdatedAt = null;
+    }
+
+    public function getAvatarFilename(): ?string
+    {
+        return $this->avatarFilename;
+    }
+
+    public function hasAvatar(): bool
+    {
+        return $this->avatarFilename !== null && $this->avatarFilename !== '';
+    }
+
+    public function setAvatarFilename(?string $avatarFilename): void
+    {
+        if ($avatarFilename === null) {
+            $this->avatarFilename = null;
+
+            return;
+        }
+
+        $trimmed = trim($avatarFilename);
+        if ($trimmed === '') {
+            $this->avatarFilename = null;
+
+            return;
+        }
+
+        if (mb_strlen($trimmed) > 120 || str_contains($trimmed, '/') || str_contains($trimmed, '\\') || str_contains($trimmed, '..')) {
+            throw new \InvalidArgumentException('Invalid avatar filename.');
+        }
+
+        $this->avatarFilename = $trimmed;
+    }
+
+    public function getInitials(): string
+    {
+        $parts = preg_split('/\s+/u', trim($this->displayName)) ?: [];
+        $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
+
+        if ($parts === []) {
+            return '?';
+        }
+
+        if (count($parts) === 1) {
+            return mb_strtoupper(mb_substr($parts[0], 0, 2));
+        }
+
+        $first = mb_substr($parts[0], 0, 1);
+        $last = mb_substr($parts[count($parts) - 1], 0, 1);
+
+        return mb_strtoupper($first.$last);
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -571,6 +662,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $data["\0".self::class."\0passwordHash"] = hash('crc32c', $this->passwordHash);
         $data["\0".self::class."\0totpSecretEncrypted"] = null;
         $data["\0".self::class."\0recoveryCodeHashes"] = [];
+        $data["\0".self::class."\0kioskPinHash"] = null;
 
         return $data;
     }

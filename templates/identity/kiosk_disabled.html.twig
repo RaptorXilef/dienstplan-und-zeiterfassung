@@ -1,0 +1,24 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Kiosk-Login nicht verfuegbar - {{ facility.name }}{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+    <section class="auth-container card">
+        <h1>Kiosk-Login nicht verfuegbar</h1>
+        <p class="text-muted">
+            Einrichtung: <strong>{{ facility.name }}</strong>
+        </p>
+        <p>
+            Der Einrichtungs-Kiosk- und Karten-Login steht ausschliesslich im <strong>Datenbank-Modus</strong>
+            bei aktivierter <strong>Live-Stempeluhr</strong> zur Verfuegung.
+        </p>
+        <p class="text-muted">
+            Bitte wenden Sie sich an Ihre Einrichtungsleitung oder nutzen Sie den regulaeren Login.
+        </p>
+        <div class="form-actions">
+            <a class="btn btn-primary" href="{{ path('app_login') }}">Zum regulaeren Login</a>
+        </div>
+    </section>
+{% endblock %}

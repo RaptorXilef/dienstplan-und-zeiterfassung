@@ -1,4 +1,5 @@
 parameters:
+    app.avatar_storage_dir: '%kernel.project_dir%/var/storage/avatars'
 
 services:
     _defaults:
@@ -29,12 +30,15 @@ services:
     App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalRepositoryInterface: '@App\ShiftPlanning\Infrastructure\Persistence\Repository\DoctrineShiftChangeProposalRepository'
     App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'
     App\Contracts\Identity\FacilityNotificationRecipientLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineFacilityNotificationRecipientLookup'
+    App\Contracts\Identity\UserAvatarLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineUserAvatarLookup'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'
     App\Notifications\Application\Port\NotificationRepositoryInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationRepository'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'
 
 when@test:
+    parameters:
+        app.avatar_storage_dir: '%kernel.cache_dir%/test_avatars'
     services:
         App\Tests\Support\MutableClock:
             public: true

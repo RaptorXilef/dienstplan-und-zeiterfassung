@@ -86,9 +86,12 @@ final readonly class SecurityHeadersPolicy
         return implode('; ', $directives);
     }
 
-    public function shouldApplyPrivateNoStoreCache(bool $isAuthenticated, bool $isAttachmentDownload): bool
-    {
-        return $isAuthenticated && !$isAttachmentDownload;
+    public function shouldApplyPrivateNoStoreCache(
+        bool $isAuthenticated,
+        bool $isAttachmentDownload,
+        bool $isPrivateCachedImage = false,
+    ): bool {
+        return $isAuthenticated && !$isAttachmentDownload && !$isPrivateCachedImage;
     }
 
     private function isDevProfilerPath(string $pathInfo): bool

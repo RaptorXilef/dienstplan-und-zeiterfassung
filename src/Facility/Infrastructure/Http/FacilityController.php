@@ -226,9 +226,13 @@ final class FacilityController extends AbstractController
         }
 
         $canManageCarriers = $this->isGranted(Permission::CarrierManage->value);
+        $assignedCarrier = $facility->getCarrierId() !== null
+            ? $this->carrierRepository->findById($facility->getCarrierId())
+            : null;
 
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
+            'assignedCarrier' => $assignedCarrier,
             'areas' => $facility->getAreas(),
             'facilityTypes' => $this->facilityTypeDirectory->listAll(),
             'storageModes' => FacilityStorageMode::cases(),
@@ -322,6 +326,19 @@ final class FacilityController extends AbstractController
         $spontaneousOvertimeAlertMinutes = $request->request->has('spontaneous_overtime_alert_threshold_minutes')
             ? $request->request->getInt('spontaneous_overtime_alert_threshold_minutes')
             : ($facility?->getSpontaneousOvertimeAlertThresholdMinutes() ?? 120);
+        $kioskCardSortOrder = $request->request->has('kiosk_card_sort_order')
+            ? trim($request->request->getString('kiosk_card_sort_order'))
+            : ($facility?->getKioskCardSortOrder() ?? 'alphabetical');
+        $kioskPinRetentionDays = $facility?->getKioskPinRetentionDays() ?? 30;
+        if (
+            $request->request->has('kiosk_pin_retention_present')
+            || $request->request->has('kiosk_pin_retention_days')
+            || $request->request->has('kiosk_pin_retention_unlimited')
+        ) {
+            $kioskPinRetentionDays = $request->request->getBoolean('kiosk_pin_retention_unlimited', false)
+                ? null
+                : $request->request->getInt('kiosk_pin_retention_days', 30);
+        }
 
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
@@ -342,6 +359,8 @@ final class FacilityController extends AbstractController
                 breakWarningAlertThresholdCount: $breakWarningAlertCount,
                 spontaneousOvertimeAlertThresholdMinutes: $spontaneousOvertimeAlertMinutes,
                 employeesCanViewTeamSchedule: $employeesCanViewTeamSchedule,
+                kioskCardSortOrder: $kioskCardSortOrder,
+                kioskPinRetentionDays: $kioskPinRetentionDays,
             ));
 
             if ($requestedStorageMode !== null) {

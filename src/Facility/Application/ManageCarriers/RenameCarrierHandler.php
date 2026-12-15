@@ -30,9 +30,18 @@ final readonly class RenameCarrierHandler
                 }
             }
 
-            $carrier->updateDetails($command->name, $normalizedShortCode, $command->loginDomainSuffix);
+            $carrier->updateDetails(
+                name: $command->name,
+                shortCode: $normalizedShortCode,
+                loginDomainSuffix: $command->loginDomainSuffix,
+                kioskPinRetentionDays: $command->kioskPinRetentionDays,
+                updateKioskPinRetention: $command->updateKioskPinRetention,
+            );
         } else {
             $carrier->rename($command->name);
+            if ($command->updateKioskPinRetention) {
+                $carrier->setKioskPinRetentionDays($command->kioskPinRetentionDays);
+            }
         }
 
         $this->carrierRepository->save($carrier);

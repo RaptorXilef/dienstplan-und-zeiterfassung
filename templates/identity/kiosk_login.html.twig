@@ -1,0 +1,198 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Kiosk-Login: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+    <section class="kiosk-shell" data-kiosk-page data-facility-id="{{ facility.id.toString }}">
+        <header class="kiosk-header card">
+            <div class="kiosk-header-title">
+                <h1>{{ facility.name }}</h1>
+                <p class="text-muted">
+                    Kiosk- &amp; Karten-Login fuer die Stempeluhr (Speicherdauer auf diesem Geraet: {{ retentionLabel }})
+                </p>
+            </div>
+            {% if cards is not empty %}
+                <div class="kiosk-sort-toggle" role="group" aria-label="Sortierung der Mitarbeiter-Karten">
+                    <a
+                        class="btn {{ activeSort == 'alphabetical' ? 'btn-primary' : 'btn-secondary' }}"
+                        href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'alphabetical'}) }}"
+                        {% if activeSort == 'alphabetical' %}aria-current="true"{% endif %}
+                    >
+                        A-Z
+                    </a>
+                    <a
+                        class="btn {{ activeSort == 'recent' ? 'btn-primary' : 'btn-secondary' }}"
+                        href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'recent'}) }}"
+                        {% if activeSort == 'recent' %}aria-current="true"{% endif %}
+                    >
+                        Zuletzt angemeldet
+                    </a>
+                </div>
+            {% endif %}
+        </header>
+
+        {% if lockoutMessage %}
+            <div class="flash flash-error" role="alert" data-kiosk-lockout>
+                {{ lockoutMessage }}
+            </div>
+        {% endif %}
+
+        <div class="kiosk-card-grid" data-kiosk-card-grid>
+            {% for card in cards %}
+                <article class="card kiosk-employee-card" data-kiosk-card data-kiosk-user-id="{{ card.userId }}">
+                    <button
+                        type="button"
+                        class="kiosk-card-trigger"
+                        data-kiosk-card-trigger
+                        data-user-id="{{ card.userId }}"
+                        data-display-name="{{ card.displayName }}"
+                        data-initials="{{ card.initials }}"
+                        data-avatar-url="{{ card.hasAvatar ? path('app_kiosk_avatar', {facilityId: facility.id.toString, userId: card.userId}) : '' }}"
+                    >
+                        <span class="avatar-frame avatar-lg" aria-hidden="true">
+                            {% if card.hasAvatar %}
+                                <img
+                                    class="avatar-img"
+                                    src="{{ path('app_kiosk_avatar', {facilityId: facility.id.toString, userId: card.userId}) }}"
+                                    alt="{{ card.displayName }}"
+                                    loading="lazy"
+                                >
+                            {% else %}
+                                <span class="avatar-initials">{{ card.initials }}</span>
+                            {% endif %}
+                        </span>
+                        <span class="kiosk-card-name">{{ card.displayName }}</span>
+                        <span class="kiosk-card-meta text-muted">
+                            {% if card.lastUsedAt is not null %}
+                                Zuletzt: {{ card.lastUsedAt|date('d.m.Y H:i') }}
+                            {% else %}
+                                Per PIN stempeln
+                            {% endif %}
+                        </span>
+                    </button>
+                </article>
+            {% endfor %}
+
+            <article class="card kiosk-password-card" data-kiosk-password-card>
+                <h2>Normaler Login (E-Mail &amp; Passwort)</h2>
+                <p class="text-muted">
+                    Voller Zugang zu Dienstplan, Stempeluhr und Konto - danach optional PIN-Karte fuer dieses Geraet aktivieren.
+                </p>
+                <form
+                    method="post"
+                    action="{{ path('app_kiosk_password_login', {facilityId: facility.id.toString}) }}"
+                    class="form-stack"
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token('kiosk_password_login_' ~ facility.id.toString) }}">
+                    <div class="form-field">
+                        <label for="kiosk-login-email">E-Mail-Adresse</label>
+                        <input
+                            id="kiosk-login-email"
+                            name="email"
+                            type="email"
+                            autocomplete="username"
+                            required
+                            placeholder="z. B. 1234@jus.de"
+                        >
+                    </div>
+                    <div class="form-field">
+                        <label for="kiosk-login-password">Passwort</label>
+                        <input
+                            id="kiosk-login-password"
+                            name="password"
+                            type="password"
+                            autocomplete="current-password"
+                            required
+                        >
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary btn-full touch-action">Anmelden</button>
+                    </div>
+                </form>
+            </article>
+        </div>
+
+        <dialog id="kiosk-pin-dialog" class="app-dialog kiosk-pin-dialog" aria-labelledby="kiosk-pin-dialog-title">
+            <div class="kiosk-pin-dialog-header">
+                <span class="avatar-frame avatar-md" data-kiosk-dialog-avatar aria-hidden="true">
+                    <span class="avatar-initials" data-kiosk-dialog-initials></span>
+                </span>
+                <div>
+                    <h2 id="kiosk-pin-dialog-title" data-kiosk-dialog-name>PIN eingeben</h2>
+                    <p class="text-muted">Nur fuer Stempeluhr (Ein-/Auschecken &amp; Pause)</p>
+                </div>
+            </div>
+
+            <form
+                method="post"
+                action="{{ path('app_kiosk_pin_login', {facilityId: facility.id.toString}) }}"
+                class="form-stack"
+                data-kiosk-pin-form
+            >
+                <input type="hidden" name="_token" value="{{ csrf_token('kiosk_pin_login_' ~ facility.id.toString) }}">
+                <input type="hidden" name="user_id" value="" data-kiosk-pin-user-id>
+
+                <div class="form-field">
+                    <label for="kiosk-pin-input">Kiosk-PIN ({{ pinMinLength }}-{{ pinMaxLength }} Ziffern)</label>
+                    <input
+                        id="kiosk-pin-input"
+                        name="pin"
+                        type="password"
+                        inputmode="numeric"
+                        pattern="[0-9]*"
+                        minlength="{{ pinMinLength }}"
+                        maxlength="{{ pinMaxLength }}"
+                        autocomplete="one-time-code"
+                        required
+                        class="kiosk-pin-input"
+                        data-kiosk-pin-input
+                    >
+                </div>
+
+                <div class="kiosk-keypad" role="group" aria-label="Ziffernfeld fuer PIN-Eingabe">
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="1">1</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="2">2</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="3">3</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="4">4</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="5">5</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="6">6</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="7">7</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="8">8</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="9">9</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-key-clear>Leeren</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-digit="0">0</button>
+                    <button type="button" class="btn btn-secondary kiosk-key" data-kiosk-key-backspace>Loeschen</button>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary touch-action">Anmelden</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+
+            <div class="kiosk-forget-bar">
+                <button type="button" class="btn btn-secondary" data-kiosk-open-forget>
+                    Karte von diesem Geraet entfernen
+                </button>
+            </div>
+        </dialog>
+
+        <dialog id="kiosk-forget-dialog" class="app-dialog" aria-labelledby="kiosk-forget-dialog-title">
+            <h2 id="kiosk-forget-dialog-title">Karte von diesem Geraet entfernen?</h2>
+            <p class="text-muted">
+                Die Karte von <strong data-kiosk-forget-name></strong> wird auf diesem Browser ausgeblendet.
+                Die gespeicherte PIN im Konto bleibt unveraendert und kann bei Bedarf erneut freigeschaltet werden.
+            </p>
+            <form method="post" action="{{ path('app_kiosk_forget_card', {facilityId: facility.id.toString}) }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('kiosk_forget_card_' ~ facility.id.toString) }}">
+                <input type="hidden" name="user_id" value="" data-kiosk-forget-user-id>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger touch-action">Karte entfernen</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+    </section>
+{% endblock %}

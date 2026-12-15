@@ -28,6 +28,7 @@ final readonly class CreateCarrierHandler
             name: $command->name,
             shortCode: $normalizedShortCode,
             loginDomainSuffix: $command->loginDomainSuffix,
+            kioskPinRetentionDays: $command->kioskPinRetentionDays,
         );
 
         $this->carrierRepository->save($carrier);

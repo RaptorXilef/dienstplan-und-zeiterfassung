@@ -16,6 +16,7 @@ use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
 use App\Identity\Application\DeleteUser\DeleteUserCommand;
@@ -32,13 +33,16 @@ use App\Identity\Application\UpdateUser\UpdateUserHandler;
 use App\Identity\Domain\LastSuperAdminProtectionException;
 use App\Identity\Domain\PrivilegeEscalationException;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
+use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
+use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -61,6 +65,8 @@ final class AccountManagementController extends AbstractController
         private readonly DeleteUserHandler $deleteUserHandler,
         private readonly ResetUserMfaHandler $resetUserMfaHandler,
         private readonly UserPasskeyRepositoryInterface $passkeyRepository,
+        private readonly AvatarStorageService $avatarStorage,
+        private readonly SecurityAuditLogger $auditLogger,
         private readonly UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
     ) {
@@ -387,6 +393,7 @@ final class AccountManagementController extends AbstractController
         return $this->render('identity/user_edit.html.twig', [
             'actor' => $actor,
             'targetUser' => $targetUser,
+            'targetUserHasAvatar' => $targetUser->hasAvatar() && $this->avatarStorage->resolvePath($targetUser->getAvatarFilename()) !== null,
             'facilities' => $facilities,
             'carriers' => $actor->isSystemAdmin() ? $allCarriers : [],
             'carriersById' => $carriersById,
@@ -511,6 +518,98 @@ final class AccountManagementController extends AbstractController
         $targetFacilityId = $targetUser->getFacilityId();
 
         return $this->redirectToRoute('app_identity_users_index', $targetFacilityId !== null ? ['facility' => $targetFacilityId->toString()] : []);
+    }
+
+    #[Route('/accounts/{id}/avatar', name: 'app_identity_users_avatar_upload', methods: ['POST'])]
+    public function uploadAvatar(string $id, Request $request): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetUserId = $this->parseUserId($id);
+
+        $targetUser = $this->userRepository->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new NotFoundHttpException('Benutzerkonto wurde nicht gefunden.');
+        }
+
+        $targetFacilityId = $targetUser->getFacilityId();
+        $targetFacility = $targetFacilityId !== null
+            ? $this->facilityDirectory->findSummaryById($targetFacilityId)
+            : null;
+
+        if (!$this->userManagementPolicy->canManageUser($actor, $targetUser, $targetFacility)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Verwalten dieses Benutzerkontos.');
+        }
+
+        $this->assertValidCsrfToken('identity_user_avatar_'.$targetUserId->toString(), $request->request->getString('_token'));
+
+        $uploadedFile = $request->files->get('avatar');
+        if (!$uploadedFile instanceof UploadedFile) {
+            $this->addFlash('error', 'Bitte waehlen Sie eine Bilddatei (JPEG, PNG oder WebP, max. 2 MB) aus.');
+
+            return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
+        }
+
+        try {
+            $newFilename = $this->avatarStorage->store($targetUser->getId(), $uploadedFile, $targetUser->getAvatarFilename());
+            $targetUser->setAvatarFilename($newFilename);
+            $this->userRepository->save($targetUser);
+
+            $this->auditLogger->record(
+                actor: $actor,
+                action: SecurityAuditAction::AvatarUpdated,
+                targetType: 'user',
+                targetId: $targetUser->getIdString(),
+                metadata: ['source' => 'account_management'],
+            );
+
+            $this->addFlash('success', sprintf('Profilbild fuer "%s" wurde aktualisiert.', $targetUser->getDisplayName()));
+        } catch (\InvalidArgumentException|\RuntimeException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
+    }
+
+    #[Route('/accounts/{id}/avatar/delete', name: 'app_identity_users_avatar_delete', methods: ['POST'])]
+    public function deleteAvatar(string $id, Request $request): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetUserId = $this->parseUserId($id);
+
+        $targetUser = $this->userRepository->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new NotFoundHttpException('Benutzerkonto wurde nicht gefunden.');
+        }
+
+        $targetFacilityId = $targetUser->getFacilityId();
+        $targetFacility = $targetFacilityId !== null
+            ? $this->facilityDirectory->findSummaryById($targetFacilityId)
+            : null;
+
+        if (!$this->userManagementPolicy->canManageUser($actor, $targetUser, $targetFacility)) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Verwalten dieses Benutzerkontos.');
+        }
+
+        $this->assertValidCsrfToken('identity_user_avatar_delete_'.$targetUserId->toString(), $request->request->getString('_token'));
+
+        if ($targetUser->hasAvatar()) {
+            $previousFilename = $targetUser->getAvatarFilename();
+            $targetUser->setAvatarFilename(null);
+            $this->userRepository->save($targetUser);
+            $this->avatarStorage->delete($previousFilename);
+
+            $this->auditLogger->record(
+                actor: $actor,
+                action: SecurityAuditAction::AvatarDeleted,
+                targetType: 'user',
+                targetId: $targetUser->getIdString(),
+                metadata: ['source' => 'account_management'],
+            );
+
+            $this->addFlash('success', sprintf('Profilbild fuer "%s" wurde entfernt.', $targetUser->getDisplayName()));
+        }
+
+        return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
     }
 
     /**

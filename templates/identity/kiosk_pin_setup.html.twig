@@ -1,0 +1,82 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Kiosk-PIN einrichten - {{ facility.name }}{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+    <section class="auth-container card">
+        <h1>PIN-Login fuer dieses Geraet aktivieren?</h1>
+        <p class="text-muted">
+            Angemeldet als <strong>{{ user.displayName }}</strong> in <strong>{{ facility.name }}</strong>.
+        </p>
+        <p>
+            Wenn Sie moechten, koennen Sie auf diesem Browser eine Schnell-Karte mit PIN aktivieren
+            (Speicherdauer: <strong>{{ retentionLabel }}</strong>).
+        </p>
+        <p class="text-muted">
+            Wichtiger Sicherheitshinweis: Der Login per Karte &amp; PIN gewaehrt <strong>ausschliesslich</strong> Zugriff auf die
+            Stempeluhr (Ein-/Auschecken und Pause) - niemals auf Dienstplaene, Salden, Antraege oder Kontodaten.
+        </p>
+
+        <form method="post" action="{{ path('app_kiosk_pin_setup', {facilityId: facility.id.toString}) }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('kiosk_pin_setup_' ~ facility.id.toString) }}">
+            <input type="hidden" name="decision" value="enable">
+
+            {% if hasExistingPin %}
+                <label class="checkbox-field">
+                    <input type="checkbox" name="use_existing_pin" value="1" checked>
+                    Meine bereits gespeicherte Kiosk-PIN weiterverwenden (sonst unten neue PIN vergeben)
+                </label>
+            {% endif %}
+
+            <div class="form-field">
+                <label for="kiosk-setup-pin">
+                    {{ hasExistingPin ? 'Neue Kiosk-PIN (optional, ' : 'Kiosk-PIN (' }}{{ pinMinLength }}-{{ pinMaxLength }} Ziffern)
+                </label>
+                <input
+                    id="kiosk-setup-pin"
+                    name="pin"
+                    type="password"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    minlength="{{ pinMinLength }}"
+                    maxlength="{{ pinMaxLength }}"
+                    autocomplete="new-password"
+                    {% if not hasExistingPin %}required{% endif %}
+                >
+            </div>
+
+            <div class="form-field">
+                <label for="kiosk-setup-pin-confirm">Kiosk-PIN bestaetigen</label>
+                <input
+                    id="kiosk-setup-pin-confirm"
+                    name="pin_confirm"
+                    type="password"
+                    inputmode="numeric"
+                    pattern="[0-9]*"
+                    minlength="{{ pinMinLength }}"
+                    maxlength="{{ pinMaxLength }}"
+                    autocomplete="new-password"
+                    {% if not hasExistingPin %}required{% endif %}
+                >
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary touch-action">
+                    PIN-Login fuer dieses Geraet aktivieren
+                </button>
+            </div>
+        </form>
+
+        <div class="auth-divider"><span>oder</span></div>
+
+        <form method="post" action="{{ path('app_kiosk_pin_setup', {facilityId: facility.id.toString}) }}">
+            <input type="hidden" name="_token" value="{{ csrf_token('kiosk_pin_setup_' ~ facility.id.toString) }}">
+            <input type="hidden" name="decision" value="skip">
+            <button type="submit" class="btn btn-secondary btn-full touch-action">
+                Nein, normal weiter (ohne PIN-Karte)
+            </button>
+        </form>
+    </section>
+{% endblock %}

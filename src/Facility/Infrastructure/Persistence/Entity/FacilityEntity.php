@@ -48,6 +48,11 @@ class FacilityEntity
     public const int MIN_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 15;
     public const int MAX_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 1200;
     public const int DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES = 120;
+    public const string KIOSK_SORT_ALPHABETICAL = 'alphabetical';
+    public const string KIOSK_SORT_RECENT = 'recent';
+    public const int DEFAULT_KIOSK_PIN_RETENTION_DAYS = 30;
+    public const int MIN_KIOSK_PIN_RETENTION_DAYS = 1;
+    public const int MAX_KIOSK_PIN_RETENTION_DAYS = 3650;
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
@@ -115,6 +120,12 @@ class FacilityEntity
 
     #[ORM\Column(name: 'employees_can_view_team_schedule', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $employeesCanViewTeamSchedule = true;
+
+    #[ORM\Column(name: 'kiosk_card_sort_order', type: Types::STRING, length: 20, options: ['default' => self::KIOSK_SORT_ALPHABETICAL])]
+    private string $kioskCardSortOrder = self::KIOSK_SORT_ALPHABETICAL;
+
+    #[ORM\Column(name: 'kiosk_pin_retention_days', type: Types::INTEGER, nullable: true, options: ['default' => self::DEFAULT_KIOSK_PIN_RETENTION_DAYS])]
+    private ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -464,6 +475,16 @@ class FacilityEntity
         return $this->employeesCanViewTeamSchedule;
     }
 
+    public function getKioskCardSortOrder(): string
+    {
+        return $this->kioskCardSortOrder;
+    }
+
+    public function getKioskPinRetentionDays(): ?int
+    {
+        return $this->kioskPinRetentionDays;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -508,6 +529,8 @@ class FacilityEntity
         int $breakWarningAlertThresholdCount = self::DEFAULT_BREAK_WARNING_ALERT_COUNT,
         int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES,
         bool $employeesCanViewTeamSchedule = true,
+        string $kioskCardSortOrder = self::KIOSK_SORT_ALPHABETICAL,
+        ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -559,6 +582,14 @@ class FacilityEntity
             throw new \InvalidArgumentException(sprintf('Die Alarmschwelle fuer spontane Mehrzeit muss zwischen %d und %d Minuten liegen.', self::MIN_SPONTANEOUS_OVERTIME_ALERT_MINUTES, self::MAX_SPONTANEOUS_OVERTIME_ALERT_MINUTES));
         }
 
+        if (!in_array($kioskCardSortOrder, [self::KIOSK_SORT_ALPHABETICAL, self::KIOSK_SORT_RECENT], true)) {
+            throw new \InvalidArgumentException(sprintf('Ungueltige Kiosk-Sortierung "%s".', $kioskCardSortOrder));
+        }
+
+        if ($kioskPinRetentionDays !== null && ($kioskPinRetentionDays < self::MIN_KIOSK_PIN_RETENTION_DAYS || $kioskPinRetentionDays > self::MAX_KIOSK_PIN_RETENTION_DAYS)) {
+            throw new \InvalidArgumentException(sprintf('Die Kiosk-Speicherdauer muss zwischen %d und %d Tagen liegen (oder unbegrenzt sein).', self::MIN_KIOSK_PIN_RETENTION_DAYS, self::MAX_KIOSK_PIN_RETENTION_DAYS));
+        }
+
         $this->name = $trimmedName;
         $this->type = $normalizedType;
         $this->planningYear = $planningYear;
@@ -573,6 +604,8 @@ class FacilityEntity
         $this->breakWarningAlertThresholdCount = $breakWarningAlertThresholdCount;
         $this->spontaneousOvertimeAlertThresholdMinutes = $spontaneousOvertimeAlertThresholdMinutes;
         $this->employeesCanViewTeamSchedule = $employeesCanViewTeamSchedule;
+        $this->kioskCardSortOrder = $kioskCardSortOrder;
+        $this->kioskPinRetentionDays = $kioskPinRetentionDays;
 
         if ($keywordColorGroups !== null) {
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);

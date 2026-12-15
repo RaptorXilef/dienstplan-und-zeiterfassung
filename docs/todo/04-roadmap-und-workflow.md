@@ -115,10 +115,10 @@
 
 ### Phase 10C: Einrichtungs-Kiosk- / Karten-Login mit PIN & 1:1-Profilbildern
 
-- [ ] Dedizierte Einrichtungs-Loginseite mit Mehrspalten-Karten-Grid (alphabetisch / zuletzt eingeloggt, letzte Karte = normaler Login)
-- [ ] Optionaler, gehashter PIN-Login (mind. 4 Stellen) mit pro Traeger konfigurierbarer Merkdauer (Standard 30 Tage / unbegrenzt), strikt auf Ein-/Auschecken (Arbeitszeit + Pause) begrenzt
-- [ ] Optionale quadratische 1:1-Profilbilder pro Mitarbeiter (mit Initialen-Fallback)
-- [ ] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3
+- [x] Dedizierte Einrichtungs-Loginseite mit Mehrspalten-Karten-Grid (alphabetisch / zuletzt eingeloggt, letzte Karte = normaler Login)
+- [x] Optionaler, gehashter PIN-Login (mind. 4 Stellen) mit pro Traeger konfigurierbarer Merkdauer (Standard 30 Tage / unbegrenzt), strikt auf Ein-/Auschecken (Arbeitszeit + Pause) begrenzt
+- [x] Optionale quadratische 1:1-Profilbilder pro Mitarbeiter (mit Initialen-Fallback)
+- [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3
 
 ### Phase 11: Multi-Provider-E-Mail-Versand & Automatisierte Dienstplan-Zusendung
 

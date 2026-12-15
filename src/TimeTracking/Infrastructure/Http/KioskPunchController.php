@@ -1,0 +1,190 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\TimeTracking\Infrastructure\Http;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Identity\UserAvatarLookupInterface;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\TimeTracking\Application\ClockAction\ClockActionCommand;
+use App\TimeTracking\Application\ClockAction\ClockActionHandler;
+use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardHandler;
+use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardQuery;
+use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
+use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
+use App\TimeTracking\Application\TimeTrackingDisabledException;
+use App\TimeTracking\Application\TimeTrackingNotFoundException;
+use App\TimeTracking\Domain\BillingTimeChoice;
+use App\TimeTracking\Domain\InvalidPunchTransitionException;
+use App\TimeTracking\Domain\PunchAction;
+use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Routing\Attribute\Route;
+
+final class KioskPunchController extends AbstractController
+{
+    public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly UserAvatarLookupInterface $avatarLookup,
+        private readonly LoadEmployeeClockDashboardHandler $dashboardHandler,
+        private readonly ClockActionHandler $clockActionHandler,
+        private readonly TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+    ) {
+    }
+
+    #[Route('/kiosk/{facilityId}/punch', name: 'app_kiosk_punch', methods: ['GET'])]
+    public function show(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireEnabledFacility($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        if (!$this->accessPolicy->canClockOwn($actor, $facility)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung zum eigenen Stempeln.');
+        }
+
+        try {
+            $dashboard = $this->dashboardHandler->handle(new LoadEmployeeClockDashboardQuery(
+                facilityId: $facility->id,
+                actor: $actor,
+            ));
+        } catch (TimeTrackingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (TimeTrackingNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        $isPunchOnlySession = $request->hasSession()
+            && $request->getSession()->get(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID) === $facility->id->toString();
+
+        return $this->render('time_tracking/kiosk_punch.html.twig', [
+            'facility' => $facility,
+            'dashboard' => $dashboard,
+            'actor' => $actor,
+            'hasAvatar' => $this->avatarLookup->hasAvatar($actor->getActorUserId()),
+            'initials' => $this->buildInitials($actor->getDisplayName()),
+            'isPunchOnlySession' => $isPunchOnlySession,
+            'punchCsrfTokenId' => 'kiosk_punch_'.$facility->id->toString(),
+            'logoutCsrfTokenId' => 'kiosk_logout_'.$facility->id->toString(),
+        ]);
+    }
+
+    #[Route('/kiosk/{facilityId}/punch', name: 'app_kiosk_punch_action', methods: ['POST'])]
+    public function punch(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireEnabledFacility($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        if (!$this->accessPolicy->canClockOwn($actor, $facility)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung zum eigenen Stempeln.');
+        }
+
+        $this->assertValidCsrfToken('kiosk_punch_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        $action = PunchAction::tryFrom($request->request->getString('action'));
+        if ($action === null) {
+            $this->addFlash('error', 'Ungueltige Stempelaktion.');
+
+            return $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $billingStartChoice = null;
+        $billingEndChoice = null;
+
+        $rawCombination = trim($request->request->getString('billing_combination'));
+        if ($rawCombination !== '' && str_contains($rawCombination, ':')) {
+            [$rawComboStart, $rawComboEnd] = explode(':', $rawCombination, 2);
+            $billingStartChoice = BillingTimeChoice::tryFrom(trim($rawComboStart));
+            $billingEndChoice = BillingTimeChoice::tryFrom(trim($rawComboEnd));
+        }
+
+        $rawStartChoice = trim($request->request->getString('billing_start_choice'));
+        if ($rawStartChoice !== '') {
+            $billingStartChoice = BillingTimeChoice::tryFrom($rawStartChoice);
+        }
+
+        $rawEndChoice = trim($request->request->getString('billing_end_choice'));
+        if ($rawEndChoice !== '') {
+            $billingEndChoice = BillingTimeChoice::tryFrom($rawEndChoice);
+        }
+
+        $spontaneousOvertimeWithoutBreak = $request->request->getBoolean('spontaneous_overtime_without_break', false);
+        $rawSpontaneousReason = trim($request->request->getString('spontaneous_overtime_reason'));
+        $spontaneousOvertimeReason = $rawSpontaneousReason !== '' ? $rawSpontaneousReason : null;
+
+        try {
+            $record = $this->clockActionHandler->handle(new ClockActionCommand(
+                facilityId: $facility->id,
+                action: $action,
+                actor: $actor,
+                billingStartChoice: $billingStartChoice,
+                billingEndChoice: $billingEndChoice,
+                spontaneousOvertimeWithoutBreak: $spontaneousOvertimeWithoutBreak,
+                spontaneousOvertimeReason: $spontaneousOvertimeReason,
+            ));
+
+            $this->addFlash('success', sprintf('%s wurde erfolgreich erfasst.', $action->label()));
+            if ($action === PunchAction::CheckOut && $record->isStatutoryBreakWarningTriggered()) {
+                $this->addFlash('warning', TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
+            }
+        } catch (TimeTrackingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (TimeTrackingDisabledException|InvalidPunchTransitionException|\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
+    }
+
+    private function requireEnabledFacility(string $facilityId): FacilitySummary
+    {
+        try {
+            $parsedId = FacilityId::fromString($facilityId);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+            throw $this->createAccessDeniedException('Der Kiosk-Modus ist fuer diese Einrichtung derzeit nicht aktiviert.');
+        }
+
+        return $facility;
+    }
+
+    private function buildInitials(string $displayName): string
+    {
+        $parts = preg_split('/\s+/u', trim($displayName)) ?: [];
+        $parts = array_values(array_filter($parts, static fn (string $part): bool => $part !== ''));
+
+        if ($parts === []) {
+            return '?';
+        }
+
+        if (count($parts) === 1) {
+            return mb_strtoupper(mb_substr($parts[0], 0, 2));
+        }
+
+        return mb_strtoupper(mb_substr($parts[0], 0, 1).mb_substr($parts[count($parts) - 1], 0, 1));
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

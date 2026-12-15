@@ -1,0 +1,586 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Identity\Infrastructure\Http;
+
+use App\Contracts\Facility\CarrierDirectoryInterface;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Security\Permission;
+use App\Identity\Application\Audit\SecurityAuditLogger;
+use App\Identity\Application\Kiosk\KioskPinRateLimiterInterface;
+use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
+use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\Kiosk\KioskCardItem;
+use App\Identity\Domain\Kiosk\KioskCardSorter;
+use App\Identity\Domain\Kiosk\KioskPinPolicy;
+use App\Identity\Domain\Kiosk\KioskRetentionPolicy;
+use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\KioskDeviceEnrollmentEntity;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
+use App\Identity\Infrastructure\Storage\AvatarStorageService;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\UserId;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+
+final class KioskController extends AbstractController
+{
+    public function __construct(
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly CarrierDirectoryInterface $carrierDirectory,
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly KioskDeviceEnrollmentRepositoryInterface $enrollmentRepository,
+        private readonly KioskPinRateLimiterInterface $pinRateLimiter,
+        private readonly KioskDeviceCookieManager $cookieManager,
+        private readonly AvatarStorageService $avatarStorage,
+        private readonly UserPasswordHasherInterface $passwordHasher,
+        private readonly Security $security,
+        private readonly TokenStorageInterface $tokenStorage,
+        private readonly SecurityAuditLogger $auditLogger,
+        private readonly ClockInterface $clock,
+        private readonly IdGeneratorInterface $idGenerator,
+        private readonly KioskPinPolicy $pinPolicy = new KioskPinPolicy(),
+        private readonly KioskRetentionPolicy $retentionPolicy = new KioskRetentionPolicy(),
+        private readonly KioskCardSorter $cardSorter = new KioskCardSorter(),
+    ) {
+    }
+
+    #[Route('/kiosk/{facilityId}', name: 'app_kiosk_login', methods: ['GET'])]
+    public function loginPage(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        $disabledResponse = $this->renderDisabledIfUnavailable($facility);
+        if ($disabledResponse !== null) {
+            return $disabledResponse;
+        }
+
+        return $this->renderKioskLoginView($facility, $request);
+    }
+
+    #[Route('/kiosk/{facilityId}/pin-login', name: 'app_kiosk_pin_login', methods: ['POST'])]
+    public function pinLogin(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        $disabledResponse = $this->renderDisabledIfUnavailable($facility);
+        if ($disabledResponse !== null) {
+            return $disabledResponse;
+        }
+
+        $this->assertValidCsrfToken('kiosk_pin_login_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        $deviceTokenHash = $this->cookieManager->readTokenHash($request);
+        $rawUserId = trim($request->request->getString('user_id'));
+        $pin = $request->request->getString('pin');
+
+        if ($deviceTokenHash === null || $rawUserId === '') {
+            $this->addFlash('error', 'Diese Karte ist auf diesem Geraet nicht (mehr) freigeschaltet. Bitte melden Sie sich mit E-Mail und Passwort an.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        try {
+            $userId = UserId::fromString($rawUserId);
+        } catch (\InvalidArgumentException) {
+            $this->addFlash('error', 'Ungueltige Benutzer-Karte.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $now = $this->clock->now();
+        $enrollment = $this->enrollmentRepository->findOne($deviceTokenHash, $facility->id, $userId);
+        if ($enrollment === null || !$this->retentionPolicy->isEnrollmentValid($enrollment->getExpiresAt(), $now)) {
+            if ($enrollment !== null) {
+                $this->enrollmentRepository->delete($enrollment);
+            }
+            $this->addFlash('error', 'Die Freischaltung dieser Karte auf diesem Geraet ist abgelaufen. Bitte melden Sie sich erneut mit E-Mail und Passwort an.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $user = $this->userRepository->findById($userId);
+        if ($user === null || !$this->isEligibleForKioskPin($user, $facility) || !$user->hasKioskPin()) {
+            $this->enrollmentRepository->delete($enrollment);
+            $this->addFlash('error', 'Fuer dieses Konto ist aktuell kein Kiosk-PIN-Login verfuegbar.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitCheck = $this->pinRateLimiter->check($facility->id, $user->getId(), $clientIp);
+        if (!$rateLimitCheck->allowed) {
+            $this->auditLogger->record(
+                actor: null,
+                action: SecurityAuditAction::KioskPinLoginFailed,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'reason' => 'rate_limited',
+                    'retry_after_seconds' => $rateLimitCheck->retryAfterSeconds,
+                ],
+            );
+
+            $lockoutMessage = $this->formatLockoutMessage($rateLimitCheck->retryAfterSeconds);
+            $response = $this->renderKioskLoginView($facility, $request, $lockoutMessage, Response::HTTP_TOO_MANY_REQUESTS);
+            $response->headers->set('Retry-After', (string) $rateLimitCheck->retryAfterSeconds);
+
+            return $response;
+        }
+
+        $pinHash = $user->getKioskPinHash();
+        if ($pin === '' || $pinHash === null || !password_verify($pin, $pinHash)) {
+            $failureStatus = $this->pinRateLimiter->recordFailure($facility->id, $user->getId(), $clientIp);
+            $this->auditLogger->record(
+                actor: null,
+                action: SecurityAuditAction::KioskPinLoginFailed,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'reason' => 'invalid_pin',
+                    'remaining_attempts' => $failureStatus->remainingAttempts,
+                ],
+            );
+
+            if (!$failureStatus->allowed) {
+                $this->addFlash('error', $this->formatLockoutMessage($failureStatus->retryAfterSeconds));
+            } else {
+                $this->addFlash('error', 'Die eingegebene PIN ist nicht korrekt. Bitte versuchen Sie es erneut.');
+            }
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $this->pinRateLimiter->reset($facility->id, $user->getId(), $clientIp);
+
+        $retentionDays = $this->resolveEffectiveRetentionDays($facility);
+        $newExpiresAt = $this->retentionPolicy->expiresAt($now, $retentionDays);
+        $enrollment->touchLastUsedAt($now, $newExpiresAt);
+        $this->enrollmentRepository->save($enrollment);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::KioskPinLoginSucceeded,
+            targetType: 'facility',
+            targetId: $facility->id->toString(),
+            metadata: [
+                'facility_id' => $facility->id->toString(),
+            ],
+        );
+
+        $this->security->login($user, 'form_login', 'main');
+
+        if ($request->hasSession()) {
+            $session = $request->getSession();
+            $session->set(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID, $facility->id->toString());
+            $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $now->getTimestamp());
+        }
+
+        $response = $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
+        $rawToken = $this->cookieManager->readRawToken($request);
+        if ($rawToken !== null) {
+            $this->cookieManager->attachCookie($response, $request, $rawToken, $now, $newExpiresAt);
+        }
+
+        return $response;
+    }
+
+    #[Route('/kiosk/{facilityId}/password-login', name: 'app_kiosk_password_login', methods: ['POST'])]
+    public function passwordLogin(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        $disabledResponse = $this->renderDisabledIfUnavailable($facility);
+        if ($disabledResponse !== null) {
+            return $disabledResponse;
+        }
+
+        $this->assertValidCsrfToken('kiosk_password_login_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        $email = trim($request->request->getString('email'));
+        $password = $request->request->getString('password');
+
+        if ($email === '' || $password === '') {
+            $this->addFlash('error', 'Bitte geben Sie E-Mail-Adresse und Passwort ein.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $user = $this->userRepository->findByEmail($email);
+        if ($user === null || !$this->passwordHasher->isPasswordValid($user, $password)) {
+            $this->addFlash('error', 'E-Mail-Adresse oder Passwort ist nicht korrekt.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        if (!$user->isActive()) {
+            $this->addFlash('error', 'Dieses Benutzerkonto ist deaktiviert.');
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $this->security->login($user, 'form_login', 'main');
+
+        if ($request->hasSession()) {
+            $session = $request->getSession();
+            $session->remove(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
+            $session->remove(KioskSessionKeys::LAST_ACTIVITY_AT);
+        }
+
+        if ($this->isEligibleForKioskPin($user, $facility)) {
+            $now = $this->clock->now();
+            $deviceTokenHash = $this->cookieManager->readTokenHash($request);
+            $existingEnrollment = $deviceTokenHash !== null
+                ? $this->enrollmentRepository->findOne($deviceTokenHash, $facility->id, $user->getId())
+                : null;
+            $hasActiveEnrollment = $existingEnrollment !== null
+                && $this->retentionPolicy->isEnrollmentValid($existingEnrollment->getExpiresAt(), $now);
+
+            if (!$hasActiveEnrollment || !$user->hasKioskPin()) {
+                return $this->redirectToRoute('app_kiosk_pin_setup', ['facilityId' => $facility->id->toString()]);
+            }
+        }
+
+        if ($user->getFacilityId() !== null && $user->getFacilityId()->equals($facility->id)) {
+            return $this->redirectToRoute('app_facility_dashboard', ['id' => $facility->id->toString()]);
+        }
+
+        return $this->redirectToRoute('app_home');
+    }
+
+    #[Route('/kiosk/{facilityId}/pin-setup', name: 'app_kiosk_pin_setup', methods: ['GET', 'POST'])]
+    public function pinSetup(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        $disabledResponse = $this->renderDisabledIfUnavailable($facility);
+        if ($disabledResponse !== null) {
+            return $disabledResponse;
+        }
+
+        $user = $this->getUser();
+        if (!$user instanceof UserEntity) {
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        if (!$this->isEligibleForKioskPin($user, $facility)) {
+            return $this->redirectToRoute('app_home');
+        }
+
+        $retentionDays = $this->resolveEffectiveRetentionDays($facility);
+        $retentionLabel = $this->retentionPolicy->formatRetentionLabel($retentionDays);
+
+        if ($request->isMethod('POST')) {
+            $this->assertValidCsrfToken('kiosk_pin_setup_'.$facility->id->toString(), $request->request->getString('_token'));
+
+            $decision = trim($request->request->getString('decision', 'enable'));
+            if ($decision === 'skip') {
+                return $this->redirectToRoute('app_facility_dashboard', ['id' => $facility->id->toString()]);
+            }
+
+            $now = $this->clock->now();
+            $useExistingPin = $request->request->getBoolean('use_existing_pin', false) && $user->hasKioskPin();
+
+            if (!$useExistingPin) {
+                $pin = $request->request->getString('pin');
+                $pinConfirm = $request->request->getString('pin_confirm');
+
+                try {
+                    $this->pinPolicy->validate($pin);
+                } catch (\InvalidArgumentException $exception) {
+                    $this->addFlash('error', $exception->getMessage());
+
+                    return $this->redirectToRoute('app_kiosk_pin_setup', ['facilityId' => $facility->id->toString()]);
+                }
+
+                if ($pin !== $pinConfirm) {
+                    $this->addFlash('error', 'Die beiden PIN-Eingaben stimmen nicht ueberein.');
+
+                    return $this->redirectToRoute('app_kiosk_pin_setup', ['facilityId' => $facility->id->toString()]);
+                }
+
+                $pinHash = password_hash($pin, \PASSWORD_DEFAULT);
+                $user->setKioskPinHash($pinHash, $now);
+                $this->userRepository->save($user);
+            }
+
+            $tokenInfo = $this->cookieManager->resolveOrCreateToken($request);
+            $expiresAt = $this->retentionPolicy->expiresAt($now, $retentionDays);
+
+            $enrollment = $this->enrollmentRepository->findOne($tokenInfo['tokenHash'], $facility->id, $user->getId());
+            if ($enrollment !== null) {
+                $enrollment->refreshExpiration($expiresAt);
+            } else {
+                $enrollment = new KioskDeviceEnrollmentEntity(
+                    id: $this->idGenerator->generateUuidV7(),
+                    deviceTokenHash: $tokenInfo['tokenHash'],
+                    facilityId: $facility->id,
+                    userId: $user->getId(),
+                    createdAt: $now,
+                    expiresAt: $expiresAt,
+                );
+            }
+            $this->enrollmentRepository->save($enrollment);
+
+            $this->auditLogger->record(
+                actor: $user,
+                action: SecurityAuditAction::KioskPinConfigured,
+                targetType: 'facility',
+                targetId: $facility->id->toString(),
+                metadata: [
+                    'retention_days' => $retentionDays,
+                    'reused_existing_pin' => $useExistingPin,
+                ],
+            );
+
+            $this->addFlash('success', sprintf('Kiosk-PIN-Karte fuer dieses Geraet wurde aktiviert (Speicherdauer: %s).', $retentionLabel));
+
+            $response = $this->redirectToRoute('app_time_tracking_dashboard', ['facilityId' => $facility->id->toString()]);
+            $this->cookieManager->attachCookie($response, $request, $tokenInfo['rawToken'], $now, $expiresAt);
+
+            return $response;
+        }
+
+        return $this->render('identity/kiosk_pin_setup.html.twig', [
+            'facility' => $facility,
+            'user' => $user,
+            'hasExistingPin' => $user->hasKioskPin(),
+            'retentionDays' => $retentionDays,
+            'retentionLabel' => $retentionLabel,
+            'pinMinLength' => KioskPinPolicy::MIN_LENGTH,
+            'pinMaxLength' => KioskPinPolicy::MAX_LENGTH,
+        ]);
+    }
+
+    #[Route('/kiosk/{facilityId}/forget-card', name: 'app_kiosk_forget_card', methods: ['POST'])]
+    public function forgetCard(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        $disabledResponse = $this->renderDisabledIfUnavailable($facility);
+        if ($disabledResponse !== null) {
+            return $disabledResponse;
+        }
+
+        $this->assertValidCsrfToken('kiosk_forget_card_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        $deviceTokenHash = $this->cookieManager->readTokenHash($request);
+        $rawUserId = trim($request->request->getString('user_id'));
+
+        if ($deviceTokenHash !== null && $rawUserId !== '') {
+            try {
+                $userId = UserId::fromString($rawUserId);
+                $enrollment = $this->enrollmentRepository->findOne($deviceTokenHash, $facility->id, $userId);
+                if ($enrollment !== null) {
+                    $this->enrollmentRepository->delete($enrollment);
+                    $this->auditLogger->record(
+                        actor: null,
+                        action: SecurityAuditAction::KioskCardRemoved,
+                        targetType: 'user',
+                        targetId: $userId->toString(),
+                        metadata: [
+                            'facility_id' => $facility->id->toString(),
+                        ],
+                    );
+                    $this->addFlash('success', 'Die gemerkte Karte wurde von diesem Geraet entfernt.');
+                }
+            } catch (\InvalidArgumentException) {
+                // Ignore malformed user IDs
+            }
+        }
+
+        return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+    }
+
+    #[Route('/kiosk/{facilityId}/logout', name: 'app_kiosk_logout', methods: ['POST'])]
+    public function logout(string $facilityId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        $this->assertValidCsrfToken('kiosk_logout_'.$facility->id->toString(), $request->request->getString('_token'));
+
+        $this->tokenStorage->setToken(null);
+        if ($request->hasSession()) {
+            $request->getSession()->invalidate();
+        }
+
+        return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+    }
+
+    #[Route('/kiosk/{facilityId}/avatar/{userId}', name: 'app_kiosk_avatar', methods: ['GET'])]
+    public function avatar(string $facilityId, string $userId, Request $request): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+            throw new NotFoundHttpException('Avatar nicht verfuegbar.');
+        }
+
+        $deviceTokenHash = $this->cookieManager->readTokenHash($request);
+        if ($deviceTokenHash === null) {
+            throw new NotFoundHttpException('Avatar nicht gefunden.');
+        }
+
+        try {
+            $parsedUserId = UserId::fromString($userId);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Avatar nicht gefunden.');
+        }
+
+        $now = $this->clock->now();
+        $enrollment = $this->enrollmentRepository->findOne($deviceTokenHash, $facility->id, $parsedUserId);
+        if ($enrollment === null || !$this->retentionPolicy->isEnrollmentValid($enrollment->getExpiresAt(), $now)) {
+            throw new NotFoundHttpException('Avatar nicht gefunden.');
+        }
+
+        $user = $this->userRepository->findById($parsedUserId);
+        if ($user === null || !$this->isEligibleForKioskPin($user, $facility) || !$user->hasAvatar()) {
+            throw new NotFoundHttpException('Avatar nicht gefunden.');
+        }
+
+        $resolved = $this->avatarStorage->resolvePath($user->getAvatarFilename());
+        if ($resolved === null) {
+            throw new NotFoundHttpException('Avatar nicht gefunden.');
+        }
+
+        $response = new BinaryFileResponse($resolved['path']);
+        $response->headers->set('Content-Type', $resolved['mimeType']);
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Cache-Control', 'private, max-age=3600');
+
+        return $response;
+    }
+
+    private function renderKioskLoginView(
+        FacilitySummary $facility,
+        Request $request,
+        ?string $lockoutMessage = null,
+        int $statusCode = Response::HTTP_OK,
+    ): Response {
+        $now = $this->clock->now();
+        $deviceTokenHash = $this->cookieManager->readTokenHash($request);
+        $cards = [];
+
+        if ($deviceTokenHash !== null) {
+            $enrollments = $this->enrollmentRepository->findActiveForDeviceAndFacility($deviceTokenHash, $facility->id, $now);
+            foreach ($enrollments as $enrollment) {
+                $user = $this->userRepository->findById($enrollment->getUserId());
+                if ($user === null || !$this->isEligibleForKioskPin($user, $facility) || !$user->hasKioskPin()) {
+                    continue;
+                }
+
+                $hasAvatar = $user->hasAvatar() && $this->avatarStorage->resolvePath($user->getAvatarFilename()) !== null;
+                $cards[] = new KioskCardItem(
+                    userId: $user->getIdString(),
+                    displayName: $user->getDisplayName(),
+                    initials: $user->getInitials(),
+                    hasAvatar: $hasAvatar,
+                    lastUsedAt: $enrollment->getLastUsedAt(),
+                );
+            }
+        }
+
+        $requestedSort = $request->query->getString('sort');
+        $activeSort = $this->cardSorter->normalizeSortMode(
+            $requestedSort !== '' ? $requestedSort : null,
+            $facility->kioskCardSortOrder,
+        );
+        $sortedCards = $this->cardSorter->sort($cards, $activeSort);
+
+        $response = $this->render('identity/kiosk_login.html.twig', [
+            'facility' => $facility,
+            'cards' => $sortedCards,
+            'activeSort' => $activeSort,
+            'retentionLabel' => $this->retentionPolicy->formatRetentionLabel($this->resolveEffectiveRetentionDays($facility)),
+            'lockoutMessage' => $lockoutMessage,
+            'pinMinLength' => KioskPinPolicy::MIN_LENGTH,
+            'pinMaxLength' => KioskPinPolicy::MAX_LENGTH,
+        ]);
+        $response->setStatusCode($statusCode);
+
+        return $response;
+    }
+
+    private function requireExistingFacility(string $facilityId): FacilitySummary
+    {
+        try {
+            $parsedId = FacilityId::fromString($facilityId);
+        } catch (\InvalidArgumentException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        return $facility;
+    }
+
+    private function renderDisabledIfUnavailable(FacilitySummary $facility): ?Response
+    {
+        if ($facility->storageMode === FacilityStorageMode::Database && $facility->timeTrackingEnabled) {
+            return null;
+        }
+
+        $response = $this->render('identity/kiosk_disabled.html.twig', [
+            'facility' => $facility,
+        ]);
+        $response->setStatusCode(Response::HTTP_FORBIDDEN);
+
+        return $response;
+    }
+
+    private function resolveEffectiveRetentionDays(FacilitySummary $facility): ?int
+    {
+        if ($facility->carrierId !== null) {
+            $carrier = $this->carrierDirectory->findById($facility->carrierId);
+            if ($carrier !== null) {
+                return $carrier->kioskPinRetentionDays;
+            }
+        }
+
+        return $facility->kioskPinRetentionDays;
+    }
+
+    private function isEligibleForKioskPin(UserEntity $user, FacilitySummary $facility): bool
+    {
+        if (!$user->isActive()) {
+            return false;
+        }
+
+        if ($user->getFacilityId() === null || !$user->getFacilityId()->equals($facility->id)) {
+            return false;
+        }
+
+        if ($user->getLinkedStaffId() === null) {
+            return false;
+        }
+
+        return $user->hasEffectivePermission(Permission::TimeTrackingClockOwn);
+    }
+
+    private function formatLockoutMessage(int $retryAfterSeconds): string
+    {
+        $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
+
+        return sprintf('Zu viele fehlerhafte PIN-Versuche. Der PIN-Login fuer diese Karte ist voruebergehend gesperrt (bitte ca. %d Min. warten oder mit E-Mail und Passwort anmelden).', $minutes);
+    }
+
+    private function assertValidCsrfToken(string $tokenId, string $token): void
+    {
+        if (!$this->isCsrfTokenValid($tokenId, $token)) {
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+    }
+}

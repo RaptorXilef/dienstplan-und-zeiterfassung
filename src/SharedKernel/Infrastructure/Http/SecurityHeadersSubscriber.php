@@ -50,8 +50,11 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
         $isAuthenticated = $this->security->getUser() !== null;
         $contentDisposition = strtolower((string) $response->headers->get('Content-Disposition', ''));
         $isAttachmentDownload = str_contains($contentDisposition, 'attachment');
+        $contentType = strtolower((string) $response->headers->get('Content-Type', ''));
+        $isPrivateCachedImage = str_starts_with($contentType, 'image/')
+            && str_contains(strtolower((string) $response->headers->get('Cache-Control', '')), 'private');
 
-        if ($this->policy->shouldApplyPrivateNoStoreCache($isAuthenticated, $isAttachmentDownload)) {
+        if ($this->policy->shouldApplyPrivateNoStoreCache($isAuthenticated, $isAttachmentDownload, $isPrivateCachedImage)) {
             $response->headers->set('Cache-Control', 'no-store, private');
             $response->headers->set('Pragma', 'no-cache');
         }

@@ -13,6 +13,10 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\UniqueConstraint(name: 'uniq_carriers_short_code', columns: ['short_code'])]
 class CarrierEntity
 {
+    public const int DEFAULT_KIOSK_PIN_RETENTION_DAYS = 30;
+    public const int MIN_KIOSK_PIN_RETENTION_DAYS = 1;
+    public const int MAX_KIOSK_PIN_RETENTION_DAYS = 3650;
+
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
     private string $id;
@@ -26,6 +30,9 @@ class CarrierEntity
     #[ORM\Column(name: 'login_domain_suffix', type: Types::STRING, length: 16, nullable: true)]
     private ?string $loginDomainSuffix = null;
 
+    #[ORM\Column(name: 'kiosk_pin_retention_days', type: Types::INTEGER, nullable: true, options: ['default' => self::DEFAULT_KIOSK_PIN_RETENTION_DAYS])]
+    private ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -38,12 +45,20 @@ class CarrierEntity
         ?\DateTimeImmutable $now = null,
         ?string $shortCode = null,
         ?string $loginDomainSuffix = null,
+        ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->createdAt = $timestamp;
         $this->updatedAt = $timestamp;
-        $this->updateDetails($name, $shortCode, $loginDomainSuffix, $timestamp);
+        $this->updateDetails(
+            name: $name,
+            shortCode: $shortCode,
+            loginDomainSuffix: $loginDomainSuffix,
+            now: $timestamp,
+            kioskPinRetentionDays: $kioskPinRetentionDays,
+            updateKioskPinRetention: true,
+        );
     }
 
     public function getId(): CarrierId
@@ -80,6 +95,11 @@ class CarrierEntity
         return sprintf('%s.%s', $this->shortCode, $this->loginDomainSuffix ?? 'de');
     }
 
+    public function getKioskPinRetentionDays(): ?int
+    {
+        return $this->kioskPinRetentionDays;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -95,11 +115,19 @@ class CarrierEntity
         $this->updateDetails($name, $this->shortCode, $this->loginDomainSuffix, $now);
     }
 
+    public function setKioskPinRetentionDays(?int $kioskPinRetentionDays, ?\DateTimeImmutable $now = null): void
+    {
+        $this->kioskPinRetentionDays = self::normalizeKioskPinRetentionDays($kioskPinRetentionDays);
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
     public function updateDetails(
         string $name,
         ?string $shortCode = null,
         ?string $loginDomainSuffix = null,
         ?\DateTimeImmutable $now = null,
+        ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
+        bool $updateKioskPinRetention = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -108,11 +136,27 @@ class CarrierEntity
 
         $normalizedShortCode = self::normalizeShortCode($shortCode);
         $normalizedSuffix = self::normalizeLoginDomainSuffix($loginDomainSuffix, $normalizedShortCode);
+        if ($updateKioskPinRetention) {
+            $this->kioskPinRetentionDays = self::normalizeKioskPinRetentionDays($kioskPinRetentionDays);
+        }
 
         $this->name = $trimmed;
         $this->shortCode = $normalizedShortCode;
         $this->loginDomainSuffix = $normalizedSuffix;
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public static function normalizeKioskPinRetentionDays(?int $days): ?int
+    {
+        if ($days === null) {
+            return null;
+        }
+
+        if ($days < self::MIN_KIOSK_PIN_RETENTION_DAYS || $days > self::MAX_KIOSK_PIN_RETENTION_DAYS) {
+            throw new \InvalidArgumentException(sprintf('Die Speicherdauer fuer Kiosk-PIN-Karten muss zwischen %d und %d Tagen liegen (oder unbegrenzt sein).', self::MIN_KIOSK_PIN_RETENTION_DAYS, self::MAX_KIOSK_PIN_RETENTION_DAYS));
+        }
+
+        return $days;
     }
 
     public static function normalizeShortCode(?string $shortCode): ?string

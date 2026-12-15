@@ -6,10 +6,12 @@ namespace App\Identity\Application\DeleteUser;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
+use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
+use App\Identity\Infrastructure\Storage\AvatarStorageService;
 
 final readonly class DeleteUserHandler
 {
@@ -19,6 +21,8 @@ final readonly class DeleteUserHandler
         private SecurityAuditLogger $auditLogger,
         private ?UserPasskeyRepositoryInterface $passkeyRepository = null,
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
+        private ?KioskDeviceEnrollmentRepositoryInterface $kioskEnrollmentRepository = null,
+        private ?AvatarStorageService $avatarStorage = null,
     ) {
     }
 
@@ -44,8 +48,12 @@ final readonly class DeleteUserHandler
         $deletedEmail = $user->getEmail();
         $deletedRole = $user->highestRole()->value;
 
+        $deletedAvatarFilename = $user->getAvatarFilename();
+
         $this->passkeyRepository?->deleteAllForUser($user->getId());
+        $this->kioskEnrollmentRepository?->deleteAllForUser($user->getId());
         $this->userRepository->delete($user);
+        $this->avatarStorage?->delete($deletedAvatarFilename);
 
         $this->auditLogger->record(
             actor: $command->actor,

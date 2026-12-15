@@ -52,6 +52,8 @@ final readonly class UpdateFacilitySettingsHandler
             breakWarningAlertThresholdCount: $command->breakWarningAlertThresholdCount,
             spontaneousOvertimeAlertThresholdMinutes: $command->spontaneousOvertimeAlertThresholdMinutes,
             employeesCanViewTeamSchedule: $command->employeesCanViewTeamSchedule,
+            kioskCardSortOrder: $command->kioskCardSortOrder,
+            kioskPinRetentionDays: $command->kioskPinRetentionDays,
         );
 
         if ($command->updateCarrier) {

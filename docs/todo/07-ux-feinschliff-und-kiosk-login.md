@@ -84,7 +84,7 @@
 - **Beliebig viele (`3+`) Ist-Korrektur-Zeitbloecke (`actualAdditionalBlocks`) End-to-End:**
   - Dynamische `+ Weiterer Ist-Zeitblock` / `Entfernen`-Steuerung im Tagesdetails-Modal, vollstaendige Serialisierung in `/preview`, `/save` und `data-actual-additional-blocks`, chronologische Ueberschneidungspruefung aller Ist-Bloecke ueber `ShiftValidator`, kompakter Matrix-Badge (`"Ist: 07:30-13:30, 14:00-16:00 +1"`), DB- & FileZip-Roundtrip sowie vollstaendige Anzeige in der monatlichen Zeiterfassung.
 
-## 3. Phase 10C [Geplant] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
+## 3. Phase 10C [Umgesetzt] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
 
 ### 3.1 Spezielle Einrichtungs-Loginseite (Karten-Grid)
 

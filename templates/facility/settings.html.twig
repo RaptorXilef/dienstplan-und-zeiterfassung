@@ -272,6 +272,109 @@
                                 {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                             >
                         </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="settings-kiosk-sort-order" class="label-with-tip">
+                                    <span>Kiosk-Karten-Sortierung (Standard)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'settings-kiosk-sort',
+                                        label: 'Kiosk-Karten-Sortierung',
+                                        text: 'Legt die Standard-Sortierung gemerkter Mitarbeiter-Karten auf der Einrichtungs-Kioskseite fest ("Alphabetisch A-Z" oder "Zuletzt angemeldet zuerst"). Auf der Kioskseite selbst kann zusaetzlich direkt umgeschaltet werden.'
+                                    } only %}
+                                </label>
+                                <select
+                                    id="settings-kiosk-sort-order"
+                                    name="kiosk_card_sort_order"
+                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                >
+                                    <option value="alphabetical" {% if facility.kioskCardSortOrder == 'alphabetical' %}selected{% endif %}>
+                                        Alphabetisch nach Anzeigename (A-Z)
+                                    </option>
+                                    <option value="recent" {% if facility.kioskCardSortOrder == 'recent' %}selected{% endif %}>
+                                        Zuletzt angemeldet zuerst
+                                    </option>
+                                </select>
+                            </div>
+
+                            <div class="form-field">
+                                {% if assignedCarrier is not null %}
+                                    <div class="label-with-tip">
+                                        <span>Kiosk-PIN-Speicherdauer (vom Traeger geerbt)</span>
+                                        {% include '_partials/_info_tip.html.twig' with {
+                                            id: 'settings-kiosk-retention-carrier',
+                                            label: 'Kiosk-PIN-Speicherdauer vom Traeger',
+                                            text: 'Da diese Einrichtung einem Traeger zugeordnet ist, gilt die zentral beim Traeger hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.'
+                                        } only %}
+                                    </div>
+                                    <p class="text-muted">
+                                        Traeger <strong>{{ assignedCarrier.name }}</strong>:
+                                        <strong>
+                                            {% if assignedCarrier.kioskPinRetentionDays is null %}
+                                                Unbegrenzt
+                                            {% else %}
+                                                {{ assignedCarrier.kioskPinRetentionDays }} Tage
+                                            {% endif %}
+                                        </strong>
+                                    </p>
+                                {% else %}
+                                    <input type="hidden" name="kiosk_pin_retention_present" value="1">
+                                    <label for="settings-kiosk-retention-days" class="label-with-tip">
+                                        <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
+                                        {% include '_partials/_info_tip.html.twig' with {
+                                            id: 'settings-kiosk-retention-facility',
+                                            label: 'Kiosk-PIN-Speicherdauer',
+                                            text: 'Legt fuer eigenstaendige Einrichtungen ohne Traeger fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).'
+                                        } only %}
+                                    </label>
+                                    <input
+                                        id="settings-kiosk-retention-days"
+                                        name="kiosk_pin_retention_days"
+                                        type="number"
+                                        min="1"
+                                        max="3650"
+                                        value="{{ facility.kioskPinRetentionDays ?? 30 }}"
+                                        {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                    >
+                                    <label class="checkbox-field">
+                                        <input
+                                            id="settings-kiosk-retention-unlimited"
+                                            name="kiosk_pin_retention_unlimited"
+                                            type="checkbox"
+                                            value="1"
+                                            {% if facility.kioskPinRetentionDays is null %}checked{% endif %}
+                                            {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                                        >
+                                        Unbegrenzt speichern
+                                    </label>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {% if facility.storageMode.value == 'database' and facility.timeTrackingEnabled %}
+                            {% set kioskUrl = url('app_kiosk_login', {facilityId: facility.idString}) %}
+                            <div class="kiosk-info-box">
+                                <div class="kiosk-info-box-content">
+                                    <strong>Kiosk- / Karten-Login fuer gemeinsames Geraet</strong>
+                                    <p class="text-muted">
+                                        Oeffnen Sie diese Seite auf dem gemeinsamen Einrichtungs-Tablet oder PC. Mitarbeitende koennen sich dort optional eine browsergebundene PIN-Karte zum reinen Ein-/Ausstempeln freischalten.
+                                    </p>
+                                    <code class="kiosk-url-code">{{ kioskUrl }}</code>
+                                </div>
+                                <div class="card-actions">
+                                    <a class="btn btn-primary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">
+                                        Kiosk-Login oeffnen
+                                    </a>
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary"
+                                        data-copy-kiosk-url="{{ kioskUrl }}"
+                                    >
+                                        Link kopieren
+                                    </button>
+                                </div>
+                            </div>
+                        {% endif %}
                     </div>
                 </fieldset>
 

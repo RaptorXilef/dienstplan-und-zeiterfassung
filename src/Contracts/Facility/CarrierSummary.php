@@ -13,6 +13,7 @@ final readonly class CarrierSummary
         public string $name,
         public ?string $shortCode = null,
         public ?string $loginDomainSuffix = null,
+        public ?int $kioskPinRetentionDays = 30,
     ) {
     }
 

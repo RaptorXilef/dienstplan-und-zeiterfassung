@@ -92,6 +92,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             customQualifications: $facility->getCustomQualifications(),
             customKitaRoles: $facility->getCustomKitaRoles(),
             employeesCanViewTeamSchedule: $facility->employeesCanViewTeamSchedule(),
+            kioskCardSortOrder: $facility->getKioskCardSortOrder(),
+            kioskPinRetentionDays: $facility->getKioskPinRetentionDays(),
         );
     }
 }

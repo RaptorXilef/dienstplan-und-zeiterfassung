@@ -441,5 +441,131 @@
                 </form>
             </section>
         </div>
+
+        <div class="settings-grid">
+            <section class="card">
+                <h2>Profilbild (1:1, optional)</h2>
+                <p class="text-muted">
+                    Optionales quadratisches Profilbild fuer die Einrichtungs-Kiosk-Karten und das eigene Profil (JPEG, PNG oder WebP, max. 2 MB; automatischer 1:1-Zuschnitt).
+                </p>
+
+                <div class="avatar-preview-row">
+                    <span class="avatar-frame avatar-lg" aria-hidden="true">
+                        {% if hasAvatar %}
+                            <img
+                                class="avatar-img"
+                                src="{{ path('app_account_avatar', {userId: user.idString}) }}"
+                                alt="{{ user.displayName }}"
+                            >
+                        {% else %}
+                            <span class="avatar-initials">{{ user.initials }}</span>
+                        {% endif %}
+                    </span>
+                    <div class="avatar-preview-meta">
+                        <strong>{{ user.displayName }}</strong>
+                        <p class="text-muted">
+                            {{ hasAvatar ? 'Aktuelles Profilbild aktiv' : 'Kein Profilbild hinterlegt (Initialen werden angezeigt)' }}
+                        </p>
+                    </div>
+                </div>
+
+                <form
+                    method="post"
+                    action="{{ path('identity_security_avatar_upload') }}"
+                    enctype="multipart/form-data"
+                    class="form-stack"
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_avatar_upload') }}">
+                    <div class="form-field">
+                        <label for="security-avatar-file">Bilddatei auswaehlen (JPEG, PNG, WebP)</label>
+                        <input
+                            id="security-avatar-file"
+                            name="avatar"
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            required
+                        >
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Profilbild speichern</button>
+                    </div>
+                </form>
+
+                {% if hasAvatar %}
+                    <form method="post" action="{{ path('identity_security_avatar_delete') }}" class="mfa-subaction">
+                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_avatar_delete') }}">
+                        <button type="submit" class="btn btn-danger">Profilbild entfernen</button>
+                    </form>
+                {% endif %}
+            </section>
+
+            <section class="card">
+                <h2>Kiosk-PIN &amp; Gemerkte Geraete</h2>
+                <p class="text-muted">
+                    Mit einer optionalen Kiosk-PIN koennen Sie sich auf freigeschalteten Einrichtungs-Geraeten ausschliesslich fuer die Stempeluhr anmelden.
+                </p>
+
+                <div class="badge-group">
+                    <span class="badge {{ hasKioskPin ? 'badge-success-soft' : 'badge-muted' }}">
+                        {{ hasKioskPin ? 'Kiosk-PIN eingerichtet' : 'Keine Kiosk-PIN aktiv' }}
+                    </span>
+                    <span class="badge badge-muted">
+                        Gemerkte Kiosk-Geraete: {{ kioskEnrollmentCount }}
+                    </span>
+                </div>
+
+                {% if hasKioskPin and kioskPinUpdatedAt is not null %}
+                    <p class="text-muted">
+                        Zuletzt geaendert: {{ kioskPinUpdatedAt|date('d.m.Y H:i') }} UTC
+                    </p>
+                {% endif %}
+
+                <form method="post" action="{{ path('identity_security_kiosk_pin_save') }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_save') }}">
+                    <div class="form-field">
+                        <label for="security-kiosk-pin">{{ hasKioskPin ? 'Neue Kiosk-PIN' : 'Kiosk-PIN festlegen' }} ({{ pinMinLength }}-{{ pinMaxLength }} Ziffern)</label>
+                        <input
+                            id="security-kiosk-pin"
+                            name="kiosk_pin"
+                            type="password"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            minlength="{{ pinMinLength }}"
+                            maxlength="{{ pinMaxLength }}"
+                            autocomplete="new-password"
+                            required
+                        >
+                    </div>
+                    <div class="form-field">
+                        <label for="security-kiosk-pin-confirm">Kiosk-PIN bestaetigen</label>
+                        <input
+                            id="security-kiosk-pin-confirm"
+                            name="kiosk_pin_confirm"
+                            type="password"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            minlength="{{ pinMinLength }}"
+                            maxlength="{{ pinMaxLength }}"
+                            autocomplete="new-password"
+                            required
+                        >
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">
+                            {{ hasKioskPin ? 'Kiosk-PIN aendern' : 'Kiosk-PIN speichern' }}
+                        </button>
+                    </div>
+                </form>
+
+                {% if hasKioskPin or kioskEnrollmentCount > 0 %}
+                    <form method="post" action="{{ path('identity_security_kiosk_pin_delete') }}" class="mfa-subaction">
+                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_delete') }}">
+                        <button type="submit" class="btn btn-danger">
+                            Kiosk-PIN loeschen &amp; alle Geraete widerrufen
+                        </button>
+                    </form>
+                {% endif %}
+            </section>
+        </div>
     {% endif %}
 {% endblock %}

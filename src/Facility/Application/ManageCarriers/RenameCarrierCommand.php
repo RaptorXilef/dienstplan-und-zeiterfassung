@@ -14,6 +14,8 @@ final readonly class RenameCarrierCommand
         public bool $updateLoginDomain = false,
         public ?string $shortCode = null,
         public ?string $loginDomainSuffix = null,
+        public bool $updateKioskPinRetention = false,
+        public ?int $kioskPinRetentionDays = 30,
     ) {
     }
 }

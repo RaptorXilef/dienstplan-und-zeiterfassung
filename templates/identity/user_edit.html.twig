@@ -262,4 +262,64 @@
             </div>
         </form>
     </section>
+
+    <section class="card">
+        <h2>Profilbild (1:1, optional)</h2>
+        <p class="text-muted">
+            Optionales quadratisches Profilbild fuer dieses Benutzerkonto (JPEG, PNG oder WebP, max. 2 MB; automatischer 1:1-Zuschnitt).
+        </p>
+
+        <div class="avatar-preview-row">
+            <span class="avatar-frame avatar-lg" aria-hidden="true">
+                {% if targetUserHasAvatar %}
+                    <img
+                        class="avatar-img"
+                        src="{{ path('app_account_avatar', {userId: targetUser.idString}) }}"
+                        alt="{{ targetUser.displayName }}"
+                    >
+                {% else %}
+                    <span class="avatar-initials">{{ targetUser.initials }}</span>
+                {% endif %}
+            </span>
+            <div class="avatar-preview-meta">
+                <strong>{{ targetUser.displayName }}</strong>
+                <p class="text-muted">
+                    {{ targetUserHasAvatar ? 'Profilbild vorhanden' : 'Kein Profilbild hinterlegt (Initialen werden angezeigt)' }}
+                </p>
+            </div>
+        </div>
+
+        <form
+            method="post"
+            action="{{ path('app_identity_users_avatar_upload', {id: targetUser.idString}) }}"
+            enctype="multipart/form-data"
+            class="form-stack"
+        >
+            <input type="hidden" name="_token" value="{{ csrf_token('identity_user_avatar_' ~ targetUser.idString) }}">
+            <div class="form-field">
+                <label for="user-edit-avatar-file">Neues Profilbild hochladen (JPEG, PNG, WebP)</label>
+                <input
+                    id="user-edit-avatar-file"
+                    name="avatar"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    required
+                >
+            </div>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Profilbild speichern</button>
+            </div>
+        </form>
+
+        {% if targetUserHasAvatar %}
+            <form
+                method="post"
+                action="{{ path('app_identity_users_avatar_delete', {id: targetUser.idString}) }}"
+                class="mfa-subaction"
+            >
+                <input type="hidden" name="_token" value="{{ csrf_token('identity_user_avatar_delete_' ~ targetUser.idString) }}">
+                <button type="submit" class="btn btn-danger">Profilbild entfernen</button>
+            </form>
+        {% endif %}
+    </section>
 {% endblock %}

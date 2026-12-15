@@ -4,6 +4,7 @@ import './styles/absence-requests.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initAccountForm } from './identity/account-form.ts';
+import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
@@ -63,6 +64,7 @@ function initWorkspace(): void {
   initStepUpControls();
   initTimeTrackingUi();
   initAbsenceRequestsUi();
+  initKioskLoginUi();
 
   for (const accountForm of document.querySelectorAll<HTMLFormElement>('[data-account-form]')) {
     initAccountForm(accountForm);

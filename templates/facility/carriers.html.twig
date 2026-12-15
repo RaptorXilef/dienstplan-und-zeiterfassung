@@ -48,6 +48,25 @@
                         <input id="carrier-domain-suffix" name="login_domain_suffix" type="text" maxlength="16" pattern="[a-zA-Z]{2,10}" placeholder="de">
                     </div>
                 </div>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="carrier-kiosk-retention-days" class="label-with-tip">
+                            <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'carrier-kiosk-retention',
+                                label: 'Kiosk-PIN-Speicherdauer',
+                                text: 'Legt fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser eines Einrichtungs-Kioskgeraets gespeichert bleiben (Standard: 30 Tage). Bei "Unbegrenzt" laufen gemerkte Karten erst ab, wenn sie aktiv entfernt oder widerrufen werden.'
+                            } only %}
+                        </label>
+                        <input id="carrier-kiosk-retention-days" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="30">
+                    </div>
+                    <div class="form-field">
+                        <label class="checkbox-field">
+                            <input id="carrier-kiosk-retention-unlimited" name="kiosk_pin_retention_unlimited" type="checkbox" value="1">
+                            Unbegrenzt (kein automatischer Ablauf)
+                        </label>
+                    </div>
+                </div>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Traeger anlegen</button>
                 </div>
@@ -111,6 +130,16 @@
                                     {% else %}
                                         <div class="text-muted">Kein Traegerkuerzel hinterlegt</div>
                                     {% endif %}
+                                    <div class="text-muted">
+                                        Kiosk-PIN-Speicherdauer:
+                                        <strong>
+                                            {% if carrier.kioskPinRetentionDays is null %}
+                                                Unbegrenzt
+                                            {% else %}
+                                                {{ carrier.kioskPinRetentionDays }} Tage
+                                            {% endif %}
+                                        </strong>
+                                    </div>
                                 </td>
                                 <td>
                                     {% if assigned is empty %}
@@ -124,12 +153,19 @@
                                 <td>
                                     <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="inline-form">
                                         <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
+                                        <input type="hidden" name="kiosk_pin_retention_present" value="1">
                                         <label class="sr-only" for="rename-carrier-{{ carrier.idString }}">Name</label>
                                         <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
                                         <label class="sr-only" for="short-code-carrier-{{ carrier.idString }}">Traegerkuerzel</label>
                                         <input id="short-code-carrier-{{ carrier.idString }}" name="short_code" type="text" maxlength="20" value="{{ carrier.shortCode ?? '' }}" placeholder="Kuerzel" class="input-compact">
                                         <label class="sr-only" for="suffix-carrier-{{ carrier.idString }}">Domain-Endung</label>
                                         <input id="suffix-carrier-{{ carrier.idString }}" name="login_domain_suffix" type="text" maxlength="16" value="{{ carrier.loginDomainSuffix ?? '' }}" placeholder="de" class="input-compact">
+                                        <label class="sr-only" for="retention-carrier-{{ carrier.idString }}">Kiosk-PIN-Tage</label>
+                                        <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30" class="input-compact">
+                                        <label class="checkbox-field">
+                                            <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
+                                            Unbegrenzt
+                                        </label>
                                         <button type="submit" class="btn btn-secondary">Speichern</button>
                                     </form>
                                 </td>

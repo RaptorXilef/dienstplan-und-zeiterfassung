@@ -39,6 +39,13 @@ enum SecurityAuditAction: string
     case DeployMigrationsExecutedViaBrowser = 'deploy.migrations_executed_browser';
     case DeployCacheClearedViaBrowser = 'deploy.cache_cleared_browser';
     case DeployTokenRejected = 'deploy.token_rejected';
+    case KioskPinConfigured = 'kiosk.pin_configured';
+    case KioskPinRemoved = 'kiosk.pin_removed';
+    case KioskPinLoginSucceeded = 'kiosk.pin_login_succeeded';
+    case KioskPinLoginFailed = 'kiosk.pin_login_failed';
+    case KioskCardRemoved = 'kiosk.card_removed';
+    case AvatarUpdated = 'account.avatar_updated';
+    case AvatarDeleted = 'account.avatar_deleted';
 
     public function label(): string
     {
@@ -76,6 +83,13 @@ enum SecurityAuditAction: string
             self::DeployMigrationsExecutedViaBrowser => 'Datenbank-Migrationen per Deploy-Browser-Fallback ausgefuehrt',
             self::DeployCacheClearedViaBrowser => 'Anwendungs-Cache per Deploy-Browser-Fallback geleert',
             self::DeployTokenRejected => 'Deploy-Token abgelehnt',
+            self::KioskPinConfigured => 'Kiosk-PIN eingerichtet oder geaendert',
+            self::KioskPinRemoved => 'Kiosk-PIN entfernt',
+            self::KioskPinLoginSucceeded => 'Kiosk-Anmeldung per PIN erfolgreich',
+            self::KioskPinLoginFailed => 'Kiosk-Anmeldung per PIN fehlgeschlagen',
+            self::KioskCardRemoved => 'Gemerkte Kiosk-Karte entfernt',
+            self::AvatarUpdated => 'Profilbild aktualisiert',
+            self::AvatarDeleted => 'Profilbild entfernt',
         };
     }
 }

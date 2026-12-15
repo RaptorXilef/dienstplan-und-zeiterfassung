@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Security;
 
+use App\Contracts\Identity\KioskSessionKeys;
 use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -72,6 +73,10 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
         }
 
         $session = $request->getSession();
+        if ($session->has(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID)) {
+            return;
+        }
+
         $nowTimestamp = $this->clock->now()->getTimestamp();
         $lastActivity = $session->get(self::SESSION_KEY);
 
@@ -110,6 +115,7 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
             || str_starts_with($path, '/setup/')
             || $path === '/deploy'
             || str_starts_with($path, '/deploy/')
+            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|avatar/[0-9a-f-]+))?$#i', $path) === 1
             || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')

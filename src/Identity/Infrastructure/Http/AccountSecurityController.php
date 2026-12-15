@@ -9,10 +9,12 @@ use App\Identity\Application\AccountSelfService\ChangeOwnEmailHandler;
 use App\Identity\Application\AccountSelfService\ChangeOwnPasswordCommand;
 use App\Identity\Application\AccountSelfService\ChangeOwnPasswordHandler;
 use App\Identity\Application\Audit\SecurityAuditLogger;
+use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\SystemSecuritySettingsRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\Kiosk\KioskPinPolicy;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\Security\PasskeyVerificationException;
 use App\Identity\Domain\Security\RecoveryCodeGenerator;
@@ -23,11 +25,14 @@ use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\MfaSessionState;
 use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
+use App\Identity\Infrastructure\Storage\AvatarStorageService;
+use App\SharedKernel\Domain\ClockInterface;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -59,7 +64,11 @@ final class AccountSecurityController extends AbstractController
         private readonly TokenStorageInterface $tokenStorage,
         private readonly ChangeOwnPasswordHandler $changeOwnPasswordHandler,
         private readonly ChangeOwnEmailHandler $changeOwnEmailHandler,
+        private readonly KioskDeviceEnrollmentRepositoryInterface $kioskEnrollmentRepository,
+        private readonly AvatarStorageService $avatarStorage,
+        private readonly ClockInterface $clock,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
+        private readonly KioskPinPolicy $kioskPinPolicy = new KioskPinPolicy(),
     ) {
     }
 
@@ -99,6 +108,12 @@ final class AccountSecurityController extends AbstractController
             'flashedRecoveryCodes' => $flashedRecoveryCodes,
             'minPasswordLength' => ChangeOwnPasswordHandler::MIN_PASSWORD_LENGTH,
             'passkeyCsrfToken' => $this->csrfTokenManager->getToken(self::PASSKEY_CSRF_TOKEN_ID)->getValue(),
+            'hasKioskPin' => $user->hasKioskPin(),
+            'kioskPinUpdatedAt' => $user->getKioskPinUpdatedAt(),
+            'kioskEnrollmentCount' => $this->kioskEnrollmentRepository->countByUserId($user->getId()),
+            'pinMinLength' => KioskPinPolicy::MIN_LENGTH,
+            'pinMaxLength' => KioskPinPolicy::MAX_LENGTH,
+            'hasAvatar' => $user->hasAvatar() && $this->avatarStorage->resolvePath($user->getAvatarFilename()) !== null,
         ]);
     }
 
@@ -431,6 +446,129 @@ final class AccountSecurityController extends AbstractController
             $this->addFlash('success', sprintf('Ihre E-Mail-Adresse wurde auf "%s" geaendert.', $user->getEmail()));
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/kiosk-pin', name: 'identity_security_kiosk_pin_save', methods: ['POST'])]
+    public function saveKioskPin(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_kiosk_pin_save', $request->request->getString('_token'));
+
+        $pin = $request->request->getString('kiosk_pin');
+        $pinConfirm = $request->request->getString('kiosk_pin_confirm');
+
+        try {
+            $this->kioskPinPolicy->validate($pin);
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        if ($pin !== $pinConfirm) {
+            $this->addFlash('error', 'Die beiden Kiosk-PIN-Eingaben stimmen nicht ueberein.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $now = $this->clock->now();
+        $user->setKioskPinHash(password_hash($pin, \PASSWORD_DEFAULT), $now);
+        $this->userRepository->save($user);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::KioskPinConfigured,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: ['source' => 'account_security'],
+        );
+
+        $this->addFlash('success', 'Ihre Kiosk-PIN wurde gespeichert.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/kiosk-pin/delete', name: 'identity_security_kiosk_pin_delete', methods: ['POST'])]
+    public function deleteKioskPin(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_kiosk_pin_delete', $request->request->getString('_token'));
+
+        $user->clearKioskPin();
+        $this->userRepository->save($user);
+        $revokedCount = $this->kioskEnrollmentRepository->deleteAllForUser($user->getId());
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::KioskPinRemoved,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: ['revoked_enrollments' => $revokedCount],
+        );
+
+        $this->addFlash('success', 'Ihre Kiosk-PIN wurde geloescht und alle gemerkten Kiosk-Geraete wurden widerrufen.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/avatar', name: 'identity_security_avatar_upload', methods: ['POST'])]
+    public function uploadAvatar(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_avatar_upload', $request->request->getString('_token'));
+
+        $uploadedFile = $request->files->get('avatar');
+        if (!$uploadedFile instanceof UploadedFile) {
+            $this->addFlash('error', 'Bitte waehlen Sie eine Bilddatei (JPEG, PNG oder WebP, max. 2 MB) aus.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        try {
+            $newFilename = $this->avatarStorage->store($user->getId(), $uploadedFile, $user->getAvatarFilename());
+            $user->setAvatarFilename($newFilename);
+            $this->userRepository->save($user);
+
+            $this->auditLogger->record(
+                actor: $user,
+                action: SecurityAuditAction::AvatarUpdated,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: ['source' => 'self_service'],
+            );
+
+            $this->addFlash('success', 'Ihr Profilbild wurde aktualisiert.');
+        } catch (\InvalidArgumentException|\RuntimeException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/avatar/delete', name: 'identity_security_avatar_delete', methods: ['POST'])]
+    public function deleteAvatar(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_avatar_delete', $request->request->getString('_token'));
+
+        if ($user->hasAvatar()) {
+            $previousFilename = $user->getAvatarFilename();
+            $user->setAvatarFilename(null);
+            $this->userRepository->save($user);
+            $this->avatarStorage->delete($previousFilename);
+
+            $this->auditLogger->record(
+                actor: $user,
+                action: SecurityAuditAction::AvatarDeleted,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: ['source' => 'self_service'],
+            );
+
+            $this->addFlash('success', 'Ihr Profilbild wurde entfernt.');
         }
 
         return $this->redirectToRoute('identity_security_index');

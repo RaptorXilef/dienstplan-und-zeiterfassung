@@ -67,10 +67,18 @@ final class CarrierController extends AbstractController
         try {
             $rawShortCode = trim($request->request->getString('short_code'));
             $rawSuffix = trim($request->request->getString('login_domain_suffix'));
+            $kioskRetentionUnlimited = $request->request->getBoolean('kiosk_pin_retention_unlimited', false);
+            $kioskPinRetentionDays = $kioskRetentionUnlimited
+                ? null
+                : ($request->request->has('kiosk_pin_retention_days')
+                    ? $request->request->getInt('kiosk_pin_retention_days', 30)
+                    : 30);
+
             $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
                 shortCode: $rawShortCode !== '' ? $rawShortCode : null,
                 loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
+                kioskPinRetentionDays: $kioskPinRetentionDays,
             ));
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
@@ -92,12 +100,22 @@ final class CarrierController extends AbstractController
             $updateLoginDomain = $request->request->has('short_code') || $request->request->has('login_domain_suffix');
             $rawShortCode = trim($request->request->getString('short_code'));
             $rawSuffix = trim($request->request->getString('login_domain_suffix'));
+            $updateKioskPinRetention = $request->request->has('kiosk_pin_retention_present')
+                || $request->request->has('kiosk_pin_retention_days')
+                || $request->request->has('kiosk_pin_retention_unlimited');
+            $kioskRetentionUnlimited = $request->request->getBoolean('kiosk_pin_retention_unlimited', false);
+            $kioskPinRetentionDays = $kioskRetentionUnlimited
+                ? null
+                : $request->request->getInt('kiosk_pin_retention_days', 30);
+
             $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
                 name: $request->request->getString('name'),
                 updateLoginDomain: $updateLoginDomain,
                 shortCode: $rawShortCode !== '' ? $rawShortCode : null,
                 loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
+                updateKioskPinRetention: $updateKioskPinRetention,
+                kioskPinRetentionDays: $kioskPinRetentionDays,
             ));
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');
