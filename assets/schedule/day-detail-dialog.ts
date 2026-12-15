@@ -1,5 +1,5 @@
 import { formatSignedMinutes, normalizeTimeInput, parseSignedMinutes } from './time-input.ts';
-import type { DayDetailState, DayEventDto, DayEventTemplateDto, FacilityAreaOption } from './types.ts';
+import type { DayDetailState, DayEventDto, DayEventTemplateDto, FacilityAreaOption, ShiftBlockPair } from './types.ts';
 
 export interface DayDetailDialogContext {
   employeeName: string;
@@ -36,6 +36,8 @@ export class DayDetailDialogController {
   private readonly errorBox: HTMLElement;
   private readonly block2StartInput: HTMLInputElement;
   private readonly block2EndInput: HTMLInputElement;
+  private readonly additionalBlocksListEl: HTMLElement | null;
+  private readonly additionalBlockAddBtn: HTMLButtonElement | null;
   private readonly manualBreakInput: HTMLInputElement;
   private readonly weeklyHoursInput: HTMLInputElement;
   private readonly weeklyWorkDaysInput: HTMLInputElement;
@@ -61,6 +63,7 @@ export class DayDetailDialogController {
   private readonly eventAddButton: HTMLButtonElement | null;
   private activeContext: DayDetailDialogContext | null = null;
   private workingEvents: DayEventDto[] = [];
+  private workingAdditionalBlocks: ShiftBlockPair[] = [];
 
   public constructor(dialog: HTMLDialogElement) {
     const form = dialog.querySelector<HTMLFormElement>('[data-day-detail-form]');
@@ -96,6 +99,8 @@ export class DayDetailDialogController {
     this.errorBox = errorBox;
     this.block2StartInput = block2StartInput;
     this.block2EndInput = block2EndInput;
+    this.additionalBlocksListEl = dialog.querySelector<HTMLElement>('[data-additional-blocks-list]');
+    this.additionalBlockAddBtn = dialog.querySelector<HTMLButtonElement>('[data-additional-block-add]');
     this.manualBreakInput = manualBreakInput;
     this.weeklyHoursInput = weeklyHoursInput;
     this.weeklyWorkDaysInput = weeklyWorkDaysInput;
@@ -132,12 +137,14 @@ export class DayDetailDialogController {
   public open(context: DayDetailDialogContext): void {
     this.activeContext = context;
     this.workingEvents = context.state.dayEvents.map((ev) => ({ ...ev }));
+    this.workingAdditionalBlocks = context.state.additionalBlocks.map((b) => ({ ...b }));
     this.heading.textContent = `Tagesdetails: ${context.employeeName}`;
     this.subheading.textContent = context.weekdayLabel;
     this.clearError();
 
     this.block2StartInput.value = context.state.block2Start;
     this.block2EndInput.value = context.state.block2End;
+    this.renderAdditionalBlocks();
     this.manualBreakInput.value = String(context.state.manualBreakCorrectionMinutes);
     this.weeklyHoursInput.value =
       context.state.weeklyHoursOverride !== null ? String(context.state.weeklyHoursOverride) : '';
@@ -204,6 +211,14 @@ export class DayDetailDialogController {
     if (this.eventTemplateSelect) {
       this.eventTemplateSelect.addEventListener('change', () => {
         this.syncTemplateSelection();
+      });
+    }
+
+    if (this.additionalBlockAddBtn) {
+      this.additionalBlockAddBtn.addEventListener('click', () => {
+        this.syncAdditionalBlocksFromDom();
+        this.workingAdditionalBlocks.push({ start: '', end: '' });
+        this.renderAdditionalBlocks();
       });
     }
 
@@ -429,6 +444,103 @@ export class DayDetailDialogController {
     container.replaceChildren(...items);
   }
 
+  private syncAdditionalBlocksFromDom(): void {
+    const container = this.additionalBlocksListEl;
+    if (!container) {
+      return;
+    }
+
+    const rows = container.querySelectorAll<HTMLElement>('[data-additional-block-row]');
+    const next: ShiftBlockPair[] = [];
+    for (const row of rows) {
+      const startInput = row.querySelector<HTMLInputElement>('[data-additional-block-start]');
+      const endInput = row.querySelector<HTMLInputElement>('[data-additional-block-end]');
+      next.push({
+        start: normalizeTimeInput(startInput?.value ?? ''),
+        end: normalizeTimeInput(endInput?.value ?? ''),
+      });
+    }
+    this.workingAdditionalBlocks = next;
+  }
+
+  private renderAdditionalBlocks(): void {
+    const container = this.additionalBlocksListEl;
+    if (!container) {
+      return;
+    }
+
+    if (this.workingAdditionalBlocks.length === 0) {
+      container.replaceChildren();
+      return;
+    }
+
+    const nodes: HTMLDivElement[] = [];
+    for (let index = 0; index < this.workingAdditionalBlocks.length; index += 1) {
+      const pair = this.workingAdditionalBlocks[index];
+      if (!pair) {
+        continue;
+      }
+      const blockNumber = index + 3;
+
+      const row = document.createElement('div');
+      row.className = 'form-row schedule-additional-block-row';
+      row.dataset.additionalBlockRow = String(index);
+
+      const startField = document.createElement('div');
+      startField.className = 'form-field';
+      const startLabel = document.createElement('label');
+      const startId = `dialog-additional-block-${blockNumber}-start`;
+      startLabel.htmlFor = startId;
+      startLabel.textContent = `Dienstblock ${blockNumber} von (HH:MM)`;
+      const startInput = document.createElement('input');
+      startInput.id = startId;
+      startInput.type = 'text';
+      startInput.inputMode = 'numeric';
+      startInput.maxLength = 5;
+      startInput.placeholder = 'z. B. 16:15';
+      startInput.dataset.additionalBlockStart = '';
+      startInput.value = pair.start;
+      startInput.addEventListener('blur', () => {
+        startInput.value = normalizeTimeInput(startInput.value);
+      });
+      startField.append(startLabel, startInput);
+
+      const endField = document.createElement('div');
+      endField.className = 'form-field';
+      const endLabel = document.createElement('label');
+      const endId = `dialog-additional-block-${blockNumber}-end`;
+      endLabel.htmlFor = endId;
+      endLabel.textContent = `Dienstblock ${blockNumber} bis (HH:MM)`;
+      const endInput = document.createElement('input');
+      endInput.id = endId;
+      endInput.type = 'text';
+      endInput.inputMode = 'numeric';
+      endInput.maxLength = 5;
+      endInput.placeholder = 'z. B. 17:30';
+      endInput.dataset.additionalBlockEnd = '';
+      endInput.value = pair.end;
+      endInput.addEventListener('blur', () => {
+        endInput.value = normalizeTimeInput(endInput.value);
+      });
+      endField.append(endLabel, endInput);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-danger';
+      removeBtn.textContent = 'Entfernen';
+      removeBtn.addEventListener('click', () => {
+        this.syncAdditionalBlocksFromDom();
+        this.workingAdditionalBlocks.splice(index, 1);
+        this.renderAdditionalBlocks();
+      });
+
+      row.append(startField, endField, removeBtn);
+      nodes.push(row);
+    }
+
+    container.replaceChildren(...nodes);
+  }
+
   private handleSubmit(): void {
     const context = this.activeContext;
     if (!context) {
@@ -438,6 +550,20 @@ export class DayDetailDialogController {
 
     const block2Start = normalizeTimeInput(this.block2StartInput.value);
     const block2End = normalizeTimeInput(this.block2EndInput.value);
+
+    this.syncAdditionalBlocksFromDom();
+    const additionalBlocks: ShiftBlockPair[] = [];
+    for (let index = 0; index < this.workingAdditionalBlocks.length; index += 1) {
+      const pair = this.workingAdditionalBlocks[index];
+      if (!pair || (pair.start === '' && pair.end === '')) {
+        continue;
+      }
+      if ((pair.start !== '') !== (pair.end !== '')) {
+        this.showError(`Fuer Dienstblock ${index + 3} muessen Beginn und Ende gemeinsam angegeben werden.`);
+        return;
+      }
+      additionalBlocks.push({ start: pair.start, end: pair.end });
+    }
 
     const manualBreakRaw = this.manualBreakInput.value.trim();
     const manualBreak = manualBreakRaw === '' ? 0 : Number.parseInt(manualBreakRaw, 10);
@@ -526,6 +652,7 @@ export class DayDetailDialogController {
       {
         block2Start,
         block2End,
+        additionalBlocks,
         manualBreakCorrectionMinutes: manualBreak,
         manualOvertimeCorrectionDecimal: overtimeDecimal,
         manualOvertimeCorrectionMinutes: overtimeMinutes,

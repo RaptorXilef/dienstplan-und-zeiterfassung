@@ -7,6 +7,7 @@ namespace App\ShiftPlanning\Domain\ChangeProposal;
 enum ShiftChangeProposalType: string
 {
     case ShiftSwap = 'shift_swap';
+    case ShiftAdjustment = 'shift_adjustment';
     case SickCoverage = 'sick_coverage';
     case ShiftExtension = 'shift_extension';
 
@@ -14,6 +15,7 @@ enum ShiftChangeProposalType: string
     {
         return match ($this) {
             self::ShiftSwap => 'Diensttausch',
+            self::ShiftAdjustment => 'Zeitanpassung',
             self::SickCoverage => 'Krankheitsvertretung',
             self::ShiftExtension => 'Schichtverlaengerung',
         };

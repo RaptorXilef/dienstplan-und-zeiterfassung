@@ -39,20 +39,54 @@
   - Im Mitarbeiter-Formular koennen pro Person mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zugewiesen werden (z. B. `Facherzieher (Integration)` + `Facherzieher (Sprache)` + `Betriebsrat`) sowie Standard- und eigene Kita-Zusatzfunktionen inkl. Ablaufdatum (erscheinen auch in der Dashboard-Ablaufwarnung fuer die Leitung).
   - Vollstaendige Unterstuetzung in beiden Speichermodi (`database` inkl. Multi-Plattform-Migration fuer `facility.custom_staff_catalogs_json` sowie `file_zip` inkl. Schema-`1.0`-Abwaertskompatibilitaet).
 
-## 2. Phase 10B [Geplant] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
+## 2. Phase 10B [Umgesetzt] - Praxis-Feinschliff, Mehrfach-Bloecke, ZIP-UX, Datenschutz & Direkt-Aktionen
 
-### 2.1 Spezielle Einrichtungs-Loginseite (Karten-Grid)
+### 2.1 Eigene Mitarbeiter-Bemerkungen in der monatlichen Zeiterfassung
+
+- In der monatlichen Zeiterfassung (`/reports/timesheet/...`) koennen Mitarbeitende bei ihren eigenen Tagen eigene Bemerkungen (z. B. Aktionen, Begruendungen) eintragen und speichern (`employeeTimesheetNote`), ohne offizielle Leitungs-Overrides oder Abwesenheitscodes zu ueberschreiben.
+
+### 2.2 Beliebig viele Arbeitsbloecke / Unterbrechungen pro Tag (`Block 3+`)
+
+- Beispiel aus der Praxis: `07:30-13:30` Arbeit, `30 min` Pause, `14:00-16:00` Arbeit, `16:15-17:30` Dienstberatung (oder noch weitere Unterbrechungen).
+- Unterstuetzung fuer beliebig viele zusaetzliche Zeitbloecke pro Tag in:
+  - Domain-Rechenkern (`BreakCalculator`, `DailyWorkTimeCalculator`, `ShiftValidator`, `CoverageIntervalSplitter`),
+  - Dienstplan-Tagesdetails (`<dialog>`) inkl. abwaertskompatibler DB- und Schema-1.0-ZIP-Speicherung,
+  - Live-Stempeluhr (`TimeTracking` uebergibt alle Segmente an `TrackedDaySummary`),
+  - Monatlicher Zeiterfassung (alle Bloecke uebersichtlich sichtbar und druckbar).
+
+### 2.3 Klare Trennung DB-Modus vs. Datei-/ZIP-Modus
+
+- **DB-Modus:** Der Menuepunkt "Arbeitsbereich / ZIP" wird in der normalen Einrichtungs-Subnavigation ausgeblendet; Moduswechsel (`DB -> ZIP`) und optionaler Backup-Export bleiben klar in den Einrichtungs-Einstellungen verortet.
+- **Datei-/ZIP-Modus:** Auf `/workspace` stehen **"ZIP-Datei hochladen & weiterarbeiten"** (jederzeit verfuegbar, bei ungespeicherten Aenderungen mit `<dialog>`-Bestaetigung) und **"Aktuellen Stand als ZIP herunterladen"** prominent nebeneinander.
+
+### 2.4 Gesamtplan-Freigabe & strikte Anzeigenamen-Maskierung fuer Mitarbeitende
+
+- Einrichtungs-Einstellung `employeesCanViewTeamSchedule` (Standard `true`, durch Leitung steuerbar): legt fest, ob `ROLE_MITARBEITER` im Wochen- und Bereichsplan die Einsatzzeiten der Kolleginnen und Kollegen sehen duerfen (oder ausschliesslich ihre eigene Zeile).
+- Wenn freigegeben, sehen Mitarbeitende bei anderen Personen ausschliesslich deren **oeffentlichen Anzeigenamen** (wenn `shortName` gesetzt ist, nur diesen - niemals den vollen Namen, Personalnummer, Qualifikationen, Salden oder persoenliche Details).
+
+### 2.5 Direkt-Tausch ("Tauschen") & Dienstzeit-Verschiebung ("Zeit anpassen") im Wochenplan
+
+- **Direkt-Tausch:** Im Wochenplan eigene Dienstzeit + Dienstzeit einer anderen Person anhaken -> Button **"Tauschen"** -> `<dialog>` mit vorausgefuellten/anpassbaren neuen Zeiten + optionalem Grund -> Partner erhaelt Benachrichtigung (Annehmen / Ablehnen mit optionalem Grund) -> Antragsteller erhaelt Ergebnis-Benachrichtigung inkl. Zeiten und Grund.
+- **Eigene Zeit anpassen:** Im Wochenplan eigene Dienstzeit anhaken -> Button **"Zeit anpassen"** -> `<dialog>` fuer neue Wunschzeit + optionalen Grund -> Dienstplaner (fuer den Bereich) und/oder Leitung erhalten Benachrichtigung (Annehmen / Ablehnen mit optionalem Grund) -> Mitarbeiter erhaelt Ergebnis-Benachrichtigung; bei Genehmigung wird der Plan automatisch aktualisiert.
+
+### 2.6 In-App-Benachrichtigungszentrum (Glocke)
+
+- Siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitt 1.
+
+## 3. Phase 10C [Geplant] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
+
+### 3.1 Spezielle Einrichtungs-Loginseite (Karten-Grid)
 
 - Dedizierte Einrichtungs-Loginseite fuer gemeinsam genutzte Geraete / Tablets (nur im `database`-Modus bei aktiver Stempeluhr).
 - **Mehrspaltiges Karten-Grid (CSS Grid, kein seitliches Scrollen):** Gemerkte Mitarbeitende erscheinen als Kacheln nebeneinander (automatischer Umbruch in weitere Reihen). Als **letzte Karte** erscheint immer der **normale Login (E-Mail & Passwort)**.
 - **Sortierung:** Standardmaessig alphabetisch nach Anzeigenamen; optional umschaltbar/konfigurierbar auf "Zuletzt eingeloggt zuerst".
 
-### 2.2 Optionaler PIN-Login (Opt-In, Browser-gebunden & Stempeluhr-only)
+### 3.2 Optionaler PIN-Login (Opt-In, Browser-gebunden & Stempeluhr-only)
 
 - Nach erfolgreichem normalen Login (E-Mail + Passwort) auf der Kiosk-Seite wird dem Mitarbeiter optional angeboten, den naechsten Login auf diesem Browser per **PIN (mind. 4 Stellen)** zu aktivieren.
 - Die PIN wird ausschliesslich sicher gehasht (`password_hash`) gespeichert; der Browser merkt sich die freigeschalteten Karten ueber ein lokales Geraete-Token fuer eine pro Traeger konfigurierbare Dauer (Standard: `30 Tage`, einstellbar kuerzer, laenger oder `unbegrenzt`).
 - **Strikte Rechtebegrenzung:** Ein Login ueber Karte + PIN oeffnet ausschliesslich eine eingeschraenkte Stempeluhr-Session (**nur Ein-/Auschecken fuer Arbeitszeit & Pause** inkl. 7C-Rueckfragen). Kein Zugriff auf Dienstplan, Stammdaten, Berichte, Antraege oder Einstellungen; automatischer Logout nach Stempelung oder kurzer Inaktivitaet sowie Brute-Force-Sperre nach Fehlversuchen.
 
-### 2.3 Optionale 1:1-Profilbilder
+### 3.3 Optionale 1:1-Profilbilder
 
 - Mitarbeitende (bzw. Leitung fuer Mitarbeitende) koennen optional ein quadratisches Profilbild (`1:1`) hochladen und wieder loeschen (strikte Format-/Groessenpruefung ohne SVG/XSS-Risiko, quadratischer Zuschnitt, Fallback auf Initialen-Kachel).

@@ -14,6 +14,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -168,12 +169,18 @@ final readonly class WeekScheduleCalculatorService
             )
             : [];
 
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+
         /** @var list<EmployeeWeekView> $rows */
         $rows = [];
         foreach ($snapshot->staffMembers as $staff) {
             $staffIdString = $staff->id->toString();
             $targetPersistedRow = $rowsByWeekAndStaff[$targetWeekNumber][$staffIdString] ?? null;
             $targetOverrideInput = $overrideEmployeeInputs[$staffIdString] ?? null;
+
+            if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$this->policy->isOwnStaffRow($actor, $staff)) {
+                continue;
+            }
 
             if (!$staff->isActive && $targetPersistedRow === null && $targetOverrideInput === null) {
                 continue;
@@ -469,6 +476,21 @@ final readonly class WeekScheduleCalculatorService
                     ? new ShiftBlockRecord($secondRange->start->hour, $secondRange->start->minute, $secondRange->end->hour, $secondRange->end->minute)
                     : null;
 
+                /** @var list<ShiftBlockRecord> $additionalBlocks */
+                $additionalBlocks = [];
+                foreach ($dayInput->additionalBlocks as $extraIdx => $extraPair) {
+                    $extraInput = $this->parseShiftBlockInput($extraPair['start'], $extraPair['end'], $day, $extraIdx + 3);
+                    $extraRange = $extraInput->toTimeRange();
+                    if ($extraRange !== null) {
+                        $additionalBlocks[] = new ShiftBlockRecord(
+                            $extraRange->start->hour,
+                            $extraRange->start->minute,
+                            $extraRange->end->hour,
+                            $extraRange->end->minute,
+                        );
+                    }
+                }
+
                 $rawNote = $dayInput->dayNote;
                 $dayNote = ($rawNote !== null && trim($rawNote) !== '') ? trim($rawNote) : null;
 
@@ -493,7 +515,7 @@ final readonly class WeekScheduleCalculatorService
                     $dayEvents = $persistedDay->dayEvents ?? [];
                 }
 
-                if ($block1 === null && $block2 === null && $dayNote === null && $dayEvents === []) {
+                if ($block1 === null && $block2 === null && $additionalBlocks === [] && $dayNote === null && $dayEvents === []) {
                     continue;
                 }
 
@@ -503,6 +525,7 @@ final readonly class WeekScheduleCalculatorService
                     block2: $block2,
                     dayNote: $dayNote,
                     dayEvents: $dayEvents,
+                    additionalBlocks: $additionalBlocks,
                 );
             }
 
@@ -547,6 +570,10 @@ final readonly class WeekScheduleCalculatorService
             $isActiveDay = $resolvedWeek->dailyActive[$day];
             $actualFirst = $applyScheduleActualCorrections ? $this->blockRecordToRange($record?->actualBlock1) : null;
             $actualSecond = ($applyScheduleActualCorrections && $actualFirst !== null) ? $this->blockRecordToRange($record?->actualBlock2) : null;
+            $additionalRanges = $this->blockRecordsToRanges($record->additionalBlocks ?? []);
+            $actualAdditionalRanges = ($applyScheduleActualCorrections && $actualFirst !== null)
+                ? $this->blockRecordsToRanges($record->actualAdditionalBlocks ?? [])
+                : [];
             $actualBreak = ($applyScheduleActualCorrections && $actualFirst !== null && $record?->actualBreakCorrectionMinutes !== null)
                 ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
                 : null;
@@ -579,6 +606,8 @@ final readonly class WeekScheduleCalculatorService
                 externalWorkDayDuration: $externalDuration,
                 phaseWeeklyHours: $isActiveDay ? $resolvedWeek->dailyContracts[$day]->weeklyHours : 0.0,
                 customDailyTarget: $customDailyTarget,
+                additionalBlocks: $additionalRanges,
+                actualAdditionalBlocks: $actualAdditionalRanges,
             );
         }
 
@@ -594,8 +623,10 @@ final readonly class WeekScheduleCalculatorService
      *     dayStates: array<int, array{
      *         block1: ?ShiftBlockView,
      *         block2: ?ShiftBlockView,
+     *         additionalBlocks: list<ShiftBlockView>,
      *         actualBlock1: ?ShiftBlockView,
      *         actualBlock2: ?ShiftBlockView,
+     *         actualAdditionalBlocks: list<ShiftBlockView>,
      *         actualBreakCorrectionMinutes: ?int,
      *         actualCorrectionReason: ?string,
      *         actualRecordedByDisplayName: ?string,
@@ -625,8 +656,10 @@ final readonly class WeekScheduleCalculatorService
             $isActiveDay = $resolvedWeek->dailyActive[$day];
             $firstRange = $this->blockRecordToRange($record?->block1);
             $secondRange = $this->blockRecordToRange($record?->block2);
+            $additionalRanges = $this->blockRecordsToRanges($record->additionalBlocks ?? []);
             $actualFirstRange = $this->blockRecordToRange($record?->actualBlock1);
             $actualSecondRange = $actualFirstRange !== null ? $this->blockRecordToRange($record?->actualBlock2) : null;
+            $actualAdditionalRanges = $actualFirstRange !== null ? $this->blockRecordsToRanges($record->actualAdditionalBlocks ?? []) : [];
             $actualBreakCorrection = ($actualFirstRange !== null && $record?->actualBreakCorrectionMinutes !== null)
                 ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
                 : null;
@@ -659,19 +692,33 @@ final readonly class WeekScheduleCalculatorService
                 externalWorkDayDuration: $externalDuration,
                 phaseWeeklyHours: $isActiveDay ? $resolvedWeek->dailyContracts[$day]->weeklyHours : 0.0,
                 customDailyTarget: $customDailyTarget,
+                additionalBlocks: $additionalRanges,
+                actualAdditionalBlocks: $applyScheduleActualCorrections ? $actualAdditionalRanges : [],
             );
 
             $drafts[] = new DailyShiftDraft(
                 firstBlock: $firstRange !== null ? ShiftBlockInput::fromTimeRange($firstRange) : null,
                 secondBlock: $secondRange !== null ? ShiftBlockInput::fromTimeRange($secondRange) : null,
                 note: $record?->dayNote,
+                additionalBlocks: array_map(
+                    static fn (TimeRange $range): ShiftBlockInput => ShiftBlockInput::fromTimeRange($range),
+                    $additionalRanges,
+                ),
             );
 
             $dayStates[$day] = [
                 'block1' => $firstRange !== null ? new ShiftBlockView($firstRange->start->format(), $firstRange->end->format()) : null,
                 'block2' => $secondRange !== null ? new ShiftBlockView($secondRange->start->format(), $secondRange->end->format()) : null,
+                'additionalBlocks' => array_map(
+                    static fn (TimeRange $range): ShiftBlockView => new ShiftBlockView($range->start->format(), $range->end->format()),
+                    $additionalRanges,
+                ),
                 'actualBlock1' => $actualFirstRange !== null ? new ShiftBlockView($actualFirstRange->start->format(), $actualFirstRange->end->format()) : null,
                 'actualBlock2' => $actualSecondRange !== null ? new ShiftBlockView($actualSecondRange->start->format(), $actualSecondRange->end->format()) : null,
+                'actualAdditionalBlocks' => array_map(
+                    static fn (TimeRange $range): ShiftBlockView => new ShiftBlockView($range->start->format(), $range->end->format()),
+                    $actualAdditionalRanges,
+                ),
                 'actualBreakCorrectionMinutes' => $actualFirstRange !== null ? $record?->actualBreakCorrectionMinutes : null,
                 'actualCorrectionReason' => $actualFirstRange !== null ? $record?->actualCorrectionReason : null,
                 'actualRecordedByDisplayName' => $actualFirstRange !== null ? $record?->actualRecordedByDisplayName : null,
@@ -703,8 +750,10 @@ final readonly class WeekScheduleCalculatorService
      *     dayStates: array<int, array{
      *         block1: ?ShiftBlockView,
      *         block2: ?ShiftBlockView,
+     *         additionalBlocks: list<ShiftBlockView>,
      *         actualBlock1: ?ShiftBlockView,
      *         actualBlock2: ?ShiftBlockView,
+     *         actualAdditionalBlocks: list<ShiftBlockView>,
      *         actualBreakCorrectionMinutes: ?int,
      *         actualCorrectionReason: ?string,
      *         actualRecordedByDisplayName: ?string,
@@ -750,6 +799,27 @@ final readonly class WeekScheduleCalculatorService
                 ? $this->parseShiftBlockInput($dayInput->block2Start, $dayInput->block2End, $day, 2)
                 : new ShiftBlockInput();
 
+            /** @var list<ShiftBlockInput> $additionalInputs */
+            $additionalInputs = [];
+            /** @var list<TimeRange> $additionalRanges */
+            $additionalRanges = [];
+            /** @var list<ShiftBlockView> $additionalViews */
+            $additionalViews = [];
+            if ($dayInput !== null) {
+                foreach ($dayInput->additionalBlocks as $extraIdx => $extraPair) {
+                    $extraInput = $this->parseShiftBlockInput($extraPair['start'], $extraPair['end'], $day, $extraIdx + 3);
+                    if ($extraInput->isEmpty()) {
+                        continue;
+                    }
+                    $additionalInputs[] = $extraInput;
+                    $extraRange = $extraInput->toTimeRange();
+                    if ($extraRange !== null) {
+                        $additionalRanges[] = $extraRange;
+                    }
+                    $additionalViews[] = new ShiftBlockView($extraInput->start?->format(), $extraInput->end?->format());
+                }
+            }
+
             $actualFirstInput = $dayInput !== null
                 ? $this->parseShiftBlockInput($dayInput->actualBlock1Start, $dayInput->actualBlock1End, $day, 1)
                 : new ShiftBlockInput();
@@ -760,6 +830,24 @@ final readonly class WeekScheduleCalculatorService
 
             $actualFirstRange = $actualFirstInput->toTimeRange();
             $actualSecondRange = $actualFirstRange !== null ? $actualSecondInput->toTimeRange() : null;
+
+            /** @var list<TimeRange> $actualAdditionalRanges */
+            $actualAdditionalRanges = [];
+            /** @var list<ShiftBlockView> $actualAdditionalViews */
+            $actualAdditionalViews = [];
+            if ($dayInput !== null && $actualFirstRange !== null) {
+                foreach ($dayInput->actualAdditionalBlocks as $extraIdx => $extraPair) {
+                    $extraInput = $this->parseShiftBlockInput($extraPair['start'], $extraPair['end'], $day, $extraIdx + 3);
+                    if ($extraInput->isEmpty()) {
+                        continue;
+                    }
+                    $extraRange = $extraInput->toTimeRange();
+                    if ($extraRange !== null) {
+                        $actualAdditionalRanges[] = $extraRange;
+                    }
+                    $actualAdditionalViews[] = new ShiftBlockView($extraInput->start?->format(), $extraInput->end?->format());
+                }
+            }
             $actualBreakMinutes = $actualFirstRange !== null ? $dayInput?->actualBreakCorrectionMinutes : null;
             $rawActualReason = $actualFirstRange !== null ? $dayInput?->actualCorrectionReason : null;
             $trimmedActualReason = $rawActualReason !== null ? trim($rawActualReason) : null;
@@ -806,12 +894,15 @@ final readonly class WeekScheduleCalculatorService
                 externalWorkDayDuration: $externalDuration,
                 phaseWeeklyHours: $isActiveDay ? $resolvedWeek->dailyContracts[$day]->weeklyHours : 0.0,
                 customDailyTarget: $customDailyTarget,
+                additionalBlocks: $additionalRanges,
+                actualAdditionalBlocks: $applyScheduleActualCorrections ? $actualAdditionalRanges : [],
             );
 
             $drafts[] = new DailyShiftDraft(
                 firstBlock: $firstInput->isEmpty() ? null : $firstInput,
                 secondBlock: $secondInput->isEmpty() ? null : $secondInput,
                 note: $normalizedNote,
+                additionalBlocks: $additionalInputs,
             );
 
             if ($dayInput !== null && $dayInput->dayEvents !== null) {
@@ -838,8 +929,10 @@ final readonly class WeekScheduleCalculatorService
             $dayStates[$day] = [
                 'block1' => $firstInput->isEmpty() ? null : new ShiftBlockView($firstInput->start?->format(), $firstInput->end?->format()),
                 'block2' => $secondInput->isEmpty() ? null : new ShiftBlockView($secondInput->start?->format(), $secondInput->end?->format()),
+                'additionalBlocks' => $additionalViews,
                 'actualBlock1' => $actualFirstInput->isEmpty() ? null : new ShiftBlockView($actualFirstInput->start?->format(), $actualFirstInput->end?->format()),
                 'actualBlock2' => $actualSecondInput->isEmpty() ? null : new ShiftBlockView($actualSecondInput->start?->format(), $actualSecondInput->end?->format()),
+                'actualAdditionalBlocks' => $actualAdditionalViews,
                 'actualBreakCorrectionMinutes' => $actualBreakMinutes,
                 'actualCorrectionReason' => $normalizedActualReason,
                 'actualRecordedByDisplayName' => $persistedDay?->actualRecordedByDisplayName,
@@ -865,8 +958,10 @@ final readonly class WeekScheduleCalculatorService
      * @param array<int, array{
      *     block1: ?ShiftBlockView,
      *     block2: ?ShiftBlockView,
+     *     additionalBlocks: list<ShiftBlockView>,
      *     actualBlock1: ?ShiftBlockView,
      *     actualBlock2: ?ShiftBlockView,
+     *     actualAdditionalBlocks: list<ShiftBlockView>,
      *     actualBreakCorrectionMinutes: ?int,
      *     actualCorrectionReason: ?string,
      *     actualRecordedByDisplayName: ?string,
@@ -969,6 +1064,8 @@ final readonly class WeekScheduleCalculatorService
                     ),
                     $state['dayEvents'],
                 ),
+                additionalBlocks: $state['additionalBlocks'],
+                actualAdditionalBlocks: $canViewPlanning ? $state['actualAdditionalBlocks'] : [],
             );
         }
 
@@ -1000,9 +1097,14 @@ final readonly class WeekScheduleCalculatorService
             canViewRemainingHours: $canViewRemainingHours,
         );
 
+        $isMaskedColleagueForEmployee = $actor->highestRole() === UserRole::Mitarbeiter && !$isOwnRow;
+        $visibleDisplayName = $isMaskedColleagueForEmployee
+            ? $staff->publicScheduleName()
+            : $staff->displayName;
+
         return new EmployeeWeekView(
             staffId: $staff->id->toString(),
-            displayName: $staff->displayName,
+            displayName: $visibleDisplayName,
             areaId: $staff->areaId?->toString(),
             areaName: $areaName,
             isMinor: $canViewPlanning ? $resolvedWeek->anyMinorInWeek : null,
@@ -1029,7 +1131,7 @@ final readonly class WeekScheduleCalculatorService
             remainingRegenerationDays: $canViewBalances ? $balanceResult->accounts->regenerationDays : null,
             annualCounters: $annualCounters,
             validationErrors: $visibleValidationErrors,
-            shortName: $staff->shortName,
+            shortName: $isMaskedColleagueForEmployee ? $visibleDisplayName : $staff->shortName,
             remainingPlannableMinutes: $remainingPlannableMinutes,
             remainingPlannableLabel: $remainingPlannableLabel,
             remainingPlannableStatus: $remainingPlannableStatus,
@@ -1164,6 +1266,24 @@ final readonly class WeekScheduleCalculatorService
             start: new TimeOfDay($record->startHour, $record->startMinute),
             end: new TimeOfDay($record->endHour, $record->endMinute),
         );
+    }
+
+    /**
+     * @param list<ShiftBlockRecord> $records
+     *
+     * @return list<TimeRange>
+     */
+    private function blockRecordsToRanges(array $records): array
+    {
+        $ranges = [];
+        foreach ($records as $record) {
+            $ranges[] = new TimeRange(
+                start: new TimeOfDay($record->startHour, $record->startMinute),
+                end: new TimeOfDay($record->endHour, $record->endMinute),
+            );
+        }
+
+        return $ranges;
     }
 
     private function mapBreakMode(BreakCalculationSetting $setting): BreakCalculationMode

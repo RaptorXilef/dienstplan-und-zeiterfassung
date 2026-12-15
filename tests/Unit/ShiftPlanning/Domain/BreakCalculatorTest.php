@@ -211,4 +211,62 @@ final class BreakCalculatorTest extends TestCase
         self::assertSame(0, $clamped->automaticBreak->value);
         self::assertSame(0, $clamped->totalBreak->value);
     }
+
+    public function testThreeBlockDayCreditsAllQualifyingGapsTowardStatutoryBreak(): void
+    {
+        // Real-world example: 07:30-13:30 (360m), gap 30m, 14:00-16:00 (120m), gap 15m, 16:15-17:30 (75m)
+        // Total worked = 555 min (9h15 -> 45 min adult statutory break), qualifying gaps = 30m + 15m = 45m -> 0 min auto deduction
+        $result = $this->calculator->calculate(
+            firstBlock: TimeRange::fromStrings('07:30', '13:30'),
+            secondBlock: TimeRange::fromStrings('14:00', '16:00'),
+            isYouth: false,
+            mode: BreakCalculationMode::MinuteExact,
+            additionalBlocks: [TimeRange::fromStrings('16:15', '17:30')],
+        );
+
+        self::assertSame(0, $result->automaticBreak->value);
+        self::assertSame(0, $result->totalBreak->value);
+
+        // Same total worked (555m) when 2nd gap is only 10m (< 14:30 threshold, not credited): 45m - 30m = 15m remaining
+        $shortSecondGap = $this->calculator->calculate(
+            firstBlock: TimeRange::fromStrings('07:30', '13:30'),
+            secondBlock: TimeRange::fromStrings('14:00', '16:00'),
+            isYouth: false,
+            mode: BreakCalculationMode::MinuteExact,
+            additionalBlocks: [TimeRange::fromStrings('16:10', '17:25')],
+        );
+
+        self::assertSame(15, $shortSecondGap->automaticBreak->value);
+
+        // Block 1 exceeds 6h continuously (07:00-14:00 = 7h -> intrinsic 30m break required inside Block 1)
+        $longFirstBlock = $this->calculator->calculate(
+            firstBlock: TimeRange::fromStrings('07:00', '14:00'),
+            secondBlock: TimeRange::fromStrings('14:30', '16:00'),
+            isYouth: false,
+            mode: BreakCalculationMode::MinuteExact,
+            additionalBlocks: [TimeRange::fromStrings('16:15', '17:15')],
+        );
+
+        self::assertSame(30, $longFirstBlock->automaticBreak->value);
+    }
+
+    public function testFourBlockDayWithOneShortGapAndTwoQualifyingGaps(): void
+    {
+        // 07:30-10:00 (150m), gap 10m (NOT credited), 10:10-12:40 (150m), gap 20m (credited),
+        // 13:00-15:00 (120m), gap 15m (credited), 15:15-17:30 (135m)
+        // Total worked = 555m (45m statutory break), credited gaps = 20m + 15m = 35m -> 10m remaining auto break
+        $result = $this->calculator->calculate(
+            firstBlock: TimeRange::fromStrings('07:30', '10:00'),
+            secondBlock: TimeRange::fromStrings('10:10', '12:40'),
+            isYouth: false,
+            mode: BreakCalculationMode::MinuteExact,
+            additionalBlocks: [
+                TimeRange::fromStrings('13:00', '15:00'),
+                TimeRange::fromStrings('15:15', '17:30'),
+            ],
+        );
+
+        self::assertSame(10, $result->automaticBreak->value);
+        self::assertSame(10, $result->totalBreak->value);
+    }
 }

@@ -10,6 +10,9 @@ use App\ShiftPlanning\Domain\AbsenceCategory;
 
 final readonly class ProjectedDay
 {
+    /**
+     * @param list<ShiftBlockRecord> $additionalBlocks
+     */
     public function __construct(
         public \DateTimeImmutable $date,
         public string $isoDate,
@@ -40,6 +43,8 @@ final readonly class ProjectedDay
         public ?string $actualCorrectionReason = null,
         public ?string $physicalPresenceLabel = null,
         public ?string $spontaneousOvertimeReason = null,
+        public array $additionalBlocks = [],
+        public ?string $employeeTimesheetNote = null,
     ) {
     }
 }

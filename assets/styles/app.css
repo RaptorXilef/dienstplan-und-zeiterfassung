@@ -1630,6 +1630,79 @@
   .input-compact {
     max-width: 7.5rem;
   }
+
+  .notification-bell-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.6rem;
+    min-width: 2.3rem;
+  }
+
+  .notification-bell-icon {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .notification-bell-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.32rem;
+    border-radius: 999px;
+    background-color: var(--color-danger);
+    color: var(--color-surface);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .notification-list {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .notification-card {
+    display: grid;
+    gap: 0.6rem;
+
+    &.notification-card-unread {
+      border-color: color-mix(in srgb, var(--color-primary) 45%, var(--color-border));
+      background-color: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+    }
+  }
+
+  .notification-card-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+  }
+
+  .notification-card-body {
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  .badge-info {
+    background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+    color: var(--color-primary);
+  }
+
+  .timesheet-employee-note {
+    color: var(--color-primary);
+    font-weight: 500;
+  }
+
+  .timesheet-own-notes-panel {
+    margin-top: 1rem;
+  }
 }
 
 @layer modals {

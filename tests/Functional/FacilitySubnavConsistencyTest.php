@@ -78,7 +78,6 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Antraege',
             'Automatisierung',
             'Mitarbeitende',
-            'Arbeitsbereich / ZIP',
             'Benutzerkonten',
             'Einstellungen',
         ];

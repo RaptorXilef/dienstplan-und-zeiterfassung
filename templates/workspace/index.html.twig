@@ -1,12 +1,12 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Arbeitsbereich &amp; Speichermodus: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block title %}{{ isFileZipMode ? 'Arbeitsbereich (Datei/ZIP)' : 'Speichermodus wechseln (DB <-> Datei/ZIP)' }}: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
     {% set downloadParams = activeYear != facility.planningYear ? {id: facility.id.toString, year: activeYear} : {id: facility.id.toString} %}
     <section class="page-header">
         <div>
-            <h1>Arbeitsbereich: {{ facility.name }}</h1>
+            <h1>{{ isFileZipMode ? 'Arbeitsbereich (Datei/ZIP)' : 'Speichermodus wechseln (DB <-> Datei/ZIP)' }}: {{ facility.name }}</h1>
             <p class="text-muted">
                 Planungsjahr {{ activeYear }} - Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>
             </p>
@@ -20,7 +20,7 @@
 
     {% include '_partials/_facility_subnav.html.twig' with {
         facility_id: facility.id.toString,
-        active_tab: 'workspace',
+        active_tab: isFileZipMode ? 'workspace' : 'settings',
     } only %}
 
     {% if isFileZipMode and sessionDirty %}
@@ -29,16 +29,41 @@
                 <strong>Ungespeicherte Aenderungen im Datei-/ZIP-Modus:</strong>
                 Bitte laden Sie den aktuellen Arbeitsbereich als .zip-Datei herunter, bevor Sie die Sitzung beenden.
             </div>
-            <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Jetzt .zip herunterladen</a>
+            <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Aktuellen Stand als ZIP herunterladen</a>
         </div>
     {% endif %}
 
     <div class="settings-grid">
         {% if isFileZipMode %}
             <section class="card">
-                <h2>Sitzungs-Arbeitsbereich (Datei-/ZIP-Modus)</h2>
+                <h2>ZIP-Datei hochladen &amp; weiterarbeiten</h2>
                 <p class="text-muted">
-                    In diesem Modus werden keine operativen Mitarbeiter- oder Dienstplandaten dauerhaft in der Server-Datenbank gespeichert.
+                    Laden Sie jederzeit eine gespeicherte .zip-Arbeitsdatei in die aktuelle Sitzung hoch, um direkt weiterzuarbeiten.
+                </p>
+                <form id="workspace-upload-form" method="post" action="{{ path('app_workspace_upload', {id: facility.id.toString}) }}" enctype="multipart/form-data" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('workspace_upload_' ~ facility.id.toString) }}">
+                    <div class="form-field">
+                        <label for="workspace-upload-file">ZIP-Arbeitsdatei</label>
+                        <input id="workspace-upload-file" name="workspace_archive" type="file" accept=".zip,application/zip" required>
+                    </div>
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="allow_rebind" value="1">
+                        <span>Datei einer anderen Einrichtung auf diese Einrichtung uebernehmen</span>
+                    </label>
+                    <div class="form-actions">
+                        {% if sessionDirty %}
+                            <button type="button" class="btn btn-primary" data-dialog-open="upload-replace-workspace-dialog">ZIP-Datei hochladen &amp; weiterarbeiten</button>
+                        {% else %}
+                            <button type="submit" class="btn btn-primary">ZIP-Datei hochladen &amp; weiterarbeiten</button>
+                        {% endif %}
+                    </div>
+                </form>
+            </section>
+
+            <section class="card">
+                <h2>Aktuellen Stand als ZIP herunterladen</h2>
+                <p class="text-muted">
+                    Im Datei-/ZIP-Modus werden keine operativen Mitarbeiter- oder Dienstplandaten dauerhaft auf dem Server gespeichert. Sichern Sie Ihren Stand lokal als .zip-Datei.
                 </p>
 
                 {% if sessionSnapshot %}
@@ -68,7 +93,7 @@
                     </dl>
 
                     <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Arbeitsdatei (.zip) herunterladen</a>
+                        <a class="btn btn-primary" href="{{ path('app_workspace_download', downloadParams) }}">Aktuellen Stand als ZIP herunterladen</a>
                         {% if sessionDirty %}
                             <button type="button" class="btn btn-danger" data-dialog-open="clear-workspace-dialog">Sitzung schliessen</button>
                         {% else %}
@@ -80,39 +105,18 @@
                         {% endif %}
                     </div>
                 {% else %}
-                    <p class="text-muted">Aktuell ist kein Arbeitsbereich in Ihrer Sitzung geladen.</p>
+                    <p class="text-muted">Aktuell ist noch kein Arbeitsbereich in Ihrer Sitzung geladen. Laden Sie links eine ZIP-Datei hoch oder starten Sie einen neuen leeren Stand:</p>
                     <form method="post" action="{{ path('app_workspace_init', {id: facility.id.toString}) }}" class="form-actions">
                         <input type="hidden" name="_token" value="{{ csrf_token('workspace_init_' ~ facility.id.toString) }}">
-                        <button type="submit" class="btn btn-primary">Neuen leeren Arbeitsbereich starten</button>
+                        <button type="submit" class="btn btn-secondary">Neuen leeren Arbeitsbereich starten</button>
                     </form>
                 {% endif %}
             </section>
-
-            <section class="card">
-                <h2>Arbeitsdatei (.zip) laden</h2>
-                <p class="text-muted">
-                    Laden Sie eine vorhandene .zip-Arbeitsdatei in die aktuelle Sitzung hoch, um weiterzuarbeiten.
-                </p>
-                <form method="post" action="{{ path('app_workspace_upload', {id: facility.id.toString}) }}" enctype="multipart/form-data" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('workspace_upload_' ~ facility.id.toString) }}">
-                    <div class="form-field">
-                        <label for="workspace-upload-file">ZIP-Arbeitsdatei</label>
-                        <input id="workspace-upload-file" name="workspace_archive" type="file" accept=".zip,application/zip" required>
-                    </div>
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="allow_rebind" value="1">
-                        <span>Datei einer anderen Einrichtung auf diese Einrichtung uebernehmen</span>
-                    </label>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">ZIP in Sitzung laden</button>
-                    </div>
-                </form>
-            </section>
         {% else %}
             <section class="card">
-                <h2>Datenbank-Arbeitsbereich</h2>
+                <h2>Aktueller Datenbank-Stand (fuer Moduswechsel / Backup)</h2>
                 <p class="text-muted">
-                    Operative Mitarbeiter- und Dienstplandaten dieser Einrichtung werden direkt in der Datenbank verwaltet.
+                    Diese Einrichtung arbeitet im <strong>Datenbank-Modus</strong>. Alle operativen Daten werden automatisch auf dem Server gespeichert - ein manuelles ZIP-Hochladen oder -Herunterladen ist im Alltag nicht erforderlich.
                 </p>
                 <dl class="meta-list">
                     <div>
@@ -192,6 +196,18 @@
     {% endif %}
 
     {% if isFileZipMode and sessionDirty %}
+        <dialog id="upload-replace-workspace-dialog" class="app-dialog" aria-labelledby="upload-replace-workspace-title">
+            <h3 id="upload-replace-workspace-title">Ungespeicherte Sitzungsdaten ersetzen?</h3>
+            <p>
+                In Ihrer aktuellen Sitzung gibt es ungespeicherte Aenderungen, die noch nicht als .zip-Datei heruntergeladen wurden. Beim Hochladen einer neuen ZIP-Datei werden diese Aenderungen ersetzt.
+            </p>
+            <div class="form-actions">
+                <a class="btn btn-secondary" href="{{ path('app_workspace_download', downloadParams) }}">Zuerst aktuellen Stand herunterladen</a>
+                <button type="submit" form="workspace-upload-form" class="btn btn-danger" data-dialog-close>Trotzdem hochladen &amp; ersetzen</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </dialog>
+
         <dialog id="clear-workspace-dialog" class="app-dialog" aria-labelledby="clear-workspace-title">
             <h3 id="clear-workspace-title">Ungespeicherte Aenderungen verwerfen?</h3>
             <p>

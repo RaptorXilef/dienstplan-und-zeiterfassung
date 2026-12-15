@@ -51,6 +51,7 @@ final readonly class UpdateFacilitySettingsHandler
             alertWindowDays: $command->alertWindowDays,
             breakWarningAlertThresholdCount: $command->breakWarningAlertThresholdCount,
             spontaneousOvertimeAlertThresholdMinutes: $command->spontaneousOvertimeAlertThresholdMinutes,
+            employeesCanViewTeamSchedule: $command->employeesCanViewTeamSchedule,
         );
 
         if ($command->updateCarrier) {

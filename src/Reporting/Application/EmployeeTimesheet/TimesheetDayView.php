@@ -6,6 +6,9 @@ namespace App\Reporting\Application\EmployeeTimesheet;
 
 final readonly class TimesheetDayView
 {
+    /**
+     * @param list<array{start: string, end: string, label: string}> $additionalBlocks
+     */
     public function __construct(
         public int $dayOfMonth,
         public string $isoDate,
@@ -44,6 +47,9 @@ final readonly class TimesheetDayView
         public ?string $actualCorrectionReason = null,
         public ?string $physicalPresenceLabel = null,
         public ?string $spontaneousOvertimeReason = null,
+        public array $additionalBlocks = [],
+        public ?string $employeeNote = null,
+        public bool $canEditEmployeeRemarks = false,
     ) {
     }
 }

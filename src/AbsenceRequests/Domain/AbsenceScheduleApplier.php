@@ -53,7 +53,15 @@ final readonly class AbsenceScheduleApplier
                 manualOvertimeCorrectionMinutes: 0,
                 weeklyHoursOverride: $existing?->weeklyHoursOverride,
                 timesheetRemarkOverride: $existing?->timesheetRemarkOverride,
+                actualBlock1: $existing?->actualBlock1,
+                actualBlock2: $existing?->actualBlock2,
+                actualBreakCorrectionMinutes: $existing?->actualBreakCorrectionMinutes,
+                actualCorrectionReason: $existing?->actualCorrectionReason,
+                actualRecordedByDisplayName: $existing?->actualRecordedByDisplayName,
                 dayEvents: $existing->dayEvents ?? [],
+                additionalBlocks: [],
+                actualAdditionalBlocks: $existing->actualAdditionalBlocks ?? [],
+                employeeTimesheetNote: $existing?->employeeTimesheetNote,
             ),
         );
     }
@@ -111,11 +119,10 @@ final readonly class AbsenceScheduleApplier
         string $note,
     ): DayEntryRecord {
         $existingBlocks = [];
-        if ($existing?->block1 !== null) {
-            $existingBlocks[] = $this->toTimeRange($existing->block1);
-        }
-        if ($existing?->block2 !== null) {
-            $existingBlocks[] = $this->toTimeRange($existing->block2);
+        if ($existing !== null) {
+            foreach ($existing->allPlannedBlocks() as $plannedBlock) {
+                $existingBlocks[] = $this->toTimeRange($plannedBlock);
+            }
         }
 
         /** @var list<TimeRange> $trimmedRanges */
@@ -128,6 +135,11 @@ final readonly class AbsenceScheduleApplier
 
         $newBlock1 = isset($trimmedRanges[0]) ? $this->toBlockRecord($trimmedRanges[0]) : null;
         $newBlock2 = isset($trimmedRanges[1]) ? $this->toBlockRecord($trimmedRanges[1]) : null;
+        $newAdditionalBlocks = [];
+        $trimmedCount = count($trimmedRanges);
+        for ($i = 2; $i < $trimmedCount; ++$i) {
+            $newAdditionalBlocks[] = $this->toBlockRecord($trimmedRanges[$i]);
+        }
 
         return new DayEntryRecord(
             dayOfWeek: $dayOfWeek,
@@ -139,7 +151,15 @@ final readonly class AbsenceScheduleApplier
             manualOvertimeCorrectionMinutes: $existing->manualOvertimeCorrectionMinutes ?? 0,
             weeklyHoursOverride: $existing?->weeklyHoursOverride,
             timesheetRemarkOverride: $existing?->timesheetRemarkOverride,
+            actualBlock1: $existing?->actualBlock1,
+            actualBlock2: $existing?->actualBlock2,
+            actualBreakCorrectionMinutes: $existing?->actualBreakCorrectionMinutes,
+            actualCorrectionReason: $existing?->actualCorrectionReason,
+            actualRecordedByDisplayName: $existing?->actualRecordedByDisplayName,
             dayEvents: $existing->dayEvents ?? [],
+            additionalBlocks: $newAdditionalBlocks,
+            actualAdditionalBlocks: $existing->actualAdditionalBlocks ?? [],
+            employeeTimesheetNote: $existing?->employeeTimesheetNote,
         );
     }
 

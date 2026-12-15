@@ -303,6 +303,9 @@ final class FacilityController extends AbstractController
 
         $timeTrackingEnabled = $request->request->getBoolean('time_tracking_enabled', false);
         $autoApproveHourlyOvertimeReduction = $request->request->getBoolean('auto_approve_hourly_overtime_reduction', false);
+        $employeesCanViewTeamSchedule = $request->request->has('employees_can_view_team_schedule_present') || $request->request->has('employees_can_view_team_schedule')
+            ? $request->request->getBoolean('employees_can_view_team_schedule', false)
+            : ($facility?->employeesCanViewTeamSchedule() ?? true);
 
         $punchDeviationThreshold = $request->request->has('punch_deviation_prompt_threshold_minutes')
             ? $request->request->getInt('punch_deviation_prompt_threshold_minutes')
@@ -338,6 +341,7 @@ final class FacilityController extends AbstractController
                 alertWindowDays: $alertWindowDays,
                 breakWarningAlertThresholdCount: $breakWarningAlertCount,
                 spontaneousOvertimeAlertThresholdMinutes: $spontaneousOvertimeAlertMinutes,
+                employeesCanViewTeamSchedule: $employeesCanViewTeamSchedule,
             ));
 
             if ($requestedStorageMode !== null) {

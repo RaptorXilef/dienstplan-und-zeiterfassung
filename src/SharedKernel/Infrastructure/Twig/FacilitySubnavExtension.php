@@ -88,8 +88,11 @@ final class FacilitySubnavExtension extends AbstractExtension
                 ),
             staff: $this->authorizationChecker->isGranted(Permission::StaffViewPlanningData->value, $subject)
                 || $this->authorizationChecker->isGranted(Permission::StaffViewSensitiveData->value, $subject),
-            workspace: $this->authorizationChecker->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                || ($isFileZipMode && $canEditSchedule),
+            workspace: $isFileZipMode
+                && (
+                    $this->authorizationChecker->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+                    || $canEditSchedule
+                ),
             accounts: $this->authorizationChecker->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
                 || $this->authorizationChecker->isGranted(Permission::AccountManageLeitung->value, $subject),
             settings: $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject),

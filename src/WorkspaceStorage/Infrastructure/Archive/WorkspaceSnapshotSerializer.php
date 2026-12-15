@@ -307,11 +307,23 @@ final readonly class WorkspaceSnapshotSerializer
                 'timesheet_remark_override' => $day->timesheetRemarkOverride,
             ];
 
+            if ($day->additionalBlocks !== []) {
+                $item['additional_blocks'] = array_map(
+                    fn (ShiftBlockRecord $block): array => $this->blockToArray($block),
+                    $day->additionalBlocks,
+                );
+            }
             if ($day->actualBlock1 !== null) {
                 $item['actual_block1'] = $this->blockToArray($day->actualBlock1);
             }
             if ($day->actualBlock2 !== null) {
                 $item['actual_block2'] = $this->blockToArray($day->actualBlock2);
+            }
+            if ($day->actualAdditionalBlocks !== []) {
+                $item['actual_additional_blocks'] = array_map(
+                    fn (ShiftBlockRecord $block): array => $this->blockToArray($block),
+                    $day->actualAdditionalBlocks,
+                );
             }
             if ($day->actualBreakCorrectionMinutes !== null) {
                 $item['actual_break_correction_minutes'] = $day->actualBreakCorrectionMinutes;
@@ -321,6 +333,9 @@ final readonly class WorkspaceSnapshotSerializer
             }
             if ($day->actualRecordedByDisplayName !== null) {
                 $item['actual_recorded_by_display_name'] = $day->actualRecordedByDisplayName;
+            }
+            if ($day->employeeTimesheetNote !== null) {
+                $item['employee_timesheet_note'] = $day->employeeTimesheetNote;
             }
             if ($day->dayEvents !== []) {
                 $item['day_events'] = array_map(
@@ -404,6 +419,9 @@ final readonly class WorkspaceSnapshotSerializer
                 actualCorrectionReason: $this->optionalString($dayRaw, 'actual_correction_reason'),
                 actualRecordedByDisplayName: $this->optionalString($dayRaw, 'actual_recorded_by_display_name'),
                 dayEvents: $dayEvents,
+                additionalBlocks: $this->optionalBlockList($dayRaw, 'additional_blocks'),
+                actualAdditionalBlocks: $this->optionalBlockList($dayRaw, 'actual_additional_blocks'),
+                employeeTimesheetNote: $this->optionalString($dayRaw, 'employee_timesheet_note'),
             );
         }
 
@@ -876,6 +894,29 @@ final readonly class WorkspaceSnapshotSerializer
             endHour: $this->requireInt($data[$key], 'end_hour'),
             endMinute: $this->requireInt($data[$key], 'end_minute'),
         );
+    }
+
+    /**
+     * @param array<mixed, mixed> $data
+     *
+     * @return list<ShiftBlockRecord>
+     */
+    private function optionalBlockList(array $data, string $key): array
+    {
+        $blocks = [];
+        foreach ($this->optionalList($data, $key) as $index => $blockRaw) {
+            if (!is_array($blockRaw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Dienstblock #%d in "%s" ist ungueltig.', $index, $key));
+            }
+            $blocks[] = new ShiftBlockRecord(
+                startHour: $this->requireInt($blockRaw, 'start_hour'),
+                startMinute: $this->requireInt($blockRaw, 'start_minute'),
+                endHour: $this->requireInt($blockRaw, 'end_hour'),
+                endMinute: $this->requireInt($blockRaw, 'end_minute'),
+            );
+        }
+
+        return $blocks;
     }
 
     /**

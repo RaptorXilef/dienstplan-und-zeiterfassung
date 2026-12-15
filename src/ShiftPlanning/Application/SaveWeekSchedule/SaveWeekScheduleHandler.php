@@ -230,6 +230,17 @@ final readonly class SaveWeekScheduleHandler
                 ? $this->parseCompleteBlock($dayInput->block2Start, $dayInput->block2End, $employeeName, $day, 2)
                 : null;
 
+            /** @var list<ShiftBlockRecord> $additionalBlocks */
+            $additionalBlocks = [];
+            if ($dayInput !== null) {
+                foreach ($dayInput->additionalBlocks as $extraIdx => $extraPair) {
+                    $parsedExtra = $this->parseCompleteBlock($extraPair['start'], $extraPair['end'], $employeeName, $day, $extraIdx + 3);
+                    if ($parsedExtra !== null) {
+                        $additionalBlocks[] = $parsedExtra;
+                    }
+                }
+            }
+
             $actualBlock1 = $dayInput !== null
                 ? $this->parseCompleteBlock($dayInput->actualBlock1Start, $dayInput->actualBlock1End, $employeeName, $day, 1, 'Ist-Korrektur ')
                 : null;
@@ -237,8 +248,19 @@ final readonly class SaveWeekScheduleHandler
                 ? $this->parseCompleteBlock($dayInput->actualBlock2Start, $dayInput->actualBlock2End, $employeeName, $day, 2, 'Ist-Korrektur ')
                 : null;
 
-            if ($actualBlock2 !== null && $actualBlock1 === null) {
-                throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Fuer Ist-Korrektur Block 2 muss zuerst Ist-Korrektur Block 1 angegeben werden.', $employeeName, $day));
+            /** @var list<ShiftBlockRecord> $actualAdditionalBlocks */
+            $actualAdditionalBlocks = [];
+            if ($dayInput !== null) {
+                foreach ($dayInput->actualAdditionalBlocks as $extraIdx => $extraPair) {
+                    $parsedExtra = $this->parseCompleteBlock($extraPair['start'], $extraPair['end'], $employeeName, $day, $extraIdx + 3, 'Ist-Korrektur ');
+                    if ($parsedExtra !== null) {
+                        $actualAdditionalBlocks[] = $parsedExtra;
+                    }
+                }
+            }
+
+            if (($actualBlock2 !== null || $actualAdditionalBlocks !== []) && $actualBlock1 === null) {
+                throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Fuer weitere Ist-Korrektur-Bloecke muss zuerst Ist-Korrektur Block 1 angegeben werden.', $employeeName, $day));
             }
 
             $actualBreakCorrection = $actualBlock1 !== null ? $dayInput->actualBreakCorrectionMinutes : null;
@@ -254,6 +276,7 @@ final readonly class SaveWeekScheduleHandler
                 $actualUnchanged = $existingDay !== null
                     && $existingDay->actualBlock1 == $actualBlock1
                     && $existingDay->actualBlock2 == $actualBlock2
+                    && $existingDay->actualAdditionalBlocks == $actualAdditionalBlocks
                     && $existingDay->actualBreakCorrectionMinutes === $actualBreakCorrection
                     && $existingDay->actualCorrectionReason === $actualReason;
                 $actualRecordedBy = ($actualUnchanged && $existingDay->actualRecordedByDisplayName !== null)
@@ -277,6 +300,7 @@ final readonly class SaveWeekScheduleHandler
                 : ($existingDay->manualOvertimeCorrectionMinutes ?? 0);
             $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
             $timesheetRemarkOverride = $existingDay?->timesheetRemarkOverride;
+            $employeeTimesheetNote = $existingDay?->employeeTimesheetNote;
 
             if ($dayInput !== null && $dayInput->dayEvents !== null) {
                 $dayEvents = $this->dayEventParser->parseList(
@@ -296,6 +320,7 @@ final readonly class SaveWeekScheduleHandler
 
             $isEmptyDay = $block1 === null
                 && $block2 === null
+                && $additionalBlocks === []
                 && $actualBlock1 === null
                 && $dayNote === null
                 && $manualBreak === 0
@@ -303,6 +328,7 @@ final readonly class SaveWeekScheduleHandler
                 && $overtimeMinutes === 0
                 && $weeklyHoursOverride === null
                 && $timesheetRemarkOverride === null
+                && $employeeTimesheetNote === null
                 && $dayEvents === [];
 
             if ($isEmptyDay) {
@@ -326,6 +352,9 @@ final readonly class SaveWeekScheduleHandler
                     actualCorrectionReason: $actualReason,
                     actualRecordedByDisplayName: $actualRecordedBy,
                     dayEvents: $dayEvents,
+                    additionalBlocks: $additionalBlocks,
+                    actualAdditionalBlocks: $actualAdditionalBlocks,
+                    employeeTimesheetNote: $employeeTimesheetNote,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: %s', $employeeName, $day, $exception->getMessage()), previous: $exception);

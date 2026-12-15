@@ -53,6 +53,7 @@ final readonly class EmployeeTimesheetView
         public int $nextMonth,
         public OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::Schedule,
         public bool $usesTrackedTime = false,
+        public bool $canEditEmployeeRemarks = false,
     ) {
     }
 }

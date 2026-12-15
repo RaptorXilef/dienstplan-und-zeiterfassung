@@ -182,4 +182,28 @@ final class DailyWorkTimeCalculatorTest extends TestCase
         self::assertSame(0, $result->breakTime->value);
         self::assertSame(390, $result->netTime->value);
     }
+
+    public function testThreeBlockWorkdaySumsAllBlocksAndCreditsQualifyingInterruptions(): void
+    {
+        $entry = new DailyShiftEntry(
+            firstBlock: TimeRange::fromStrings('07:30', '13:30'),
+            secondBlock: TimeRange::fromStrings('14:00', '16:00'),
+            additionalBlocks: [
+                TimeRange::fromStrings('16:15', '17:30'),
+            ],
+        );
+
+        $result = $this->calculator->calculate(
+            entry: $entry,
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+
+        self::assertSame(555, $result->workedTime->value);
+        self::assertSame(555, $result->grossTime->value);
+        self::assertSame(0, $result->automaticBreakTime->value);
+        self::assertSame(0, $result->breakTime->value);
+        self::assertSame(555, $result->netTime->value);
+    }
 }

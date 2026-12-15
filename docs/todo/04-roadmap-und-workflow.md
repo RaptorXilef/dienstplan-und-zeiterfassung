@@ -96,12 +96,29 @@
 - [x] Einrichtungsspezifische eigene Qualifikationen (mit Fachkraft-Vorgabe) & eigene Kita-Zusatzfunktionen unter Einstellungen + dynamische Mehrfachzuordnung von Qualifikationen/Fachrichtungen & Zusatzfunktionen pro Mitarbeiter (DB & FileZip abwaertskompatibel)
 - [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 1b
 
-### Phase 10B: Einrichtungs-Kiosk- / Karten-Login mit PIN & 1:1-Profilbildern
+### Phase 10B: Praxis-Feinschliff, Mehrfach-Zeitbloecke, Direkt-Tausch/-Anpassung & Benachrichtigungs-Glocke
+
+- [x] Eigene Mitarbeiter-Bemerkungen in der monatlichen Zeiterfassung
+- [x] Beliebig viele Arbeitsbloecke / Unterbrechungen pro Tag (`Block 1`, `Block 2`, `Block 3+`, z. B. `07:30-13:30`, `14:00-16:00`, `16:15-17:30`) in Berechnung, Dienstplan, Stempeluhr & Zeiterfassung
+- [x] Klare Trennung DB- vs. ZIP-Modus: ZIP-Import ("ZIP hochladen & weiterarbeiten") jederzeit prominent im ZIP-Modus; im DB-Modus kein verwirrender ZIP-Menuepunkt (Backup/Wechsel nur in Einstellungen)
+- [x] Einrichtungs-Freigabe fuer Gesamtplan-Einsicht durch Mitarbeitende + strikte Beschraenkung auf den oeffentlichen Anzeigenamen (`shortName` / `displayName`) ohne persoenliche Details
+- [x] Direkt-Interaktion im Wochenplan: Dienste anhaken -> **"Tauschen"** (mit Zeitvorschlag & Grund) oder **"Zeit anpassen"** (eigene Dienstzeit verschieben mit Grund -> Freigabe durch Planer/Leitung)
+- [x] In-App-Benachrichtigungszentrum (**Glocke** im Header inkl. Ungelesen-Zaehler, Verlauf & Direktlinks)
+- [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 2 & `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitt 1
+
+### Phase 10C: Einrichtungs-Kiosk- / Karten-Login mit PIN & 1:1-Profilbildern
 
 - [ ] Dedizierte Einrichtungs-Loginseite mit Mehrspalten-Karten-Grid (alphabetisch / zuletzt eingeloggt, letzte Karte = normaler Login)
-- [ ] Optionaler, gehashter PIN-Login (mind. 4 Stellen) mit pro Traeger konfigurierbarer Merzdauer (Standard 30 Tage / unbegrenzt), strikt auf Ein-/Auschecken (Arbeitszeit + Pause) begrenzt
+- [ ] Optionaler, gehashter PIN-Login (mind. 4 Stellen) mit pro Traeger konfigurierbarer Merkdauer (Standard 30 Tage / unbegrenzt), strikt auf Ein-/Auschecken (Arbeitszeit + Pause) begrenzt
 - [ ] Optionale quadratische 1:1-Profilbilder pro Mitarbeiter (mit Initialen-Fallback)
-- [ ] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 2
+- [ ] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3
+
+### Phase 11: Multi-Provider-E-Mail-Versand & Automatisierte Dienstplan-Zusendung
+
+- [ ] Konfigurierbarer Mail-Ausgang (3-Stufen-Hierarchie: Einrichtung -> Traeger -> optionaler globaler Fallback, durch Superadmin deaktivierbar)
+- [ ] Unterstuetzte Versandwege: SMTP (TLS/STARTTLS), SMTP mit OAuth2 (Google / Microsoft), Microsoft Graph API (Azure OAuth2) sowie typische API-Transports (`symfony/mailer` + `symfony/html-sanitizer` oder `phpmailer` + OAuth2)
+- [ ] Individuell an-/abwaehlbare Mail-Ausloeser: Benachrichtigungen (Tausch/Anpassung), Antragsentscheidungen, eigene Dienstplanaenderungen, optionaler "Fertigstellen & Senden"-Versand (Opt-In pro Mitarbeiter) sowie optionales "Passwort vergessen"
+- [ ] Siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitt 2
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 

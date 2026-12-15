@@ -60,6 +60,11 @@ interface ShiftBlockDto {
   end: string | null;
 }
 
+export interface ShiftBlockPair {
+  start: string;
+  end: string;
+}
+
 interface ValidationErrorDto {
   code: string;
   message: string;
@@ -80,8 +85,10 @@ export interface DayScheduleDto {
   dateIso: string;
   block1: ShiftBlockDto | null;
   block2: ShiftBlockDto | null;
+  additionalBlocks: ShiftBlockDto[];
   actualBlock1: ShiftBlockDto | null;
   actualBlock2: ShiftBlockDto | null;
+  actualAdditionalBlocks: ShiftBlockDto[];
   actualBreakCorrectionMinutes: number | null;
   actualCorrectionReason: string | null;
   actualRecordedByDisplayName: string | null;
@@ -248,6 +255,7 @@ export interface DayDraftPayload {
   block1End: string | null;
   block2Start: string | null;
   block2End: string | null;
+  additionalBlocks: ShiftBlockDto[];
   dayNote: string | null;
   manualBreakCorrectionMinutes: number;
   manualOvertimeCorrectionDecimal: number;
@@ -257,6 +265,7 @@ export interface DayDraftPayload {
   actualBlock1End: string | null;
   actualBlock2Start: string | null;
   actualBlock2End: string | null;
+  actualAdditionalBlocks: ShiftBlockDto[];
   actualBreakCorrectionMinutes: number | null;
   actualCorrectionReason: string | null;
   dayEvents: DayEventPayload[];
@@ -279,6 +288,7 @@ export interface ScheduleRequestPayload {
 export interface DayDetailState {
   block2Start: string;
   block2End: string;
+  additionalBlocks: ShiftBlockPair[];
   manualBreakCorrectionMinutes: number;
   manualOvertimeCorrectionDecimal: number;
   manualOvertimeCorrectionMinutes: number;

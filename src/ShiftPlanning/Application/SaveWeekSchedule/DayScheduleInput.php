@@ -7,7 +7,9 @@ namespace App\ShiftPlanning\Application\SaveWeekSchedule;
 final readonly class DayScheduleInput
 {
     /**
-     * @param ?list<DayEventInput> $dayEvents Null preserves persisted events; an array replaces them
+     * @param ?list<DayEventInput>                      $dayEvents              Null preserves persisted events; an array replaces them
+     * @param list<array{start: ?string, end: ?string}> $additionalBlocks
+     * @param list<array{start: ?string, end: ?string}> $actualAdditionalBlocks
      */
     public function __construct(
         public int $dayOfWeek,
@@ -27,6 +29,8 @@ final readonly class DayScheduleInput
         public ?int $actualBreakCorrectionMinutes = null,
         public ?string $actualCorrectionReason = null,
         public ?array $dayEvents = null,
+        public array $additionalBlocks = [],
+        public array $actualAdditionalBlocks = [],
     ) {
     }
 }

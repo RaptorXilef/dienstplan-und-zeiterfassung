@@ -279,6 +279,22 @@
                 </details>
             {% endif %}
 
+            {% if canUseDirectShiftActions %}
+                <section class="card schedule-direct-actions-bar" data-shift-actions-bar aria-label="Direkt-Aktionen fuer ausgewaehlte Dienste">
+                    <div class="schedule-direct-actions-info">
+                        <strong>Direkt-Aktionen:</strong>
+                        <span class="text-muted" data-shift-actions-status>
+                            Waehlen Sie eine eigene Schicht fuer "Zeit anpassen" oder eine eigene + eine Kollegen-Schicht fuer "Tauschen".
+                        </span>
+                    </div>
+                    <div class="inline-form">
+                        <button type="button" class="btn btn-primary" data-shift-swap-open disabled>Tauschen</button>
+                        <button type="button" class="btn btn-secondary" data-shift-adjust-open disabled>Zeit anpassen</button>
+                        <button type="button" class="btn btn-secondary" data-shift-select-clear hidden>Auswahl loeschen</button>
+                    </div>
+                </section>
+            {% endif %}
+
             {% if schedule.rows is empty %}
                 <section class="card empty-state">
                     <h2>Keine Mitarbeitenden in dieser Ansicht</h2>
@@ -418,6 +434,7 @@
                                                 data-weekday-label="{{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
                                                 data-block2-start="{{ day.block2 ? (day.block2.start ?? '') : '' }}"
                                                 data-block2-end="{{ day.block2 ? (day.block2.end ?? '') : '' }}"
+                                                data-additional-blocks="{{ day.additionalBlocks|map(b => b.toArray)|json_encode }}"
                                                 data-manual-break="{{ day.manualBreakCorrectionMinutes ?? 0 }}"
                                                 data-overtime-decimal="{{ day.manualOvertimeCorrectionDecimal ?? 0 }}"
                                                 data-overtime-minutes="{{ day.manualOvertimeCorrectionMinutes ?? 0 }}"
@@ -430,6 +447,26 @@
                                                 data-actual-reason="{{ day.actualCorrectionReason ?? '' }}"
                                                 data-day-events="{{ day.dayEvents|map(e => e.toArray)|json_encode }}"
                                             >
+                                                {% if canUseDirectShiftActions and day.block1 is not null and day.block1.start and day.block1.end %}
+                                                    <label class="shift-select-label">
+                                                        <input
+                                                            type="checkbox"
+                                                            class="shift-select-cb"
+                                                            data-shift-select
+                                                            data-staff-id="{{ row.staffId }}"
+                                                            data-staff-name="{{ row.displayName }}"
+                                                            data-is-own="{{ row.isOwnRow ? '1' : '0' }}"
+                                                            data-date-iso="{{ day.dateIso }}"
+                                                            data-date-label="{{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}"
+                                                            data-block1-start="{{ day.block1.start }}"
+                                                            data-block1-end="{{ day.block1.end }}"
+                                                            data-block2-start="{{ day.block2 ? (day.block2.start ?? '') : '' }}"
+                                                            data-block2-end="{{ day.block2 ? (day.block2.end ?? '') : '' }}"
+                                                            aria-label="Dienst von {{ row.displayName }} am {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }} auswaehlen"
+                                                        >
+                                                        <span>Auswaehlen</span>
+                                                    </label>
+                                                {% endif %}
                                                 {% if day.isInactiveDay %}
                                                     <div class="schedule-inactive-badge" data-inactive-badge>
                                                         {{ day.inactiveReason ?? 'Inaktiv' }}
@@ -488,6 +525,16 @@
                                                         >
                                                             {% if day.block2 is not null %}
                                                                 B2: {{ day.block2.start ?? '' }}-{{ day.block2.end ?? '' }}
+                                                            {% endif %}
+                                                        </div>
+
+                                                        <div
+                                                            class="schedule-block2-pill"
+                                                            data-additional-blocks-summary
+                                                            {% if day.additionalBlocks is empty %}hidden{% endif %}
+                                                        >
+                                                            {% if day.additionalBlocks is not empty %}
+                                                                +{{ day.additionalBlocks|length }} {{ day.additionalBlocks|length == 1 ? 'Block' : 'Bloecke' }}: {% for extra in day.additionalBlocks %}{{ extra.start ?? '' }}-{{ extra.end ?? '' }}{% if not loop.last %}, {% endif %}{% endfor %}
                                                             {% endif %}
                                                         </div>
 
@@ -558,6 +605,11 @@
                                                         {% endif %}
                                                         {% if day.block2 is not null and (day.block2.start or day.block2.end) %}
                                                             <span class="schedule-block2-pill">B2: {{ day.block2.start ?? '' }} - {{ day.block2.end ?? '' }}</span>
+                                                        {% endif %}
+                                                        {% if day.additionalBlocks is not empty %}
+                                                            <span class="schedule-block2-pill">
+                                                                +{{ day.additionalBlocks|length }} {{ day.additionalBlocks|length == 1 ? 'Block' : 'Bloecke' }}: {% for extra in day.additionalBlocks %}{{ extra.start ?? '' }}-{{ extra.end ?? '' }}{% if not loop.last %}, {% endif %}{% endfor %}
+                                                            </span>
                                                         {% endif %}
                                                         {% if day.hasActualCorrection and day.actualBlock1 is not null %}
                                                             <span class="schedule-actual-pill" title="{{ day.actualCorrectionReason ?? 'Tatsaechliche Abweichung' }}">
@@ -725,6 +777,11 @@
                     </div>
                 </div>
 
+                <div class="schedule-additional-blocks-section">
+                    <div class="schedule-additional-blocks-list" data-additional-blocks-list></div>
+                    <button type="button" class="btn btn-secondary" data-additional-block-add>+ Weiterer Zeitblock</button>
+                </div>
+
                 <div class="form-row">
                     <div class="form-field">
                         <label for="dialog-manual-break">Manuelle Pausenkorrektur (Minuten)</label>
@@ -854,6 +911,105 @@
                 <button type="button" class="btn btn-danger" data-confirm-leave>Ohne Speichern wechseln</button>
                 <button type="button" class="btn btn-secondary" data-dialog-close>Hier bleiben</button>
             </div>
+        </dialog>
+    {% endif %}
+
+    {% if canUseDirectShiftActions %}
+        {% set currentWeekUrl = path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber, area: schedule.selectedAreaId, detail: schedule.detailLevel}) %}
+        <dialog id="direct-shift-swap-dialog" class="app-dialog schedule-dialog" aria-labelledby="direct-swap-title">
+            <h2 id="direct-swap-title">Dienst tauschen</h2>
+            <p class="text-muted" data-swap-summary></p>
+            <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: schedule.facilityId}) }}" class="form-stack" data-direct-swap-form>
+                <input type="hidden" name="_token" value="{{ csrf_token(shiftChangeCsrfTokenId) }}">
+                <input type="hidden" name="type" value="shift_swap">
+                <input type="hidden" name="return_url" value="{{ currentWeekUrl }}">
+                <input type="hidden" name="initiator_staff_id" value="{{ linkedStaffId }}">
+                <input type="hidden" name="partner_staff_id" data-swap-field="partnerStaffId" value="">
+                <input type="hidden" name="work_date" data-swap-field="workDate" value="">
+                <input type="hidden" name="partner_work_date" data-swap-field="partnerWorkDate" value="">
+
+                <fieldset class="automation-fieldset">
+                    <legend>Ihre neue Dienstzeit (<span data-swap-own-label></span>)</legend>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="direct-swap-init-start">Von (HH:MM)</label>
+                            <input id="direct-swap-init-start" name="initiator_block1_start" type="text" inputmode="numeric" maxlength="5" required data-swap-field="initiatorBlock1Start">
+                        </div>
+                        <div class="form-field">
+                            <label for="direct-swap-init-end">Bis (HH:MM)</label>
+                            <input id="direct-swap-init-end" name="initiator_block1_end" type="text" inputmode="numeric" maxlength="5" required data-swap-field="initiatorBlock1End">
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
+                    <legend>Neue Dienstzeit fuer <span data-swap-partner-label></span></legend>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="direct-swap-partner-start">Von (HH:MM)</label>
+                            <input id="direct-swap-partner-start" name="partner_block1_start" type="text" inputmode="numeric" maxlength="5" required data-swap-field="partnerBlock1Start">
+                        </div>
+                        <div class="form-field">
+                            <label for="direct-swap-partner-end">Bis (HH:MM)</label>
+                            <input id="direct-swap-partner-end" name="partner_block1_end" type="text" inputmode="numeric" maxlength="5" required data-swap-field="partnerBlock1End">
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div class="form-field">
+                    <label for="direct-swap-reason">Grund / Nachricht (optional)</label>
+                    <input id="direct-swap-reason" name="reason" type="text" maxlength="300" placeholder="z. B. Arzttermin am Nachmittag">
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Tauschanfrage senden</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="direct-shift-adjust-dialog" class="app-dialog schedule-dialog" aria-labelledby="direct-adjust-title">
+            <h2 id="direct-adjust-title">Eigene Dienstzeit anpassen</h2>
+            <p class="text-muted" data-adjust-summary></p>
+            <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: schedule.facilityId}) }}" class="form-stack" data-direct-adjust-form>
+                <input type="hidden" name="_token" value="{{ csrf_token(shiftChangeCsrfTokenId) }}">
+                <input type="hidden" name="type" value="shift_adjustment">
+                <input type="hidden" name="return_url" value="{{ currentWeekUrl }}">
+                <input type="hidden" name="initiator_staff_id" value="{{ linkedStaffId }}">
+                <input type="hidden" name="work_date" data-adjust-field="workDate" value="">
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="direct-adjust-b1-start">Neue Zeit Block 1 von (HH:MM)</label>
+                        <input id="direct-adjust-b1-start" name="initiator_block1_start" type="text" inputmode="numeric" maxlength="5" required data-adjust-field="block1Start">
+                    </div>
+                    <div class="form-field">
+                        <label for="direct-adjust-b1-end">Neue Zeit Block 1 bis (HH:MM)</label>
+                        <input id="direct-adjust-b1-end" name="initiator_block1_end" type="text" inputmode="numeric" maxlength="5" required data-adjust-field="block1End">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="direct-adjust-b2-start">Block 2 von (optional, HH:MM)</label>
+                        <input id="direct-adjust-b2-start" name="initiator_block2_start" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-adjust-field="block2Start">
+                    </div>
+                    <div class="form-field">
+                        <label for="direct-adjust-b2-end">Block 2 bis (optional, HH:MM)</label>
+                        <input id="direct-adjust-b2-end" name="initiator_block2_end" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-adjust-field="block2End">
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label for="direct-adjust-reason">Begruendung (optional)</label>
+                    <input id="direct-adjust-reason" name="reason" type="text" maxlength="300" placeholder="z. B. Spaeter beginnen wegen Termin">
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Zeitanpassung anfragen</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
         </dialog>
     {% endif %}
 {% endblock %}

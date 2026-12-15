@@ -51,27 +51,54 @@ final readonly class ShiftValidator
         foreach ($draft->days as $index => $day) {
             $dayOfWeek = $index + 1;
 
-            $firstRange = $this->validateBlock($day->firstBlock, $dayOfWeek, 1, $errors);
-            $secondRange = $this->validateBlock($day->secondBlock, $dayOfWeek, 2, $errors);
+            /** @var list<array{number: int, range: TimeRange}> $validBlocks */
+            $validBlocks = [];
 
-            if (
-                $firstRange !== null
-                && $secondRange !== null
-                && $firstRange->isValid()
-                && $secondRange->isValid()
-                && !$firstRange->isFollowedWithoutOverlapBy($secondRange)
-            ) {
-                $errors[] = new ShiftValidationError(
-                    code: ShiftValidationErrorCode::SecondShiftOverlapsFirst,
-                    message: sprintf(
-                        'Tag %d: Zweiter Dienstblock (%s) beginnt vor Ende des ersten Dienstblocks (%s).',
-                        $dayOfWeek,
-                        $secondRange->format(),
-                        $firstRange->format(),
-                    ),
-                    dayOfWeek: $dayOfWeek,
-                    blockNumber: 2,
-                );
+            $firstRange = $this->validateBlock($day->firstBlock, $dayOfWeek, 1, $errors);
+            if ($firstRange !== null && $firstRange->isValid()) {
+                $validBlocks[] = ['number' => 1, 'range' => $firstRange];
+            }
+
+            $secondRange = $this->validateBlock($day->secondBlock, $dayOfWeek, 2, $errors);
+            if ($secondRange !== null && $secondRange->isValid()) {
+                $validBlocks[] = ['number' => 2, 'range' => $secondRange];
+            }
+
+            foreach ($day->additionalBlocks as $extraIndex => $extraBlock) {
+                $blockNumber = $extraIndex + 3;
+                $extraRange = $this->validateBlock($extraBlock, $dayOfWeek, $blockNumber, $errors);
+                if ($extraRange !== null && $extraRange->isValid()) {
+                    $validBlocks[] = ['number' => $blockNumber, 'range' => $extraRange];
+                }
+            }
+
+            $validCount = count($validBlocks);
+            for ($blockIdx = 1; $blockIdx < $validCount; ++$blockIdx) {
+                $previous = $validBlocks[$blockIdx - 1];
+                $current = $validBlocks[$blockIdx];
+
+                if (!$previous['range']->isFollowedWithoutOverlapBy($current['range'])) {
+                    $errors[] = new ShiftValidationError(
+                        code: ShiftValidationErrorCode::SecondShiftOverlapsFirst,
+                        message: $current['number'] === 2 && $previous['number'] === 1
+                            ? sprintf(
+                                'Tag %d: Zweiter Dienstblock (%s) beginnt vor Ende des ersten Dienstblocks (%s).',
+                                $dayOfWeek,
+                                $current['range']->format(),
+                                $previous['range']->format(),
+                            )
+                            : sprintf(
+                                'Tag %d: Dienstblock %d (%s) beginnt vor Ende von Dienstblock %d (%s).',
+                                $dayOfWeek,
+                                $current['number'],
+                                $current['range']->format(),
+                                $previous['number'],
+                                $previous['range']->format(),
+                            ),
+                        dayOfWeek: $dayOfWeek,
+                        blockNumber: $current['number'],
+                    );
+                }
             }
         }
 

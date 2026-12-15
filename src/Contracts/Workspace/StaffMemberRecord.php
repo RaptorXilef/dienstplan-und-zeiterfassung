@@ -258,6 +258,15 @@ final readonly class StaffMemberRecord
         return $this->shortName ?? $this->displayName;
     }
 
+    public function publicScheduleName(): string
+    {
+        if ($this->shortName !== null && trim($this->shortName) !== '') {
+            return trim($this->shortName);
+        }
+
+        return $this->displayName;
+    }
+
     public function totalAnnualLeaveEntitlement(): float
     {
         return round($this->annualLeaveDays + $this->additionalLeaveDays, 2);

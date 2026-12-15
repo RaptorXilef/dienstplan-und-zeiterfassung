@@ -57,7 +57,7 @@
                         <article class="change-proposal-card">
                             <div class="card-header">
                                 <div>
-                                    <strong>{{ item.type.label }} am {{ item.workDateFormatted }} (KW {{ item.isoWeek }})</strong>
+                                    <strong>{{ item.type.label }} am {{ item.workDateFormatted }}{% if item.partnerWorkDateFormatted and item.partnerWorkDateFormatted != item.workDateFormatted %} / {{ item.partnerWorkDateFormatted }}{% endif %} (KW {{ item.isoWeek }})</strong>
                                     <span class="badge badge-warning">{{ item.status.label }}</span>
                                 </div>
                                 <span class="text-muted">Eingereicht am {{ item.createdAtFormatted }}</span>
@@ -265,6 +265,7 @@
                             <div class="form-field">
                                 <label for="cov-type">Art der Aenderung</label>
                                 <select id="cov-type" name="type" required>
+                                    <option value="shift_adjustment">Zeitanpassung (eigene Dienstzeit verschieben)</option>
                                     <option value="sick_coverage">Krankheitsvertretung</option>
                                     <option value="shift_extension">Schichtverlaengerung</option>
                                 </select>

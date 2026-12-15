@@ -113,6 +113,9 @@ class FacilityEntity
     #[ORM\Column(name: 'spontaneous_overtime_alert_threshold_minutes', type: Types::SMALLINT, options: ['default' => self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES])]
     private int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES;
 
+    #[ORM\Column(name: 'employees_can_view_team_schedule', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $employeesCanViewTeamSchedule = true;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -456,6 +459,11 @@ class FacilityEntity
         return $this->spontaneousOvertimeAlertThresholdMinutes;
     }
 
+    public function employeesCanViewTeamSchedule(): bool
+    {
+        return $this->employeesCanViewTeamSchedule;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -499,6 +507,7 @@ class FacilityEntity
         int $alertWindowDays = self::DEFAULT_ALERT_WINDOW_DAYS,
         int $breakWarningAlertThresholdCount = self::DEFAULT_BREAK_WARNING_ALERT_COUNT,
         int $spontaneousOvertimeAlertThresholdMinutes = self::DEFAULT_SPONTANEOUS_OVERTIME_ALERT_MINUTES,
+        bool $employeesCanViewTeamSchedule = true,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -563,6 +572,7 @@ class FacilityEntity
         $this->alertWindowDays = $alertWindowDays;
         $this->breakWarningAlertThresholdCount = $breakWarningAlertThresholdCount;
         $this->spontaneousOvertimeAlertThresholdMinutes = $spontaneousOvertimeAlertThresholdMinutes;
+        $this->employeesCanViewTeamSchedule = $employeesCanViewTeamSchedule;
 
         if ($keywordColorGroups !== null) {
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);

@@ -149,12 +149,29 @@ final readonly class TrackedWorkTimeCalculator
                 : $this->breakCalculator->lookupTableBreak(Minutes::fromInt($grossMinutesInt), $isMinor, $breakMode);
         }
 
-        if ($count === 2) {
-            $firstRange = $closedSegments[0]->toTimeRange();
-            $secondRange = $closedSegments[1]->toTimeRange();
+        $firstRange = $closedSegments[0]->toTimeRange();
+        $secondRange = $closedSegments[1]->toTimeRange();
 
-            if ($firstRange !== null && $secondRange !== null) {
-                return $this->breakCalculator->calculate($firstRange, $secondRange, $isMinor, $breakMode)->automaticBreak;
+        if ($firstRange !== null && $secondRange !== null) {
+            $extraRanges = [];
+            $allValid = true;
+            for ($i = 2; $i < $count; ++$i) {
+                $extraRange = $closedSegments[$i]->toTimeRange();
+                if ($extraRange === null) {
+                    $allValid = false;
+                    break;
+                }
+                $extraRanges[] = $extraRange;
+            }
+
+            if ($allValid) {
+                return $this->breakCalculator->calculate(
+                    firstBlock: $firstRange,
+                    secondBlock: $secondRange,
+                    isYouth: $isMinor,
+                    mode: $breakMode,
+                    additionalBlocks: $extraRanges,
+                )->automaticBreak;
             }
         }
 

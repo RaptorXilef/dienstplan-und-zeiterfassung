@@ -163,6 +163,8 @@ final readonly class BuildEmployeeTimesheetHandler
 
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         $todayIso = $today->format('Y-m-d');
+        $canEditEmployeeRemarks = $this->accessPolicy->isOwnStaff($query->actor, $query->staffId)
+            && $query->actor->hasEffectivePermission(\App\Contracts\Security\Permission::EmployeeViewOwnRecords);
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;
@@ -232,6 +234,19 @@ final readonly class BuildEmployeeTimesheetHandler
 
             $hideFutureDeltas = !$isCompletedMonth && $isFuture;
 
+            $additionalBlocks = [];
+            if ($projected !== null) {
+                foreach ($projected->additionalBlocks as $extraBlock) {
+                    $startStr = $this->formatStart($extraBlock) ?? '';
+                    $endStr = $this->formatEnd($extraBlock) ?? '';
+                    $additionalBlocks[] = [
+                        'start' => $startStr,
+                        'end' => $endStr,
+                        'label' => $startStr.'-'.$endStr,
+                    ];
+                }
+            }
+
             $dayViews[] = new TimesheetDayView(
                 dayOfMonth: $dayOfMonth,
                 isoDate: $isoDate,
@@ -270,6 +285,9 @@ final readonly class BuildEmployeeTimesheetHandler
                 actualCorrectionReason: $projected?->actualCorrectionReason,
                 physicalPresenceLabel: $projected?->physicalPresenceLabel,
                 spontaneousOvertimeReason: $projected?->spontaneousOvertimeReason,
+                additionalBlocks: $additionalBlocks,
+                employeeNote: $projected?->employeeTimesheetNote,
+                canEditEmployeeRemarks: $canEditEmployeeRemarks,
             );
         }
 
@@ -328,6 +346,7 @@ final readonly class BuildEmployeeTimesheetHandler
             nextMonth: (int) $nextMonthDate->format('n'),
             overtimeCalculationSource: $facility->overtimeCalculationSource,
             usesTrackedTime: $useTrackedTime,
+            canEditEmployeeRemarks: $canEditEmployeeRemarks,
         );
     }
 

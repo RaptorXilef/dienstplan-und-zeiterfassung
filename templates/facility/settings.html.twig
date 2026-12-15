@@ -92,6 +92,30 @@
                 {% endif %}
 
                 <fieldset class="automation-fieldset">
+                    <legend>Datenschutz &amp; Dienstplan-Sichtbarkeit</legend>
+                    <div class="form-stack">
+                        <input type="hidden" name="employees_can_view_team_schedule_present" value="1">
+                        <div class="label-with-tip">
+                            <label class="checkbox-field">
+                                <input
+                                    id="settings-employees-can-view-team-schedule"
+                                    type="checkbox"
+                                    name="employees_can_view_team_schedule"
+                                    value="1"
+                                    {% if facility.employeesCanViewTeamSchedule %}checked{% endif %}
+                                >
+                                Mitarbeitende duerfen Gesamt-Dienstplan (Einsatzzeiten der Kolleginnen und Kollegen) sehen
+                            </label>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'settings-employees-team-schedule',
+                                label: 'Gesamt-Dienstplan fuer Mitarbeitende',
+                                text: 'Aktiviert (Standard): Mitarbeitende sehen im Wochen- und Bereichsplan die Dienstzeiten ihrer Kolleginnen und Kollegen - jedoch ausschliesslich unter deren oeffentlichem Anzeigenamen / Plan-Kuerzel und ohne persoenliche Daten, Personalnummer, Qualifikationen, Salden oder Krankheitsgruende. Deaktiviert: Mitarbeitende sehen im Wochen- und Bereichsplan ausschliesslich ihre eigene Zeile.'
+                            } only %}
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
                     <legend>Optionale Live-Stempeluhr &amp; Ist-Zeiterfassung</legend>
                     <div class="form-stack">
                         {% if facility.storageMode.value == 'file_zip' %}
@@ -298,8 +322,8 @@
                 </h2>
                 <p class="text-muted">
                     Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>.
-                    Fuer einen sicheren Moduswechsel inklusive ZIP-Export, Import oder optionalem Loeschen der DB-Daten nutzen Sie die
-                    <a href="{{ path('app_workspace_index', {id: facility.idString}) }}">Arbeitsbereich-Verwaltung</a>.
+                    Fuer einen sicheren Moduswechsel inklusive ZIP-Export, Import oder optionalem Loeschen der DB-Daten nutzen Sie:
+                    <a href="{{ path('app_workspace_index', {id: facility.idString}) }}">Speichermodus wechseln / ZIP-Backup erstellen</a>.
                 </p>
                 <form method="post" action="{{ path('app_facility_switch_storage_mode', {id: facility.idString}) }}" class="form-stack">
                     <input type="hidden" name="_token" value="{{ csrf_token('facility_storage_mode_' ~ facility.idString) }}">

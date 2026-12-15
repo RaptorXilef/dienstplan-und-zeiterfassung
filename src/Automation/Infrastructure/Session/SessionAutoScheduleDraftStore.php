@@ -142,12 +142,46 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                             'end_hour' => $day->block2->endHour,
                             'end_minute' => $day->block2->endMinute,
                         ] : null,
+                        'additional_blocks' => array_map(
+                            static fn (ShiftBlockRecord $block): array => [
+                                'start_hour' => $block->startHour,
+                                'start_minute' => $block->startMinute,
+                                'end_hour' => $block->endHour,
+                                'end_minute' => $block->endMinute,
+                            ],
+                            $day->additionalBlocks,
+                        ),
                         'day_note' => $day->dayNote,
                         'manual_break_correction_minutes' => $day->manualBreakCorrectionMinutes,
                         'manual_overtime_correction_decimal' => $day->manualOvertimeCorrectionDecimal,
                         'manual_overtime_correction_minutes' => $day->manualOvertimeCorrectionMinutes,
                         'weekly_hours_override' => $day->weeklyHoursOverride,
                         'timesheet_remark_override' => $day->timesheetRemarkOverride,
+                        'employee_timesheet_note' => $day->employeeTimesheetNote,
+                        'actual_block1' => $day->actualBlock1 !== null ? [
+                            'start_hour' => $day->actualBlock1->startHour,
+                            'start_minute' => $day->actualBlock1->startMinute,
+                            'end_hour' => $day->actualBlock1->endHour,
+                            'end_minute' => $day->actualBlock1->endMinute,
+                        ] : null,
+                        'actual_block2' => $day->actualBlock2 !== null ? [
+                            'start_hour' => $day->actualBlock2->startHour,
+                            'start_minute' => $day->actualBlock2->startMinute,
+                            'end_hour' => $day->actualBlock2->endHour,
+                            'end_minute' => $day->actualBlock2->endMinute,
+                        ] : null,
+                        'actual_additional_blocks' => array_map(
+                            static fn (ShiftBlockRecord $block): array => [
+                                'start_hour' => $block->startHour,
+                                'start_minute' => $block->startMinute,
+                                'end_hour' => $block->endHour,
+                                'end_minute' => $block->endMinute,
+                            ],
+                            $day->actualAdditionalBlocks,
+                        ),
+                        'actual_break_correction_minutes' => $day->actualBreakCorrectionMinutes,
+                        'actual_correction_reason' => $day->actualCorrectionReason,
+                        'actual_recorded_by_display_name' => $day->actualRecordedByDisplayName,
                         'day_events' => array_map(
                             static fn (DayEventRecord $event): array => [
                                 'id' => $event->id,
@@ -286,7 +320,15 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                             manualOvertimeCorrectionMinutes: is_int($dayRaw['manual_overtime_correction_minutes'] ?? null) ? $dayRaw['manual_overtime_correction_minutes'] : 0,
                             weeklyHoursOverride: (is_float($dayRaw['weekly_hours_override'] ?? null) || is_int($dayRaw['weekly_hours_override'] ?? null)) ? (float) $dayRaw['weekly_hours_override'] : null,
                             timesheetRemarkOverride: is_string($dayRaw['timesheet_remark_override'] ?? null) ? $dayRaw['timesheet_remark_override'] : null,
+                            actualBlock1: $this->deserializeBlock($dayRaw['actual_block1'] ?? null),
+                            actualBlock2: $this->deserializeBlock($dayRaw['actual_block2'] ?? null),
+                            actualBreakCorrectionMinutes: is_int($dayRaw['actual_break_correction_minutes'] ?? null) ? $dayRaw['actual_break_correction_minutes'] : null,
+                            actualCorrectionReason: is_string($dayRaw['actual_correction_reason'] ?? null) ? $dayRaw['actual_correction_reason'] : null,
+                            actualRecordedByDisplayName: is_string($dayRaw['actual_recorded_by_display_name'] ?? null) ? $dayRaw['actual_recorded_by_display_name'] : null,
                             dayEvents: $dayEvents,
+                            additionalBlocks: $this->deserializeBlockList($dayRaw['additional_blocks'] ?? null),
+                            actualAdditionalBlocks: $this->deserializeBlockList($dayRaw['actual_additional_blocks'] ?? null),
+                            employeeTimesheetNote: is_string($dayRaw['employee_timesheet_note'] ?? null) ? $dayRaw['employee_timesheet_note'] : null,
                         );
                     }
 
@@ -380,5 +422,25 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
             endHour: $raw['end_hour'],
             endMinute: $raw['end_minute'],
         );
+    }
+
+    /**
+     * @return list<ShiftBlockRecord>
+     */
+    private function deserializeBlockList(mixed $raw): array
+    {
+        if (!is_array($raw)) {
+            return [];
+        }
+
+        $blocks = [];
+        foreach ($raw as $item) {
+            $block = $this->deserializeBlock($item);
+            if ($block !== null) {
+                $blocks[] = $block;
+            }
+        }
+
+        return $blocks;
     }
 }

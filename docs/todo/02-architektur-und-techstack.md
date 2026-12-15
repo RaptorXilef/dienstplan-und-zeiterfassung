@@ -47,7 +47,8 @@ src/
 ├── Reporting/                # Read-Models & Projektionen: Monats-Zeiterfassung, Etagen-/Bereichsplan, Einzel-MA-Zeitraum, Jahreszusammenfassung, Jahreswechsel, Print-CSS
 ├── Automation/               # Pure Domain (Besetzungspruefung, Vorlagen, Muster, Rollende Dienste, regelbasierter Auto-Scheduler) + Automatisierungs-Hub
 ├── TimeTracking/             # Pure Domain (PunchStateMachine, TrackedWorkTimeCalculator, Alerts) + Optionale Live-Stempeluhr, Revisionshistorie & Vier-Augen-Freigabe
-└── AbsenceRequests/          # Pure Domain (Kontingente, Zeitraum-Expander) + Urlaubs-/Mehrzeit-/Zeitkorrektur-Antraege & Krankmeldungs-Assistent
+├── AbsenceRequests/          # Pure Domain (Kontingente, Zeitraum-Expander) + Urlaubs-/Mehrzeit-/Zeitkorrektur-Antraege & Krankmeldungs-Assistent
+└── Notifications/            # In-App-Benachrichtigungszentrum (Glocke, Ungelesen-Zaehler, Verlauf)
 
 ```
 

@@ -14,6 +14,10 @@ use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
 use App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface;
 use App\Contracts\TimeTracking\ApprovedTimeCorrectionInput;
 use App\SharedKernel\Domain\ClockInterface;
@@ -27,6 +31,8 @@ final readonly class DecideTimeCorrectionRequestHandler
         private ApplyApprovedTimeCorrectionInterface $applyApprovedTimeCorrection,
         private ClockInterface $clock,
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
     ) {
     }
 
@@ -105,6 +111,38 @@ final readonly class DecideTimeCorrectionRequestHandler
         }
 
         $this->correctionRepository->save($request);
+
+        if ($this->notificationDispatcher !== null) {
+            $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $request->getStaffId())
+                ?? $request->getRequestedByUserId();
+            $isApproved = $command->decision === DecideTimeCorrectionRequestCommand::DECISION_APPROVE;
+            $dateLabel = $request->getWorkDate()->format('d.m.Y');
+            $proposedTimes = sprintf(
+                '%02d:%02d-%02d:%02d',
+                $request->getProposedStartHour(),
+                $request->getProposedStartMinute(),
+                $request->getProposedEndHour(),
+                $request->getProposedEndMinute(),
+            );
+            $trimmedReason = $command->decisionReason !== null ? trim($command->decisionReason) : '';
+            $reasonSuffix = $trimmedReason !== '' ? sprintf(' Grund: %s', $trimmedReason) : '';
+
+            $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                recipientUserId: $recipientUserId,
+                facilityId: $facility->id,
+                type: $isApproved ? NotificationType::TimeCorrectionApproved : NotificationType::TimeCorrectionRejected,
+                title: sprintf('Zeitkorrektur %s (%s)', $isApproved ? 'genehmigt' : 'abgelehnt', $dateLabel),
+                body: sprintf(
+                    '%s hat Ihre Zeitkorrektur fuer %s (%s) %s.%s',
+                    $command->actor->getDisplayName(),
+                    $dateLabel,
+                    $proposedTimes,
+                    $isApproved ? 'genehmigt' : 'abgelehnt',
+                    $reasonSuffix,
+                ),
+                actionUrl: sprintf('/facilities/%s/requests', $facility->id->toString()),
+            ));
+        }
 
         return $request;
     }

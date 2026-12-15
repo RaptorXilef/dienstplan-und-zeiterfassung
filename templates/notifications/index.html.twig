@@ -1,0 +1,83 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Benachrichtigungen - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Benachrichtigungen</h1>
+            <p class="text-muted">
+                Ueberblick ueber Tauschanfragen, Zeitanpassungen und Entscheidungen zu Ihren Antraegen.
+            </p>
+        </div>
+        {% if unreadCount > 0 %}
+            <div class="card-actions">
+                <form method="post" action="{{ path('app_notifications_mark_all_read') }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token('notification_read_all') }}">
+                    <input type="hidden" name="filter" value="{{ filter }}">
+                    <button type="submit" class="btn btn-secondary">Alle als gelesen markieren</button>
+                </form>
+            </div>
+        {% endif %}
+    </section>
+
+    <nav class="facility-subnav" aria-label="Benachrichtigungs-Filter">
+        <a
+            class="facility-subnav-link"
+            href="{{ path('app_notifications_index', {filter: 'unread'}) }}"
+            {% if filter == 'unread' %}aria-current="page"{% endif %}
+        >
+            Ungelesen ({{ unreadCount }})
+        </a>
+        <a
+            class="facility-subnav-link"
+            href="{{ path('app_notifications_index', {filter: 'all'}) }}"
+            {% if filter == 'all' %}aria-current="page"{% endif %}
+        >
+            Alle
+        </a>
+    </nav>
+
+    {% if notifications is empty %}
+        <section class="card empty-state">
+            <h2>{{ filter == 'unread' ? 'Keine ungelesenen Benachrichtigungen' : 'Noch keine Benachrichtigungen' }}</h2>
+            <p class="text-muted">
+                {{ filter == 'unread' ? 'Alle aktuellen Meldungen wurden bereits gelesen.' : 'Sobald Tauschanfragen, Zeitanpassungen oder Entscheidungen eingehen, erscheinen sie hier.' }}
+            </p>
+        </section>
+    {% else %}
+        <div class="notification-list">
+            {% for item in notifications %}
+                <article class="card notification-card{% if not item.isRead %} notification-card-unread{% endif %}">
+                    <div class="card-header">
+                        <div class="notification-card-heading">
+                            <span class="badge badge-{{ item.type.badgeVariant == 'success' ? 'success-soft' : (item.type.badgeVariant == 'danger' ? 'danger-soft' : 'info') }}">
+                                {{ item.type.label }}
+                            </span>
+                            <strong>{{ item.title }}</strong>
+                            {% if not item.isRead %}
+                                <span class="badge badge-warning">Neu</span>
+                            {% endif %}
+                        </div>
+                        <time class="text-muted" datetime="{{ item.createdAt|date('c') }}">{{ item.createdAt|date('d.m.Y H:i') }}</time>
+                    </div>
+
+                    <p class="notification-card-body">{{ item.body }}</p>
+
+                    <div class="inline-form">
+                        {% if item.actionUrl %}
+                            <a class="btn btn-primary" href="{{ item.actionUrl }}">Details oeffnen</a>
+                        {% endif %}
+                        {% if not item.isRead %}
+                            <form method="post" action="{{ path('app_notifications_mark_read', {id: item.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('notification_read_' ~ item.id) }}">
+                                <input type="hidden" name="filter" value="{{ filter }}">
+                                <button type="submit" class="btn btn-secondary">Als gelesen markieren</button>
+                            </form>
+                        {% endif %}
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+{% endblock %}

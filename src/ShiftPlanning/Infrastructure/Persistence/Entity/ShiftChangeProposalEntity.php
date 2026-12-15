@@ -34,6 +34,9 @@ class ShiftChangeProposalEntity
     #[ORM\Column(name: 'work_date', type: Types::DATE_IMMUTABLE)]
     private \DateTimeImmutable $workDate;
 
+    #[ORM\Column(name: 'partner_work_date', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $partnerWorkDate = null;
+
     #[ORM\Column(name: 'type', type: Types::STRING, length: 32, enumType: ShiftChangeProposalType::class)]
     private ShiftChangeProposalType $type;
 
@@ -119,10 +122,12 @@ class ShiftChangeProposalEntity
         ?string $reason,
         ?string $coverageWarningSummary,
         \DateTimeImmutable $createdAt,
+        ?\DateTimeImmutable $partnerWorkDate = null,
     ) {
         $this->id = $id;
         $this->facilityId = $facilityId->toString();
         $this->workDate = $workDate->setTime(0, 0, 0);
+        $this->partnerWorkDate = $partnerWorkDate?->setTime(0, 0, 0);
         $this->type = $type;
         $this->status = $initialStatus;
         $this->initiatorStaffId = $initiatorStaffId->toString();
@@ -236,6 +241,21 @@ class ShiftChangeProposalEntity
     public function getWorkDateIso(): string
     {
         return $this->workDate->format('Y-m-d');
+    }
+
+    public function getPartnerWorkDate(): ?\DateTimeImmutable
+    {
+        return $this->partnerWorkDate;
+    }
+
+    public function getEffectivePartnerWorkDate(): \DateTimeImmutable
+    {
+        return $this->partnerWorkDate ?? $this->workDate;
+    }
+
+    public function getPartnerWorkDateIso(): ?string
+    {
+        return $this->partnerWorkDate?->format('Y-m-d');
     }
 
     public function getType(): ShiftChangeProposalType

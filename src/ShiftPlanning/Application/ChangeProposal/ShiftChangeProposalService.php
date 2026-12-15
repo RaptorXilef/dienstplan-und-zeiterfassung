@@ -7,7 +7,12 @@ namespace App\ShiftPlanning\Application\ChangeProposal;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -21,6 +26,7 @@ use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\SharedKernel\Domain\UserId;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
@@ -47,6 +53,8 @@ final readonly class ShiftChangeProposalService
         private ShiftChangeApplier $applier = new ShiftChangeApplier(),
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
     ) {
     }
 
@@ -115,12 +123,16 @@ final readonly class ShiftChangeProposalService
 
         $linkedStaffName = $linkedStaffId !== null ? ($staffById[$linkedStaffId->toString()]->displayName ?? null) : null;
 
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
         $staffOptions = [];
         foreach ($snapshot->staffMembers as $member) {
             if (!$member->isActive) {
                 continue;
             }
             $isOwn = $this->policy->isOwnStaffRow($actor, $member);
+            if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$isOwn) {
+                continue;
+            }
             $dayEntry = $this->findDayEntry($snapshot, $member->id, $defaultDate);
             $isSick = $dayEntry !== null && $this->absenceCatalog->isSickLeaveNote($dayEntry->dayNote);
             $maskSensitive = $this->policy->shouldMaskSensitiveNote($actor, $member, $isOwn);
@@ -135,7 +147,7 @@ final readonly class ShiftChangeProposalService
 
             $staffOptions[] = [
                 'id' => $member->id->toString(),
-                'displayName' => $member->displayName,
+                'displayName' => ($isEmployeeViewer && !$isOwn) ? $member->publicScheduleName() : $member->displayName,
                 'areaName' => $member->areaId !== null ? ($areaNamesById[$member->areaId->toString()] ?? null) : null,
                 'isOwn' => $isOwn,
                 'canEdit' => $this->policy->canEditStaffRow($actor, $member),
@@ -264,7 +276,16 @@ final readonly class ShiftChangeProposalService
             $partnerRange2 = $this->parseOptionalTimeRange($command->partnerBlock2Start, $command->partnerBlock2End, 'Neue Zeit Tauschpartner (Block 2)');
         }
 
-        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $workDate) : null;
+        $partnerWorkDate = null;
+        if ($command->type === ShiftChangeProposalType::ShiftSwap && $command->partnerWorkDateIso !== null && trim($command->partnerWorkDateIso) !== '') {
+            $parsedPartnerDate = $this->parseWorkDate($command->partnerWorkDateIso, $facility->planningYear);
+            if ($parsedPartnerDate->format('Y-m-d') !== $workDate->format('Y-m-d')) {
+                $partnerWorkDate = $parsedPartnerDate;
+            }
+        }
+        $effectivePartnerDate = $partnerWorkDate ?? $workDate;
+
+        $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $effectivePartnerDate) : null;
         $initiatorEntry = $this->findDayEntry($snapshot, $initiatorStaff->id, $workDate);
 
         $canManageThisProposal = $this->canManageProposal($command->actor, $initiatorStaff, $partnerStaff);
@@ -288,6 +309,7 @@ final readonly class ShiftChangeProposalService
                 partnerExistingDayNote: $partnerEntry?->dayNote,
                 reason: $command->reason,
                 submittedByPlannerOrManager: $canManageThisProposal,
+                partnerWorkDate: $partnerWorkDate,
             ));
         } catch (\InvalidArgumentException $exception) {
             throw new ScheduleInputValidationException($exception->getMessage(), previous: $exception);
@@ -309,12 +331,14 @@ final readonly class ShiftChangeProposalService
             initiatorBlock2: $initiatorBlock2,
             partnerBlock1: $partnerBlock1,
             partnerBlock2: $partnerBlock2,
+            partnerWorkDate: $partnerWorkDate,
         );
         $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($simulatedSnapshot, $workDate);
 
         $now = $this->clock->now();
         $initialStatus = match ($command->type) {
             ShiftChangeProposalType::ShiftSwap => ShiftChangeProposalStatus::PendingPartner,
+            ShiftChangeProposalType::ShiftAdjustment,
             ShiftChangeProposalType::SickCoverage,
             ShiftChangeProposalType::ShiftExtension => ShiftChangeProposalStatus::PendingApproval,
         };
@@ -337,6 +361,7 @@ final readonly class ShiftChangeProposalService
             reason: $command->reason,
             coverageWarningSummary: $coverageWarning,
             createdAt: $now,
+            partnerWorkDate: $partnerWorkDate,
         );
 
         if ($applyDirectly) {
@@ -352,6 +377,10 @@ final readonly class ShiftChangeProposalService
 
         $this->proposalRepository->save($proposal);
         $this->proposalRepository->flush();
+
+        if (!$applyDirectly) {
+            $this->notifyOnProposalSubmitted($facility, $proposal, $initiatorStaff, $partnerStaff);
+        }
 
         return $proposal;
     }
@@ -389,6 +418,7 @@ final readonly class ShiftChangeProposalService
             initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
             partnerBlock1: $proposal->getPartnerProposedBlock1(),
             partnerBlock2: $proposal->getPartnerProposedBlock2(),
+            partnerWorkDate: $proposal->getPartnerWorkDate(),
         );
         $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
 
@@ -400,6 +430,8 @@ final readonly class ShiftChangeProposalService
             updatedCoverageWarningSummary: $coverageWarning,
         );
         $this->proposalRepository->flush();
+
+        $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: null);
 
         return $proposal;
     }
@@ -437,6 +469,7 @@ final readonly class ShiftChangeProposalService
             initiatorBlock2: $proposal->getInitiatorProposedBlock2(),
             partnerBlock1: $proposal->getPartnerProposedBlock1(),
             partnerBlock2: $proposal->getPartnerProposedBlock2(),
+            partnerWorkDate: $proposal->getPartnerWorkDate(),
         );
         $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
 
@@ -449,6 +482,8 @@ final readonly class ShiftChangeProposalService
             updatedCoverageWarningSummary: $coverageWarning,
         );
         $this->proposalRepository->flush();
+
+        $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
 
         return $proposal;
     }
@@ -490,6 +525,8 @@ final readonly class ShiftChangeProposalService
             decisionReason: $decisionReason,
         );
         $this->proposalRepository->flush();
+
+        $this->notifyOnProposalDecided($facility, $proposal, approved: false, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
 
         return $proposal;
     }
@@ -567,6 +604,14 @@ final readonly class ShiftChangeProposalService
         $canReject = $proposal->getStatus()->isOpen() && ($canPartnerAccept || $canManage);
         $canCancel = $proposal->getStatus()->isOpen() && $isInitiator;
 
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $initiatorName = $initiatorStaff === null
+            ? 'Unbekannt'
+            : (($isEmployeeViewer && !$isInitiator) ? $initiatorStaff->publicScheduleName() : $initiatorStaff->displayName);
+        $partnerName = $partnerStaff === null
+            ? null
+            : (($isEmployeeViewer && !$isPartner) ? $partnerStaff->publicScheduleName() : $partnerStaff->displayName);
+
         return new ShiftChangeProposalView(
             id: $proposal->getId(),
             workDateIso: $proposal->getWorkDateIso(),
@@ -576,9 +621,9 @@ final readonly class ShiftChangeProposalService
             type: $proposal->getType(),
             status: $proposal->getStatus(),
             initiatorStaffId: $proposal->getInitiatorStaffIdString(),
-            initiatorName: $initiatorStaff->displayName ?? 'Unbekannt',
+            initiatorName: $initiatorName,
             partnerStaffId: $proposal->getPartnerStaffIdString(),
-            partnerName: $partnerStaff?->displayName,
+            partnerName: $partnerName,
             initiatorOriginalSummary: $proposal->getInitiatorOriginalSummary(),
             initiatorProposedSummary: $this->formatProposedBlocks(
                 $proposal->getInitiatorProposedBlock1(),
@@ -598,7 +643,173 @@ final readonly class ShiftChangeProposalService
             canPlannerApprove: $canPlannerApprove,
             canReject: $canReject,
             canCancel: $canCancel,
+            partnerWorkDateIso: $proposal->getPartnerWorkDateIso(),
+            partnerWorkDateFormatted: $proposal->getPartnerWorkDate()?->format('d.m.Y'),
         );
+    }
+
+    private function notifyOnProposalSubmitted(
+        FacilitySummary $facility,
+        ShiftChangeProposalEntity $proposal,
+        StaffMemberRecord $initiatorStaff,
+        ?StaffMemberRecord $partnerStaff,
+    ): void {
+        if ($this->notificationDispatcher === null || $this->recipientLookup === null) {
+            return;
+        }
+
+        $actionUrl = sprintf('/facilities/%s/schedule/changes', $facility->id->toString());
+        $dateLabel = $proposal->getWorkDate()->format('d.m.Y');
+        $partnerDateLabel = $proposal->getPartnerWorkDate()?->format('d.m.Y');
+        $initiatorNew = $this->formatProposedBlocks($proposal->getInitiatorProposedBlock1(), $proposal->getInitiatorProposedBlock2());
+        $reasonSuffix = $proposal->getReason() !== null ? sprintf(' Grund: %s', $proposal->getReason()) : '';
+
+        if ($proposal->getType() === ShiftChangeProposalType::ShiftSwap && $partnerStaff !== null) {
+            $partnerUserId = $this->recipientLookup->findUserIdForLinkedStaff($facility->id, $partnerStaff->id);
+            if ($partnerUserId === null) {
+                return;
+            }
+
+            $partnerNew = $proposal->getPartnerProposedBlock1() !== null
+                ? $this->formatProposedBlocks($proposal->getPartnerProposedBlock1(), $proposal->getPartnerProposedBlock2())
+                : '-';
+            $dateText = ($partnerDateLabel !== null && $partnerDateLabel !== $dateLabel)
+                ? sprintf('%s / %s', $dateLabel, $partnerDateLabel)
+                : $dateLabel;
+
+            $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                recipientUserId: $partnerUserId,
+                facilityId: $facility->id,
+                type: NotificationType::ShiftSwapRequested,
+                title: sprintf('Neue Tauschanfrage (%s)', $dateText),
+                body: sprintf(
+                    '%s moechte am %s tauschen: %s (%s) / Sie (%s).%s',
+                    $initiatorStaff->publicScheduleName(),
+                    $dateText,
+                    $initiatorStaff->publicScheduleName(),
+                    $initiatorNew,
+                    $partnerNew,
+                    $reasonSuffix,
+                ),
+                actionUrl: $actionUrl,
+            ));
+
+            return;
+        }
+
+        if ($proposal->getType() === ShiftChangeProposalType::ShiftAdjustment) {
+            $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $initiatorStaff->areaId);
+            $items = [];
+            foreach ($recipientIds as $recipientUserId) {
+                if ($recipientUserId->equals($proposal->getInitiatorUserId())) {
+                    continue;
+                }
+                $items[] = new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $facility->id,
+                    type: NotificationType::ShiftAdjustmentRequested,
+                    title: sprintf('Zeitanpassung angefragt (%s)', $dateLabel),
+                    body: sprintf(
+                        '%s beantragt fuer %s eine Zeitanpassung: %s -> %s.%s',
+                        $initiatorStaff->displayName,
+                        $dateLabel,
+                        $proposal->getInitiatorOriginalSummary(),
+                        $initiatorNew,
+                        $reasonSuffix,
+                    ),
+                    actionUrl: $actionUrl,
+                );
+            }
+
+            if ($items !== []) {
+                $this->notificationDispatcher->dispatch(...$items);
+            }
+        }
+    }
+
+    private function notifyOnProposalDecided(
+        FacilitySummary $facility,
+        ShiftChangeProposalEntity $proposal,
+        bool $approved,
+        string $deciderName,
+        ?string $decisionReason,
+    ): void {
+        if ($this->notificationDispatcher === null) {
+            return;
+        }
+
+        /** @var array<string, UserId> $recipientIds */
+        $recipientIds = [];
+        $initiatorUserId = $proposal->getInitiatorUserId();
+        $recipientIds[$initiatorUserId->toString()] = $initiatorUserId;
+
+        if ($this->recipientLookup !== null) {
+            $linkedInitiatorUserId = $this->recipientLookup->findUserIdForLinkedStaff($facility->id, $proposal->getInitiatorStaffId());
+            if ($linkedInitiatorUserId !== null) {
+                $recipientIds[$linkedInitiatorUserId->toString()] = $linkedInitiatorUserId;
+            }
+        }
+
+        $actionUrl = sprintf('/facilities/%s/schedule/changes', $facility->id->toString());
+        $dateLabel = $proposal->getWorkDate()->format('d.m.Y');
+        $partnerDateLabel = $proposal->getPartnerWorkDate()?->format('d.m.Y');
+        $dateText = ($partnerDateLabel !== null && $partnerDateLabel !== $dateLabel)
+            ? sprintf('%s / %s', $dateLabel, $partnerDateLabel)
+            : $dateLabel;
+
+        $initiatorNew = $this->formatProposedBlocks($proposal->getInitiatorProposedBlock1(), $proposal->getInitiatorProposedBlock2());
+        $partnerNew = $proposal->getPartnerProposedBlock1() !== null
+            ? $this->formatProposedBlocks($proposal->getPartnerProposedBlock1(), $proposal->getPartnerProposedBlock2())
+            : null;
+        $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
+        $reasonSuffix = $trimmedReason !== '' ? sprintf(' Grund: %s', $trimmedReason) : '';
+
+        if ($proposal->getType() === ShiftChangeProposalType::ShiftSwap) {
+            $type = $approved ? NotificationType::ShiftSwapApproved : NotificationType::ShiftSwapRejected;
+            $title = $approved
+                ? sprintf('Diensttausch angenommen (%s)', $dateText)
+                : sprintf('Diensttausch abgelehnt (%s)', $dateText);
+            $timesSummary = $partnerNew !== null
+                ? sprintf('Zeiten: Sie %s, Tauschpartner %s', $initiatorNew, $partnerNew)
+                : sprintf('Neue Zeit: %s', $initiatorNew);
+            $body = sprintf(
+                '%s hat Ihren Diensttausch fuer %s %s. %s.%s',
+                $deciderName,
+                $dateText,
+                $approved ? 'angenommen' : 'abgelehnt',
+                $timesSummary,
+                $reasonSuffix,
+            );
+        } else {
+            $type = $approved ? NotificationType::ShiftAdjustmentApproved : NotificationType::ShiftAdjustmentRejected;
+            $title = $approved
+                ? sprintf('%s genehmigt (%s)', $proposal->getType()->label(), $dateLabel)
+                : sprintf('%s abgelehnt (%s)', $proposal->getType()->label(), $dateLabel);
+            $body = sprintf(
+                '%s hat Ihre %s fuer %s (%s -> %s) %s.%s',
+                $deciderName,
+                $proposal->getType()->label(),
+                $dateLabel,
+                $proposal->getInitiatorOriginalSummary(),
+                $initiatorNew,
+                $approved ? 'genehmigt' : 'abgelehnt',
+                $reasonSuffix,
+            );
+        }
+
+        $items = [];
+        foreach ($recipientIds as $recipientUserId) {
+            $items[] = new NotificationDispatchItem(
+                recipientUserId: $recipientUserId,
+                facilityId: $facility->id,
+                type: $type,
+                title: $title,
+                body: $body,
+                actionUrl: $actionUrl,
+            );
+        }
+
+        $this->notificationDispatcher->dispatch(...$items);
     }
 
     private function containsSensitiveNote(string $summary): bool

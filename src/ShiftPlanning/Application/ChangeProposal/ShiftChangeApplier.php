@@ -39,6 +39,40 @@ final readonly class ShiftChangeApplier
         ?ShiftBlockRecord $initiatorBlock2 = null,
         ?ShiftBlockRecord $partnerBlock1 = null,
         ?ShiftBlockRecord $partnerBlock2 = null,
+        ?\DateTimeImmutable $partnerWorkDate = null,
+    ): WorkspaceSnapshot {
+        $updated = $this->applySingleStaffUpdate(
+            snapshot: $snapshot,
+            workDate: $workDate,
+            staffId: $initiatorStaffId,
+            block1: $initiatorBlock1,
+            block2: $initiatorBlock2,
+        );
+
+        // Only for ShiftSwap: also update partner's shift times on partner's target day (defaults to $workDate)
+        if ($type === ShiftChangeProposalType::ShiftSwap) {
+            if ($partnerStaffId === null || $partnerBlock1 === null) {
+                throw new \InvalidArgumentException('Ein Diensttausch benoetigt Tauschpartner und dessen neue Dienstzeiten.');
+            }
+
+            $updated = $this->applySingleStaffUpdate(
+                snapshot: $updated,
+                workDate: $partnerWorkDate ?? $workDate,
+                staffId: $partnerStaffId,
+                block1: $partnerBlock1,
+                block2: $partnerBlock2,
+            );
+        }
+
+        return $updated;
+    }
+
+    private function applySingleStaffUpdate(
+        WorkspaceSnapshot $snapshot,
+        \DateTimeImmutable $workDate,
+        StaffId $staffId,
+        ShiftBlockRecord $block1,
+        ?ShiftBlockRecord $block2,
     ): WorkspaceSnapshot {
         $isoWeek = IsoWeek::fromDate($workDate);
         if ($isoWeek->year !== $snapshot->planningYear) {
@@ -69,31 +103,14 @@ final readonly class ShiftChangeApplier
             }
         }
 
-        // Always update initiator's shift times on target day
-        $initiatorKey = $initiatorStaffId->toString();
-        $rowsByStaffId[$initiatorKey] = $this->replaceStaffDayBlocks(
-            existingRow: $rowsByStaffId[$initiatorKey] ?? null,
-            staffId: $initiatorStaffId,
+        $staffKey = $staffId->toString();
+        $rowsByStaffId[$staffKey] = $this->replaceStaffDayBlocks(
+            existingRow: $rowsByStaffId[$staffKey] ?? null,
+            staffId: $staffId,
             dayOfWeek: $dayOfWeek,
-            block1: $initiatorBlock1,
-            block2: $initiatorBlock2,
+            block1: $block1,
+            block2: $block2,
         );
-
-        // Only for ShiftSwap: also update partner's shift times on target day
-        if ($type === ShiftChangeProposalType::ShiftSwap) {
-            if ($partnerStaffId === null || $partnerBlock1 === null) {
-                throw new \InvalidArgumentException('Ein Diensttausch benoetigt Tauschpartner und dessen neue Dienstzeiten.');
-            }
-
-            $partnerKey = $partnerStaffId->toString();
-            $rowsByStaffId[$partnerKey] = $this->replaceStaffDayBlocks(
-                existingRow: $rowsByStaffId[$partnerKey] ?? null,
-                staffId: $partnerStaffId,
-                dayOfWeek: $dayOfWeek,
-                block1: $partnerBlock1,
-                block2: $partnerBlock2,
-            );
-        }
 
         $updatedWeeks = $otherWeeks;
         $updatedWeeks[] = new WeekScheduleRecord(
@@ -139,6 +156,9 @@ final readonly class ShiftChangeApplier
             actualCorrectionReason: $existingDay?->actualCorrectionReason,
             actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
             dayEvents: $existingDay->dayEvents ?? [],
+            additionalBlocks: [],
+            actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
+            employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
         );
 
         return new EmployeeWeekRecord(

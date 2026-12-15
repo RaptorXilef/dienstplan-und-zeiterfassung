@@ -174,6 +174,8 @@ final readonly class AnnualWorkspaceProjectionService
             $displayBlock1 = [];
             /** @var array<int, ?ShiftBlockRecord> $displayBlock2 */
             $displayBlock2 = [];
+            /** @var array<int, list<ShiftBlockRecord>> $displayAdditionalBlocks */
+            $displayAdditionalBlocks = [];
 
             for ($day = 1; $day <= 5; ++$day) {
                 $date = $isoWeek->weekday($day);
@@ -186,27 +188,15 @@ final readonly class AnnualWorkspaceProjectionService
 
                 $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
                 if ($isActiveDay && $trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice)) {
-                    $trackedBlock1 = new ShiftBlockRecord(
-                        startHour: $trackedDay->checkInHour,
-                        startMinute: $trackedDay->checkInMinute,
-                        endHour: $trackedDay->checkOutHour,
-                        endMinute: $trackedDay->checkOutMinute,
-                    );
-                    $trackedBlock2 = (
-                        $trackedDay->secondBlockStartHour !== null
-                        && $trackedDay->secondBlockStartMinute !== null
-                        && $trackedDay->secondBlockEndHour !== null
-                        && $trackedDay->secondBlockEndMinute !== null
-                    ) ? new ShiftBlockRecord(
-                        startHour: $trackedDay->secondBlockStartHour,
-                        startMinute: $trackedDay->secondBlockStartMinute,
-                        endHour: $trackedDay->secondBlockEndHour,
-                        endMinute: $trackedDay->secondBlockEndMinute,
-                    ) : null;
+                    $allTrackedBlocks = $trackedDay->allEffectiveBlocks();
+                    $trackedBlock1 = $allTrackedBlocks[0];
+                    $trackedBlock2 = $allTrackedBlocks[1] ?? null;
+                    $trackedAdditionalBlocks = $trackedDay->additionalBlocks();
 
                     $appliedTrackedDays[$day] = $trackedDay;
                     $displayBlock1[$day] = $trackedBlock1;
                     $displayBlock2[$day] = $trackedBlock2;
+                    $displayAdditionalBlocks[$day] = $trackedAdditionalBlocks;
                     $domainDays[] = $this->toTrackedDailyShiftEntry(
                         staff: $staff,
                         resolvedWeek: $resolvedWeek,
@@ -214,6 +204,7 @@ final readonly class AnnualWorkspaceProjectionService
                         trackedDay: $trackedDay,
                         trackedBlock1: $trackedBlock1,
                         trackedBlock2: $trackedBlock2,
+                        trackedAdditionalBlocks: $trackedAdditionalBlocks,
                         scheduleRecord: $dayRecord,
                         facilityDayNotice: $facilityNotice,
                         isMinor: $dayIsMinor,
@@ -224,9 +215,11 @@ final readonly class AnnualWorkspaceProjectionService
                     if ($dayRecord !== null && $dayRecord->actualBlock1 !== null) {
                         $displayBlock1[$day] = $dayRecord->actualBlock1;
                         $displayBlock2[$day] = $dayRecord->actualBlock2;
+                        $displayAdditionalBlocks[$day] = $dayRecord->actualAdditionalBlocks;
                     } else {
                         $displayBlock1[$day] = $dayRecord?->block1;
                         $displayBlock2[$day] = $dayRecord?->block2;
+                        $displayAdditionalBlocks[$day] = $dayRecord->additionalBlocks ?? [];
                     }
                     $domainDays[] = $this->toDailyShiftEntry($staff, $resolvedWeek, $day, $dayRecord, $facilityNotice);
                 }
@@ -286,7 +279,7 @@ final readonly class AnnualWorkspaceProjectionService
 
                 $appliedTracked = $appliedTrackedDays[$day];
                 $actualCorrectionUsed = $appliedTracked === null && $dayRecord !== null && $dayRecord->actualBlock1 !== null;
-                $plannedShiftLabel = $actualCorrectionUsed ? $this->formatShiftBlocksLabel($dayRecord->block1, $dayRecord->block2) : null;
+                $plannedShiftLabel = $actualCorrectionUsed ? $this->formatShiftBlocksLabel($dayRecord->allPlannedBlocks()) : null;
 
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
                     date: $date,
@@ -318,6 +311,8 @@ final readonly class AnnualWorkspaceProjectionService
                     actualCorrectionReason: $actualCorrectionUsed ? $dayRecord->actualCorrectionReason : null,
                     physicalPresenceLabel: $appliedTracked?->physicalPresenceLabel,
                     spontaneousOvertimeReason: $appliedTracked?->spontaneousOvertimeReason,
+                    additionalBlocks: $displayAdditionalBlocks[$day],
+                    employeeTimesheetNote: $dayRecord?->employeeTimesheetNote,
                 );
             }
         }
@@ -382,6 +377,8 @@ final readonly class AnnualWorkspaceProjectionService
 
         $actualFirst = $this->toTimeRange($record->actualBlock1);
         $actualSecond = $actualFirst !== null ? $this->toTimeRange($record->actualBlock2) : null;
+        $additionalRanges = $this->toTimeRanges($record->additionalBlocks);
+        $actualAdditionalRanges = $actualFirst !== null ? $this->toTimeRanges($record->actualAdditionalBlocks) : [];
         $actualBreak = ($actualFirst !== null && $record->actualBreakCorrectionMinutes !== null)
             ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
             : null;
@@ -408,34 +405,32 @@ final readonly class AnnualWorkspaceProjectionService
             externalWorkDayDuration: $externalDuration,
             phaseWeeklyHours: $phaseWeeklyHours,
             customDailyTarget: $customDailyTarget,
+            additionalBlocks: $additionalRanges,
+            actualAdditionalBlocks: $actualAdditionalRanges,
         );
     }
 
-    private function formatShiftBlocksLabel(?ShiftBlockRecord $block1, ?ShiftBlockRecord $block2): ?string
+    /**
+     * @param list<ShiftBlockRecord> $blocks
+     */
+    private function formatShiftBlocksLabel(array $blocks): ?string
     {
-        if ($block1 === null) {
+        if ($blocks === []) {
             return null;
         }
 
-        $label = sprintf(
-            '%02d:%02d-%02d:%02d',
-            $block1->startHour,
-            $block1->startMinute,
-            $block1->endHour,
-            $block1->endMinute,
-        );
-
-        if ($block2 !== null) {
-            $label .= sprintf(
-                ', %02d:%02d-%02d:%02d',
-                $block2->startHour,
-                $block2->startMinute,
-                $block2->endHour,
-                $block2->endMinute,
+        $parts = [];
+        foreach ($blocks as $block) {
+            $parts[] = sprintf(
+                '%02d:%02d-%02d:%02d',
+                $block->startHour,
+                $block->startMinute,
+                $block->endHour,
+                $block->endMinute,
             );
         }
 
-        return $label;
+        return implode(', ', $parts);
     }
 
     private function shouldApplyTrackedDay(?DayEntryRecord $scheduleRecord, ?string $facilityDayNotice): bool
@@ -452,6 +447,9 @@ final readonly class AnnualWorkspaceProjectionService
         return true;
     }
 
+    /**
+     * @param list<ShiftBlockRecord> $trackedAdditionalBlocks
+     */
     private function toTrackedDailyShiftEntry(
         StaffMemberRecord $staff,
         ResolvedWeekContract $resolvedWeek,
@@ -459,6 +457,7 @@ final readonly class AnnualWorkspaceProjectionService
         TrackedDaySummary $trackedDay,
         ShiftBlockRecord $trackedBlock1,
         ?ShiftBlockRecord $trackedBlock2,
+        array $trackedAdditionalBlocks,
         ?DayEntryRecord $scheduleRecord,
         ?string $facilityDayNotice,
         bool $isMinor,
@@ -466,6 +465,7 @@ final readonly class AnnualWorkspaceProjectionService
     ): DailyShiftEntry {
         $firstRange = $this->toTimeRange($trackedBlock1);
         $secondRange = $this->toTimeRange($trackedBlock2);
+        $additionalRanges = $this->toTimeRanges($trackedAdditionalBlocks);
 
         $autoBreak = $this->breakCalculator->calculate(
             firstBlock: $firstRange,
@@ -474,6 +474,7 @@ final readonly class AnnualWorkspaceProjectionService
             mode: $breakMode,
             note: $scheduleRecord?->dayNote,
             facilityDayInfo: $facilityDayNotice,
+            additionalBlocks: $additionalRanges,
         )->automaticBreak->toInt();
 
         $breakAdjustment = $trackedDay->effectiveBreakMinutes - $autoBreak;
@@ -498,7 +499,26 @@ final readonly class AnnualWorkspaceProjectionService
             isExternalWorkDay: $isExternal,
             externalWorkDayDuration: $externalDuration,
             phaseWeeklyHours: $phaseWeeklyHours,
+            additionalBlocks: $additionalRanges,
         );
+    }
+
+    /**
+     * @param list<ShiftBlockRecord> $blocks
+     *
+     * @return list<TimeRange>
+     */
+    private function toTimeRanges(array $blocks): array
+    {
+        $ranges = [];
+        foreach ($blocks as $block) {
+            $ranges[] = new TimeRange(
+                new TimeOfDay($block->startHour, $block->startMinute),
+                new TimeOfDay($block->endHour, $block->endMinute),
+            );
+        }
+
+        return $ranges;
     }
 
     private function toTimeRange(?ShiftBlockRecord $block): ?TimeRange

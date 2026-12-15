@@ -21,6 +21,7 @@ final readonly class ShiftChangeProposalValidationInput
         public ?string $partnerExistingDayNote = null,
         public ?string $reason = null,
         public bool $submittedByPlannerOrManager = false,
+        public ?\DateTimeImmutable $partnerWorkDate = null,
     ) {
     }
 }

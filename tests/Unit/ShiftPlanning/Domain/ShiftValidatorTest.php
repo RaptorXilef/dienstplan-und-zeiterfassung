@@ -224,4 +224,51 @@ final class ShiftValidatorTest extends TestCase
         self::assertTrue($result->hasCode(ShiftValidationErrorCode::SecondShiftOverlapsFirst));
         self::assertCount(5, $result->errors);
     }
+
+    public function testThreeAndFourBlocksValidationAndNonOverlap(): void
+    {
+        $validDraft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('07:30', '13:30'),
+                    secondBlock: ShiftBlockInput::fromStrings('14:00', '16:00'),
+                    additionalBlocks: [
+                        ShiftBlockInput::fromStrings('16:15', '17:30'),
+                        ShiftBlockInput::fromStrings('18:00', '19:00'),
+                    ],
+                ),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        self::assertTrue($this->validator->validate($validDraft, $this->knownEmployees)->isValid());
+
+        $overlappingDraft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('07:30', '13:30'),
+                    secondBlock: ShiftBlockInput::fromStrings('14:00', '16:00'),
+                    additionalBlocks: [
+                        ShiftBlockInput::fromStrings('15:45', '17:30'),
+                        ShiftBlockInput::fromStrings('17:00', '18:00'),
+                    ],
+                ),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $overlapResult = $this->validator->validate($overlappingDraft, $this->knownEmployees);
+        self::assertFalse($overlapResult->isValid());
+        self::assertCount(2, $overlapResult->errors);
+        self::assertSame(3, $overlapResult->errors[0]->blockNumber);
+        self::assertSame(4, $overlapResult->errors[1]->blockNumber);
+    }
 }

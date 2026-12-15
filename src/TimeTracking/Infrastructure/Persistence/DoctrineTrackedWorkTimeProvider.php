@@ -6,6 +6,7 @@ namespace App\TimeTracking\Infrastructure\Persistence;
 
 use App\Contracts\TimeTracking\TrackedDaySummary;
 use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\FacilityId;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 
@@ -29,11 +30,26 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
                 continue;
             }
 
-            $first = $segments[0];
-            $second = isset($segments[1]) && $segments[1]->endAt !== null ? $segments[1] : null;
-            $last = $segments[count($segments) - 1];
+            /** @var list<ShiftBlockRecord> $allBlocks */
+            $allBlocks = [];
+            foreach ($segments as $segment) {
+                if ($segment->endAt === null) {
+                    continue;
+                }
+                $allBlocks[] = new ShiftBlockRecord(
+                    startHour: (int) $segment->startAt->format('H'),
+                    startMinute: (int) $segment->startAt->format('i'),
+                    endHour: (int) $segment->endAt->format('H'),
+                    endMinute: (int) $segment->endAt->format('i'),
+                );
+            }
 
-            $checkOutEnd = $second !== null ? $first->endAt : ($last->endAt ?? $first->endAt);
+            if ($allBlocks === []) {
+                continue;
+            }
+
+            $firstBlock = $allBlocks[0];
+            $secondBlock = $allBlocks[1] ?? null;
 
             $billedSummary = $this->formatIntervals($segments);
             $physicalSegments = $record->getPhysicalSegments();
@@ -45,23 +61,24 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
             $summary = new TrackedDaySummary(
                 date: $record->getWorkDateIso(),
                 staffId: $record->getStaffId(),
-                checkInHour: (int) $first->startAt->format('H'),
-                checkInMinute: (int) $first->startAt->format('i'),
-                checkOutHour: (int) $checkOutEnd->format('H'),
-                checkOutMinute: (int) $checkOutEnd->format('i'),
+                checkInHour: $firstBlock->startHour,
+                checkInMinute: $firstBlock->startMinute,
+                checkOutHour: $firstBlock->endHour,
+                checkOutMinute: $firstBlock->endMinute,
                 recordedBreakMinutes: $record->getRawStampedBreakMinutes() > 0 ? $record->getRawStampedBreakMinutes() : $record->getStampedBreakMinutes(),
                 effectiveBreakMinutes: $record->getEffectiveBreakMinutes(),
                 netMinutes: $record->getNetMinutes(),
                 wasRetroactivelyEdited: $record->wasRetroactivelyEdited(),
                 confirmationStatus: $record->getConfirmationStatus()->value,
-                secondBlockStartHour: $second !== null ? (int) $second->startAt->format('H') : null,
-                secondBlockStartMinute: $second !== null ? (int) $second->startAt->format('i') : null,
-                secondBlockEndHour: $second !== null && $second->endAt !== null ? (int) $second->endAt->format('H') : null,
-                secondBlockEndMinute: $second !== null && $second->endAt !== null ? (int) $second->endAt->format('i') : null,
+                secondBlockStartHour: $secondBlock?->startHour,
+                secondBlockStartMinute: $secondBlock?->startMinute,
+                secondBlockEndHour: $secondBlock?->endHour,
+                secondBlockEndMinute: $secondBlock?->endMinute,
                 physicalPresenceLabel: $physicalPresenceLabel,
                 spontaneousOvertimeReason: $record->getSpontaneousOvertimeReason(),
                 statutoryBreakWarningTriggered: $record->isStatutoryBreakWarningTriggered(),
                 appliedBreakGraceMinutes: $record->getAppliedBreakGraceMinutes(),
+                allBlocks: $allBlocks,
             );
 
             $byStaffAndDate[$record->getStaffIdString()][$record->getWorkDateIso()] = $summary;

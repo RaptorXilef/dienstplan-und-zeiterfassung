@@ -828,6 +828,97 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertSame([], $decodedLegacy->weeks[0]->employeeRows[0]->days[2]->dayEvents);
     }
 
+    public function testAdditionalBlocksAndEmployeeTimesheetNoteRoundtripWithLegacyCompatibility(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000008801');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000008811');
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita 10B ZIP',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: 'Testkraft Multi',
+                    personnelNumber: null,
+                    areaId: null,
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 39.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+            ],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: 10,
+                    employeeRows: [
+                        new EmployeeWeekRecord($staffId, [
+                            1 => new DayEntryRecord(
+                                dayOfWeek: 1,
+                                block1: new ShiftBlockRecord(7, 30, 13, 30),
+                                block2: new ShiftBlockRecord(14, 0, 16, 0),
+                                additionalBlocks: [new ShiftBlockRecord(16, 15, 17, 30)],
+                                actualBlock1: new ShiftBlockRecord(7, 30, 13, 30),
+                                actualBlock2: new ShiftBlockRecord(14, 0, 16, 0),
+                                actualAdditionalBlocks: [new ShiftBlockRecord(16, 15, 17, 45)],
+                                employeeTimesheetNote: 'Dienstberatung bis 17:30 Uhr',
+                            ),
+                        ]),
+                    ],
+                ),
+            ],
+        );
+
+        $zipBinary = $this->codec->encode($snapshot);
+        $decoded = $this->codec->decode($zipBinary, expectedFacilityId: $facilityId);
+
+        $day = $decoded->weeks[0]->employeeRows[0]->days[1];
+        self::assertCount(1, $day->additionalBlocks);
+        self::assertSame(16, $day->additionalBlocks[0]->startHour);
+        self::assertSame(15, $day->additionalBlocks[0]->startMinute);
+        self::assertSame(17, $day->additionalBlocks[0]->endHour);
+        self::assertSame(30, $day->additionalBlocks[0]->endMinute);
+        self::assertCount(1, $day->actualAdditionalBlocks);
+        self::assertSame(45, $day->actualAdditionalBlocks[0]->endMinute);
+        self::assertSame('Dienstberatung bis 17:30 Uhr', $day->employeeTimesheetNote);
+
+        // Strip 10B fields to verify legacy schema 1.0 backwards compatibility
+        $legacyZip = $this->mutateZip($zipBinary, static function (\ZipArchive $zip): void {
+            $workspaceRaw = $zip->getFromName('workspace.json');
+            self::assertIsString($workspaceRaw);
+            /** @var array<string, mixed> $workspace */
+            $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
+            unset(
+                $workspace['weeks'][0]['employee_rows'][0]['days']['1']['additional_blocks'],
+                $workspace['weeks'][0]['employee_rows'][0]['days']['1']['actual_additional_blocks'],
+                $workspace['weeks'][0]['employee_rows'][0]['days']['1']['employee_timesheet_note'],
+            );
+            $updatedWorkspaceJson = json_encode($workspace, \JSON_THROW_ON_ERROR);
+            $manifestRaw = $zip->getFromName('manifest.json');
+            self::assertIsString($manifestRaw);
+            /** @var array<string, mixed> $manifest */
+            $manifest = json_decode($manifestRaw, true, 16, \JSON_THROW_ON_ERROR);
+            $manifest['checksum_sha256'] = hash('sha256', $updatedWorkspaceJson);
+            $zip->addFromString('workspace.json', $updatedWorkspaceJson);
+            $zip->addFromString('manifest.json', json_encode($manifest, \JSON_THROW_ON_ERROR));
+        });
+
+        $decodedLegacy = $this->codec->decode($legacyZip, expectedFacilityId: $facilityId);
+        $legacyDay = $decodedLegacy->weeks[0]->employeeRows[0]->days[1];
+        self::assertSame([], $legacyDay->additionalBlocks);
+        self::assertSame([], $legacyDay->actualAdditionalBlocks);
+        self::assertNull($legacyDay->employeeTimesheetNote);
+    }
+
     private function createMinimalSnapshot(): WorkspaceSnapshot
     {
         return new WorkspaceSnapshot(

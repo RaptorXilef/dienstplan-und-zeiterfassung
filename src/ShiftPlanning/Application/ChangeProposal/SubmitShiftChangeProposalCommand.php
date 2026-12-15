@@ -28,6 +28,7 @@ final readonly class SubmitShiftChangeProposalCommand
         public ?string $partnerBlock2End = null,
         public ?string $reason = null,
         public bool $applyImmediately = false,
+        public ?string $partnerWorkDateIso = null,
     ) {
     }
 }

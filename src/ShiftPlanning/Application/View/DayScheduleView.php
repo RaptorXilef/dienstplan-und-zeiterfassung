@@ -9,7 +9,9 @@ use App\Contracts\AbsenceRequests\ApprovedAbsenceBadge;
 final readonly class DayScheduleView
 {
     /**
-     * @param list<DayEventView> $dayEvents
+     * @param list<DayEventView>   $dayEvents
+     * @param list<ShiftBlockView> $additionalBlocks
+     * @param list<ShiftBlockView> $actualAdditionalBlocks
      */
     public function __construct(
         public int $dayOfWeek,
@@ -40,6 +42,8 @@ final readonly class DayScheduleView
         public ?string $inactiveReason = null,
         public bool $isExternalWorkDay = false,
         public array $dayEvents = [],
+        public array $additionalBlocks = [],
+        public array $actualAdditionalBlocks = [],
     ) {
     }
 
@@ -51,6 +55,7 @@ final readonly class DayScheduleView
     public function hasOverrides(): bool
     {
         return ($this->block2 !== null && ($this->block2->start !== null || $this->block2->end !== null))
+            || $this->additionalBlocks !== []
             || $this->hasActualCorrection()
             || ($this->manualBreakCorrectionMinutes !== null && $this->manualBreakCorrectionMinutes !== 0)
             || ($this->manualOvertimeCorrectionDecimal !== null && $this->manualOvertimeCorrectionDecimal !== 0.0)
@@ -65,8 +70,10 @@ final readonly class DayScheduleView
      *     dateIso: string,
      *     block1: ?array{start: ?string, end: ?string},
      *     block2: ?array{start: ?string, end: ?string},
+     *     additionalBlocks: list<array{start: ?string, end: ?string}>,
      *     actualBlock1: ?array{start: ?string, end: ?string},
      *     actualBlock2: ?array{start: ?string, end: ?string},
+     *     actualAdditionalBlocks: list<array{start: ?string, end: ?string}>,
      *     actualBreakCorrectionMinutes: ?int,
      *     actualCorrectionReason: ?string,
      *     actualRecordedByDisplayName: ?string,
@@ -126,8 +133,16 @@ final readonly class DayScheduleView
             'dateIso' => $this->dateIso,
             'block1' => $this->block1?->toArray(),
             'block2' => $this->block2?->toArray(),
+            'additionalBlocks' => array_map(
+                static fn (ShiftBlockView $block): array => $block->toArray(),
+                $this->additionalBlocks,
+            ),
             'actualBlock1' => $this->actualBlock1?->toArray(),
             'actualBlock2' => $this->actualBlock2?->toArray(),
+            'actualAdditionalBlocks' => array_map(
+                static fn (ShiftBlockView $block): array => $block->toArray(),
+                $this->actualAdditionalBlocks,
+            ),
             'actualBreakCorrectionMinutes' => $this->actualBreakCorrectionMinutes,
             'actualCorrectionReason' => $this->actualCorrectionReason,
             'actualRecordedByDisplayName' => $this->actualRecordedByDisplayName,

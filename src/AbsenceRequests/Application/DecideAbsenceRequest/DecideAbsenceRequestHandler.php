@@ -14,6 +14,10 @@ use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
 use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class DecideAbsenceRequestHandler
@@ -24,6 +28,8 @@ final readonly class DecideAbsenceRequestHandler
         private WorkspaceAbsenceSupport $workspaceSupport,
         private ClockInterface $clock,
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
     ) {
     }
 
@@ -73,6 +79,33 @@ final readonly class DecideAbsenceRequestHandler
         }
 
         $this->absenceRequestRepository->save($request);
+
+        if ($this->notificationDispatcher !== null) {
+            $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $request->getStaffId())
+                ?? $request->getRequestedByUserId();
+            $isApproved = $command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE;
+            $dateRange = $request->getStartDateIso() === $request->getEndDateIso()
+                ? $request->getStartDate()->format('d.m.Y')
+                : sprintf('%s - %s', $request->getStartDate()->format('d.m.Y'), $request->getEndDate()->format('d.m.Y'));
+            $trimmedReason = $command->decisionReason !== null ? trim($command->decisionReason) : '';
+            $reasonSuffix = $trimmedReason !== '' ? sprintf(' Grund: %s', $trimmedReason) : '';
+
+            $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                recipientUserId: $recipientUserId,
+                facilityId: $facility->id,
+                type: $isApproved ? NotificationType::AbsenceRequestApproved : NotificationType::AbsenceRequestRejected,
+                title: sprintf('%s %s (%s)', $request->getType()->label(), $isApproved ? 'genehmigt' : 'abgelehnt', $dateRange),
+                body: sprintf(
+                    '%s hat Ihren Antrag (%s, %s) %s.%s',
+                    $command->actor->getDisplayName(),
+                    $request->getType()->label(),
+                    $dateRange,
+                    $isApproved ? 'genehmigt' : 'abgelehnt',
+                    $reasonSuffix,
+                ),
+                actionUrl: sprintf('/facilities/%s/requests', $facility->id->toString()),
+            ));
+        }
 
         return $request;
     }

@@ -121,18 +121,24 @@ final readonly class UpdateTimesheetRemarksHandler
                 actualCorrectionReason: $existingDay?->actualCorrectionReason,
                 actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
                 dayEvents: $existingDay->dayEvents ?? [],
+                additionalBlocks: $existingDay->additionalBlocks ?? [],
+                actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
+                employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
             );
 
             $isEmptyDay = $updatedDay->block1 === null
                 && $updatedDay->block2 === null
+                && $updatedDay->additionalBlocks === []
                 && $updatedDay->actualBlock1 === null
                 && $updatedDay->actualBlock2 === null
+                && $updatedDay->actualAdditionalBlocks === []
                 && $updatedDay->dayNote === null
                 && $updatedDay->manualBreakCorrectionMinutes === 0
                 && $updatedDay->manualOvertimeCorrectionDecimal === 0.0
                 && $updatedDay->manualOvertimeCorrectionMinutes === 0
                 && $updatedDay->weeklyHoursOverride === null
                 && $updatedDay->timesheetRemarkOverride === null
+                && $updatedDay->employeeTimesheetNote === null
                 && $updatedDay->dayEvents === [];
 
             if ($isEmptyDay) {

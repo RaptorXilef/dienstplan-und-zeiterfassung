@@ -772,6 +772,54 @@
     border-radius: var(--radius-md);
     background-color: color-mix(in srgb, var(--color-surface) 92%, var(--color-bg));
   }
+
+  .schedule-additional-blocks-section {
+    display: grid;
+    gap: 0.55rem;
+  }
+
+  .schedule-additional-blocks-list {
+    display: grid;
+    gap: 0.55rem;
+  }
+
+  .schedule-additional-block-row {
+    align-items: end;
+  }
+
+  .schedule-direct-actions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+  }
+
+  .schedule-direct-actions-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .shift-select-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.25rem;
+    font-size: 0.74rem;
+    color: var(--color-muted);
+    cursor: pointer;
+
+    & .shift-select-cb {
+      width: 0.95rem;
+      height: 0.95rem;
+      margin: 0;
+      accent-color: var(--color-primary);
+    }
+  }
 }
 
 @layer modals {

@@ -31,6 +31,10 @@ final readonly class ShiftChangeProposalValidator
         $this->assertValidBlocks($input->initiatorBlock1, $input->initiatorBlock2, 'Eigener Dienst');
 
         if ($input->type === ShiftChangeProposalType::ShiftSwap) {
+            if ($input->partnerWorkDate !== null && (int) $input->partnerWorkDate->format('N') > 5) {
+                throw new \InvalidArgumentException('Das gewaehlte Tausch-Datum des Partners muss ein Werktag (Montag bis Freitag) sein.');
+            }
+
             if ($input->partnerStaffId === null) {
                 throw new \InvalidArgumentException('Fuer einen Diensttausch muss ein Tauschpartner ausgewaehlt werden.');
             }
@@ -49,7 +53,15 @@ final readonly class ShiftChangeProposalValidator
         }
 
         if ($input->partnerBlock1 !== null || $input->partnerBlock2 !== null) {
-            throw new \InvalidArgumentException('Bei Krankheitsvertretung oder Schichtverlaengerung werden nur die neuen Zeiten der vertretenden Person angegeben.');
+            throw new \InvalidArgumentException('Bei Zeitanpassung, Krankheitsvertretung oder Schichtverlaengerung werden nur die eigenen neuen Dienstzeiten angegeben.');
+        }
+
+        if ($input->type === ShiftChangeProposalType::ShiftAdjustment) {
+            if ($input->partnerStaffId !== null) {
+                throw new \InvalidArgumentException('Eine eigene Zeitanpassung benoetigt keinen Tauschpartner.');
+            }
+
+            return;
         }
 
         if ($input->type === ShiftChangeProposalType::SickCoverage) {

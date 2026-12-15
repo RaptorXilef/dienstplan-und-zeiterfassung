@@ -28,6 +28,10 @@ services:
     App\Contracts\ShiftPlanning\ShiftChangeDashboardProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeDashboardProvider'
     App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalRepositoryInterface: '@App\ShiftPlanning\Infrastructure\Persistence\Repository\DoctrineShiftChangeProposalRepository'
     App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'
+    App\Contracts\Identity\FacilityNotificationRecipientLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineFacilityNotificationRecipientLookup'
+    App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
+    App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'
+    App\Notifications\Application\Port\NotificationRepositoryInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationRepository'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'
 
 when@test:

@@ -35,6 +35,8 @@ final readonly class ShiftChangeProposalView
         public bool $canPlannerApprove,
         public bool $canReject,
         public bool $canCancel,
+        public ?string $partnerWorkDateIso = null,
+        public ?string $partnerWorkDateFormatted = null,
     ) {
     }
 }

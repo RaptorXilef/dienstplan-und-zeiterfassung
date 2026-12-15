@@ -111,6 +111,24 @@ final readonly class ReportingAccessPolicy
             && $actor->hasEffectivePermission(Permission::ScheduleEdit);
     }
 
+    public function canEditEmployeeOwnTimesheetRemarks(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        StaffId $staffId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        if ($this->canEditTimesheetRemarks($actor, $facilityId, $facilityCarrierId)) {
+            return true;
+        }
+
+        return $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords)
+            && $this->isOwnStaff($actor, $staffId);
+    }
+
     public function canViewEmployeePeriodSchedule(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,

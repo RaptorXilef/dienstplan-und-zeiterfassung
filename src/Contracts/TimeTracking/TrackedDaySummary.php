@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace App\Contracts\TimeTracking;
 
+use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class TrackedDaySummary
 {
+    /**
+     * @param list<ShiftBlockRecord> $allBlocks
+     */
     public function __construct(
         public string $date,
         public StaffId $staffId,
@@ -28,6 +32,52 @@ final readonly class TrackedDaySummary
         public ?string $spontaneousOvertimeReason = null,
         public bool $statutoryBreakWarningTriggered = false,
         public int $appliedBreakGraceMinutes = 0,
+        public array $allBlocks = [],
     ) {
+    }
+
+    /**
+     * @return list<ShiftBlockRecord>
+     */
+    public function allEffectiveBlocks(): array
+    {
+        if ($this->allBlocks !== []) {
+            return $this->allBlocks;
+        }
+
+        $blocks = [
+            new ShiftBlockRecord(
+                startHour: $this->checkInHour,
+                startMinute: $this->checkInMinute,
+                endHour: $this->checkOutHour,
+                endMinute: $this->checkOutMinute,
+            ),
+        ];
+
+        if (
+            $this->secondBlockStartHour !== null
+            && $this->secondBlockStartMinute !== null
+            && $this->secondBlockEndHour !== null
+            && $this->secondBlockEndMinute !== null
+        ) {
+            $blocks[] = new ShiftBlockRecord(
+                startHour: $this->secondBlockStartHour,
+                startMinute: $this->secondBlockStartMinute,
+                endHour: $this->secondBlockEndHour,
+                endMinute: $this->secondBlockEndMinute,
+            );
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @return list<ShiftBlockRecord>
+     */
+    public function additionalBlocks(): array
+    {
+        $blocks = $this->allEffectiveBlocks();
+
+        return count($blocks) > 2 ? array_slice($blocks, 2) : [];
     }
 }

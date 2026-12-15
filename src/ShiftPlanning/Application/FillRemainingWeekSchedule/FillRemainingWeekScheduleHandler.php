@@ -224,6 +224,17 @@ final readonly class FillRemainingWeekScheduleHandler
                 ? $this->parseCompleteBlock($dayInput->block2Start, $dayInput->block2End, $employeeName, $day, 2)
                 : null;
 
+            /** @var list<ShiftBlockRecord> $additionalBlocks */
+            $additionalBlocks = [];
+            if ($dayInput !== null) {
+                foreach ($dayInput->additionalBlocks as $extraIdx => $extraPair) {
+                    $parsedExtra = $this->parseCompleteBlock($extraPair['start'], $extraPair['end'], $employeeName, $day, $extraIdx + 3);
+                    if ($parsedExtra !== null) {
+                        $additionalBlocks[] = $parsedExtra;
+                    }
+                }
+            }
+
             $rawNote = $dayInput?->dayNote;
             $dayNote = ($rawNote !== null && trim($rawNote) !== '') ? trim($rawNote) : null;
 
@@ -240,16 +251,20 @@ final readonly class FillRemainingWeekScheduleHandler
                 : ($existingDay->manualOvertimeCorrectionMinutes ?? 0);
             $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
             $timesheetRemarkOverride = $existingDay?->timesheetRemarkOverride;
+            $employeeTimesheetNote = $existingDay?->employeeTimesheetNote;
             $dayEvents = $existingDay->dayEvents ?? [];
 
             $isEmptyDay = $block1 === null
                 && $block2 === null
+                && $additionalBlocks === []
+                && $existingDay?->actualBlock1 === null
                 && $dayNote === null
                 && $manualBreak === 0
                 && $overtimeDecimal === 0.0
                 && $overtimeMinutes === 0
                 && $weeklyHoursOverride === null
                 && $timesheetRemarkOverride === null
+                && $employeeTimesheetNote === null
                 && $dayEvents === [];
 
             if ($isEmptyDay) {
@@ -267,7 +282,15 @@ final readonly class FillRemainingWeekScheduleHandler
                     manualOvertimeCorrectionMinutes: $overtimeMinutes,
                     weeklyHoursOverride: $weeklyHoursOverride,
                     timesheetRemarkOverride: $timesheetRemarkOverride,
+                    actualBlock1: $existingDay?->actualBlock1,
+                    actualBlock2: $existingDay?->actualBlock2,
+                    actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
+                    actualCorrectionReason: $existingDay?->actualCorrectionReason,
+                    actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
                     dayEvents: $dayEvents,
+                    additionalBlocks: $additionalBlocks,
+                    actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
+                    employeeTimesheetNote: $employeeTimesheetNote,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: %s', $employeeName, $day, $exception->getMessage()), previous: $exception);

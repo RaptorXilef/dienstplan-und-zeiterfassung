@@ -93,6 +93,22 @@
                                     {% endif %}
                                 </nav>
                                 <div class="app-user-bar">
+                                    {% set unreadNotifications = unread_notification_count() %}
+                                    <a
+                                        class="btn btn-secondary notification-bell-link"
+                                        href="{{ path('app_notifications_index') }}"
+                                        aria-label="Benachrichtigungen ({{ unreadNotifications }} ungelesen)"
+                                        title="Benachrichtigungen"
+                                        {% if currentRoute starts with 'app_notifications_' %}aria-current="page"{% endif %}
+                                    >
+                                        <svg class="notification-bell-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+                                            <path fill="currentColor" d="M12 2a2 2 0 0 0-2 2v.34A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2v-5a7 7 0 0 0-5-6.66V4a2 2 0 0 0-2-2Zm0 20a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Z"/>
+                                        </svg>
+                                        <span class="sr-only">Benachrichtigungen</span>
+                                        {% if unreadNotifications > 0 %}
+                                            <span class="notification-bell-badge" data-unread-count>{{ unreadNotifications }}</span>
+                                        {% endif %}
+                                    </a>
                                     <span class="app-user-meta">{{ app.user.displayName }} ({{ app.user.highestRole.label }})</span>
                                     <a
                                         class="btn btn-secondary"

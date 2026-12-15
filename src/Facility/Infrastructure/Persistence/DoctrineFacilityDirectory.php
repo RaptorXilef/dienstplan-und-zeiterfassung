@@ -91,6 +91,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             typeLabel: $this->facilityTypeDirectory->resolveLabel($facility->getType()),
             customQualifications: $facility->getCustomQualifications(),
             customKitaRoles: $facility->getCustomKitaRoles(),
+            employeesCanViewTeamSchedule: $facility->employeesCanViewTeamSchedule(),
         );
     }
 }

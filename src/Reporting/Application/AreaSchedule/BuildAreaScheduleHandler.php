@@ -151,7 +151,17 @@ final readonly class BuildAreaScheduleHandler
             $staffByAreaKey[$area->id->toString()] = [];
         }
 
-        foreach ($snapshot->staffMembers as $staff) {
+        $isEmployeeViewer = $query->actor->highestRole() === UserRole::Mitarbeiter;
+        $restrictToOwnStaffOnly = $isEmployeeViewer && !$facility->employeesCanViewTeamSchedule;
+
+        $visibleStaffMembers = $restrictToOwnStaffOnly
+            ? array_values(array_filter(
+                $snapshot->staffMembers,
+                fn (StaffMemberRecord $member): bool => $this->accessPolicy->isOwnStaff($query->actor, $member->id),
+            ))
+            : $snapshot->staffMembers;
+
+        foreach ($visibleStaffMembers as $staff) {
             $staffRow = $rowsByStaffId[$staff->id->toString()] ?? null;
             if (!$staff->isActive && $staffRow === null) {
                 continue;
@@ -186,11 +196,15 @@ final readonly class BuildAreaScheduleHandler
             }
 
             $members = $staffByAreaKey[$areaIdString] ?? [];
+            if ($restrictToOwnStaffOnly && $members === []) {
+                continue;
+            }
+
             $areaGroups[] = $this->buildAreaGroup(
                 areaId: $areaIdString,
                 areaName: $area->name,
                 staffMembers: $members,
-                allStaffMembers: $snapshot->staffMembers,
+                allStaffMembers: $visibleStaffMembers,
                 allAreaNamesById: $allAreaNamesById,
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
@@ -203,7 +217,7 @@ final readonly class BuildAreaScheduleHandler
                 areaId: null,
                 areaName: self::UNASSIGNED_AREA_LABEL,
                 staffMembers: $unassignedStaff,
-                allStaffMembers: $snapshot->staffMembers,
+                allStaffMembers: $visibleStaffMembers,
                 allAreaNamesById: $allAreaNamesById,
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
@@ -272,18 +286,19 @@ final readonly class BuildAreaScheduleHandler
 
             for ($day = 1; $day <= 5; ++$day) {
                 $dayRecord = $weekRow?->days[$day] ?? null;
-                $block1Valid = $this->isValidBlock($dayRecord?->block1);
-                $block2Valid = $this->isValidBlock($dayRecord?->block2);
-                $isOnDuty = $block1Valid || $block2Valid;
+                $plannedBlocks = $dayRecord !== null ? $dayRecord->allPlannedBlocks() : [];
+                $validBlocks = [];
+                foreach ($plannedBlocks as $block) {
+                    if ($this->isValidBlock($block)) {
+                        $validBlocks[] = $block;
+                    }
+                }
+                $isOnDuty = $validBlocks !== [];
 
                 if ($isOnDuty) {
                     ++$dutyCountByDay[$day];
 
-                    foreach ([$dayRecord?->block1, $dayRecord?->block2] as $block) {
-                        if (!$this->isValidBlock($block) || $block === null) {
-                            continue;
-                        }
-
+                    foreach ($validBlocks as $block) {
                         $startMinutes = ($block->startHour * 60) + $block->startMinute;
                         $endMinutes = ($block->endHour * 60) + $block->endMinute;
 
@@ -305,22 +320,37 @@ final readonly class BuildAreaScheduleHandler
                     canViewPrivateNote: $canViewPrivateNote,
                 );
 
+                $block2Formatted = $this->formatBlock($dayRecord?->block2);
+                if ($dayRecord !== null && $dayRecord->additionalBlocks !== []) {
+                    $extraLabels = array_map(
+                        fn (ShiftBlockRecord $extra): string => (string) $this->formatBlock($extra),
+                        $dayRecord->additionalBlocks,
+                    );
+                    $block2Formatted = $block2Formatted !== null
+                        ? $block2Formatted.', '.implode(', ', $extraLabels)
+                        : implode(', ', $extraLabels);
+                }
+
                 $dayCells[$day] = new AreaScheduleDayCellView(
                     dayOfWeek: $day,
                     block1Formatted: $this->formatBlock($dayRecord?->block1),
-                    block2Formatted: $this->formatBlock($dayRecord?->block2),
+                    block2Formatted: $block2Formatted,
                     displayNote: $displayNote,
                     isOnDuty: $isOnDuty,
                     dayEvents: $dayEvents,
                 );
             }
 
+            $isMaskedColleague = $query->actor->highestRole() === UserRole::Mitarbeiter
+                && !$this->accessPolicy->isOwnStaff($query->actor, $staff->id);
+            $visibleName = $isMaskedColleague ? $staff->publicScheduleName() : $staff->displayName;
+
             $entries[] = new AreaScheduleStaffEntryView(
                 staffId: $staff->id->toString(),
-                displayName: $staff->displayName,
+                displayName: $visibleName,
                 isActive: $staff->isActive,
                 days: $dayCells,
-                shortName: $staff->shortName,
+                shortName: $isMaskedColleague ? $visibleName : $staff->shortName,
             );
         }
 
@@ -380,12 +410,16 @@ final readonly class BuildAreaScheduleHandler
                 }
 
                 if ($hasAnyIncoming) {
+                    $isMaskedGuest = $query->actor->highestRole() === UserRole::Mitarbeiter
+                        && !$this->accessPolicy->isOwnStaff($query->actor, $guestStaff->id);
+                    $guestVisibleName = $isMaskedGuest ? $guestStaff->publicScheduleName() : $guestStaff->displayName;
+
                     $incomingSupportEntries[] = new AreaScheduleStaffEntryView(
                         staffId: $guestStaff->id->toString(),
-                        displayName: $guestStaff->displayName,
+                        displayName: $guestVisibleName,
                         isActive: $guestStaff->isActive,
                         days: $guestDayCells,
-                        shortName: $guestStaff->shortName,
+                        shortName: $isMaskedGuest ? $guestVisibleName : $guestStaff->shortName,
                     );
                 }
             }

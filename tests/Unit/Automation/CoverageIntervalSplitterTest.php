@@ -221,6 +221,31 @@ final class CoverageIntervalSplitterTest extends TestCase
         );
     }
 
+    public function testAdditionalBlocksThreeAndFourContributeToCoverageIntervals(): void
+    {
+        $group1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000000101');
+        $staff = $this->makeStaff('0195b6a0-0000-7000-8000-000000000014', 'MA MultiBlock', $group1);
+
+        $day = new DayEntryRecord(
+            dayOfWeek: 1,
+            block1: new ShiftBlockRecord(7, 30, 13, 30),
+            block2: new ShiftBlockRecord(14, 0, 16, 0),
+            additionalBlocks: [
+                new ShiftBlockRecord(16, 15, 17, 30),
+            ],
+        );
+
+        $result = $this->splitter->splitDay($staff, $day);
+
+        $expected = [
+            ['start' => 450, 'end' => 810],
+            ['start' => 840, 'end' => 960],
+            ['start' => 975, 'end' => 1050],
+        ];
+        self::assertSame($expected, $result->intervalsForScope($group1));
+        self::assertSame($expected, $result->intervalsForScope(null));
+    }
+
     private function makeStaff(string $id, string $name, ?AreaId $areaId): StaffMemberRecord
     {
         return new StaffMemberRecord(

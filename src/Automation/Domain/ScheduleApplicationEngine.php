@@ -105,7 +105,15 @@ final readonly class ScheduleApplicationEngine
                         manualOvertimeCorrectionMinutes: 0,
                         weeklyHoursOverride: $templateDay->weeklyHoursOverride,
                         timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                        actualBlock1: $existingDay?->actualBlock1,
+                        actualBlock2: $existingDay?->actualBlock2,
+                        actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
+                        actualCorrectionReason: $existingDay?->actualCorrectionReason,
+                        actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
                         dayEvents: $existingDay->dayEvents ?? $templateDay->dayEvents,
+                        additionalBlocks: $templateDay->additionalBlocks,
+                        actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
+                        employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
                     );
                     ++$appliedDays;
                     $rowChanged = true;
@@ -219,7 +227,15 @@ final readonly class ScheduleApplicationEngine
                         manualOvertimeCorrectionMinutes: 0,
                         weeklyHoursOverride: $patternDay->weeklyHoursOverride,
                         timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                        actualBlock1: $existingDay?->actualBlock1,
+                        actualBlock2: $existingDay?->actualBlock2,
+                        actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
+                        actualCorrectionReason: $existingDay?->actualCorrectionReason,
+                        actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
                         dayEvents: $existingDay->dayEvents ?? $patternDay->dayEvents,
+                        additionalBlocks: $patternDay->additionalBlocks,
+                        actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
+                        employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
                     );
                     ++$appliedDays;
                     $rowChanged = true;
@@ -343,7 +359,15 @@ final readonly class ScheduleApplicationEngine
                     manualOvertimeCorrectionMinutes: $existingDay->manualOvertimeCorrectionMinutes ?? 0,
                     weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
                     timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                    actualBlock1: $existingDay?->actualBlock1,
+                    actualBlock2: $existingDay?->actualBlock2,
+                    actualBreakCorrectionMinutes: $existingDay?->actualBreakCorrectionMinutes,
+                    actualCorrectionReason: $existingDay?->actualCorrectionReason,
+                    actualRecordedByDisplayName: $existingDay?->actualRecordedByDisplayName,
                     dayEvents: $existingDay->dayEvents ?? [],
+                    additionalBlocks: [],
+                    actualAdditionalBlocks: $existingDay->actualAdditionalBlocks ?? [],
+                    employeeTimesheetNote: $existingDay?->employeeTimesheetNote,
                 );
                 ++$appliedDays;
                 $rowChanged = true;
@@ -506,6 +530,6 @@ final readonly class ScheduleApplicationEngine
 
     private function hasExistingShift(?DayEntryRecord $entry): bool
     {
-        return $entry !== null && ($entry->block1 !== null || $entry->block2 !== null);
+        return $entry !== null && ($entry->block1 !== null || $entry->block2 !== null || $entry->additionalBlocks !== []);
     }
 }

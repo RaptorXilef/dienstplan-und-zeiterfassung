@@ -38,6 +38,7 @@ final readonly class UpdateFacilitySettingsCommand
         public int $alertWindowDays = 30,
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
+        public bool $employeesCanViewTeamSchedule = true,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

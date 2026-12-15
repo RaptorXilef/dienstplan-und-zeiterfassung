@@ -17,6 +17,7 @@ import type {
   PreviewApiResponse,
   SaveApiResponse,
   ScheduleRequestPayload,
+  ShiftBlockPair,
   WeekCoverageReportDto,
   WeekScheduleDto,
 } from './types.ts';
@@ -272,6 +273,33 @@ function renderCellDayEventPills(cell: HTMLElement, events: DayEventDto[]): void
   container.replaceChildren(...pills);
 }
 
+function parseAdditionalBlocks(raw: string | undefined): ShiftBlockPair[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const blocks: ShiftBlockPair[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) {
+        continue;
+      }
+      const rec = item as Record<string, unknown>;
+      const start = typeof rec.start === 'string' ? rec.start : '';
+      const end = typeof rec.end === 'string' ? rec.end : '';
+      if (start !== '' || end !== '') {
+        blocks.push({ start, end });
+      }
+    }
+    return blocks;
+  } catch {
+    return [];
+  }
+}
+
 function readCellDetailState(cell: HTMLElement): DayDetailState {
   const manualBreak = Number.parseInt(cell.dataset.manualBreak ?? '0', 10);
   const overtimeDecimal = Number.parseFloat(cell.dataset.overtimeDecimal ?? '0');
@@ -284,6 +312,7 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
   return {
     block2Start: cell.dataset.block2Start ?? '',
     block2End: cell.dataset.block2End ?? '',
+    additionalBlocks: parseAdditionalBlocks(cell.dataset.additionalBlocks),
     manualBreakCorrectionMinutes: Number.isInteger(manualBreak) ? manualBreak : 0,
     manualOvertimeCorrectionDecimal: Number.isFinite(overtimeDecimal) ? overtimeDecimal : 0,
     manualOvertimeCorrectionMinutes: Number.isInteger(overtimeMinutes) ? overtimeMinutes : 0,
@@ -301,6 +330,7 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
 function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
   cell.dataset.block2Start = state.block2Start;
   cell.dataset.block2End = state.block2End;
+  cell.dataset.additionalBlocks = JSON.stringify(state.additionalBlocks);
   cell.dataset.manualBreak = String(state.manualBreakCorrectionMinutes);
   cell.dataset.overtimeDecimal = String(state.manualOvertimeCorrectionDecimal);
   cell.dataset.overtimeMinutes = String(state.manualOvertimeCorrectionMinutes);
@@ -320,6 +350,20 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
     const hasBlock2 = state.block2Start !== '' || state.block2End !== '';
     block2Summary.hidden = !hasBlock2;
     block2Summary.textContent = hasBlock2 ? `B2: ${state.block2Start}-${state.block2End}` : '';
+  }
+
+  const additionalSummary = cell.querySelector<HTMLElement>('[data-additional-blocks-summary]');
+  if (additionalSummary) {
+    const count = state.additionalBlocks.length;
+    additionalSummary.hidden = count === 0;
+    if (count > 0) {
+      const label = count === 1 ? '+1 Block' : `+${count} Bloecke`;
+      const times = state.additionalBlocks.map((b) => `${b.start}-${b.end}`).join(', ');
+      additionalSummary.textContent = `${label}: ${times}`;
+      additionalSummary.title = times;
+    } else {
+      additionalSummary.textContent = '';
+    }
   }
 
   const actualSummary = cell.querySelector<HTMLElement>('[data-actual-summary]');
@@ -346,6 +390,7 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
     const hasOverrides =
       state.block2Start !== '' ||
       state.block2End !== '' ||
+      state.additionalBlocks.length > 0 ||
       state.actualBlock1Start !== '' ||
       state.actualBlock1End !== '' ||
       state.manualBreakCorrectionMinutes !== 0 ||
@@ -575,6 +620,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
           block1End: block1End !== '' ? block1End : null,
           block2Start: detailState.block2Start !== '' ? detailState.block2Start : null,
           block2End: detailState.block2End !== '' ? detailState.block2End : null,
+          additionalBlocks: detailState.additionalBlocks.map((b) => ({
+            start: b.start !== '' ? b.start : null,
+            end: b.end !== '' ? b.end : null,
+          })),
           dayNote: dayNote !== '' ? dayNote : null,
           manualBreakCorrectionMinutes: detailState.manualBreakCorrectionMinutes,
           manualOvertimeCorrectionDecimal: detailState.manualOvertimeCorrectionDecimal,
@@ -584,6 +633,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
           actualBlock1End: detailState.actualBlock1End !== '' ? detailState.actualBlock1End : null,
           actualBlock2Start: detailState.actualBlock2Start !== '' ? detailState.actualBlock2Start : null,
           actualBlock2End: detailState.actualBlock2End !== '' ? detailState.actualBlock2End : null,
+          actualAdditionalBlocks: [],
           actualBreakCorrectionMinutes: detailState.actualBreakCorrectionMinutes,
           actualCorrectionReason: detailState.actualCorrectionReason !== '' ? detailState.actualCorrectionReason : null,
           dayEvents: dayEventPayloads,

@@ -34,17 +34,15 @@ final readonly class DailyWorkTimeCalculator
 
         $effectiveFirstBlock = $entry->effectiveFirstBlock();
         $effectiveSecondBlock = $entry->effectiveSecondBlock();
+        $effectiveAdditionalBlocks = $entry->effectiveAdditionalBlocks();
         $effectiveBreakCorrection = $entry->effectiveBreakCorrection();
 
-        $firstDuration = ($effectiveFirstBlock !== null && $effectiveFirstBlock->isValid())
-            ? $effectiveFirstBlock->duration()
-            : Minutes::zero();
-
-        $secondDuration = ($effectiveSecondBlock !== null && $effectiveSecondBlock->isValid())
-            ? $effectiveSecondBlock->duration()
-            : Minutes::zero();
-
-        $workedTime = $firstDuration->add($secondDuration);
+        $workedTime = Minutes::zero();
+        foreach ($entry->allEffectiveBlocks() as $block) {
+            if ($block->isValid()) {
+                $workedTime = $workedTime->add($block->duration());
+            }
+        }
 
         $isFacilityFree = $this->catalog->isFacilityFreeDay($entry->facilityDayInfo);
         $absenceCategory = $this->catalog->classify($entry->note);
@@ -84,6 +82,7 @@ final readonly class DailyWorkTimeCalculator
             note: $entry->note,
             facilityDayInfo: $entry->facilityDayInfo,
             manualCorrection: $effectiveBreakCorrection,
+            additionalBlocks: $effectiveAdditionalBlocks,
         );
 
         $netTime = $grossTime

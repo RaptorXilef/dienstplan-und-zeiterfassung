@@ -126,6 +126,13 @@
                         class="timesheet-remarks-form"
                     >
                         <input type="hidden" name="_token" value="{{ csrf_token(remarksCsrfTokenId) }}">
+                {% elseif timesheet.canEditEmployeeRemarks %}
+                    <form
+                        method="post"
+                        action="{{ path('app_reporting_timesheet_employee_remarks', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
+                        class="timesheet-remarks-form"
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token(employeeRemarksCsrfTokenId) }}">
                 {% endif %}
 
                 <div class="table-wrap">
@@ -158,8 +165,18 @@
                                     {% else %}
                                         <td>{{ day.block1Start ?? '' }}</td>
                                         <td>{{ day.block1End ?? '' }}</td>
-                                        <td>{{ day.block2Start ?? '' }}</td>
-                                        <td>{{ day.block2End ?? '' }}</td>
+                                        <td>
+                                            {{ day.block2Start ?? '' }}
+                                            {% for extraBlock in day.additionalBlocks %}
+                                                <div class="report-subvalue">{{ extraBlock.start }}</div>
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            {{ day.block2End ?? '' }}
+                                            {% for extraBlock in day.additionalBlocks %}
+                                                <div class="report-subvalue">{{ extraBlock.end }}</div>
+                                            {% endfor %}
+                                        </td>
                                         <td class="num-col">{{ day.breakMinutes > 0 ? day.breakMinutes : '' }}</td>
                                         <td class="num-col">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '' }}</td>
                                         <td class="num-col">{{ day.targetFormatted }}</td>
@@ -177,6 +194,19 @@
                                         </td>
                                         <td>
                                             <span class="timesheet-remark-print">{{ day.remark }}</span>
+                                            {% if day.additionalBlocks|length > 0 %}
+                                                <div class="report-subvalue">
+                                                    Weitere Bloecke:
+                                                    {% for extraBlock in day.additionalBlocks %}
+                                                        Block {{ loop.index + 2 }}: {{ extraBlock.label }}{% if not loop.last %}, {% endif %}
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+                                            {% if day.employeeNote %}
+                                                <div class="report-subvalue timesheet-employee-note">
+                                                    Eigene Bemerkung: {{ day.employeeNote }}
+                                                </div>
+                                            {% endif %}
                                             {% if day.actualCorrectionUsed %}
                                                 <div class="report-subvalue">
                                                     {% if day.plannedShiftLabel %}
@@ -209,6 +239,17 @@
                                                     value="{{ day.remarkOverride ?? '' }}"
                                                     placeholder="{{ day.expandedScheduleNote != '' ? day.expandedScheduleNote : 'Standard (x = ausblenden)' }}"
                                                 >
+                                            {% elseif day.canEditEmployeeRemarks %}
+                                                <label class="sr-only" for="employee-remark-{{ day.isoDate }}">Eigene Bemerkung fuer {{ day.dateLabel }}</label>
+                                                <input
+                                                    id="employee-remark-{{ day.isoDate }}"
+                                                    class="timesheet-remark-input no-print"
+                                                    type="text"
+                                                    name="employee_remarks[{{ day.isoDate }}]"
+                                                    maxlength="300"
+                                                    value="{{ day.employeeNote ?? '' }}"
+                                                    placeholder="Eigene Bemerkung eintragen..."
+                                                >
                                             {% endif %}
                                         </td>
                                         <td class="num-col">
@@ -236,9 +277,46 @@
                 {% if timesheet.canEditRemarks %}
                         <div class="form-actions report-remarks-actions no-print">
                             <button type="submit" class="btn btn-secondary">Bemerkungen speichern</button>
-                            <span class="text-muted">Leer = Dienstplan-Notiz ausgeschrieben, "x" = ausblenden, sonst eigener Text.</span>
+                            <span class="text-muted">Bemerkungen ueberschreiben: Leer = Dienstplan-Notiz ausgeschrieben, "x" = ausblenden, sonst eigener Text.</span>
                         </div>
                     </form>
+                {% elseif timesheet.canEditEmployeeRemarks %}
+                        <div class="form-actions report-remarks-actions no-print">
+                            <button type="submit" class="btn btn-primary">Eigene Bemerkungen speichern</button>
+                            <span class="text-muted">Eigene Bemerkungen eintragen (z. B. Aktionen, Hinweise). Offizielle Plan-Notizen bleiben erhalten.</span>
+                        </div>
+                    </form>
+                {% endif %}
+
+                {% if timesheet.canEditRemarks and timesheet.canEditEmployeeRemarks %}
+                    <details class="card no-print timesheet-own-notes-panel">
+                        <summary><strong>Eigene Bemerkungen eintragen</strong></summary>
+                        <form
+                            method="post"
+                            action="{{ path('app_reporting_timesheet_employee_remarks', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
+                            class="form-grid"
+                        >
+                            <input type="hidden" name="_token" value="{{ csrf_token(employeeRemarksCsrfTokenId) }}">
+                            {% for day in timesheet.days %}
+                                {% if not day.isWeekend %}
+                                    <div class="form-row">
+                                        <label for="own-remark-{{ day.isoDate }}">{{ day.dateLabel }} ({{ day.weekdayShort }})</label>
+                                        <input
+                                            id="own-remark-{{ day.isoDate }}"
+                                            type="text"
+                                            name="employee_remarks[{{ day.isoDate }}]"
+                                            maxlength="300"
+                                            value="{{ day.employeeNote ?? '' }}"
+                                            placeholder="Eigene Bemerkung..."
+                                        >
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Eigene Bemerkungen speichern</button>
+                            </div>
+                        </form>
+                    </details>
                 {% endif %}
 
                 {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}

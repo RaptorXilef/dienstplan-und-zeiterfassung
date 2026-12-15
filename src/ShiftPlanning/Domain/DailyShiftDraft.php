@@ -6,10 +6,14 @@ namespace App\ShiftPlanning\Domain;
 
 final readonly class DailyShiftDraft
 {
+    /**
+     * @param list<ShiftBlockInput> $additionalBlocks
+     */
     public function __construct(
         public ?ShiftBlockInput $firstBlock = null,
         public ?ShiftBlockInput $secondBlock = null,
         public ?string $note = null,
+        public array $additionalBlocks = [],
     ) {
     }
 
@@ -19,7 +23,17 @@ final readonly class DailyShiftDraft
             return true;
         }
 
-        return $this->secondBlock !== null && !$this->secondBlock->isEmpty();
+        if ($this->secondBlock !== null && !$this->secondBlock->isEmpty()) {
+            return true;
+        }
+
+        foreach ($this->additionalBlocks as $block) {
+            if (!$block->isEmpty()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function hasAnyEntry(): bool

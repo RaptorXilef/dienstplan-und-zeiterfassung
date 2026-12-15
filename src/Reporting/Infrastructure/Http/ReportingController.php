@@ -21,6 +21,8 @@ use App\Reporting\Application\EmployeePeriodSchedule\BuildEmployeePeriodSchedule
 use App\Reporting\Application\EmployeePeriodSchedule\BuildEmployeePeriodScheduleQuery;
 use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetHandler;
 use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetQuery;
+use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksCommand;
+use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksHandler;
 use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksCommand;
 use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksHandler;
 use App\Reporting\Application\ReportingAccessDeniedException;
@@ -53,6 +55,7 @@ final class ReportingController extends AbstractController
         private readonly ClockInterface $clock,
         private readonly BuildEmployeeTimesheetHandler $timesheetHandler,
         private readonly UpdateTimesheetRemarksHandler $updateRemarksHandler,
+        private readonly UpdateEmployeeTimesheetRemarksHandler $updateEmployeeRemarksHandler,
         private readonly BuildAreaScheduleHandler $areaScheduleHandler,
         private readonly BuildEmployeePeriodScheduleHandler $periodScheduleHandler,
         private readonly BuildAnnualSummaryHandler $annualSummaryHandler,
@@ -226,6 +229,7 @@ final class ReportingController extends AbstractController
             'timesheet' => $view,
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
+            'employeeRemarksCsrfTokenId' => sprintf('timesheet_employee_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
@@ -271,6 +275,62 @@ final class ReportingController extends AbstractController
             ));
 
             $this->addFlash('success', 'Bemerkungen fuer die Zeiterfassung wurden gespeichert.');
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->redirectToRoute('app_reporting_timesheet', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'staffId' => $parsedStaffId->toString(),
+            'year' => $year,
+            'month' => $month,
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/employee-remarks',
+        name: 'app_reporting_timesheet_employee_remarks',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function updateEmployeeTimesheetRemarks(string $facilityId, string $staffId, int $year, int $month, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+
+        $subject = FacilityAccessSubject::forEmployee($parsedFacilityId, $parsedStaffId, null, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::EmployeeViewOwnRecords->value, $subject);
+
+        $tokenId = sprintf('timesheet_employee_remarks_%s_%s_%d_%d', $parsedFacilityId->toString(), $parsedStaffId->toString(), $year, $month);
+        $this->assertValidCsrfToken($tokenId, $request->request->getString('_token'));
+
+        $rawNotes = $request->request->all('employee_remarks');
+        /** @var array<string, string> $notesByDate */
+        $notesByDate = [];
+        foreach ($rawNotes as $isoDate => $note) {
+            if (is_string($isoDate) && is_string($note)) {
+                $notesByDate[$isoDate] = $note;
+            }
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->updateEmployeeRemarksHandler->handle(new UpdateEmployeeTimesheetRemarksCommand(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                year: $year,
+                month: $month,
+                employeeNotesByIsoDate: $notesByDate,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Eigene Bemerkungen wurden gespeichert.');
         } catch (ReportingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (WorkspaceNotLoadedException $exception) {

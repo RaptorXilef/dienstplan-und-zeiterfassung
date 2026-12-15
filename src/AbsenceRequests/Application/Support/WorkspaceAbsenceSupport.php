@@ -259,6 +259,15 @@ final readonly class WorkspaceAbsenceSupport
         $entries = [];
         for ($day = 1; $day <= 5; ++$day) {
             $record = $weekRow?->days[$day] ?? null;
+            $additionalRanges = [];
+            if ($record !== null) {
+                foreach ($record->additionalBlocks as $extraBlock) {
+                    $range = $this->toRange($extraBlock);
+                    if ($range !== null) {
+                        $additionalRanges[] = $range;
+                    }
+                }
+            }
             $entries[] = new DailyShiftEntry(
                 firstBlock: $this->toRange($record?->block1),
                 secondBlock: $this->toRange($record?->block2),
@@ -268,6 +277,7 @@ final readonly class WorkspaceAbsenceSupport
                 manualOvertimeCorrectionDecimalHours: $record->manualOvertimeCorrectionDecimal ?? 0.0,
                 manualOvertimeCorrectionTime: Minutes::fromInt($record->manualOvertimeCorrectionMinutes ?? 0),
                 overrideWeeklyTargetHours: $record?->weeklyHoursOverride,
+                additionalBlocks: $additionalRanges,
             );
         }
 

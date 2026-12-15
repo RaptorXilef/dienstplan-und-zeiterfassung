@@ -9,6 +9,10 @@ use App\SharedKernel\Domain\TimeRange;
 
 final readonly class DailyShiftEntry
 {
+    /**
+     * @param list<TimeRange> $additionalBlocks
+     * @param list<TimeRange> $actualAdditionalBlocks
+     */
     public function __construct(
         public ?TimeRange $firstBlock = null,
         public ?TimeRange $secondBlock = null,
@@ -27,6 +31,8 @@ final readonly class DailyShiftEntry
         public ?Minutes $externalWorkDayDuration = null,
         public ?float $phaseWeeklyHours = null,
         public ?Minutes $customDailyTarget = null,
+        public array $additionalBlocks = [],
+        public array $actualAdditionalBlocks = [],
     ) {
         if (!is_finite($manualOvertimeCorrectionDecimalHours)) {
             throw new \InvalidArgumentException('Manual overtime correction decimal hours must be finite.');
@@ -58,6 +64,37 @@ final readonly class DailyShiftEntry
             : $this->secondBlock;
     }
 
+    /**
+     * @return list<TimeRange>
+     */
+    public function effectiveAdditionalBlocks(): array
+    {
+        return $this->actualFirstBlock !== null
+            ? $this->actualAdditionalBlocks
+            : $this->additionalBlocks;
+    }
+
+    /**
+     * @return list<TimeRange>
+     */
+    public function allEffectiveBlocks(): array
+    {
+        $blocks = [];
+        $first = $this->effectiveFirstBlock();
+        if ($first !== null) {
+            $blocks[] = $first;
+        }
+        $second = $this->effectiveSecondBlock();
+        if ($second !== null) {
+            $blocks[] = $second;
+        }
+        foreach ($this->effectiveAdditionalBlocks() as $extra) {
+            $blocks[] = $extra;
+        }
+
+        return $blocks;
+    }
+
     public function effectiveBreakCorrection(): Minutes
     {
         return ($this->actualFirstBlock !== null && $this->actualBreakCorrection !== null)
@@ -74,8 +111,10 @@ final readonly class DailyShiftEntry
         if (
             $this->firstBlock !== null
             || $this->secondBlock !== null
+            || $this->additionalBlocks !== []
             || $this->actualFirstBlock !== null
             || $this->actualSecondBlock !== null
+            || $this->actualAdditionalBlocks !== []
         ) {
             return true;
         }

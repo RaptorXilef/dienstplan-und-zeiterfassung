@@ -77,6 +77,7 @@ final class ShiftChangeController extends AbstractController
             $rawInitiatorId = trim($request->request->getString('initiator_staff_id'));
             $rawPartnerId = trim($request->request->getString('partner_staff_id'));
 
+            $rawPartnerWorkDate = trim($request->request->getString('partner_work_date'));
             $proposal = $this->proposalService->submitProposal(new SubmitShiftChangeProposalCommand(
                 facilityId: $parsedFacilityId,
                 actor: $actor,
@@ -94,6 +95,7 @@ final class ShiftChangeController extends AbstractController
                 partnerBlock2End: $request->request->getString('partner_block2_end') ?: null,
                 reason: $request->request->getString('reason') ?: null,
                 applyImmediately: $request->request->getBoolean('apply_immediately', false),
+                partnerWorkDateIso: $rawPartnerWorkDate !== '' ? $rawPartnerWorkDate : null,
             ));
 
             if ($proposal->getStatus() === ShiftChangeProposalStatus::Approved) {
@@ -113,6 +115,12 @@ final class ShiftChangeController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
+        }
+
+        $returnUrl = trim($request->request->getString('return_url'));
+        $allowedPrefix = sprintf('/facilities/%s/schedule', $parsedFacilityId->toString());
+        if ($returnUrl !== '' && str_starts_with($returnUrl, $allowedPrefix) && !str_contains($returnUrl, "\n") && !str_contains($returnUrl, "\r")) {
+            return $this->redirect($returnUrl);
         }
 
         return $this->redirectToRoute('app_schedule_changes', [

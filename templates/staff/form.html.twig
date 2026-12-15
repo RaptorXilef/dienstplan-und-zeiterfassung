@@ -34,7 +34,14 @@
                         <input id="staff-display-name" name="display_name" type="text" required maxlength="160" value="{{ formValues.display_name }}">
                     </div>
                     <div class="form-field">
-                        <label for="staff-short-name">Kuerzel / Rufname fuer Druckplaene (optional)</label>
+                        <label for="staff-short-name" class="label-with-tip">
+                            <span>Oeffentlicher Anzeigename / Plan-Kuerzel (optional)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'staff-short-name-tip',
+                                label: 'Oeffentlicher Anzeigename / Plan-Kuerzel',
+                                text: 'Wird anderen Mitarbeitenden im Gesamtplan statt des vollen Namens angezeigt (z. B. "A.M." oder "Anna"). Bleibt das Feld leer, wird der normale Name angezeigt.'
+                            } only %}
+                        </label>
                         <input id="staff-short-name" name="short_name" type="text" maxlength="32" placeholder="z. B. A. Meyer oder AM" value="{{ formValues.short_name }}">
                     </div>
                     <div class="form-field">

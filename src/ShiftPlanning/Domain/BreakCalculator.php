@@ -53,6 +53,9 @@ final readonly class BreakCalculator
         return $this->lookupAdultTableBreak($minutes, $mode);
     }
 
+    /**
+     * @param list<TimeRange> $additionalBlocks
+     */
     public function calculate(
         ?TimeRange $firstBlock,
         ?TimeRange $secondBlock,
@@ -61,6 +64,7 @@ final readonly class BreakCalculator
         ?string $note = null,
         ?string $facilityDayInfo = null,
         Minutes $manualCorrection = new Minutes(0),
+        array $additionalBlocks = [],
     ): BreakCalculationResult {
         $automaticBreak = $this->calculateAutomaticBreak(
             $firstBlock,
@@ -69,6 +73,7 @@ final readonly class BreakCalculator
             $mode,
             $note,
             $facilityDayInfo,
+            $additionalBlocks,
         );
 
         $totalBreak = Minutes::zero()->max($automaticBreak->add($manualCorrection));
@@ -80,6 +85,9 @@ final readonly class BreakCalculator
         );
     }
 
+    /**
+     * @param list<TimeRange> $additionalBlocks
+     */
     private function calculateAutomaticBreak(
         ?TimeRange $firstBlock,
         ?TimeRange $secondBlock,
@@ -87,6 +95,7 @@ final readonly class BreakCalculator
         BreakCalculationMode $mode,
         ?string $note,
         ?string $facilityDayInfo,
+        array $additionalBlocks = [],
     ): Minutes {
         if ($this->catalog->isFacilityFreeDay($facilityDayInfo)) {
             return Minutes::zero();
@@ -100,32 +109,82 @@ final readonly class BreakCalculator
         $validFirst = ($firstBlock !== null && $firstBlock->isValid()) ? $firstBlock : null;
         $validSecond = ($secondBlock !== null && $secondBlock->isValid()) ? $secondBlock : null;
 
-        $firstDuration = $validFirst !== null ? $validFirst->duration() : Minutes::zero();
-        $secondDuration = $validSecond !== null ? $validSecond->duration() : Minutes::zero();
+        /** @var list<TimeRange> $validAdditional */
+        $validAdditional = [];
+        foreach ($additionalBlocks as $extraBlock) {
+            if ($extraBlock->isValid()) {
+                $validAdditional[] = $extraBlock;
+            }
+        }
 
         $blockThreshold = $isYouth ? self::YOUTH_BLOCK_THRESHOLD_MINUTES : self::ADULT_BLOCK_THRESHOLD_MINUTES;
         $maxBreak = $isYouth ? self::YOUTH_MAX_BREAK_MINUTES : self::ADULT_MAX_BREAK_MINUTES;
 
-        // Fall B: Mindestens ein Block erreicht oder ueberschreitet die Block-Schwelle
-        if ($firstDuration->value >= $blockThreshold || $secondDuration->value >= $blockThreshold) {
-            $firstBreak = $this->lookupTableBreak($firstDuration, $isYouth, $mode);
-            $secondBreak = $this->lookupTableBreak($secondDuration, $isYouth, $mode);
+        if ($validAdditional === []) {
+            $firstDuration = $validFirst !== null ? $validFirst->duration() : Minutes::zero();
+            $secondDuration = $validSecond !== null ? $validSecond->duration() : Minutes::zero();
 
-            return $firstBreak->add($secondBreak)->min(new Minutes($maxBreak));
+            // Fall B: Mindestens ein Block erreicht oder ueberschreitet die Block-Schwelle
+            if ($firstDuration->value >= $blockThreshold || $secondDuration->value >= $blockThreshold) {
+                $firstBreak = $this->lookupTableBreak($firstDuration, $isYouth, $mode);
+                $secondBreak = $this->lookupTableBreak($secondDuration, $isYouth, $mode);
+
+                return $firstBreak->add($secondBreak)->min(new Minutes($maxBreak));
+            }
+
+            // Fall A: Beide Einzelbloecke liegen unterhalb der Block-Schwelle
+            $totalWorked = $firstDuration->add($secondDuration);
+            $tableBreak = $this->lookupTableBreak($totalWorked, $isYouth, $mode);
+
+            if ($validFirst !== null && $validSecond !== null) {
+                $gap = $validFirst->gapTo($validSecond);
+                if ($this->isGapCredited($gap->toSeconds())) {
+                    return Minutes::zero()->max($tableBreak->subtract($gap));
+                }
+            }
+
+            return $tableBreak;
         }
 
-        // Fall A: Beide Einzelbloecke liegen unterhalb der Block-Schwelle
-        $totalWorked = $firstDuration->add($secondDuration);
-        $tableBreak = $this->lookupTableBreak($totalWorked, $isYouth, $mode);
+        /** @var list<TimeRange> $allBlocks */
+        $allBlocks = [];
+        if ($validFirst !== null) {
+            $allBlocks[] = $validFirst;
+        }
+        if ($validSecond !== null) {
+            $allBlocks[] = $validSecond;
+        }
+        foreach ($validAdditional as $extraBlock) {
+            $allBlocks[] = $extraBlock;
+        }
 
-        if ($validFirst !== null && $validSecond !== null) {
-            $gap = $validFirst->gapTo($validSecond);
+        usort(
+            $allBlocks,
+            static fn (TimeRange $a, TimeRange $b): int => $a->start->toMinutesSinceMidnight() <=> $b->start->toMinutesSinceMidnight(),
+        );
+
+        $totalWorked = Minutes::zero();
+        $intrinsicBlockBreak = Minutes::zero();
+        foreach ($allBlocks as $block) {
+            $duration = $block->duration();
+            $totalWorked = $totalWorked->add($duration);
+            $intrinsicBlockBreak = $intrinsicBlockBreak->add($this->lookupTableBreak($duration, $isYouth, $mode));
+        }
+        $intrinsicBlockBreak = $intrinsicBlockBreak->min(new Minutes($maxBreak));
+
+        $creditedGapMinutes = Minutes::zero();
+        $blockCount = count($allBlocks);
+        for ($i = 1; $i < $blockCount; ++$i) {
+            $gap = $allBlocks[$i - 1]->gapTo($allBlocks[$i]);
             if ($this->isGapCredited($gap->toSeconds())) {
-                return Minutes::zero()->max($tableBreak->subtract($gap));
+                $creditedGapMinutes = $creditedGapMinutes->add($gap);
             }
         }
 
-        return $tableBreak;
+        $dayTableBreak = $this->lookupTableBreak($totalWorked, $isYouth, $mode);
+        $gapReducedDayBreak = Minutes::zero()->max($dayTableBreak->subtract($creditedGapMinutes));
+
+        return $intrinsicBlockBreak->max($gapReducedDayBreak)->min(new Minutes($maxBreak));
     }
 
     private function lookupAdultTableBreak(int $minutes, BreakCalculationMode $mode): Minutes

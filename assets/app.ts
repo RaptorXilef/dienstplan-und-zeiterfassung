@@ -7,6 +7,7 @@ import { initAccountForm } from './identity/account-form.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
+import { initScheduleActions } from './schedule/schedule-actions.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
@@ -74,6 +75,7 @@ function initWorkspace(): void {
   const scheduleRoot = document.querySelector<HTMLElement>('[data-schedule-matrix]');
   if (scheduleRoot) {
     initScheduleMatrix(scheduleRoot);
+    initScheduleActions(scheduleRoot);
   }
 
   const staffFormRoot = document.querySelector<HTMLElement>('[data-staff-form]');

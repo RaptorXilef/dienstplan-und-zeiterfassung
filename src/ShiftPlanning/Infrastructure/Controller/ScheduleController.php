@@ -10,6 +10,7 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -121,10 +122,19 @@ final class ScheduleController extends AbstractController
             || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
             || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject);
 
+        $linkedStaffId = $actor->getLinkedStaffId();
+        $canUseDirectShiftActions = $schedule->storageMode === FacilityStorageMode::Database
+            && $schedule->workspaceLoaded
+            && $linkedStaffId !== null
+            && in_array($actor->highestRole(), [UserRole::Mitarbeiter, UserRole::Planer, UserRole::Leitung], true);
+
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
             'isFileZipMode' => $schedule->storageMode === FacilityStorageMode::FileZip,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
+            'shiftChangeCsrfTokenId' => 'shift_change_submit_'.$parsedFacilityId->toString(),
+            'canUseDirectShiftActions' => $canUseDirectShiftActions,
+            'linkedStaffId' => $linkedStaffId?->toString(),
             'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
             'canViewAutomation' => $canViewAutomation,
             'canViewRequests' => $canViewRequests,
@@ -434,6 +444,9 @@ final class ScheduleController extends AbstractController
                     }
                 }
 
+                $additionalBlocks = $this->extractAdditionalBlockPairs($rawDayData, 'additionalBlocks');
+                $actualAdditionalBlocks = $this->extractAdditionalBlockPairs($rawDayData, 'actualAdditionalBlocks');
+
                 $days[$dayOfWeek] = new DayScheduleInput(
                     dayOfWeek: $dayOfWeek,
                     block1Start: $this->extractNullableString($rawDayData, 'block1Start'),
@@ -452,6 +465,8 @@ final class ScheduleController extends AbstractController
                     actualBreakCorrectionMinutes: $this->parseNullableIntValue($rawDayData['actualBreakCorrectionMinutes'] ?? null, 'Ist-Pausenkorrektur'),
                     actualCorrectionReason: $this->extractNullableString($rawDayData, 'actualCorrectionReason'),
                     dayEvents: $dayEvents,
+                    additionalBlocks: $additionalBlocks,
+                    actualAdditionalBlocks: $actualAdditionalBlocks,
                 );
             }
 
@@ -469,6 +484,37 @@ final class ScheduleController extends AbstractController
             'filterAreaId' => $filterAreaId,
             'requestedDetailLevel' => $requestedDetailLevel,
         ];
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     *
+     * @return list<array{start: ?string, end: ?string}>
+     */
+    private function extractAdditionalBlockPairs(array $data, string $key): array
+    {
+        if (!array_key_exists($key, $data) || $data[$key] === null) {
+            return [];
+        }
+
+        if (!is_array($data[$key])) {
+            throw new ScheduleInputValidationException(sprintf('Ungueltiges Format fuer %s.', $key));
+        }
+
+        $blocks = [];
+        foreach ($data[$key] as $rawBlock) {
+            if (!is_array($rawBlock)) {
+                continue;
+            }
+            $start = $this->extractNullableString($rawBlock, 'start');
+            $end = $this->extractNullableString($rawBlock, 'end');
+            if ($start === null && $end === null) {
+                continue;
+            }
+            $blocks[] = ['start' => $start, 'end' => $end];
+        }
+
+        return $blocks;
     }
 
     /**

@@ -190,7 +190,7 @@ final readonly class CoverageIntervalSplitter
     private function extractWorkingIntervals(DayEntryRecord $dayEntry): array
     {
         $raw = [];
-        foreach ([$dayEntry->block1, $dayEntry->block2] as $block) {
+        foreach ($dayEntry->allPlannedBlocks() as $block) {
             $range = $this->blockToRange($block);
             if ($range !== null) {
                 $raw[] = $range;

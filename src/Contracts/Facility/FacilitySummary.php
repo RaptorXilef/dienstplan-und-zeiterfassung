@@ -41,6 +41,7 @@ final readonly class FacilitySummary
         ?string $typeLabel = null,
         public array $customQualifications = [],
         public array $customKitaRoles = [],
+        public bool $employeesCanViewTeamSchedule = true,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')
