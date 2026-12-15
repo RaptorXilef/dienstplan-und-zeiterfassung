@@ -1,5 +1,12 @@
 import { formatSignedMinutes, normalizeTimeInput, parseSignedMinutes } from './time-input.ts';
-import type { DayDetailState, DayEventDto, DayEventTemplateDto, FacilityAreaOption, ShiftBlockPair } from './types.ts';
+import type {
+  DayDetailState,
+  DayEventDto,
+  DayEventTemplateDto,
+  FacilityAreaOption,
+  KeywordColorGroup,
+  ShiftBlockPair,
+} from './types.ts';
 
 export interface DayDetailDialogContext {
   employeeName: string;
@@ -9,6 +16,8 @@ export interface DayDetailDialogContext {
   canEditOvertime: boolean;
   templates: DayEventTemplateDto[];
   areas: FacilityAreaOption[];
+  keywordGroups: KeywordColorGroup[];
+  suggestedNotes: string[];
   onApply: (nextState: DayDetailState, nextWeeklyWorkDaysOverride: number | null) => void;
 }
 
@@ -28,25 +37,53 @@ function parseTimeToMinutes(value: string): number | null {
   return hour * 60 + minute;
 }
 
+function appendTokenToNote(currentRaw: string, code: string): string {
+  const trimmedCode = code.trim();
+  if (trimmedCode === '') {
+    return currentRaw.trim();
+  }
+
+  const existingTokens = currentRaw
+    .split('|')
+    .map((part) => part.trim())
+    .filter((part) => part !== '');
+
+  if (existingTokens.length === 0) {
+    return trimmedCode;
+  }
+
+  return [...existingTokens, trimmedCode].join(' | ');
+}
+
 export class DayDetailDialogController {
   private readonly dialog: HTMLDialogElement;
   private readonly form: HTMLFormElement;
   private readonly heading: HTMLElement;
   private readonly subheading: HTMLElement;
   private readonly errorBox: HTMLElement;
+  private readonly block1StartInput: HTMLInputElement;
+  private readonly block1EndInput: HTMLInputElement;
   private readonly block2StartInput: HTMLInputElement;
   private readonly block2EndInput: HTMLInputElement;
   private readonly additionalBlocksListEl: HTMLElement | null;
   private readonly additionalBlockAddBtn: HTMLButtonElement | null;
+  private readonly dayNoteInput: HTMLInputElement;
+  private readonly noteAppendSelect: HTMLSelectElement | null;
+  private readonly noteAppendBtn: HTMLButtonElement | null;
+  private readonly noteQuickPills: HTMLButtonElement[];
   private readonly manualBreakInput: HTMLInputElement;
+  private readonly timesheetRemarkOverrideInput: HTMLInputElement | null;
   private readonly weeklyHoursInput: HTMLInputElement;
   private readonly weeklyWorkDaysInput: HTMLInputElement;
   private readonly overtimeDecimalInput: HTMLInputElement | null;
   private readonly overtimeTimeInput: HTMLInputElement | null;
+  private readonly actualDetailsEl: HTMLDetailsElement | null;
   private readonly actualBlock1StartInput: HTMLInputElement | null;
   private readonly actualBlock1EndInput: HTMLInputElement | null;
   private readonly actualBlock2StartInput: HTMLInputElement | null;
   private readonly actualBlock2EndInput: HTMLInputElement | null;
+  private readonly actualAdditionalBlocksListEl: HTMLElement | null;
+  private readonly actualAdditionalBlockAddBtn: HTMLButtonElement | null;
   private readonly actualBreakInput: HTMLInputElement | null;
   private readonly actualReasonInput: HTMLInputElement | null;
   private readonly eventsListEl: HTMLElement | null;
@@ -64,14 +101,18 @@ export class DayDetailDialogController {
   private activeContext: DayDetailDialogContext | null = null;
   private workingEvents: DayEventDto[] = [];
   private workingAdditionalBlocks: ShiftBlockPair[] = [];
+  private workingActualAdditionalBlocks: ShiftBlockPair[] = [];
 
   public constructor(dialog: HTMLDialogElement) {
     const form = dialog.querySelector<HTMLFormElement>('[data-day-detail-form]');
     const heading = dialog.querySelector<HTMLElement>('[data-dialog-heading]');
     const subheading = dialog.querySelector<HTMLElement>('[data-dialog-subheading]');
     const errorBox = dialog.querySelector<HTMLElement>('[data-dialog-error]');
+    const block1StartInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="block1Start"]');
+    const block1EndInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="block1End"]');
     const block2StartInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="block2Start"]');
     const block2EndInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="block2End"]');
+    const dayNoteInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="dayNote"]');
     const manualBreakInput = dialog.querySelector<HTMLInputElement>(
       '[data-dialog-field="manualBreakCorrectionMinutes"]'
     );
@@ -83,8 +124,11 @@ export class DayDetailDialogController {
       !heading ||
       !subheading ||
       !errorBox ||
+      !block1StartInput ||
+      !block1EndInput ||
       !block2StartInput ||
       !block2EndInput ||
+      !dayNoteInput ||
       !manualBreakInput ||
       !weeklyHoursInput ||
       !weeklyWorkDaysInput
@@ -97,11 +141,20 @@ export class DayDetailDialogController {
     this.heading = heading;
     this.subheading = subheading;
     this.errorBox = errorBox;
+    this.block1StartInput = block1StartInput;
+    this.block1EndInput = block1EndInput;
     this.block2StartInput = block2StartInput;
     this.block2EndInput = block2EndInput;
     this.additionalBlocksListEl = dialog.querySelector<HTMLElement>('[data-additional-blocks-list]');
     this.additionalBlockAddBtn = dialog.querySelector<HTMLButtonElement>('[data-additional-block-add]');
+    this.dayNoteInput = dayNoteInput;
+    this.noteAppendSelect = dialog.querySelector<HTMLSelectElement>('[data-note-append-select]');
+    this.noteAppendBtn = dialog.querySelector<HTMLButtonElement>('[data-note-append-btn]');
+    this.noteQuickPills = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-note-quick-pill]'));
     this.manualBreakInput = manualBreakInput;
+    this.timesheetRemarkOverrideInput = dialog.querySelector<HTMLInputElement>(
+      '[data-dialog-field="timesheetRemarkOverride"]'
+    );
     this.weeklyHoursInput = weeklyHoursInput;
     this.weeklyWorkDaysInput = weeklyWorkDaysInput;
     this.overtimeDecimalInput = dialog.querySelector<HTMLInputElement>(
@@ -110,10 +163,13 @@ export class DayDetailDialogController {
     this.overtimeTimeInput = dialog.querySelector<HTMLInputElement>(
       '[data-dialog-field="manualOvertimeCorrectionTime"]'
     );
+    this.actualDetailsEl = dialog.querySelector<HTMLDetailsElement>('[data-actual-details]');
     this.actualBlock1StartInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock1Start"]');
     this.actualBlock1EndInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock1End"]');
     this.actualBlock2StartInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock2Start"]');
     this.actualBlock2EndInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="actualBlock2End"]');
+    this.actualAdditionalBlocksListEl = dialog.querySelector<HTMLElement>('[data-actual-additional-blocks-list]');
+    this.actualAdditionalBlockAddBtn = dialog.querySelector<HTMLButtonElement>('[data-actual-additional-block-add]');
     this.actualBreakInput = dialog.querySelector<HTMLInputElement>(
       '[data-dialog-field="actualBreakCorrectionMinutes"]'
     );
@@ -138,14 +194,24 @@ export class DayDetailDialogController {
     this.activeContext = context;
     this.workingEvents = context.state.dayEvents.map((ev) => ({ ...ev }));
     this.workingAdditionalBlocks = context.state.additionalBlocks.map((b) => ({ ...b }));
+    this.workingActualAdditionalBlocks = context.state.actualAdditionalBlocks.map((b) => ({ ...b }));
     this.heading.textContent = `Tagesdetails: ${context.employeeName}`;
     this.subheading.textContent = context.weekdayLabel;
     this.clearError();
 
+    this.block1StartInput.value = context.state.block1Start;
+    this.block1EndInput.value = context.state.block1End;
     this.block2StartInput.value = context.state.block2Start;
     this.block2EndInput.value = context.state.block2End;
     this.renderAdditionalBlocks();
+
+    this.dayNoteInput.value = context.state.dayNote;
+    this.populateNoteAppendOptions(context.keywordGroups, context.suggestedNotes);
+
     this.manualBreakInput.value = String(context.state.manualBreakCorrectionMinutes);
+    if (this.timesheetRemarkOverrideInput) {
+      this.timesheetRemarkOverrideInput.value = context.state.timesheetRemarkOverride;
+    }
     this.weeklyHoursInput.value =
       context.state.weeklyHoursOverride !== null ? String(context.state.weeklyHoursOverride) : '';
     this.weeklyWorkDaysInput.value =
@@ -171,6 +237,7 @@ export class DayDetailDialogController {
     if (this.actualBlock2EndInput) {
       this.actualBlock2EndInput.value = context.state.actualBlock2End;
     }
+    this.renderActualAdditionalBlocks();
     if (this.actualBreakInput) {
       this.actualBreakInput.value =
         context.state.actualBreakCorrectionMinutes !== null ? String(context.state.actualBreakCorrectionMinutes) : '';
@@ -179,17 +246,31 @@ export class DayDetailDialogController {
       this.actualReasonInput.value = context.state.actualCorrectionReason;
     }
 
+    if (this.actualDetailsEl) {
+      const hasAnyActualData =
+        context.state.actualBlock1Start !== '' ||
+        context.state.actualBlock1End !== '' ||
+        context.state.actualBlock2Start !== '' ||
+        context.state.actualBlock2End !== '' ||
+        context.state.actualAdditionalBlocks.length > 0 ||
+        context.state.actualBreakCorrectionMinutes !== null ||
+        context.state.actualCorrectionReason !== '';
+      this.actualDetailsEl.open = hasAnyActualData;
+    }
+
     this.populateEventControls(context.templates, context.areas);
     this.renderWorkingEvents();
 
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
-    this.block2StartInput.focus();
+    this.block1StartInput.focus();
   }
 
   private bindEvents(): void {
     const timeInputs = [
+      this.block1StartInput,
+      this.block1EndInput,
       this.block2StartInput,
       this.block2EndInput,
       this.actualBlock1StartInput,
@@ -208,6 +289,28 @@ export class DayDetailDialogController {
       });
     }
 
+    if (this.noteAppendBtn && this.noteAppendSelect) {
+      this.noteAppendBtn.addEventListener('click', () => {
+        const selectedCode = this.noteAppendSelect?.value ?? '';
+        if (selectedCode.trim() === '') {
+          return;
+        }
+        this.dayNoteInput.value = appendTokenToNote(this.dayNoteInput.value, selectedCode);
+        this.dayNoteInput.focus();
+      });
+    }
+
+    for (const pill of this.noteQuickPills) {
+      pill.addEventListener('click', () => {
+        const code = pill.dataset.noteQuickPill ?? '';
+        if (code === '') {
+          return;
+        }
+        this.dayNoteInput.value = appendTokenToNote(this.dayNoteInput.value, code);
+        this.dayNoteInput.focus();
+      });
+    }
+
     if (this.eventTemplateSelect) {
       this.eventTemplateSelect.addEventListener('change', () => {
         this.syncTemplateSelection();
@@ -222,6 +325,14 @@ export class DayDetailDialogController {
       });
     }
 
+    if (this.actualAdditionalBlockAddBtn) {
+      this.actualAdditionalBlockAddBtn.addEventListener('click', () => {
+        this.syncActualAdditionalBlocksFromDom();
+        this.workingActualAdditionalBlocks.push({ start: '', end: '' });
+        this.renderActualAdditionalBlocks();
+      });
+    }
+
     if (this.eventAddButton) {
       this.eventAddButton.addEventListener('click', () => {
         this.handleAddEvent();
@@ -232,6 +343,46 @@ export class DayDetailDialogController {
       event.preventDefault();
       this.handleSubmit();
     });
+  }
+
+  private populateNoteAppendOptions(keywordGroups: KeywordColorGroup[], suggestedNotes: string[]): void {
+    const select = this.noteAppendSelect;
+    if (!select) {
+      return;
+    }
+
+    const seen = new Set<string>();
+    const options: HTMLOptionElement[] = [];
+
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = '-- Code auswaehlen --';
+    options.push(placeholder);
+
+    const pushOption = (rawCode: string, labelSuffix = ''): void => {
+      const code = rawCode.trim();
+      const key = code.toLowerCase();
+      if (code === '' || seen.has(key)) {
+        return;
+      }
+      seen.add(key);
+      const option = document.createElement('option');
+      option.value = code;
+      option.textContent = labelSuffix !== '' ? `${code} (${labelSuffix})` : code;
+      options.push(option);
+    };
+
+    for (const group of keywordGroups) {
+      for (const kw of group.keywords) {
+        pushOption(kw, group.label);
+      }
+    }
+
+    for (const note of suggestedNotes) {
+      pushOption(note);
+    }
+
+    select.replaceChildren(...options);
   }
 
   private populateEventControls(templates: DayEventTemplateDto[], areas: FacilityAreaOption[]): void {
@@ -483,7 +634,7 @@ export class DayDetailDialogController {
       const blockNumber = index + 3;
 
       const row = document.createElement('div');
-      row.className = 'form-row schedule-additional-block-row';
+      row.className = 'schedule-dialog-block-row has-remove';
       row.dataset.additionalBlockRow = String(index);
 
       const startField = document.createElement('div');
@@ -491,7 +642,7 @@ export class DayDetailDialogController {
       const startLabel = document.createElement('label');
       const startId = `dialog-additional-block-${blockNumber}-start`;
       startLabel.htmlFor = startId;
-      startLabel.textContent = `Dienstblock ${blockNumber} von (HH:MM)`;
+      startLabel.textContent = `Block ${blockNumber} von (HH:MM)`;
       const startInput = document.createElement('input');
       startInput.id = startId;
       startInput.type = 'text';
@@ -510,7 +661,7 @@ export class DayDetailDialogController {
       const endLabel = document.createElement('label');
       const endId = `dialog-additional-block-${blockNumber}-end`;
       endLabel.htmlFor = endId;
-      endLabel.textContent = `Dienstblock ${blockNumber} bis (HH:MM)`;
+      endLabel.textContent = `Block ${blockNumber} bis (HH:MM)`;
       const endInput = document.createElement('input');
       endInput.id = endId;
       endInput.type = 'text';
@@ -541,6 +692,103 @@ export class DayDetailDialogController {
     container.replaceChildren(...nodes);
   }
 
+  private syncActualAdditionalBlocksFromDom(): void {
+    const container = this.actualAdditionalBlocksListEl;
+    if (!container) {
+      return;
+    }
+
+    const rows = container.querySelectorAll<HTMLElement>('[data-actual-additional-block-row]');
+    const next: ShiftBlockPair[] = [];
+    for (const row of rows) {
+      const startInput = row.querySelector<HTMLInputElement>('[data-actual-additional-block-start]');
+      const endInput = row.querySelector<HTMLInputElement>('[data-actual-additional-block-end]');
+      next.push({
+        start: normalizeTimeInput(startInput?.value ?? ''),
+        end: normalizeTimeInput(endInput?.value ?? ''),
+      });
+    }
+    this.workingActualAdditionalBlocks = next;
+  }
+
+  private renderActualAdditionalBlocks(): void {
+    const container = this.actualAdditionalBlocksListEl;
+    if (!container) {
+      return;
+    }
+
+    if (this.workingActualAdditionalBlocks.length === 0) {
+      container.replaceChildren();
+      return;
+    }
+
+    const nodes: HTMLDivElement[] = [];
+    for (let index = 0; index < this.workingActualAdditionalBlocks.length; index += 1) {
+      const pair = this.workingActualAdditionalBlocks[index];
+      if (!pair) {
+        continue;
+      }
+      const blockNumber = index + 3;
+
+      const row = document.createElement('div');
+      row.className = 'schedule-dialog-block-row has-remove';
+      row.dataset.actualAdditionalBlockRow = String(index);
+
+      const startField = document.createElement('div');
+      startField.className = 'form-field';
+      const startLabel = document.createElement('label');
+      const startId = `dialog-actual-additional-block-${blockNumber}-start`;
+      startLabel.htmlFor = startId;
+      startLabel.textContent = `Ist-Block ${blockNumber} von (HH:MM)`;
+      const startInput = document.createElement('input');
+      startInput.id = startId;
+      startInput.type = 'text';
+      startInput.inputMode = 'numeric';
+      startInput.maxLength = 5;
+      startInput.placeholder = 'z. B. 16:15';
+      startInput.dataset.actualAdditionalBlockStart = '';
+      startInput.value = pair.start;
+      startInput.addEventListener('blur', () => {
+        startInput.value = normalizeTimeInput(startInput.value);
+      });
+      startField.append(startLabel, startInput);
+
+      const endField = document.createElement('div');
+      endField.className = 'form-field';
+      const endLabel = document.createElement('label');
+      const endId = `dialog-actual-additional-block-${blockNumber}-end`;
+      endLabel.htmlFor = endId;
+      endLabel.textContent = `Ist-Block ${blockNumber} bis (HH:MM)`;
+      const endInput = document.createElement('input');
+      endInput.id = endId;
+      endInput.type = 'text';
+      endInput.inputMode = 'numeric';
+      endInput.maxLength = 5;
+      endInput.placeholder = 'z. B. 17:30';
+      endInput.dataset.actualAdditionalBlockEnd = '';
+      endInput.value = pair.end;
+      endInput.addEventListener('blur', () => {
+        endInput.value = normalizeTimeInput(endInput.value);
+      });
+      endField.append(endLabel, endInput);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'btn btn-danger';
+      removeBtn.textContent = 'Entfernen';
+      removeBtn.addEventListener('click', () => {
+        this.syncActualAdditionalBlocksFromDom();
+        this.workingActualAdditionalBlocks.splice(index, 1);
+        this.renderActualAdditionalBlocks();
+      });
+
+      row.append(startField, endField, removeBtn);
+      nodes.push(row);
+    }
+
+    container.replaceChildren(...nodes);
+  }
+
   private handleSubmit(): void {
     const context = this.activeContext;
     if (!context) {
@@ -548,6 +796,8 @@ export class DayDetailDialogController {
       return;
     }
 
+    const block1Start = normalizeTimeInput(this.block1StartInput.value);
+    const block1End = normalizeTimeInput(this.block1EndInput.value);
     const block2Start = normalizeTimeInput(this.block2StartInput.value);
     const block2End = normalizeTimeInput(this.block2EndInput.value);
 
@@ -564,6 +814,9 @@ export class DayDetailDialogController {
       }
       additionalBlocks.push({ start: pair.start, end: pair.end });
     }
+
+    const dayNote = this.dayNoteInput.value.trim();
+    const timesheetRemarkOverride = (this.timesheetRemarkOverrideInput?.value ?? '').trim();
 
     const manualBreakRaw = this.manualBreakInput.value.trim();
     const manualBreak = manualBreakRaw === '' ? 0 : Number.parseInt(manualBreakRaw, 10);
@@ -619,17 +872,70 @@ export class DayDetailDialogController {
     const actualBlock2Start = normalizeTimeInput(this.actualBlock2StartInput?.value ?? '');
     const actualBlock2End = normalizeTimeInput(this.actualBlock2EndInput?.value ?? '');
 
+    this.syncActualAdditionalBlocksFromDom();
+    const actualAdditionalBlocks: ShiftBlockPair[] = [];
+    for (let index = 0; index < this.workingActualAdditionalBlocks.length; index += 1) {
+      const pair = this.workingActualAdditionalBlocks[index];
+      if (!pair || (pair.start === '' && pair.end === '')) {
+        continue;
+      }
+      if ((pair.start !== '') !== (pair.end !== '')) {
+        this.expandActualDetailsOnError();
+        this.showError(`Fuer Ist-Block ${index + 3} muessen Beginn und Ende gemeinsam angegeben werden.`);
+        return;
+      }
+      actualAdditionalBlocks.push({ start: pair.start, end: pair.end });
+    }
+
     if ((actualBlock1Start !== '') !== (actualBlock1End !== '')) {
-      this.showError('Fuer Ist Block 1 muessen Beginn und Ende gemeinsam angegeben werden.');
+      this.expandActualDetailsOnError();
+      this.showError('Fuer Ist-Block 1 muessen Beginn und Ende gemeinsam angegeben werden.');
       return;
     }
     if ((actualBlock2Start !== '') !== (actualBlock2End !== '')) {
-      this.showError('Fuer Ist Block 2 muessen Beginn und Ende gemeinsam angegeben werden.');
+      this.expandActualDetailsOnError();
+      this.showError('Fuer Ist-Block 2 muessen Beginn und Ende gemeinsam angegeben werden.');
       return;
     }
-    if (actualBlock2Start !== '' && actualBlock1Start === '') {
-      this.showError('Fuer Ist Block 2 muss zuerst Ist Block 1 angegeben werden.');
+    if ((actualBlock2Start !== '' || actualAdditionalBlocks.length > 0) && actualBlock1Start === '') {
+      this.expandActualDetailsOnError();
+      this.showError('Fuer weitere Ist-Bloecke muss zuerst Ist-Block 1 angegeben werden.');
       return;
+    }
+
+    // Validate chronological non-overlap across all actual correction blocks
+    const actualSequence: Array<{ number: number; start: number; end: number; label: string }> = [];
+    const rawActualBlocks: Array<{ number: number; start: string; end: string }> = [];
+    if (actualBlock1Start !== '' && actualBlock1End !== '') {
+      rawActualBlocks.push({ number: 1, start: actualBlock1Start, end: actualBlock1End });
+    }
+    if (actualBlock2Start !== '' && actualBlock2End !== '') {
+      rawActualBlocks.push({ number: 2, start: actualBlock2Start, end: actualBlock2End });
+    }
+    for (let idx = 0; idx < actualAdditionalBlocks.length; idx += 1) {
+      const extra = actualAdditionalBlocks[idx];
+      if (extra) {
+        rawActualBlocks.push({ number: idx + 3, start: extra.start, end: extra.end });
+      }
+    }
+
+    for (const block of rawActualBlocks) {
+      const startMin = parseTimeToMinutes(block.start);
+      const endMin = parseTimeToMinutes(block.end);
+      if (startMin === null || endMin === null || endMin <= startMin) {
+        this.expandActualDetailsOnError();
+        this.showError(`Ist-Block ${block.number}: Die Endzeit muss nach der Startzeit liegen.`);
+        return;
+      }
+      const prev = actualSequence[actualSequence.length - 1];
+      if (prev && startMin < prev.end) {
+        this.expandActualDetailsOnError();
+        this.showError(
+          `Ist-Block ${block.number} (${block.start}-${block.end}) beginnt vor Ende von Ist-Block ${prev.number} (${prev.label}).`
+        );
+        return;
+      }
+      actualSequence.push({ number: block.number, start: startMin, end: endMin, label: `${block.start}-${block.end}` });
     }
 
     let actualBreakCorrectionMinutes: number | null = null;
@@ -637,6 +943,7 @@ export class DayDetailDialogController {
     if (actualBreakRaw !== '') {
       const parsedActualBreak = Number.parseInt(actualBreakRaw, 10);
       if (!Number.isInteger(parsedActualBreak) || parsedActualBreak < -480 || parsedActualBreak > 480) {
+        this.expandActualDetailsOnError();
         this.showError('Die Ist-Pausenkorrektur muss zwischen -480 und 480 Minuten liegen.');
         return;
       }
@@ -650,9 +957,13 @@ export class DayDetailDialogController {
 
     context.onApply(
       {
+        block1Start,
+        block1End,
         block2Start,
         block2End,
         additionalBlocks,
+        dayNote,
+        timesheetRemarkOverride,
         manualBreakCorrectionMinutes: manualBreak,
         manualOvertimeCorrectionDecimal: overtimeDecimal,
         manualOvertimeCorrectionMinutes: overtimeMinutes,
@@ -661,6 +972,7 @@ export class DayDetailDialogController {
         actualBlock1End,
         actualBlock2Start: actualBlock1Start !== '' ? actualBlock2Start : '',
         actualBlock2End: actualBlock1Start !== '' ? actualBlock2End : '',
+        actualAdditionalBlocks: actualBlock1Start !== '' ? actualAdditionalBlocks : [],
         actualBreakCorrectionMinutes: actualBlock1Start !== '' ? actualBreakCorrectionMinutes : null,
         actualCorrectionReason: actualBlock1Start !== '' ? actualCorrectionReason : '',
         dayEvents: this.workingEvents.map((ev) => ({ ...ev })),
@@ -669,9 +981,16 @@ export class DayDetailDialogController {
     );
   }
 
+  private expandActualDetailsOnError(): void {
+    if (this.actualDetailsEl) {
+      this.actualDetailsEl.open = true;
+    }
+  }
+
   private showError(message: string): void {
     this.errorBox.textContent = message;
     this.errorBox.hidden = false;
+    this.errorBox.scrollIntoView({ block: 'nearest' });
   }
 
   private clearError(): void {

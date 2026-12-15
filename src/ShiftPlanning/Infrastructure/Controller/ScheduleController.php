@@ -446,6 +446,7 @@ final class ScheduleController extends AbstractController
 
                 $additionalBlocks = $this->extractAdditionalBlockPairs($rawDayData, 'additionalBlocks');
                 $actualAdditionalBlocks = $this->extractAdditionalBlockPairs($rawDayData, 'actualAdditionalBlocks');
+                $hasTimesheetRemarkOverride = array_key_exists('timesheetRemarkOverride', $rawDayData);
 
                 $days[$dayOfWeek] = new DayScheduleInput(
                     dayOfWeek: $dayOfWeek,
@@ -467,6 +468,8 @@ final class ScheduleController extends AbstractController
                     dayEvents: $dayEvents,
                     additionalBlocks: $additionalBlocks,
                     actualAdditionalBlocks: $actualAdditionalBlocks,
+                    timesheetRemarkOverride: $hasTimesheetRemarkOverride ? $this->extractNullableString($rawDayData, 'timesheetRemarkOverride') : null,
+                    hasTimesheetRemarkOverride: $hasTimesheetRemarkOverride,
                 );
             }
 

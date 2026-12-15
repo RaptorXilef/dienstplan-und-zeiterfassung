@@ -206,4 +206,83 @@ final class DailyWorkTimeCalculatorTest extends TestCase
         self::assertSame(0, $result->breakTime->value);
         self::assertSame(555, $result->netTime->value);
     }
+
+    public function testCompositeNotesCalculateWorkTimeAndBreakExemptionsCorrectly(): void
+    {
+        // "MPA | DB | Jour-Fixe": normal work hours with regular 30m break
+        $infoResult = $this->calculator->calculate(
+            entry: new DailyShiftEntry(
+                firstBlock: TimeRange::fromStrings('08:00', '16:30'),
+                note: 'MPA | DB | Jour-Fixe',
+            ),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(510, $infoResult->grossTime->value);
+        self::assertSame(30, $infoResult->breakTime->value);
+        self::assertSame(480, $infoResult->netTime->value);
+        self::assertSame(AbsenceCategory::InfoOnly, $infoResult->absenceCategory);
+
+        // "ohnePause | Dienstberatung": 0m break, full 8h30 net
+        $noBreakResult = $this->calculator->calculate(
+            entry: new DailyShiftEntry(
+                firstBlock: TimeRange::fromStrings('08:00', '16:30'),
+                note: 'ohnePause | Dienstberatung',
+            ),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(510, $noBreakResult->grossTime->value);
+        self::assertSame(0, $noBreakResult->breakTime->value);
+        self::assertSame(510, $noBreakResult->netTime->value);
+
+        // "W1 | Urlaub 0,5" + 4h work -> 8h gross, 0m break, 8h net
+        $partialResult = $this->calculator->calculate(
+            entry: new DailyShiftEntry(
+                firstBlock: TimeRange::fromStrings('08:00', '12:00'),
+                note: 'W1 | Urlaub 0,5',
+            ),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(480, $partialResult->grossTime->value);
+        self::assertSame(0, $partialResult->breakTime->value);
+        self::assertSame(480, $partialResult->netTime->value);
+        self::assertSame(AbsenceCategory::PartialHalf, $partialResult->absenceCategory);
+    }
+
+    public function testThreeActualCorrectionBlocksOverridePlanAndComputeExactNineHoursFifteenNet(): void
+    {
+        $entry = new DailyShiftEntry(
+            firstBlock: TimeRange::fromStrings('08:00', '14:00'),
+            actualFirstBlock: TimeRange::fromStrings('07:30', '13:30'),
+            actualSecondBlock: TimeRange::fromStrings('14:00', '16:00'),
+            actualAdditionalBlocks: [
+                TimeRange::fromStrings('16:15', '17:30'),
+            ],
+        );
+
+        $result = $this->calculator->calculate(
+            entry: $entry,
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+
+        // Original planned block remains untouched
+        self::assertNotNull($entry->firstBlock);
+        self::assertSame('08:00', $entry->firstBlock->start->format());
+        self::assertSame('14:00', $entry->firstBlock->end->format());
+        self::assertCount(3, $entry->allEffectiveBlocks());
+
+        // 360m + 120m + 75m = 555m (9h15); gaps 30m + 15m = 45m fully cover statutory 45m break -> 0m extra break
+        self::assertSame(555, $result->workedTime->value);
+        self::assertSame(555, $result->grossTime->value);
+        self::assertSame(0, $result->automaticBreakTime->value);
+        self::assertSame(0, $result->breakTime->value);
+        self::assertSame(555, $result->netTime->value);
+    }
 }

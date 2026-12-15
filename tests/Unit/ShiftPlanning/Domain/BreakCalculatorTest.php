@@ -185,6 +185,9 @@ final class BreakCalculatorTest extends TestCase
         yield 'full paid absence Urlaub' => ['Urlaub', null, 0, 0];
         yield '0h absence Ueberstunden' => ['Ueberstunden', null, 0, 0];
         yield '0h target reduction Schule' => ['Schule', null, 0, 0];
+        yield 'composite ohnePause with Dienstberatung' => ['ohnePause | Dienstberatung', null, 0, 0];
+        yield 'composite W1 with Urlaub' => ['W1 | Urlaub', null, 0, 0];
+        yield 'composite partial vacation with ohnePause' => ['W1 | Urlaub 0,5 | ohnePause', null, 0, 0];
     }
 
     public function testManualBreakCorrectionOnRegularDayAndNonNegativeClamp(): void

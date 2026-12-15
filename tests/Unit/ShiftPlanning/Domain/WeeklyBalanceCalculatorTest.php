@@ -223,4 +223,37 @@ final class WeeklyBalanceCalculatorTest extends TestCase
         self::assertSame(0, $result->dailyTargets[0]->value);
         self::assertSame(0, $result->weeklyActual->value);
     }
+
+    public function testCompositePipeSeparatedNotesDeductAccountsIncrementCountersAndReduceWorkdays(): void
+    {
+        // Mon: "W1 | Urlaub" -> FullPaid, deducts 1.0 leave day
+        // Tue: "Springer Mitte | Krank" -> FullPaid, increments K counter by 1
+        // Wed: "W1 | Urlaub 0,5" + 5h work -> PartialHalf, deducts 0.5 leave day
+        // Thu: "W1 | Schule" -> reduces effective workdays from 5 to 4 (dailyTarget = 40h / 4 = 10h = 600m)
+        // Fri: "ohnePause | Dienstberatung" + 10h work (08:00-18:00) -> 0m break, 600m net
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(note: 'W1 | Urlaub'),
+                new DailyShiftEntry(note: 'Springer Mitte | Krank'),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '13:00'), note: 'W1 | Urlaub 0,5'),
+                new DailyShiftEntry(note: 'W1 | Schule'),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '18:00'), note: 'ohnePause | Dienstberatung'),
+            ],
+            previousAccounts: new RollingAccounts(vacationDays: 30.0, azvDays: 2.0, regenerationDays: 2.0),
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(4, $result->effectiveWorkdays);
+        self::assertSame(600, $result->dailyTargets[0]->value);
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2400, $result->weeklyActual->value);
+        self::assertSame(0, $result->weeklyDelta->value);
+        self::assertSame(28.5, $result->accounts->vacationDays);
+        self::assertSame(1, $result->weeklyCounters->krank);
+        self::assertSame(1, $result->annualCounters->krank);
+        self::assertSame(0, $result->dailyResults[4]->breakTime->value);
+    }
 }

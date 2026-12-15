@@ -106,6 +106,13 @@
 - [x] In-App-Benachrichtigungszentrum (**Glocke** im Header inkl. Ungelesen-Zaehler, Verlauf & Direktlinks)
 - [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 2 & `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitt 1
 
+### Phase 10B.2: Kombi-Tagesnotizen (`|`), geraeumiges Tagesdetails-`<dialog>` & beliebige Ist-Korrektur-Bloecke (`3+`)
+
+- [x] Multi-Token `|`-getrennte Tagesnotizen/Codes (`"W1 | Urlaub"`, `"Springer Mitte | Krank"`, `"MPA | DB | Jour-Fixe"`, `"ohnePause | Dienstberatung"`) durchgaengig in Rechenkern, Pausen, Konten/Zaehlern, DSGVO-Maskierung, Zeiterfassung, Gruppenabdeckung, Auto-Scheduler-Schutz & Keyword-Farben
+- [x] Geraeumiges, 5-teiliges "Tagesdetails"-`<dialog>` mit Sticky-Header/-Footer, 2-Spalten-Desktop-Grid, Quick-Append-Code-Helfer & `timesheetRemarkOverride`
+- [x] Beliebig viele (`3+`) Ist-Korrektur-Zeitbloecke (`actualAdditionalBlocks`) End-to-End inkl. `ShiftValidator`-Pruefung, Matrix-Badge (`+1`), DB-/FileZip-Roundtrip & Zeiterfassung
+- [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 2b
+
 ### Phase 10C: Einrichtungs-Kiosk- / Karten-Login mit PIN & 1:1-Profilbildern
 
 - [ ] Dedizierte Einrichtungs-Loginseite mit Mehrspalten-Karten-Grid (alphabetisch / zuletzt eingeloggt, letzte Karte = normaler Login)

@@ -31,6 +31,8 @@ final readonly class DayScheduleInput
         public ?array $dayEvents = null,
         public array $additionalBlocks = [],
         public array $actualAdditionalBlocks = [],
+        public ?string $timesheetRemarkOverride = null,
+        public bool $hasTimesheetRemarkOverride = false,
     ) {
     }
 }

@@ -39,13 +39,14 @@ final readonly class CoverageIntervalSplitter
 
     public function isNonGroupCoverageWorkNote(?string $dayNote): bool
     {
-        if ($dayNote === null) {
-            return false;
+        foreach ($this->absenceCatalog->splitTokens($dayNote) as $token) {
+            $normalized = $this->absenceCatalog->normalize($token);
+            if (isset(self::NON_GROUP_COVERAGE_WORK_NOTES[$normalized])) {
+                return true;
+            }
         }
 
-        $normalized = $this->absenceCatalog->normalize($dayNote);
-
-        return isset(self::NON_GROUP_COVERAGE_WORK_NOTES[$normalized]);
+        return false;
     }
 
     public function splitDay(

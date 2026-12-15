@@ -79,10 +79,19 @@ final readonly class NonFacilityDayRuleRecord
             return false;
         }
 
-        $normalizedNote = self::normalizeText($dayNote);
         $normalizedLabel = self::normalizeText($this->label);
+        if ($normalizedLabel === '') {
+            return false;
+        }
 
-        return $normalizedNote !== '' && $normalizedNote === $normalizedLabel;
+        foreach (explode('|', $dayNote) as $segment) {
+            $normalizedToken = self::normalizeText($segment);
+            if ($normalizedToken !== '' && $normalizedToken === $normalizedLabel) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

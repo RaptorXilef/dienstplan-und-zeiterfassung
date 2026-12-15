@@ -7,6 +7,9 @@ namespace App\Tests\Unit\Automation;
 use App\Automation\Domain\CoverageIntervalSplitter;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
+use App\Contracts\Workspace\NonFacilityDayKind;
+use App\Contracts\Workspace\NonFacilityDayMode;
+use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
@@ -244,6 +247,60 @@ final class CoverageIntervalSplitterTest extends TestCase
         ];
         self::assertSame($expected, $result->intervalsForScope($group1));
         self::assertSame($expected, $result->intervalsForScope(null));
+    }
+
+    public function testCompositePipeSeparatedNotesExcludeMpaHomeofficeAbsencesAndExternalWorkDaysFromCoverage(): void
+    {
+        $group1 = AreaId::fromString('0195b6a0-0000-7000-8000-000000000101');
+        $staff = new StaffMemberRecord(
+            id: StaffId::fromString('0195b6a0-0000-7000-8000-000000000015'),
+            displayName: 'MA Composite',
+            personnelNumber: null,
+            areaId: $group1,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 30.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 0,
+            isActive: true,
+            qualification: StaffQualification::Fachkraft,
+            isKeyHolder: true,
+            nonFacilityDayRule: new NonFacilityDayRuleRecord(
+                mode: NonFacilityDayMode::Fixed,
+                kind: NonFacilityDayKind::ExternalWorkDay,
+                label: 'IT-Tag',
+                externalWorkHours: 8.0,
+                fixedWeekdays: [5],
+                daysPerWeek: 1,
+            ),
+        );
+
+        foreach (['MPA | DB | Jour-Fixe', 'W1 | Homeoffice', 'W1 | Urlaub', 'Springer Mitte | Krank', 'IT-Tag | Projekt X'] as $compositeNote) {
+            $day = new DayEntryRecord(
+                dayOfWeek: 1,
+                block1: new ShiftBlockRecord(8, 0, 16, 0),
+                dayNote: $compositeNote,
+            );
+            self::assertTrue(
+                $this->splitter->splitDay($staff, $day)->isEmpty(),
+                sprintf('Composite dayNote "%s" must produce zero group coverage.', $compositeNote),
+            );
+        }
+
+        // Pure non-excluded info composite ("W1 | Dienstberatung") still counts in coverage!
+        $normalComposite = new DayEntryRecord(
+            dayOfWeek: 2,
+            block1: new ShiftBlockRecord(8, 0, 16, 0),
+            dayNote: 'W1 | Dienstberatung',
+        );
+        self::assertSame(
+            [['start' => 480, 'end' => 960]],
+            $this->splitter->splitDay($staff, $normalComposite)->intervalsForScope($group1),
+        );
     }
 
     private function makeStaff(string $id, string $name, ?AreaId $areaId): StaffMemberRecord

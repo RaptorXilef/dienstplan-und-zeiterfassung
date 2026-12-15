@@ -44,6 +44,7 @@ final readonly class DayScheduleView
         public array $dayEvents = [],
         public array $additionalBlocks = [],
         public array $actualAdditionalBlocks = [],
+        public ?string $timesheetRemarkOverride = null,
     ) {
     }
 
@@ -52,15 +53,64 @@ final readonly class DayScheduleView
         return $this->actualBlock1 !== null && ($this->actualBlock1->start !== null || $this->actualBlock1->end !== null);
     }
 
+    public function actualSummaryLabel(): ?string
+    {
+        if (!$this->hasActualCorrection() || $this->actualBlock1 === null) {
+            return null;
+        }
+
+        $parts = [
+            sprintf('%s-%s', $this->actualBlock1->start ?? '', $this->actualBlock1->end ?? ''),
+        ];
+
+        if ($this->actualBlock2 !== null && ($this->actualBlock2->start !== null || $this->actualBlock2->end !== null)) {
+            $parts[] = sprintf('%s-%s', $this->actualBlock2->start ?? '', $this->actualBlock2->end ?? '');
+        }
+
+        $extraCount = count($this->actualAdditionalBlocks);
+        $suffix = $extraCount > 0 ? sprintf(' +%d', $extraCount) : '';
+
+        return 'Ist: '.implode(', ', $parts).$suffix;
+    }
+
+    public function actualSummaryTooltip(): string
+    {
+        $allRanges = [];
+        if ($this->actualBlock1 !== null && ($this->actualBlock1->start !== null || $this->actualBlock1->end !== null)) {
+            $allRanges[] = sprintf('%s-%s', $this->actualBlock1->start ?? '', $this->actualBlock1->end ?? '');
+        }
+        if ($this->actualBlock2 !== null && ($this->actualBlock2->start !== null || $this->actualBlock2->end !== null)) {
+            $allRanges[] = sprintf('%s-%s', $this->actualBlock2->start ?? '', $this->actualBlock2->end ?? '');
+        }
+        foreach ($this->actualAdditionalBlocks as $extra) {
+            if ($extra->start !== null || $extra->end !== null) {
+                $allRanges[] = sprintf('%s-%s', $extra->start ?? '', $extra->end ?? '');
+            }
+        }
+
+        $rangesText = $allRanges !== [] ? 'Ist-Zeiten: '.implode(', ', $allRanges) : '';
+        if ($this->actualCorrectionReason !== null && $this->actualCorrectionReason !== '') {
+            return $rangesText !== ''
+                ? sprintf('%s - %s', $rangesText, $this->actualCorrectionReason)
+                : $this->actualCorrectionReason;
+        }
+
+        return $rangesText !== ''
+            ? $rangesText
+            : 'Tatsaechliche Abweichung (Originalplan bleibt unveraendert)';
+    }
+
     public function hasOverrides(): bool
     {
         return ($this->block2 !== null && ($this->block2->start !== null || $this->block2->end !== null))
             || $this->additionalBlocks !== []
             || $this->hasActualCorrection()
+            || $this->actualAdditionalBlocks !== []
             || ($this->manualBreakCorrectionMinutes !== null && $this->manualBreakCorrectionMinutes !== 0)
             || ($this->manualOvertimeCorrectionDecimal !== null && $this->manualOvertimeCorrectionDecimal !== 0.0)
             || ($this->manualOvertimeCorrectionMinutes !== null && $this->manualOvertimeCorrectionMinutes !== 0)
             || $this->weeklyHoursOverride !== null
+            || ($this->timesheetRemarkOverride !== null && $this->timesheetRemarkOverride !== '')
             || $this->dayEvents !== [];
     }
 
@@ -78,7 +128,9 @@ final readonly class DayScheduleView
      *     actualCorrectionReason: ?string,
      *     actualRecordedByDisplayName: ?string,
      *     hasActualCorrection: bool,
+     *     actualSummaryLabel: ?string,
      *     dayNote: ?string,
+     *     timesheetRemarkOverride: ?string,
      *     colorKey: ?string,
      *     colorHex: ?string,
      *     automaticBreakMinutes: ?int,
@@ -147,7 +199,9 @@ final readonly class DayScheduleView
             'actualCorrectionReason' => $this->actualCorrectionReason,
             'actualRecordedByDisplayName' => $this->actualRecordedByDisplayName,
             'hasActualCorrection' => $this->hasActualCorrection(),
+            'actualSummaryLabel' => $this->actualSummaryLabel(),
             'dayNote' => $this->dayNote,
+            'timesheetRemarkOverride' => $this->timesheetRemarkOverride,
             'colorKey' => $this->colorKey,
             'colorHex' => $this->colorHex,
             'automaticBreakMinutes' => $this->automaticBreakMinutes,

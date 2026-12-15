@@ -631,6 +631,7 @@ final readonly class WeekScheduleCalculatorService
      *         actualCorrectionReason: ?string,
      *         actualRecordedByDisplayName: ?string,
      *         dayNote: ?string,
+     *         timesheetRemarkOverride: ?string,
      *         manualBreakCorrectionMinutes: int,
      *         manualOvertimeCorrectionDecimal: float,
      *         manualOvertimeCorrectionMinutes: int,
@@ -704,6 +705,12 @@ final readonly class WeekScheduleCalculatorService
                     static fn (TimeRange $range): ShiftBlockInput => ShiftBlockInput::fromTimeRange($range),
                     $additionalRanges,
                 ),
+                actualFirstBlock: $actualFirstRange !== null ? ShiftBlockInput::fromTimeRange($actualFirstRange) : null,
+                actualSecondBlock: $actualSecondRange !== null ? ShiftBlockInput::fromTimeRange($actualSecondRange) : null,
+                actualAdditionalBlocks: array_map(
+                    static fn (TimeRange $range): ShiftBlockInput => ShiftBlockInput::fromTimeRange($range),
+                    $actualAdditionalRanges,
+                ),
             );
 
             $dayStates[$day] = [
@@ -723,6 +730,7 @@ final readonly class WeekScheduleCalculatorService
                 'actualCorrectionReason' => $actualFirstRange !== null ? $record?->actualCorrectionReason : null,
                 'actualRecordedByDisplayName' => $actualFirstRange !== null ? $record?->actualRecordedByDisplayName : null,
                 'dayNote' => $record?->dayNote,
+                'timesheetRemarkOverride' => $record?->timesheetRemarkOverride,
                 'manualBreakCorrectionMinutes' => $record->manualBreakCorrectionMinutes ?? 0,
                 'manualOvertimeCorrectionDecimal' => $record->manualOvertimeCorrectionDecimal ?? 0.0,
                 'manualOvertimeCorrectionMinutes' => $record->manualOvertimeCorrectionMinutes ?? 0,
@@ -758,6 +766,7 @@ final readonly class WeekScheduleCalculatorService
      *         actualCorrectionReason: ?string,
      *         actualRecordedByDisplayName: ?string,
      *         dayNote: ?string,
+     *         timesheetRemarkOverride: ?string,
      *         manualBreakCorrectionMinutes: int,
      *         manualOvertimeCorrectionDecimal: float,
      *         manualOvertimeCorrectionMinutes: int,
@@ -831,21 +840,26 @@ final readonly class WeekScheduleCalculatorService
             $actualFirstRange = $actualFirstInput->toTimeRange();
             $actualSecondRange = $actualFirstRange !== null ? $actualSecondInput->toTimeRange() : null;
 
+            /** @var list<ShiftBlockInput> $actualAdditionalInputs */
+            $actualAdditionalInputs = [];
             /** @var list<TimeRange> $actualAdditionalRanges */
             $actualAdditionalRanges = [];
             /** @var list<ShiftBlockView> $actualAdditionalViews */
             $actualAdditionalViews = [];
-            if ($dayInput !== null && $actualFirstRange !== null) {
+            if ($dayInput !== null) {
                 foreach ($dayInput->actualAdditionalBlocks as $extraIdx => $extraPair) {
                     $extraInput = $this->parseShiftBlockInput($extraPair['start'], $extraPair['end'], $day, $extraIdx + 3);
                     if ($extraInput->isEmpty()) {
                         continue;
                     }
-                    $extraRange = $extraInput->toTimeRange();
-                    if ($extraRange !== null) {
-                        $actualAdditionalRanges[] = $extraRange;
+                    $actualAdditionalInputs[] = $extraInput;
+                    if ($actualFirstRange !== null) {
+                        $extraRange = $extraInput->toTimeRange();
+                        if ($extraRange !== null) {
+                            $actualAdditionalRanges[] = $extraRange;
+                        }
+                        $actualAdditionalViews[] = new ShiftBlockView($extraInput->start?->format(), $extraInput->end?->format());
                     }
-                    $actualAdditionalViews[] = new ShiftBlockView($extraInput->start?->format(), $extraInput->end?->format());
                 }
             }
             $actualBreakMinutes = $actualFirstRange !== null ? $dayInput?->actualBreakCorrectionMinutes : null;
@@ -856,6 +870,13 @@ final readonly class WeekScheduleCalculatorService
             $rawNote = $dayInput?->dayNote;
             $trimmedNote = $rawNote !== null ? trim($rawNote) : null;
             $normalizedNote = $trimmedNote === '' ? null : $trimmedNote;
+
+            if ($dayInput !== null && $dayInput->hasTimesheetRemarkOverride) {
+                $trimmedRemarkOverride = $dayInput->timesheetRemarkOverride !== null ? trim($dayInput->timesheetRemarkOverride) : null;
+                $normalizedRemarkOverride = $trimmedRemarkOverride === '' ? null : $trimmedRemarkOverride;
+            } else {
+                $normalizedRemarkOverride = $persistedDay?->timesheetRemarkOverride;
+            }
 
             $manualBreak = $dayInput->manualBreakCorrectionMinutes ?? 0;
             $overtimeDecimal = $canEditOvertimeCorrections
@@ -903,6 +924,9 @@ final readonly class WeekScheduleCalculatorService
                 secondBlock: $secondInput->isEmpty() ? null : $secondInput,
                 note: $normalizedNote,
                 additionalBlocks: $additionalInputs,
+                actualFirstBlock: $actualFirstInput->isEmpty() ? null : $actualFirstInput,
+                actualSecondBlock: $actualSecondInput->isEmpty() ? null : $actualSecondInput,
+                actualAdditionalBlocks: $actualAdditionalInputs,
             );
 
             if ($dayInput !== null && $dayInput->dayEvents !== null) {
@@ -937,6 +961,7 @@ final readonly class WeekScheduleCalculatorService
                 'actualCorrectionReason' => $normalizedActualReason,
                 'actualRecordedByDisplayName' => $persistedDay?->actualRecordedByDisplayName,
                 'dayNote' => $normalizedNote,
+                'timesheetRemarkOverride' => $normalizedRemarkOverride,
                 'manualBreakCorrectionMinutes' => $manualBreak,
                 'manualOvertimeCorrectionDecimal' => $overtimeDecimal,
                 'manualOvertimeCorrectionMinutes' => $overtimeMinutes,
@@ -966,6 +991,7 @@ final readonly class WeekScheduleCalculatorService
      *     actualCorrectionReason: ?string,
      *     actualRecordedByDisplayName: ?string,
      *     dayNote: ?string,
+     *     timesheetRemarkOverride: ?string,
      *     manualBreakCorrectionMinutes: int,
      *     manualOvertimeCorrectionDecimal: float,
      *     manualOvertimeCorrectionMinutes: int,
@@ -1066,6 +1092,7 @@ final readonly class WeekScheduleCalculatorService
                 ),
                 additionalBlocks: $state['additionalBlocks'],
                 actualAdditionalBlocks: $canViewPlanning ? $state['actualAdditionalBlocks'] : [],
+                timesheetRemarkOverride: $canViewPlanning ? $state['timesheetRemarkOverride'] : null,
             );
         }
 
@@ -1213,12 +1240,29 @@ final readonly class WeekScheduleCalculatorService
      */
     private function resolveKeywordColor(?string $note, array $keywordColorGroups): array
     {
-        $normalizedNote = $this->absenceCatalog->normalize($note);
-        if ($normalizedNote === '') {
+        $tokens = $this->absenceCatalog->splitTokens($note);
+        if ($tokens === []) {
             return ['key' => null, 'color' => null];
         }
 
-        $expandedNote = $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($note));
+        /** @var list<array{normalized: string, expanded: string, account: ?\App\ShiftPlanning\Domain\RollingAccountType, counter: ?\App\ShiftPlanning\Domain\AnnualCounterType}> $preparedTokens */
+        $preparedTokens = [];
+        foreach ($tokens as $token) {
+            $normalizedToken = $this->absenceCatalog->normalize($token);
+            if ($normalizedToken === '') {
+                continue;
+            }
+            $preparedTokens[] = [
+                'normalized' => $normalizedToken,
+                'expanded' => $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($token)),
+                'account' => $this->absenceCatalog->rollingAccountType($token),
+                'counter' => $this->absenceCatalog->annualCounterType($token),
+            ];
+        }
+
+        if ($preparedTokens === []) {
+            return ['key' => null, 'color' => null];
+        }
 
         foreach ($keywordColorGroups as $group) {
             foreach ($group['keywords'] as $keyword) {
@@ -1226,20 +1270,31 @@ final readonly class WeekScheduleCalculatorService
                 if ($normalizedKeyword === '') {
                     continue;
                 }
-
-                if (
-                    $normalizedNote === $normalizedKeyword
-                    || str_starts_with($normalizedNote, $normalizedKeyword.' ')
-                ) {
-                    return ['key' => $group['key'], 'color' => $group['color']];
-                }
-
                 $expandedKeyword = $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($keyword));
-                if (
-                    $expandedKeyword !== ''
-                    && ($expandedNote === $expandedKeyword || str_starts_with($expandedNote, $expandedKeyword.' '))
-                ) {
-                    return ['key' => $group['key'], 'color' => $group['color']];
+                $keywordAccount = $this->absenceCatalog->rollingAccountType($keyword);
+                $keywordCounter = $this->absenceCatalog->annualCounterType($keyword);
+
+                foreach ($preparedTokens as $tokenData) {
+                    if (
+                        $tokenData['normalized'] === $normalizedKeyword
+                        || str_starts_with($tokenData['normalized'], $normalizedKeyword.' ')
+                    ) {
+                        return ['key' => $group['key'], 'color' => $group['color']];
+                    }
+
+                    if (
+                        $expandedKeyword !== ''
+                        && ($tokenData['expanded'] === $expandedKeyword || str_starts_with($tokenData['expanded'], $expandedKeyword.' '))
+                    ) {
+                        return ['key' => $group['key'], 'color' => $group['color']];
+                    }
+
+                    if (
+                        ($keywordAccount !== null && $tokenData['account'] === $keywordAccount)
+                        || ($keywordCounter !== null && $tokenData['counter'] === $keywordCounter)
+                    ) {
+                        return ['key' => $group['key'], 'color' => $group['color']];
+                    }
                 }
             }
         }

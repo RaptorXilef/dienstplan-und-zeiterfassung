@@ -8,12 +8,16 @@ final readonly class DailyShiftDraft
 {
     /**
      * @param list<ShiftBlockInput> $additionalBlocks
+     * @param list<ShiftBlockInput> $actualAdditionalBlocks
      */
     public function __construct(
         public ?ShiftBlockInput $firstBlock = null,
         public ?ShiftBlockInput $secondBlock = null,
         public ?string $note = null,
         public array $additionalBlocks = [],
+        public ?ShiftBlockInput $actualFirstBlock = null,
+        public ?ShiftBlockInput $actualSecondBlock = null,
+        public array $actualAdditionalBlocks = [],
     ) {
     }
 
@@ -28,6 +32,20 @@ final readonly class DailyShiftDraft
         }
 
         foreach ($this->additionalBlocks as $block) {
+            if (!$block->isEmpty()) {
+                return true;
+            }
+        }
+
+        if ($this->actualFirstBlock !== null && !$this->actualFirstBlock->isEmpty()) {
+            return true;
+        }
+
+        if ($this->actualSecondBlock !== null && !$this->actualSecondBlock->isEmpty()) {
+            return true;
+        }
+
+        foreach ($this->actualAdditionalBlocks as $block) {
             if (!$block->isEmpty()) {
                 return true;
             }

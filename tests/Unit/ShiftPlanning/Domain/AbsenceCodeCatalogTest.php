@@ -122,4 +122,60 @@ final class AbsenceCodeCatalogTest extends TestCase
         self::assertSame(AnnualCounterType::Karenztag, $this->catalog->annualCounterType('Krank ohne Attest'));
         self::assertNull($this->catalog->annualCounterType('Urlaub'));
     }
+
+    public function testSplitTokensTrimsAndDiscardsEmptySegments(): void
+    {
+        self::assertSame([], $this->catalog->splitTokens(null));
+        self::assertSame([], $this->catalog->splitTokens('   '));
+        self::assertSame([], $this->catalog->splitTokens(' |  | '));
+        self::assertSame(['W1', 'Urlaub'], $this->catalog->splitTokens('W1 | Urlaub'));
+        self::assertSame(['MPA', 'DB', 'Jour-Fixe'], $this->catalog->splitTokens(' MPA |  DB  | Jour-Fixe | '));
+    }
+
+    public function testCompositeMultiTokenClassificationCountersSensitivityAndExpansion(): void
+    {
+        // "W1 | Urlaub" -> FullPaid, break exempt, Vacation account, not sensitive
+        self::assertSame(AbsenceCategory::FullPaid, $this->catalog->classify('W1 | Urlaub'));
+        self::assertTrue($this->catalog->isBreakExempt('W1 | Urlaub'));
+        self::assertFalse($this->catalog->reducesWeeklyWorkDays('W1 | Urlaub'));
+        self::assertSame(RollingAccountType::Vacation, $this->catalog->rollingAccountType('W1 | Urlaub'));
+        self::assertFalse($this->catalog->isSickLeaveNote('W1 | Urlaub'));
+        self::assertFalse($this->catalog->isSensitiveForColleagues('W1 | Urlaub'));
+        self::assertSame('W1 | Urlaub', $this->catalog->expandForTimesheet('W1 | Urlaub'));
+        self::assertSame('W1 | Urlaub', $this->catalog->expandForTimesheet('W1 | U'));
+
+        // "Springer Mitte | Krank" -> FullPaid, Krank counter, sick + sensitive for colleagues
+        self::assertSame(AbsenceCategory::FullPaid, $this->catalog->classify('Springer Mitte | Krank'));
+        self::assertSame(AnnualCounterType::Krank, $this->catalog->annualCounterType('Springer Mitte | Krank'));
+        self::assertTrue($this->catalog->isSickLeaveNote('Springer Mitte | Krank'));
+        self::assertTrue($this->catalog->isSensitiveAbsenceNote('Springer Mitte | Krank'));
+        self::assertTrue($this->catalog->isSensitiveForColleagues('Springer Mitte | Krank'));
+        self::assertTrue($this->catalog->isBreakExempt('Springer Mitte | Krank'));
+
+        // "MPA | DB | Jour-Fixe" -> InfoOnly, not break exempt, expands each token individually
+        self::assertSame(AbsenceCategory::InfoOnly, $this->catalog->classify('MPA | DB | Jour-Fixe'));
+        self::assertFalse($this->catalog->isBreakExempt('MPA | DB | Jour-Fixe'));
+        self::assertSame(
+            'Mittelbare paed. Arbeit | Dienstberatung | Jour-Fixe',
+            $this->catalog->expandForTimesheet('MPA | DB | Jour-Fixe'),
+        );
+
+        // "ohnePause | Dienstberatung" -> break exempt, not full absence
+        self::assertSame(AbsenceCategory::NoBreakOverride, $this->catalog->classify('ohnePause | Dienstberatung'));
+        self::assertTrue($this->catalog->isBreakExempt('ohnePause | Dienstberatung'));
+
+        // "W1 | Urlaub 0,5" -> PartialHalf + Vacation account
+        self::assertSame(AbsenceCategory::PartialHalf, $this->catalog->classify('W1 | Urlaub 0,5'));
+        self::assertSame(RollingAccountType::Vacation, $this->catalog->rollingAccountType('W1 | Urlaub 0,5'));
+        self::assertFalse($this->catalog->isBreakExempt('W1 | Urlaub 0,5'));
+
+        // "W1 | Urlaub 0,5 | ohnePause" -> PartialHalf AND break exempt!
+        self::assertSame(AbsenceCategory::PartialHalf, $this->catalog->classify('W1 | Urlaub 0,5 | ohnePause'));
+        self::assertTrue($this->catalog->isBreakExempt('W1 | Urlaub 0,5 | ohnePause'));
+
+        // Target reduction: "W1 | Schule" reduces workdays, but "Schule | Urlaub" is overridden by FullPaid
+        self::assertTrue($this->catalog->reducesWeeklyWorkDays('W1 | Schule'));
+        self::assertSame(AbsenceCategory::FullPaid, $this->catalog->classify('Schule | Urlaub'));
+        self::assertFalse($this->catalog->reducesWeeklyWorkDays('Schule | Urlaub'));
+    }
 }

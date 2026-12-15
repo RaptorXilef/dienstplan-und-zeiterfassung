@@ -30,7 +30,7 @@ final readonly class WeeklyBalanceCalculator
                 $isEmptyWeek = false;
             }
 
-            if ($this->catalog->classify($day->note) === AbsenceCategory::NonWorkingDayTargetReduction) {
+            if ($this->catalog->reducesWeeklyWorkDays($day->note)) {
                 ++$targetReductionDays;
             }
         }

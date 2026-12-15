@@ -2701,9 +2701,11 @@ final readonly class AutoScheduleSolver
             return false;
         }
 
-        $normalized = $this->absenceCatalog->normalize($entry->dayNote);
-        if (str_starts_with($normalized, 'mehrzeit ')) {
-            return true;
+        foreach ($this->absenceCatalog->splitTokens($entry->dayNote) as $token) {
+            $normalized = $this->absenceCatalog->normalize($token);
+            if (str_starts_with($normalized, 'mehrzeit ')) {
+                return true;
+            }
         }
 
         $category = $this->absenceCatalog->classify($entry->dayNote);

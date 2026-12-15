@@ -443,8 +443,10 @@
                                                 data-actual-block1-end="{{ day.actualBlock1 ? (day.actualBlock1.end ?? '') : '' }}"
                                                 data-actual-block2-start="{{ day.actualBlock2 ? (day.actualBlock2.start ?? '') : '' }}"
                                                 data-actual-block2-end="{{ day.actualBlock2 ? (day.actualBlock2.end ?? '') : '' }}"
+                                                data-actual-additional-blocks="{{ day.actualAdditionalBlocks|map(b => b.toArray)|json_encode }}"
                                                 data-actual-break="{{ day.actualBreakCorrectionMinutes is not null ? day.actualBreakCorrectionMinutes : '' }}"
                                                 data-actual-reason="{{ day.actualCorrectionReason ?? '' }}"
+                                                data-timesheet-remark-override="{{ day.timesheetRemarkOverride ?? '' }}"
                                                 data-day-events="{{ day.dayEvents|map(e => e.toArray)|json_encode }}"
                                             >
                                                 {% if canUseDirectShiftActions and day.block1 is not null and day.block1.start and day.block1.end %}
@@ -541,11 +543,11 @@
                                                         <div
                                                             class="schedule-actual-pill"
                                                             data-actual-summary
-                                                            title="{{ day.actualCorrectionReason ?? 'Tatsaechliche Abweichung (Originalplan bleibt unveraendert)' }}"
+                                                            title="{{ day.actualSummaryTooltip }}"
                                                             {% if not day.hasActualCorrection %}hidden{% endif %}
                                                         >
-                                                            {% if day.hasActualCorrection and day.actualBlock1 is not null %}
-                                                                Ist: {{ day.actualBlock1.start ?? '' }}-{{ day.actualBlock1.end ?? '' }}{% if day.actualBlock2 is not null and (day.actualBlock2.start or day.actualBlock2.end) %} / {{ day.actualBlock2.start ?? '' }}-{{ day.actualBlock2.end ?? '' }}{% endif %}
+                                                            {% if day.actualSummaryLabel is not null %}
+                                                                {{ day.actualSummaryLabel }}
                                                             {% endif %}
                                                         </div>
 
@@ -611,9 +613,9 @@
                                                                 +{{ day.additionalBlocks|length }} {{ day.additionalBlocks|length == 1 ? 'Block' : 'Bloecke' }}: {% for extra in day.additionalBlocks %}{{ extra.start ?? '' }}-{{ extra.end ?? '' }}{% if not loop.last %}, {% endif %}{% endfor %}
                                                             </span>
                                                         {% endif %}
-                                                        {% if day.hasActualCorrection and day.actualBlock1 is not null %}
-                                                            <span class="schedule-actual-pill" title="{{ day.actualCorrectionReason ?? 'Tatsaechliche Abweichung' }}">
-                                                                Ist: {{ day.actualBlock1.start ?? '' }}-{{ day.actualBlock1.end ?? '' }}{% if day.actualBlock2 is not null and (day.actualBlock2.start or day.actualBlock2.end) %} / {{ day.actualBlock2.start ?? '' }}-{{ day.actualBlock2.end ?? '' }}{% endif %}
+                                                        {% if day.actualSummaryLabel is not null %}
+                                                            <span class="schedule-actual-pill" title="{{ day.actualSummaryTooltip }}">
+                                                                {{ day.actualSummaryLabel }}
                                                             </span>
                                                         {% endif %}
                                                         {% if day.dayNote %}
@@ -759,146 +761,228 @@
             {% endfor %}
         </datalist>
 
-        <dialog id="day-detail-dialog" class="app-dialog schedule-dialog" aria-labelledby="day-detail-dialog-title">
-            <h2 id="day-detail-dialog-title" data-dialog-heading>Tagesdetails bearbeiten</h2>
-            <p class="text-muted" data-dialog-subheading></p>
-
-            <div class="schedule-dialog-error" data-dialog-error hidden role="alert"></div>
-
-            <form method="dialog" class="form-stack" data-day-detail-form>
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="dialog-block2-start">Dienstblock 2 von (HH:MM)</label>
-                        <input id="dialog-block2-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:00" data-dialog-field="block2Start">
+        <dialog id="day-detail-dialog" class="app-dialog schedule-day-detail-dialog" aria-labelledby="day-detail-dialog-title">
+            <form method="dialog" class="schedule-dialog-shell" data-day-detail-form>
+                <header class="schedule-dialog-header">
+                    <div class="schedule-dialog-header-text">
+                        <h2 id="day-detail-dialog-title" data-dialog-heading>Tagesdetails bearbeiten</h2>
+                        <p class="text-muted schedule-dialog-subheading" data-dialog-subheading></p>
                     </div>
-                    <div class="form-field">
-                        <label for="dialog-block2-end">Dienstblock 2 bis (HH:MM)</label>
-                        <input id="dialog-block2-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 17:30" data-dialog-field="block2End">
+                    <button
+                        type="button"
+                        class="schedule-dialog-close-btn"
+                        data-dialog-close
+                        aria-label="Dialog schliessen"
+                    >&times;</button>
+                </header>
+
+                <div class="schedule-dialog-body">
+                    <div class="schedule-dialog-error" data-dialog-error hidden role="alert"></div>
+
+                    <div class="schedule-dialog-grid">
+                        <section class="schedule-dialog-section" aria-labelledby="dialog-sec-planned">
+                            <h3 id="dialog-sec-planned" class="schedule-dialog-section-title">1. Geplante Dienstzeiten</h3>
+                            <div class="schedule-dialog-block-row">
+                                <div class="form-field">
+                                    <label for="dialog-block1-start">Block 1 von (HH:MM)</label>
+                                    <input id="dialog-block1-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 07:30" data-dialog-field="block1Start">
+                                </div>
+                                <div class="form-field">
+                                    <label for="dialog-block1-end">Block 1 bis (HH:MM)</label>
+                                    <input id="dialog-block1-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 13:30" data-dialog-field="block1End">
+                                </div>
+                            </div>
+                            <div class="schedule-dialog-block-row">
+                                <div class="form-field">
+                                    <label for="dialog-block2-start">Block 2 von (optional, HH:MM)</label>
+                                    <input id="dialog-block2-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:00" data-dialog-field="block2Start">
+                                </div>
+                                <div class="form-field">
+                                    <label for="dialog-block2-end">Block 2 bis (optional, HH:MM)</label>
+                                    <input id="dialog-block2-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 16:00" data-dialog-field="block2End">
+                                </div>
+                            </div>
+                            <div class="schedule-additional-blocks-section">
+                                <div class="schedule-additional-blocks-list" data-additional-blocks-list></div>
+                                <button type="button" class="btn btn-secondary" data-additional-block-add>+ Weiterer Zeitblock</button>
+                            </div>
+                        </section>
+
+                        <section class="schedule-dialog-section" aria-labelledby="dialog-sec-note">
+                            <h3 id="dialog-sec-note" class="schedule-dialog-section-title">2. Tagesnotiz / Codes (Mehrfach mit | moeglich)</h3>
+                            <div class="form-field">
+                                <label for="dialog-day-note">Tagesnotiz / Abwesenheitscode</label>
+                                <input
+                                    id="dialog-day-note"
+                                    type="text"
+                                    list="schedule-note-suggestions"
+                                    maxlength="255"
+                                    placeholder="z. B. W1 | Urlaub oder MPA | DB | Jour-Fixe"
+                                    data-dialog-field="dayNote"
+                                >
+                            </div>
+                            <div class="schedule-note-helper">
+                                <label class="schedule-note-helper-label" for="dialog-note-append-select">Code sauber anhaengen (trennt automatisch mit " | ")</label>
+                                <div class="schedule-note-append-row">
+                                    <select id="dialog-note-append-select" data-note-append-select></select>
+                                    <button type="button" class="btn btn-secondary" data-note-append-btn>Anhaengen</button>
+                                </div>
+                                <div class="schedule-note-pills" aria-label="Schnellauswahl Codes">
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="Urlaub">+ Urlaub</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="Krank">+ Krank</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="MPA">+ MPA</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="DB">+ DB</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="Homeoffice">+ Homeoffice</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="ohnePause">+ ohnePause</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="Frei">+ Frei</button>
+                                    <button type="button" class="schedule-note-pill" data-note-quick-pill="Schule">+ Schule</button>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="schedule-dialog-section schedule-dialog-section-wide" aria-labelledby="dialog-sec-events">
+                            <h3 id="dialog-sec-events" class="schedule-dialog-section-title">3. Strukturierte Tagesereignisse (Springen, MPA, Homeoffice, Elterngespraech)</h3>
+                            <div class="schedule-dialog-events-list" data-dialog-events-list></div>
+
+                            <div class="schedule-dialog-event-form">
+                                <div class="schedule-dialog-two-col">
+                                    <div class="form-field">
+                                        <label for="dialog-event-template">Vorlage</label>
+                                        <select id="dialog-event-template" data-event-add-template></select>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="dialog-event-title">Bezeichnung</label>
+                                        <input id="dialog-event-title" type="text" maxlength="120" placeholder="z. B. Elterngespraech" data-event-add-title>
+                                    </div>
+                                </div>
+                                <div class="schedule-dialog-event-times-row">
+                                    <div class="form-field">
+                                        <label for="dialog-event-start">Von (optional, HH:MM)</label>
+                                        <input id="dialog-event-start" type="text" inputmode="numeric" maxlength="5" placeholder="ganztags" data-event-add-start>
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="dialog-event-end">Bis (optional, HH:MM)</label>
+                                        <input id="dialog-event-end" type="text" inputmode="numeric" maxlength="5" placeholder="ganztags" data-event-add-end>
+                                    </div>
+                                    <div class="form-field" data-event-target-area-wrap hidden>
+                                        <label for="dialog-event-target-area">Zielgruppe (Springen)</label>
+                                        <select id="dialog-event-target-area" data-event-add-target-area></select>
+                                    </div>
+                                </div>
+                                <div class="schedule-dialog-two-col">
+                                    <div class="form-field">
+                                        <label for="dialog-event-note">Hinweis (optional, fuer Team sichtbar)</label>
+                                        <input id="dialog-event-note" type="text" maxlength="255" placeholder="z. B. Raum 2" data-event-add-note>
+                                    </div>
+                                    <div class="form-field" data-event-private-note-wrap hidden>
+                                        <label for="dialog-event-private-note">Vertrauliche Notiz (maskiert fuer Kollegium)</label>
+                                        <input id="dialog-event-private-note" type="text" maxlength="255" placeholder="z. B. Initialen" data-event-add-private-note>
+                                    </div>
+                                </div>
+                                <div class="schedule-dialog-event-actions">
+                                    <label class="checkbox-field">
+                                        <input type="checkbox" data-event-add-counts>
+                                        <span>Zaehlt fuer Gruppenabdeckung</span>
+                                    </label>
+                                    <button type="button" class="btn btn-secondary" data-event-add-btn>Ereignis hinzufuegen</button>
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="schedule-dialog-section schedule-dialog-section-wide" aria-labelledby="dialog-sec-corrections">
+                            <h3 id="dialog-sec-corrections" class="schedule-dialog-section-title">4. Pausen-, Mehrzeit- &amp; Zeiterfassungs-Korrekturen</h3>
+                            <div class="schedule-dialog-two-col">
+                                <div class="form-field">
+                                    <label for="dialog-manual-break">Pausenkorrektur (Min.)</label>
+                                    <input id="dialog-manual-break" type="number" min="-480" max="480" step="1" value="0" data-dialog-field="manualBreakCorrectionMinutes">
+                                </div>
+                                <div class="form-field">
+                                    <label for="dialog-timesheet-remark-override">Zeiterfassungs-Bemerkung Override</label>
+                                    <input
+                                        id="dialog-timesheet-remark-override"
+                                        type="text"
+                                        maxlength="255"
+                                        placeholder='Leer = automatisch, "x" = ausblenden oder Freitext'
+                                        data-dialog-field="timesheetRemarkOverride"
+                                    >
+                                </div>
+                                {% if schedule.canEditOvertimeCorrections %}
+                                    <div class="form-field">
+                                        <label for="dialog-overtime-decimal">Mehrzeit-Korrektur (Dezimal)</label>
+                                        <input id="dialog-overtime-decimal" type="text" inputmode="decimal" value="0" data-dialog-field="manualOvertimeCorrectionDecimal">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="dialog-overtime-time">Mehrzeit-Korrektur (HH:MM)</label>
+                                        <input id="dialog-overtime-time" type="text" placeholder="z. B. +01:30 oder -00:30" value="00:00" data-dialog-field="manualOvertimeCorrectionTime">
+                                    </div>
+                                {% endif %}
+                                <div class="form-field">
+                                    <label for="dialog-weekly-hours-override">Wochenstunden-Ueberschreibung (Tag)</label>
+                                    <input id="dialog-weekly-hours-override" type="text" inputmode="decimal" placeholder="Vertragswert" data-dialog-field="weeklyHoursOverride">
+                                </div>
+                                <div class="form-field">
+                                    <label for="dialog-weekly-workdays-override">Wochenarbeitstage-Ueberschreibung (Woche, 1-5)</label>
+                                    <input id="dialog-weekly-workdays-override" type="number" min="1" max="5" step="1" placeholder="Vertragswert" data-dialog-field="weeklyWorkDaysOverride">
+                                </div>
+                            </div>
+                        </section>
+
+                        <details class="schedule-dialog-details schedule-dialog-section-wide" data-actual-details>
+                            <summary class="schedule-dialog-details-summary">
+                                <span>5. Tatsaechliche Abweichung (Ist-Korrektur, Originalplan bleibt erhalten)</span>
+                                <span class="text-muted schedule-dialog-details-hint">Optional - bei Abweichungen aufklappen</span>
+                            </summary>
+                            <div class="schedule-dialog-details-body">
+                                <p class="text-muted schedule-dialog-actual-intro">
+                                    Erfassen Sie hier nur reale Abweichungen (z. B. laenger gearbeitet oder zusaetzliche Dienstberatung). Der geplante Dienst im Wochenplan bleibt unveraendert sichtbar; Mehrzeit und Zeiterfassung rechnen mit diesen Ist-Zeiten.
+                                </p>
+                                <div class="schedule-dialog-two-col">
+                                    <div class="schedule-dialog-block-row">
+                                        <div class="form-field">
+                                            <label for="dialog-actual-block1-start">Ist-Block 1 von (HH:MM)</label>
+                                            <input id="dialog-actual-block1-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 07:30" data-dialog-field="actualBlock1Start">
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="dialog-actual-block1-end">Ist-Block 1 bis (HH:MM)</label>
+                                            <input id="dialog-actual-block1-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 13:30" data-dialog-field="actualBlock1End">
+                                        </div>
+                                    </div>
+                                    <div class="schedule-dialog-block-row">
+                                        <div class="form-field">
+                                            <label for="dialog-actual-block2-start">Ist-Block 2 von (optional, HH:MM)</label>
+                                            <input id="dialog-actual-block2-start" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-dialog-field="actualBlock2Start">
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="dialog-actual-block2-end">Ist-Block 2 bis (optional, HH:MM)</label>
+                                            <input id="dialog-actual-block2-end" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-dialog-field="actualBlock2End">
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="schedule-additional-blocks-section">
+                                    <div class="schedule-additional-blocks-list" data-actual-additional-blocks-list></div>
+                                    <button type="button" class="btn btn-secondary" data-actual-additional-block-add>+ Weiterer Ist-Zeitblock</button>
+                                </div>
+
+                                <div class="schedule-dialog-two-col">
+                                    <div class="form-field">
+                                        <label for="dialog-actual-break">Ist-Pausenkorrektur (Min., optional)</label>
+                                        <input id="dialog-actual-break" type="number" min="-480" max="480" step="1" placeholder="Automatisch" data-dialog-field="actualBreakCorrectionMinutes">
+                                    </div>
+                                    <div class="form-field">
+                                        <label for="dialog-actual-reason">Begruendung</label>
+                                        <input id="dialog-actual-reason" type="text" maxlength="255" placeholder="z. B. Kind verspaetet abgeholt" data-dialog-field="actualCorrectionReason">
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
                     </div>
                 </div>
 
-                <div class="schedule-additional-blocks-section">
-                    <div class="schedule-additional-blocks-list" data-additional-blocks-list></div>
-                    <button type="button" class="btn btn-secondary" data-additional-block-add>+ Weiterer Zeitblock</button>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="dialog-manual-break">Manuelle Pausenkorrektur (Minuten)</label>
-                        <input id="dialog-manual-break" type="number" min="-480" max="480" step="1" value="0" data-dialog-field="manualBreakCorrectionMinutes">
-                    </div>
-                    <div class="form-field">
-                        <label for="dialog-weekly-hours-override">Wochenstunden-Ueberschreibung (Tag)</label>
-                        <input id="dialog-weekly-hours-override" type="text" inputmode="decimal" placeholder="Vertragswert" data-dialog-field="weeklyHoursOverride">
-                    </div>
-                </div>
-
-                <div class="form-field">
-                    <label for="dialog-weekly-workdays-override">Wochenarbeitstage-Ueberschreibung (Woche, 1-5)</label>
-                    <input id="dialog-weekly-workdays-override" type="number" min="1" max="5" step="1" placeholder="Vertragswert" data-dialog-field="weeklyWorkDaysOverride">
-                </div>
-
-                {% if schedule.canEditOvertimeCorrections %}
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-overtime-decimal">Mehrzeit-Korrektur (Dezimalstunden)</label>
-                            <input id="dialog-overtime-decimal" type="text" inputmode="decimal" value="0" data-dialog-field="manualOvertimeCorrectionDecimal">
-                        </div>
-                        <div class="form-field">
-                            <label for="dialog-overtime-time">Mehrzeit-Korrektur (HH:MM)</label>
-                            <input id="dialog-overtime-time" type="text" placeholder="z. B. +01:30 oder -00:30" value="00:00" data-dialog-field="manualOvertimeCorrectionTime">
-                        </div>
-                    </div>
-                {% endif %}
-
-                <fieldset class="schedule-actual-fieldset">
-                    <legend>Tatsaechliche Abweichung (Ist-Korrektur, Originalplan bleibt erhalten)</legend>
-                    <p class="text-muted">
-                        Erfassen Sie hier nur reale Abweichungen (z. B. laenger gearbeitet). Der geplante Dienst im Wochenplan bleibt unveraendert sichtbar; Mehrzeit und Zeiterfassung rechnen mit diesen Ist-Zeiten.
-                    </p>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-actual-block1-start">Ist Block 1 von (HH:MM)</label>
-                            <input id="dialog-actual-block1-start" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 08:00" data-dialog-field="actualBlock1Start">
-                        </div>
-                        <div class="form-field">
-                            <label for="dialog-actual-block1-end">Ist Block 1 bis (HH:MM)</label>
-                            <input id="dialog-actual-block1-end" type="text" inputmode="numeric" maxlength="5" placeholder="z. B. 14:30" data-dialog-field="actualBlock1End">
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-actual-block2-start">Ist Block 2 von (optional, HH:MM)</label>
-                            <input id="dialog-actual-block2-start" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-dialog-field="actualBlock2Start">
-                        </div>
-                        <div class="form-field">
-                            <label for="dialog-actual-block2-end">Ist Block 2 bis (optional, HH:MM)</label>
-                            <input id="dialog-actual-block2-end" type="text" inputmode="numeric" maxlength="5" placeholder="optional" data-dialog-field="actualBlock2End">
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-actual-break">Ist-Pausenkorrektur (Minuten, optional)</label>
-                            <input id="dialog-actual-break" type="number" min="-480" max="480" step="1" placeholder="Automatisch" data-dialog-field="actualBreakCorrectionMinutes">
-                        </div>
-                        <div class="form-field">
-                            <label for="dialog-actual-reason">Grund fuer Abweichung</label>
-                            <input id="dialog-actual-reason" type="text" maxlength="255" placeholder="z. B. Kind verspaetet abgeholt" data-dialog-field="actualCorrectionReason">
-                        </div>
-                    </div>
-                </fieldset>
-
-                <fieldset class="schedule-events-fieldset">
-                    <legend>Tagesereignisse &amp; Hinweise (Springen, MPA, Homeoffice, Elterngespraech)</legend>
-                    <div class="schedule-dialog-events-list" data-dialog-events-list></div>
-
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-event-template">Vorlage</label>
-                            <select id="dialog-event-template" data-event-add-template></select>
-                        </div>
-                        <div class="form-field">
-                            <label for="dialog-event-title">Bezeichnung</label>
-                            <input id="dialog-event-title" type="text" maxlength="120" placeholder="z. B. Elterngespraech" data-event-add-title>
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-event-start">Von (optional, HH:MM)</label>
-                            <input id="dialog-event-start" type="text" inputmode="numeric" maxlength="5" placeholder="ganztags" data-event-add-start>
-                        </div>
-                        <div class="form-field">
-                            <label for="dialog-event-end">Bis (optional, HH:MM)</label>
-                            <input id="dialog-event-end" type="text" inputmode="numeric" maxlength="5" placeholder="ganztags" data-event-add-end>
-                        </div>
-                    </div>
-                    <div class="form-field" data-event-target-area-wrap hidden>
-                        <label for="dialog-event-target-area">Zielgruppe (fuer Aushelfen / Springen)</label>
-                        <select id="dialog-event-target-area" data-event-add-target-area></select>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="dialog-event-note">Hinweis (optional, fuer Team sichtbar)</label>
-                            <input id="dialog-event-note" type="text" maxlength="255" placeholder="z. B. Raum 2" data-event-add-note>
-                        </div>
-                        <div class="form-field" data-event-private-note-wrap hidden>
-                            <label for="dialog-event-private-note">Vertrauliche Notiz (maskiert fuer Kollegium)</label>
-                            <input id="dialog-event-private-note" type="text" maxlength="255" placeholder="z. B. Initialen" data-event-add-private-note>
-                        </div>
-                    </div>
-                    <div class="form-row">
-                        <label class="checkbox-label">
-                            <input type="checkbox" data-event-add-counts>
-                            Zaehlt fuer Gruppenabdeckung
-                        </label>
-                        <button type="button" class="btn btn-secondary" data-event-add-btn>Ereignis hinzufuegen</button>
-                    </div>
-                </fieldset>
-
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Uebernehmen</button>
+                <footer class="schedule-dialog-footer">
                     <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                </div>
+                    <button type="submit" class="btn btn-primary">Uebernehmen</button>
+                </footer>
             </form>
         </dialog>
 

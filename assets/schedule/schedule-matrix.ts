@@ -33,9 +33,53 @@ function normalizeKeyword(value: string): string {
     .replace(/ß/g, 'ss');
 }
 
+const KEYWORD_CANONICAL_ALIASES: Record<string, string> = {
+  u: 'urlaub',
+  bu: 'bildungsurlaub',
+  rt: 'regenerationstag',
+  k: 'krank',
+  kk: 'kindkrank',
+  'krank kind': 'kindkrank',
+  ka: 'krank mit attest',
+  ko: 'karenztag',
+  'krank ohne attest': 'karenztag',
+  fobi: 'fortbildung',
+  fb: 'fortbildung',
+  ho: 'homeoffice',
+  db: 'dienstberatung',
+  s: 'schule',
+};
+
+function canonicalizeKeywordToken(normalized: string): string {
+  const exact = KEYWORD_CANONICAL_ALIASES[normalized];
+  if (exact) {
+    return exact;
+  }
+  const spaceIdx = normalized.indexOf(' ');
+  if (spaceIdx > 0) {
+    const prefix = normalized.slice(0, spaceIdx);
+    const mappedPrefix = KEYWORD_CANONICAL_ALIASES[prefix];
+    if (mappedPrefix) {
+      return `${mappedPrefix}${normalized.slice(spaceIdx)}`;
+    }
+  }
+  return normalized;
+}
+
+function splitNoteTokens(note: string): Array<{ normalized: string; canonical: string }> {
+  return note
+    .split('|')
+    .map((segment) => normalizeKeyword(segment))
+    .filter((segment) => segment !== '')
+    .map((normalized) => ({
+      normalized,
+      canonical: canonicalizeKeywordToken(normalized),
+    }));
+}
+
 function matchKeywordGroup(note: string, groups: KeywordColorGroup[]): KeywordColorGroup | null {
-  const normalizedNote = normalizeKeyword(note);
-  if (normalizedNote === '') {
+  const tokens = splitNoteTokens(note);
+  if (tokens.length === 0) {
     return null;
   }
 
@@ -45,9 +89,17 @@ function matchKeywordGroup(note: string, groups: KeywordColorGroup[]): KeywordCo
       if (normalizedKeyword === '') {
         continue;
       }
+      const canonicalKeyword = canonicalizeKeywordToken(normalizedKeyword);
 
-      if (normalizedNote === normalizedKeyword || normalizedNote.startsWith(`${normalizedKeyword} `)) {
-        return group;
+      for (const token of tokens) {
+        if (
+          token.normalized === normalizedKeyword ||
+          token.normalized.startsWith(`${normalizedKeyword} `) ||
+          token.canonical === canonicalKeyword ||
+          token.canonical.startsWith(`${canonicalKeyword} `)
+        ) {
+          return group;
+        }
       }
     }
   }
@@ -308,11 +360,18 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
   const weeklyHoursParsed = weeklyHoursRaw !== '' ? Number.parseFloat(weeklyHoursRaw) : Number.NaN;
   const actualBreakRaw = cell.dataset.actualBreak ?? '';
   const actualBreakParsed = actualBreakRaw !== '' ? Number.parseInt(actualBreakRaw, 10) : Number.NaN;
+  const block1StartInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
+  const block1EndInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
+  const dayNoteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
 
   return {
+    block1Start: normalizeTimeInput(block1StartInput?.value ?? ''),
+    block1End: normalizeTimeInput(block1EndInput?.value ?? ''),
     block2Start: cell.dataset.block2Start ?? '',
     block2End: cell.dataset.block2End ?? '',
     additionalBlocks: parseAdditionalBlocks(cell.dataset.additionalBlocks),
+    dayNote: (dayNoteInput?.value ?? '').trim(),
+    timesheetRemarkOverride: cell.dataset.timesheetRemarkOverride ?? '',
     manualBreakCorrectionMinutes: Number.isInteger(manualBreak) ? manualBreak : 0,
     manualOvertimeCorrectionDecimal: Number.isFinite(overtimeDecimal) ? overtimeDecimal : 0,
     manualOvertimeCorrectionMinutes: Number.isInteger(overtimeMinutes) ? overtimeMinutes : 0,
@@ -321,16 +380,34 @@ function readCellDetailState(cell: HTMLElement): DayDetailState {
     actualBlock1End: cell.dataset.actualBlock1End ?? '',
     actualBlock2Start: cell.dataset.actualBlock2Start ?? '',
     actualBlock2End: cell.dataset.actualBlock2End ?? '',
+    actualAdditionalBlocks: parseAdditionalBlocks(cell.dataset.actualAdditionalBlocks),
     actualBreakCorrectionMinutes: Number.isInteger(actualBreakParsed) ? actualBreakParsed : null,
     actualCorrectionReason: cell.dataset.actualReason ?? '',
     dayEvents: parseDayEvents(cell.dataset.dayEvents),
   };
 }
 
-function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
+function writeCellDetailState(cell: HTMLElement, state: DayDetailState, keywordGroups: KeywordColorGroup[]): void {
+  const block1StartInput = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]');
+  const block1EndInput = cell.querySelector<HTMLInputElement>('[data-field="block1End"]');
+  const dayNoteInput = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]');
+
+  if (block1StartInput) {
+    block1StartInput.value = state.block1Start;
+  }
+  if (block1EndInput) {
+    block1EndInput.value = state.block1End;
+  }
+  if (dayNoteInput) {
+    dayNoteInput.value = state.dayNote;
+    const matched = matchKeywordGroup(state.dayNote, keywordGroups);
+    applyNoteTint(dayNoteInput, matched?.key ?? null, matched?.color ?? null);
+  }
+
   cell.dataset.block2Start = state.block2Start;
   cell.dataset.block2End = state.block2End;
   cell.dataset.additionalBlocks = JSON.stringify(state.additionalBlocks);
+  cell.dataset.timesheetRemarkOverride = state.timesheetRemarkOverride;
   cell.dataset.manualBreak = String(state.manualBreakCorrectionMinutes);
   cell.dataset.overtimeDecimal = String(state.manualOvertimeCorrectionDecimal);
   cell.dataset.overtimeMinutes = String(state.manualOvertimeCorrectionMinutes);
@@ -339,6 +416,7 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
   cell.dataset.actualBlock1End = state.actualBlock1End;
   cell.dataset.actualBlock2Start = state.actualBlock2Start;
   cell.dataset.actualBlock2End = state.actualBlock2End;
+  cell.dataset.actualAdditionalBlocks = JSON.stringify(state.actualAdditionalBlocks);
   cell.dataset.actualBreak =
     state.actualBreakCorrectionMinutes !== null ? String(state.actualBreakCorrectionMinutes) : '';
   cell.dataset.actualReason = state.actualCorrectionReason;
@@ -371,15 +449,21 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
     const hasActual = state.actualBlock1Start !== '' && state.actualBlock1End !== '';
     actualSummary.hidden = !hasActual;
     if (hasActual) {
-      const b2Suffix =
-        state.actualBlock2Start !== '' && state.actualBlock2End !== ''
-          ? ` / ${state.actualBlock2Start}-${state.actualBlock2End}`
-          : '';
-      actualSummary.textContent = `Ist: ${state.actualBlock1Start}-${state.actualBlock1End}${b2Suffix}`;
+      const primaryParts = [`${state.actualBlock1Start}-${state.actualBlock1End}`];
+      if (state.actualBlock2Start !== '' && state.actualBlock2End !== '') {
+        primaryParts.push(`${state.actualBlock2Start}-${state.actualBlock2End}`);
+      }
+      const extraCount = state.actualAdditionalBlocks.length;
+      const extraSuffix = extraCount > 0 ? ` +${extraCount}` : '';
+      actualSummary.textContent = `Ist: ${primaryParts.join(', ')}${extraSuffix}`;
+
+      const allActualRanges = [...primaryParts, ...state.actualAdditionalBlocks.map((b) => `${b.start}-${b.end}`)].join(
+        ', '
+      );
       actualSummary.title =
         state.actualCorrectionReason !== ''
-          ? state.actualCorrectionReason
-          : 'Tatsaechliche Abweichung (Originalplan bleibt unveraendert)';
+          ? `Ist-Zeiten: ${allActualRanges} - ${state.actualCorrectionReason}`
+          : `Ist-Zeiten: ${allActualRanges}`;
     } else {
       actualSummary.textContent = '';
     }
@@ -393,10 +477,12 @@ function writeCellDetailState(cell: HTMLElement, state: DayDetailState): void {
       state.additionalBlocks.length > 0 ||
       state.actualBlock1Start !== '' ||
       state.actualBlock1End !== '' ||
+      state.actualAdditionalBlocks.length > 0 ||
       state.manualBreakCorrectionMinutes !== 0 ||
       state.manualOvertimeCorrectionDecimal !== 0 ||
       state.manualOvertimeCorrectionMinutes !== 0 ||
       state.weeklyHoursOverride !== null ||
+      state.timesheetRemarkOverride !== '' ||
       state.dayEvents.length > 0;
     detailButton.classList.toggle('has-overrides', hasOverrides);
   }
@@ -625,6 +711,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
             end: b.end !== '' ? b.end : null,
           })),
           dayNote: dayNote !== '' ? dayNote : null,
+          timesheetRemarkOverride:
+            detailState.timesheetRemarkOverride !== '' ? detailState.timesheetRemarkOverride : null,
           manualBreakCorrectionMinutes: detailState.manualBreakCorrectionMinutes,
           manualOvertimeCorrectionDecimal: detailState.manualOvertimeCorrectionDecimal,
           manualOvertimeCorrectionMinutes: detailState.manualOvertimeCorrectionMinutes,
@@ -633,7 +721,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
           actualBlock1End: detailState.actualBlock1End !== '' ? detailState.actualBlock1End : null,
           actualBlock2Start: detailState.actualBlock2Start !== '' ? detailState.actualBlock2Start : null,
           actualBlock2End: detailState.actualBlock2End !== '' ? detailState.actualBlock2End : null,
-          actualAdditionalBlocks: [],
+          actualAdditionalBlocks: detailState.actualAdditionalBlocks.map((b) => ({
+            start: b.start !== '' ? b.start : null,
+            end: b.end !== '' ? b.end : null,
+          })),
           actualBreakCorrectionMinutes: detailState.actualBreakCorrectionMinutes,
           actualCorrectionReason: detailState.actualCorrectionReason !== '' ? detailState.actualCorrectionReason : null,
           dayEvents: dayEventPayloads,
@@ -1264,6 +1355,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
 
   // Bind detail dialog triggers
   if (detailDialogController) {
+    const suggestedNotes = Array.from(document.querySelectorAll<HTMLOptionElement>('#schedule-note-suggestions option'))
+      .map((opt) => opt.value.trim())
+      .filter((val) => val !== '');
+
     const detailTriggers = root.querySelectorAll<HTMLButtonElement>('[data-day-detail-open]');
     for (const trigger of detailTriggers) {
       trigger.addEventListener('click', () => {
@@ -1285,8 +1380,10 @@ export function initScheduleMatrix(root: HTMLElement): void {
           canEditOvertime,
           templates: dayEventTemplates,
           areas: facilityAreas,
+          keywordGroups,
+          suggestedNotes,
           onApply: (nextState, nextWeeklyWorkDaysOverride) => {
-            writeCellDetailState(cell, nextState);
+            writeCellDetailState(cell, nextState, keywordGroups);
             row.dataset.weeklyWorkdaysOverride =
               nextWeeklyWorkDaysOverride !== null ? String(nextWeeklyWorkDaysOverride) : '';
             markEditedAndSchedulePreview();

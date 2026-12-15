@@ -218,6 +218,26 @@ final readonly class AbsenceCodeCatalog
         'MPA',
     ];
 
+    /**
+     * @return list<string>
+     */
+    public function splitTokens(?string $rawNote): array
+    {
+        if ($rawNote === null) {
+            return [];
+        }
+
+        $tokens = [];
+        foreach (explode('|', $rawNote) as $segment) {
+            $trimmed = trim($segment);
+            if ($trimmed !== '') {
+                $tokens[] = $trimmed;
+            }
+        }
+
+        return $tokens;
+    }
+
     public function normalize(?string $note): string
     {
         if ($note === null) {
@@ -246,78 +266,154 @@ final readonly class AbsenceCodeCatalog
 
     public function classify(?string $note): ?AbsenceCategory
     {
-        $normalized = $this->normalize($note);
-        if ($normalized === '') {
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
             return null;
         }
 
-        return self::CATEGORY_MAP[$normalized] ?? AbsenceCategory::InfoOnly;
+        $bestCategory = null;
+        $bestRank = PHP_INT_MAX;
+
+        foreach ($tokens as $token) {
+            $category = $this->classifySingleToken($token);
+            $rank = $this->categoryPriorityRank($category);
+            if ($rank < $bestRank) {
+                $bestRank = $rank;
+                $bestCategory = $category;
+            }
+        }
+
+        return $bestCategory;
+    }
+
+    public function isBreakExempt(?string $note): bool
+    {
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
+            return false;
+        }
+
+        foreach ($tokens as $token) {
+            if ($this->classifySingleToken($token) === AbsenceCategory::NoBreakOverride) {
+                return true;
+            }
+        }
+
+        $category = $this->classify($note);
+
+        return $category !== null && $category->waivesAutomaticBreak();
+    }
+
+    public function reducesWeeklyWorkDays(?string $note): bool
+    {
+        return $this->classify($note) === AbsenceCategory::NonWorkingDayTargetReduction;
     }
 
     public function isFacilityFreeDay(?string $facilityDayInfo): bool
     {
-        $normalized = $this->normalize($facilityDayInfo);
+        foreach ($this->splitTokens($facilityDayInfo) as $token) {
+            $normalized = $this->normalize($token);
+            if ($normalized === 'frei' || $normalized === 'feiertag') {
+                return true;
+            }
+        }
 
-        return $normalized === 'frei' || $normalized === 'feiertag';
+        return false;
     }
 
     public function expandLabel(?string $note): string
     {
-        if ($note === null) {
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
             return '';
         }
 
-        $trimmed = trim($note);
-        if ($trimmed === '') {
-            return '';
+        $expanded = [];
+        foreach ($tokens as $token) {
+            $normalized = $this->normalize($token);
+            $expanded[] = self::EXPANSION_MAP[$normalized] ?? $token;
         }
 
-        $normalized = $this->normalize($trimmed);
+        return implode(' | ', $expanded);
+    }
 
-        return self::EXPANSION_MAP[$normalized] ?? $trimmed;
+    public function expandForTimesheet(?string $note): string
+    {
+        return $this->expandLabel($note);
     }
 
     public function rollingAccountType(?string $note): ?RollingAccountType
     {
-        $normalized = $this->normalize($note);
-        if ($normalized === '') {
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
             return null;
         }
 
-        return self::ROLLING_ACCOUNT_MAP[$normalized] ?? null;
+        $bestAccount = null;
+        $bestRank = PHP_INT_MAX;
+
+        foreach ($tokens as $token) {
+            $normalized = $this->normalize($token);
+            if (!isset(self::ROLLING_ACCOUNT_MAP[$normalized])) {
+                continue;
+            }
+
+            $rank = $this->categoryPriorityRank($this->classifySingleToken($token));
+            if ($rank < $bestRank) {
+                $bestRank = $rank;
+                $bestAccount = self::ROLLING_ACCOUNT_MAP[$normalized];
+            }
+        }
+
+        return $bestAccount;
     }
 
     public function annualCounterType(?string $note): ?AnnualCounterType
     {
-        $normalized = $this->normalize($note);
-        if ($normalized === '') {
-            return null;
+        foreach ($this->splitTokens($note) as $token) {
+            $normalized = $this->normalize($token);
+            if (isset(self::ANNUAL_COUNTER_MAP[$normalized])) {
+                return self::ANNUAL_COUNTER_MAP[$normalized];
+            }
         }
 
-        return self::ANNUAL_COUNTER_MAP[$normalized] ?? null;
+        return null;
     }
 
     public function isSensitiveAbsenceNote(?string $note): bool
     {
-        $normalized = $this->normalize($note);
-        if ($normalized === '') {
-            return false;
+        foreach ($this->splitTokens($note) as $token) {
+            $normalized = $this->normalize($token);
+            if (isset(self::SENSITIVE_ABSENCE_NOTES[$normalized])) {
+                return true;
+            }
         }
 
-        return isset(self::SENSITIVE_ABSENCE_NOTES[$normalized]);
+        return false;
+    }
+
+    public function isSensitiveForColleagues(?string $note): bool
+    {
+        return $this->isSensitiveAbsenceNote($note);
     }
 
     public function isSickLeaveNote(?string $note): bool
     {
-        $counterType = $this->annualCounterType($note);
+        foreach ($this->splitTokens($note) as $token) {
+            $normalized = $this->normalize($token);
+            $counterType = self::ANNUAL_COUNTER_MAP[$normalized] ?? null;
+            if (match ($counterType) {
+                AnnualCounterType::Krank,
+                AnnualCounterType::Kindkrank,
+                AnnualCounterType::KrankMitAttest,
+                AnnualCounterType::Karenztag => true,
+                default => false,
+            }) {
+                return true;
+            }
+        }
 
-        return match ($counterType) {
-            AnnualCounterType::Krank,
-            AnnualCounterType::Kindkrank,
-            AnnualCounterType::KrankMitAttest,
-            AnnualCounterType::Karenztag => true,
-            default => false,
-        };
+        return false;
     }
 
     /**
@@ -326,5 +422,26 @@ final readonly class AbsenceCodeCatalog
     public function suggestedNotes(): array
     {
         return self::SUGGESTED_NOTES;
+    }
+
+    private function classifySingleToken(string $token): AbsenceCategory
+    {
+        $normalized = $this->normalize($token);
+
+        return self::CATEGORY_MAP[$normalized] ?? AbsenceCategory::InfoOnly;
+    }
+
+    private function categoryPriorityRank(AbsenceCategory $category): int
+    {
+        return match ($category) {
+            AbsenceCategory::FullPaid => 1,
+            AbsenceCategory::PartialThreeQuarters => 2,
+            AbsenceCategory::PartialHalf => 3,
+            AbsenceCategory::PartialQuarter => 4,
+            AbsenceCategory::NonWorkingDayTargetReduction => 5,
+            AbsenceCategory::UnpaidNoTargetReduction => 6,
+            AbsenceCategory::NoBreakOverride => 7,
+            AbsenceCategory::InfoOnly => 8,
+        };
     }
 }

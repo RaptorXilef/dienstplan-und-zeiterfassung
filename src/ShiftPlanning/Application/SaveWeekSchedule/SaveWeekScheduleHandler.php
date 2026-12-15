@@ -16,12 +16,16 @@ use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
 use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
+use App\ShiftPlanning\Domain\DailyShiftDraft;
+use App\ShiftPlanning\Domain\EmployeeWeekDraft;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
+use App\ShiftPlanning\Domain\ShiftValidator;
 
 final readonly class SaveWeekScheduleHandler
 {
@@ -32,6 +36,7 @@ final readonly class SaveWeekScheduleHandler
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
         private ?IdGeneratorInterface $idGenerator = null,
         private DayEventInputParser $dayEventParser = new DayEventInputParser(),
+        private ShiftValidator $shiftValidator = new ShiftValidator(),
     ) {
     }
 
@@ -219,6 +224,8 @@ final readonly class SaveWeekScheduleHandler
 
         /** @var array<int, DayEntryRecord> $days */
         $days = [];
+        /** @var list<DailyShiftDraft> $actualDraftDays */
+        $actualDraftDays = [];
         for ($day = 1; $day <= 5; ++$day) {
             $dayInput = $input->days[$day] ?? null;
             $existingDay = $existingRow?->days[$day] ?? null;
@@ -263,6 +270,15 @@ final readonly class SaveWeekScheduleHandler
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Fuer weitere Ist-Korrektur-Bloecke muss zuerst Ist-Korrektur Block 1 angegeben werden.', $employeeName, $day));
             }
 
+            $actualDraftDays[] = new DailyShiftDraft(
+                actualFirstBlock: $this->blockRecordToInput($actualBlock1),
+                actualSecondBlock: $this->blockRecordToInput($actualBlock2),
+                actualAdditionalBlocks: array_map(
+                    fn (ShiftBlockRecord $record): ShiftBlockInput => $this->blockRecordToInput($record) ?? new ShiftBlockInput(),
+                    $actualAdditionalBlocks,
+                ),
+            );
+
             $actualBreakCorrection = $actualBlock1 !== null ? $dayInput->actualBreakCorrectionMinutes : null;
             if ($actualBreakCorrection !== null && ($actualBreakCorrection < -480 || $actualBreakCorrection > 480)) {
                 throw new ScheduleInputValidationException(sprintf('%s, Tag %d: Ist-Pausenkorrektur muss zwischen -480 und 480 Minuten liegen.', $employeeName, $day));
@@ -299,7 +315,12 @@ final readonly class SaveWeekScheduleHandler
                 ? ($dayInput->manualOvertimeCorrectionMinutes ?? 0)
                 : ($existingDay->manualOvertimeCorrectionMinutes ?? 0);
             $weeklyHoursOverride = $dayInput?->weeklyHoursOverride;
-            $timesheetRemarkOverride = $existingDay?->timesheetRemarkOverride;
+            if ($dayInput !== null && $dayInput->hasTimesheetRemarkOverride) {
+                $trimmedRemarkOverride = $dayInput->timesheetRemarkOverride !== null ? trim($dayInput->timesheetRemarkOverride) : null;
+                $timesheetRemarkOverride = $trimmedRemarkOverride === '' ? null : $trimmedRemarkOverride;
+            } else {
+                $timesheetRemarkOverride = $existingDay?->timesheetRemarkOverride;
+            }
             $employeeTimesheetNote = $existingDay?->employeeTimesheetNote;
 
             if ($dayInput !== null && $dayInput->dayEvents !== null) {
@@ -361,6 +382,14 @@ final readonly class SaveWeekScheduleHandler
             }
         }
 
+        $actualValidation = $this->shiftValidator->validate(
+            new EmployeeWeekDraft($employeeName, $actualDraftDays),
+            [$employeeName],
+        );
+        if (!$actualValidation->isValid()) {
+            throw new ScheduleInputValidationException(sprintf('%s: %s', $employeeName, $actualValidation->errors[0]->message));
+        }
+
         if ($days === [] && $input->weeklyWorkDaysOverride === null && !$input->extraRowVisible) {
             return null;
         }
@@ -370,6 +399,18 @@ final readonly class SaveWeekScheduleHandler
             days: $days,
             weeklyWorkDaysOverride: $input->weeklyWorkDaysOverride,
             extraRowVisible: $input->extraRowVisible,
+        );
+    }
+
+    private function blockRecordToInput(?ShiftBlockRecord $record): ?ShiftBlockInput
+    {
+        if ($record === null) {
+            return null;
+        }
+
+        return new ShiftBlockInput(
+            start: new TimeOfDay($record->startHour, $record->startMinute),
+            end: new TimeOfDay($record->endHour, $record->endMinute),
         );
     }
 

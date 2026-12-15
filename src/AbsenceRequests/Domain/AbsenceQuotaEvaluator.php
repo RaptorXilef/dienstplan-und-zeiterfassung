@@ -319,8 +319,8 @@ final readonly class AbsenceQuotaEvaluator
 
     public function isQuotaRelevantScheduleNote(?string $note): bool
     {
-        $normalized = $this->absenceCatalog->normalize($note);
-        if ($normalized === '') {
+        $tokens = $this->absenceCatalog->splitTokens($note);
+        if ($tokens === []) {
             return false;
         }
 
@@ -333,13 +333,16 @@ final readonly class AbsenceQuotaEvaluator
             return true;
         }
 
-        if (
-            $normalized === 'mehrzeit'
-            || str_starts_with($normalized, 'mehrzeit ')
-            || $normalized === 'ueberstunden'
-            || $normalized === 'ues'
-        ) {
-            return true;
+        foreach ($tokens as $token) {
+            $normalized = $this->absenceCatalog->normalize($token);
+            if (
+                $normalized === 'mehrzeit'
+                || str_starts_with($normalized, 'mehrzeit ')
+                || $normalized === 'ueberstunden'
+                || $normalized === 'ues'
+            ) {
+                return true;
+            }
         }
 
         return false;

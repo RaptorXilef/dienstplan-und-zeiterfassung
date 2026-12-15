@@ -101,8 +101,7 @@ final readonly class BreakCalculator
             return Minutes::zero();
         }
 
-        $category = $this->catalog->classify($note);
-        if ($category !== null && $category->waivesAutomaticBreak()) {
+        if ($this->catalog->isBreakExempt($note)) {
             return Minutes::zero();
         }
 

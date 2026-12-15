@@ -73,6 +73,17 @@
 
 - Siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitt 1.
 
+## 2b. Phase 10B.2 [Umgesetzt] - Kombi-Tagesnotizen (`|`), geraeumiges Tagesdetails-`<dialog>` & beliebige Ist-Korrektur-Bloecke (`3+`)
+
+- **Mehrfach-Tagesnotizen mit `|`-Trennzeichen (`AbsenceCodeCatalog` & alle Konsumenten):**
+  - Kombinierte Tagesnotizen (z. B. `"W1 | Urlaub"`, `"Springer Mitte | Krank"`, `"MPA | DB | Jour-Fixe"`, `"ohnePause | Dienstberatung"`, `"W1 | Urlaub 0,5"`) werden ueber `AbsenceCodeCatalog::splitTokens()` tokenweise mit klarer Fach-Prioritaet ausgewertet (`FullPaid` > `Partial*` > `NonWorkingDayTargetReduction` > `UnpaidNoTargetReduction` > `NoBreakOverride` > `InfoOnly`).
+  - Kontenabzuege (`Urlaub`/`AZV`/`RT`), Jahreszaehler (`BU`/`K`/`KK`/`KA`/`KO`), Pausenbefreiung (`isBreakExempt`), Soll-Reduktion (`reducesWeeklyWorkDays`), Zeiterfassungs-Ausschreibung (`expandLabel` / `expandForTimesheet` pro Token mit `" | "` verbunden), Gruppenabdeckungs-Ausschluss (`CoverageIntervalSplitter` fuer `MPA`/`Homeoffice`), externe Arbeitstage (`NonFacilityDayRuleRecord`), Keyword-Farbmarkierung (Server & Client), Auto-Scheduler-Schutz sowie DSGVO-Vollmaskierung sensibler Kombi-Notizen auf `"Abwesend"` funktionieren konsistent.
+- **Geraeumiges, klar gegliedertes "Tagesdetails"-`<dialog>`-Modal:**
+  - Neues breites Flex-Modal (`min(96vw, 62rem)`, max. `92dvh`) mit fixiertem Header (Name, Wochentag/Datum, Schliessen-Button), scrollbarem Body und fixiertem Footer (`Abbrechen` / `Uebernehmen`).
+  - Uebersichtliche 2-Spalten-Desktop-Struktur (`>= 820px`, mobil einspaltig) in 5 Bereichen: (1) Geplante Dienstzeiten inkl. Block 1, Block 2 & Block 3+, (2) Tagesnotiz / Codes inkl. Quick-Append-Helfer (`<select>` + `"Anhaengen"` + Schnellauswahl-Pills mit automatischem `" | "`), (3) Strukturierte Tagesereignisse, (4) Pausen-, Mehrzeit- & Zeiterfassungs-Korrekturen inkl. `timesheetRemarkOverride` und (5) aufklappbare Ist-Korrektur (`<details>`, automatisch aufgeklappt bei vorhandenen Ist-Daten).
+- **Beliebig viele (`3+`) Ist-Korrektur-Zeitbloecke (`actualAdditionalBlocks`) End-to-End:**
+  - Dynamische `+ Weiterer Ist-Zeitblock` / `Entfernen`-Steuerung im Tagesdetails-Modal, vollstaendige Serialisierung in `/preview`, `/save` und `data-actual-additional-blocks`, chronologische Ueberschneidungspruefung aller Ist-Bloecke ueber `ShiftValidator`, kompakter Matrix-Badge (`"Ist: 07:30-13:30, 14:00-16:00 +1"`), DB- & FileZip-Roundtrip sowie vollstaendige Anzeige in der monatlichen Zeiterfassung.
+
 ## 3. Phase 10C [Geplant] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
 
 ### 3.1 Spezielle Einrichtungs-Loginseite (Karten-Grid)

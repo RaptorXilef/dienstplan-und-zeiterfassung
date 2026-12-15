@@ -93,7 +93,9 @@ export interface DayScheduleDto {
   actualCorrectionReason: string | null;
   actualRecordedByDisplayName: string | null;
   hasActualCorrection: boolean;
+  actualSummaryLabel?: string | null;
   dayNote: string | null;
+  timesheetRemarkOverride: string | null;
   colorKey: string | null;
   colorHex: string | null;
   automaticBreakMinutes: number | null;
@@ -257,6 +259,7 @@ export interface DayDraftPayload {
   block2End: string | null;
   additionalBlocks: ShiftBlockDto[];
   dayNote: string | null;
+  timesheetRemarkOverride: string | null;
   manualBreakCorrectionMinutes: number;
   manualOvertimeCorrectionDecimal: number;
   manualOvertimeCorrectionMinutes: number;
@@ -286,9 +289,13 @@ export interface ScheduleRequestPayload {
 }
 
 export interface DayDetailState {
+  block1Start: string;
+  block1End: string;
   block2Start: string;
   block2End: string;
   additionalBlocks: ShiftBlockPair[];
+  dayNote: string;
+  timesheetRemarkOverride: string;
   manualBreakCorrectionMinutes: number;
   manualOvertimeCorrectionDecimal: number;
   manualOvertimeCorrectionMinutes: number;
@@ -297,6 +304,7 @@ export interface DayDetailState {
   actualBlock1End: string;
   actualBlock2Start: string;
   actualBlock2End: string;
+  actualAdditionalBlocks: ShiftBlockPair[];
   actualBreakCorrectionMinutes: number | null;
   actualCorrectionReason: string;
   dayEvents: DayEventDto[];
