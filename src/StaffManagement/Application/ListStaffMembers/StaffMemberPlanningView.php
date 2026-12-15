@@ -8,16 +8,18 @@ use App\Contracts\Workspace\ContractPhaseRecord;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class StaffMemberPlanningView
 {
     /**
-     * @param list<AreaId>              $secondaryAreaIds
-     * @param list<string>              $secondaryAreaNames
-     * @param list<ContractPhaseRecord> $contractPhases
-     * @param list<string>              $kitaRoleLabels
+     * @param list<AreaId>                             $secondaryAreaIds
+     * @param list<string>                             $secondaryAreaNames
+     * @param list<ContractPhaseRecord>                $contractPhases
+     * @param list<string>                             $kitaRoleLabels
+     * @param list<StaffQualificationAssignmentRecord> $qualifications
      */
     public function __construct(
         public StaffId $id,
@@ -43,6 +45,7 @@ final readonly class StaffMemberPlanningView
         public ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
         public array $kitaRoleLabels = [],
         public ?string $currentInactiveStatus = null,
+        public array $qualifications = [],
     ) {
     }
 }

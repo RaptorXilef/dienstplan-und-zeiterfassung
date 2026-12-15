@@ -21,12 +21,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facilityId,
-        activeSection: 'automation',
-        canViewSchedule: true,
-        canViewAutomation: true,
-        canAccessWorkspace: canAccessWorkspace,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: facilityId,
+        active_tab: 'automation',
     } only %}
 
     {% if isFileZipMode and view.workspaceLoaded and view.isDirty %}

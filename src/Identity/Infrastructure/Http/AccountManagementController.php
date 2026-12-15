@@ -185,9 +185,6 @@ final class AccountManagementController extends AbstractController
         $selectedFacilitySummary = $selectedFacilityId !== null
             ? ($facilitiesById[$selectedFacilityId->toString()] ?? $this->facilityDirectory->findSummaryById($selectedFacilityId))
             : null;
-        $selectedFacilityNav = $selectedFacilitySummary !== null
-            ? $this->buildFacilitySubnavPermissions($actor, $selectedFacilitySummary)
-            : null;
 
         return $this->render('identity/users.html.twig', [
             'actor' => $actor,
@@ -202,7 +199,6 @@ final class AccountManagementController extends AbstractController
             'carrierNamesById' => $carrierNamesById,
             'selectedFacilityId' => $selectedFacilityId?->toString(),
             'selectedFacilitySummary' => $selectedFacilitySummary,
-            'selectedFacilityNav' => $selectedFacilityNav,
             'availableRoles' => $availableRoles,
             'areas' => $areas,
             'areasByFacilityId' => $areasByFacilityId,
@@ -587,45 +583,6 @@ final class AccountManagementController extends AbstractController
         }
 
         return $staffByFacilityId;
-    }
-
-    /**
-     * @return array{
-     *     canViewSchedule: bool,
-     *     canViewTimeTracking: bool,
-     *     canViewRequests: bool,
-     *     canViewAutomation: bool,
-     *     canViewStaff: bool,
-     *     canAccessWorkspace: bool,
-     *     canManageSettings: bool,
-     *     canManageUsers: bool,
-     * }
-     */
-    private function buildFacilitySubnavPermissions(AuthenticatedActorInterface $actor, FacilitySummary $facility): array
-    {
-        $subject = FacilityAccessSubject::fromSummary($facility);
-
-        return [
-            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
-            'canViewTimeTracking' => $facility->timeTrackingEnabled && (
-                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
-                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
-            ),
-            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
-                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
-                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
-            'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
-                || $actor->hasEffectivePermission(Permission::ScheduleEdit),
-            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
-            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                || $this->isGranted(Permission::StaffCreate->value, $subject)
-                || $this->isGranted(Permission::StaffEdit->value, $subject)
-                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
-            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
-            'canManageUsers' => $actor->hasEffectivePermission(Permission::SystemManageSuperAdmins)
-                || $actor->hasEffectivePermission(Permission::AccountManageLeitung)
-                || $actor->hasEffectivePermission(Permission::AccountManageFacilityUsers),
-        ];
     }
 
     private function parseOptionalStaffId(string $rawLinkedStaffId): ?StaffId

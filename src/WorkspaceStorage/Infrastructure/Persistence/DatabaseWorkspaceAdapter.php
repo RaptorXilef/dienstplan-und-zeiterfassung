@@ -120,6 +120,8 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             weeks: $weeks,
             schemaVersion: WorkspaceSnapshot::CURRENT_SCHEMA_VERSION,
             automationConfig: $automationConfig,
+            customQualifications: $facility->customQualifications,
+            customKitaRoles: $facility->customKitaRoles,
         );
     }
 

@@ -87,6 +87,7 @@ final readonly class CreateStaffMemberHandler
             nonFacilityDayRule: $command->nonFacilityDayRule,
             kitaRoles: $command->kitaRoles,
             inactivePeriods: $command->inactivePeriods,
+            qualifications: $command->qualifications,
         );
 
         $staffMembers = $snapshot->staffMembers;

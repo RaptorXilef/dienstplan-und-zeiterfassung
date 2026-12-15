@@ -9,6 +9,7 @@ use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\InactivePeriodRecord;
 use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\StaffId;
 
@@ -20,6 +21,7 @@ final readonly class StaffMemberDetailView
      * @param list<ContractPhaseRecord>                                                              $contractPhases
      * @param list<array{label: string, validUntil: ?string, isExpired: bool, isExpiringSoon: bool}> $kitaRoleBadges
      * @param list<InactivePeriodRecord>                                                             $inactivePeriods
+     * @param list<StaffQualificationAssignmentRecord>                                               $qualifications
      */
     public function __construct(
         public StaffId $id,
@@ -56,6 +58,7 @@ final readonly class StaffMemberDetailView
         public array $kitaRoleBadges = [],
         public array $inactivePeriods = [],
         public ?string $currentInactiveReason = null,
+        public array $qualifications = [],
     ) {
     }
 

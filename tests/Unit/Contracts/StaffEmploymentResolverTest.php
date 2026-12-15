@@ -15,6 +15,7 @@ use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\StaffId;
 use PHPUnit\Framework\TestCase;
 
@@ -205,9 +206,61 @@ final class StaffEmploymentResolverTest extends TestCase
         );
     }
 
+    public function testMultiQualificationSpecialistResolutionAndLegacyFallback(): void
+    {
+        // 1. Betriebsrat (false) + Facherzieher / Integration (true) + Facherzieher / Sprache (true) -> qualified specialist
+        $multiQualified = $this->makeStaff(
+            countsAsQualifiedSpecialist: null,
+            qualifications: [
+                new StaffQualificationAssignmentRecord('betriebsrat', 'Betriebsrat', null, false),
+                StaffQualificationAssignmentRecord::fromEducationStatus(EducationStatus::Facherzieher, 'Integration'),
+                StaffQualificationAssignmentRecord::fromEducationStatus(EducationStatus::Facherzieher, 'Sprache'),
+            ],
+        );
+
+        self::assertTrue($this->resolver->effectiveCountsAsQualifiedSpecialist($multiQualified));
+        self::assertTrue($this->resolver->isQualifiedAdultOnDate($multiQualified, new \DateTimeImmutable('2027-04-05')));
+        $effectiveMulti = $this->resolver->effectiveQualifications($multiQualified);
+        self::assertCount(3, $effectiveMulti);
+        self::assertSame('Betriebsrat', $effectiveMulti[0]->formattedLabel());
+        self::assertSame('Facherzieher (Integration)', $effectiveMulti[1]->formattedLabel());
+        self::assertSame('Facherzieher (Sprache)', $effectiveMulti[2]->formattedLabel());
+
+        // 2. Betriebsrat (false) alone -> NOT qualified specialist unless explicitly overridden
+        $onlyBetriebsrat = $this->makeStaff(
+            countsAsQualifiedSpecialist: null,
+            qualifications: [
+                new StaffQualificationAssignmentRecord('betriebsrat', 'Betriebsrat', null, false),
+            ],
+        );
+        self::assertFalse($this->resolver->effectiveCountsAsQualifiedSpecialist($onlyBetriebsrat));
+
+        $overriddenBetriebsrat = $this->makeStaff(
+            countsAsQualifiedSpecialist: true,
+            qualifications: [
+                new StaffQualificationAssignmentRecord('betriebsrat', 'Betriebsrat', null, false),
+            ],
+        );
+        self::assertTrue($this->resolver->effectiveCountsAsQualifiedSpecialist($overriddenBetriebsrat));
+
+        // 3. Legacy record without qualifications list synthesizes 1-element list from educationStatus/specialization
+        $legacy = $this->makeStaff(
+            educationStatus: EducationStatus::Facherzieher,
+            educationSpecialization: 'Integration',
+            countsAsQualifiedSpecialist: null,
+            qualifications: [],
+        );
+        $effectiveLegacy = $this->resolver->effectiveQualifications($legacy);
+        self::assertCount(1, $effectiveLegacy);
+        self::assertSame('facherzieher', $effectiveLegacy[0]->code);
+        self::assertSame('Facherzieher (Integration)', $effectiveLegacy[0]->formattedLabel());
+        self::assertTrue($this->resolver->effectiveCountsAsQualifiedSpecialist($legacy));
+    }
+
     /**
-     * @param list<ContractPhaseRecord>  $contractPhases
-     * @param list<InactivePeriodRecord> $inactivePeriods
+     * @param list<ContractPhaseRecord>                $contractPhases
+     * @param list<InactivePeriodRecord>               $inactivePeriods
+     * @param list<StaffQualificationAssignmentRecord> $qualifications
      */
     private function makeStaff(
         bool $isMinor = false,
@@ -215,12 +268,14 @@ final class StaffEmploymentResolverTest extends TestCase
         int $weeklyWorkDays = 5,
         ?string $birthDate = null,
         ?EducationStatus $educationStatus = null,
+        ?string $educationSpecialization = null,
         ?bool $countsAsQualifiedSpecialist = null,
         ?string $entryDate = null,
         ?string $exitDate = null,
         array $contractPhases = [],
         ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
         array $inactivePeriods = [],
+        array $qualifications = [],
     ): StaffMemberRecord {
         return new StaffMemberRecord(
             id: StaffId::fromString('0195b6a0-0000-7000-8000-000000000101'),
@@ -240,12 +295,14 @@ final class StaffEmploymentResolverTest extends TestCase
             qualification: StaffQualification::Fachkraft,
             birthDate: $birthDate,
             educationStatus: $educationStatus,
+            educationSpecialization: $educationSpecialization,
             countsAsQualifiedSpecialist: $countsAsQualifiedSpecialist,
             entryDate: $entryDate,
             exitDate: $exitDate,
             contractPhases: $contractPhases,
             nonFacilityDayRule: $nonFacilityDayRule,
             inactivePeriods: $inactivePeriods,
+            qualifications: $qualifications,
         );
     }
 }

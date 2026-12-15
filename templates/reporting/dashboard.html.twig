@@ -20,16 +20,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: dashboard.facilityId,
-        activeSection: 'dashboard',
-        canViewSchedule: canViewSchedule,
-        canViewTimeTracking: canViewTimeTracking,
-        canViewRequests: canViewRequests,
-        canViewAutomation: canViewAutomation,
-        canViewStaff: canViewStaff,
-        canAccessWorkspace: canAccessWorkspace,
-        canManageSettings: canManageSettings,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: dashboard.facilityId,
+        active_tab: 'dashboard',
     } only %}
 
     {% if dashboard.isFileZipMode %}

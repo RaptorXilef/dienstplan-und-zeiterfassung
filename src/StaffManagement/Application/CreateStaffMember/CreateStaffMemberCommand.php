@@ -10,16 +10,18 @@ use App\Contracts\Workspace\InactivePeriodRecord;
 use App\Contracts\Workspace\KitaRoleAssignmentRecord;
 use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class CreateStaffMemberCommand
 {
     /**
-     * @param list<AreaId>                   $secondaryAreaIds
-     * @param list<ContractPhaseRecord>      $contractPhases
-     * @param list<KitaRoleAssignmentRecord> $kitaRoles
-     * @param list<InactivePeriodRecord>     $inactivePeriods
+     * @param list<AreaId>                             $secondaryAreaIds
+     * @param list<ContractPhaseRecord>                $contractPhases
+     * @param list<KitaRoleAssignmentRecord>           $kitaRoles
+     * @param list<InactivePeriodRecord>               $inactivePeriods
+     * @param list<StaffQualificationAssignmentRecord> $qualifications
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -52,6 +54,7 @@ final readonly class CreateStaffMemberCommand
         public ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
         public array $kitaRoles = [],
         public array $inactivePeriods = [],
+        public array $qualifications = [],
     ) {
     }
 }

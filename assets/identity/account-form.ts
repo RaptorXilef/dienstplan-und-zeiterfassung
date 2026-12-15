@@ -210,9 +210,7 @@ export function initAccountForm(form: HTMLFormElement): void {
     }
   });
 
-  fictionalPnrInput?.addEventListener('input', syncFictionalEmailHelper);
-
-  fictionalApplyButton?.addEventListener('click', () => {
+  const applyFictionalEmail = (): void => {
     if (!emailInput || !fictionalPnrInput) {
       return;
     }
@@ -222,8 +220,19 @@ export function initAccountForm(form: HTMLFormElement): void {
       return;
     }
     emailInput.value = `${localPart}@${domain.shortCode}.${domain.suffix}`;
+    emailInput.dispatchEvent(new Event('input', { bubbles: true }));
     emailInput.focus();
+  };
+
+  fictionalPnrInput?.addEventListener('input', syncFictionalEmailHelper);
+  fictionalPnrInput?.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      applyFictionalEmail();
+    }
   });
+
+  fictionalApplyButton?.addEventListener('click', applyFictionalEmail);
 
   syncByRole();
 }

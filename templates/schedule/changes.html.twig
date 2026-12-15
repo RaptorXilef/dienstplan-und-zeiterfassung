@@ -18,10 +18,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facilityId,
-        activeSection: 'changes',
-        canViewSchedule: true,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: facilityId,
+        active_tab: 'changes',
     } only %}
 
     {% if not hub.isDatabaseMode %}

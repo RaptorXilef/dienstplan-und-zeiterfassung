@@ -16,7 +16,9 @@ final readonly class FacilitySummary
     public string $typeLabel;
 
     /**
-     * @param list<KeywordColorGroup> $keywordColorGroups
+     * @param list<KeywordColorGroup>             $keywordColorGroups
+     * @param list<CustomQualificationDefinition> $customQualifications
+     * @param list<CustomKitaRoleDefinition>      $customKitaRoles
      */
     public function __construct(
         public FacilityId $id,
@@ -37,6 +39,8 @@ final readonly class FacilitySummary
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
         ?string $typeLabel = null,
+        public array $customQualifications = [],
+        public array $customKitaRoles = [],
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

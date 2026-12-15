@@ -6,6 +6,7 @@ namespace App\StaffManagement\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -22,7 +23,9 @@ use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -113,7 +116,8 @@ final class StaffController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->workspaceRepository->hasWorkspace($facility->id, $facility->planningYear)) {
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        if ($snapshot === null) {
             $this->addFlash('error', 'Bitte laden oder starten Sie zuerst einen Arbeitsbereich.');
 
             return $this->redirectToRoute('app_workspace_index', ['id' => $facility->id->toString()]);
@@ -121,6 +125,8 @@ final class StaffController extends AbstractController
 
         $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $qualificationOptions = $this->buildQualificationOptions($facility, $snapshot, null);
+        $kitaRoleOptions = $this->buildKitaRoleOptions($facility, $snapshot, null);
         $error = null;
         $formValues = $this->defaultFormValues();
 
@@ -130,10 +136,13 @@ final class StaffController extends AbstractController
             $formValues = $this->extractFormValues($request, $canManageSensitiveData);
 
             try {
-                $educationStatus = $this->parseOptionalEducationStatus($formValues['education_status']);
-                $qualification = $educationStatus !== null
-                    ? $educationStatus->toLegacyQualification()
-                    : $this->parseQualification($formValues['qualification']);
+                $qualifications = $this->parseQualifications($formValues['qualifications'], $qualificationOptions);
+                [$educationStatus, $educationSpecialization, $qualification] = $this->deriveLegacyQualificationFields(
+                    qualifications: $qualifications,
+                    rawEducationStatus: $formValues['education_status'],
+                    rawEducationSpecialization: $formValues['education_specialization'],
+                    rawLegacyQualification: $formValues['qualification'],
+                );
 
                 $this->createHandler->handle(new CreateStaffMemberCommand(
                     facilityId: $facility->id,
@@ -155,7 +164,7 @@ final class StaffController extends AbstractController
                     shortName: $formValues['short_name'] !== '' ? $formValues['short_name'] : null,
                     birthDate: $canManageSensitiveData && $formValues['birth_date'] !== '' ? $formValues['birth_date'] : null,
                     educationStatus: $educationStatus,
-                    educationSpecialization: $formValues['education_specialization'] !== '' ? $formValues['education_specialization'] : null,
+                    educationSpecialization: $educationSpecialization,
                     countsAsQualifiedSpecialist: $formValues['counts_as_qualified_specialist'],
                     entryDate: $formValues['entry_date'] !== '' ? $formValues['entry_date'] : null,
                     exitDate: $formValues['exit_date'] !== '' ? $formValues['exit_date'] : null,
@@ -164,8 +173,9 @@ final class StaffController extends AbstractController
                     additionalLeaveDays: $canManageSensitiveData ? $this->parseFloatField($formValues['additional_leave_days'], 'Zusatzurlaub') : 0.0,
                     contractPhases: $this->parseContractPhases($formValues['contract_phases']),
                     nonFacilityDayRule: $this->parseNonFacilityDayRule($formValues),
-                    kitaRoles: $this->parseKitaRoles($formValues['kita_roles']),
+                    kitaRoles: $this->parseKitaRoles($formValues['kita_roles'], $kitaRoleOptions),
                     inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
+                    qualifications: $qualifications,
                 ));
 
                 $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
@@ -179,6 +189,8 @@ final class StaffController extends AbstractController
         return $this->render('staff/form.html.twig', $this->buildFormTemplateParams(
             facility: $facility,
             areas: $areas,
+            qualificationOptions: $qualificationOptions,
+            kitaRoleOptions: $kitaRoleOptions,
             isEdit: false,
             staffId: null,
             error: $error,
@@ -215,6 +227,8 @@ final class StaffController extends AbstractController
 
         $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $qualificationOptions = $this->buildQualificationOptions($facility, $snapshot, $existing);
+        $kitaRoleOptions = $this->buildKitaRoleOptions($facility, $snapshot, $existing);
         $error = null;
         $formValues = $this->formValuesFromRecord($existing, $canManageSensitiveData);
 
@@ -224,10 +238,13 @@ final class StaffController extends AbstractController
             $formValues = $this->extractFormValues($request, $canManageSensitiveData);
 
             try {
-                $educationStatus = $this->parseOptionalEducationStatus($formValues['education_status']);
-                $qualification = $educationStatus !== null
-                    ? $educationStatus->toLegacyQualification()
-                    : $this->parseQualification($formValues['qualification']);
+                $qualifications = $this->parseQualifications($formValues['qualifications'], $qualificationOptions);
+                [$educationStatus, $educationSpecialization, $qualification] = $this->deriveLegacyQualificationFields(
+                    qualifications: $qualifications,
+                    rawEducationStatus: $formValues['education_status'],
+                    rawEducationSpecialization: $formValues['education_specialization'],
+                    rawLegacyQualification: $formValues['qualification'],
+                );
 
                 $this->updateHandler->handle(new UpdateStaffMemberCommand(
                     facilityId: $facility->id,
@@ -250,7 +267,7 @@ final class StaffController extends AbstractController
                     shortName: $formValues['short_name'] !== '' ? $formValues['short_name'] : null,
                     birthDate: $canManageSensitiveData && $formValues['birth_date'] !== '' ? $formValues['birth_date'] : null,
                     educationStatus: $educationStatus,
-                    educationSpecialization: $formValues['education_specialization'] !== '' ? $formValues['education_specialization'] : null,
+                    educationSpecialization: $educationSpecialization,
                     countsAsQualifiedSpecialist: $formValues['counts_as_qualified_specialist'],
                     entryDate: $formValues['entry_date'] !== '' ? $formValues['entry_date'] : null,
                     exitDate: $formValues['exit_date'] !== '' ? $formValues['exit_date'] : null,
@@ -259,9 +276,10 @@ final class StaffController extends AbstractController
                     additionalLeaveDays: $canManageSensitiveData ? $this->parseFloatField($formValues['additional_leave_days'], 'Zusatzurlaub') : 0.0,
                     contractPhases: $this->parseContractPhases($formValues['contract_phases']),
                     nonFacilityDayRule: $this->parseNonFacilityDayRule($formValues),
-                    kitaRoles: $this->parseKitaRoles($formValues['kita_roles']),
+                    kitaRoles: $this->parseKitaRoles($formValues['kita_roles'], $kitaRoleOptions),
                     inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
                     preserveConfidentialFields: !$canManageSensitiveData,
+                    qualifications: $qualifications,
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -277,6 +295,8 @@ final class StaffController extends AbstractController
         return $this->render('staff/form.html.twig', $this->buildFormTemplateParams(
             facility: $facility,
             areas: $areas,
+            qualificationOptions: $qualificationOptions,
+            kitaRoleOptions: $kitaRoleOptions,
             isEdit: true,
             staffId: $parsedStaffId->toString(),
             error: $error,
@@ -373,14 +393,18 @@ final class StaffController extends AbstractController
     }
 
     /**
-     * @param list<\App\Contracts\Facility\FacilityAreaSummary> $areas
-     * @param array<string, mixed>                              $formValues
+     * @param list<\App\Contracts\Facility\FacilityAreaSummary>                                 $areas
+     * @param list<array{code: string, label: string, defaultSpecialist: bool, isCustom: bool}> $qualificationOptions
+     * @param list<array{code: string, label: string, isCustom: bool}>                          $kitaRoleOptions
+     * @param array<string, mixed>                                                              $formValues
      *
      * @return array<string, mixed>
      */
     private function buildFormTemplateParams(
-        \App\Contracts\Facility\FacilitySummary $facility,
+        FacilitySummary $facility,
         array $areas,
+        array $qualificationOptions,
+        array $kitaRoleOptions,
         bool $isEdit,
         ?string $staffId,
         ?string $error,
@@ -393,6 +417,8 @@ final class StaffController extends AbstractController
             'areas' => $areas,
             'qualifications' => StaffQualification::cases(),
             'educationStatuses' => EducationStatus::cases(),
+            'qualificationOptions' => $qualificationOptions,
+            'kitaRoleOptions' => $kitaRoleOptions,
             'distributionModes' => DailyDistributionMode::cases(),
             'nonFacilityModes' => NonFacilityDayMode::cases(),
             'nonFacilityKinds' => NonFacilityDayKind::cases(),
@@ -409,15 +435,97 @@ final class StaffController extends AbstractController
     }
 
     /**
+     * @return list<array{code: string, label: string, defaultSpecialist: bool, isCustom: bool}>
+     */
+    private function buildQualificationOptions(
+        FacilitySummary $facility,
+        WorkspaceSnapshot $snapshot,
+        ?StaffMemberRecord $existing,
+    ): array {
+        $byCode = [];
+        foreach (EducationStatus::cases() as $status) {
+            $byCode[$status->value] = [
+                'code' => $status->value,
+                'label' => $status->label(),
+                'defaultSpecialist' => $status->defaultCountsAsQualifiedSpecialist(),
+                'isCustom' => false,
+            ];
+        }
+
+        foreach (array_merge($facility->customQualifications, $snapshot->customQualifications) as $custom) {
+            if (!isset($byCode[$custom->code])) {
+                $byCode[$custom->code] = [
+                    'code' => $custom->code,
+                    'label' => $custom->name,
+                    'defaultSpecialist' => $custom->defaultCountsAsQualifiedSpecialist,
+                    'isCustom' => true,
+                ];
+            }
+        }
+
+        if ($existing !== null) {
+            foreach ($existing->qualifications as $assigned) {
+                if (!isset($byCode[$assigned->code])) {
+                    $byCode[$assigned->code] = [
+                        'code' => $assigned->code,
+                        'label' => $assigned->label,
+                        'defaultSpecialist' => $assigned->countsAsQualifiedSpecialist,
+                        'isCustom' => true,
+                    ];
+                }
+            }
+        }
+
+        return array_values($byCode);
+    }
+
+    /**
+     * @return list<array{code: string, label: string, isCustom: bool}>
+     */
+    private function buildKitaRoleOptions(
+        FacilitySummary $facility,
+        WorkspaceSnapshot $snapshot,
+        ?StaffMemberRecord $existing,
+    ): array {
+        $byCode = [];
+        foreach (KitaAdditionalRole::cases() as $role) {
+            $byCode[$role->value] = [
+                'code' => $role->value,
+                'label' => $role->label(),
+                'isCustom' => false,
+            ];
+        }
+
+        foreach (array_merge($facility->customKitaRoles, $snapshot->customKitaRoles) as $custom) {
+            if (!isset($byCode[$custom->code])) {
+                $byCode[$custom->code] = [
+                    'code' => $custom->code,
+                    'label' => $custom->name,
+                    'isCustom' => true,
+                ];
+            }
+        }
+
+        if ($existing !== null) {
+            foreach ($existing->kitaRoles as $assigned) {
+                if (!isset($byCode[$assigned->roleCode])) {
+                    $byCode[$assigned->roleCode] = [
+                        'code' => $assigned->roleCode,
+                        'label' => $assigned->roleLabel,
+                        'isCustom' => true,
+                    ];
+                }
+            }
+        }
+
+        return array_values($byCode);
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function defaultFormValues(): array
     {
-        $kitaRoles = [];
-        foreach (KitaAdditionalRole::cases() as $role) {
-            $kitaRoles[$role->value] = ['enabled' => false, 'valid_until' => ''];
-        }
-
         return [
             'display_name' => '',
             'short_name' => '',
@@ -426,6 +534,12 @@ final class StaffController extends AbstractController
             'qualification' => StaffQualification::Fachkraft->value,
             'education_status' => EducationStatus::StaatlichAnerkannterErzieher->value,
             'education_specialization' => '',
+            'qualifications' => [
+                [
+                    'code' => EducationStatus::StaatlichAnerkannterErzieher->value,
+                    'specialization' => '',
+                ],
+            ],
             'counts_as_qualified_specialist' => true,
             'is_key_holder' => false,
             'secondary_area_ids' => [],
@@ -453,7 +567,7 @@ final class StaffController extends AbstractController
             'non_facility_days_per_week' => '1',
             'non_facility_fixed_weekdays' => [],
             'non_facility_candidate_weekdays' => [],
-            'kita_roles' => $kitaRoles,
+            'kita_roles' => [],
             'inactive_periods' => [],
         ];
     }
@@ -464,15 +578,20 @@ final class StaffController extends AbstractController
     private function formValuesFromRecord(StaffMemberRecord $existing, bool $canManageSensitiveData): array
     {
         $kitaRoles = [];
-        foreach (KitaAdditionalRole::cases() as $role) {
-            $kitaRoles[$role->value] = ['enabled' => false, 'valid_until' => ''];
-        }
         foreach ($existing->kitaRoles as $assigned) {
-            $kitaRoles[$assigned->role->value] = [
-                'enabled' => true,
+            $kitaRoles[] = [
+                'code' => $assigned->roleCode,
                 'valid_until' => $assigned->validUntil ?? '',
             ];
         }
+
+        $qualifications = array_map(
+            static fn (StaffQualificationAssignmentRecord $item): array => [
+                'code' => $item->code,
+                'specialization' => $item->specialization ?? '',
+            ],
+            $existing->effectiveQualifications(),
+        );
 
         $contractPhases = [];
         foreach ($existing->contractPhases as $phase) {
@@ -513,6 +632,7 @@ final class StaffController extends AbstractController
             'qualification' => $existing->qualification->value,
             'education_status' => $existing->effectiveEducationStatus()->value,
             'education_specialization' => $existing->educationSpecialization ?? '',
+            'qualifications' => $qualifications,
             'counts_as_qualified_specialist' => $existing->effectiveCountsAsQualifiedSpecialist(),
             'is_key_holder' => $existing->isKeyHolder,
             'secondary_area_ids' => array_map(
@@ -591,12 +711,50 @@ final class StaffController extends AbstractController
 
         $kitaRoles = [];
         $rawKitaRoles = $request->request->all('kita_roles');
-        foreach (KitaAdditionalRole::cases() as $role) {
-            $entry = is_array($rawKitaRoles[$role->value] ?? null) ? $rawKitaRoles[$role->value] : [];
-            $kitaRoles[$role->value] = [
-                'enabled' => !empty($entry['enabled']),
-                'valid_until' => is_string($entry['valid_until'] ?? null) ? trim($entry['valid_until']) : '',
-            ];
+        foreach ($rawKitaRoles as $roleKey => $entry) {
+            if (!is_array($entry)) {
+                continue;
+            }
+            if (array_key_exists('code', $entry)) {
+                $code = is_string($entry['code']) ? trim($entry['code']) : '';
+                if ($code === '') {
+                    continue;
+                }
+                $kitaRoles[] = [
+                    'code' => $code,
+                    'valid_until' => is_string($entry['valid_until'] ?? null) ? trim($entry['valid_until']) : '',
+                ];
+            } elseif (is_string($roleKey) && !empty($entry['enabled'])) {
+                $kitaRoles[] = [
+                    'code' => trim($roleKey),
+                    'valid_until' => is_string($entry['valid_until'] ?? null) ? trim($entry['valid_until']) : '',
+                ];
+            }
+        }
+
+        $qualifications = [];
+        if ($request->request->has('qualifications')) {
+            foreach ($request->request->all('qualifications') as $rawQualification) {
+                if (!is_array($rawQualification)) {
+                    continue;
+                }
+                $code = is_string($rawQualification['code'] ?? null) ? trim($rawQualification['code']) : '';
+                if ($code === '') {
+                    continue;
+                }
+                $qualifications[] = [
+                    'code' => $code,
+                    'specialization' => is_string($rawQualification['specialization'] ?? null) ? trim($rawQualification['specialization']) : '',
+                ];
+            }
+        } else {
+            $legacyStatus = trim($request->request->getString('education_status'));
+            if ($legacyStatus !== '') {
+                $qualifications[] = [
+                    'code' => $legacyStatus,
+                    'specialization' => trim($request->request->getString('education_specialization')),
+                ];
+            }
         }
 
         $contractPhases = [];
@@ -664,6 +822,7 @@ final class StaffController extends AbstractController
             'qualification' => trim($request->request->getString('qualification', StaffQualification::Fachkraft->value)),
             'education_status' => trim($request->request->getString('education_status')),
             'education_specialization' => trim($request->request->getString('education_specialization')),
+            'qualifications' => $qualifications,
             'counts_as_qualified_specialist' => $countsAsQualified,
             'is_key_holder' => $request->request->getBoolean('is_key_holder', false),
             'secondary_area_ids' => $secondaryAreaIds,
@@ -806,21 +965,107 @@ final class StaffController extends AbstractController
     }
 
     /**
-     * @param array<string, array{enabled: bool, valid_until: string}> $rawKitaRoles
+     * @param list<array{code: string, specialization: string}>                                 $rawQualifications
+     * @param list<array{code: string, label: string, defaultSpecialist: bool, isCustom: bool}> $qualificationOptions
+     *
+     * @return list<StaffQualificationAssignmentRecord>
+     */
+    private function parseQualifications(array $rawQualifications, array $qualificationOptions): array
+    {
+        $optionsByCode = [];
+        foreach ($qualificationOptions as $opt) {
+            $optionsByCode[$opt['code']] = $opt;
+        }
+
+        $result = [];
+        foreach ($rawQualifications as $row) {
+            $code = trim($row['code']);
+            if ($code === '') {
+                continue;
+            }
+            if (!isset($optionsByCode[$code])) {
+                throw new \InvalidArgumentException(sprintf('Ungueltige Qualifikation "%s".', $code));
+            }
+
+            $opt = $optionsByCode[$code];
+            $specialization = trim($row['specialization']);
+            $result[] = new StaffQualificationAssignmentRecord(
+                code: $opt['code'],
+                label: $opt['label'],
+                specialization: $specialization !== '' ? $specialization : null,
+                countsAsQualifiedSpecialist: $opt['defaultSpecialist'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param list<StaffQualificationAssignmentRecord> $qualifications
+     *
+     * @return array{0: ?EducationStatus, 1: ?string, 2: StaffQualification}
+     */
+    private function deriveLegacyQualificationFields(
+        array $qualifications,
+        string $rawEducationStatus,
+        string $rawEducationSpecialization,
+        string $rawLegacyQualification,
+    ): array {
+        if ($qualifications !== []) {
+            $primaryEducationStatus = null;
+            foreach ($qualifications as $assignment) {
+                $matched = EducationStatus::tryFrom($assignment->code);
+                if ($matched !== null) {
+                    $primaryEducationStatus = $matched;
+                    break;
+                }
+            }
+            if ($primaryEducationStatus === null) {
+                $primaryEducationStatus = EducationStatus::Sonstige;
+            }
+
+            $primarySpecialization = $qualifications[0]->specialization;
+            $legacyQualification = $primaryEducationStatus->toLegacyQualification();
+
+            return [$primaryEducationStatus, $primarySpecialization, $legacyQualification];
+        }
+
+        $educationStatus = $this->parseOptionalEducationStatus($rawEducationStatus);
+        $qualification = $educationStatus !== null
+            ? $educationStatus->toLegacyQualification()
+            : $this->parseQualification($rawLegacyQualification);
+        $specialization = $rawEducationSpecialization !== '' ? $rawEducationSpecialization : null;
+
+        return [$educationStatus, $specialization, $qualification];
+    }
+
+    /**
+     * @param list<array{code: string, valid_until: string}>           $rawKitaRoles
+     * @param list<array{code: string, label: string, isCustom: bool}> $kitaRoleOptions
      *
      * @return list<KitaRoleAssignmentRecord>
      */
-    private function parseKitaRoles(array $rawKitaRoles): array
+    private function parseKitaRoles(array $rawKitaRoles, array $kitaRoleOptions): array
     {
+        $optionsByCode = [];
+        foreach ($kitaRoleOptions as $opt) {
+            $optionsByCode[$opt['code']] = $opt;
+        }
+
         $roles = [];
-        foreach (KitaAdditionalRole::cases() as $role) {
-            $entry = $rawKitaRoles[$role->value] ?? null;
-            if ($entry === null || !$entry['enabled']) {
+        foreach ($rawKitaRoles as $entry) {
+            $code = trim($entry['code']);
+            if ($code === '') {
                 continue;
             }
+            if (!isset($optionsByCode[$code])) {
+                throw new \InvalidArgumentException(sprintf('Ungueltige Kita-Zusatzfunktion "%s".', $code));
+            }
+            $opt = $optionsByCode[$code];
             $roles[] = new KitaRoleAssignmentRecord(
-                role: $role,
+                role: $opt['code'],
                 validUntil: $entry['valid_until'] !== '' ? $entry['valid_until'] : null,
+                roleLabel: $opt['label'],
             );
         }
 

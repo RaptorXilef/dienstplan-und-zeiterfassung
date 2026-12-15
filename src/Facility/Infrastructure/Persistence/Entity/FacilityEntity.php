@@ -5,9 +5,13 @@ declare(strict_types=1);
 namespace App\Facility\Infrastructure\Persistence\Entity;
 
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\CustomKitaRoleDefinition;
+use App\Contracts\Facility\CustomQualificationDefinition;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Workspace\EducationStatus;
+use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -75,6 +79,15 @@ class FacilityEntity
      */
     #[ORM\Column(name: 'keyword_color_groups', type: Types::JSON)]
     private array $keywordColorGroups;
+
+    /**
+     * @var ?array{
+     *     custom_qualifications?: list<array{code: string, name: string, default_counts_as_qualified_specialist: bool}>,
+     *     custom_kita_roles?: list<array{code: string, name: string}>,
+     * }
+     */
+    #[ORM\Column(name: 'custom_staff_catalogs_json', type: Types::JSON, nullable: true)]
+    private ?array $customStaffCatalogsJson = null;
 
     #[ORM\Column(name: 'time_tracking_enabled', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $timeTrackingEnabled = false;
@@ -219,6 +232,188 @@ class FacilityEntity
     public function getKeywordColorGroups(): array
     {
         return $this->keywordColorGroups;
+    }
+
+    /**
+     * @return list<CustomQualificationDefinition>
+     */
+    public function getCustomQualifications(): array
+    {
+        $rawList = $this->customStaffCatalogsJson['custom_qualifications'] ?? [];
+        $result = [];
+        foreach ($rawList as $entry) {
+            $result[] = new CustomQualificationDefinition(
+                code: $entry['code'],
+                name: $entry['name'],
+                defaultCountsAsQualifiedSpecialist: $entry['default_counts_as_qualified_specialist'],
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<CustomKitaRoleDefinition>
+     */
+    public function getCustomKitaRoles(): array
+    {
+        $rawList = $this->customStaffCatalogsJson['custom_kita_roles'] ?? [];
+        $result = [];
+        foreach ($rawList as $entry) {
+            $result[] = new CustomKitaRoleDefinition(
+                code: $entry['code'],
+                name: $entry['name'],
+            );
+        }
+
+        return $result;
+    }
+
+    public function addCustomQualification(
+        string $name,
+        bool $defaultCountsAsQualifiedSpecialist = false,
+        ?\DateTimeImmutable $now = null,
+    ): CustomQualificationDefinition {
+        $trimmedName = trim($name);
+        if ($trimmedName === '' || mb_strlen($trimmedName) > 120) {
+            throw new \InvalidArgumentException('Name einer eigenen Qualifikation muss zwischen 1 und 120 Zeichen lang sein.');
+        }
+
+        $code = CustomQualificationDefinition::normalizeCode($trimmedName);
+        if ($code === '') {
+            throw new \InvalidArgumentException('Bitte einen gueltigen Namen fuer die Qualifikation angeben.');
+        }
+
+        if (EducationStatus::tryFrom($code) !== null) {
+            throw new \InvalidArgumentException(sprintf('"%s" ist bereits als Standard-Qualifikation vorhanden.', $trimmedName));
+        }
+
+        $existing = $this->getCustomQualifications();
+        foreach ($existing as $item) {
+            if ($item->code === $code || mb_strtolower($item->name) === mb_strtolower($trimmedName)) {
+                throw new \InvalidArgumentException(sprintf('Die eigene Qualifikation "%s" existiert bereits.', $trimmedName));
+            }
+        }
+
+        $created = new CustomQualificationDefinition(
+            code: $code,
+            name: $trimmedName,
+            defaultCountsAsQualifiedSpecialist: $defaultCountsAsQualifiedSpecialist,
+        );
+        $existing[] = $created;
+        $this->persistCustomStaffCatalogs($existing, $this->getCustomKitaRoles(), $now);
+
+        return $created;
+    }
+
+    public function removeCustomQualification(string $code, ?\DateTimeImmutable $now = null): void
+    {
+        $normalizedCode = CustomQualificationDefinition::normalizeCode($code);
+        $existing = $this->getCustomQualifications();
+        $remaining = [];
+        $found = false;
+
+        foreach ($existing as $item) {
+            if ($item->code === $normalizedCode) {
+                $found = true;
+                continue;
+            }
+            $remaining[] = $item;
+        }
+
+        if (!$found) {
+            throw new \InvalidArgumentException(sprintf('Eigene Qualifikation "%s" wurde nicht gefunden.', $code));
+        }
+
+        $this->persistCustomStaffCatalogs($remaining, $this->getCustomKitaRoles(), $now);
+    }
+
+    public function addCustomKitaRole(string $name, ?\DateTimeImmutable $now = null): CustomKitaRoleDefinition
+    {
+        $trimmedName = trim($name);
+        if ($trimmedName === '' || mb_strlen($trimmedName) > 120) {
+            throw new \InvalidArgumentException('Name einer eigenen Kita-Zusatzfunktion muss zwischen 1 und 120 Zeichen lang sein.');
+        }
+
+        $code = CustomKitaRoleDefinition::normalizeCode($trimmedName);
+        if ($code === '') {
+            throw new \InvalidArgumentException('Bitte einen gueltigen Namen fuer die Kita-Zusatzfunktion angeben.');
+        }
+
+        if (KitaAdditionalRole::tryFrom($code) !== null) {
+            throw new \InvalidArgumentException(sprintf('"%s" ist bereits als Standard-Kita-Zusatzfunktion vorhanden.', $trimmedName));
+        }
+
+        $existing = $this->getCustomKitaRoles();
+        foreach ($existing as $item) {
+            if ($item->code === $code || mb_strtolower($item->name) === mb_strtolower($trimmedName)) {
+                throw new \InvalidArgumentException(sprintf('Die eigene Kita-Zusatzfunktion "%s" existiert bereits.', $trimmedName));
+            }
+        }
+
+        $created = new CustomKitaRoleDefinition(code: $code, name: $trimmedName);
+        $existing[] = $created;
+        $this->persistCustomStaffCatalogs($this->getCustomQualifications(), $existing, $now);
+
+        return $created;
+    }
+
+    public function removeCustomKitaRole(string $code, ?\DateTimeImmutable $now = null): void
+    {
+        $normalizedCode = CustomKitaRoleDefinition::normalizeCode($code);
+        $existing = $this->getCustomKitaRoles();
+        $remaining = [];
+        $found = false;
+
+        foreach ($existing as $item) {
+            if ($item->code === $normalizedCode) {
+                $found = true;
+                continue;
+            }
+            $remaining[] = $item;
+        }
+
+        if (!$found) {
+            throw new \InvalidArgumentException(sprintf('Eigene Kita-Zusatzfunktion "%s" wurde nicht gefunden.', $code));
+        }
+
+        $this->persistCustomStaffCatalogs($this->getCustomQualifications(), $remaining, $now);
+    }
+
+    /**
+     * @param list<CustomQualificationDefinition> $qualifications
+     * @param list<CustomKitaRoleDefinition>      $kitaRoles
+     */
+    private function persistCustomStaffCatalogs(
+        array $qualifications,
+        array $kitaRoles,
+        ?\DateTimeImmutable $now = null,
+    ): void {
+        if ($qualifications === [] && $kitaRoles === []) {
+            $this->customStaffCatalogsJson = null;
+            $this->touch($now);
+
+            return;
+        }
+
+        $this->customStaffCatalogsJson = [
+            'custom_qualifications' => array_map(
+                static fn (CustomQualificationDefinition $item): array => [
+                    'code' => $item->code,
+                    'name' => $item->name,
+                    'default_counts_as_qualified_specialist' => $item->defaultCountsAsQualifiedSpecialist,
+                ],
+                $qualifications,
+            ),
+            'custom_kita_roles' => array_map(
+                static fn (CustomKitaRoleDefinition $item): array => [
+                    'code' => $item->code,
+                    'name' => $item->name,
+                ],
+                $kitaRoles,
+            ),
+        ];
+        $this->touch($now);
     }
 
     public function isTimeTrackingEnabled(): bool

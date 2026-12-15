@@ -4,14 +4,43 @@ declare(strict_types=1);
 
 namespace App\Contracts\Workspace;
 
+use App\Contracts\Facility\CustomKitaRoleDefinition;
+
 final readonly class KitaRoleAssignmentRecord
 {
+    public ?KitaAdditionalRole $role;
+    public string $roleCode;
+    public string $roleLabel;
     public ?string $validUntil;
 
     public function __construct(
-        public KitaAdditionalRole $role,
+        KitaAdditionalRole|string $role,
         ?string $validUntil = null,
+        ?string $roleLabel = null,
     ) {
+        if ($role instanceof KitaAdditionalRole) {
+            $resolvedRole = $role;
+            $resolvedCode = $role->value;
+            $resolvedLabel = ($roleLabel !== null && trim($roleLabel) !== '') ? trim($roleLabel) : $role->label();
+        } else {
+            $resolvedCode = CustomKitaRoleDefinition::normalizeCode($role);
+            if ($resolvedCode === '') {
+                throw new \InvalidArgumentException('Code einer Kita-Zusatzfunktion darf nicht leer sein.');
+            }
+            $resolvedRole = KitaAdditionalRole::tryFrom($resolvedCode);
+            if ($roleLabel !== null && trim($roleLabel) !== '') {
+                $resolvedLabel = trim($roleLabel);
+            } elseif ($resolvedRole !== null) {
+                $resolvedLabel = $resolvedRole->label();
+            } else {
+                $resolvedLabel = $resolvedCode;
+            }
+        }
+
+        if (mb_strlen($resolvedLabel) > 120) {
+            throw new \InvalidArgumentException('Bezeichnung einer Kita-Zusatzfunktion darf maximal 120 Zeichen lang sein.');
+        }
+
         $trimmed = $validUntil !== null ? trim($validUntil) : null;
         if ($trimmed === '') {
             $trimmed = null;
@@ -27,7 +56,20 @@ final readonly class KitaRoleAssignmentRecord
             }
         }
 
+        $this->role = $resolvedRole;
+        $this->roleCode = $resolvedCode;
+        $this->roleLabel = $resolvedLabel;
         $this->validUntil = $trimmed;
+    }
+
+    public static function custom(string $roleCode, string $roleLabel, ?string $validUntil = null): self
+    {
+        return new self($roleCode, $validUntil, $roleLabel);
+    }
+
+    public function label(): string
+    {
+        return $this->roleLabel;
     }
 
     public function isExpiredOn(\DateTimeImmutable $date): bool

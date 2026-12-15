@@ -77,6 +77,9 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('short_code', $carrierColumns);
         self::assertArrayHasKey('login_domain_suffix', $carrierColumns);
 
+        $facilityColumns = $schemaManager->listTableColumns('facility');
+        self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
+
         self::assertTrue($schemaManager->tablesExist(['facility_types']));
         /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */
         $seededTypes = $connection->fetchAllAssociative('SELECT code, name, is_default FROM facility_types ORDER BY sort_order ASC');

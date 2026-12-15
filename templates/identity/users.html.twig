@@ -15,18 +15,10 @@
         {% endif %}
     </section>
 
-    {% if selectedFacilitySummary and selectedFacilityNav %}
+    {% if selectedFacilitySummary %}
         {% include '_partials/_facility_subnav.html.twig' with {
-            facilityId: selectedFacilitySummary.id.toString,
-            activeSection: 'users',
-            canViewSchedule: selectedFacilityNav.canViewSchedule,
-            canViewTimeTracking: selectedFacilityNav.canViewTimeTracking,
-            canViewRequests: selectedFacilityNav.canViewRequests,
-            canViewAutomation: selectedFacilityNav.canViewAutomation,
-            canViewStaff: selectedFacilityNav.canViewStaff,
-            canAccessWorkspace: selectedFacilityNav.canAccessWorkspace,
-            canManageSettings: selectedFacilityNav.canManageSettings,
-            canManageUsers: selectedFacilityNav.canManageUsers,
+            facility_id: selectedFacilitySummary.id.toString,
+            active_tab: 'accounts',
         } only %}
     {% endif %}
 

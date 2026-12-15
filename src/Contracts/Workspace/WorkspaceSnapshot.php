@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Contracts\Workspace;
 
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\CustomKitaRoleDefinition;
+use App\Contracts\Facility\CustomQualificationDefinition;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
@@ -34,9 +36,11 @@ final readonly class WorkspaceSnapshot
     public array $weeks;
 
     /**
-     * @param list<FacilityAreaSummary> $areas
-     * @param list<StaffMemberRecord>   $staffMembers
-     * @param list<WeekScheduleRecord>  $weeks
+     * @param list<FacilityAreaSummary>           $areas
+     * @param list<StaffMemberRecord>             $staffMembers
+     * @param list<WeekScheduleRecord>            $weeks
+     * @param list<CustomQualificationDefinition> $customQualifications
+     * @param list<CustomKitaRoleDefinition>      $customKitaRoles
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -49,6 +53,8 @@ final readonly class WorkspaceSnapshot
         array $weeks = [],
         public string $schemaVersion = self::CURRENT_SCHEMA_VERSION,
         public ?AutomationConfigRecord $automationConfig = null,
+        public array $customQualifications = [],
+        public array $customKitaRoles = [],
     ) {
         if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
             throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', self::MIN_PLANNING_YEAR, self::MAX_PLANNING_YEAR, $planningYear));
@@ -100,6 +106,8 @@ final readonly class WorkspaceSnapshot
             staffMembers: [],
             weeks: [],
             schemaVersion: self::CURRENT_SCHEMA_VERSION,
+            customQualifications: $facility->customQualifications,
+            customKitaRoles: $facility->customKitaRoles,
         );
     }
 
@@ -119,6 +127,8 @@ final readonly class WorkspaceSnapshot
             weeks: $this->weeks,
             schemaVersion: $this->schemaVersion,
             automationConfig: $this->automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
         );
     }
 
@@ -138,6 +148,8 @@ final readonly class WorkspaceSnapshot
             weeks: $weeks,
             schemaVersion: $this->schemaVersion,
             automationConfig: $this->automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
         );
     }
 
@@ -157,6 +169,8 @@ final readonly class WorkspaceSnapshot
             weeks: $this->weeks,
             schemaVersion: $this->schemaVersion,
             automationConfig: $this->automationConfig,
+            customQualifications: $facility->customQualifications,
+            customKitaRoles: $facility->customKitaRoles,
         );
     }
 
@@ -173,6 +187,8 @@ final readonly class WorkspaceSnapshot
             weeks: $this->weeks,
             schemaVersion: $this->schemaVersion,
             automationConfig: $automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
         );
     }
 }

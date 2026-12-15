@@ -35,7 +35,8 @@ function wireDynamicList(
   listSelector: string,
   templateSelector: string,
   addSelector: string,
-  rowSelector: string
+  rowSelector: string,
+  onChange?: () => void
 ): void {
   const list = container.querySelector<HTMLElement>(listSelector);
   const template = container.querySelector<HTMLTemplateElement>(templateSelector);
@@ -59,6 +60,7 @@ function wireDynamicList(
     const row = removeButton.closest(rowSelector);
     if (row) {
       row.remove();
+      onChange?.();
     }
   });
 
@@ -79,20 +81,40 @@ function wireDynamicList(
     }
 
     list.append(fragment);
+    onChange?.();
   });
 }
 
 export function initStaffForm(root: HTMLElement): void {
   const planningYear = Number.parseInt(root.dataset.planningYear ?? '', 10) || new Date().getFullYear();
 
-  // Sync default specialist flag when education status changes
-  const educationSelect = root.querySelector<HTMLSelectElement>('[data-education-status-select]');
+  // Sync default specialist flag across all qualification rows when qualification selections change
+  const qualificationList = root.querySelector<HTMLElement>('[data-qualification-list]');
   const specialistCheckbox = root.querySelector<HTMLInputElement>('[data-specialist-checkbox]');
-  if (educationSelect && specialistCheckbox) {
-    educationSelect.addEventListener('change', () => {
-      const selected = educationSelect.selectedOptions[0];
-      if (selected) {
-        specialistCheckbox.checked = selected.dataset.defaultSpecialist === '1';
+  const syncSpecialistDefaultFromQualifications = (): void => {
+    if (!qualificationList || !specialistCheckbox) {
+      return;
+    }
+    const selects = qualificationList.querySelectorAll<HTMLSelectElement>('[data-qualification-select]');
+    if (selects.length === 0) {
+      return;
+    }
+    let anyQualified = false;
+    for (const select of selects) {
+      const selected = select.selectedOptions[0];
+      if (selected && selected.dataset.defaultSpecialist === '1') {
+        anyQualified = true;
+        break;
+      }
+    }
+    specialistCheckbox.checked = anyQualified;
+  };
+
+  if (qualificationList && specialistCheckbox) {
+    qualificationList.addEventListener('change', (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLSelectElement && target.matches('[data-qualification-select]')) {
+        syncSpecialistDefaultFromQualifications();
       }
     });
   }
@@ -143,7 +165,22 @@ export function initStaffForm(root: HTMLElement): void {
     });
   }
 
-  // Dynamic rows for contract phases & inactive periods
+  // Dynamic rows for qualifications, Kita roles, contract phases & inactive periods
+  wireDynamicList(
+    root,
+    '[data-qualification-list]',
+    '[data-qualification-template]',
+    '[data-add-qualification]',
+    '[data-qualification-row]',
+    syncSpecialistDefaultFromQualifications
+  );
+  wireDynamicList(
+    root,
+    '[data-kita-role-list]',
+    '[data-kita-role-template]',
+    '[data-add-kita-role]',
+    '[data-kita-role-row]'
+  );
   wireDynamicList(root, '[data-phase-list]', '[data-phase-template]', '[data-add-phase]', '[data-phase-row]');
   wireDynamicList(
     root,

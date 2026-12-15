@@ -89,6 +89,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             breakWarningAlertThresholdCount: $facility->getBreakWarningAlertThresholdCount(),
             spontaneousOvertimeAlertThresholdMinutes: $facility->getSpontaneousOvertimeAlertThresholdMinutes(),
             typeLabel: $this->facilityTypeDirectory->resolveLabel($facility->getType()),
+            customQualifications: $facility->getCustomQualifications(),
+            customKitaRoles: $facility->getCustomKitaRoles(),
         );
     }
 }

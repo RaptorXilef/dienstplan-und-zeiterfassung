@@ -16,6 +16,7 @@ use App\Contracts\Workspace\NonFacilityDayKind;
 use App\Contracts\Workspace\NonFacilityDayMode;
 use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 
 final readonly class StaffExtendedProfileCodec
 {
@@ -52,10 +53,20 @@ final readonly class StaffExtendedProfileCodec
             ] : null,
             'kita_roles' => array_map(
                 static fn (KitaRoleAssignmentRecord $role): array => [
-                    'role' => $role->role->value,
+                    'role' => $role->roleCode,
+                    'label' => $role->roleLabel,
                     'valid_until' => $role->validUntil,
                 ],
                 $staff->kitaRoles,
+            ),
+            'qualifications' => array_map(
+                static fn (StaffQualificationAssignmentRecord $qualification): array => [
+                    'code' => $qualification->code,
+                    'label' => $qualification->label,
+                    'specialization' => $qualification->specialization,
+                    'counts_as_qualified_specialist' => $qualification->countsAsQualifiedSpecialist,
+                ],
+                $staff->qualifications,
             ),
             'inactive_periods' => array_map(
                 static fn (InactivePeriodRecord $period): array => [
@@ -78,7 +89,8 @@ final readonly class StaffExtendedProfileCodec
             || $staff->contractPhases !== []
             || $staff->nonFacilityDayRule !== null
             || $staff->kitaRoles !== []
-            || $staff->inactivePeriods !== [];
+            || $staff->inactivePeriods !== []
+            || $staff->qualifications !== [];
     }
 
     /**
@@ -93,6 +105,7 @@ final readonly class StaffExtendedProfileCodec
      *     nonFacilityDayRule: ?NonFacilityDayRuleRecord,
      *     kitaRoles: list<KitaRoleAssignmentRecord>,
      *     inactivePeriods: list<InactivePeriodRecord>,
+     *     qualifications: list<StaffQualificationAssignmentRecord>,
      * }
      */
     public static function decodeExtendedProfile(array $raw): array
@@ -197,13 +210,48 @@ final readonly class StaffExtendedProfileCodec
                     throw new InvalidWorkspaceArchiveException(sprintf('Kita-Zusatzfunktion #%d ist ungueltig.', $index));
                 }
                 $roleCode = self::requireString($roleRaw, 'role');
+                $roleLabel = self::optionalString($roleRaw, 'label');
                 $roleEnum = KitaAdditionalRole::tryFrom($roleCode);
-                if ($roleEnum === null) {
-                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltige Kita-Zusatzfunktion "%s".', $roleCode));
+                if ($roleEnum !== null) {
+                    $kitaRoles[] = new KitaRoleAssignmentRecord(
+                        role: $roleEnum,
+                        validUntil: self::optionalString($roleRaw, 'valid_until'),
+                        roleLabel: $roleLabel,
+                    );
+                } else {
+                    if ($roleLabel === null || trim($roleLabel) === '') {
+                        throw new InvalidWorkspaceArchiveException(sprintf('Ungueltige Kita-Zusatzfunktion "%s".', $roleCode));
+                    }
+                    $kitaRoles[] = KitaRoleAssignmentRecord::custom(
+                        roleCode: $roleCode,
+                        roleLabel: $roleLabel,
+                        validUntil: self::optionalString($roleRaw, 'valid_until'),
+                    );
                 }
-                $kitaRoles[] = new KitaRoleAssignmentRecord(
-                    role: $roleEnum,
-                    validUntil: self::optionalString($roleRaw, 'valid_until'),
+            }
+        }
+
+        $qualifications = [];
+        if (array_key_exists('qualifications', $raw) && $raw['qualifications'] !== null) {
+            if (!is_array($raw['qualifications'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "qualifications" muss eine Liste sein.');
+            }
+            foreach ($raw['qualifications'] as $index => $qualRaw) {
+                if (!is_array($qualRaw)) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Qualifikation #%d ist ungueltig.', $index));
+                }
+                $code = self::requireString($qualRaw, 'code');
+                $label = self::requireString($qualRaw, 'label');
+                $specialization = self::optionalString($qualRaw, 'specialization');
+                $countsRaw = $qualRaw['counts_as_qualified_specialist'] ?? false;
+                if (!is_bool($countsRaw)) {
+                    throw new InvalidWorkspaceArchiveException('Feld "counts_as_qualified_specialist" in "qualifications" muss ein Wahrheitswert sein.');
+                }
+                $qualifications[] = new StaffQualificationAssignmentRecord(
+                    code: $code,
+                    label: $label,
+                    specialization: $specialization,
+                    countsAsQualifiedSpecialist: $countsRaw,
                 );
             }
         }
@@ -240,6 +288,7 @@ final readonly class StaffExtendedProfileCodec
             'nonFacilityDayRule' => $nonFacilityDayRule,
             'kitaRoles' => $kitaRoles,
             'inactivePeriods' => $inactivePeriods,
+            'qualifications' => $qualifications,
         ];
     }
 

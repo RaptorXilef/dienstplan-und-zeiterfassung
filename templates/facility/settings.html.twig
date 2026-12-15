@@ -16,16 +16,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facility.idString,
-        activeSection: 'settings',
-        canViewSchedule: canViewSchedule,
-        canViewTimeTracking: canViewTimeTracking,
-        canViewRequests: canViewRequests,
-        canViewAutomation: canViewAutomation,
-        canViewStaff: canViewStaff,
-        canAccessWorkspace: canAccessWorkspace,
-        canManageSettings: true,
-        canManageUsers: canManageUsers,
+        facility_id: facility.idString,
+        active_tab: 'settings',
     } only %}
 
     <div class="settings-grid">
@@ -359,5 +351,158 @@
                 {% endfor %}
             </ul>
         {% endif %}
+    </section>
+
+    <section class="card" id="custom-staff-catalogs">
+        <div class="card-header">
+            <div>
+                <h2 class="label-with-tip">
+                    <span>Eigene Qualifikationen &amp; Kita-Zusatzfunktionen</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'settings-custom-staff-catalogs',
+                        label: 'Eigene Qualifikationen und Kita-Zusatzfunktionen',
+                        text: 'Erweitert die Auswahl im Mitarbeiter-Formular um einrichtungsspezifische Qualifikationen (z. B. Betriebsrat, Musikpaedagoge) und Kita-Zusatzfunktionen (z. B. Hygienebeauftragter, Datenschutzansprechpartner). Mitarbeitende koennen mehrere Qualifikationen und Fachrichtungen gleichzeitig erhalten. Beim Entfernen einer eigenen Option bleiben bestehende Eintraege bei Mitarbeitenden sicher erhalten.'
+                    } only %}
+                </h2>
+                <p class="text-muted">
+                    Neben den festen Standard-Optionen koennen Sie hier eigene Qualifikationen und Zusatzfunktionen fuer diese Einrichtung pflegen.
+                </p>
+            </div>
+        </div>
+
+        <div class="settings-grid">
+            <div class="form-stack">
+                <h3 class="label-with-tip">
+                    <span>Qualifikationen</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'settings-custom-qualifications',
+                        label: 'Eigene Qualifikationen',
+                        text: 'Die Option "Zaehlt standardmaessig als Fachkraft" legt fest, ob diese Qualifikation bei der automatischen Fachkraft-Erkennung in Besetzungsregeln positiv gezaehlt wird (z. B. Nein fuer Betriebsrat, Ja fuer Musikpaedagoge).'
+                    } only %}
+                </h3>
+
+                <div>
+                    <p class="text-muted">Standard-Qualifikationen (fest integriert):</p>
+                    <div class="badge-group">
+                        {% for status in builtInEducationStatuses %}
+                            <span class="badge badge-muted">
+                                {{ status.label }}{% if status.defaultCountsAsQualifiedSpecialist %} (Fachkraft){% endif %}
+                            </span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <form method="post" action="{{ path('app_facility_custom_qualification_add', {id: facility.idString}) }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_qual_add_' ~ facility.idString) }}">
+                    <div class="form-field">
+                        <label for="new-custom-qual-name">Neue eigene Qualifikation</label>
+                        <input id="new-custom-qual-name" name="name" type="text" required maxlength="120" placeholder="z. B. Betriebsrat">
+                    </div>
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="default_counts_as_qualified_specialist" value="1">
+                        <span>Zaehlt standardmaessig als Fachkraft</span>
+                    </label>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Qualifikation hinzufuegen</button>
+                    </div>
+                </form>
+
+                {% if customQualifications is empty %}
+                    <p class="text-muted">Noch keine eigenen Qualifikationen fuer diese Einrichtung angelegt.</p>
+                {% else %}
+                    <ul class="area-list">
+                        {% for qual in customQualifications %}
+                            <li class="area-item">
+                                <strong>{{ qual.name }}</strong>
+                                <span class="badge {{ qual.defaultCountsAsQualifiedSpecialist ? 'badge-success-soft' : 'badge-muted' }}">
+                                    {{ qual.defaultCountsAsQualifiedSpecialist ? 'Zaehlt als Fachkraft' : 'Keine Fachkraft-Vorgabe' }}
+                                </span>
+                                <button
+                                    type="button"
+                                    class="btn btn-danger"
+                                    data-dialog-open="delete-custom-qual-{{ qual.code }}"
+                                >Entfernen</button>
+                                <dialog id="delete-custom-qual-{{ qual.code }}" class="app-dialog" aria-labelledby="delete-custom-qual-title-{{ qual.code }}">
+                                    <h3 id="delete-custom-qual-title-{{ qual.code }}">Eigene Qualifikation entfernen?</h3>
+                                    <p>
+                                        Soll <strong>{{ qual.name }}</strong> aus der Auswahl fuer neue Mitarbeiter-Zuordnungen entfernt werden?
+                                        Bereits gespeicherte Zuordnungen bei bestehenden Mitarbeitenden bleiben unveraendert erhalten.
+                                    </p>
+                                    <div class="form-actions">
+                                        <form method="post" action="{{ path('app_facility_custom_qualification_delete', {id: facility.idString, code: qual.code}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_qual_delete_' ~ facility.idString ~ '_' ~ qual.code) }}">
+                                            <button type="submit" class="btn btn-danger">Aus Katalog entfernen</button>
+                                        </form>
+                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                    </div>
+                                </dialog>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+
+            <div class="form-stack">
+                <h3 class="label-with-tip">
+                    <span>Kita-Zusatzfunktionen</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'settings-custom-kita-roles',
+                        label: 'Eigene Kita-Zusatzfunktionen',
+                        text: 'Zusaetzliche Funktionen und Beauftragungen (mit optionalem Ablauf-/Auffrischungsdatum im Mitarbeiter-Formular). Ablaufende Nachweise eigener Funktionen erscheinen automatisch in der Dashboard-Warnung fuer die Leitung.'
+                    } only %}
+                </h3>
+
+                <div>
+                    <p class="text-muted">Standard-Zusatzfunktionen (fest integriert):</p>
+                    <div class="badge-group">
+                        {% for role in builtInKitaRoles %}
+                            <span class="badge badge-muted">{{ role.label }}</span>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <form method="post" action="{{ path('app_facility_custom_kita_role_add', {id: facility.idString}) }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_kita_role_add_' ~ facility.idString) }}">
+                    <div class="form-field">
+                        <label for="new-custom-kita-role-name">Neue eigene Kita-Zusatzfunktion</label>
+                        <input id="new-custom-kita-role-name" name="name" type="text" required maxlength="120" placeholder="z. B. Hygienebeauftragter">
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Zusatzfunktion hinzufuegen</button>
+                    </div>
+                </form>
+
+                {% if customKitaRoles is empty %}
+                    <p class="text-muted">Noch keine eigenen Kita-Zusatzfunktionen fuer diese Einrichtung angelegt.</p>
+                {% else %}
+                    <ul class="area-list">
+                        {% for role in customKitaRoles %}
+                            <li class="area-item">
+                                <strong>{{ role.name }}</strong>
+                                <button
+                                    type="button"
+                                    class="btn btn-danger"
+                                    data-dialog-open="delete-custom-role-{{ role.code }}"
+                                >Entfernen</button>
+                                <dialog id="delete-custom-role-{{ role.code }}" class="app-dialog" aria-labelledby="delete-custom-role-title-{{ role.code }}">
+                                    <h3 id="delete-custom-role-title-{{ role.code }}">Eigene Zusatzfunktion entfernen?</h3>
+                                    <p>
+                                        Soll <strong>{{ role.name }}</strong> aus der Auswahl fuer neue Mitarbeiter-Zuordnungen entfernt werden?
+                                        Bereits zugewiesene Funktionen und Ablaufdaten bei Mitarbeitenden bleiben erhalten.
+                                    </p>
+                                    <div class="form-actions">
+                                        <form method="post" action="{{ path('app_facility_custom_kita_role_delete', {id: facility.idString, code: role.code}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_kita_role_delete_' ~ facility.idString ~ '_' ~ role.code) }}">
+                                            <button type="submit" class="btn btn-danger">Aus Katalog entfernen</button>
+                                        </form>
+                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                    </div>
+                                </dialog>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        </div>
     </section>
 {% endblock %}

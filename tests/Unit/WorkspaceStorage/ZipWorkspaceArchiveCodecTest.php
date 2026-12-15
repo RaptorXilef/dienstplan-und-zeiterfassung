@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\WorkspaceStorage;
 
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\CustomKitaRoleDefinition;
+use App\Contracts\Facility\CustomQualificationDefinition;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -29,6 +31,7 @@ use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
+use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WeekTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -586,9 +589,15 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
             kitaRoles: [
                 new KitaRoleAssignmentRecord(KitaAdditionalRole::Ersthelfer, '2028-06-30'),
                 new KitaRoleAssignmentRecord(KitaAdditionalRole::Praxisanleiter, null),
+                KitaRoleAssignmentRecord::custom('hygienebeauftragter', 'Hygienebeauftragter', '2027-09-15'),
             ],
             inactivePeriods: [
                 new InactivePeriodRecord(InactivePeriodType::Mutterschutz, '2027-08-01', '2027-09-30', 'Vertraulich'),
+            ],
+            qualifications: [
+                StaffQualificationAssignmentRecord::fromEducationStatus(EducationStatus::Facherzieher, 'Integration'),
+                StaffQualificationAssignmentRecord::fromEducationStatus(EducationStatus::Facherzieher, 'Sprache'),
+                new StaffQualificationAssignmentRecord('betriebsrat', 'Betriebsrat', null, false),
             ],
         );
 
@@ -599,10 +608,22 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
             facilityType: FacilityType::Kita,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
             staffMembers: [$staff],
+            customQualifications: [
+                new CustomQualificationDefinition('betriebsrat', 'Betriebsrat', false),
+            ],
+            customKitaRoles: [
+                new CustomKitaRoleDefinition('hygienebeauftragter', 'Hygienebeauftragter'),
+            ],
         );
 
         $zipBinary = $this->codec->encode($snapshot);
         $decoded = $this->codec->decode($zipBinary, expectedFacilityId: $facilityId);
+
+        self::assertCount(1, $decoded->customQualifications);
+        self::assertSame('betriebsrat', $decoded->customQualifications[0]->code);
+        self::assertFalse($decoded->customQualifications[0]->defaultCountsAsQualifiedSpecialist);
+        self::assertCount(1, $decoded->customKitaRoles);
+        self::assertSame('Hygienebeauftragter', $decoded->customKitaRoles[0]->name);
 
         self::assertCount(1, $decoded->staffMembers);
         $restored = $decoded->staffMembers[0];
@@ -622,22 +643,30 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertNotNull($restored->nonFacilityDayRule);
         self::assertSame('IT-Tag', $restored->nonFacilityDayRule->label);
         self::assertSame([3, 4, 5], $restored->nonFacilityDayRule->candidateWeekdays);
-        self::assertCount(2, $restored->kitaRoles);
+        self::assertCount(3, $restored->kitaRoles);
         self::assertSame('2028-06-30', $restored->kitaRoles[0]->validUntil);
+        self::assertSame('hygienebeauftragter', $restored->kitaRoles[2]->roleCode);
+        self::assertSame('Hygienebeauftragter', $restored->kitaRoles[2]->roleLabel);
+        self::assertSame('2027-09-15', $restored->kitaRoles[2]->validUntil);
+        self::assertCount(3, $restored->qualifications);
+        self::assertSame('Facherzieher (Integration)', $restored->qualifications[0]->formattedLabel());
+        self::assertSame('Facherzieher (Sprache)', $restored->qualifications[1]->formattedLabel());
+        self::assertSame('Betriebsrat', $restored->qualifications[2]->formattedLabel());
         self::assertCount(1, $restored->inactivePeriods);
         self::assertSame(InactivePeriodType::Mutterschutz, $restored->inactivePeriods[0]->type);
 
-        // Strip all new 8A fields to simulate a pure legacy schema 1.0 archive
+        // Strip all new 8A/10A.2 fields to simulate a pure legacy schema 1.0 archive
         $legacyZip = $this->mutateZip($zipBinary, static function (\ZipArchive $zip): void {
             $workspaceRaw = $zip->getFromName('workspace.json');
             self::assertIsString($workspaceRaw);
             /** @var array<string, mixed> $workspace */
             $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
+            unset($workspace['custom_qualifications'], $workspace['custom_kita_roles']);
             foreach ([
                 'short_name', 'birth_date', 'education_status', 'education_specialization',
                 'counts_as_qualified_specialist', 'entry_date', 'exit_date', 'contract_end_date',
                 'probation_end_date', 'additional_leave_days', 'contract_phases',
-                'non_facility_day_rule', 'kita_roles', 'inactive_periods',
+                'non_facility_day_rule', 'kita_roles', 'inactive_periods', 'qualifications',
             ] as $key) {
                 unset($workspace['staff_members'][0][$key]);
             }
@@ -652,6 +681,8 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         });
 
         $decodedLegacy = $this->codec->decode($legacyZip, expectedFacilityId: $facilityId);
+        self::assertSame([], $decodedLegacy->customQualifications);
+        self::assertSame([], $decodedLegacy->customKitaRoles);
         $legacyStaff = $decodedLegacy->staffMembers[0];
         self::assertNull($legacyStaff->shortName);
         self::assertNull($legacyStaff->birthDate);
@@ -660,6 +691,7 @@ final class ZipWorkspaceArchiveCodecTest extends TestCase
         self::assertNull($legacyStaff->nonFacilityDayRule);
         self::assertSame([], $legacyStaff->kitaRoles);
         self::assertSame([], $legacyStaff->inactivePeriods);
+        self::assertSame([], $legacyStaff->qualifications);
     }
 
     public function testDayEventTemplatesAndDayEventsRoundtripAndLegacySchema10Compatibility(): void

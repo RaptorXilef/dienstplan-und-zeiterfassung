@@ -100,7 +100,7 @@ final readonly class ListStaffMembersHandler
                     nonFacilityDayRule: $member->nonFacilityDayRule,
                     kitaRoleBadges: array_map(
                         static fn (KitaRoleAssignmentRecord $role): array => [
-                            'label' => $role->role->label(),
+                            'label' => $role->roleLabel,
                             'validUntil' => $role->validUntil,
                             'isExpired' => $role->isExpiredOn($today),
                             'isExpiringSoon' => $role->isExpiringSoonOn($today, 60),
@@ -109,6 +109,7 @@ final readonly class ListStaffMembersHandler
                     ),
                     inactivePeriods: $member->inactivePeriods,
                     currentInactiveReason: $this->employmentResolver->inactiveReasonOnDate($member, $today, false),
+                    qualifications: $this->employmentResolver->effectiveQualifications($member),
                 ),
                 $snapshot->staffMembers,
             );
@@ -148,10 +149,11 @@ final readonly class ListStaffMembersHandler
                 contractPhases: $member->contractPhases,
                 nonFacilityDayRule: $member->nonFacilityDayRule,
                 kitaRoleLabels: array_map(
-                    static fn (KitaRoleAssignmentRecord $role): string => $role->role->label(),
+                    static fn (KitaRoleAssignmentRecord $role): string => $role->roleLabel,
                     $member->kitaRoles,
                 ),
                 currentInactiveStatus: $this->employmentResolver->inactiveReasonOnDate($member, $today, true),
+                qualifications: $this->employmentResolver->effectiveQualifications($member),
             ),
             $snapshot->staffMembers,
         );

@@ -21,13 +21,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: hub.facilityId,
-        activeSection: 'requests',
-        canViewSchedule: canViewSchedule,
-        canViewTimeTracking: canViewTimeTracking,
-        canViewRequests: true,
-        canManageSettings: canManageSettings,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: hub.facilityId,
+        active_tab: 'requests',
     } only %}
 
     <nav class="ar-tabs" aria-label="Antragsbereiche">

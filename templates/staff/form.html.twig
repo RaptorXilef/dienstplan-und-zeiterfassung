@@ -11,6 +11,11 @@
         <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
     </section>
 
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facility_id: facility.id.toString,
+        active_tab: 'staff',
+    } only %}
+
     <section class="card" data-staff-form data-planning-year="{{ facility.planningYear }}">
         {% if error %}
             <div class="flash flash-error" role="alert">{{ error }}</div>
@@ -48,22 +53,74 @@
                             {% endfor %}
                         </select>
                     </div>
-                    <div class="form-field">
-                        <label for="staff-education-status">Bildungsstand / Qualifikation</label>
-                        <select id="staff-education-status" name="education_status" data-education-status-select>
-                            {% for status in educationStatuses %}
-                                <option
-                                    value="{{ status.value }}"
-                                    data-default-specialist="{{ status.defaultCountsAsQualifiedSpecialist ? '1' : '0' }}"
-                                    {% if formValues.education_status == status.value %}selected{% endif %}
-                                >{{ status.label }}</option>
-                            {% endfor %}
-                        </select>
+                </div>
+
+                <div class="form-stack">
+                    <div class="label-with-tip">
+                        <strong>Qualifikationen &amp; Fachrichtungen (Mehrfachauswahl moeglich)</strong>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'staff-multi-qualifications',
+                            label: 'Qualifikationen und Fachrichtungen',
+                            text: 'Sie koennen einem Mitarbeiter mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zuordnen (z. B. Facherzieher Integration, Facherzieher Sprache und Betriebsrat). Eigene Optionen koennen unter Einstellungen -> Eigene Qualifikationen & Kita-Zusatzfunktionen ergaenzt werden.'
+                        } only %}
                     </div>
-                    <div class="form-field">
-                        <label for="staff-education-specialization">Fachrichtung (optional, z. B. Integration)</label>
-                        <input id="staff-education-specialization" name="education_specialization" type="text" maxlength="80" value="{{ formValues.education_specialization }}">
+
+                    <div class="form-stack" data-qualification-list>
+                        {% for idx, qualRow in formValues.qualifications %}
+                            <div class="card" data-qualification-row>
+                                <div class="form-row">
+                                    <div class="form-field">
+                                        <label>Bildungsstand / Qualifikation</label>
+                                        <select name="qualifications[{{ idx }}][code]" data-qualification-select>
+                                            {% for opt in qualificationOptions %}
+                                                <option
+                                                    value="{{ opt.code }}"
+                                                    data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
+                                                    {% if qualRow.code == opt.code %}selected{% endif %}
+                                                >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="form-field">
+                                        <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
+                                        <input type="text" name="qualifications[{{ idx }}][specialization]" maxlength="80" value="{{ qualRow.specialization }}">
+                                    </div>
+                                </div>
+                                <div>
+                                    <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
+                                </div>
+                            </div>
+                        {% endfor %}
                     </div>
+
+                    <div>
+                        <button type="button" class="btn btn-secondary" data-add-qualification>+ Qualifikation hinzufuegen</button>
+                    </div>
+
+                    <template data-qualification-template>
+                        <div class="card" data-qualification-row>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label>Bildungsstand / Qualifikation</label>
+                                    <select name="qualifications[__INDEX__][code]" data-qualification-select>
+                                        {% for opt in qualificationOptions %}
+                                            <option
+                                                value="{{ opt.code }}"
+                                                data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
+                                            >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="form-field">
+                                    <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
+                                    <input type="text" name="qualifications[__INDEX__][specialization]" maxlength="80" value="">
+                                </div>
+                            </div>
+                            <div>
+                                <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
+                            </div>
+                        </div>
+                    </template>
                 </div>
 
                 <div class="form-row">
@@ -369,32 +426,67 @@
             </fieldset>
 
             <fieldset class="automation-fieldset">
-                <legend>Kita-Zusatzfunktionen (optional)</legend>
-                <div class="form-stack">
-                    {% for role in kitaRoles %}
-                        {% set roleState = formValues.kita_roles[role.value] ?? {enabled: false, valid_until: ''} %}
-                        <div class="form-row">
-                            <label class="checkbox-field">
-                                <input
-                                    type="checkbox"
-                                    name="kita_roles[{{ role.value }}][enabled]"
-                                    value="1"
-                                    {% if roleState.enabled %}checked{% endif %}
-                                >
-                                <span>{{ role.label }}</span>
-                            </label>
-                            <div class="form-field">
-                                <label for="kita-role-{{ role.value }}-until">Gueltig / Auffrischung bis (optional)</label>
-                                <input
-                                    id="kita-role-{{ role.value }}-until"
-                                    type="date"
-                                    name="kita_roles[{{ role.value }}][valid_until]"
-                                    value="{{ roleState.valid_until }}"
-                                >
+                <legend class="label-with-tip">
+                    <span>Kita-Zusatzfunktionen (optional)</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'staff-kita-roles',
+                        label: 'Kita-Zusatzfunktionen',
+                        text: 'Ordnen Sie Standard-Funktionen (z. B. Ersthelfer, Brandschutzhelfer) sowie eigene Einrichtungs-Funktionen (z. B. Hygienebeauftragter) inklusive optionalem Ablaufdatum zu. Bald ablaufende Nachweise erscheinen automatisch auf dem Leitungs-Dashboard.'
+                    } only %}
+                </legend>
+                <div class="form-stack" data-kita-role-list>
+                    {% for idx, roleRow in formValues.kita_roles %}
+                        <div class="card" data-kita-role-row>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label>Zusatzfunktion</label>
+                                    <select name="kita_roles[{{ idx }}][code]">
+                                        {% for opt in kitaRoleOptions %}
+                                            <option value="{{ opt.code }}" {% if roleRow.code == opt.code %}selected{% endif %}>
+                                                {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="form-field">
+                                    <label>Gueltig / Auffrischung bis (optional)</label>
+                                    <input type="date" name="kita_roles[{{ idx }}][valid_until]" value="{{ roleRow.valid_until }}">
+                                </div>
+                            </div>
+                            <div>
+                                <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
                             </div>
                         </div>
                     {% endfor %}
                 </div>
+
+                <div>
+                    <button type="button" class="btn btn-secondary" data-add-kita-role>+ Zusatzfunktion hinzufuegen</button>
+                </div>
+
+                <template data-kita-role-template>
+                    <div class="card" data-kita-role-row>
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label>Zusatzfunktion</label>
+                                <select name="kita_roles[__INDEX__][code]">
+                                    {% for opt in kitaRoleOptions %}
+                                        <option value="{{ opt.code }}">
+                                            {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label>Gueltig / Auffrischung bis (optional)</label>
+                                <input type="date" name="kita_roles[__INDEX__][valid_until]" value="">
+                            </div>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
+                        </div>
+                    </div>
+                </template>
             </fieldset>
 
             {% if canManageSensitiveData %}

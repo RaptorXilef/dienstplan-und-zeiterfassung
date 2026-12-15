@@ -1,75 +1,94 @@
-{# Shared facility sub-navigation bar with Dashboard first and aria-current="page" #}
-{% set active = activeSection|default('') %}
-<nav class="facility-subnav no-print" aria-label="Einrichtungsnavigation">
-    <a
-        class="facility-subnav-link"
-        href="{{ path('app_facility_dashboard', {facilityId: facilityId}) }}"
-        {% if active == 'dashboard' %}aria-current="page"{% endif %}
-    >Dashboard</a>
-    {% if canViewSchedule|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_schedule_index', {facilityId: facilityId}) }}"
-            {% if active == 'schedule' %}aria-current="page"{% endif %}
-        >Wochenplan</a>
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_schedule_changes', {facilityId: facilityId}) }}"
-            {% if active == 'changes' %}aria-current="page"{% endif %}
-        >Tausch &amp; Vertretung</a>
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_reporting_index', {facilityId: facilityId}) }}"
-            {% if active == 'reports' %}aria-current="page"{% endif %}
-        >Berichte</a>
-    {% endif %}
-    {% if canViewTimeTracking|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_time_tracking_dashboard', {facilityId: facilityId}) }}"
-            {% if active == 'time_tracking' %}aria-current="page"{% endif %}
-        >Stempeluhr</a>
-    {% endif %}
-    {% if canViewRequests|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_absence_requests_hub', {facilityId: facilityId}) }}"
-            {% if active == 'requests' %}aria-current="page"{% endif %}
-        >Antraege</a>
-    {% endif %}
-    {% if canViewAutomation|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_automation_index', {facilityId: facilityId}) }}"
-            {% if active == 'automation' %}aria-current="page"{% endif %}
-        >Automatisierung</a>
-    {% endif %}
-    {% if canViewStaff|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_staff_index', {id: facilityId}) }}"
-            {% if active == 'staff' %}aria-current="page"{% endif %}
-        >Mitarbeitende</a>
-    {% endif %}
-    {% if canAccessWorkspace|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_workspace_index', {id: facilityId}) }}"
-            {% if active == 'workspace' %}aria-current="page"{% endif %}
-        >Arbeitsbereich / ZIP</a>
-    {% endif %}
-    {% if canManageSettings|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_facility_settings', {id: facilityId}) }}"
-            {% if active == 'settings' %}aria-current="page"{% endif %}
-        >Einstellungen</a>
-    {% endif %}
-    {% if canManageUsers|default(false) %}
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_identity_users_index', {facility: facilityId}) }}"
-            {% if active == 'users' %}aria-current="page"{% endif %}
-        >Benutzerkonten</a>
-    {% endif %}
-</nav>
+{# Shared centralized facility sub-navigation bar.
+   Only requires facility_id (string) and active_tab (string).
+   All visibility flags are computed centrally by FacilitySubnavExtension. #}
+{% set resolvedFacilityId = facility_id|default(facilityId|default('')) %}
+{% set active = active_tab|default(activeSection|default('')) %}
+{% set subnav = facility_subnav_context(resolvedFacilityId) %}
+{% if subnav.facilityId != '' %}
+    <nav class="facility-subnav no-print" aria-label="Einrichtungsnavigation">
+        {% if subnav.dashboard %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_facility_dashboard', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'dashboard' %}aria-current="page"{% endif %}
+            >Dashboard</a>
+        {% endif %}
+        {% if subnav.schedule %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_schedule_index', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'schedule' %}aria-current="page"{% endif %}
+            >Wochenplan</a>
+        {% endif %}
+        {% if subnav.changes %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_schedule_changes', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'changes' %}aria-current="page"{% endif %}
+            >Tausch &amp; Vertretung</a>
+        {% endif %}
+        {% if subnav.myEvents %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_schedule_my_events', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'my_events' %}aria-current="page"{% endif %}
+            >Meine Ereignisse</a>
+        {% endif %}
+        {% if subnav.reports %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_reporting_index', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'reports' %}aria-current="page"{% endif %}
+            >Berichte</a>
+        {% endif %}
+        {% if subnav.timeTracking %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_time_tracking_dashboard', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'time_tracking' %}aria-current="page"{% endif %}
+            >Stempeluhr</a>
+        {% endif %}
+        {% if subnav.requests %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_absence_requests_hub', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'requests' %}aria-current="page"{% endif %}
+            >Antraege</a>
+        {% endif %}
+        {% if subnav.automation %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_automation_index', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'automation' %}aria-current="page"{% endif %}
+            >Automatisierung</a>
+        {% endif %}
+        {% if subnav.staff %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_staff_index', {id: subnav.facilityId}) }}"
+                {% if active == 'staff' %}aria-current="page"{% endif %}
+            >Mitarbeitende</a>
+        {% endif %}
+        {% if subnav.workspace %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_workspace_index', {id: subnav.facilityId}) }}"
+                {% if active == 'workspace' %}aria-current="page"{% endif %}
+            >Arbeitsbereich / ZIP</a>
+        {% endif %}
+        {% if subnav.accounts %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_identity_users_index', {facility: subnav.facilityId}) }}"
+                {% if active == 'accounts' or active == 'users' %}aria-current="page"{% endif %}
+            >Benutzerkonten</a>
+        {% endif %}
+        {% if subnav.settings %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_facility_settings', {id: subnav.facilityId}) }}"
+                {% if active == 'settings' %}aria-current="page"{% endif %}
+            >Einstellungen</a>
+        {% endif %}
+    </nav>
+{% endif %}

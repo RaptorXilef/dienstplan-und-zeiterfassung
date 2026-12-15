@@ -462,7 +462,7 @@ final readonly class BuildFacilityDashboardHandler
                 $items[] = new DashboardExpiringCertificateView(
                     staffId: $member->id->toString(),
                     staffDisplayName: $member->displayName,
-                    roleLabel: $assignment->role->label(),
+                    roleLabel: $assignment->roleLabel,
                     validUntilIso: $assignment->validUntil,
                     validUntilLabel: $validUntilLabel,
                     isExpired: $isExpired,

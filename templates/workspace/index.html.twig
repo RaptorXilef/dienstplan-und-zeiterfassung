@@ -19,13 +19,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facility.id.toString,
-        activeSection: 'workspace',
-        canViewSchedule: canViewSchedule,
-        canViewStaff: canViewStaff,
-        canAccessWorkspace: true,
-        canManageSettings: canManageSettings,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: facility.id.toString,
+        active_tab: 'workspace',
     } only %}
 
     {% if isFileZipMode and sessionDirty %}

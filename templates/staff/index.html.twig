@@ -23,14 +23,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facility.id.toString,
-        activeSection: 'staff',
-        canViewSchedule: canViewSchedule,
-        canViewAutomation: canViewAutomation,
-        canViewStaff: true,
-        canAccessWorkspace: canAccessWorkspace,
-        canManageSettings: canManageSettings,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: facility.id.toString,
+        active_tab: 'staff',
     } only %}
 
     {% if isFileZipMode and listResult.workspaceLoaded and listResult.isDirty %}
@@ -94,9 +88,9 @@
                                         <div class="text-muted">PNr: {{ member.personnelNumber }}</div>
                                     {% endif %}
                                     <div class="badge-group">
-                                        <span class="badge badge-muted">
-                                            {{ member.educationStatus.label }}{% if member.educationSpecialization %} ({{ member.educationSpecialization }}){% endif %}
-                                        </span>
+                                        {% for qual in member.qualifications %}
+                                            <span class="badge badge-muted">{{ qual.formattedLabel }}</span>
+                                        {% endfor %}
                                         {% if member.countsAsQualifiedSpecialist %}
                                             <span class="badge badge-success-soft">Fachkraft</span>
                                         {% endif %}
@@ -229,7 +223,9 @@
                                         <span class="badge badge-muted">{{ member.shortName }}</span>
                                     {% endif %}
                                     <div class="badge-group">
-                                        <span class="badge badge-muted">{{ member.educationStatus.label }}</span>
+                                        {% for qual in member.qualifications %}
+                                            <span class="badge badge-muted">{{ qual.formattedLabel }}</span>
+                                        {% endfor %}
                                         {% if member.countsAsQualifiedSpecialist %}
                                             <span class="badge badge-success-soft">Fachkraft</span>
                                         {% endif %}

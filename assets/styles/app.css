@@ -105,6 +105,14 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+
+    & > * {
+      min-width: 0;
+    }
+
+    & h1 {
+      overflow-wrap: anywhere;
+    }
   }
 
   .card-grid {
@@ -224,6 +232,7 @@
   }
 
   .card {
+    min-width: 0;
     background-color: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -232,10 +241,24 @@
 
   .card-header {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    align-items: flex-start;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem 0.75rem;
     margin-bottom: 0.75rem;
+
+    & > * {
+      min-width: 0;
+    }
+
+    & h2,
+    & h3,
+    & h4 {
+      margin-bottom: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      hyphens: auto;
+    }
   }
 
   .card-actions {
@@ -247,10 +270,14 @@
 
   .badge {
     display: inline-block;
+    max-width: 100%;
     padding: 0.2rem 0.6rem;
     border-radius: 999px;
     font-size: 0.8rem;
     font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: break-word;
     background-color: color-mix(in srgb, var(--color-primary) 12%, var(--color-surface));
     color: var(--color-primary);
   }
@@ -312,6 +339,7 @@
   }
 
   .automation-item-card {
+    min-width: 0;
     padding: 1rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -322,7 +350,7 @@
 
   .automation-pattern-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
     gap: 0.75rem;
   }
 
@@ -353,10 +381,14 @@
 
   .coverage-pill {
     display: inline-block;
+    max-width: 100%;
     padding: 0.22rem 0.65rem;
     border-radius: 999px;
     font-size: 0.8rem;
     font-weight: 700;
+    line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   .coverage-pill-optimal {
@@ -381,11 +413,12 @@
 
   .coverage-days-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
     gap: 0.75rem;
   }
 
   .coverage-day-card {
+    min-width: 0;
     padding: 0.75rem;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
@@ -411,7 +444,8 @@
 
   .coverage-day-header {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 0.5rem;
   }
@@ -514,7 +548,7 @@
 
   .form-row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
     gap: 1rem;
   }
 
@@ -875,12 +909,13 @@
 
   .auto-allowance-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr));
     gap: 0.75rem;
     margin-top: 0.5rem;
   }
 
   .auto-allowance-card {
+    min-width: 0;
     display: grid;
     gap: 0.6rem;
     padding: 0.85rem;
@@ -1053,12 +1088,13 @@
 
   .tt-alert-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
     gap: 0.9rem;
     margin-top: 0.9rem;
   }
 
   .tt-alert-card {
+    min-width: 0;
     display: grid;
     gap: 0.5rem;
     padding: 0.9rem;
@@ -1586,7 +1622,7 @@
 
   .checkbox-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
     gap: 0.5rem 1rem;
     align-items: start;
   }

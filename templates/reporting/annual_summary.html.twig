@@ -24,6 +24,11 @@
             </div>
         </section>
 
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facility_id: summary.facilityId,
+            active_tab: 'reports',
+        } only %}
+
         {% if isFileZipMode and summary.workspaceLoaded and summary.isDirty %}
             <div class="banner banner-warning no-print" role="status">
                 <div>

@@ -45,10 +45,16 @@ final readonly class StaffMemberRecord
     public array $inactivePeriods;
 
     /**
-     * @param list<AreaId>                   $secondaryAreaIds
-     * @param list<ContractPhaseRecord>      $contractPhases
-     * @param list<KitaRoleAssignmentRecord> $kitaRoles
-     * @param list<InactivePeriodRecord>     $inactivePeriods
+     * @var list<StaffQualificationAssignmentRecord>
+     */
+    public array $qualifications;
+
+    /**
+     * @param list<AreaId>                             $secondaryAreaIds
+     * @param list<ContractPhaseRecord>                $contractPhases
+     * @param list<KitaRoleAssignmentRecord>           $kitaRoles
+     * @param list<InactivePeriodRecord>               $inactivePeriods
+     * @param list<StaffQualificationAssignmentRecord> $qualifications
      */
     public function __construct(
         public StaffId $id,
@@ -82,6 +88,7 @@ final readonly class StaffMemberRecord
         public ?NonFacilityDayRuleRecord $nonFacilityDayRule = null,
         array $kitaRoles = [],
         array $inactivePeriods = [],
+        array $qualifications = [],
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -149,12 +156,23 @@ final readonly class StaffMemberRecord
         $dedupedRoles = [];
         $seenRoles = [];
         foreach ($kitaRoles as $roleAssignment) {
-            $roleKey = $roleAssignment->role->value;
+            $roleKey = $roleAssignment->roleCode;
             if (isset($seenRoles[$roleKey])) {
                 continue;
             }
             $seenRoles[$roleKey] = true;
             $dedupedRoles[] = $roleAssignment;
+        }
+
+        $dedupedQualifications = [];
+        $seenQualifications = [];
+        foreach ($qualifications as $qualificationAssignment) {
+            $qualKey = $qualificationAssignment->code.'|'.mb_strtolower($qualificationAssignment->specialization ?? '');
+            if (isset($seenQualifications[$qualKey])) {
+                continue;
+            }
+            $seenQualifications[$qualKey] = true;
+            $dedupedQualifications[] = $qualificationAssignment;
         }
 
         $sortedInactive = $inactivePeriods;
@@ -173,17 +191,59 @@ final readonly class StaffMemberRecord
         $this->contractPhases = $sortedPhases;
         $this->kitaRoles = $dedupedRoles;
         $this->inactivePeriods = $sortedInactive;
+        $this->qualifications = $dedupedQualifications;
     }
 
     public function effectiveEducationStatus(): EducationStatus
     {
-        return $this->educationStatus ?? EducationStatus::fromLegacyQualification($this->qualification);
+        if ($this->educationStatus !== null) {
+            return $this->educationStatus;
+        }
+
+        foreach ($this->qualifications as $assignment) {
+            $matched = EducationStatus::tryFrom($assignment->code);
+            if ($matched !== null) {
+                return $matched;
+            }
+        }
+
+        return EducationStatus::fromLegacyQualification($this->qualification);
+    }
+
+    /**
+     * @return list<StaffQualificationAssignmentRecord>
+     */
+    public function effectiveQualifications(): array
+    {
+        if ($this->qualifications !== []) {
+            return $this->qualifications;
+        }
+
+        $status = $this->effectiveEducationStatus();
+
+        return [
+            StaffQualificationAssignmentRecord::fromEducationStatus(
+                status: $status,
+                specialization: $this->educationSpecialization,
+                countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist ?? $status->defaultCountsAsQualifiedSpecialist(),
+            ),
+        ];
     }
 
     public function effectiveCountsAsQualifiedSpecialist(): bool
     {
         if ($this->countsAsQualifiedSpecialist !== null) {
             return $this->countsAsQualifiedSpecialist;
+        }
+
+        if ($this->qualifications !== []) {
+            foreach ($this->qualifications as $assignment) {
+                if ($assignment->countsAsQualifiedSpecialist) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         if ($this->educationStatus !== null) {
@@ -237,6 +297,7 @@ final readonly class StaffMemberRecord
             nonFacilityDayRule: $this->nonFacilityDayRule,
             kitaRoles: $this->kitaRoles,
             inactivePeriods: $this->inactivePeriods,
+            qualifications: $this->qualifications,
         );
     }
 
@@ -274,6 +335,7 @@ final readonly class StaffMemberRecord
             nonFacilityDayRule: $this->nonFacilityDayRule,
             kitaRoles: $this->kitaRoles,
             inactivePeriods: $this->inactivePeriods,
+            qualifications: $this->qualifications,
         );
     }
 

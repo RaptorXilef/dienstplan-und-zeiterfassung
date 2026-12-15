@@ -31,6 +31,14 @@ final readonly class StaffEmploymentResolver
         return $staff->effectiveCountsAsQualifiedSpecialist();
     }
 
+    /**
+     * @return list<StaffQualificationAssignmentRecord>
+     */
+    public function effectiveQualifications(StaffMemberRecord $staff): array
+    {
+        return $staff->effectiveQualifications();
+    }
+
     public function isQualifiedAdultOnDate(StaffMemberRecord $staff, \DateTimeImmutable $date): bool
     {
         if ($this->isMinorOnDate($staff, $date)) {

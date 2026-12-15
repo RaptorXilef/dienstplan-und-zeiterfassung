@@ -12,6 +12,8 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\EducationStatus;
+use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\CreateFacility\CreateFacilityCommand;
 use App\Facility\Application\CreateFacility\CreateFacilityHandler;
 use App\Facility\Application\FacilityNotFoundException;
@@ -25,6 +27,14 @@ use App\Facility\Application\ManageAreas\RenameAreaHandler;
 use App\Facility\Application\ManageAreas\ReorderAreasCommand;
 use App\Facility\Application\ManageAreas\ReorderAreasHandler;
 use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
+use App\Facility\Application\ManageCustomCatalogs\AddCustomKitaRoleCommand;
+use App\Facility\Application\ManageCustomCatalogs\AddCustomKitaRoleHandler;
+use App\Facility\Application\ManageCustomCatalogs\AddCustomQualificationCommand;
+use App\Facility\Application\ManageCustomCatalogs\AddCustomQualificationHandler;
+use App\Facility\Application\ManageCustomCatalogs\RemoveCustomKitaRoleCommand;
+use App\Facility\Application\ManageCustomCatalogs\RemoveCustomKitaRoleHandler;
+use App\Facility\Application\ManageCustomCatalogs\RemoveCustomQualificationCommand;
+use App\Facility\Application\ManageCustomCatalogs\RemoveCustomQualificationHandler;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeCommand;
@@ -56,6 +66,10 @@ final class FacilityController extends AbstractController
         private readonly RenameAreaHandler $renameAreaHandler,
         private readonly DeleteAreaHandler $deleteAreaHandler,
         private readonly ReorderAreasHandler $reorderAreasHandler,
+        private readonly AddCustomQualificationHandler $addCustomQualificationHandler,
+        private readonly RemoveCustomQualificationHandler $removeCustomQualificationHandler,
+        private readonly AddCustomKitaRoleHandler $addCustomKitaRoleHandler,
+        private readonly RemoveCustomKitaRoleHandler $removeCustomKitaRoleHandler,
     ) {
     }
 
@@ -211,7 +225,6 @@ final class FacilityController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $actor = $this->actorProvider->requireCurrentActor();
         $canManageCarriers = $this->isGranted(Permission::CarrierManage->value);
 
         return $this->render('facility/settings.html.twig', [
@@ -221,26 +234,13 @@ final class FacilityController extends AbstractController
             'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
             'overtimeCalculationSources' => OvertimeCalculationSource::cases(),
+            'builtInEducationStatuses' => EducationStatus::cases(),
+            'builtInKitaRoles' => KitaAdditionalRole::cases(),
+            'customQualifications' => $facility->getCustomQualifications(),
+            'customKitaRoles' => $facility->getCustomKitaRoles(),
             'carriers' => $canManageCarriers ? $this->carrierRepository->findAllOrdered() : [],
             'canManageCarriers' => $canManageCarriers,
-            'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
-            'canViewTimeTracking' => $facility->isTimeTrackingEnabled() && (
-                $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
-                || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
-            ),
-            'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
-                || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
-                || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
-            'canViewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
-                || $actor->hasEffectivePermission(Permission::ScheduleEdit),
             'canSwitchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
-            'canManageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
-                || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
-            'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
-            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                || $this->isGranted(Permission::StaffCreate->value, $subject)
-                || $this->isGranted(Permission::StaffEdit->value, $subject)
-                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
         ]);
     }
 
@@ -501,6 +501,115 @@ final class FacilityController extends AbstractController
             ));
 
             $this->addFlash('success', 'Reihenfolge der Bereiche wurde aktualisiert.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/settings/custom-qualifications', name: 'app_facility_custom_qualification_add', methods: ['POST'])]
+    public function addCustomQualification(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
+        $this->assertValidCsrfToken('facility_custom_qual_add_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        try {
+            $created = $this->addCustomQualificationHandler->handle(new AddCustomQualificationCommand(
+                facilityId: $facilityId,
+                name: $request->request->getString('name'),
+                defaultCountsAsQualifiedSpecialist: $request->request->getBoolean('default_counts_as_qualified_specialist', false),
+            ));
+
+            $this->addFlash('success', sprintf('Eigene Qualifikation "%s" wurde hinzugefuegt.', $created->name));
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/settings/custom-qualifications/{code}/delete', name: 'app_facility_custom_qualification_delete', methods: ['POST'])]
+    public function deleteCustomQualification(string $id, string $code, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
+        $this->assertValidCsrfToken('facility_custom_qual_delete_'.$facilityId->toString().'_'.$code, $request->request->getString('_token'));
+
+        try {
+            $this->removeCustomQualificationHandler->handle(new RemoveCustomQualificationCommand(
+                facilityId: $facilityId,
+                code: $code,
+            ));
+
+            $this->addFlash('success', 'Eigene Qualifikation wurde aus dem Katalog entfernt. Bestehende Zuordnungen bei Mitarbeitenden bleiben erhalten.');
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/settings/custom-kita-roles', name: 'app_facility_custom_kita_role_add', methods: ['POST'])]
+    public function addCustomKitaRole(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
+        $this->assertValidCsrfToken('facility_custom_kita_role_add_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        try {
+            $created = $this->addCustomKitaRoleHandler->handle(new AddCustomKitaRoleCommand(
+                facilityId: $facilityId,
+                name: $request->request->getString('name'),
+            ));
+
+            $this->addFlash('success', sprintf('Eigene Kita-Zusatzfunktion "%s" wurde hinzugefuegt.', $created->name));
+        } catch (FacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    #[Route('/facilities/{id}/settings/custom-kita-roles/{code}/delete', name: 'app_facility_custom_kita_role_delete', methods: ['POST'])]
+    public function deleteCustomKitaRole(string $id, string $code, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $facility = $this->facilityRepository->findById($facilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::FacilityManageSettings->value,
+            FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId()),
+        );
+        $this->assertValidCsrfToken('facility_custom_kita_role_delete_'.$facilityId->toString().'_'.$code, $request->request->getString('_token'));
+
+        try {
+            $this->removeCustomKitaRoleHandler->handle(new RemoveCustomKitaRoleCommand(
+                facilityId: $facilityId,
+                code: $code,
+            ));
+
+            $this->addFlash('success', 'Eigene Kita-Zusatzfunktion wurde aus dem Katalog entfernt. Bestehende Zuordnungen bei Mitarbeitenden bleiben erhalten.');
         } catch (FacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         } catch (\InvalidArgumentException $exception) {

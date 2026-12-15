@@ -36,13 +36,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: overview.facilityId,
-        activeSection: 'time_tracking',
-        canViewSchedule: canViewSchedule,
-        canViewTimeTracking: true,
-        canViewRequests: canViewRequests,
-        canManageSettings: canManageSettings,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: overview.facilityId,
+        active_tab: 'time_tracking',
     } only %}
 
     {% if not overview.timeTrackingEnabled %}

@@ -16,11 +16,13 @@
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: report.facilityId, year: report.year}) }}">Alle Berichte</a>
-                {% if canViewSchedule %}
-                    <a class="btn btn-secondary" href="{{ path('app_schedule_week', {facilityId: report.facilityId, year: report.year, week: report.weekNumber}) }}">Wochenplan</a>
-                {% endif %}
             </div>
         </section>
+
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facility_id: report.facilityId,
+            active_tab: 'reports',
+        } only %}
 
         {% if isFileZipMode and report.workspaceLoaded and report.isDirty %}
             <div class="banner banner-warning no-print" role="status">

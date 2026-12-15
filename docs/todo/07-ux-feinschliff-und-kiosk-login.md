@@ -30,6 +30,15 @@
 - **Rolle zuerst waehlen:** Sowohl beim Anlegen/Bearbeiten von Benutzerkonten als auch bei Berechtigungsgruppen wird die Rolle als erster Punkt ausgewaehlt; nur die fuer diese Rolle gueltigen Felder, Gruppen und optionalen Rechte werden eingeblendet (z. B. kein Einrichtungsfeld bei `Traeger`, nur zulaessige Planer-Delegationen bei `Dienstplaner`).
 - **Fiktive Traeger-Login-E-Mails:** Optionales `shortCode` (z. B. `jus`) und `loginDomainSuffix` (z. B. `de`) am `Carrier`. Beim Anlegen von Benutzerkonten ohne echte E-Mail-Adresse kann mit 1 Klick eine Login-Adresse im Format `[Personalnummer]@[Kuerzel].[Endung]` (z. B. `1234@jus.de`) erzeugt werden.
 
+## 1b. Phase 10A.2 [Umgesetzt] - Zentrale Einrichtungs-Subnav, Card-/Badge-Overflow-Fix & Erweiterbare Multi-Qualifikationen
+
+- **Zentrale Einrichtungs-Navigation (`FacilitySubnavExtension`):** Eine zentrale Twig-Extension (`facility_subnav_context(facility_id)`) berechnet saemtliche Sichtbarkeits-Flags einheitlich ueber `FacilitySummary` und `AuthorizationCheckerInterface`. Alle Einrichtungsseiten inkl. Unterseiten (Mitarbeiter-Formular, Berichte-Unterseiten, Stempeluhr-Uebersicht, Auto-Planer, Benutzerkonten) nutzen `_facility_subnav.html.twig` nur mit `facility_id` und `active_tab`.
+- **Card-Header- & Badge-Overflow-Fix:** `.card-header`, `.badge`, `.coverage-pill` sowie alle Grid-Container (`card-grid`, `settings-grid`, `dashboard-grid`, `coverage-days-grid` etc.) brechen lange Titel und Badges sauber um (`flex-wrap: wrap`, `min-width: 0`, `overflow-wrap: anywhere` / `break-word`), sodass nichts ueber Kartenraender hinauslaeuft.
+- **Einrichtungsspezifische Multi-Qualifikationen & eigene Kita-Zusatzfunktionen:**
+  - Einrichtungen koennen unter `/facilities/{id}/settings` eigene Qualifikationen (z. B. `Betriebsrat`, inkl. Standard-Fachkraft-Flag) und eigene Kita-Zusatzfunktionen (z. B. `Hygienebeauftragter`) hinzufuegen und sicher wieder aus dem Katalog entfernen (bestehende Zuordnungen bei Mitarbeitenden bleiben erhalten).
+  - Im Mitarbeiter-Formular koennen pro Person mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zugewiesen werden (z. B. `Facherzieher (Integration)` + `Facherzieher (Sprache)` + `Betriebsrat`) sowie Standard- und eigene Kita-Zusatzfunktionen inkl. Ablaufdatum (erscheinen auch in der Dashboard-Ablaufwarnung fuer die Leitung).
+  - Vollstaendige Unterstuetzung in beiden Speichermodi (`database` inkl. Multi-Plattform-Migration fuer `facility.custom_staff_catalogs_json` sowie `file_zip` inkl. Schema-`1.0`-Abwaertskompatibilitaet).
+
 ## 2. Phase 10B [Geplant] - Einrichtungs-Kiosk- / Karten-Login mit PIN & Profilbildern
 
 ### 2.1 Spezielle Einrichtungs-Loginseite (Karten-Grid)

@@ -83,6 +83,7 @@ final readonly class UpdateStaffMemberHandler
                     nonFacilityDayRule: $command->nonFacilityDayRule,
                     kitaRoles: $command->kitaRoles,
                     inactivePeriods: $command->preserveConfidentialFields ? $member->inactivePeriods : $command->inactivePeriods,
+                    qualifications: $command->qualifications,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

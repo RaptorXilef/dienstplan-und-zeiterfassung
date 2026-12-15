@@ -18,14 +18,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facility.id.toString,
-        activeSection: 'reports',
-        canViewSchedule: canViewSchedule,
-        canViewTimeTracking: canViewTimeTracking,
-        canViewStaff: canViewStaff,
-        canAccessWorkspace: canAccessWorkspace,
-        canManageSettings: canManageSettings,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: facility.id.toString,
+        active_tab: 'reports',
     } only %}
 
     {% if isFileZipMode and workspaceLoaded and isDirty %}

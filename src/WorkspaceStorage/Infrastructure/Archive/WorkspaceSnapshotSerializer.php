@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\WorkspaceStorage\Infrastructure\Archive;
 
 use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\CustomKitaRoleDefinition;
+use App\Contracts\Facility\CustomQualificationDefinition;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -91,6 +93,21 @@ final readonly class WorkspaceSnapshotSerializer
             'automation' => $snapshot->automationConfig !== null
                 ? $this->automationConfigToArray($snapshot->automationConfig)
                 : null,
+            'custom_qualifications' => array_map(
+                static fn (CustomQualificationDefinition $item): array => [
+                    'code' => $item->code,
+                    'name' => $item->name,
+                    'default_counts_as_qualified_specialist' => $item->defaultCountsAsQualifiedSpecialist,
+                ],
+                $snapshot->customQualifications,
+            ),
+            'custom_kita_roles' => array_map(
+                static fn (CustomKitaRoleDefinition $item): array => [
+                    'code' => $item->code,
+                    'name' => $item->name,
+                ],
+                $snapshot->customKitaRoles,
+            ),
         ];
     }
 
@@ -203,6 +220,7 @@ final readonly class WorkspaceSnapshotSerializer
                     nonFacilityDayRule: $extended['nonFacilityDayRule'],
                     kitaRoles: $extended['kitaRoles'],
                     inactivePeriods: $extended['inactivePeriods'],
+                    qualifications: $extended['qualifications'],
                 );
             }
 
@@ -224,6 +242,29 @@ final readonly class WorkspaceSnapshotSerializer
                 $automationConfig = $this->automationConfigFromArray($data['automation']);
             }
 
+            $customQualifications = [];
+            foreach ($this->optionalList($data, 'custom_qualifications') as $index => $qualRaw) {
+                if (!is_array($qualRaw)) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Eigene Qualifikation #%d ist ungueltig.', $index));
+                }
+                $customQualifications[] = new CustomQualificationDefinition(
+                    code: $this->requireString($qualRaw, 'code'),
+                    name: $this->requireString($qualRaw, 'name'),
+                    defaultCountsAsQualifiedSpecialist: $this->optionalBool($qualRaw, 'default_counts_as_qualified_specialist', false),
+                );
+            }
+
+            $customKitaRoles = [];
+            foreach ($this->optionalList($data, 'custom_kita_roles') as $index => $roleRaw) {
+                if (!is_array($roleRaw)) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Eigene Kita-Zusatzfunktion #%d ist ungueltig.', $index));
+                }
+                $customKitaRoles[] = new CustomKitaRoleDefinition(
+                    code: $this->requireString($roleRaw, 'code'),
+                    name: $this->requireString($roleRaw, 'name'),
+                );
+            }
+
             return new WorkspaceSnapshot(
                 facilityId: $facilityId,
                 planningYear: $planningYear,
@@ -235,6 +276,8 @@ final readonly class WorkspaceSnapshotSerializer
                 weeks: $weeks,
                 schemaVersion: $schemaVersion,
                 automationConfig: $automationConfig,
+                customQualifications: $customQualifications,
+                customKitaRoles: $customKitaRoles,
             );
         } catch (InvalidWorkspaceArchiveException $exception) {
             throw $exception;

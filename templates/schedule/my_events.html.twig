@@ -22,10 +22,8 @@
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
-        facilityId: facilityId,
-        activeSection: 'schedule',
-        canViewSchedule: true,
-        canManageUsers: app.user and app.user.canAccessAccountManagement,
+        facility_id: facilityId,
+        active_tab: 'my_events',
     } only %}
 
     {% if view.databaseModeRequired %}

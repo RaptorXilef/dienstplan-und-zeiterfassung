@@ -43,12 +43,13 @@
 
   .ar-balance-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
     gap: 0.85rem;
     margin: 0;
   }
 
   .ar-balance-tile {
+    min-width: 0;
     padding: 0.75rem 0.9rem;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
@@ -87,11 +88,12 @@
 
   .ar-capacity-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr));
     gap: 0.65rem;
   }
 
   .ar-capacity-day {
+    min-width: 0;
     padding: 0.6rem 0.75rem;
     border-radius: var(--radius-md);
     border: 1px solid var(--color-border);
@@ -102,7 +104,8 @@
 
   .ar-capacity-day-head {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 0.4rem;
   }

@@ -191,6 +191,7 @@ class StaffMemberEntity
                 'nonFacilityDayRule' => null,
                 'kitaRoles' => [],
                 'inactivePeriods' => [],
+                'qualifications' => [],
             ];
 
         return new StaffMemberRecord(
@@ -225,6 +226,7 @@ class StaffMemberEntity
             nonFacilityDayRule: $extended['nonFacilityDayRule'],
             kitaRoles: $extended['kitaRoles'],
             inactivePeriods: $extended['inactivePeriods'],
+            qualifications: $extended['qualifications'],
         );
     }
 

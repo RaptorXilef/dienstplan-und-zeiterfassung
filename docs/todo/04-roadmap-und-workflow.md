@@ -89,6 +89,13 @@
 - [x] Rollenabhaengige Konten-/Berechtigungsgruppen-Formulare & fiktive Traeger-Login-E-Mails (`[Personalnummer]@[Kuerzel].[Endung]`)
 - [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 1
 
+### Phase 10A.2: Zentrale Einrichtungs-Subnav, Card-/Badge-Overflow-Fix & Erweiterbare Multi-Qualifikationen
+
+- [x] Zentraler `FacilitySubnavExtension` (`facility_subnav_context`) fuer lueckenlose, rollengenaue Einrichtungsnavigation auf allen Einrichtungs- und Unterseiten
+- [x] Globale CSS-Fixes fuer Card-Header-, Titel- und Badge-Umbruch auf Berichte, Dashboard, Einrichtungen und mobilen Breakpoints
+- [x] Einrichtungsspezifische eigene Qualifikationen (mit Fachkraft-Vorgabe) & eigene Kita-Zusatzfunktionen unter Einstellungen + dynamische Mehrfachzuordnung von Qualifikationen/Fachrichtungen & Zusatzfunktionen pro Mitarbeiter (DB & FileZip abwaertskompatibel)
+- [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 1b
+
 ### Phase 10B: Einrichtungs-Kiosk- / Karten-Login mit PIN & 1:1-Profilbildern
 
 - [ ] Dedizierte Einrichtungs-Loginseite mit Mehrspalten-Karten-Grid (alphabetisch / zuletzt eingeloggt, letzte Karte = normaler Login)

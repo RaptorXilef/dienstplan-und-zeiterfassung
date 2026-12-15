@@ -25,15 +25,14 @@
                 {% if timesheet.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
                 {% endif %}
-                {% if canViewTimeTracking %}
-                    <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: timesheet.facilityId}) }}">Stempeluhr</a>
-                {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: timesheet.facilityId, year: timesheet.year}) }}">Alle Berichte</a>
-                {% if canViewSchedule %}
-                    <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: timesheet.facilityId}) }}">Wochenplan</a>
-                {% endif %}
             </div>
         </section>
+
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facility_id: timesheet.facilityId,
+            active_tab: 'reports',
+        } only %}
 
         {% if isFileZipMode and timesheet.workspaceLoaded and timesheet.isDirty %}
             <div class="banner banner-warning no-print" role="status">

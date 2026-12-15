@@ -11,6 +11,13 @@
         <a class="btn btn-secondary" href="{{ path('app_identity_users_index', targetUser.facilityIdString ? {facility: targetUser.facilityIdString} : {}) }}">Zurueck zu Benutzerkonten</a>
     </section>
 
+    {% if targetUser.facilityIdString %}
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facility_id: targetUser.facilityIdString,
+            active_tab: 'accounts',
+        } only %}
+    {% endif %}
+
     <section class="card">
         <form method="post" action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}" class="form-stack" data-account-form>
             <input type="hidden" name="_token" value="{{ csrf_token('identity_user_edit_' ~ targetUser.idString) }}">
