@@ -119,11 +119,13 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
             || str_starts_with($path, '/setup/')
             || $path === '/deploy'
             || str_starts_with($path, '/deploy/')
-            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|avatar/[0-9a-f-]+))?$#i', $path) === 1
+            || $path === '/kiosk'
+            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1
             || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
-            || str_starts_with($path, '/build/');
+            || str_starts_with($path, '/build/')
+            || str_starts_with($path, '/icons/');
     }
 
     private function isJsonRequest(Request $request): bool

@@ -33,6 +33,8 @@ final class SecurityHeadersPolicyTest extends TestCase
         self::assertStringContainsString("img-src 'self'", $csp);
         self::assertStringContainsString("font-src 'self'", $csp);
         self::assertStringContainsString("connect-src 'self'", $csp);
+        self::assertStringContainsString("manifest-src 'self'", $csp);
+        self::assertStringContainsString("worker-src 'self'", $csp);
         self::assertStringContainsString("object-src 'none'", $csp);
         self::assertStringContainsString("base-uri 'self'", $csp);
         self::assertStringContainsString("form-action 'self'", $csp);
@@ -66,6 +68,8 @@ final class SecurityHeadersPolicyTest extends TestCase
         $csp = $headers['Content-Security-Policy'] ?? '';
         self::assertStringContainsString("script-src 'self'", $csp);
         self::assertStringContainsString("style-src 'self'", $csp);
+        self::assertStringContainsString("manifest-src 'self'", $csp);
+        self::assertStringContainsString("worker-src 'self'", $csp);
         self::assertStringContainsString("object-src 'none'", $csp);
         self::assertStringContainsString("frame-ancestors 'none'", $csp);
         self::assertStringNotContainsString('unsafe-inline', $csp);

@@ -24,6 +24,16 @@ Auf `/facilities/{facilityId}/time-tracking` (sowie ueber das Heute-Dashboard) s
 - **Pause starten / Pause beenden**
 - **Ausstempeln (Arbeitsende)**
 
+### Live-Tagesuebersicht (Brutto, Pausen, Netto & Mehrzeit heute)
+
+Sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking`) als auch auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) zeigt eine uebersichtliche 5-Karten-Uebersicht alle wichtigen Tageswerte jederzeit live an (inklusive mitlaufender Werte waehrend eines laufenden Arbeitsblocks oder einer laufenden Pause):
+
+1. **Geplanter Dienst heute:** Geplantes Schichtfenster (`von - bis`) sowie das geplante Tages-Netto-Soll (z. B. `08:00 - 14:00`, `Soll: 06:00 h`; an ungeplanten Tagen `Kein Dienst geplant` mit `00:00 h Soll`).
+2. **Zeit in der Einrichtung (Brutto):** Gesamte bisherige Anwesenheitszeit im Haus inklusive aller gestempelten Pausen (laeuft live mit).
+3. **Pausen heute:** Exakte Summe **aller** gestempelten Pausen (auch kurze Rauch- oder Zwischenpausen von 1-5 Minuten) sowie die fuer die Berechnung **wirksam abgezogene Pause** inklusive Kennzeichnung von Pausen-Karenz (`-X min Karenz`) oder gesetzlicher Mindestpause nach ArbZG/JArbSchG (`+X min gesetzl. Mindestpause`).
+4. **Netto-Arbeitszeit (Berechnung):** Effektive angerechnete Arbeitszeit (`Zeit in der Einrichtung minus wirksame Pausen`, laeuft live mit).
+5. **Mehrzeit heute (`+/-` Kontingent):** Live-Abweichung zum Tagessoll (`Netto-Arbeitszeit minus Tages-Soll`) mit eindeutigem `+`- oder `-`-Vorzeichen und farblicher Kennzeichnung - waehrend einer laufenden Schicht klar beschriftet als **"Mehrzeit heute (Stand jetzt / bei Feierabend jetzt)"**.
+
 ### Check-in- und Check-out-Rueckfragen (2er- & 4er-Auswahl)
 
 Weicht der physische Stempelzeitpunkt um mindestens die eingestellte **Abweichungsschwelle** vom Dienstplan ab (Standard: **5 Minuten**, konfigurierbar zwischen 0 und 60 Minuten), fragt das System gezielt nach:
@@ -58,24 +68,42 @@ Die Einrichtungsleitung (sowie berechtigte Planer/Traeger) oeffnet die Team-Uebe
 
 ---
 
-## 4. Einrichtungs-Kiosk- / Karten-Login mit PIN (`/kiosk/{facilityId}`)
+## 4. Einrichtungs-Kiosk- / Karten-Login mit PIN (`/kiosk` & `/kiosk/{facilityId}`)
 
-Fuer gemeinsam genutzte Tablets oder PCs im Eingangsbereich bietet jede Einrichtung (im DB-Modus bei aktiver Stempeluhr) eine eigene Kiosk-Seite unter `/kiosk/{facilityId}` (den direkten Link findet die Leitung in der Stempeluhr-Uebersicht).
+Fuer gemeinsam genutzte Tablets oder PCs im Eingangsbereich bietet jede Einrichtung (im DB-Modus bei aktiver Stempeluhr) eine eigene Kiosk-Seite unter `/kiosk/{facilityId}`.
+
+> **Hinweis zu den Einstellungen:** In `/facilities/{id}/settings` aktiviert die Option **"Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)"** sowohl die persoenliche Stempeluhr als auch den Einrichtungs-Kiosk. Auf dem Einrichtungs-Dashboard (`/facilities/{facilityId}/dashboard`) erscheint bei aktivem Kiosk zusaetzlich ein direkter Shortcut-Button **"Stempeluhr-Kiosk oeffnen"**.
+
+### Datenschutzsicherer Einstieg ueber `/kiosk` & merkfaehiger Kiosk-Code
+
+Direkt auf der Anmeldeseite (`/login`) befindet sich der Link **"Zum Stempeluhr-Kiosk"** (`/kiosk`). Die Seite `/kiosk` zeigt bewusst keine Liste aller Einrichtungen und schuetzt so vor Mandanten-Ausspaehung:
+
+1. **Bereits eingerichtetes Kiosk-Geraet (`kiosk_device_id`-Cookie):** Ist der Browser genau einer aktiven Kiosk-Einrichtung zugeordnet, leitet `/kiosk` automatisch direkt auf `/kiosk/{facilityId}` weiter. Bei mehreren freigeschalteten Einrichtungen werden ausschliesslich diese eigenen Einrichtungskarten angezeigt.
+2. **Bereits angemeldetes Konto:** Ist bereits eine Person angemeldet, deren Einrichtung den Kiosk aktiv hat, leitet `/kiosk` direkt zu ihrer Kiosk-Seite weiter.
+3. **Einrichtungs-Code (Kiosk-Kuerzel):** In `/facilities/{id}/settings` kann die Leitung optional einen eindeutigen, merkfaehigen **Kiosk-Code** hinterlegen (3 bis 40 Zeichen, Kleinbuchstaben `a-z`, Ziffern `0-9` und Bindestrich `-`, z. B. `kita-sonne` oder `1042`). Mitarbeitende geben diesen Code auf `/kiosk` ein und gelangen ohne lange Einrichtungs-UUID direkt auf `/kiosk/{facilityId}`. Unbekannte oder deaktivierte Codes liefern lediglich einen neutralen Hinweis.
 
 ### So funktioniert der Kiosk im Alltag
 
 1. **Erste Anmeldung am Kiosk-Geraet:**
-   - Tippe auf die letzte Karte **"Anderes Konto / Normaler Login"** und melde dich mit deiner Login-Adresse (auch fiktive Traeger-Adresse moeglich) und deinem Passwort an.
-   - Setze das Haekchen **"Auf diesem Geraet merken"**, damit deine persoenliche Karte kuenftig direkt auf dem Kiosk erscheint.
-   - Hast du noch keine Kiosk-PIN gesetzt, fuehrt dich `/kiosk/{facilityId}/pin-setup` direkt zur Vergabe deiner **4- bis 12-stelligen Ziffern-PIN**.
+   - Nutze die Karte **"Normaler Login (E-Mail & Passwort)"** und melde dich mit deiner Login-Adresse (auch fiktive Traeger-Adresse moeglich) und deinem Passwort an.
+   - Im anschliessenden Schritt `/kiosk/{facilityId}/pin-setup` kannst du optional deine **4- bis 12-stellige Ziffern-PIN** fuer dieses Geraet aktivieren oder den Schritt ueberspringen, um normal im Dienstplan/Dashboard zu arbeiten.
 2. **Schnelles Stempeln per Karte + PIN:**
    - Beim naechsten Mal tippst du einfach auf deine Karte (mit deinem Namen und optionalem 1:1-Profilbild) und gibst deine Ziffern-PIN ein.
-   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken, Pause und Auschecken moeglich sind.
-3. **Strikte Kiosk-Sicherheit:**
+   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken, Pause und Auschecken inklusive der Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute) moeglich sind.
+3. **Strikte Kiosk-Sicherheit & automatische Rueckkehr beim Abmelden:**
    - Eine PIN-Sitzung ist vollstaendig isoliert: Alle anderen Seiten (Dienstplan, Antraege, Kontoeinstellungen, Verwaltung) sind in dieser Sitzung gesperrt (`HTTP 403`).
    - Nach **120 Sekunden ohne Eingabe** meldet das System die Kiosk-Sitzung automatisch ab und kehrt zur Kartenuebersicht zurueck.
+   - **Kiosk-Rueckkehr fuer alle Kiosk-Anmeldungen:** Wer sich ueber `/kiosk/{facilityId}` anmeldet - egal ob per **Kiosk-PIN** oder per **E-Mail + Passwort** (auch nach Ueberspringen des PIN-Setups im normalen Dashboard) - landet beim Abmelden (`/logout` oder `/kiosk/{facilityId}/logout`) automatisch wieder auf der Kiosk-Seite `/kiosk/{facilityId}` statt auf `/login`.
    - Wie lange eine Karte auf dem Geraet gespeichert bleibt, richtet sich nach der **Kiosk-PIN-Merkdauer** des Traegers (Standard: 30 Tage). Jede Person kann ihre Karte am Kiosk oder unter `/account/security` jederzeit selbst entfernen.
-   - Die **Sortierung der Kiosk-Karten** (z. B. alphabetisch oder nach Bereich) laesst sich unter `/facilities/{id}/settings` anpassen.
+   - Die **Sortierung der Kiosk-Karten** (alphabetisch A-Z oder zuletzt angemeldet) laesst sich unter `/facilities/{id}/settings` als Standard setzen und direkt auf der Kiosk-Seite umschalten.
+
+### Installation als Kiosk-App (PWA fuer Windows, Android & iOS/iPadOS)
+
+Die Kiosk-Seite `/kiosk/{facilityId}` ist eine installierbare **Progressive Web App (PWA)** mit eigenem Einrichtungs-Manifest (`manifest.webmanifest`) und einem datenschutzsicheren Service Worker (`sw.js`, strikt network-only ohne lokale Zwischenspeicherung von Mitarbeiter- oder Stempeldaten):
+
+- **Windows (Edge / Chrome):** Auf `/kiosk/{facilityId}` erscheint in unterstuetzten Browsern automatisch der Button **"Als App installieren (Windows / Mobil)"** (alternativ ueber das Installations-Symbol in der Adressleiste). Die Kiosk-Stempeluhr oeffnet sich im eigenen Standalone-Fenster ohne Browser-Adressleiste. Fuer den automatischen Start beim Windows-Login kann die Verknuepfung der installierten App in `shell:startup` (`Win + R`) abgelegt oder in Edge unter `edge://apps` fuer den Autostart aktiviert werden.
+- **Android (Chrome / Edge):** Installation direkt ueber den Button **"Als App installieren (Windows / Mobil)"** oder das Browser-Menue ("App installieren").
+- **iOS / iPadOS (Safari):** Im Teilen-Menue **"Zum Home-Bildschirm"** waehlen; die Stempeluhr startet anschliessend im Vollbildmodus mit eigenem App-Icon. Eine ausklappbare Kurzanleitung steht direkt unten auf der Kiosk-Seite bereit.
 
 ---
 

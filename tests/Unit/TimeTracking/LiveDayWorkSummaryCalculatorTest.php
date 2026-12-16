@@ -1,0 +1,296 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\TimeTracking;
+
+use App\Contracts\TimeTracking\PlannedShiftForDay;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\TimeTracking\Domain\LiveDayWorkSummaryCalculator;
+use App\TimeTracking\Domain\PunchSessionStatus;
+use App\TimeTracking\Domain\PunchState;
+use App\TimeTracking\Domain\TimeInterval;
+use PHPUnit\Framework\TestCase;
+
+final class LiveDayWorkSummaryCalculatorTest extends TestCase
+{
+    public function testOngoingShiftWithShortSmokeBreakReconcilesGrossBreakNetAndZeroOvertime(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $planned = new PlannedShiftForDay(
+            date: '2027-01-11',
+            block1StartHour: 8,
+            block1StartMinute: 0,
+            block1EndHour: 14,
+            block1EndMinute: 0,
+        );
+
+        $state = new PunchState(
+            status: PunchSessionStatus::Working,
+            segments: [
+                new TimeInterval(new \DateTimeImmutable('2027-01-11 08:00:00', $utc), null),
+            ],
+            breaks: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 10:00:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 10:05:00', $utc),
+                ),
+            ],
+        );
+
+        $summary = $calculator->calculate(
+            state: $state,
+            now: new \DateTimeImmutable('2027-01-11 14:05:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            breakGracePeriodMinutes: 10,
+            plannedShift: $planned,
+        );
+
+        self::assertSame('08:00 - 14:00', $summary->plannedWindowLabel);
+        self::assertSame(360, $summary->plannedTargetNetMinutes);
+        self::assertSame(365, $summary->presenceGrossMinutes);
+        self::assertSame(5, $summary->stampedBreakMinutes);
+        self::assertSame(5, $summary->effectiveBreakMinutes);
+        self::assertSame(360, $summary->creditedNetMinutes);
+        self::assertSame(0, $summary->overtimeDeltaMinutes);
+        self::assertTrue($summary->isLiveProjection);
+        self::assertSame('06:05', $summary->presenceGrossFormatted());
+        self::assertSame('06:00', $summary->creditedNetFormatted());
+        self::assertSame('+00:00', $summary->overtimeDeltaFormatted());
+        self::assertSame('neutral', $summary->overtimeStatus());
+    }
+
+    public function testOngoingShiftCrossingSixHoursWithoutSufficientBreakAppliesStatutoryMinimum(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $planned = new PlannedShiftForDay(
+            date: '2027-01-11',
+            block1StartHour: 8,
+            block1StartMinute: 0,
+            block1EndHour: 14,
+            block1EndMinute: 0,
+        );
+
+        $state = new PunchState(
+            status: PunchSessionStatus::Working,
+            segments: [
+                new TimeInterval(new \DateTimeImmutable('2027-01-11 08:00:00', $utc), null),
+            ],
+            breaks: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 10:00:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 10:05:00', $utc),
+                ),
+            ],
+        );
+
+        // 08:00 -> 14:35 = 395 min presence, 5 min stamped break -> statutory 30 min break applies
+        $summary = $calculator->calculate(
+            state: $state,
+            now: new \DateTimeImmutable('2027-01-11 14:35:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            breakGracePeriodMinutes: 10,
+            plannedShift: $planned,
+        );
+
+        self::assertSame(395, $summary->presenceGrossMinutes);
+        self::assertSame(5, $summary->stampedBreakMinutes);
+        self::assertSame(30, $summary->effectiveBreakMinutes);
+        self::assertSame(25, $summary->statutoryBreakTopUpMinutes);
+        self::assertSame(365, $summary->creditedNetMinutes);
+        self::assertSame(5, $summary->overtimeDeltaMinutes);
+        self::assertSame('+00:05', $summary->overtimeDeltaFormatted());
+        self::assertSame('positive', $summary->overtimeStatus());
+        self::assertTrue($summary->isLiveProjection);
+    }
+
+    public function testOngoingBreakIncludesActiveBreakInPresenceAndStampedBreak(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $planned = new PlannedShiftForDay(
+            date: '2027-01-11',
+            block1StartHour: 8,
+            block1StartMinute: 0,
+            block1EndHour: 14,
+            block1EndMinute: 0,
+        );
+
+        $state = new PunchState(
+            status: PunchSessionStatus::OnBreak,
+            segments: [
+                new TimeInterval(new \DateTimeImmutable('2027-01-11 08:00:00', $utc), null),
+            ],
+            breaks: [
+                new TimeInterval(new \DateTimeImmutable('2027-01-11 10:00:00', $utc), null),
+            ],
+        );
+
+        $summary = $calculator->calculate(
+            state: $state,
+            now: new \DateTimeImmutable('2027-01-11 10:07:30', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: $planned,
+        );
+
+        self::assertSame(127, $summary->presenceGrossMinutes);
+        self::assertSame(7, $summary->stampedBreakMinutes);
+        self::assertSame(7, $summary->effectiveBreakMinutes);
+        self::assertSame(120, $summary->creditedNetMinutes);
+        self::assertSame(-240, $summary->overtimeDeltaMinutes);
+        self::assertSame('-04:00', $summary->overtimeDeltaFormatted());
+        self::assertSame('negative', $summary->overtimeStatus());
+        self::assertSame(30, $summary->presenceSubminuteSeconds);
+        self::assertSame(30, $summary->breakSubminuteSeconds);
+        self::assertTrue($summary->isLiveProjection);
+    }
+
+    public function testUnplannedDayCreditsEntireNetWorkTimeAsPositiveOvertime(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $state = new PunchState(
+            status: PunchSessionStatus::Working,
+            segments: [
+                new TimeInterval(new \DateTimeImmutable('2027-01-11 09:00:00', $utc), null),
+            ],
+            breaks: [],
+        );
+
+        $summary = $calculator->calculate(
+            state: $state,
+            now: new \DateTimeImmutable('2027-01-11 11:30:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: null,
+        );
+
+        self::assertSame('Kein Dienst geplant', $summary->plannedWindowLabel);
+        self::assertSame(0, $summary->plannedTargetNetMinutes);
+        self::assertSame(150, $summary->presenceGrossMinutes);
+        self::assertSame(0, $summary->stampedBreakMinutes);
+        self::assertSame(0, $summary->effectiveBreakMinutes);
+        self::assertSame(150, $summary->creditedNetMinutes);
+        self::assertSame(150, $summary->overtimeDeltaMinutes);
+        self::assertSame('+02:30', $summary->overtimeDeltaFormatted());
+        self::assertSame('positive', $summary->overtimeStatus());
+        self::assertTrue($summary->isLiveProjection);
+    }
+
+    public function testCheckedOutShortTestPunchesReconcileCleanly(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        // Zero-minute punch: 20:42-20:42
+        $zeroState = new PunchState(
+            status: PunchSessionStatus::CheckedOut,
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 20:42:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 20:42:00', $utc),
+                ),
+            ],
+            breaks: [],
+        );
+
+        $zeroSummary = $calculator->calculate(
+            state: $zeroState,
+            now: new \DateTimeImmutable('2027-01-11 20:45:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: null,
+        );
+
+        self::assertSame(0, $zeroSummary->presenceGrossMinutes);
+        self::assertSame(0, $zeroSummary->stampedBreakMinutes);
+        self::assertSame(0, $zeroSummary->effectiveBreakMinutes);
+        self::assertSame(0, $zeroSummary->creditedNetMinutes);
+        self::assertSame(0, $zeroSummary->overtimeDeltaMinutes);
+        self::assertFalse($zeroSummary->isLiveProjection);
+
+        // Short 4-minute punch with 1-minute break: 20:42-20:46, break 20:43-20:44
+        $shortState = new PunchState(
+            status: PunchSessionStatus::CheckedOut,
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 20:42:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 20:46:00', $utc),
+                ),
+            ],
+            breaks: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 20:43:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 20:44:00', $utc),
+                ),
+            ],
+        );
+
+        $shortSummary = $calculator->calculate(
+            state: $shortState,
+            now: new \DateTimeImmutable('2027-01-11 20:50:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: null,
+        );
+
+        self::assertSame(4, $shortSummary->presenceGrossMinutes);
+        self::assertSame(1, $shortSummary->stampedBreakMinutes);
+        self::assertSame(1, $shortSummary->effectiveBreakMinutes);
+        self::assertSame(3, $shortSummary->creditedNetMinutes);
+        self::assertSame($shortSummary->presenceGrossMinutes - $shortSummary->effectiveBreakMinutes, $shortSummary->creditedNetMinutes);
+        self::assertSame(3, $shortSummary->overtimeDeltaMinutes);
+        self::assertFalse($shortSummary->isLiveProjection);
+    }
+
+    public function testCheckedOutSpontaneousOvertimeWithoutBreakReflectsZeroDeductedBreak(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $planned = new PlannedShiftForDay(
+            date: '2027-01-11',
+            block1StartHour: 8,
+            block1StartMinute: 0,
+            block1EndHour: 14,
+            block1EndMinute: 0,
+        );
+
+        $state = new PunchState(
+            status: PunchSessionStatus::CheckedOut,
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 08:00:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 14:20:00', $utc),
+                ),
+            ],
+            breaks: [],
+        );
+
+        $summary = $calculator->calculate(
+            state: $state,
+            now: new \DateTimeImmutable('2027-01-11 14:25:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            plannedShift: $planned,
+            spontaneousOvertimeWithoutBreak: true,
+            spontaneousOvertimeReason: 'Spontane Gruppenvertretung',
+        );
+
+        self::assertSame(380, $summary->presenceGrossMinutes);
+        self::assertSame(0, $summary->stampedBreakMinutes);
+        self::assertSame(0, $summary->effectiveBreakMinutes);
+        self::assertSame(380, $summary->creditedNetMinutes);
+        self::assertSame(20, $summary->overtimeDeltaMinutes);
+        self::assertFalse($summary->isLiveProjection);
+    }
+}

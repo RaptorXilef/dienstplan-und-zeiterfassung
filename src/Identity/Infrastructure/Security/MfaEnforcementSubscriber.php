@@ -156,12 +156,14 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
             || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
-            || str_starts_with($path, '/build/');
+            || str_starts_with($path, '/build/')
+            || str_starts_with($path, '/icons/');
     }
 
     private function isPublicKioskPath(string $path): bool
     {
-        return preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|avatar/[0-9a-f-]+))?$#i', $path) === 1;
+        return $path === '/kiosk'
+            || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1;
     }
 
     private function isKioskPunchOnlyAllowedPath(Request $request, string $path): bool

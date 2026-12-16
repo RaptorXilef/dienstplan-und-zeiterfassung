@@ -339,6 +339,8 @@ final class FacilityController extends AbstractController
                 ? null
                 : $request->request->getInt('kiosk_pin_retention_days', 30);
         }
+        $updateKioskCode = $request->request->has('kiosk_code');
+        $kioskCode = $updateKioskCode ? $request->request->getString('kiosk_code') : null;
 
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
@@ -361,6 +363,8 @@ final class FacilityController extends AbstractController
                 employeesCanViewTeamSchedule: $employeesCanViewTeamSchedule,
                 kioskCardSortOrder: $kioskCardSortOrder,
                 kioskPinRetentionDays: $kioskPinRetentionDays,
+                kioskCode: $kioskCode,
+                updateKioskCode: $updateKioskCode,
             ));
 
             if ($requestedStorageMode !== null) {

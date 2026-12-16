@@ -354,6 +354,11 @@ final class LoadWeekScheduleHandlerTest extends TestCase
                 return $this->facility->id->equals($facilityId) ? $this->facility : null;
             }
 
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                return $this->facility->kioskCode === strtolower(trim($code)) ? $this->facility : null;
+            }
+
             public function findAllSummaries(): array
             {
                 return [$this->facility];

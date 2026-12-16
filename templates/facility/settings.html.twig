@@ -133,12 +133,12 @@
                                     {% if facility.timeTrackingEnabled %}checked{% endif %}
                                     {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
-                                Live-Stempeluhr fuer diese Einrichtung aktivieren
+                                Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)
                             </label>
                             {% include '_partials/_info_tip.html.twig' with {
                                 id: 'settings-tt-enabled',
-                                label: 'Live-Stempeluhr aktivieren',
-                                text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie und Vier-Augen-Bestaetigung bei nachtraeglichen Aenderungen. Nur im Datenbank-Modus moeglich.'
+                                label: 'Live-Stempeluhr und Kiosk aktivieren',
+                                text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC). Nur im Datenbank-Modus moeglich.'
                             } only %}
                         </div>
 
@@ -351,8 +351,31 @@
                             </div>
                         </div>
 
+                        <div class="form-field">
+                            <label for="settings-kiosk-code" class="label-with-tip">
+                                <span>Kiosk-Code (optional, fuer schnellen Einstieg ueber /kiosk)</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-kiosk-code-tip',
+                                    label: 'Kiosk-Code fuer /kiosk',
+                                    text: 'Optionales, einrichtungsweit eindeutiges Kuerzel (3 bis 40 Zeichen, nur Kleinbuchstaben a-z, Ziffern 0-9 und Bindestrich -, z. B. kita-sonne oder 1042). Damit gelangen Mitarbeitende ueber /kiosk ohne lange Einrichtungs-UUID direkt zur Kiosk-Seite dieser Einrichtung.'
+                                } only %}
+                            </label>
+                            <input
+                                id="settings-kiosk-code"
+                                name="kiosk_code"
+                                type="text"
+                                minlength="3"
+                                maxlength="40"
+                                pattern="[a-z0-9-]+"
+                                placeholder="z. B. kita-sonne oder 1042"
+                                value="{{ facility.kioskCode ?? '' }}"
+                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
+                            >
+                        </div>
+
                         {% if facility.storageMode.value == 'database' and facility.timeTrackingEnabled %}
                             {% set kioskUrl = url('app_kiosk_login', {facilityId: facility.idString}) %}
+                            {% set kioskEntryUrl = url('app_kiosk_entry') %}
                             <div class="kiosk-info-box">
                                 <div class="kiosk-info-box-content">
                                     <strong>Kiosk- / Karten-Login fuer gemeinsames Geraet</strong>
@@ -360,6 +383,11 @@
                                         Oeffnen Sie diese Seite auf dem gemeinsamen Einrichtungs-Tablet oder PC. Mitarbeitende koennen sich dort optional eine browsergebundene PIN-Karte zum reinen Ein-/Ausstempeln freischalten.
                                     </p>
                                     <code class="kiosk-url-code">{{ kioskUrl }}</code>
+                                    {% if facility.kioskCode %}
+                                        <p class="text-muted kiosk-code-hint">
+                                            Schnelleinstieg ueber <code class="kiosk-url-code">{{ kioskEntryUrl }}</code> mit Kiosk-Code: <strong>{{ facility.kioskCode }}</strong>
+                                        </p>
+                                    {% endif %}
                                 </div>
                                 <div class="card-actions">
                                     <a class="btn btn-primary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">

@@ -36,6 +36,16 @@ final readonly class UpdateFacilitySettingsHandler
             throw new \InvalidArgumentException(sprintf('Unbekannter Einrichtungstyp "%s".', $command->type));
         }
 
+        if ($command->updateKioskCode) {
+            $normalizedKioskCode = FacilityEntity::normalizeKioskCode($command->kioskCode);
+            if ($normalizedKioskCode !== null) {
+                $existingByCode = $this->facilityRepository->findByKioskCode($normalizedKioskCode);
+                if ($existingByCode !== null && !$existingByCode->getId()->equals($facility->getId())) {
+                    throw new \InvalidArgumentException(sprintf('Der Kiosk-Code "%s" wird bereits von einer anderen Einrichtung verwendet.', $normalizedKioskCode));
+                }
+            }
+        }
+
         $facility->updateSettings(
             name: $command->name,
             type: $facilityType->getCode(),
@@ -54,6 +64,8 @@ final readonly class UpdateFacilitySettingsHandler
             employeesCanViewTeamSchedule: $command->employeesCanViewTeamSchedule,
             kioskCardSortOrder: $command->kioskCardSortOrder,
             kioskPinRetentionDays: $command->kioskPinRetentionDays,
+            kioskCode: $command->kioskCode,
+            updateKioskCode: $command->updateKioskCode,
         );
 
         if ($command->updateCarrier) {

@@ -1,0 +1,513 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Contracts\Facility\BreakCalculationSetting;
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Facility\FacilityType;
+use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Facility\Application\ManageAreas\CreateAreaCommand;
+use App\Facility\Application\ManageAreas\CreateAreaHandler;
+use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
+use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
+use App\Tests\Support\MutableClock;
+use Psr\Cache\CacheItemPoolInterface;
+
+final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        /** @var CacheItemPoolInterface $cachePool */
+        $cachePool = static::getContainer()->get('cache.app');
+        $cachePool->clear();
+    }
+
+    protected function tearDown(): void
+    {
+        if (static::getContainer()->has(MutableClock::class)) {
+            /** @var MutableClock $clock */
+            $clock = static::getContainer()->get(MutableClock::class);
+            $clock->reset();
+        }
+
+        parent::tearDown();
+    }
+
+    public function testLiveWorkTimeBreakdownDisplaysGrossBreakNetAndOvertimeOnKioskAndPersonalDashboard(): void
+    {
+        $this->client->disableReboot();
+
+        $utc = new \DateTimeZone('UTC');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:00:00', $utc));
+
+        $facility = $this->createKioskEnabledFacility('Kita Live Werte', 'kita-live');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c201');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Mia Muster', '2027-01-11');
+
+        $employee = $this->createUser(
+            email: 'mia.live@example.test',
+            displayName: 'Mia Muster',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        // Enroll PIN via Kiosk password login
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $punchUrl = sprintf('/kiosk/%s/punch', $facility->getIdString());
+
+        $crawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($crawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '4321',
+            'pin_confirm' => '4321',
+        ]));
+
+        // Switch to Kiosk PIN session and punch in at 08:00
+        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '4321',
+        ]));
+        self::assertResponseRedirects($punchUrl);
+        $punchCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($punchCrawler->selectButton('Einchecken')->form());
+        self::assertResponseRedirects($punchUrl);
+        $punchCrawler = $this->client->followRedirect();
+
+        // Take a 1-minute short smoke break within the 120s idle window: 08:01 -> 08:02
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:01:00', $utc));
+        $this->client->submit($punchCrawler->selectButton('Pause starten')->form());
+        $punchCrawler = $this->client->followRedirect();
+
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:02:00', $utc));
+        $this->client->submit($punchCrawler->selectButton('Pause beenden')->form());
+        $punchCrawler = $this->client->followRedirect();
+
+        // Advance to 08:03:00 -> presence 3 min (00:03 h), break 1 min, net 2 min (00:02 h), planned 360 min -> delta -05:58 h
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:03:00', $utc));
+        $liveCrawler = $this->client->request('GET', $punchUrl);
+        self::assertResponseIsSuccessful();
+
+        $summaryText = $liveCrawler->filter('[data-live-summary-grid]')->text();
+        self::assertStringContainsString('Geplanter Dienst heute', $summaryText);
+        self::assertStringContainsString('08:00 - 14:00', $summaryText);
+        self::assertStringContainsString('06:00 h', $summaryText);
+        self::assertStringContainsString('Zeit in der Einrichtung (Brutto)', $summaryText);
+        self::assertStringContainsString('00:03 h', $summaryText);
+        self::assertStringContainsString('Pausen heute', $summaryText);
+        self::assertStringContainsString('1 min gestempelt', $summaryText);
+        self::assertStringContainsString('Netto-Arbeitszeit (Berechnung)', $summaryText);
+        self::assertStringContainsString('00:02 h', $summaryText);
+        self::assertStringContainsString('Mehrzeit heute (Stand jetzt / bei Feierabend jetzt)', $summaryText);
+        self::assertStringContainsString('-05:58 h', $summaryText);
+
+        // Also check personal time-tracking dashboard renders the same live summary
+        $this->client->submit($liveCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertResponseRedirects($kioskUrl);
+
+        $this->loginUserWithMfa($employee);
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 14:06:00', $utc));
+        $personalCrawler = $this->client->request('GET', sprintf('/facilities/%s/time-tracking', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+
+        $personalText = $personalCrawler->filter('[data-live-summary-grid]')->text();
+        self::assertStringContainsString('Zeit in der Einrichtung (Brutto)', $personalText);
+        self::assertStringContainsString('06:06 h', $personalText);
+        self::assertStringContainsString('1 min gestempelt', $personalText);
+        self::assertStringContainsString('6 min', $personalText);
+        self::assertStringContainsString('06:00 h', $personalText);
+        self::assertStringContainsString('+00:00 h', $personalText);
+    }
+
+    public function testPrivacySafeKioskEntryKioskCodeSettingsHintAndDashboardShortcut(): void
+    {
+        $this->client->disableReboot();
+
+        $utc = new \DateTimeZone('UTC');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:00:00', $utc));
+
+        $facility = $this->createKioskEnabledFacility('Kita Sonnenschein', null);
+        $secondFacility = $this->createKioskEnabledFacility('Kita Regenbogen', null);
+
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c210');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Lukas Leitung', '2027-01-11');
+
+        $leitung = $this->createUser(
+            email: 'leitung.code@example.test',
+            displayName: 'Lukas Leitung',
+            plainPassword: 'Password12345!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $employee = $this->createUser(
+            email: 'eva.code@example.test',
+            displayName: 'Eva Eintritt',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+        $admin = $this->createUser(
+            email: 'admin.code@example.test',
+            displayName: 'Admin Code',
+            plainPassword: 'Password12345!',
+            role: UserRole::Admin,
+        );
+
+        // 1. /login links cleanly to /kiosk
+        $loginCrawler = $this->client->request('GET', '/login');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $loginCrawler->filter('a[href="/kiosk"]'));
+        self::assertStringContainsString('Zum Stempeluhr-Kiosk', $loginCrawler->filter('a[href="/kiosk"]')->text());
+
+        // 2. Settings clarification label + set memorable kioskCode ("Kita-Sonne" -> normalized "kita-sonne")
+        $this->loginUserWithMfa($admin);
+        $settingsUrl = sprintf('/facilities/%s/settings', $facility->getIdString());
+        $settingsCrawler = $this->client->request('GET', $settingsUrl);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString(
+            'Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)',
+            $settingsCrawler->text(),
+        );
+
+        $settingsForm = $settingsCrawler->selectButton('Einstellungen speichern')->form([
+            'kiosk_code' => 'Kita-Sonne',
+            'time_tracking_enabled' => '1',
+        ]);
+        $this->client->submit($settingsForm);
+        self::assertResponseRedirects($settingsUrl);
+        $updatedSettingsCrawler = $this->client->followRedirect();
+        self::assertStringContainsString('kita-sonne', $updatedSettingsCrawler->text());
+
+        // 3. Duplicate kioskCode on another facility is rejected with a clear German validation error
+        $secondSettingsUrl = sprintf('/facilities/%s/settings', $secondFacility->getIdString());
+        $secondCrawler = $this->client->request('GET', $secondSettingsUrl);
+        $this->client->submit($secondCrawler->selectButton('Einstellungen speichern')->form([
+            'kiosk_code' => 'kita-sonne',
+            'time_tracking_enabled' => '1',
+        ]));
+        self::assertResponseRedirects($secondSettingsUrl);
+        $secondErrorCrawler = $this->client->followRedirect();
+        self::assertStringContainsString('wird bereits von einer anderen Einrichtung verwendet', $secondErrorCrawler->text());
+
+        // 4. Dashboard shortcut button when Kiosk is active + authenticated /kiosk auto-redirect
+        $this->loginUserWithMfa($leitung);
+        $dashboardCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $expectedKioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        self::assertCount(1, $dashboardCrawler->filter(sprintf('a[href="%s"]', $expectedKioskUrl)));
+        self::assertStringContainsString('Stempeluhr-Kiosk oeffnen', $dashboardCrawler->text());
+
+        // Authenticated user belonging to active kiosk facility hitting GET /kiosk -> auto-redirect!
+        $this->client->request('GET', '/kiosk');
+        self::assertResponseRedirects($expectedKioskUrl);
+
+        // 5. Anonymous browser on /kiosk: zero tenant leakage + code lookup
+        $this->client->getCookieJar()->clear();
+        $entryCrawler = $this->client->request('GET', '/kiosk');
+        self::assertResponseIsSuccessful();
+        self::assertStringNotContainsString('Kita Sonnenschein', $entryCrawler->text());
+        self::assertStringNotContainsString('Kita Regenbogen', $entryCrawler->text());
+
+        // Unknown code -> generic notice, zero enumeration
+        $this->client->submit($entryCrawler->selectButton('Kiosk oeffnen')->form([
+            'kiosk_code' => 'unbekannt-999',
+        ]));
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('[data-kiosk-entry-error]', 'Kein aktiver Stempeluhr-Kiosk fuer diesen Code gefunden');
+
+        // Valid code -> 302 redirect to /kiosk/{facilityId}
+        $entryCrawler = $this->client->request('GET', '/kiosk');
+        $this->client->submit($entryCrawler->selectButton('Kiosk oeffnen')->form([
+            'kiosk_code' => 'KITA-SONNE',
+        ]));
+        self::assertResponseRedirects($expectedKioskUrl);
+
+        // 6. Browser enrolled via kiosk_device_id cookie -> GET /kiosk auto-redirects to /kiosk/{facilityId}
+        $kioskLoginCrawler = $this->client->followRedirect();
+        $this->client->submit($kioskLoginCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '9876',
+            'pin_confirm' => '9876',
+        ]));
+
+        // Log out so user is anonymous, keep kiosk_device_id cookie
+        $afterSetupCrawler = $this->client->followRedirect();
+        $this->client->submit($afterSetupCrawler->filter('form[action="/logout"]')->form());
+        self::assertResponseRedirects($expectedKioskUrl);
+
+        // Now anonymous browser WITH enrolled device cookie hits GET /kiosk -> auto-redirects to /kiosk/{facilityId}!
+        $this->client->request('GET', '/kiosk');
+        self::assertResponseRedirects($expectedKioskUrl);
+    }
+
+    public function testKioskOriginPasswordLoginLogoutRedirectsBackToKioskWhileNormalLoginRedirectsToLogin(): void
+    {
+        $this->client->disableReboot();
+
+        $facility = $this->createKioskEnabledFacility('Kita Logout Origin', 'kita-logout');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c220');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Nora Normal', '2027-01-11');
+
+        $employee = $this->createUser(
+            email: 'nora.logout@example.test',
+            displayName: 'Nora Normal',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $dashboardUrl = sprintf('/facilities/%s/dashboard', $facility->getIdString());
+
+        // 1. Login via /kiosk/{facilityId}/password-login and SKIP PIN setup -> go to normal dashboard
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($setupCrawler->selectButton('Nein, normal weiter (ohne PIN-Karte)')->form());
+        self::assertResponseRedirects($dashboardUrl);
+        $dashboardCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        // Hit global header /logout -> MUST redirect back to /kiosk/{facilityId} (NOT /login)!
+        $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
+        self::assertResponseRedirects($kioskUrl);
+
+        // 2. Normal login via /login -> global /logout MUST still redirect to /login!
+        $loginCrawler = $this->client->request('GET', '/login');
+        $this->client->submit($loginCrawler->selectButton('Anmelden')->form([
+            '_username' => $employee->getEmail(),
+            '_password' => 'Password12345!',
+        ]));
+        $this->client->followRedirect();
+        $normalDashboard = $this->client->request('GET', $dashboardUrl);
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($normalDashboard->filter('form[action="/logout"]')->form());
+        self::assertResponseRedirects('/login');
+    }
+
+    public function testInstallableKioskPwaManifestServiceWorkerIconsAndStrictCsp(): void
+    {
+        $this->client->disableReboot();
+
+        $facility = $this->createKioskEnabledFacility('Kita PWA Test', 'kita-pwa');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c230');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Paul Pwa', '2027-01-11');
+
+        $employee = $this->createUser(
+            email: 'paul.pwa@example.test',
+            displayName: 'Paul Pwa',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $manifestUrl = sprintf('/kiosk/%s/manifest.webmanifest', $facility->getIdString());
+        $swUrl = sprintf('/kiosk/%s/sw.js', $facility->getIdString());
+
+        // 1. Kiosk login page exposes PWA meta tags, install button, and strict CSP with manifest-src & worker-src
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $kioskCrawler->filter(sprintf('link[rel="manifest"][href="%s"]', $manifestUrl)));
+        self::assertCount(1, $kioskCrawler->filter('link[rel="apple-touch-icon"][href="/icons/apple-touch-icon-180.png"]'));
+        self::assertCount(1, $kioskCrawler->filter('[data-kiosk-install-btn]'));
+
+        $csp = (string) $this->client->getResponse()->headers->get('Content-Security-Policy', '');
+        self::assertStringContainsString("manifest-src 'self'", $csp);
+        self::assertStringContainsString("worker-src 'self'", $csp);
+        self::assertStringContainsString("script-src 'self'", $csp);
+
+        // 2. Dynamic manifest returns valid JSON + existing PNG icons on disk
+        $this->client->request('GET', $manifestUrl);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('application/manifest+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
+
+        /** @var array{id: string, name: string, short_name: string, start_url: string, scope: string, display: string, icons: list<array{src: string, sizes: string, type: string, purpose: string}>} $manifest */
+        $manifest = json_decode((string) $this->client->getResponse()->getContent(), true, 512, \JSON_THROW_ON_ERROR);
+        self::assertSame($kioskUrl, $manifest['start_url']);
+        self::assertSame($kioskUrl, $manifest['scope']);
+        self::assertSame('standalone', $manifest['display']);
+        self::assertSame('Stempeluhr - Kita PWA Test', $manifest['name']);
+        self::assertGreaterThanOrEqual(3, count($manifest['icons']));
+
+        $projectDir = (string) static::getContainer()->getParameter('kernel.project_dir');
+        foreach ($manifest['icons'] as $icon) {
+            $iconFile = $projectDir.'/public'.$icon['src'];
+            self::assertFileExists($iconFile);
+            $bytes = file_get_contents($iconFile);
+            self::assertIsString($bytes);
+            self::assertStringStartsWith("\x89PNG", $bytes);
+        }
+        $appleIconFile = $projectDir.'/public/icons/apple-touch-icon-180.png';
+        self::assertFileExists($appleIconFile);
+        self::assertStringStartsWith("\x89PNG", (string) file_get_contents($appleIconFile));
+
+        // 3. Privacy-safe Service Worker headers & zero Cache Storage usage
+        $this->client->request('GET', $swUrl);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('application/javascript', (string) $this->client->getResponse()->headers->get('Content-Type'));
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Service-Worker-Allowed'));
+        self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
+
+        $swBody = (string) $this->client->getResponse()->getContent();
+        self::assertStringNotContainsString('caches.open', $swBody);
+        self::assertStringContainsString('Keine Serververbindung', $swBody);
+
+        // 4. Both PWA endpoints remain accessible during strict Kiosk PIN punch-only session
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '1357',
+            'pin_confirm' => '1357',
+        ]));
+
+        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '1357',
+        ]));
+        self::assertResponseRedirects(sprintf('/kiosk/%s/punch', $facility->getIdString()));
+
+        $this->client->request('GET', $manifestUrl);
+        self::assertResponseIsSuccessful();
+
+        $this->client->request('GET', $swUrl);
+        self::assertResponseIsSuccessful();
+    }
+
+    private function createKioskEnabledFacility(string $name, ?string $kioskCode): FacilityEntity
+    {
+        $facility = $this->createFacility(
+            name: $name,
+            type: FacilityType::Kita,
+            planningYear: 2027,
+            storageMode: FacilityStorageMode::Database,
+        );
+
+        /** @var UpdateFacilitySettingsHandler $updateHandler */
+        $updateHandler = static::getContainer()->get(UpdateFacilitySettingsHandler::class);
+
+        return $updateHandler->handle(new UpdateFacilitySettingsCommand(
+            facilityId: $facility->getId(),
+            name: $facility->getName(),
+            type: $facility->getType(),
+            planningYear: $facility->getPlanningYear(),
+            breakCalculationMode: $facility->getBreakCalculationMode(),
+            defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
+            timeTrackingEnabled: true,
+            overtimeCalculationSource: OvertimeCalculationSource::TrackedTime,
+            punchDeviationPromptThresholdMinutes: 5,
+            breakGracePeriodMinutes: 10,
+            kioskCode: $kioskCode,
+            updateKioskCode: $kioskCode !== null,
+        ));
+    }
+
+    private function seedPlannedShiftWorkspace(
+        FacilityEntity $facility,
+        StaffId $staffId,
+        string $displayName,
+        string $dateIso,
+    ): void {
+        /** @var CreateAreaHandler $areaHandler */
+        $areaHandler = static::getContainer()->get(CreateAreaHandler::class);
+        $area = $areaHandler->handle(new CreateAreaCommand($facility->getId(), 'Krippe'));
+
+        $date = new \DateTimeImmutable($dateIso, new \DateTimeZone('UTC'));
+        $isoWeek = IsoWeek::fromDate($date);
+        $dayOfWeek = (int) $date->format('N');
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facility->getId(),
+            planningYear: 2027,
+            facilityName: $facility->getName(),
+            facilityType: $facility->getType(),
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [
+                new FacilityAreaSummary($area->getId(), $facility->getId(), $area->getName(), 0),
+            ],
+            staffMembers: [
+                new StaffMemberRecord(
+                    id: $staffId,
+                    displayName: $displayName,
+                    personnelNumber: 'PN-201',
+                    areaId: $area->getId(),
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 30.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                ),
+            ],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: $isoWeek->week,
+                    employeeRows: [
+                        new EmployeeWeekRecord(
+                            staffId: $staffId,
+                            days: [
+                                $dayOfWeek => new DayEntryRecord(
+                                    dayOfWeek: $dayOfWeek,
+                                    block1: new ShiftBlockRecord(8, 0, 14, 0),
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+        );
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $workspaceRepo->save($snapshot);
+    }
+}

@@ -49,9 +49,15 @@ Der Kiosk-Modus fuer geteilte Einrichtungs-Geraete trennt schnelle Stempel-Login
 - **PIN- & Merkdauer-Regeln:** `KioskPinPolicy` erzwingt **4 bis 12 Ziffern** (`0-9`), gehasht mit dem Symfony Password Hasher. `KioskRetentionPolicy` erlaubt **1 bis 3650 Tage** oder **unbegrenzt** (Standard `30 Tage`, konfigurierbar am Traeger).
 - **Session-Isolation (`KioskSessionRestrictionSubscriber`, Prioritaet 7 auf `KernelEvents::REQUEST`):**
   - Bei erfolgreichem PIN-Login setzt das System `KioskSessionKeys::PUNCH_ONLY_FACILITY_ID` in der Session.
-  - Solange dieser Marker aktiv ist, sind **ausschliesslich** `GET|POST /kiosk/{facilityId}/punch`, `POST /kiosk/{facilityId}/logout`, `POST /logout` und `GET /kiosk/{facilityId}/avatar/{userId}` erlaubt (sowie Weiterleitung von `/` nach `/kiosk/{facilityId}/punch`).
+  - Solange dieser Marker aktiv ist, sind **ausschliesslich** `GET|POST /kiosk/{facilityId}/punch`, `POST /kiosk/{facilityId}/logout`, `POST /logout`, `GET /kiosk/{facilityId}/avatar/{userId}`, `GET /kiosk/{facilityId}/manifest.webmanifest`, `GET /kiosk/{facilityId}/sw.js`, `GET /impressum` und `GET /datenschutz` erlaubt (sowie Weiterleitung von `/` nach `/kiosk/{facilityId}/punch`).
   - Jeder Zugriff auf eine andere Route wird mit **`HTTP 403 Forbidden`** geblockt.
   - Nach **`120` Sekunden** Inaktivitaet (`KIOSK_IDLE_TIMEOUT_SECONDS = 120`) wird das Security-Token geleert, die Session invalidiert und zur Kiosk-Kartenuebersicht umgeleitet.
+- **Kiosk-Origin-Logout-Redirect (`KioskLogoutRedirectSubscriber`):**
+  - Sowohl `KioskController::pinLogin()` als auch `KioskController::passwordLogin()` setzen `KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID` in der Session.
+  - `KioskLogoutRedirectSubscriber` (`#[AsEventListener(event: LogoutEvent::class, priority: 128)]`) liest diese Herkunfts-Einrichtung vor `DefaultLogoutListener` (Prioritaet `64`) und `SessionLogoutListener` (Prioritaet `0`) aus und leitet beim Abmelden ueber `/logout` automatisch zurueck nach `/kiosk/{facilityId}` statt `/login`.
+- **Datenschutzsicherer `/kiosk`-Einstieg & Kiosk-PWA:**
+  - `GET/POST /kiosk` (`PUBLIC_ACCESS`) veroeffentlicht keine Mandantenliste: Auto-Redirect nur bei aktivem eigenem Geraete-Cookie (`findActiveFacilityIdsForDevice`) oder bereits authentifiziertem Einrichtungs-Konto, sonst neutrale Code-Suche ueber `facility.kiosk_code`.
+  - Der dynamische Service Worker (`/kiosk/{facilityId}/sw.js`, Header `Service-Worker-Allowed: /kiosk/{facilityId}`) speichert keinerlei authentifizierte Antworten oder Stempeldaten in Cache Storage (strikt network-only mit minimaler Offline-Hinweisseite bei GET-Navigationsfehlern).
 - **Rate-Limiting:** `CacheKioskPinRateLimiter` bremst Brute-Force-Versuche auf Kiosk-PINs aus.
 
 ---
@@ -68,7 +74,8 @@ Jede HTTP-Antwort erhaelt automatische Schutz-Header:
   - `Referrer-Policy: strict-origin-when-cross-origin`
   - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()`
 - **Content-Security-Policy (Produktion & Test):**
-  - `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` (in `prod` ueber HTTPS zusaetzlich `upgrade-insecure-requests`).
+  - `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` (in `prod` ueber HTTPS zusaetzlich `upgrade-insecure-requests`).
+  - `manifest-src 'self'` und `worker-src 'self'` ermoeglichen die installierbare Kiosk-PWA ausschliesslich von der eigenen Origin - ohne jede Aufweichung von `script-src` oder `style-src`.
   - Kein `'unsafe-inline'`, kein `'unsafe-eval'`.
   - In `dev` werden zusaetzlich `http://localhost:5173` / `ws://localhost:5173` fuer Vite HMR freigegeben; Symfony Profiler-Pfade (`/_profiler`, `/_wdt`) bleiben im Dev-Modus ausgenommen.
 - **HSTS:** In `prod` bei HTTPS `Strict-Transport-Security: max-age=31536000; includeSubDomains`.

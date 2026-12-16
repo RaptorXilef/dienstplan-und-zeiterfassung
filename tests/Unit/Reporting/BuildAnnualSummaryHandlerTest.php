@@ -184,6 +184,11 @@ final class BuildAnnualSummaryHandlerTest extends TestCase
                 return $this->summary->id->equals($facilityId) ? $this->summary : null;
             }
 
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                return $this->summary->kioskCode === strtolower(trim($code)) ? $this->summary : null;
+            }
+
             public function findAllSummaries(): array
             {
                 return [$this->summary];

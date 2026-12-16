@@ -15,6 +15,184 @@ function formatDurationSeconds(totalSeconds: number): string {
   return `${padTwo(hours)}:${padTwo(minutes)}:${padTwo(seconds)}`;
 }
 
+function formatMinutesHHMM(totalMinutes: number): string {
+  const safe = Math.max(0, Math.floor(totalMinutes));
+  const hours = Math.floor(safe / 60);
+  const minutes = safe % 60;
+
+  return `${padTwo(hours)}:${padTwo(minutes)}`;
+}
+
+function formatSignedMinutesHHMM(deltaMinutes: number): string {
+  if (deltaMinutes === 0) {
+    return '+00:00';
+  }
+  const sign = deltaMinutes > 0 ? '+' : '-';
+  const abs = Math.abs(Math.trunc(deltaMinutes));
+  const hours = Math.floor(abs / 60);
+  const minutes = abs % 60;
+
+  return `${sign}${padTwo(hours)}:${padTwo(minutes)}`;
+}
+
+function calculateStatutoryBreakMinutes(grossMinutes: number, isMinor: boolean, breakMode: string): number {
+  if (grossMinutes <= 0) {
+    return 0;
+  }
+
+  if (isMinor) {
+    if (breakMode === 'full_deduction') {
+      if (grossMinutes <= 270) {
+        return 0;
+      }
+      return grossMinutes <= 360 ? 30 : 60;
+    }
+
+    if (grossMinutes <= 270) {
+      return 0;
+    }
+    if (grossMinutes < 300) {
+      return grossMinutes - 270;
+    }
+    if (grossMinutes <= 360) {
+      return 30;
+    }
+    if (grossMinutes < 390) {
+      return 30 + (grossMinutes - 360);
+    }
+    return 60;
+  }
+
+  if (breakMode === 'full_deduction') {
+    if (grossMinutes <= 360) {
+      return 0;
+    }
+    return grossMinutes <= 540 ? 30 : 45;
+  }
+
+  if (grossMinutes <= 360) {
+    return 0;
+  }
+  if (grossMinutes < 390) {
+    return grossMinutes - 360;
+  }
+  if (grossMinutes <= 540) {
+    return 30;
+  }
+  if (grossMinutes < 555) {
+    return 30 + (grossMinutes - 540);
+  }
+  return 45;
+}
+
+function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLoad: number): void {
+  const grid = clockRoot.querySelector<HTMLElement>('[data-live-summary-grid]');
+  if (grid?.dataset.liveProjection !== '1') {
+    return;
+  }
+
+  const status = grid.dataset.liveStatus ?? '';
+  if (status !== 'working' && status !== 'on_break') {
+    return;
+  }
+
+  const safeDeltaSeconds = Math.max(0, Math.floor(elapsedSecondsSinceLoad));
+  const baseGrossMinutes = Number.parseInt(grid.dataset.liveBaseGrossMinutes ?? '0', 10) || 0;
+  const baseStampedBreakMinutes = Number.parseInt(grid.dataset.liveBaseStampedBreakMinutes ?? '0', 10) || 0;
+  const grossSubminute = Number.parseInt(grid.dataset.liveGrossSubminuteSeconds ?? '0', 10) || 0;
+  const breakSubminute = Number.parseInt(grid.dataset.liveBreakSubminuteSeconds ?? '0', 10) || 0;
+  const plannedTargetNet = Number.parseInt(grid.dataset.livePlannedNetMinutes ?? '0', 10) || 0;
+  const isMinor = grid.dataset.liveIsMinor === '1';
+  const breakMode = grid.dataset.liveBreakMode ?? 'minute_exact';
+  const breakGrace = Math.max(0, Number.parseInt(grid.dataset.liveBreakGraceMinutes ?? '0', 10) || 0);
+  const spontaneousNoBreak = grid.dataset.liveSpontaneousNoBreak === '1';
+
+  const addedGrossMinutes = Math.floor((grossSubminute + safeDeltaSeconds) / 60);
+  const addedBreakMinutes = status === 'on_break' ? Math.floor((breakSubminute + safeDeltaSeconds) / 60) : 0;
+
+  const currentGrossMinutes = baseGrossMinutes + addedGrossMinutes;
+  const currentStampedBreak = baseStampedBreakMinutes + addedBreakMinutes;
+
+  const statutoryBreak = calculateStatutoryBreakMinutes(currentGrossMinutes, isMinor, breakMode);
+  let appliedGrace = 0;
+  let billedBreak = currentStampedBreak;
+  let effectiveBreak = currentStampedBreak;
+  let topUp = 0;
+
+  if (spontaneousNoBreak && currentStampedBreak === 0 && statutoryBreak > 0) {
+    effectiveBreak = 0;
+  } else {
+    if (statutoryBreak > 0 && currentStampedBreak > statutoryBreak && breakGrace > 0) {
+      appliedGrace = Math.min(currentStampedBreak - statutoryBreak, breakGrace);
+      billedBreak = currentStampedBreak - appliedGrace;
+    }
+    effectiveBreak = Math.max(billedBreak, statutoryBreak);
+    topUp = Math.max(0, statutoryBreak - billedBreak);
+  }
+
+  const creditedNet = Math.max(0, currentGrossMinutes - effectiveBreak);
+  const overtimeDelta = creditedNet - plannedTargetNet;
+
+  const grossEl = grid.querySelector<HTMLElement>('[data-live-gross]');
+  const stampedBreakEl = grid.querySelector<HTMLElement>('[data-live-stamped-break]');
+  const effectiveBreakEl = grid.querySelector<HTMLElement>('[data-live-effective-break]');
+  const badgesEl = grid.querySelector<HTMLElement>('[data-live-break-badges]');
+  const netEl = grid.querySelector<HTMLElement>('[data-live-net]');
+  const overtimeCard = grid.querySelector<HTMLElement>('[data-live-overtime-card]');
+  const overtimeEl = grid.querySelector<HTMLElement>('[data-live-overtime]');
+  const overtimeNoteEl = grid.querySelector<HTMLElement>('[data-live-overtime-note]');
+
+  if (grossEl) {
+    grossEl.textContent = `${formatMinutesHHMM(currentGrossMinutes)} h`;
+  }
+  if (stampedBreakEl) {
+    stampedBreakEl.textContent = `${currentStampedBreak} min`;
+  }
+  if (effectiveBreakEl) {
+    effectiveBreakEl.textContent = `${effectiveBreak} min`;
+  }
+  if (badgesEl) {
+    badgesEl.replaceChildren();
+    if (appliedGrace > 0) {
+      const graceBadge = document.createElement('span');
+      graceBadge.className = 'badge badge-success-soft';
+      graceBadge.textContent = `-${appliedGrace} min Karenz`;
+      badgesEl.append(graceBadge);
+    }
+    if (topUp > 0) {
+      const topUpBadge = document.createElement('span');
+      topUpBadge.className = 'badge badge-warning';
+      topUpBadge.textContent = `+${topUp} min gesetzl. Mindestpause`;
+      badgesEl.append(topUpBadge);
+    }
+  }
+  if (netEl) {
+    netEl.textContent = `${formatMinutesHHMM(creditedNet)} h`;
+  }
+  if (overtimeEl) {
+    overtimeEl.textContent = `${formatSignedMinutesHHMM(overtimeDelta)} h`;
+  }
+  if (overtimeCard) {
+    overtimeCard.classList.remove('tt-kpi-positive', 'tt-kpi-negative', 'tt-kpi-neutral');
+    if (overtimeDelta > 0) {
+      overtimeCard.classList.add('tt-kpi-positive');
+    } else if (overtimeDelta < 0) {
+      overtimeCard.classList.add('tt-kpi-negative');
+    } else {
+      overtimeCard.classList.add('tt-kpi-neutral');
+    }
+  }
+  if (overtimeNoteEl) {
+    if (overtimeDelta > 0) {
+      overtimeNoteEl.textContent = '+Mehrzeit bei Feierabend jetzt';
+    } else if (overtimeDelta < 0) {
+      overtimeNoteEl.textContent = 'Noch offen bis Tagessoll';
+    } else {
+      overtimeNoteEl.textContent = 'Tagessoll exakt erreicht';
+    }
+  }
+}
+
 function initLiveClock(clockRoot: HTMLElement): void {
   const displayEl = clockRoot.querySelector<HTMLElement>('[data-live-clock]');
   const elapsedEl = clockRoot.querySelector<HTMLElement>('[data-elapsed-timer]');
@@ -22,17 +200,24 @@ function initLiveClock(clockRoot: HTMLElement): void {
   const activeSinceRaw = clockRoot.dataset.activeSince;
 
   const serverNowMs = serverNowRaw ? Date.parse(serverNowRaw) : Number.NaN;
-  const offsetMs = Number.isNaN(serverNowMs) ? 0 : serverNowMs - Date.now();
+  const loadedClientMs = Date.now();
+  const offsetMs = Number.isNaN(serverNowMs) ? 0 : serverNowMs - loadedClientMs;
   const activeSinceMs = activeSinceRaw ? Date.parse(activeSinceRaw) : Number.NaN;
 
   const render = (): void => {
-    const nowMs = Date.now() + offsetMs;
+    const clientNowMs = Date.now();
+    const nowMs = clientNowMs + offsetMs;
     if (displayEl) {
       displayEl.textContent = formatClockTime(new Date(nowMs));
     }
     if (elapsedEl && !Number.isNaN(activeSinceMs)) {
       const elapsedSeconds = (nowMs - activeSinceMs) / 1000;
       elapsedEl.textContent = formatDurationSeconds(elapsedSeconds);
+    }
+
+    const elapsedSecondsSinceLoad = (clientNowMs - loadedClientMs) / 1000;
+    if (elapsedSecondsSinceLoad >= 1) {
+      updateLiveSummaryCounters(clockRoot, elapsedSecondsSinceLoad);
     }
   };
 

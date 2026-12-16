@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\Dashboard;
 
+use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
@@ -12,6 +13,7 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
 use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
@@ -20,7 +22,9 @@ use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Application\View\TimeRecordViewFormatter;
 use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
+use App\TimeTracking\Domain\LiveDayWorkSummaryCalculator;
 use App\TimeTracking\Domain\PunchSessionStatus;
+use App\TimeTracking\Domain\PunchState;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 
@@ -36,6 +40,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
+        private LiveDayWorkSummaryCalculator $liveDaySummaryCalculator = new LiveDayWorkSummaryCalculator(),
     ) {
     }
 
@@ -213,6 +218,30 @@ final readonly class LoadEmployeeClockDashboardHandler
             ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
             : null;
 
+        $isMinor = $linkedStaffMember !== null && $linkedStaffMember->isMinor;
+        $breakMode = match ($facility->breakCalculationSetting) {
+            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
+            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
+        };
+        $todayPunchState = $todayEntity !== null ? $todayEntity->toPunchState() : PunchState::initial();
+        $overrideBreak = $todayEntity !== null
+            ? ($todayEntity->getRawStampedBreakMinutes() > 0
+                ? $todayEntity->getRawStampedBreakMinutes()
+                : $todayEntity->getStampedBreakMinutes())
+            : null;
+
+        $liveDaySummary = $this->liveDaySummaryCalculator->calculate(
+            state: $todayPunchState,
+            now: $now,
+            isMinor: $isMinor,
+            breakMode: $breakMode,
+            breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
+            plannedShift: $plannedShift,
+            spontaneousOvertimeWithoutBreak: $todayEntity !== null && $todayEntity->isSpontaneousOvertimeWithoutBreak(),
+            spontaneousOvertimeReason: $todayEntity?->getSpontaneousOvertimeReason(),
+            overrideStampedBreakMinutes: $overrideBreak,
+        );
+
         return new EmployeeClockDashboardView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -240,6 +269,9 @@ final readonly class LoadEmployeeClockDashboardHandler
             checkOutPrompt: $checkOutPrompt,
             breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
             todayStatutoryBreakWarningMessage: $todayStatutoryBreakWarningMessage,
+            liveDaySummary: $liveDaySummary,
+            isMinor: $isMinor,
+            breakCalculationSetting: $facility->breakCalculationSetting,
         );
     }
 

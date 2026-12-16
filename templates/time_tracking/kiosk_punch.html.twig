@@ -1,11 +1,23 @@
 {% extends 'base.html.twig' %}
 
+{% block head_meta %}
+    <link rel="manifest" href="{{ path('app_kiosk_manifest', {facilityId: dashboard.facilityId}) }}">
+    <meta name="theme-color" content="#0f4c81">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Stempeluhr">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+{% endblock %}
+
 {% block title %}Kiosk-Stempeluhr: {{ dashboard.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block header %}{% endblock %}
 
 {% block body %}
-    <section class="kiosk-punch-shell">
+    <section
+        class="kiosk-punch-shell"
+        data-sw-url="{{ path('app_kiosk_service_worker', {facilityId: dashboard.facilityId}) }}"
+        data-sw-scope="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}"
+    >
         <header class="card kiosk-punch-header">
             <div class="kiosk-punch-identity">
                 <span class="avatar-frame avatar-md" aria-hidden="true">
@@ -130,6 +142,15 @@
                 {% endif %}
             </div>
 
+            {% include 'time_tracking/_live_day_summary.html.twig' with {
+                summary: dashboard.liveDaySummary,
+                status: dashboard.todayStatus,
+                todayRecord: dashboard.todayRecord,
+                isMinor: dashboard.isMinor,
+                breakCalculationSetting: dashboard.breakCalculationSetting,
+                breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
+            } only %}
+
             {% if dashboard.todayRecord is not null %}
                 {% set today = dashboard.todayRecord %}
                 <dl class="tt-today-metrics">
@@ -142,22 +163,17 @@
                             {% endif %}
                         </dd>
                     </div>
-                    <div>
-                        <dt>Pause (gestempelt / wirksam)</dt>
-                        <dd>
-                            {{ today.rawStampedBreakMinutes }} min / <strong>{{ today.effectiveBreakMinutes }} min</strong>
-                            {% if today.appliedBreakGraceMinutes > 0 %}
-                                <span class="badge badge-success-soft">-{{ today.appliedBreakGraceMinutes }} min Karenz</span>
-                            {% endif %}
-                            {% if today.statutoryBreakTopUpMinutes > 0 %}
-                                <span class="badge badge-warning">+{{ today.statutoryBreakTopUpMinutes }} min gesetzl. Mindestpause</span>
-                            {% endif %}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt>Netto-Arbeitszeit heute</dt>
-                        <dd><strong>{{ today.netFormatted }} h</strong></dd>
-                    </div>
+                    {% if today.spontaneousOvertimeMinutes > 0 %}
+                        <div>
+                            <dt>Spontane Mehrzeit</dt>
+                            <dd>
+                                +{{ today.spontaneousOvertimeMinutes }} min
+                                {% if today.spontaneousOvertimeReason %}
+                                    ({{ today.spontaneousOvertimeReason }})
+                                {% endif %}
+                            </dd>
+                        </div>
+                    {% endif %}
                 </dl>
             {% endif %}
         </section>

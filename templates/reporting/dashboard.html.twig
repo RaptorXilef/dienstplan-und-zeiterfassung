@@ -12,9 +12,14 @@
                 - Angemeldet als {{ dashboard.actorDisplayName }} ({{ dashboard.actorRoleLabel }})
             </p>
         </div>
-        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if (not dashboard.isFileZipMode and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
             <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                {% if not dashboard.isFileZipMode and dashboard.timeTrackingEnabled %}
+                    <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}">Stempeluhr-Kiosk oeffnen</a>
+                {% endif %}
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                {% endif %}
             </div>
         {% endif %}
     </section>

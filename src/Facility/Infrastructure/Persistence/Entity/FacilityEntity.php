@@ -27,6 +27,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'facility')]
 #[ORM\Index(name: 'idx_facility_carrier', columns: ['carrier_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_facility_kiosk_code', columns: ['kiosk_code'])]
 class FacilityEntity
 {
     public const int MIN_PLANNING_YEAR = 2000;
@@ -53,6 +54,9 @@ class FacilityEntity
     public const int DEFAULT_KIOSK_PIN_RETENTION_DAYS = 30;
     public const int MIN_KIOSK_PIN_RETENTION_DAYS = 1;
     public const int MAX_KIOSK_PIN_RETENTION_DAYS = 3650;
+    public const int MIN_KIOSK_CODE_LENGTH = 3;
+    public const int MAX_KIOSK_CODE_LENGTH = 40;
+    public const string KIOSK_CODE_PATTERN = '/^[a-z0-9-]+$/';
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
@@ -126,6 +130,9 @@ class FacilityEntity
 
     #[ORM\Column(name: 'kiosk_pin_retention_days', type: Types::INTEGER, nullable: true, options: ['default' => self::DEFAULT_KIOSK_PIN_RETENTION_DAYS])]
     private ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS;
+
+    #[ORM\Column(name: 'kiosk_code', type: Types::STRING, length: 40, nullable: true)]
+    private ?string $kioskCode = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -485,6 +492,22 @@ class FacilityEntity
         return $this->kioskPinRetentionDays;
     }
 
+    public function getKioskCode(): ?string
+    {
+        return $this->kioskCode;
+    }
+
+    public static function normalizeKioskCode(?string $rawCode): ?string
+    {
+        if ($rawCode === null) {
+            return null;
+        }
+
+        $normalized = strtolower(trim($rawCode));
+
+        return $normalized === '' ? null : $normalized;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -531,6 +554,8 @@ class FacilityEntity
         bool $employeesCanViewTeamSchedule = true,
         string $kioskCardSortOrder = self::KIOSK_SORT_ALPHABETICAL,
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
+        ?string $kioskCode = null,
+        bool $updateKioskCode = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -590,6 +615,21 @@ class FacilityEntity
             throw new \InvalidArgumentException(sprintf('Die Kiosk-Speicherdauer muss zwischen %d und %d Tagen liegen (oder unbegrenzt sein).', self::MIN_KIOSK_PIN_RETENTION_DAYS, self::MAX_KIOSK_PIN_RETENTION_DAYS));
         }
 
+        $normalizedKioskCode = null;
+        if ($updateKioskCode) {
+            $normalizedKioskCode = self::normalizeKioskCode($kioskCode);
+            if ($normalizedKioskCode !== null) {
+                $length = strlen($normalizedKioskCode);
+                if (
+                    $length < self::MIN_KIOSK_CODE_LENGTH
+                    || $length > self::MAX_KIOSK_CODE_LENGTH
+                    || preg_match(self::KIOSK_CODE_PATTERN, $normalizedKioskCode) !== 1
+                ) {
+                    throw new \InvalidArgumentException(sprintf('Der Kiosk-Code muss zwischen %d und %d Zeichen lang sein und darf nur Kleinbuchstaben (a-z), Ziffern (0-9) und Bindestriche (-) enthalten.', self::MIN_KIOSK_CODE_LENGTH, self::MAX_KIOSK_CODE_LENGTH));
+                }
+            }
+        }
+
         $this->name = $trimmedName;
         $this->type = $normalizedType;
         $this->planningYear = $planningYear;
@@ -606,6 +646,9 @@ class FacilityEntity
         $this->employeesCanViewTeamSchedule = $employeesCanViewTeamSchedule;
         $this->kioskCardSortOrder = $kioskCardSortOrder;
         $this->kioskPinRetentionDays = $kioskPinRetentionDays;
+        if ($updateKioskCode) {
+            $this->kioskCode = $normalizedKioskCode;
+        }
 
         if ($keywordColorGroups !== null) {
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);

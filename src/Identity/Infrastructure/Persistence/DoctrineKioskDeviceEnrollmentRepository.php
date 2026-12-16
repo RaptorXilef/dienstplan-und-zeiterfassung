@@ -17,6 +17,32 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
     ) {
     }
 
+    public function findActiveFacilityIdsForDevice(
+        string $deviceTokenHash,
+        \DateTimeImmutable $now,
+    ): array {
+        $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
+
+        /** @var list<array{facilityId: string}> $rows */
+        $rows = $this->entityManager->createQueryBuilder()
+            ->select('DISTINCT e.facilityId AS facilityId')
+            ->from(KioskDeviceEnrollmentEntity::class, 'e')
+            ->where('e.deviceTokenHash = :deviceTokenHash')
+            ->andWhere('e.expiresAt IS NULL OR e.expiresAt > :now')
+            ->setParameter('deviceTokenHash', $deviceTokenHash)
+            ->setParameter('now', $nowUtc)
+            ->orderBy('e.facilityId', 'ASC')
+            ->getQuery()
+            ->getArrayResult();
+
+        $facilityIds = [];
+        foreach ($rows as $row) {
+            $facilityIds[] = FacilityId::fromString($row['facilityId']);
+        }
+
+        return $facilityIds;
+    }
+
     public function findActiveForDeviceAndFacility(
         string $deviceTokenHash,
         FacilityId $facilityId,

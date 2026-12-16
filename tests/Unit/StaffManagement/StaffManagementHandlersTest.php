@@ -74,6 +74,11 @@ final class StaffManagementHandlersTest extends TestCase
                 return $facilityId->equals($this->summary->id) ? $this->summary : null;
             }
 
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                return $this->summary->kioskCode === strtolower(trim($code)) ? $this->summary : null;
+            }
+
             public function findAllSummaries(): array
             {
                 return [$this->summary];

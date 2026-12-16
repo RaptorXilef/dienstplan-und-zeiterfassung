@@ -33,6 +33,16 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
         return $this->toSummary($facility);
     }
 
+    public function findByKioskCode(string $code): ?FacilitySummary
+    {
+        $facility = $this->facilityRepository->findByKioskCode($code);
+        if ($facility === null) {
+            return null;
+        }
+
+        return $this->toSummary($facility);
+    }
+
     public function findAllSummaries(): array
     {
         return array_map(
@@ -94,6 +104,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             employeesCanViewTeamSchedule: $facility->employeesCanViewTeamSchedule(),
             kioskCardSortOrder: $facility->getKioskCardSortOrder(),
             kioskPinRetentionDays: $facility->getKioskPinRetentionDays(),
+            kioskCode: $facility->getKioskCode(),
         );
     }
 }

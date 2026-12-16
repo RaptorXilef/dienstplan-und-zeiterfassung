@@ -63,6 +63,145 @@ final class KioskController extends AbstractController
     ) {
     }
 
+    #[Route('/kiosk', name: 'app_kiosk_entry', methods: ['GET', 'POST'])]
+    public function entry(Request $request): Response
+    {
+        $now = $this->clock->now();
+        $enrolledFacilities = $this->resolveEnrolledActiveFacilities($request, $now);
+
+        if ($request->isMethod('POST')) {
+            $this->assertValidCsrfToken('kiosk_entry_code', $request->request->getString('_token'));
+
+            $enteredCode = strtolower(trim($request->request->getString('kiosk_code')));
+            if ($enteredCode !== '') {
+                $matched = $this->facilityDirectory->findByKioskCode($enteredCode);
+                if ($matched !== null && $matched->storageMode === FacilityStorageMode::Database && $matched->timeTrackingEnabled) {
+                    return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $matched->id->toString()]);
+                }
+            }
+
+            return $this->render('identity/kiosk_entry.html.twig', [
+                'enrolledFacilities' => $enrolledFacilities,
+                'enteredCode' => $enteredCode,
+                'errorMessage' => 'Kein aktiver Stempeluhr-Kiosk fuer diesen Code gefunden. Bitte pruefen Sie den Code bei Ihrer Einrichtungsleitung.',
+            ]);
+        }
+
+        if (count($enrolledFacilities) === 1) {
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $enrolledFacilities[0]->id->toString()]);
+        }
+
+        if ($enrolledFacilities === []) {
+            $user = $this->getUser();
+            if ($user instanceof UserEntity && $user->getFacilityId() !== null) {
+                $userFacility = $this->facilityDirectory->findSummaryById($user->getFacilityId());
+                if ($userFacility !== null && $userFacility->storageMode === FacilityStorageMode::Database && $userFacility->timeTrackingEnabled) {
+                    return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $userFacility->id->toString()]);
+                }
+            }
+        }
+
+        return $this->render('identity/kiosk_entry.html.twig', [
+            'enrolledFacilities' => $enrolledFacilities,
+            'enteredCode' => '',
+            'errorMessage' => null,
+        ]);
+    }
+
+    #[Route('/kiosk/{facilityId}/manifest.webmanifest', name: 'app_kiosk_manifest', methods: ['GET'])]
+    public function manifest(string $facilityId): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+            throw new NotFoundHttpException('Kiosk-Manifest nicht verfuegbar.');
+        }
+
+        $startUrl = $this->generateUrl('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        $payload = [
+            'id' => $startUrl,
+            'name' => sprintf('Stempeluhr - %s', $facility->name),
+            'short_name' => 'Stempeluhr',
+            'description' => 'Einrichtungs-Kiosk fuer die Live-Stempeluhr',
+            'start_url' => $startUrl,
+            'scope' => $startUrl,
+            'display' => 'standalone',
+            'background_color' => '#f8fafc',
+            'theme_color' => '#0f4c81',
+            'icons' => [
+                [
+                    'src' => '/icons/kiosk-icon-192.png',
+                    'sizes' => '192x192',
+                    'type' => 'image/png',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => '/icons/kiosk-icon-512.png',
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'any',
+                ],
+                [
+                    'src' => '/icons/kiosk-icon-maskable-512.png',
+                    'sizes' => '512x512',
+                    'type' => 'image/png',
+                    'purpose' => 'maskable',
+                ],
+            ],
+        ];
+
+        $json = json_encode($payload, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE);
+
+        return new Response($json, Response::HTTP_OK, [
+            'Content-Type' => 'application/manifest+json; charset=utf-8',
+            'Cache-Control' => 'no-cache',
+        ]);
+    }
+
+    #[Route('/kiosk/{facilityId}/sw.js', name: 'app_kiosk_service_worker', methods: ['GET'])]
+    public function serviceWorker(string $facilityId): Response
+    {
+        $facility = $this->requireExistingFacility($facilityId);
+        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+            throw new NotFoundHttpException('Kiosk Service Worker nicht verfuegbar.');
+        }
+
+        $scopeUrl = $this->generateUrl('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        $script = <<<'JS'
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate' || event.request.method !== 'GET') {
+    return;
+  }
+
+  event.respondWith(
+    fetch(event.request).catch(() => new Response(
+      '<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Keine Verbindung - Stempeluhr-Kiosk</title></head><body><main><h1>Keine Serververbindung</h1><p>Der Stempeluhr-Kiosk benoetigt eine aktive Verbindung zum Server. Aus Datenschutz- und Sicherheitsgruenden werden keine Anmelde- oder Stempeldaten lokal zwischengespeichert.</p><p>Bitte pruefen Sie das Netzwerk und laden Sie die Seite neu.</p></main></body></html>',
+      {
+        status: 503,
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store'
+        }
+      }
+    ))
+  );
+});
+JS;
+
+        return new Response($script, Response::HTTP_OK, [
+            'Content-Type' => 'application/javascript; charset=utf-8',
+            'Service-Worker-Allowed' => $scopeUrl,
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+        ]);
+    }
+
     #[Route('/kiosk/{facilityId}', name: 'app_kiosk_login', methods: ['GET'])]
     public function loginPage(string $facilityId, Request $request): Response
     {
@@ -191,6 +330,7 @@ final class KioskController extends AbstractController
         if ($request->hasSession()) {
             $session = $request->getSession();
             $session->set(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID, $facility->id->toString());
+            $session->set(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID, $facility->id->toString());
             $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $now->getTimestamp());
         }
 
@@ -272,6 +412,7 @@ final class KioskController extends AbstractController
             $session = $request->getSession();
             $session->remove(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
             $session->remove(KioskSessionKeys::LAST_ACTIVITY_AT);
+            $session->set(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID, $facility->id->toString());
         }
 
         if ($this->isEligibleForKioskPin($user, $facility)) {
@@ -492,6 +633,33 @@ final class KioskController extends AbstractController
         $response->headers->set('Cache-Control', 'private, max-age=3600');
 
         return $response;
+    }
+
+    /**
+     * @return list<FacilitySummary>
+     */
+    private function resolveEnrolledActiveFacilities(Request $request, \DateTimeImmutable $now): array
+    {
+        $deviceTokenHash = $this->cookieManager->readTokenHash($request);
+        if ($deviceTokenHash === null) {
+            return [];
+        }
+
+        $facilityIds = $this->enrollmentRepository->findActiveFacilityIdsForDevice($deviceTokenHash, $now);
+        $facilities = [];
+        foreach ($facilityIds as $facilityId) {
+            $summary = $this->facilityDirectory->findSummaryById($facilityId);
+            if ($summary !== null && $summary->storageMode === FacilityStorageMode::Database && $summary->timeTrackingEnabled) {
+                $facilities[] = $summary;
+            }
+        }
+
+        usort(
+            $facilities,
+            static fn (FacilitySummary $left, FacilitySummary $right): int => strcasecmp($left->name, $right->name),
+        );
+
+        return $facilities;
     }
 
     private function renderKioskLoginView(

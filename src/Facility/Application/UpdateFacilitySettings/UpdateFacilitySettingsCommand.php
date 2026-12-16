@@ -41,6 +41,8 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $employeesCanViewTeamSchedule = true,
         public string $kioskCardSortOrder = 'alphabetical',
         public ?int $kioskPinRetentionDays = 30,
+        public ?string $kioskCode = null,
+        public bool $updateKioskCode = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

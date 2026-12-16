@@ -164,6 +164,16 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             return true;
         }
 
+        if (
+            $method === 'GET'
+            && (
+                $path === sprintf('/kiosk/%s/manifest.webmanifest', $facilityId)
+                || $path === sprintf('/kiosk/%s/sw.js', $facilityId)
+            )
+        ) {
+            return true;
+        }
+
         return false;
     }
 
@@ -172,7 +182,8 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         return str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
-            || str_starts_with($path, '/build/');
+            || str_starts_with($path, '/build/')
+            || str_starts_with($path, '/icons/');
     }
 
     private function isJsonRequest(Request $request): bool

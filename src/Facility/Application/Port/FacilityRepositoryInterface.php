@@ -14,6 +14,8 @@ interface FacilityRepositoryInterface
 {
     public function findById(FacilityId $id): ?FacilityEntity;
 
+    public function findByKioskCode(string $kioskCode): ?FacilityEntity;
+
     /**
      * @return list<FacilityEntity>
      */

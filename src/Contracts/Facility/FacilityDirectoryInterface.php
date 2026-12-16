@@ -11,6 +11,8 @@ interface FacilityDirectoryInterface
 {
     public function findSummaryById(FacilityId $facilityId): ?FacilitySummary;
 
+    public function findByKioskCode(string $code): ?FacilitySummary;
+
     /**
      * @return list<FacilitySummary>
      */

@@ -44,6 +44,7 @@ final readonly class FacilitySummary
         public bool $employeesCanViewTeamSchedule = true,
         public string $kioskCardSortOrder = 'alphabetical',
         public ?int $kioskPinRetentionDays = 30,
+        public ?string $kioskCode = null,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

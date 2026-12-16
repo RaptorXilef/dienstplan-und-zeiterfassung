@@ -1,3 +1,55 @@
+interface BeforeInstallPromptEvent extends Event {
+  prompt(): Promise<void>;
+  readonly userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
+}
+
+function initKioskPwa(): void {
+  const swHost = document.querySelector<HTMLElement>('[data-sw-url]');
+  if (swHost && 'serviceWorker' in navigator) {
+    const swUrl = swHost.dataset.swUrl ?? '';
+    const swScope = swHost.dataset.swScope ?? '';
+    if (swUrl !== '' && swScope !== '') {
+      void navigator.serviceWorker.register(swUrl, { scope: swScope }).catch(() => {
+        // Ignore service worker registration errors in unsupported or restricted contexts
+      });
+    }
+  }
+
+  const installBtn = document.querySelector<HTMLButtonElement>('[data-kiosk-install-btn]');
+  if (!installBtn) {
+    return;
+  }
+
+  let deferredPrompt: BeforeInstallPromptEvent | null = null;
+
+  window.addEventListener('beforeinstallprompt', (event: Event) => {
+    event.preventDefault();
+    deferredPrompt = event as BeforeInstallPromptEvent;
+    installBtn.hidden = false;
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    installBtn.hidden = true;
+  });
+
+  installBtn.addEventListener('click', () => {
+    if (!deferredPrompt) {
+      return;
+    }
+    const promptEvent = deferredPrompt;
+    deferredPrompt = null;
+    void promptEvent
+      .prompt()
+      .then(() => promptEvent.userChoice)
+      .then((choice) => {
+        if (choice.outcome === 'accepted') {
+          installBtn.hidden = true;
+        }
+      });
+  });
+}
+
 function initCopyKioskUrlButtons(): void {
   const buttons = document.querySelectorAll<HTMLButtonElement>('[data-copy-kiosk-url]');
   for (const button of buttons) {
@@ -70,6 +122,7 @@ function updateDialogAvatar(
 
 export function initKioskLoginUi(): void {
   initCopyKioskUrlButtons();
+  initKioskPwa();
 
   const kioskRoot = document.querySelector<HTMLElement>('[data-kiosk-page]');
   if (!kioskRoot) {

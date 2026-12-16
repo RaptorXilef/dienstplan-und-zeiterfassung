@@ -46,6 +46,18 @@ final class DelegatingWorkspaceRepositoryTest extends TestCase
                 return null;
             }
 
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                $normalized = strtolower(trim($code));
+                foreach ($this->summaries as $summary) {
+                    if ($summary->kioskCode === $normalized) {
+                        return $summary;
+                    }
+                }
+
+                return null;
+            }
+
             public function findAllSummaries(): array
             {
                 return $this->summaries;

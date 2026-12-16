@@ -24,6 +24,26 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
         return $this->entityManager->find(FacilityEntity::class, $id->toString());
     }
 
+    public function findByKioskCode(string $kioskCode): ?FacilityEntity
+    {
+        $normalized = FacilityEntity::normalizeKioskCode($kioskCode);
+        if ($normalized === null) {
+            return null;
+        }
+
+        $facility = $this->entityManager
+            ->createQueryBuilder()
+            ->select('f')
+            ->from(FacilityEntity::class, 'f')
+            ->where('f.kioskCode = :kioskCode')
+            ->setParameter('kioskCode', $normalized)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $facility instanceof FacilityEntity ? $facility : null;
+    }
+
     public function findAllOrdered(): array
     {
         /** @var list<FacilityEntity> $facilities */

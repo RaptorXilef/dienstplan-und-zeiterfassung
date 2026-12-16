@@ -231,6 +231,15 @@
                     </div>
                 {% endif %}
 
+                {% include 'time_tracking/_live_day_summary.html.twig' with {
+                    summary: dashboard.liveDaySummary,
+                    status: dashboard.todayStatus,
+                    todayRecord: dashboard.todayRecord,
+                    isMinor: dashboard.isMinor,
+                    breakCalculationSetting: dashboard.breakCalculationSetting,
+                    breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
+                } only %}
+
                 {% if dashboard.todayRecord is not null %}
                     {% set today = dashboard.todayRecord %}
                     <dl class="tt-today-metrics">
@@ -243,31 +252,17 @@
                                 {% endif %}
                             </dd>
                         </div>
-                        <div>
-                            <dt>Brutto</dt>
-                            <dd>{{ today.grossFormatted }} h</dd>
-                        </div>
-                        <div>
-                            <dt>Pause (gestempelt / wirksam)</dt>
-                            <dd>
-                                {{ today.rawStampedBreakMinutes }} min / <strong>{{ today.effectiveBreakMinutes }} min</strong>
-                                {% if today.appliedBreakGraceMinutes > 0 %}
-                                    <span class="badge badge-success-soft">-{{ today.appliedBreakGraceMinutes }} min Karenz</span>
-                                {% endif %}
-                                {% if today.statutoryBreakTopUpMinutes > 0 %}
-                                    <span class="badge badge-warning">+{{ today.statutoryBreakTopUpMinutes }} min gesetzl. Mindestpause</span>
-                                {% endif %}
-                            </dd>
-                        </div>
-                        <div>
-                            <dt>Netto-Arbeitszeit</dt>
-                            <dd>
-                                <strong>{{ today.netFormatted }} h</strong>
-                                {% if today.spontaneousOvertimeMinutes > 0 %}
-                                    <div class="tt-presence-note">Spontane Mehrzeit: +{{ today.spontaneousOvertimeMinutes }} min{% if today.spontaneousOvertimeReason %} ({{ today.spontaneousOvertimeReason }}){% endif %}</div>
-                                {% endif %}
-                            </dd>
-                        </div>
+                        {% if today.spontaneousOvertimeMinutes > 0 %}
+                            <div>
+                                <dt>Spontane Mehrzeit</dt>
+                                <dd>
+                                    +{{ today.spontaneousOvertimeMinutes }} min
+                                    {% if today.spontaneousOvertimeReason %}
+                                        ({{ today.spontaneousOvertimeReason }})
+                                    {% endif %}
+                                </dd>
+                            </div>
+                        {% endif %}
                     </dl>
                 {% endif %}
             </section>

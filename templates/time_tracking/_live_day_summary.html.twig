@@ -1,0 +1,92 @@
+{% if summary is not null %}
+    <div
+        class="tt-live-kpi-grid"
+        data-live-summary-grid
+        data-live-projection="{{ summary.isLiveProjection ? '1' : '0' }}"
+        data-live-status="{{ status.value }}"
+        data-live-planned-net-minutes="{{ summary.plannedTargetNetMinutes }}"
+        data-live-base-gross-minutes="{{ summary.presenceGrossMinutes }}"
+        data-live-base-stamped-break-minutes="{{ summary.stampedBreakMinutes }}"
+        data-live-gross-subminute-seconds="{{ summary.presenceSubminuteSeconds }}"
+        data-live-break-subminute-seconds="{{ summary.breakSubminuteSeconds }}"
+        data-live-is-minor="{{ isMinor ? '1' : '0' }}"
+        data-live-break-mode="{{ breakCalculationSetting.value }}"
+        data-live-break-grace-minutes="{{ breakGracePeriodMinutes }}"
+        data-live-spontaneous-no-break="{{ todayRecord is not null and todayRecord.spontaneousOvertimeWithoutBreak ? '1' : '0' }}"
+    >
+        <article class="tt-live-kpi-card">
+            <span class="tt-live-kpi-label">Geplanter Dienst heute</span>
+            <strong class="tt-live-kpi-value">{{ summary.plannedWindowLabel }}</strong>
+            <span class="tt-live-kpi-meta">
+                Soll: <strong>{{ summary.plannedTargetNetFormatted }} h</strong>
+            </span>
+        </article>
+
+        <article class="tt-live-kpi-card">
+            <span class="tt-live-kpi-label">Zeit in der Einrichtung (Brutto)</span>
+            <strong class="tt-live-kpi-value" data-live-gross>{{ summary.presenceGrossFormatted }} h</strong>
+            <span class="tt-live-kpi-meta">
+                inkl. aller Pausen{% if summary.isLiveProjection %} (laeuft live){% endif %}
+            </span>
+        </article>
+
+        <article class="tt-live-kpi-card">
+            <span class="tt-live-kpi-label">Pausen heute</span>
+            <strong class="tt-live-kpi-value">
+                <span data-live-stamped-break>{{ summary.stampedBreakMinutes }} min</span> gestempelt
+            </strong>
+            <span class="tt-live-kpi-meta">
+                Wirksam abgezogen: <strong data-live-effective-break>{{ summary.effectiveBreakMinutes }} min</strong>
+                <span class="tt-live-kpi-badges" data-live-break-badges>
+                    {% if summary.appliedBreakGraceMinutes > 0 %}
+                        <span class="badge badge-success-soft">-{{ summary.appliedBreakGraceMinutes }} min Karenz</span>
+                    {% endif %}
+                    {% if summary.statutoryBreakTopUpMinutes > 0 %}
+                        <span class="badge badge-warning">+{{ summary.statutoryBreakTopUpMinutes }} min gesetzl. Mindestpause</span>
+                    {% endif %}
+                </span>
+            </span>
+        </article>
+
+        <article class="tt-live-kpi-card">
+            <span class="tt-live-kpi-label">Netto-Arbeitszeit (Berechnung)</span>
+            <strong class="tt-live-kpi-value" data-live-net>{{ summary.creditedNetFormatted }} h</strong>
+            <span class="tt-live-kpi-meta">
+                Zeit in der Einrichtung minus wirksame Pausen
+            </span>
+        </article>
+
+        <article
+            class="tt-live-kpi-card tt-kpi-overtime tt-kpi-{{ summary.overtimeStatus }}"
+            data-live-overtime-card
+        >
+            <span class="tt-live-kpi-label">
+                {% if summary.isLiveProjection %}
+                    Mehrzeit heute (Stand jetzt / bei Feierabend jetzt)
+                {% else %}
+                    Mehrzeit heute (+/- Kontingent)
+                {% endif %}
+            </span>
+            <strong class="tt-live-kpi-value" data-live-overtime>{{ summary.overtimeDeltaFormatted }} h</strong>
+            <span class="tt-live-kpi-meta" data-live-overtime-note>
+                {% if summary.isLiveProjection %}
+                    {% if summary.overtimeDeltaMinutes > 0 %}
+                        +Mehrzeit bei Feierabend jetzt
+                    {% elseif summary.overtimeDeltaMinutes < 0 %}
+                        Noch offen bis Tagessoll
+                    {% else %}
+                        Tagessoll exakt erreicht
+                    {% endif %}
+                {% else %}
+                    {% if summary.overtimeDeltaMinutes > 0 %}
+                        erarbeitet
+                    {% elseif summary.overtimeDeltaMinutes < 0 %}
+                        unter Tagessoll
+                    {% else %}
+                        Tagessoll exakt erreicht
+                    {% endif %}
+                {% endif %}
+            </span>
+        </article>
+    </div>
+{% endif %}

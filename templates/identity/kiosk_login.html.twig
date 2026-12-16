@@ -1,11 +1,25 @@
 {% extends 'base.html.twig' %}
 
+{% block head_meta %}
+    <link rel="manifest" href="{{ path('app_kiosk_manifest', {facilityId: facility.id.toString}) }}">
+    <meta name="theme-color" content="#0f4c81">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Stempeluhr">
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
+{% endblock %}
+
 {% block title %}Kiosk-Login: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block header %}{% endblock %}
 
 {% block body %}
-    <section class="kiosk-shell" data-kiosk-page data-facility-id="{{ facility.id.toString }}">
+    <section
+        class="kiosk-shell"
+        data-kiosk-page
+        data-facility-id="{{ facility.id.toString }}"
+        data-sw-url="{{ path('app_kiosk_service_worker', {facilityId: facility.id.toString}) }}"
+        data-sw-scope="{{ path('app_kiosk_login', {facilityId: facility.id.toString}) }}"
+    >
         <header class="kiosk-header card">
             <div class="kiosk-header-title">
                 <h1>{{ facility.name }}</h1>
@@ -13,24 +27,34 @@
                     Kiosk- &amp; Karten-Login fuer die Stempeluhr (Speicherdauer auf diesem Geraet: {{ retentionLabel }})
                 </p>
             </div>
-            {% if cards is not empty %}
-                <div class="kiosk-sort-toggle" role="group" aria-label="Sortierung der Mitarbeiter-Karten">
-                    <a
-                        class="btn {{ activeSort == 'alphabetical' ? 'btn-primary' : 'btn-secondary' }}"
-                        href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'alphabetical'}) }}"
-                        {% if activeSort == 'alphabetical' %}aria-current="true"{% endif %}
-                    >
-                        A-Z
-                    </a>
-                    <a
-                        class="btn {{ activeSort == 'recent' ? 'btn-primary' : 'btn-secondary' }}"
-                        href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'recent'}) }}"
-                        {% if activeSort == 'recent' %}aria-current="true"{% endif %}
-                    >
-                        Zuletzt angemeldet
-                    </a>
-                </div>
-            {% endif %}
+            <div class="kiosk-header-actions">
+                <button
+                    type="button"
+                    class="btn btn-secondary"
+                    data-kiosk-install-btn
+                    hidden
+                >
+                    Als App installieren (Windows / Mobil)
+                </button>
+                {% if cards is not empty %}
+                    <div class="kiosk-sort-toggle" role="group" aria-label="Sortierung der Mitarbeiter-Karten">
+                        <a
+                            class="btn {{ activeSort == 'alphabetical' ? 'btn-primary' : 'btn-secondary' }}"
+                            href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'alphabetical'}) }}"
+                            {% if activeSort == 'alphabetical' %}aria-current="true"{% endif %}
+                        >
+                            A-Z
+                        </a>
+                        <a
+                            class="btn {{ activeSort == 'recent' ? 'btn-primary' : 'btn-secondary' }}"
+                            href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'recent'}) }}"
+                            {% if activeSort == 'recent' %}aria-current="true"{% endif %}
+                        >
+                            Zuletzt angemeldet
+                        </a>
+                    </div>
+                {% endif %}
+            </div>
         </header>
 
         {% if lockoutMessage %}
@@ -113,6 +137,21 @@
                 </form>
             </article>
         </div>
+
+        <details class="card kiosk-pwa-help">
+            <summary>Als feste Kiosk-App einrichten (Windows, Android, iOS / iPadOS)</summary>
+            <div class="kiosk-pwa-help-body text-muted">
+                <p>
+                    <strong>Windows (Edge / Chrome):</strong> Klicken Sie oben auf "Als App installieren (Windows / Mobil)" oder auf das Installations-Symbol in der Adressleiste. Die App oeffnet sich dann als eigenes Fenster ohne Browserleiste. Fuer den automatischen Start beim Hochfahren druecken Sie <code>Win + R</code>, geben <code>shell:startup</code> ein und legen eine Verknuepfung der installierten Stempeluhr-App in diesen Autostart-Ordner (oder aktivieren in Edge unter <code>edge://apps</code> die Option "Beim Anmelden automatisch starten").
+                </p>
+                <p>
+                    <strong>Android (Chrome / Edge):</strong> Tippen Sie auf "Als App installieren (Windows / Mobil)" oder im Browser-Menue auf "App installieren".
+                </p>
+                <p>
+                    <strong>iOS / iPadOS (Safari):</strong> Tippen Sie auf das Teilen-Symbol und waehlen Sie "Zum Home-Bildschirm". Die Kiosk-Stempeluhr startet anschliessend im Vollbildmodus.
+                </p>
+            </div>
+        </details>
 
         <dialog id="kiosk-pin-dialog" class="app-dialog kiosk-pin-dialog" aria-labelledby="kiosk-pin-dialog-title">
             <div class="kiosk-pin-dialog-header">

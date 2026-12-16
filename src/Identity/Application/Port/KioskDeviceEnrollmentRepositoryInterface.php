@@ -11,6 +11,14 @@ use App\SharedKernel\Domain\UserId;
 interface KioskDeviceEnrollmentRepositoryInterface
 {
     /**
+     * @return list<FacilityId>
+     */
+    public function findActiveFacilityIdsForDevice(
+        string $deviceTokenHash,
+        \DateTimeImmutable $now,
+    ): array;
+
+    /**
      * @return list<KioskDeviceEnrollmentEntity>
      */
     public function findActiveForDeviceAndFacility(

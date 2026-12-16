@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\Dashboard;
 
+use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\TimeTracking\Application\View\TimeRecordView;
 use App\TimeTracking\Domain\CheckInBillingPrompt;
 use App\TimeTracking\Domain\CheckOutBillingPrompt;
+use App\TimeTracking\Domain\LiveDayWorkSummary;
 use App\TimeTracking\Domain\PunchSessionStatus;
 
 final readonly class EmployeeClockDashboardView
@@ -44,6 +46,9 @@ final readonly class EmployeeClockDashboardView
         public ?CheckOutBillingPrompt $checkOutPrompt = null,
         public int $breakGracePeriodMinutes = 10,
         public ?string $todayStatutoryBreakWarningMessage = null,
+        public ?LiveDayWorkSummary $liveDaySummary = null,
+        public bool $isMinor = false,
+        public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
     ) {
     }
 }

@@ -1,0 +1,67 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Stempeluhr-Kiosk - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+    <section class="auth-container kiosk-entry-container card">
+        <h1>Stempeluhr-Kiosk</h1>
+        <p class="text-muted">
+            Geben Sie den Einrichtungs-Code (Kiosk-Kuerzel) Ihrer Einrichtung ein, um die Kiosk- / Karten-Login-Seite zu oeffnen.
+        </p>
+
+        {% if errorMessage %}
+            <div class="flash flash-error" role="alert" data-kiosk-entry-error>
+                {{ errorMessage }}
+            </div>
+        {% endif %}
+
+        {% if enrolledFacilities is not empty %}
+            <div class="kiosk-entry-enrolled">
+                <h2>Auf diesem Geraet freigeschaltete Einrichtungen</h2>
+                <div class="kiosk-entry-facility-list">
+                    {% for facility in enrolledFacilities %}
+                        <a
+                            class="card kiosk-entry-facility-card"
+                            href="{{ path('app_kiosk_login', {facilityId: facility.id.toString}) }}"
+                        >
+                            <strong>{{ facility.name }}</strong>
+                            <span class="text-muted">{{ facility.typeLabel }}</span>
+                        </a>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="auth-divider" aria-hidden="true"><span>oder anderen Code eingeben</span></div>
+        {% endif %}
+
+        <form method="post" action="{{ path('app_kiosk_entry') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('kiosk_entry_code') }}">
+
+            <div class="form-field">
+                <label for="kiosk-entry-code">Einrichtungs-Code (Kiosk-Kuerzel)</label>
+                <input
+                    id="kiosk-entry-code"
+                    name="kiosk_code"
+                    type="text"
+                    required
+                    minlength="3"
+                    maxlength="40"
+                    autocomplete="off"
+                    autofocus
+                    placeholder="z. B. kita-sonne oder 1042"
+                    value="{{ enteredCode }}"
+                >
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary btn-full touch-action">Kiosk oeffnen</button>
+            </div>
+        </form>
+
+        <div class="kiosk-entry-back">
+            <a class="btn btn-secondary btn-full" href="{{ path('app_login') }}">Zur normalen Anmeldung</a>
+        </div>
+    </section>
+{% endblock %}

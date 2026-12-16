@@ -1973,6 +1973,152 @@
     font-weight: 700;
   }
 
+  .tt-live-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    gap: 0.85rem;
+    margin-block: 1rem 0.5rem;
+  }
+
+  .tt-live-kpi-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .tt-live-kpi-value {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tt-live-kpi-meta {
+    font-size: 0.82rem;
+    color: var(--color-muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .tt-live-kpi-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .tt-live-kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--color-primary) 3%, var(--color-surface));
+    min-width: 0;
+
+    &.tt-kpi-positive {
+      border-color: color-mix(in srgb, var(--color-success) 45%, var(--color-border));
+      background-color: color-mix(in srgb, var(--color-success) 8%, var(--color-surface));
+
+      & .tt-live-kpi-value {
+        color: var(--color-success);
+      }
+    }
+
+    &.tt-kpi-negative {
+      border-color: color-mix(in srgb, var(--color-warning) 50%, var(--color-border));
+      background-color: color-mix(in srgb, var(--color-warning) 8%, var(--color-surface));
+
+      & .tt-live-kpi-value {
+        color: color-mix(in srgb, var(--color-warning) 80%, var(--color-text));
+      }
+    }
+
+    &.tt-kpi-neutral {
+      border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+      background-color: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
+    }
+  }
+
+  .kiosk-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .kiosk-code-hint {
+    margin: 0.5rem 0 0;
+  }
+
+  .kiosk-login-shortcut {
+    margin-top: 0.5rem;
+  }
+
+  .kiosk-entry-container {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .kiosk-entry-enrolled {
+    display: grid;
+    gap: 0.75rem;
+
+    & h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+  }
+
+  .kiosk-entry-facility-list {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .kiosk-entry-facility-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.9rem 1rem;
+    text-decoration: none;
+    color: var(--color-text);
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
+
+    &:hover,
+    &:focus-visible {
+      border-color: var(--color-primary);
+      background-color: color-mix(in srgb, var(--color-primary) 7%, var(--color-surface));
+    }
+  }
+
+  .kiosk-entry-back {
+    margin-top: 0.25rem;
+  }
+
+  .kiosk-pwa-help {
+    & summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--color-primary);
+    }
+  }
+
+  .kiosk-pwa-help-body {
+    margin-top: 0.75rem;
+    display: grid;
+    gap: 0.6rem;
+
+    & p {
+      margin: 0;
+      line-height: 1.5;
+    }
+  }
+
   .mail-status-card {
     margin-bottom: 1.25rem;
   }
