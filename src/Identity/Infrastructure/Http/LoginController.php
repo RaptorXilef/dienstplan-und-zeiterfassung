@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Http;
 
 use App\Contracts\Notifications\PasswordResetAvailabilityInterface;
+use App\Identity\Infrastructure\Security\LoginThrottledException;
 use App\Identity\Infrastructure\SystemOperations\SetupStateDetector;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -31,7 +32,9 @@ final class LoginController extends AbstractController
         $authError = $authenticationUtils->getLastAuthenticationError();
         $errorMessage = null;
 
-        if ($authError instanceof CustomUserMessageAccountStatusException) {
+        if ($authError instanceof LoginThrottledException) {
+            $errorMessage = $authError->getMessageKey();
+        } elseif ($authError instanceof CustomUserMessageAccountStatusException) {
             $errorMessage = $authError->getMessageKey();
         } elseif ($authError instanceof InvalidCsrfTokenException) {
             $errorMessage = 'Ungueltiges Sicherheits-Token. Bitte versuchen Sie es erneut.';

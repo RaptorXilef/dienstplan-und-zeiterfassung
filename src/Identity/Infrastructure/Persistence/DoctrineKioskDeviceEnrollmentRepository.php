@@ -22,6 +22,8 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
         FacilityId $facilityId,
         \DateTimeImmutable $now,
     ): array {
+        $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
+
         /** @var list<KioskDeviceEnrollmentEntity> $enrollments */
         $enrollments = $this->entityManager->createQueryBuilder()
             ->select('e')
@@ -31,7 +33,7 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
             ->andWhere('e.expiresAt IS NULL OR e.expiresAt > :now')
             ->setParameter('deviceTokenHash', $deviceTokenHash)
             ->setParameter('facilityId', $facilityId->toString())
-            ->setParameter('now', $now)
+            ->setParameter('now', $nowUtc)
             ->orderBy('e.createdAt', 'ASC')
             ->getQuery()
             ->getResult();
@@ -97,11 +99,13 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
 
     public function deleteExpired(\DateTimeImmutable $now): int
     {
+        $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
+
         $deleted = $this->entityManager->createQueryBuilder()
             ->delete(KioskDeviceEnrollmentEntity::class, 'e')
             ->where('e.expiresAt IS NOT NULL')
             ->andWhere('e.expiresAt <= :now')
-            ->setParameter('now', $now)
+            ->setParameter('now', $nowUtc)
             ->getQuery()
             ->execute();
 

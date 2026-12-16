@@ -155,6 +155,10 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             return true;
         }
 
+        if (($path === '/impressum' || $path === '/datenschutz') && $method === 'GET') {
+            return true;
+        }
+
         $avatarPattern = sprintf('#^/kiosk/%s/avatar/[0-9a-f-]+$#i', preg_quote($facilityId, '#'));
         if ($method === 'GET' && preg_match($avatarPattern, $path) === 1) {
             return true;

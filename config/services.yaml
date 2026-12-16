@@ -1,5 +1,6 @@
 parameters:
     app.avatar_storage_dir: '%kernel.project_dir%/var/storage/avatars'
+    app.default_timezone: 'Europe/Berlin'
 
 services:
     _defaults:

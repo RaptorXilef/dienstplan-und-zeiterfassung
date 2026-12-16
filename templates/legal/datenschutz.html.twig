@@ -1,0 +1,220 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Datenschutzerklaerung - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}
+    {% if kioskFacilityId is not null %}
+        <header class="app-header">
+            <div class="app-header-inner">
+                <span class="app-brand">Dienstplan &amp; Zeiterfassung</span>
+                <a class="btn btn-secondary" href="{{ path('app_kiosk_punch', {facilityId: kioskFacilityId}) }}">
+                    Zurueck zur Kiosk-Stempeluhr
+                </a>
+            </div>
+        </header>
+    {% else %}
+        {{ parent() }}
+    {% endif %}
+{% endblock %}
+
+{% block body %}
+    <article class="legal-page">
+        <section class="page-header">
+            <div>
+                <h1>Datenschutzerklaerung</h1>
+                <p class="text-muted">Informationen zur Verarbeitung personenbezogener Daten gemaess Art. 13 und 14 DSGVO sowie Sec. 26 BDSG</p>
+            </div>
+            <div class="card-actions">
+                {% if canEditLegal %}
+                    <a class="btn btn-primary" href="{{ path('app_admin_legal_index') }}">Angaben bearbeiten</a>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_legal_impressum') }}">Zum Impressum</a>
+                {% if kioskFacilityId is not null %}
+                    <a class="btn btn-secondary" href="{{ path('app_kiosk_punch', {facilityId: kioskFacilityId}) }}">Zurueck zum Kiosk</a>
+                {% elseif app.user %}
+                    <a class="btn btn-secondary" href="{{ path('app_home') }}">Zur Startseite</a>
+                {% else %}
+                    <a class="btn btn-secondary" href="{{ path('app_login') }}">Zur Anmeldung</a>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if not settings.operatorConfigured %}
+            <div class="banner banner-warning" role="status">
+                <strong>Hinweis:</strong>
+                Die Angaben zum Verantwortlichen sind noch nicht vollstaendig gepflegt und koennen im Superadmin-Bereich unter
+                <code>/admin/legal</code> ergaenzt werden.
+            </div>
+        {% endif %}
+
+        <section class="card legal-document">
+            <h2>1. Verantwortlicher und Datenschutzbeauftragter</h2>
+            <p>
+                Verantwortlicher im Sinne der Datenschutz-Grundverordnung (DSGVO) ist der Betreiber dieser Anwendung:
+            </p>
+            <dl class="meta-list">
+                <div>
+                    <dt>Verantwortlicher</dt>
+                    <dd>
+                        {% if settings.organizationName != '' %}
+                            {{ settings.organizationName }}
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Anschrift</dt>
+                    <dd>
+                        {% if settings.streetAddress != '' or settings.postalCodeCity != '' %}
+                            <div>{{ settings.streetAddress != '' ? settings.streetAddress : '[Strasse noch unter /admin/legal einzutragen]' }}</div>
+                            <div>{{ settings.postalCodeCity != '' ? settings.postalCodeCity : '[PLZ und Ort noch unter /admin/legal einzutragen]' }}</div>
+                            <div>{{ settings.country }}</div>
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Vertretung</dt>
+                    <dd>
+                        {% if settings.authorizedRepresentative != '' %}
+                            {{ settings.authorizedRepresentative }}
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Kontakt</dt>
+                    <dd>
+                        {% if settings.contactEmail != '' %}
+                            E-Mail: <a href="mailto:{{ settings.contactEmail }}">{{ settings.contactEmail }}</a>
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                        {% if settings.contactPhone != '' %}
+                            <div>Telefon: {{ settings.contactPhone }}</div>
+                        {% endif %}
+                    </dd>
+                </div>
+                {% if settings.dataProtectionOfficerContact is not null %}
+                    <div>
+                        <dt>Datenschutzbeauftragter</dt>
+                        <dd class="legal-preline">{{ settings.dataProtectionOfficerContact }}</dd>
+                    </div>
+                {% endif %}
+            </dl>
+        </section>
+
+        <section class="card legal-document">
+            <h2>2. Hosting und Auftragsverarbeitung (Art. 28 DSGVO)</h2>
+            <p>
+                Diese Anwendung wird bei folgendem Hosting-Anbieter betrieben:
+                <strong>{{ settings.hostingProviderName }}</strong>.
+            </p>
+            <p class="legal-preline">{{ settings.hostingProviderDetails }}</p>
+            <p>
+                Der Betrieb erfolgt auf Grundlage eines Vertrags zur Auftragsverarbeitung (AVV) gemaess Art. 28 DSGVO.
+                Beim Aufruf der Anwendung werden durch den Webserver technisch erforderliche Server-Logfiles
+                (z. B. Zeitpunkt des Zugriffs, aufgerufene Ressource, HTTP-Statuscode, gekuerzte oder technische
+                Verbindungsdaten und Browser-Kennung) verarbeitet, um die Stabilitaet, IT-Sicherheit und
+                Missbrauchsabwehr sicherzustellen (Rechtsgrundlage: Art. 6 Abs. 1 lit. f DSGVO).
+            </p>
+        </section>
+
+        <section class="card legal-document">
+            <h2>3. Technisch notwendige Cookies und Sitzungen</h2>
+            <p>
+                Diese Anwendung verwendet ausschliesslich technisch notwendige Cookies (Sec. 25 Abs. 2 Nr. 2 TDDDG,
+                Art. 6 Abs. 1 lit. f DSGVO). Es werden <strong>keine</strong> Tracking-, Analyse-, Reichweiten- oder
+                Werbe-Cookies eingesetzt und keine externen Drittanbieter-Skripte nachgeladen.
+            </p>
+            <ul class="legal-list">
+                <li>
+                    <strong><code>PHPSESSID</code> (Sitzungs-Cookie):</strong>
+                    Speichert die angemeldete Benutzersitzung, CSRF-Schutz-Token sowie im Datei-Modus die temporaere
+                    Arbeitssitzung. Das Cookie ist als <code>HttpOnly</code>, <code>SameSite=Lax</code> und bei
+                    HTTPS-Verbindung als <code>Secure</code> geschuetzt.
+                </li>
+                <li>
+                    <strong><code>kiosk_device_id</code> (optionales Geraete-Cookie im Einrichtungs-Kiosk):</strong>
+                    Wird ausschliesslich dann gesetzt, wenn Mitarbeitende auf einem Einrichtungs-Kiosk bewusst die
+                    Kiosk-PIN-Karte fuer dieses Geraet aktivieren. Es speichert ein zufaelliges, serverseitig gehashtes
+                    Geraete-Token als <code>HttpOnly</code>-Cookie fuer die eingestellte Speicherdauer und kann jederzeit
+                    direkt am Kiosk oder in den Kontosicherheitseinstellungen entfernt werden.
+                </li>
+            </ul>
+        </section>
+
+        <section class="card legal-document">
+            <h2>4. Verarbeitung von Beschaeftigten- und Dienstplandaten</h2>
+            <p>
+                Die Verarbeitung personenbezogener Daten erfolgt zum Zweck der Personal- und Dienstplanung,
+                Abwesenheits- und Urlaubsverwaltung, Arbeitszeiterfassung sowie zur Gewaehrleistung der IT- und
+                Kontosicherheit. Rechtsgrundlagen sind Art. 6 Abs. 1 lit. b DSGVO in Verbindung mit Sec. 26 BDSG
+                (Durchfuehrung des Beschaeftigungsverhaeltnisses), Art. 6 Abs. 1 lit. c DSGVO (gesetzliche
+                Dokumentations- und Nachweispflichten, u. a. nach ArbZG und JArbSchG) sowie Art. 6 Abs. 1 lit. f DSGVO
+                (sicherer und revisionsfaehiger Betrieb der Anwendung).
+            </p>
+            <ul class="legal-list">
+                <li><strong>Benutzerkonten &amp; Authentifizierung:</strong> Anzeigename, Anmelde-E-Mail, Rolle, Einrichtungs-/Bereichszuordnung, gehashtes Passwort, optionale 2FA-Daten (verschluesseltes TOTP-Secret, gehashte Wiederherstellungscodes, WebAuthn-Passkey-Metadaten).</li>
+                <li><strong>Personal- &amp; Dienstplandaten:</strong> Name, Bereich/Gruppe, Vertragsstunden, Schichtplaene, Feiertags-/Schliesstage, Soll-/Ist-Abgleiche und Schichtwechsel-Vorschlaege.</li>
+                <li><strong>Abwesenheiten &amp; Antraege:</strong> Urlaubs-, Mehrzeitabbau-, Fortbildungs-, Krankheits- und Arbeitszeitkorrekturantraege sowie Genehmigungs- und Entscheidungsvermerke.</li>
+                <li><strong>Optionale Live-Stempeluhr &amp; Kiosk:</strong> Ein-/Ausstempelzeiten, Pausen, unveraenderliches physisches Anwesenheitsprotokoll, Revisionshistorie mit Vier-Augen-Bestaetigung sowie optionale Kiosk-PINs (ausschliesslich kryptografisch gehasht gespeichert).</li>
+                <li><strong>Optionale Profilbilder:</strong> Freiwillige 1:1-Profilbilder (lokal auf dem Anwendungsserver ausserhalb des oeffentlichen Webroots gespeichert und ausschliesslich fuer berechtigte Sitzungen ausgeliefert).</li>
+                <li><strong>Sicherheits-Audit-Log:</strong> Protokollierung sicherheitsrelevanter Aktionen (z. B. Rollen-, Konten-, MFA-, Kiosk-PIN-, System- und Rechtseinstellungen) zur Nachvollziehbarkeit und Missbrauchsabwehr.</li>
+                <li><strong>Optionaler E-Mail-Versand:</strong> Sofern vom Betreiber oder Traeger ein E-Mail-Ausgang konfiguriert wurde, werden anlassbezogene Systembenachrichtigungen oder Passwort-Reset-Links an die hinterlegte E-Mail-Adresse versendet.</li>
+            </ul>
+        </section>
+
+        <section class="card legal-document">
+            <h2>5. Speichermodi (Datenbank-Modus vs. Datei-/ZIP-Modus)</h2>
+            <p>
+                Einrichtungen koennen je nach Konfiguration in zwei unterschiedlichen Speichermodi betrieben werden:
+            </p>
+            <ul class="legal-list">
+                <li>
+                    <strong>Datenbank-Modus (<code>database</code>):</strong>
+                    Mitarbeiter-, Dienstplan-, Abwesenheits- und optionale Stempeluhrdaten werden dauerhaft in der
+                    gesicherten Anwendungsdatenbank beim Hosting-Anbieter gespeichert.
+                </li>
+                <li>
+                    <strong>Datei-/ZIP-Modus (<code>file_zip</code>):</strong>
+                    Operative Mitarbeiter- und Dienstplandaten werden bewusst <strong>nicht</strong> dauerhaft in der
+                    Server-Datenbank gespeichert, sondern nur waehrend der aktiven Benutzersitzung verarbeitet und beim
+                    Speichern als versionierte <code>.zip</code>-Arbeitsdatei lokal bei der Einrichtung abgelegt.
+                </li>
+            </ul>
+        </section>
+
+        <section class="card legal-document">
+            <h2>6. Aufbewahrungs- und Loeschfristen</h2>
+            <p class="legal-preline">{{ settings.retentionWorkTimeNote }}</p>
+        </section>
+
+        <section class="card legal-document">
+            <h2>7. Rechte der betroffenen Personen</h2>
+            <p>
+                Betroffene Personen haben gegenueber dem Verantwortlichen im Rahmen der gesetzlichen Voraussetzungen
+                folgende Rechte nach der DSGVO:
+            </p>
+            <ul class="legal-list">
+                <li>Recht auf Auskunft ueber die gespeicherten personenbezogenen Daten (Art. 15 DSGVO)</li>
+                <li>Recht auf Berichtigung unrichtiger oder Vervollstaendigung unvollstaendiger Daten (Art. 16 DSGVO)</li>
+                <li>Recht auf Loeschung personenbezogener Daten (Art. 17 DSGVO), sofern keine gesetzlichen Aufbewahrungspflichten entgegenstehen</li>
+                <li>Recht auf Einschraenkung der Verarbeitung (Art. 18 DSGVO)</li>
+                <li>Recht auf Datenuebertragbarkeit (Art. 20 DSGVO)</li>
+                <li>Recht auf Widerspruch gegen Verarbeitungen auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO (Art. 21 DSGVO)</li>
+                <li>Recht auf Beschwerde bei einer zustaendigen Datenschutz-Aufsichtsbehoerde (Art. 77 DSGVO)</li>
+            </ul>
+        </section>
+
+        {% if settings.additionalPrivacyNote is not null %}
+            <section class="card legal-document">
+                <h2>8. Ergaenzende Hinweise des Betreibers</h2>
+                <p class="legal-preline">{{ settings.additionalPrivacyNote }}</p>
+            </section>
+        {% endif %}
+    </article>
+{% endblock %}

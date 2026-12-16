@@ -24,6 +24,12 @@
             Bestaetigen Sie Ihre Anmeldung mit Ihrem zweiten Faktor. Verbleibende Versuche: {{ remainingAttempts }}.
         </p>
 
+        {% if lockoutMessage is defined and lockoutMessage %}
+            <div class="flash flash-error" role="alert" data-mfa-lockout>
+                {{ lockoutMessage }}
+            </div>
+        {% endif %}
+
         {% if totpEnabled %}
             <form method="post" action="{{ path('identity_mfa_verify') }}" class="form-stack">
                 <input type="hidden" name="_token" value="{{ csrf_token('identity_mfa_verify') }}">

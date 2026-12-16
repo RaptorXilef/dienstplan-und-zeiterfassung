@@ -137,7 +137,7 @@ class TimeRecordEntity
         $this->staffId = $staffId->toString();
         $this->workDate = $workDate->setTime(0, 0, 0);
         $this->status = PunchSessionStatus::NotStarted;
-        $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $timestamp = $now ?? new \DateTimeImmutable('now');
         $this->createdAt = $timestamp;
         $this->updatedAt = $timestamp;
     }

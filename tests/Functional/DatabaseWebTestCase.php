@@ -30,6 +30,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
@@ -52,6 +53,11 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $schemaTool = new SchemaTool($this->entityManager);
         $schemaTool->dropSchema($metadata);
         $schemaTool->createSchema($metadata);
+
+        $cachePool = static::getContainer()->get('cache.app');
+        if ($cachePool instanceof CacheItemPoolInterface) {
+            $cachePool->clear();
+        }
     }
 
     protected function createCarrier(string $name): CarrierEntity

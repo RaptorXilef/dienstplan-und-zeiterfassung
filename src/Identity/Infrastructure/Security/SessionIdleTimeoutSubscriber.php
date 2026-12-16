@@ -110,6 +110,8 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
     {
         return $path === '/login'
             || str_starts_with($path, '/login/')
+            || $path === '/impressum'
+            || $path === '/datenschutz'
             || $path === '/forgot-password'
             || str_starts_with($path, '/reset-password/')
             || $path === '/logout'

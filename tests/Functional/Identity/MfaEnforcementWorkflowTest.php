@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Identity;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\Security\AuthRateLimiterInterface;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Tests\Functional\DatabaseWebTestCase;
@@ -146,6 +147,12 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
         $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);
         $failedEntries = $auditRepo->findLatest(20, SecurityAuditAction::MfaVerificationFailed->value);
         self::assertGreaterThanOrEqual(5, count($failedEntries));
+
+        // Reset cache-backed MFA rate limit window after verifying Step 8 lockout so Step 9 can test TOTP replay protection.
+        /** @var AuthRateLimiterInterface $authRateLimiter */
+        $authRateLimiter = static::getContainer()->get(AuthRateLimiterInterface::class);
+        self::assertFalse($authRateLimiter->checkMfa($superAdmin->getId(), '127.0.0.1')->allowed);
+        $authRateLimiter->resetMfa($superAdmin->getId(), '127.0.0.1');
 
         // 9. Replaying the same TOTP code used during enrollment in the same 30s window must fail
         $this->submitLoginForm($superAdmin->getEmail(), 'StrongPassword123!');

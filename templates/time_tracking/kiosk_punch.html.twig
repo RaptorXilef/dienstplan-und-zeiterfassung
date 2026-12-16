@@ -29,7 +29,7 @@
 
             <div class="card-actions">
                 {% if not isPunchOnlySession %}
-                    <a class="btn btn-secondary touch-action" href="{{ path('app_facility_dashboard', {id: dashboard.facilityId}) }}">
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_facility_dashboard', {facilityId: dashboard.facilityId}) }}">
                         Zurueck zum Dashboard
                     </a>
                 {% endif %}

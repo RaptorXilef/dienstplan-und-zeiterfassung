@@ -45,7 +45,7 @@ class SystemSecuritySettingsEntity
         $this->defaultTotpDigits = $config->digits;
         $this->defaultTotpPeriod = $config->period;
         $this->allowUserTotpOverride = $allowUserTotpOverride;
-        $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now');
     }
 
     public function getId(): string
@@ -96,6 +96,6 @@ class SystemSecuritySettingsEntity
         $this->defaultTotpDigits = $defaultTotpConfig->digits;
         $this->defaultTotpPeriod = $defaultTotpConfig->period;
         $this->allowUserTotpOverride = $allowUserTotpOverride;
-        $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now');
     }
 }

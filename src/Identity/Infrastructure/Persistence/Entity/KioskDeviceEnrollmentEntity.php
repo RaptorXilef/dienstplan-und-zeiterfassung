@@ -58,13 +58,14 @@ class KioskDeviceEnrollmentEntity
             throw new \InvalidArgumentException('Device token hash must be a 64-character SHA-256 hex digest.');
         }
 
+        $utc = new \DateTimeZone('UTC');
         $this->id = $trimmedId;
         $this->deviceTokenHash = $trimmedHash;
         $this->facilityId = $facilityId->toString();
         $this->userId = $userId->toString();
-        $this->createdAt = $createdAt;
-        $this->lastUsedAt = $lastUsedAt;
-        $this->expiresAt = $expiresAt;
+        $this->createdAt = $createdAt->setTimezone($utc);
+        $this->lastUsedAt = $lastUsedAt?->setTimezone($utc);
+        $this->expiresAt = $expiresAt?->setTimezone($utc);
     }
 
     public function getId(): string
@@ -99,27 +100,33 @@ class KioskDeviceEnrollmentEntity
 
     public function getCreatedAt(): \DateTimeImmutable
     {
-        return $this->createdAt;
+        return self::asUtc($this->createdAt);
     }
 
     public function getLastUsedAt(): ?\DateTimeImmutable
     {
-        return $this->lastUsedAt;
+        return $this->lastUsedAt !== null ? self::asUtc($this->lastUsedAt) : null;
     }
 
     public function getExpiresAt(): ?\DateTimeImmutable
     {
-        return $this->expiresAt;
+        return $this->expiresAt !== null ? self::asUtc($this->expiresAt) : null;
     }
 
     public function touchLastUsedAt(\DateTimeImmutable $usedAt, ?\DateTimeImmutable $newExpiresAt): void
     {
-        $this->lastUsedAt = $usedAt;
-        $this->expiresAt = $newExpiresAt;
+        $utc = new \DateTimeZone('UTC');
+        $this->lastUsedAt = $usedAt->setTimezone($utc);
+        $this->expiresAt = $newExpiresAt?->setTimezone($utc);
     }
 
     public function refreshExpiration(?\DateTimeImmutable $newExpiresAt): void
     {
-        $this->expiresAt = $newExpiresAt;
+        $this->expiresAt = $newExpiresAt?->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    private static function asUtc(\DateTimeImmutable $value): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable($value->format('Y-m-d H:i:s'), new \DateTimeZone('UTC'));
     }
 }

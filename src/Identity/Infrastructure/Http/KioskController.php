@@ -14,6 +14,7 @@ use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Kiosk\KioskPinRateLimiterInterface;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\Security\AuthRateLimiterInterface;
 use App\Identity\Domain\Kiosk\KioskCardItem;
 use App\Identity\Domain\Kiosk\KioskCardSorter;
 use App\Identity\Domain\Kiosk\KioskPinPolicy;
@@ -22,6 +23,7 @@ use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\KioskDeviceEnrollmentEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
+use App\Identity\Infrastructure\Security\LoginRateLimitSubscriber;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -46,6 +48,7 @@ final class KioskController extends AbstractController
         private readonly UserRepositoryInterface $userRepository,
         private readonly KioskDeviceEnrollmentRepositoryInterface $enrollmentRepository,
         private readonly KioskPinRateLimiterInterface $pinRateLimiter,
+        private readonly AuthRateLimiterInterface $authRateLimiter,
         private readonly KioskDeviceCookieManager $cookieManager,
         private readonly AvatarStorageService $avatarStorage,
         private readonly UserPasswordHasherInterface $passwordHasher,
@@ -220,19 +223,49 @@ final class KioskController extends AbstractController
             return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
         }
 
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitCheck = $this->authRateLimiter->checkLogin($email, $clientIp);
+        if (!$rateLimitCheck->allowed) {
+            $this->auditLogger->record(
+                actor: null,
+                action: SecurityAuditAction::LoginRateLimited,
+                targetType: 'facility',
+                targetId: $facility->id->toString(),
+                metadata: [
+                    'endpoint' => 'kiosk_password_login',
+                    'facility_id' => $facility->id->toString(),
+                    'email_hash' => hash('sha256', strtolower($email)),
+                    'retry_after_seconds' => $rateLimitCheck->retryAfterSeconds,
+                ],
+            );
+
+            $lockoutMessage = LoginRateLimitSubscriber::formatLockoutMessage($rateLimitCheck->retryAfterSeconds);
+            $response = $this->renderKioskLoginView($facility, $request, $lockoutMessage, Response::HTTP_TOO_MANY_REQUESTS);
+            $response->headers->set('Retry-After', (string) $rateLimitCheck->retryAfterSeconds);
+
+            return $response;
+        }
+
         $user = $this->userRepository->findByEmail($email);
         if ($user === null || !$this->passwordHasher->isPasswordValid($user, $password)) {
-            $this->addFlash('error', 'E-Mail-Adresse oder Passwort ist nicht korrekt.');
+            $failureStatus = $this->authRateLimiter->recordLoginFailure($email, $clientIp);
+            if (!$failureStatus->allowed) {
+                $this->addFlash('error', LoginRateLimitSubscriber::formatLockoutMessage($failureStatus->retryAfterSeconds));
+            } else {
+                $this->addFlash('error', 'E-Mail-Adresse oder Passwort ist nicht korrekt.');
+            }
 
             return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
         }
 
         if (!$user->isActive()) {
+            $this->authRateLimiter->recordLoginFailure($email, $clientIp);
             $this->addFlash('error', 'Dieses Benutzerkonto ist deaktiviert.');
 
             return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
         }
 
+        $this->authRateLimiter->resetLogin($email, $clientIp);
         $this->security->login($user, 'form_login', 'main');
 
         if ($request->hasSession()) {
@@ -256,7 +289,7 @@ final class KioskController extends AbstractController
         }
 
         if ($user->getFacilityId() !== null && $user->getFacilityId()->equals($facility->id)) {
-            return $this->redirectToRoute('app_facility_dashboard', ['id' => $facility->id->toString()]);
+            return $this->redirectToRoute('app_facility_dashboard', ['facilityId' => $facility->id->toString()]);
         }
 
         return $this->redirectToRoute('app_home');
@@ -288,7 +321,7 @@ final class KioskController extends AbstractController
 
             $decision = trim($request->request->getString('decision', 'enable'));
             if ($decision === 'skip') {
-                return $this->redirectToRoute('app_facility_dashboard', ['id' => $facility->id->toString()]);
+                return $this->redirectToRoute('app_facility_dashboard', ['facilityId' => $facility->id->toString()]);
             }
 
             $now = $this->clock->now();

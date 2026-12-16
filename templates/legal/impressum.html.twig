@@ -1,0 +1,137 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Impressum - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}
+    {% if kioskFacilityId is not null %}
+        <header class="app-header">
+            <div class="app-header-inner">
+                <span class="app-brand">Dienstplan &amp; Zeiterfassung</span>
+                <a class="btn btn-secondary" href="{{ path('app_kiosk_punch', {facilityId: kioskFacilityId}) }}">
+                    Zurueck zur Kiosk-Stempeluhr
+                </a>
+            </div>
+        </header>
+    {% else %}
+        {{ parent() }}
+    {% endif %}
+{% endblock %}
+
+{% block body %}
+    <article class="legal-page">
+        <section class="page-header">
+            <div>
+                <h1>Impressum</h1>
+                <p class="text-muted">Angaben gemaess Sec. 5 Digitale-Dienste-Gesetz (DDG)</p>
+            </div>
+            <div class="card-actions">
+                {% if canEditLegal %}
+                    <a class="btn btn-primary" href="{{ path('app_admin_legal_index') }}">Angaben bearbeiten</a>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_legal_datenschutz') }}">Zur Datenschutzerklaerung</a>
+                {% if kioskFacilityId is not null %}
+                    <a class="btn btn-secondary" href="{{ path('app_kiosk_punch', {facilityId: kioskFacilityId}) }}">Zurueck zum Kiosk</a>
+                {% elseif app.user %}
+                    <a class="btn btn-secondary" href="{{ path('app_home') }}">Zur Startseite</a>
+                {% else %}
+                    <a class="btn btn-secondary" href="{{ path('app_login') }}">Zur Anmeldung</a>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if not settings.operatorConfigured %}
+            <div class="banner banner-warning" role="status">
+                <strong>Hinweis:</strong>
+                Die vollstaendigen Betreiberdaten sind noch nicht hinterlegt und koennen im Superadmin-Bereich unter
+                <code>/admin/legal</code> eingetragen werden.
+            </div>
+        {% endif %}
+
+        <section class="card legal-document">
+            <h2>1. Diensteanbieter / Betreiber</h2>
+            <dl class="meta-list">
+                <div>
+                    <dt>Name / Organisation (Traeger)</dt>
+                    <dd>
+                        {% if settings.organizationName != '' %}
+                            {{ settings.organizationName }}
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Anschrift</dt>
+                    <dd>
+                        {% if settings.streetAddress != '' or settings.postalCodeCity != '' %}
+                            <div>{{ settings.streetAddress != '' ? settings.streetAddress : '[Strasse noch unter /admin/legal einzutragen]' }}</div>
+                            <div>{{ settings.postalCodeCity != '' ? settings.postalCodeCity : '[PLZ und Ort noch unter /admin/legal einzutragen]' }}</div>
+                            <div>{{ settings.country }}</div>
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Vertretungsberechtigte Person / Geschaeftsfuehrung</dt>
+                    <dd>
+                        {% if settings.authorizedRepresentative != '' %}
+                            {{ settings.authorizedRepresentative }}
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section class="card legal-document">
+            <h2>2. Kontakt</h2>
+            <dl class="meta-list">
+                <div>
+                    <dt>E-Mail-Adresse</dt>
+                    <dd>
+                        {% if settings.contactEmail != '' %}
+                            <a href="mailto:{{ settings.contactEmail }}">{{ settings.contactEmail }}</a>
+                        {% else %}
+                            <span class="text-muted">[Noch im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+                <div>
+                    <dt>Telefon</dt>
+                    <dd>
+                        {% if settings.contactPhone != '' %}
+                            {{ settings.contactPhone }}
+                        {% else %}
+                            <span class="text-muted">[Optional im Superadmin-Bereich unter /admin/legal einzutragen]</span>
+                        {% endif %}
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        {% if settings.registryInfo is not null %}
+            <section class="card legal-document">
+                <h2>3. Register- und Steuerangaben</h2>
+                <p class="legal-preline">{{ settings.registryInfo }}</p>
+            </section>
+        {% endif %}
+
+        {% if settings.additionalImpressumNote is not null %}
+            <section class="card legal-document">
+                <h2>Weitere Hinweise des Betreibers</h2>
+                <p class="legal-preline">{{ settings.additionalImpressumNote }}</p>
+            </section>
+        {% endif %}
+
+        <section class="card legal-document">
+            <h2>Haftungs- und Nutzungshinweis</h2>
+            <p class="text-muted">
+                Diese Webanwendung dient der internen Dienstplanung, Abwesenheitsverwaltung und Arbeitszeiterfassung fuer
+                autorisierte Beschaeftigte und Leitungen der jeweiligen Einrichtungen. Der Zugang ist ausschliesslich
+                fuer berechtigte Benutzerkonten vorgesehen.
+            </p>
+        </section>
+    </article>
+{% endblock %}

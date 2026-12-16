@@ -1,0 +1,203 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Rechtliche Angaben (Impressum &amp; Datenschutz) - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Rechtliche Angaben (Impressum &amp; Datenschutz)</h1>
+            <p class="text-muted">
+                Pflegen Sie hier die strukturierten Betreiber-, Hosting- und Datenschutzangaben fuer die oeffentlichen
+                Seiten <code>/impressum</code> und <code>/datenschutz</code>. Alle Eingaben werden als reiner Text
+                (ohne HTML-Ausfuehrung) gespeichert und ausgegeben.
+            </p>
+        </div>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_legal_impressum') }}">Impressum ansehen</a>
+            <a class="btn btn-secondary" href="{{ path('app_legal_datenschutz') }}">Datenschutz ansehen</a>
+        </div>
+    </section>
+
+    <div class="banner banner-warning" role="status">
+        <div>
+            <strong>Mustervorlage - vor Produktivbetrieb mit realen Betreiberdaten ausfuellen und rechtlich pruefen.</strong>
+            Die vorbefuellten Texte fuer Impressum (Sec. 5 DDG) und Datenschutzerklaerung (DSGVO / Sec. 26 BDSG / Sec. 16 Abs. 2 ArbZG)
+            sind strukturierte Ausgangsvorlagen und ersetzen keine individuelle Rechtsberatung.
+        </div>
+    </div>
+
+    <section class="card">
+        <h2>Betreiber-, Hosting- und Datenschutzangaben bearbeiten</h2>
+        <form method="post" action="{{ path('app_admin_legal_update') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_legal_settings_update') }}">
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="legal-organization-name">Betreiber / Traegername</label>
+                    <input
+                        id="legal-organization-name"
+                        name="organization_name"
+                        type="text"
+                        maxlength="200"
+                        value="{{ settings.organizationName }}"
+                        placeholder="z. B. Mustertraeger Kita gGmbH"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="legal-authorized-representative">Vertretungsberechtigte Person / Geschaeftsfuehrung</label>
+                    <input
+                        id="legal-authorized-representative"
+                        name="authorized_representative"
+                        type="text"
+                        maxlength="200"
+                        value="{{ settings.authorizedRepresentative }}"
+                        placeholder="z. B. Erika Musterfrau (Geschaeftsfuehrung)"
+                    >
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="legal-street-address">Strasse und Hausnummer</label>
+                    <input
+                        id="legal-street-address"
+                        name="street_address"
+                        type="text"
+                        maxlength="200"
+                        value="{{ settings.streetAddress }}"
+                        placeholder="z. B. Musterstrasse 12"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="legal-postal-code-city">PLZ und Ort</label>
+                    <input
+                        id="legal-postal-code-city"
+                        name="postal_code_city"
+                        type="text"
+                        maxlength="200"
+                        value="{{ settings.postalCodeCity }}"
+                        placeholder="z. B. 12345 Musterstadt"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="legal-country">Land</label>
+                    <input
+                        id="legal-country"
+                        name="country"
+                        type="text"
+                        maxlength="100"
+                        value="{{ settings.country }}"
+                    >
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="legal-contact-email">Kontakt-E-Mail-Adresse</label>
+                    <input
+                        id="legal-contact-email"
+                        name="contact_email"
+                        type="email"
+                        maxlength="254"
+                        value="{{ settings.contactEmail }}"
+                        placeholder="z. B. kontakt@mustertraeger.de"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="legal-contact-phone">Telefonnummer (optional)</label>
+                    <input
+                        id="legal-contact-phone"
+                        name="contact_phone"
+                        type="text"
+                        maxlength="60"
+                        value="{{ settings.contactPhone }}"
+                        placeholder="z. B. +49 30 123456"
+                    >
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label for="legal-registry-info">Register- und Steuerangaben (optional: Vereins-/Handelsregister, USt-IdNr.)</label>
+                <textarea
+                    id="legal-registry-info"
+                    name="registry_info"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="z. B. Amtsgericht Musterstadt, VR 12345&#10;USt-IdNr.: DE123456789"
+                >{{ settings.registryInfo ?? '' }}</textarea>
+            </div>
+
+            <div class="form-field">
+                <label for="legal-dpo-contact">Datenschutzbeauftragter (optional: Name, Anschrift, E-Mail)</label>
+                <textarea
+                    id="legal-dpo-contact"
+                    name="data_protection_officer_contact"
+                    rows="3"
+                    maxlength="2000"
+                    placeholder="z. B. Max Beispiel (Datenschutzbeauftragter)&#10;datenschutz@mustertraeger.de"
+                >{{ settings.dataProtectionOfficerContact ?? '' }}</textarea>
+            </div>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="legal-hosting-name">Hosting-Anbieter (Name)</label>
+                    <input
+                        id="legal-hosting-name"
+                        name="hosting_provider_name"
+                        type="text"
+                        maxlength="200"
+                        value="{{ settings.hostingProviderName }}"
+                    >
+                </div>
+            </div>
+
+            <div class="form-field">
+                <label for="legal-hosting-details">Hosting-Anbieter Details &amp; AVV-Hinweis (Art. 28 DSGVO)</label>
+                <textarea
+                    id="legal-hosting-details"
+                    name="hosting_provider_details"
+                    rows="3"
+                    maxlength="2000"
+                >{{ settings.hostingProviderDetails }}</textarea>
+            </div>
+
+            <div class="form-field">
+                <label for="legal-retention-note">Hinweis zu internen Aufbewahrungs- und Loeschfristen (DSGVO &amp; Sec. 16 Abs. 2 ArbZG)</label>
+                <textarea
+                    id="legal-retention-note"
+                    name="retention_work_time_note"
+                    rows="4"
+                    maxlength="4000"
+                >{{ settings.retentionWorkTimeNote }}</textarea>
+            </div>
+
+            <div class="form-field">
+                <label for="legal-additional-impressum">Optionaler Zusatztext fuer das Impressum</label>
+                <textarea
+                    id="legal-additional-impressum"
+                    name="additional_impressum_note"
+                    rows="3"
+                    maxlength="4000"
+                >{{ settings.additionalImpressumNote ?? '' }}</textarea>
+            </div>
+
+            <div class="form-field">
+                <label for="legal-additional-privacy">Optionaler Zusatztext fuer die Datenschutzerklaerung</label>
+                <textarea
+                    id="legal-additional-privacy"
+                    name="additional_privacy_note"
+                    rows="3"
+                    maxlength="6000"
+                >{{ settings.additionalPrivacyNote ?? '' }}</textarea>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Rechtliche Angaben speichern</button>
+            </div>
+        </form>
+    </section>
+{% endblock %}

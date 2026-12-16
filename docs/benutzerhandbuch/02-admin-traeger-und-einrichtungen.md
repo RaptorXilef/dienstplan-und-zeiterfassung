@@ -133,6 +133,10 @@ Hier legt der Superadmin die Standardparameter fuer neu eingerichtete Authentica
 
 Bestehende Nutzer behalten die Parameter, mit denen ihre App eingerichtet wurde; neue TOTP-Setups verwenden automatisch die aktuellen Vorgaben.
 
+### Rechtliche Angaben (`/admin/legal`)
+
+Unter `/admin/legal` (Navigation: **Rechtliches**) pflegt der Superadmin die Betreiber-, Kontakt-, Register-, Datenschutzbeauftragten-, Hosting-/AVV- und Aufbewahrungsangaben fuer die jederzeit oeffentlich abrufbaren Seiten `/impressum` (Sec. 5 DDG) und `/datenschutz` (DSGVO / Sec. 26 BDSG / Sec. 16 Abs. 2 ArbZG). Alle Felder werden als reiner Text mit striktem Auto-Escaping gespeichert und jede Aktualisierung wird im Sicherheits-Audit-Log protokolliert.
+
 ### Systemwartung ohne CLI (`/admin/system`)
 
 Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` vier Wartungsaktionen:

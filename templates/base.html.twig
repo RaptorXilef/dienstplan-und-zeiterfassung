@@ -81,6 +81,11 @@
                                             href="{{ path('app_admin_mail_settings_index') }}"
                                             {% if currentRoute starts with 'app_admin_mail_settings_' %}aria-current="page"{% endif %}
                                         >E-Mail</a>
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_legal_index') }}"
+                                            {% if currentRoute starts with 'app_admin_legal_' %}aria-current="page"{% endif %}
+                                        >Rechtliches</a>
                                     {% endif %}
                                     {% if is_granted('system.manage_super_admins') %}
                                         <a
@@ -138,7 +143,17 @@
                 {% endfor %}
                 {% block body %}{% endblock %}
             </main>
-            {% block footer %}{% endblock %}
+            {% block footer %}
+                <footer class="app-footer">
+                    <div class="app-footer-inner">
+                        <span class="app-footer-brand">Dienstplan &amp; Zeiterfassung</span>
+                        <nav class="app-footer-nav" aria-label="Rechtliche Hinweise">
+                            <a class="app-footer-link" href="{{ path('app_legal_impressum') }}">Impressum</a>
+                            <a class="app-footer-link" href="{{ path('app_legal_datenschutz') }}">Datenschutz</a>
+                        </nav>
+                    </div>
+                </footer>
+            {% endblock %}
         </div>
         {% block javascripts %}
             {{ vite_entry_script_tags('app') }}

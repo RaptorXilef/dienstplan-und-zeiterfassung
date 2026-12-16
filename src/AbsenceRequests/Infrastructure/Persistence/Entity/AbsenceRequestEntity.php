@@ -141,7 +141,7 @@ class AbsenceRequestEntity
         $this->quotaExceededAtSubmission = $quotaExceededAtSubmission;
         $trimmedWarning = $quotaWarningSummary !== null ? trim($quotaWarningSummary) : '';
         $this->quotaWarningSummary = $trimmedWarning !== '' ? $trimmedWarning : null;
-        $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->createdAt = $createdAt ?? new \DateTimeImmutable('now');
     }
 
     public function approve(

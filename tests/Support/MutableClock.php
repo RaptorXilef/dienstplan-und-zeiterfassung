@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Support;
 
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\Time\AppTimezone;
 
 final class MutableClock implements ClockInterface
 {
@@ -26,7 +27,7 @@ final class MutableClock implements ClockInterface
             return $this->fixedNow->setTime(0, 0, 0);
         }
 
-        return new \DateTimeImmutable('today');
+        return new \DateTimeImmutable('today', AppTimezone::default());
     }
 
     public function now(): \DateTimeImmutable
@@ -35,6 +36,6 @@ final class MutableClock implements ClockInterface
             return $this->fixedNow;
         }
 
-        return new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        return new \DateTimeImmutable('now', AppTimezone::default());
     }
 }

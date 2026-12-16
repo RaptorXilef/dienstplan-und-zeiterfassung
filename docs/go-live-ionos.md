@@ -25,6 +25,9 @@ Lege `.env.prod.local` per FTPS/SFTP direkt im Projekt-Root auf dem IONOS-Server
 APP_ENV=prod
 APP_DEBUG=0
 
+# Verbindliche Anwendungs-Zeitzone fuer Dienstplaene, Live-Stempeluhr, Kiosk und Audit-Log
+APP_TIMEZONE=Europe/Berlin
+
 # 32-Zeichen-Hex-Secret: php -r "echo bin2hex(random_bytes(16));"
 APP_SECRET=HIER_32_ZEICHEN_HEX_SECRET_EINTRAGEN
 
@@ -53,6 +56,7 @@ DATABASE_URL="mysql://DB_BENUTZER:DB_PASSWORT@DB_HOST:3306/DB_NAME?serverVersion
 
 Wichtige Hinweise zu den Variablen:
 
+- **`APP_TIMEZONE=Europe/Berlin`:** Setzt beim Booten des Symfony-Kernels verbindlich `date_default_timezone_set()` sowie `SystemClock` auf `Europe/Berlin`, sodass Dienstplaene, Live-Stempeluhr, Kiosk und Audit-Log auch dann exakt in deutscher Ortszeit arbeiten, wenn die IONOS-Standard-`php.ini` auf `UTC` steht.
 - **`TRUSTED_PROXIES=REMOTE_ADDR`:** Ermoeglicht korrekte HTTPS-Erkennung hinter dem IONOS-Reverse-Proxy, sodass `Strict-Transport-Security`, `cookie_secure: auto` und WebAuthn-Passkey-Origins (`https://...`) zuverlaessig funktionieren.
 - **`WEBAUTHN_RP_ID`:** Muss exakt zur produktiven Domain ohne Protokoll passen (z. B. `deine-domain.de`).
 - **`APP_ENCRYPTION_KEY`:** Verschluesselt TOTP-Secrets in der Datenbank. Schluessel sicher im Passwortmanager der Organisation ablegen; Aenderungen im laufenden Betrieb nur ueber `/admin/system` (Schluesselrotation mit `APP_ENCRYPTION_KEY_PREVIOUS`).
@@ -108,6 +112,8 @@ Pruefe unmittelbar nach der Inbetriebnahme folgende Punkte:
   - `/setup` liefert nach Abschluss `HTTP 404 Not Found`.
 - [ ] **Passkey- & MFA-Test:** Passkey-Login auf `/login` sowie Anmeldung mit Passwort + TOTP funktionieren ohne Fehler.
 - [ ] **Step-Up-Pruefung unter `/admin/system`:** Superadmin-Wartungsbereich oeffnen und pruefen, dass ausfuehrende Aktionen eine frische Step-Up-Bestaetigung verlangen und im `/admin/audit-log` protokolliert werden.
+- [ ] **Rechtliche Angaben unter `/admin/legal` ausgefuellt:** Reale Betreiberdaten, Kontakt, Hosting-/AVV-Details und ggf. Datenschutzbeauftragter eingetragen und auf `/impressum` sowie `/datenschutz` (auch ausgeloggt und im Kiosk) geprueft.
+- [ ] **Brute-Force-Schutz aktiv:** Anmelde-, Kiosk-Passwort-, Kiosk-PIN-, MFA- und Passwort-Reset-Endpunkte sind ueber den Cache-basierten Rate-Limiter geschuetzt (max. 5 Fehlversuche pro 15 Minuten pro Konto/IP bzw. MFA-Nutzer/IP sowie IP-Obergrenze von 20 Fehlversuchen pro 15 Minuten) und protokollieren Sperrungen im `/admin/audit-log`.
 - [ ] **Idle-Timeout-Verhalten:** Session-Cookie hat `HttpOnly`, `Secure` (ueber HTTPS) und `SameSite=Lax`; Inaktivitaets-Ablauf (`APP_SESSION_IDLE_TIMEOUT`) ist auf den gewuenschten Wert (Standard `7200` Sekunden) eingestellt.
 
 ---

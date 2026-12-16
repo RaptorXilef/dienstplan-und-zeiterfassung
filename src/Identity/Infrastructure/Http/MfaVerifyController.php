@@ -8,6 +8,7 @@ use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\Security\AuthRateLimiterInterface;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\Security\PasskeyVerificationException;
 use App\Identity\Domain\Security\RecoveryCodeGenerator;
@@ -43,6 +44,7 @@ final class MfaVerifyController extends AbstractController
         private readonly SecretCipherInterface $secretCipher,
         private readonly WebAuthnPasskeyService $passkeyService,
         private readonly MfaSessionState $mfaSessionState,
+        private readonly AuthRateLimiterInterface $authRateLimiter,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly TokenStorageInterface $tokenStorage,
         private readonly CsrfTokenManagerInterface $csrfTokenManager,
@@ -69,12 +71,38 @@ final class MfaVerifyController extends AbstractController
             return $this->redirectToRoute('app_home');
         }
 
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitStatus = $this->authRateLimiter->checkMfa($user->getId(), $clientIp);
+
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('identity_mfa_verify', $request->request->getString('_token'))) {
                 throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
             }
 
             $mode = $request->request->getString('mode', 'totp');
+
+            if (!$rateLimitStatus->allowed) {
+                $this->auditLogger->record(
+                    actor: $user,
+                    action: SecurityAuditAction::MfaVerificationFailed,
+                    targetType: 'user',
+                    targetId: $user->getIdString(),
+                    metadata: [
+                        'mode' => $mode,
+                        'reason' => 'rate_limited',
+                        'retry_after_seconds' => $rateLimitStatus->retryAfterSeconds,
+                    ],
+                );
+
+                return $this->renderVerifyView(
+                    user: $user,
+                    passkeyCount: $passkeyCount,
+                    remainingAttempts: 0,
+                    lockoutMessage: self::formatMfaLockoutMessage($rateLimitStatus->retryAfterSeconds),
+                    statusCode: Response::HTTP_TOO_MANY_REQUESTS,
+                    retryAfterSeconds: $rateLimitStatus->retryAfterSeconds,
+                );
+            }
 
             if ($mode === 'recovery') {
                 return $this->handleRecoveryCodeVerification($user, $request);
@@ -83,16 +111,18 @@ final class MfaVerifyController extends AbstractController
             return $this->handleTotpVerification($user, $request);
         }
 
-        return $this->render('identity/mfa_verify.html.twig', [
-            'user' => $user,
-            'totpEnabled' => $user->isTotpEnabled(),
-            'totpConfig' => $user->getTotpConfig(),
-            'totpDigits' => $user->getTotpDigits(),
-            'hasPasskeys' => $passkeyCount > 0,
-            'hasRecoveryCodes' => $user->remainingRecoveryCodeCount() > 0,
-            'remainingAttempts' => max(0, MfaSessionState::MAX_FAILED_ATTEMPTS - $this->mfaSessionState->getFailedAttempts()),
-            'passkeyCsrfToken' => $this->csrfTokenManager->getToken(self::PASSKEY_MFA_CSRF_TOKEN_ID)->getValue(),
-        ]);
+        $sessionRemaining = max(0, MfaSessionState::MAX_FAILED_ATTEMPTS - $this->mfaSessionState->getFailedAttempts());
+        $remainingAttempts = min($sessionRemaining, $rateLimitStatus->remainingAttempts);
+        $lockoutMessage = !$rateLimitStatus->allowed
+            ? self::formatMfaLockoutMessage($rateLimitStatus->retryAfterSeconds)
+            : null;
+
+        return $this->renderVerifyView(
+            user: $user,
+            passkeyCount: $passkeyCount,
+            remainingAttempts: $remainingAttempts,
+            lockoutMessage: $lockoutMessage,
+        );
     }
 
     #[Route('/mfa/passkey/options', name: 'identity_mfa_passkey_options', methods: ['POST'])]
@@ -112,6 +142,28 @@ final class MfaVerifyController extends AbstractController
         $user = $this->requireAuthenticatedUser();
         $this->assertValidHeaderCsrf($request, self::PASSKEY_MFA_CSRF_TOKEN_ID);
 
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitStatus = $this->authRateLimiter->checkMfa($user->getId(), $clientIp);
+        if (!$rateLimitStatus->allowed) {
+            $this->auditLogger->record(
+                actor: $user,
+                action: SecurityAuditAction::MfaVerificationFailed,
+                targetType: 'user',
+                targetId: $user->getIdString(),
+                metadata: [
+                    'mode' => 'passkey',
+                    'reason' => 'rate_limited',
+                    'retry_after_seconds' => $rateLimitStatus->retryAfterSeconds,
+                ],
+            );
+
+            return new JsonResponse(
+                ['error' => self::formatMfaLockoutMessage($rateLimitStatus->retryAfterSeconds)],
+                Response::HTTP_TOO_MANY_REQUESTS,
+                ['Retry-After' => (string) $rateLimitStatus->retryAfterSeconds],
+            );
+        }
+
         $payload = $this->decodeJsonBody($request);
         $credential = $payload['credential'] ?? $payload;
         if (!is_array($credential)) {
@@ -130,6 +182,7 @@ final class MfaVerifyController extends AbstractController
             ], Response::HTTP_FORBIDDEN);
         } catch (PasskeyVerificationException $exception) {
             $attempts = $this->mfaSessionState->incrementFailedAttempts();
+            $this->authRateLimiter->recordMfaFailure($user->getId(), $clientIp);
             $this->auditLogger->record(
                 actor: $user,
                 action: SecurityAuditAction::MfaVerificationFailed,
@@ -228,6 +281,8 @@ final class MfaVerifyController extends AbstractController
 
     private function handleFailedAttempt(UserEntity $user, Request $request, string $mode): RedirectResponse
     {
+        $clientIp = $request->getClientIp() ?? 'unknown';
+        $rateLimitStatus = $this->authRateLimiter->recordMfaFailure($user->getId(), $clientIp);
         $attempts = $this->mfaSessionState->incrementFailedAttempts();
 
         $this->auditLogger->record(
@@ -238,6 +293,7 @@ final class MfaVerifyController extends AbstractController
             metadata: [
                 'mode' => $mode,
                 'attempts' => $attempts,
+                'remaining_attempts' => $rateLimitStatus->remainingAttempts,
             ],
         );
 
@@ -248,6 +304,12 @@ final class MfaVerifyController extends AbstractController
             return $this->redirectToRoute('app_login');
         }
 
+        if (!$rateLimitStatus->allowed) {
+            $this->addFlash('error', self::formatMfaLockoutMessage($rateLimitStatus->retryAfterSeconds));
+
+            return $this->redirectToRoute('identity_mfa_verify');
+        }
+
         $this->addFlash('error', 'Ungueltiger Bestaetigungscode. Bitte versuchen Sie es erneut.');
 
         return $this->redirectToRoute('identity_mfa_verify');
@@ -255,6 +317,7 @@ final class MfaVerifyController extends AbstractController
 
     private function completeVerification(UserEntity $user, Request $request): string
     {
+        $this->authRateLimiter->resetMfa($user->getId(), $request->getClientIp() ?? 'unknown');
         $targetPath = $this->mfaSessionState->consumeTargetPath();
         if ($request->hasSession()) {
             $request->getSession()->migrate(true);
@@ -262,6 +325,43 @@ final class MfaVerifyController extends AbstractController
         $this->mfaSessionState->markVerified($user->getId());
 
         return $targetPath ?? $this->generateUrl('app_home');
+    }
+
+    private function renderVerifyView(
+        UserEntity $user,
+        int $passkeyCount,
+        int $remainingAttempts,
+        ?string $lockoutMessage = null,
+        int $statusCode = Response::HTTP_OK,
+        ?int $retryAfterSeconds = null,
+    ): Response {
+        $response = $this->render('identity/mfa_verify.html.twig', [
+            'user' => $user,
+            'totpEnabled' => $user->isTotpEnabled(),
+            'totpConfig' => $user->getTotpConfig(),
+            'totpDigits' => $user->getTotpDigits(),
+            'hasPasskeys' => $passkeyCount > 0,
+            'hasRecoveryCodes' => $user->remainingRecoveryCodeCount() > 0,
+            'remainingAttempts' => $remainingAttempts,
+            'lockoutMessage' => $lockoutMessage,
+            'passkeyCsrfToken' => $this->csrfTokenManager->getToken(self::PASSKEY_MFA_CSRF_TOKEN_ID)->getValue(),
+        ]);
+        $response->setStatusCode($statusCode);
+        if ($retryAfterSeconds !== null && $retryAfterSeconds > 0) {
+            $response->headers->set('Retry-After', (string) $retryAfterSeconds);
+        }
+
+        return $response;
+    }
+
+    private static function formatMfaLockoutMessage(int $retryAfterSeconds): string
+    {
+        $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
+
+        return sprintf(
+            'Zu viele fehlgeschlagene MFA-Versuche. Die Zwei-Faktor-Pruefung ist voruebergehend gesperrt (bitte ca. %d Min. warten).',
+            $minutes,
+        );
     }
 
     private function terminateSession(Request $request): void
