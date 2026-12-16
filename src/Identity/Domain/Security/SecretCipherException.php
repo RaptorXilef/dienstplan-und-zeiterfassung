@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Domain\Security;
 
-final class SecretCipherException extends \RuntimeException
+use App\Contracts\Security\SecretEncryptionException;
+
+final class SecretCipherException extends SecretEncryptionException
 {
 }

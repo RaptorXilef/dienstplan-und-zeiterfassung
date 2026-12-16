@@ -6,6 +6,7 @@ import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initAccountForm } from './identity/account-form.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
+import { initMailSettingsForm } from './notifications/mail-settings.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
 import { initScheduleActions } from './schedule/schedule-actions.ts';
@@ -88,6 +89,10 @@ function initWorkspace(): void {
   const myEventsForm = document.querySelector<HTMLFormElement>('[data-my-events-form]');
   if (myEventsForm) {
     initMyEventsForm(myEventsForm);
+  }
+
+  for (const mailSettingsForm of document.querySelectorAll<HTMLFormElement>('[data-mail-settings-form]')) {
+    initMailSettingsForm(mailSettingsForm);
   }
 }
 

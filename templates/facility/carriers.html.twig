@@ -151,6 +151,12 @@
                                     {% endif %}
                                 </td>
                                 <td>
+                                    <div class="card-actions">
+                                        <a
+                                            class="btn btn-secondary"
+                                            href="{{ path('app_carrier_mail_settings_index', {carrierId: carrier.idString}) }}"
+                                        >E-Mail-Ausgang</a>
+                                    </div>
                                     <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="inline-form">
                                         <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
                                         <input type="hidden" name="kiosk_pin_retention_present" value="1">

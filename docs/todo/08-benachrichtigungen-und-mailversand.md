@@ -12,32 +12,32 @@
   - Entscheidung ueber "Zeit anpassen": angenommen oder abgelehnt inkl. Zeiten und optionalem Grund (an Mitarbeiter)
   - Entscheidungen ueber Abwesenheits- und Zeitkorrektur-Antraege (an Mitarbeiter)
 
-## 2. Phase 11 [Geplant] - Multi-Provider-E-Mail-Versand & Dienstplan-Zustellung
+## 2. Phase 11A [Umgesetzt] - Multi-Provider-E-Mail-Infrastruktur, 3-Stufen-Hierarchie & Test-Mail
 
-### 2.1 3-Stufen-Konfigurationshierarchie
+### 2.1 3-Stufen-Konfigurationshierarchie (`src/Notifications/` + `NotificationsDomain`)
 
-1. **Einrichtung (optional):** Kann bei Bedarf einen eigenen E-Mail-Ausgang hinterlegen (ueberschreibt Traeger).
-2. **Traeger (Primaer-Ebene):** Konfiguriert den E-Mail-Ausgang fuer alle zugehoerigen Einrichtungen.
-3. **Globaler Fallback (optional):** Vom Superadmin pflegbarer Standard-Ausgang fuer die gesamte Anwendung - **vollstaendig deaktivierbar durch den Superadmin** (z. B. wenn Traeger zwingend eigene Server nutzen muessen).
-
-- Zugangsdaten (SMTP-Passwoerter, OAuth2-Client-Secrets, API-Keys) werden analog zu TOTP-Secrets verschluesselt ueber `APP_ENCRYPTION_KEY` in der Datenbank gespeichert.
-- Test-Mail-Funktion ("Verbindung testen") mit sicherer Fehlerausgabe (ohne Passwoerter/Secrets zu loggen).
+- [x] **Einrichtung (Tier 1, optional, `/facilities/{facilityId}/mail-settings`):** Kann bei Bedarf einen eigenen E-Mail-Ausgang hinterlegen (ueberschreibt Traeger). Geschuetzt ueber `Permission::FacilityManageSettings`.
+- [x] **Traeger (Tier 2, Primaer-Ebene, `/carriers/{carrierId}/mail-settings`):** Konfiguriert den E-Mail-Ausgang fuer alle zugehoerigen Einrichtungen (`ROLE_SUPER_ADMIN`, `ROLE_ADMIN`, eigener `ROLE_CARRIER`).
+- [x] **Globaler Fallback (Tier 3, optional, `/admin/mail-settings`):** Exklusiv durch `ROLE_SUPER_ADMIN` pflegbar inkl. Master-Schalter (`globalFallbackAllowed`), um den globalen Fallback systemweit vollstaendig zu sperren.
+- [x] **Verschluesselung & Schluesselrotation:** Alle Mail-Secrets (`smtpPassword`, `oauthClientSecret`, `oauthRefreshToken`, `apiKey`) werden ueber das gemeinsame `SecretEncryptorInterface` (AES-256-GCM `v2:` mit `APP_ENCRYPTION_KEY` / `APP_ENCRYPTION_KEY_PREVIOUS`) verschluesselt gespeichert, niemals im HTML zurueckgegeben und ueber `MailSecretRotationParticipant` automatisch bei Schluesselrotation mitrotiert.
+- [x] **Verbindungstest ("Test-Mail senden"):** CSRF- und Voter-geschuetzte Test-Mail-Aktion auf allen drei Ebenen mit Secret-Bereinigung (`SecretSanitizer`) in Fehlermeldungen, DB-Status (`last_test_*`) und Audit-Log (`mail.config_test_sent`).
+- [x] **SSRF- & Fiktiv-Adress-Schutz:** OAuth2-Token-URLs akzeptieren ausschliesslich oeffentliche HTTPS-Endpunkte (`MailConfigurationValidator`). `FictionalEmailGuard` erkennt und ueberspringt fiktive Traeger-Login-Adressen (`*@{shortCode}.{suffix}`, `.local`, `.invalid`, `.test`).
 
 ### 2.2 Unterstuetzte Versand-Schnittstellen (Ausgang)
 
-Empfohlener Stack (Symfony-nativ oder PHPMailer/OAuth2-basiert, PHP 8.3 & Shared-Hosting-kompatibel):
+Umgesetzt mit `symfony/mailer`, `symfony/http-client` und `symfony/html-sanitizer` (PHP 8.3 & Shared-Hosting-kompatibel):
 
-- `symfony/mailer` + `symfony/html-sanitizer` (fuer sichere HTML-Mail-Vorlagen) sowie fuer OAuth2/Graph z. B. `league/oauth2-client` + `thenetworg/oauth2-azure` (oder `phpmailer/phpmailer` fuer klassisches SMTP/XOAUTH2).
-- **Versand-Treiber:**
-  - **SMTP** (STARTTLS / SMTPS, Benutzername + Passwort)
-  - **SMTP mit OAuth2 (XOAUTH2)** (z. B. Microsoft 365 / Google Workspace)
-  - **Microsoft Graph API** (Azure App Registration / OAuth2 Client Credentials - ideal fuer Exchange Online / Microsoft 365 ohne SMTP AUTH)
-  - **Typische Transactional-API-Provider / Sendmail** (z. B. Brevo, Postmark, Mailjet, Resend oder lokales Sendmail als optionale Auswahl)
+- [x] **SMTP (`smtp`):** STARTTLS / SMTPS / lokales Relay mit Benutzername + Passwort
+- [x] **SMTP mit OAuth2 (`smtp_oauth2`):** XOAUTH2-Access-Token via Refresh-Token- oder Client-Credentials-Flow (Microsoft 365 / Google Workspace)
+- [x] **Microsoft Graph API (`microsoft_graph`):** Azure AD / Entra ID OAuth2 Client Credentials -> `sendMail`-Endpunkt (ohne SMTP AUTH)
+- [x] **Brevo REST API (`brevo_api`):** Transaktionaler Versand ueber `https://api.brevo.com/v3/smtp/email`
+- [x] **Resend REST API (`resend_api`):** Transaktionaler Versand ueber `https://api.resend.com/emails`
+- [x] **Sendmail (`sendmail`):** Optionaler lokaler MTA mit festem sicherem Kommando (`/usr/sbin/sendmail -bs`)
 - Hinweis: IMAP und POP3 sind reine Abruf-Protokolle (kein Versand) und werden fuer den E-Mail-Ausgang nicht benoetigt.
 
-### 2.3 Individuell an- und abwaehlbare Mail-Ausloeser
+## 3. Phase 11B [Geplant - Naechster Schritt] - Ereignisgesteuerter Mail-Versand, "Fertigstellen & Senden" & Passwort-Reset
 
-Pro Traeger/Einrichtung aktivierbar (und fuer persoenliche Zustellung zusaetzlich pro Nutzer unter `/account/security` steuerbar; fiktive Login-Adressen ohne echtes Postfach werden sauber uebersprungen!):
+Aufbauend auf `OutboundMailerPortInterface`, `MailTriggerType` und `MailTriggerSettings` aus Phase 11A (inkl. persoenlichem Nutzer-Opt-In unter `/account/security`; fiktive Login-Adressen werden ueber `FictionalEmailGuard` sauber uebersprungen):
 
 - [ ] **Benachrichtigungen:** Eingehende Tauschanfragen, Zeitanpassungs-Antraege, offene Vier-Augen-Korrekturen.
 - [ ] **Antrags-Entscheidungen:** Annahme oder Ablehnung (Diensttausch, Zeitanpassung, Urlaub, AZV, RT, Mehrzeitabbau, Zeitkorrektur) inkl. optionalem Grund.

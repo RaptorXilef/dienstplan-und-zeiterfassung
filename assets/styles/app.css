@@ -1940,6 +1940,23 @@
     font-size: 1.05rem;
     font-weight: 700;
   }
+
+  .mail-status-card {
+    margin-bottom: 1.25rem;
+  }
+
+  .mail-status-summary {
+    display: grid;
+    gap: 0.45rem;
+
+    & p {
+      margin: 0;
+    }
+  }
+
+  .mail-driver-section[hidden] {
+    display: none;
+  }
 }
 
 @layer modals {

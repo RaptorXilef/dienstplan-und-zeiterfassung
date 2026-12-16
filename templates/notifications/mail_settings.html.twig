@@ -1,0 +1,616 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ pageTitle }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>{{ pageTitle }}</h1>
+            <p class="text-muted">{{ pageSubtitle }}</p>
+        </div>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ backUrl }}">{{ backLabel }}</a>
+        </div>
+    </section>
+
+    {% if facility is not null %}
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facility_id: facility.id.toString,
+            active_tab: 'settings',
+        } only %}
+    {% endif %}
+
+    <section class="card mail-status-card">
+        <div class="card-header">
+            <h2 class="label-with-tip">
+                <span>Aktiver Versandstatus (3-Stufen-Hierarchie)</span>
+                {% include '_partials/_info_tip.html.twig' with {
+                    id: 'mail-hierarchy-overview',
+                    label: '3-Stufen-Hierarchie fuer E-Mail-Ausgang',
+                    text: 'Aufloesungsreihenfolge: 1. Aktiver Einrichtungs-Ausgang (ueberschreibt Traeger), 2. Aktiver Traeger-Ausgang (Standard fuer alle Einrichtungen des Traegers), 3. Globaler System-Fallback (nur wenn vom Superadmin aktiviert und freigegeben). Ist keine Stufe aktiv, bleibt der E-Mail-Versand sauber deaktiviert.'
+                } only %}
+            </h2>
+            <div class="badge-group">
+                {% if effectiveStatus.enabled %}
+                    {% if effectiveStatus.effectiveScope.value == 'facility' %}
+                        <span class="badge badge-success-soft">Eigener Einrichtungs-Ausgang aktiv</span>
+                    {% elseif effectiveStatus.effectiveScope.value == 'carrier' %}
+                        {% if scopeType.value == 'facility' and carrier is not null %}
+                            <span class="badge badge-info">Erbt von Traeger {{ carrier.name }}</span>
+                        {% else %}
+                            <span class="badge badge-success-soft">Eigener Traeger-Ausgang aktiv</span>
+                        {% endif %}
+                    {% elseif effectiveStatus.effectiveScope.value == 'global_fallback' %}
+                        <span class="badge badge-info">Nutzt globalen Fallback</span>
+                    {% endif %}
+                    <span class="badge badge-muted">{{ effectiveStatus.driver.label }}</span>
+                {% else %}
+                    <span class="badge badge-warning">E-Mail-Versand deaktiviert</span>
+                {% endif %}
+
+                {% if not effectiveStatus.globalFallbackAllowed %}
+                    <span class="badge badge-danger-soft">Globaler Fallback durch Superadmin gesperrt</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="mail-status-summary">
+            {% if effectiveStatus.enabled %}
+                <p>
+                    <strong>Wirksame Quelle:</strong> {{ effectiveStatus.sourceLabel }}
+                    | <strong>Absender:</strong> <code>{{ effectiveStatus.fromEmail }}</code>
+                    | <strong>Treiber:</strong> {{ effectiveStatus.driver.label }}
+                </p>
+            {% else %}
+                <p class="text-muted">
+                    Aktuell ist fuer diese Ebene kein aktiver E-Mail-Ausgang wirksam.
+                    {% if not effectiveStatus.globalFallbackAllowed %}
+                        Der globale System-Fallback wurde vom Superadmin deaktiviert - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
+                    {% endif %}
+                </p>
+            {% endif %}
+
+            {% if config is not null and config.lastTestAt is not null %}
+                <p class="text-muted">
+                    <strong>Letzter Verbindungstest ({{ config.lastTestAt|date('d.m.Y H:i') }} UTC):</strong>
+                    {% if config.lastTestSucceeded %}
+                        <span class="badge badge-success-soft">Erfolgreich</span>
+                    {% else %}
+                        <span class="badge badge-danger-soft">Fehlgeschlagen</span>
+                        {% if config.lastTestError %}
+                            <span>{{ config.lastTestError }}</span>
+                        {% endif %}
+                    {% endif %}
+                </p>
+            {% endif %}
+        </div>
+    </section>
+
+    {% if scopeType.value == 'global_fallback' and fallbackToggleRoute is not null %}
+        <section class="card">
+            <div class="card-header">
+                <h2 class="label-with-tip">
+                    <span>Master-Schalter: Globaler Fallback</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'mail-global-fallback-master',
+                        label: 'Master-Schalter Globaler Fallback',
+                        text: 'Wenn ausgeschaltet, duerfen Traeger und Einrichtungen niemals ueber den globalen System-Ausgang versenden - selbst wenn unten Zugangsdaten gespeichert sind. Ideal, wenn jeder Traeger zwingend seinen eigenen Mailserver verwenden muss.'
+                    } only %}
+                </h2>
+                <span class="badge {{ effectiveStatus.globalFallbackAllowed ? 'badge-success-soft' : 'badge-danger-soft' }}">
+                    {{ effectiveStatus.globalFallbackAllowed ? 'Fallback erlaubt' : 'Fallback gesperrt' }}
+                </span>
+            </div>
+            <form method="post" action="{{ fallbackToggleRoute }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('mail_settings_toggle_global_fallback') }}">
+                <label class="checkbox-field">
+                    <input
+                        id="mail-global-fallback-allowed"
+                        name="global_fallback_allowed"
+                        type="checkbox"
+                        value="1"
+                        {% if effectiveStatus.globalFallbackAllowed %}checked{% endif %}
+                    >
+                    Globalen E-Mail-Fallback fuer alle Traeger und Einrichtungen erlauben
+                </label>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-secondary">Fallback-Richtlinie speichern</button>
+                </div>
+            </form>
+        </section>
+    {% endif %}
+
+    <div class="settings-grid">
+        <section class="card">
+            <h2>Ausgangsserver &amp; Zugangsdaten</h2>
+            <p class="text-muted">
+                Alle Passwoerter, OAuth2-Secrets, Refresh-Tokens und API-Schluessel werden mit <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM) verschluesselt gespeichert und niemals im Klartext zurueckgegeben.
+            </p>
+
+            <form method="post" action="{{ saveRoute }}" class="form-stack" data-mail-settings-form>
+                <input type="hidden" name="_token" value="{{ csrf_token(saveCsrfTokenId) }}">
+
+                <div class="label-with-tip">
+                    <label class="checkbox-field">
+                        <input
+                            id="mail-is-active"
+                            name="is_active"
+                            type="checkbox"
+                            value="1"
+                            {% if config is not null and config.active %}checked{% endif %}
+                        >
+                        {% if scopeType.value == 'global_fallback' %}
+                            Globalen E-Mail-Ausgang aktivieren
+                        {% elseif scopeType.value == 'carrier' %}
+                            Eigenen Traeger-E-Mail-Ausgang aktivieren
+                        {% else %}
+                            Eigenen Einrichtungs-E-Mail-Ausgang aktivieren (ueberschreibt Traeger/Fallback)
+                        {% endif %}
+                    </label>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'mail-is-active-tip',
+                        label: 'Ausgang aktivieren',
+                        text: 'Sie koennen Zugangsdaten zuerst inaktiv speichern, ueber "Test-Mail senden" pruefen und erst danach produktiv aktivieren.'
+                    } only %}
+                </div>
+
+                <div class="form-field">
+                    <label for="mail-driver" class="label-with-tip">
+                        <span>Versand-Treiber (Provider)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'mail-driver-tip',
+                            label: 'Versand-Treiber',
+                            text: 'Waehlen Sie die Versand-Schnittstelle Ihres Mailproviders: SMTP (klassisch), SMTP + OAuth2 (XOAUTH2), Microsoft Graph API (Microsoft 365 ohne SMTP AUTH), Brevo API, Resend API oder lokales Sendmail. IMAP/POP3 sind reine Abruf-Protokolle und werden fuer den Versand nicht benoetigt.'
+                        } only %}
+                    </label>
+                    <select id="mail-driver" name="driver" data-mail-driver-select>
+                        {% set selectedDriver = config is not null ? config.driver.value : 'smtp' %}
+                        {% for driver in drivers %}
+                            <option
+                                value="{{ driver.value }}"
+                                data-driver-description="{{ driver.shortDescription }}"
+                                {% if selectedDriver == driver.value %}selected{% endif %}
+                            >{{ driver.label }}</option>
+                        {% endfor %}
+                    </select>
+                    <p class="text-muted" data-mail-driver-description>
+                        {{ (config is not null ? config.driver : drivers[0]).shortDescription }}
+                    </p>
+                </div>
+
+                <fieldset class="automation-fieldset">
+                    <legend>Absender-Angaben</legend>
+                    <div class="form-stack">
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="mail-from-email">Absender-E-Mail (From)</label>
+                                <input
+                                    id="mail-from-email"
+                                    name="from_email"
+                                    type="email"
+                                    required
+                                    maxlength="180"
+                                    placeholder="dienstplan@ihre-domain.de"
+                                    value="{{ config is not null ? config.fromEmail : '' }}"
+                                >
+                            </div>
+                            <div class="form-field">
+                                <label for="mail-from-name">Absendername</label>
+                                <input
+                                    id="mail-from-name"
+                                    name="from_name"
+                                    type="text"
+                                    required
+                                    maxlength="120"
+                                    placeholder="Dienstplan &amp; Zeiterfassung"
+                                    value="{{ config is not null ? config.fromName : 'Dienstplan & Zeiterfassung' }}"
+                                >
+                            </div>
+                        </div>
+                        <div class="form-field">
+                            <label for="mail-reply-to">Antwort-Adresse / Reply-To (optional)</label>
+                            <input
+                                id="mail-reply-to"
+                                name="reply_to_email"
+                                type="email"
+                                maxlength="180"
+                                placeholder="leitung@ihre-domain.de"
+                                value="{{ config is not null and config.replyToEmail ? config.replyToEmail : '' }}"
+                            >
+                        </div>
+                    </div>
+                </fieldset>
+
+                {# SMTP & SMTP+OAuth2 shared host/port/encryption/username #}
+                <fieldset
+                    class="automation-fieldset mail-driver-section"
+                    data-driver-section="smtp smtp_oauth2"
+                    {% if selectedDriver not in ['smtp', 'smtp_oauth2'] %}hidden{% endif %}
+                >
+                    <legend>SMTP-Server</legend>
+                    <div class="form-stack">
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="mail-smtp-host">SMTP-Host</label>
+                                <input
+                                    id="mail-smtp-host"
+                                    name="smtp_host"
+                                    type="text"
+                                    maxlength="255"
+                                    placeholder="smtp.ionos.de oder smtp.office365.com"
+                                    value="{{ transportSettings.smtpHost ?? '' }}"
+                                >
+                            </div>
+                            <div class="form-field">
+                                <label for="mail-smtp-port">SMTP-Port</label>
+                                <input
+                                    id="mail-smtp-port"
+                                    name="smtp_port"
+                                    type="number"
+                                    min="1"
+                                    max="65535"
+                                    placeholder="587"
+                                    value="{{ transportSettings.smtpPort ?? 587 }}"
+                                >
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="mail-smtp-encryption" class="label-with-tip">
+                                    <span>Verschluesselung</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'mail-smtp-encryption-tip',
+                                        label: 'SMTP-Verschluesselung',
+                                        text: 'STARTTLS (Port 587) ist der empfohlene Standard. SMTPS/SSL (Port 465) baut direkt TLS auf. "Keine" sollte nur fuer lokale Relay-Server im geschuetzten Netz genutzt werden.'
+                                    } only %}
+                                </label>
+                                <select id="mail-smtp-encryption" name="smtp_encryption">
+                                    <option value="tls" {% if transportSettings.smtpEncryption == 'tls' %}selected{% endif %}>STARTTLS (tls - Port 587)</option>
+                                    <option value="ssl" {% if transportSettings.smtpEncryption == 'ssl' %}selected{% endif %}>SMTPS / implizites TLS (ssl - Port 465)</option>
+                                    <option value="none" {% if transportSettings.smtpEncryption == 'none' %}selected{% endif %}>Keine (nur lokales Relay)</option>
+                                </select>
+                            </div>
+                            <div class="form-field">
+                                <label for="mail-smtp-username">SMTP-Benutzername / Postfach</label>
+                                <input
+                                    id="mail-smtp-username"
+                                    name="smtp_username"
+                                    type="text"
+                                    maxlength="255"
+                                    autocomplete="off"
+                                    placeholder="dienstplan@ihre-domain.de"
+                                    value="{{ transportSettings.smtpUsername ?? '' }}"
+                                >
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
+
+                {# SMTP classic password #}
+                <fieldset
+                    class="automation-fieldset mail-driver-section"
+                    data-driver-section="smtp"
+                    {% if selectedDriver != 'smtp' %}hidden{% endif %}
+                >
+                    <legend>SMTP-Passwort</legend>
+                    <div class="form-stack">
+                        <div class="form-field">
+                            <label for="mail-smtp-password">SMTP-Passwort</label>
+                            {% if secretPresence.smtpPassword %}
+                                <span class="badge badge-success-soft">Gespeichert (leer lassen zum Beibehalten)</span>
+                            {% endif %}
+                            <input
+                                id="mail-smtp-password"
+                                name="smtp_password"
+                                type="password"
+                                autocomplete="new-password"
+                                placeholder="{{ secretPresence.smtpPassword ? 'Leer lassen, um bestehendes Passwort beizubehalten' : 'SMTP-Passwort eingeben' }}"
+                            >
+                        </div>
+                        {% if secretPresence.smtpPassword %}
+                            <label class="checkbox-field">
+                                <input type="checkbox" name="clear_smtp_password" value="1">
+                                Gespeichertes SMTP-Passwort entfernen
+                            </label>
+                        {% endif %}
+                    </div>
+                </fieldset>
+
+                {# OAuth2 / Microsoft Graph fields #}
+                <fieldset
+                    class="automation-fieldset mail-driver-section"
+                    data-driver-section="smtp_oauth2 microsoft_graph"
+                    {% if selectedDriver not in ['smtp_oauth2', 'microsoft_graph'] %}hidden{% endif %}
+                >
+                    <legend class="label-with-tip">
+                        <span>OAuth2 / Entra ID Zugangsdaten</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'mail-oauth2-tip',
+                            label: 'OAuth2 und Microsoft Graph',
+                            text: 'Fuer Microsoft Graph genuegen Azure Tenant-ID, App Client-ID, Client-Secret und die Graph-Berechtigung Mail.Send (Application). Fuer SMTP XOAUTH2 (Microsoft 365 / Google Workspace) geben Sie die HTTPS-Token-URL, Client-ID, Client-Secret sowie Refresh-Token (oder Scope) an. Private IP-Adressen und http:// werden aus Sicherheitsgruenden blockiert.'
+                        } only %}
+                    </legend>
+                    <div class="form-stack">
+                        <div
+                            class="form-row mail-driver-section"
+                            data-driver-section="microsoft_graph"
+                            {% if selectedDriver != 'microsoft_graph' %}hidden{% endif %}
+                        >
+                            <div class="form-field">
+                                <label for="mail-oauth-tenant-id">Azure / Entra Tenant-ID</label>
+                                <input
+                                    id="mail-oauth-tenant-id"
+                                    name="oauth_tenant_id"
+                                    type="text"
+                                    maxlength="128"
+                                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                                    value="{{ transportSettings.oauthTenantId ?? '' }}"
+                                >
+                            </div>
+                            <div class="form-field">
+                                <label for="mail-graph-sender-user" class="label-with-tip">
+                                    <span>Graph-Absenderpostfach (optional)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'mail-graph-sender-tip',
+                                        label: 'Graph-Absenderpostfach',
+                                        text: 'Exchange-Online-Postfach (UPN / E-Mail), ueber das Microsoft Graph sendMail aufruft. Wenn leer, wird die obige Absender-E-Mail (From) verwendet.'
+                                    } only %}
+                                </label>
+                                <input
+                                    id="mail-graph-sender-user"
+                                    name="graph_sender_user"
+                                    type="email"
+                                    maxlength="180"
+                                    placeholder="Optional (Standard: Absender-E-Mail)"
+                                    value="{{ transportSettings.graphSenderUser ?? '' }}"
+                                >
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="mail-oauth-token-url" class="label-with-tip">
+                                <span>OAuth2 Token-URL (HTTPS)</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'mail-oauth-token-url-tip',
+                                    label: 'OAuth2 Token-URL',
+                                    text: 'Pflichtfeld fuer SMTP + OAuth2 (z. B. https://oauth2.googleapis.com/token oder https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token). Bei Microsoft Graph optional (wird sonst automatisch aus der Tenant-ID gebildet).'
+                                } only %}
+                            </label>
+                            <input
+                                id="mail-oauth-token-url"
+                                name="oauth_token_url"
+                                type="url"
+                                maxlength="500"
+                                placeholder="https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token"
+                                value="{{ transportSettings.oauthTokenUrl ?? '' }}"
+                            >
+                        </div>
+
+                        <div class="form-row">
+                            <div class="form-field">
+                                <label for="mail-oauth-client-id">OAuth2 Client-ID</label>
+                                <input
+                                    id="mail-oauth-client-id"
+                                    name="oauth_client_id"
+                                    type="text"
+                                    maxlength="255"
+                                    autocomplete="off"
+                                    value="{{ transportSettings.oauthClientId ?? '' }}"
+                                >
+                            </div>
+                            <div class="form-field">
+                                <label for="mail-oauth-scope">OAuth2 Scope (optional)</label>
+                                <input
+                                    id="mail-oauth-scope"
+                                    name="oauth_scope"
+                                    type="text"
+                                    maxlength="255"
+                                    placeholder="https://graph.microsoft.com/.default"
+                                    value="{{ transportSettings.oauthScope ?? '' }}"
+                                >
+                            </div>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="mail-oauth-client-secret">OAuth2 Client-Secret</label>
+                            {% if secretPresence.oauthClientSecret %}
+                                <span class="badge badge-success-soft">Gespeichert (leer lassen zum Beibehalten)</span>
+                            {% endif %}
+                            <input
+                                id="mail-oauth-client-secret"
+                                name="oauth_client_secret"
+                                type="password"
+                                autocomplete="new-password"
+                                placeholder="{{ secretPresence.oauthClientSecret ? 'Leer lassen zum Beibehalten' : 'Client-Secret eingeben' }}"
+                            >
+                            {% if secretPresence.oauthClientSecret %}
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="clear_oauth_client_secret" value="1">
+                                    Gespeichertes Client-Secret entfernen
+                                </label>
+                            {% endif %}
+                        </div>
+
+                        <div
+                            class="form-field mail-driver-section"
+                            data-driver-section="smtp_oauth2"
+                            {% if selectedDriver != 'smtp_oauth2' %}hidden{% endif %}
+                        >
+                            <label for="mail-oauth-refresh-token">OAuth2 Refresh-Token (fuer Delegated Flow)</label>
+                            {% if secretPresence.oauthRefreshToken %}
+                                <span class="badge badge-success-soft">Gespeichert (leer lassen zum Beibehalten)</span>
+                            {% endif %}
+                            <input
+                                id="mail-oauth-refresh-token"
+                                name="oauth_refresh_token"
+                                type="password"
+                                autocomplete="new-password"
+                                placeholder="{{ secretPresence.oauthRefreshToken ? 'Leer lassen zum Beibehalten' : 'Refresh-Token eingeben (oder Scope fuer Client Credentials)' }}"
+                            >
+                            {% if secretPresence.oauthRefreshToken %}
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="clear_oauth_refresh_token" value="1">
+                                    Gespeichertes Refresh-Token entfernen
+                                </label>
+                            {% endif %}
+                        </div>
+                    </div>
+                </fieldset>
+
+                {# Brevo / Resend API Key #}
+                <fieldset
+                    class="automation-fieldset mail-driver-section"
+                    data-driver-section="brevo_api resend_api"
+                    {% if selectedDriver not in ['brevo_api', 'resend_api'] %}hidden{% endif %}
+                >
+                    <legend>API-Schluessel (Brevo / Resend)</legend>
+                    <div class="form-stack">
+                        <div class="form-field">
+                            <label for="mail-api-key">API-Key</label>
+                            {% if secretPresence.apiKey %}
+                                <span class="badge badge-success-soft">Gespeichert (leer lassen zum Beibehalten)</span>
+                            {% endif %}
+                            <input
+                                id="mail-api-key"
+                                name="api_key"
+                                type="password"
+                                autocomplete="new-password"
+                                placeholder="{{ secretPresence.apiKey ? 'Leer lassen zum Beibehalten' : 'Provider API-Schluessel eingeben' }}"
+                            >
+                        </div>
+                        {% if secretPresence.apiKey %}
+                            <label class="checkbox-field">
+                                <input type="checkbox" name="clear_api_key" value="1">
+                                Gespeicherten API-Schluessel entfernen
+                            </label>
+                        {% endif %}
+                    </div>
+                </fieldset>
+
+                {# Sendmail notice #}
+                <fieldset
+                    class="automation-fieldset mail-driver-section"
+                    data-driver-section="sendmail"
+                    {% if selectedDriver != 'sendmail' %}hidden{% endif %}
+                >
+                    <legend>Lokales Sendmail</legend>
+                    <p class="text-muted">
+                        Nutzt das fest hinterlegte System-Kommando <code>/usr/sbin/sendmail -bs</code> ohne externe Zugangsdaten. Keine zusaetzlichen Server-Parameter erforderlich.
+                    </p>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
+                    <legend class="label-with-tip">
+                        <span>Erlaubte E-Mail-Ausloeser (Trigger)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'mail-triggers-overview',
+                            label: 'E-Mail-Ausloeser',
+                            text: 'Steuert feingranular, welche Ereignisse ueber diesen E-Mail-Ausgang versendet werden duerfen. Fiktive Login-Adressen ohne echtes Postfach (z. B. 1234@traeger.de) werden automatisch sicher uebersprungen.'
+                        } only %}
+                    </legend>
+                    <div class="form-stack">
+                        {% for trigger in triggers %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input
+                                        type="checkbox"
+                                        name="trigger_{{ trigger.value }}"
+                                        value="1"
+                                        {% if triggerSettings.isEnabled(trigger) %}checked{% endif %}
+                                    >
+                                    {{ trigger.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'mail-trigger-' ~ trigger.value,
+                                    label: trigger.label,
+                                    text: trigger.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">E-Mail-Konfiguration speichern</button>
+                </div>
+            </form>
+        </section>
+
+        <div class="form-stack">
+            <section class="card">
+                <h2 class="label-with-tip">
+                    <span>Verbindung testen (Test-Mail senden)</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'mail-test-send-tip',
+                        label: 'Test-Mail senden',
+                        text: 'Sendet eine echte Test-E-Mail direkt ueber die aktuell gespeicherte Konfiguration dieser Ebene (auch bevor der Ausgang produktiv aktiviert wird). Fehlermeldungen werden automatisch von Passwoertern und Tokens bereinigt.'
+                    } only %}
+                </h2>
+                {% if not hasSavedConfig %}
+                    <p class="text-muted">
+                        Speichern Sie zuerst links eine E-Mail-Konfiguration, um eine Test-Mail ueber diese Ebene zu versenden.
+                    </p>
+                {% else %}
+                    <form method="post" action="{{ testRoute }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token(testCsrfTokenId) }}">
+                        <div class="form-field">
+                            <label for="mail-test-recipient">Empfaenger-Adresse fuer Test-Mail</label>
+                            <input
+                                id="mail-test-recipient"
+                                name="test_recipient_email"
+                                type="email"
+                                required
+                                maxlength="180"
+                                value="{{ defaultTestRecipient }}"
+                                placeholder="ihre.adresse@domain.de"
+                            >
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">Test-Mail senden</button>
+                        </div>
+                    </form>
+                {% endif %}
+            </section>
+
+            {% if hasSavedConfig %}
+                <section class="card">
+                    <h2>Konfiguration zuruecksetzen</h2>
+                    <p class="text-muted">
+                        {% if scopeType.value == 'facility' %}
+                            Entfernt den eigenen Einrichtungs-Ausgang inkl. verschluesselter Zugangsdaten. Danach gilt automatisch wieder der Traeger-Ausgang oder (sofern erlaubt) der globale System-Fallback.
+                        {% elseif scopeType.value == 'carrier' %}
+                            Entfernt die E-Mail-Konfiguration dieses Traegers inkl. aller verschluesselten Zugangsdaten.
+                        {% else %}
+                            Entfernt alle gespeicherten Server- und Zugangsdaten des globalen System-Fallbacks.
+                        {% endif %}
+                    </p>
+                    <div class="form-actions">
+                        <button
+                            type="button"
+                            class="btn btn-danger"
+                            data-dialog-open="mail-config-reset-dialog"
+                        >
+                            {% if scopeType.value == 'facility' %}
+                                Auf Traeger-/System-Standard zuruecksetzen
+                            {% else %}
+                                Konfiguration zuruecksetzen
+                            {% endif %}
+                        </button>
+                    </div>
+                    <dialog id="mail-config-reset-dialog" class="app-dialog" aria-labelledby="mail-config-reset-title">
+                        <h3 id="mail-config-reset-title">E-Mail-Konfiguration zuruecksetzen?</h3>
+                        <p>
+                            Moechten Sie die gespeicherte E-Mail-Konfiguration fuer <strong>{{ scopeDisplayLabel }}</strong> inklusive aller verschluesselten Zugangsdaten unwiderruflich entfernen?
+                        </p>
+                        <div class="form-actions">
+                            <form method="post" action="{{ resetRoute }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token(resetCsrfTokenId) }}">
+                                <button type="submit" class="btn btn-danger">Ja, jetzt zuruecksetzen</button>
+                            </form>
+                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        </div>
+                    </dialog>
+                </section>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

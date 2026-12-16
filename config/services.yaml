@@ -6,6 +6,12 @@ services:
         autowire: true
         autoconfigure: true
 
+    _instanceof:
+        App\Contracts\Security\SecretRotationParticipantInterface:
+            tags: ['app.secret_rotation_participant']
+        App\Notifications\Infrastructure\Mail\MailDriverSenderInterface:
+            tags: ['app.mail_driver_sender']
+
     App\:
         resource: '../src/'
         exclude:
@@ -31,9 +37,13 @@ services:
     App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'
     App\Contracts\Identity\FacilityNotificationRecipientLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineFacilityNotificationRecipientLookup'
     App\Contracts\Identity\UserAvatarLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineUserAvatarLookup'
+    App\Contracts\Security\SecretEncryptorInterface: '@App\Identity\Infrastructure\Security\OpenSslSecretCipher'
+    App\Contracts\Security\SecurityAuditRecorderInterface: '@App\Identity\Application\Audit\SecurityAuditLogger'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'
+    App\Contracts\Notifications\OutboundMailerPortInterface: '@App\Notifications\Infrastructure\Mail\OutboundMailerService'
     App\Notifications\Application\Port\NotificationRepositoryInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationRepository'
+    App\Notifications\Application\Port\MailConfigurationRepositoryInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineMailConfigurationRepository'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'
 
 when@test:

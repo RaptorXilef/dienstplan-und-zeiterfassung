@@ -120,12 +120,11 @@
 - [x] Optionale quadratische 1:1-Profilbilder pro Mitarbeiter (mit Initialen-Fallback)
 - [x] Siehe `docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3
 
-### Phase 11: Multi-Provider-E-Mail-Versand & Automatisierte Dienstplan-Zusendung
+### Phase 11A & 11B: Multi-Provider-E-Mail-Versand & Automatisierte Dienstplan-Zusendung
 
-- [ ] Konfigurierbarer Mail-Ausgang (3-Stufen-Hierarchie: Einrichtung -> Traeger -> optionaler globaler Fallback, durch Superadmin deaktivierbar)
-- [ ] Unterstuetzte Versandwege: SMTP (TLS/STARTTLS), SMTP mit OAuth2 (Google / Microsoft), Microsoft Graph API (Azure OAuth2) sowie typische API-Transports (`symfony/mailer` + `symfony/html-sanitizer` oder `phpmailer` + OAuth2)
-- [ ] Individuell an-/abwaehlbare Mail-Ausloeser: Benachrichtigungen (Tausch/Anpassung), Antragsentscheidungen, eigene Dienstplanaenderungen, optionaler "Fertigstellen & Senden"-Versand (Opt-In pro Mitarbeiter) sowie optionales "Passwort vergessen"
-- [ ] Siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitt 2
+- [x] **11A:** Multi-Provider-E-Mail-Infrastruktur (`symfony/mailer`, `symfony/http-client`, `symfony/html-sanitizer`), `NotificationsDomain`-Guard, 3-Stufen-Konfigurationshierarchie (Einrichtung -> Traeger -> optionaler, durch Superadmin sperrbarer globaler Fallback), 6 Treiber (`smtp`, `smtp_oauth2`, `microsoft_graph`, `brevo_api`, `resend_api`, `sendmail`), AES-256-GCM-Verschluesselung aller Mail-Secrets inkl. automatischer Schluesselrotation (`SecretEncryptorInterface` & `SecretRotationParticipantInterface`), SSRF-/Fiktiv-Adress-Schutz sowie CSRF-/Voter-geschuetzter Test-Mail-Diagnose
+- [ ] **11B:** Ereignisgesteuerter Mail-Versand ueber die 5 Trigger (Benachrichtigungen, Antragsentscheidungen, eigene Dienstplanaenderungen, Dienstplan "Fertigstellen & Senden" mit Nutzer-Opt-In unter `/account/security`, optionales "Passwort vergessen")
+- [x] Spezifikation & Fortschritt siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitte 2 & 3
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 

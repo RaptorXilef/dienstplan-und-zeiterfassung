@@ -32,6 +32,11 @@ deptrac:
         - type: directory
           value: src/AbsenceRequests/Domain/.*
 
+    - name: NotificationsDomain
+      collectors:
+        - type: directory
+          value: src/Notifications/Domain/.*
+
     # Global shared layers
     - name: SharedKernel
       collectors:
@@ -116,8 +121,13 @@ deptrac:
 
     - name: Notifications
       collectors:
-        - type: directory
-          value: src/Notifications/.*
+        - type: bool
+          must:
+            - type: directory
+              value: src/Notifications/.*
+          must_not:
+            - type: directory
+              value: src/Notifications/Domain/.*
 
     # Application bootstrap
     - name: Bootstrap
@@ -169,6 +179,11 @@ deptrac:
     AbsenceRequestsDomain:
       - SharedKernelDomain
       - ShiftPlanningDomain
+      - Contracts
+      - Vendor
+
+    NotificationsDomain:
+      - SharedKernelDomain
       - Contracts
       - Vendor
 
@@ -269,8 +284,9 @@ deptrac:
       - FrameworkAndOrm
       - Vendor
 
-    # In-app notification inbox and unread badge
+    # In-app notification inbox, unread badge, and multi-provider outbound mail
     Notifications:
+      - NotificationsDomain
       - SharedKernelDomain
       - SharedKernel
       - Contracts

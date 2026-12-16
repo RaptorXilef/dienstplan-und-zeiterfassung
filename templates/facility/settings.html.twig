@@ -449,6 +449,22 @@
     </div>
 
     <section class="card">
+        <div class="card-header">
+            <div>
+                <h2>E-Mail-Ausgang &amp; Versand-Ausloeser</h2>
+                <p class="text-muted">
+                    Optionaler eigener E-Mail-Ausgang (SMTP, OAuth2, Microsoft Graph, Brevo, Resend) fuer diese Einrichtung. Ohne eigene Konfiguration gilt automatisch der Traeger-Ausgang oder (sofern erlaubt) der globale System-Fallback.
+                </p>
+            </div>
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_mail_settings_index', {facilityId: facility.idString}) }}">
+                    E-Mail-Ausgang konfigurieren
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
         <h2>Bereiche / Etagen</h2>
         <form method="post" action="{{ path('app_facility_area_create', {id: facility.idString}) }}" class="inline-form">
             <input type="hidden" name="_token" value="{{ csrf_token('facility_area_create_' ~ facility.idString) }}">

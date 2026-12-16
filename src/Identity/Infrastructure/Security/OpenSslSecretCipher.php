@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Security;
 
+use App\Contracts\Security\SecretEncryptorInterface;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Domain\Security\DecryptedSecret;
 use App\Identity\Domain\Security\SecretCipherException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
-final readonly class OpenSslSecretCipher implements SecretCipherInterface
+final readonly class OpenSslSecretCipher implements SecretCipherInterface, SecretEncryptorInterface
 {
     private const string CIPHER = 'aes-256-gcm';
     private const string VERSION_V1_PREFIX = 'v1:';
@@ -101,6 +102,11 @@ final readonly class OpenSslSecretCipher implements SecretCipherInterface
     public function decrypt(string $ciphertext): string
     {
         return $this->decryptWithKeyStatus($ciphertext)->plaintext;
+    }
+
+    public function needsReEncryption(string $ciphertext): bool
+    {
+        return $this->decryptWithKeyStatus($ciphertext)->needsReEncryption;
     }
 
     public function decryptWithKeyStatus(string $ciphertext): DecryptedSecret

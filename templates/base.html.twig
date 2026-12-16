@@ -76,6 +76,11 @@
                                             href="{{ path('app_admin_security_settings_index') }}"
                                             {% if currentRoute starts with 'app_admin_security_settings_' %}aria-current="page"{% endif %}
                                         >Sicherheitsrichtlinie</a>
+                                        <a
+                                            class="app-nav-link"
+                                            href="{{ path('app_admin_mail_settings_index') }}"
+                                            {% if currentRoute starts with 'app_admin_mail_settings_' %}aria-current="page"{% endif %}
+                                        >E-Mail</a>
                                     {% endif %}
                                     {% if is_granted('system.manage_super_admins') %}
                                         <a

@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Contracts\Notifications;
+
+use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\FacilityId;
+
+interface OutboundMailerPortInterface
+{
+    public function sendForScope(
+        ?FacilityId $facilityId,
+        ?CarrierId $carrierId,
+        ?MailTriggerType $trigger,
+        OutboundEmailMessage $message,
+    ): MailSendResult;
+
+    public function isTriggerEnabledForScope(
+        ?FacilityId $facilityId,
+        ?CarrierId $carrierId,
+        MailTriggerType $trigger,
+    ): bool;
+
+    public function resolveEffectiveStatus(
+        ?FacilityId $facilityId,
+        ?CarrierId $carrierId,
+    ): EffectiveMailConfigStatus;
+}

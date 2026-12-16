@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Identity\Application\SystemOperations;
 
+use App\Contracts\Security\SecretEncryptorInterface;
+use App\Contracts\Security\SecretRotationParticipantInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
@@ -11,14 +13,20 @@ use App\Identity\Domain\Security\SecretCipherException;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 final readonly class RotateEncryptionKeyHandler
 {
+    /**
+     * @param iterable<SecretRotationParticipantInterface> $rotationParticipants
+     */
     public function __construct(
         private UserRepositoryInterface $userRepository,
         private SecretCipherInterface $secretCipher,
         private EntityManagerInterface $entityManager,
         private SecurityAuditLogger $auditLogger,
+        #[AutowireIterator('app.secret_rotation_participant')]
+        private iterable $rotationParticipants = [],
     ) {
     }
 
@@ -32,16 +40,6 @@ final readonly class RotateEncryptionKeyHandler
 
         $users = $this->userRepository->findAllWithEncryptedTotpSecret();
         $totalInspected = count($users);
-
-        if ($totalInspected === 0) {
-            return new RotateEncryptionKeyResult(
-                totalInspected: 0,
-                rotatedCount: 0,
-                alreadyCurrentCount: 0,
-                dryRun: $command->dryRun,
-                usesDedicatedEncryptionKey: $usesDedicatedKey,
-            );
-        }
 
         /** @var list<array{user: UserEntity, newCiphertext: string}> $pendingUpdates */
         $pendingUpdates = [];
@@ -72,11 +70,45 @@ final readonly class RotateEncryptionKeyHandler
 
         $rotatedCount = count($pendingUpdates);
 
+        /** @var list<SecretRotationParticipantInterface> $participants */
+        $participants = [];
+        foreach ($this->rotationParticipants as $participant) {
+            $participants[] = $participant;
+        }
+
+        $participantInspected = 0;
+        $participantRotated = 0;
+        $participantAlreadyCurrent = 0;
+
+        if ($cipher instanceof SecretEncryptorInterface) {
+            // Always run dry-run inspection across all participants first so any decryption failure aborts cleanly.
+            foreach ($participants as $participant) {
+                $summary = $participant->rotateSecrets($cipher, true);
+                $participantInspected += $summary->totalInspected;
+                $participantRotated += $summary->rotatedCount;
+                $participantAlreadyCurrent += $summary->alreadyCurrentCount;
+            }
+        }
+
+        $combinedInspected = $totalInspected + $participantInspected;
+        $combinedRotated = $rotatedCount + $participantRotated;
+        $combinedAlreadyCurrent = $alreadyCurrentCount + $participantAlreadyCurrent;
+
+        if ($combinedInspected === 0) {
+            return new RotateEncryptionKeyResult(
+                totalInspected: 0,
+                rotatedCount: 0,
+                alreadyCurrentCount: 0,
+                dryRun: $command->dryRun,
+                usesDedicatedEncryptionKey: $usesDedicatedKey,
+            );
+        }
+
         if ($command->dryRun) {
             return new RotateEncryptionKeyResult(
-                totalInspected: $totalInspected,
-                rotatedCount: $rotatedCount,
-                alreadyCurrentCount: $alreadyCurrentCount,
+                totalInspected: $combinedInspected,
+                rotatedCount: $combinedRotated,
+                alreadyCurrentCount: $combinedAlreadyCurrent,
                 dryRun: true,
                 usesDedicatedEncryptionKey: $usesDedicatedKey,
             );
@@ -84,13 +116,21 @@ final readonly class RotateEncryptionKeyHandler
 
         $this->entityManager->wrapInTransaction(function () use (
             $pendingUpdates,
-            $rotatedCount,
-            $alreadyCurrentCount,
-            $totalInspected,
+            $participants,
+            $cipher,
+            $combinedRotated,
+            $combinedAlreadyCurrent,
+            $combinedInspected,
             $command,
         ): void {
             foreach ($pendingUpdates as $update) {
                 $update['user']->replaceTotpSecretEncrypted($update['newCiphertext']);
+            }
+
+            if ($cipher instanceof SecretEncryptorInterface) {
+                foreach ($participants as $participant) {
+                    $participant->rotateSecrets($cipher, false);
+                }
             }
 
             $this->entityManager->flush();
@@ -101,18 +141,18 @@ final readonly class RotateEncryptionKeyHandler
                 targetType: 'system',
                 targetId: null,
                 metadata: [
-                    'rotated_count' => $rotatedCount,
-                    'already_current_count' => $alreadyCurrentCount,
-                    'total_inspected' => $totalInspected,
+                    'rotated_count' => $combinedRotated,
+                    'already_current_count' => $combinedAlreadyCurrent,
+                    'total_inspected' => $combinedInspected,
                     'source' => $command->source,
                 ],
             );
         });
 
         return new RotateEncryptionKeyResult(
-            totalInspected: $totalInspected,
-            rotatedCount: $rotatedCount,
-            alreadyCurrentCount: $alreadyCurrentCount,
+            totalInspected: $combinedInspected,
+            rotatedCount: $combinedRotated,
+            alreadyCurrentCount: $combinedAlreadyCurrent,
             dryRun: false,
             usesDedicatedEncryptionKey: $usesDedicatedKey,
         );

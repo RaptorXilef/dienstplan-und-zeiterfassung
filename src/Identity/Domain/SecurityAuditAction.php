@@ -46,6 +46,10 @@ enum SecurityAuditAction: string
     case KioskCardRemoved = 'kiosk.card_removed';
     case AvatarUpdated = 'account.avatar_updated';
     case AvatarDeleted = 'account.avatar_deleted';
+    case MailConfigUpdated = 'mail.config_updated';
+    case MailConfigDeleted = 'mail.config_deleted';
+    case MailConfigTestSent = 'mail.config_test_sent';
+    case MailGlobalFallbackToggled = 'mail.global_fallback_toggled';
 
     public function label(): string
     {
@@ -90,6 +94,10 @@ enum SecurityAuditAction: string
             self::KioskCardRemoved => 'Gemerkte Kiosk-Karte entfernt',
             self::AvatarUpdated => 'Profilbild aktualisiert',
             self::AvatarDeleted => 'Profilbild entfernt',
+            self::MailConfigUpdated => 'E-Mail-Ausgangskonfiguration gespeichert',
+            self::MailConfigDeleted => 'E-Mail-Ausgangskonfiguration zurueckgesetzt',
+            self::MailConfigTestSent => 'E-Mail-Verbindungstest ausgefuehrt',
+            self::MailGlobalFallbackToggled => 'Globalen E-Mail-Fallback umgeschaltet',
         };
     }
 }
