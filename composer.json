@@ -87,7 +87,11 @@
     "analyse": "phpstan analyse src tests",
     "deptrac": "deptrac analyse --config-file=deptrac.yaml",
     "cs-check": "php-cs-fixer fix --dry-run --diff",
-    "cs-fix": "php-cs-fixer fix"
+    "cs-fix": "php-cs-fixer fix",
+    "db:migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
+    "db:migrate:dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
+    "db:migrate:status": "php bin/console doctrine:migrations:status",
+    "cache:clear": "php bin/console cache:clear"
   },
   "extra": {
     "symfony": {

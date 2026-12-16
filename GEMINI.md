@@ -39,6 +39,8 @@
   7. `npm run typecheck`
   8. `npm run chk:unused`
   9. `npm run build`
+  Wenn alles Fehlerfrei ist zum Abschluss des Updates:
+  10. `composer db:migrate` and `composer cache:clear`
 - Neue Domaenenlogik (insbesondere Zeit-, Pausen-, Ueberstunden- und Schichtregeln) sowie Export-/Import-Roundtrips immer mit PHPUnit-Tests in `tests/` absichern.
 - Am Ende jeder Aufgabe eine Git-Commit-Message im Format `feat/fix/refactor(scope): ...` mit `[EN]`- und `[DE]`-Erklaerung vorschlagen.
 - Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich ASCII-Bindestriche (`-`) statt typografischer Gedankenstriche.
