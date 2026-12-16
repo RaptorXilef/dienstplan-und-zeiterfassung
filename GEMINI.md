@@ -33,14 +33,15 @@
   1. `composer cs-fix`
   2. `composer cs-check`
   3. `composer analyse`
-  4. `composer test`
+  4. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur dann ausfuehren, wenn `composer test` fehlgeschlagen ist oder Coverage-Daten zur Fehleranalyse benoetigt werden)
   5. `npm run fix:biome`
   6. `npm run chk:biome`
   7. `npm run typecheck`
   8. `npm run chk:unused`
   9. `npm run build`
   Wenn alles Fehlerfrei ist zum Abschluss des Updates:
-  10. `composer db:migrate` and `composer cache:clear`
+  10.  `composer db:migrate --no-interaction`
+  11.  `composer cache:clear`
 - Neue Domaenenlogik (insbesondere Zeit-, Pausen-, Ueberstunden- und Schichtregeln) sowie Export-/Import-Roundtrips immer mit PHPUnit-Tests in `tests/` absichern.
 - Am Ende jeder Aufgabe eine Git-Commit-Message im Format `feat/fix/refactor(scope): ...` mit `[EN]`- und `[DE]`-Erklaerung vorschlagen.
 - Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich ASCII-Bindestriche (`-`) statt typografischer Gedankenstriche.
@@ -51,6 +52,6 @@
 - **Integrierte Tools bevorzugen:** Nutze für das Auflisten von Verzeichnissen, Lesen von Dateien und Durchsuchen von Code ausschließlich deine integrierten Such- und Lese-Tools (`find_by_name`, `view_file`, `grep_search`) - niemals Terminal-Befehle wie `Get-ChildItem`, `Select-String`, `Get-Content`, `cmd /c`, `dir`, `findstr`, `cat`, `ls` oder `node -e`. *(Ausnahme: Nur wenn du gezielt auf Dateien oder Ordner zugreifen musst, die in der `.gitignore` stehen.)*
 - **Keine Befehlsverkettung:** Führe im Terminal immer nur **einen einzelnen Befehl pro Aufruf** aus. Verkette Befehle niemals mit `;`, `&&`, `||` oder Pipes (`|`), damit die Sicherheits-Allowlist zuverlässig greift.
 
-## Himweis
+## Hinweis
 
 - Lies niemals Dateien aus `.notizen/` oder `_Notizen`

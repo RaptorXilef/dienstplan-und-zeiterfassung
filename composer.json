@@ -82,6 +82,11 @@
     ],
     "test": [
       "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php bin/phpunit --no-coverage"
+    ],
+    "test:coverage": [
+      "Composer\\Config::disableProcessTimeout",
       "@php bin/phpunit"
     ],
     "analyse": "phpstan analyse src tests",
