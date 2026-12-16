@@ -30,19 +30,26 @@
 ## Qualitaetssicherung nach jeder Aufgabe
 
 - Nach jeder Codeaenderung zwingend **einzeln nacheinander** ausfuehren und alle Fehler/Warnungen beheben:
-  1. `composer cs-fix`
-  2. `composer cs-check`
-  3. `composer analyse`
-  4. `composer deptrac`
-  5. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur dann ausfuehren, wenn `composer test` fehlgeschlagen ist oder Coverage-Daten zur Fehleranalyse benoetigt werden)
-  6. `npm run fix:biome`
-  7. `npm run chk:biome`
-  8. `npm run typecheck`
-  9. `npm run chk:unused`
-  10. `npm run build`
-- Wenn alles Fehlerfrei ist zum Abschluss des Updates:
-  11. `composer db:migrate`
-  12. `composer cache:clear`
+  1. `composer rector:check` (bei Funden vorsichtig `composer rector:fix` ausfuehren und pruefen, dass alles PHP-8.3-kompatibel bleibt)
+  2. `composer cs-fix`
+  3. `composer cs-check`
+  4. `composer analyse`
+  5. `composer deptrac`
+  6. `composer lint:twig`
+  7. `composer lint:yaml`
+  8. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur dann ausfuehren, wenn `composer test` fehlgeschlagen ist oder Coverage-Daten zur Fehleranalyse benoetigt werden)
+  9. `npm run fix:biome`
+  10. `npm run chk:biome`
+  11. `npm run typecheck`
+  12. `npm run chk:unused`
+  13. `npm run build`
+- Wenn alle Pruefungen fehlerfrei sind, zum Abschluss des Updates einzeln ausfuehren:
+  14. `composer db:migrate`
+  15. `composer cache:clear`
+- Vor einem Release oder nach `composer update` zusaetzlich pruefen:
+  - `composer validate --strict`
+  - `composer audit`
+  - `composer lint:container`
 - Neue Domaenenlogik (insbesondere Zeit-, Pausen-, Ueberstunden- und Schichtregeln) sowie Export-/Import-Roundtrips immer mit PHPUnit-Tests in `tests/` absichern.
 - Am Ende jeder Aufgabe eine Git-Commit-Message im Format `feat/fix/refactor(scope): ...` mit `[EN]`- und `[DE]`-Erklaerung vorschlagen.
 - Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich ASCII-Bindestriche (`-`) statt typografischer Gedankenstriche.

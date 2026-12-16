@@ -126,24 +126,42 @@
 - [x] **11B:** Ereignisgesteuerter Mail-Versand ueber die 5 Trigger (Benachrichtigungen inkl. Vier-Augen-Zeitkorrektur, Antragsentscheidungen, eigene Dienstplanaenderungen per Diff, Dienstplan "Fertigstellen & Senden" mit Nutzer-Opt-In unter `/account/security` und strenger Datenisolation, optionales Self-Service "Passwort vergessen" mit 60-Min-SHA-256-Einmal-Token, Rate-Limiting, Non-Enumeration & MFA-Erhalt)
 - [x] Spezifikation & Fortschritt siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitte 2 & 3
 
+### Go-Live Pre-Flight Hardening & Vollstaendige Dokumentation
+
+- [x] Oeffentliche Pflichtseiten `/impressum` (DDG) & `/datenschutz` (DSGVO, IONOS-AVV, Cookies/Sessions, Sec. 16 Abs. 2 ArbZG) inkl. Footer-Links und Superadmin-Editor (`/admin/legal`)
+- [x] Durchgaengiges Brute-Force-Throttling (`CacheAuthRateLimiter`) fuer `/login`, `/kiosk/{facilityId}/password-login` und `/mfa/verify`
+- [x] Verbindliche Anwendungs-Zeitzone `APP_TIMEZONE=Europe/Berlin` in `Kernel::boot()` & `SystemClock` sowie einheitliche UTC-Normalisierung fuer Ablauf-Zeitstempel
+- [x] Strukturiertes deutsches Benutzerhandbuch (`docs/benutzerhandbuch/`), Entwickler-Dokumentation (`docs/entwickler/`) und gegen `debug:router` verifizierte `docs/url-uebersicht.md`
+
+### Phase 10C.2: Kiosk-Feinschliff (Brutto/Netto/Live-Mehrzeit, `/kiosk`-Einstieg, Logout-Redirect & PWA)
+
+- [ ] Vollstaendige Live-Anzeige auf `/kiosk/{facilityId}/punch` & Stempeluhr: geplanter Dienst, Brutto-Anwesenheit, alle Pausen (gestempelt & wirksam), Netto-Arbeitszeit und Live-Mehrzeit (`+/-`)
+- [ ] Datenschutzsicherer `/kiosk`-Einstieg (Auto-Redirect fuer gemerkte Geraete/eingeloggte Nutzer + merkbarer `kioskCode`), Link auf `/login` & Dashboard-Shortcut
+- [ ] Kiosk-Origin-Logout-Redirect (Ruecksprung auf `/kiosk/{facilityId}` auch nach normalem E-Mail/Passwort-Login ueber die Kiosk-Seite) & Einstellungs-Hinweis
+- [ ] Installierbare Kiosk-PWA (dynamisches Manifest, PNG-Icons, datenschutzkonformer Service Worker, CSP `manifest-src`/`worker-src`)
+
 ### Spaetere optionale Ausbaustufen (Backlog)
 
-- [ ] Optionaler Passwort-Schutz / Verschluesselung der `.zip`-Arbeitsdatei im `file_zip`-Modus
+- [ ] Optionaler Passwort-Schutz / Verschluesselung der Arbeitsdatei im `file_zip`-Modus (inkl. Abwaegung eigene Dateiendung `.dpz` vs. `.zip`)
 - [ ] Serverseitiger PDF-Export (`dompdf/dompdf`) zusaetzlich zum DIN-A4-Browser-Print-CSS
 
 ## 2. Arbeitsregeln fuer Antigravity & neue Chats
 
 1. **Kontext klein halten:** Pro Aufgabe immer einen frischen Chat fuer genau einen Meilenstein / einen Vertical Slice starten und nur die relevanten `docs/todo/*.md` einbinden.
 2. **Kein Over-Engineering:** Erst wenn Fachlogik stabil und getestet ist, UI und Komfortfunktionen ausbauen.
-3. **Alle 10 Qualitaetschecks nach jeder Aufgabe (einzeln nacheinander, niemals verkettet):**
-   1. `composer cs-fix`
-   2. `composer cs-check`
-   3. `composer analyse`
-   4. `composer deptrac`
-   5. `composer test`
-   6. `npm run fix:biome`
-   7. `npm run chk:biome`
-   8. `npm run typecheck`
-   9. `npm run chk:unused`
-   10. `npm run build`
+3. **Alle Qualitaetschecks nach jeder Aufgabe (einzeln nacheinander, niemals verkettet):**
+   1. `composer rector:check` (bei Funden `composer rector:fix` und PHP-8.3-Kompatibilitaet pruefen)
+   2. `composer cs-fix`
+   3. `composer cs-check`
+   4. `composer analyse`
+   5. `composer deptrac`
+   6. `composer lint:twig`
+   7. `composer lint:yaml`
+   8. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur bei Bedarf)
+   9. `npm run fix:biome`
+   10. `npm run chk:biome`
+   11. `npm run typecheck`
+   12. `npm run chk:unused`
+   13. `npm run build`
+   14. Zum Abschluss: `composer db:migrate` und `composer cache:clear`
 4. **Commit-Format:** Conventional Commits (`feat(shift-planning): ...`, `fix(...)`, `refactor(...)`) mit `[EN]` und `[DE]` Erklaerung, ausschliesslich ASCII-`-` und gerade Anfuehrungszeichen.

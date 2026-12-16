@@ -39,9 +39,12 @@ return RectorConfig::configure()
     ->withPhpVersion(PhpVersion::PHP_83)
 
     // 2. Regel-Sets für High-End Qualität
-    ->withPhpSets() // Liest automatisch PHP 8.3 aus deiner composer.json
+    ->withPhpSets(php83: true)
+    // ->withPhpSets() // Liest automatisch PHP 8.3 aus deiner composer.json
     ->withComposerBased(
         phpunit: true, // Erkennt automatisch PHPUnit 12.5 inkl. Code-Quality & Attribute-Migration
+        symfony: true,
+        doctrine: true,
     )
     ->withPreparedSets(
         deadCode: true, // Entfernt unnötigen Ballast
@@ -68,9 +71,8 @@ return RectorConfig::configure()
 
     // 6. Sicherheits-Skips (Deine "Battle-Scars" Schutzregeln)
     ->withSkip([
-        // Korrekter Pfad für PHPUnit Regeln (verhindert Konflikte mit $this vs static)
-        // PreferPHPUnitThisCallRector::class,
-        //     use Rector\PHPUnit\CodeQuality\Rector\Class_\PreferPHPUnitThisCallRector;
+        __DIR__ . '/config/reference.php',
+        __DIR__ . '/config/preload.php',
 
         // Verhindert das Löschen der Konstruktor-Parameter (Named Arguments Fix)
         RemoveUnusedPromotedPropertyRector::class,

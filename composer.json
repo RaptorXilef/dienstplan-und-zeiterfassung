@@ -93,6 +93,17 @@
     "deptrac": "deptrac analyse --config-file=deptrac.yaml",
     "cs-check": "php-cs-fixer fix --dry-run --diff",
     "cs-fix": "php-cs-fixer fix",
+    "rector:check": [
+      "Composer\\Config::disableProcessTimeout",
+      "rector process --dry-run"
+    ],
+    "rector:fix": [
+      "Composer\\Config::disableProcessTimeout",
+      "rector process"
+    ],
+    "lint:twig": "php bin/console lint:twig templates",
+    "lint:yaml": "php bin/console lint:yaml config --parse-tags",
+    "lint:container": "php bin/console lint:container",
     "db:migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
     "db:migrate:dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
     "db:migrate:status": "php bin/console doctrine:migrations:status",
