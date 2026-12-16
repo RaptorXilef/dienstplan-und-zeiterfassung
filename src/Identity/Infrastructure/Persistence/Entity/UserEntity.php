@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Notifications\UserMailPreferences;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\DelegationCeiling;
 use App\Contracts\Security\Permission;
@@ -110,6 +111,12 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     #[ORM\Column(name: 'avatar_filename', type: Types::STRING, length: 120, nullable: true)]
     private ?string $avatarFilename = null;
+
+    /**
+     * @var array<string, bool>|null
+     */
+    #[ORM\Column(name: 'mail_preferences_json', type: Types::JSON, nullable: true)]
+    private ?array $mailPreferencesJson = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -477,6 +484,16 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function getAvatarFilename(): ?string
     {
         return $this->avatarFilename;
+    }
+
+    public function getMailPreferences(): UserMailPreferences
+    {
+        return UserMailPreferences::fromArray($this->mailPreferencesJson);
+    }
+
+    public function setMailPreferences(UserMailPreferences $preferences): void
+    {
+        $this->mailPreferencesJson = $preferences->toArray();
     }
 
     public function hasAvatar(): bool

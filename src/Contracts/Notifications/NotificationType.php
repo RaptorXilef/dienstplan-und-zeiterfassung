@@ -16,6 +16,9 @@ enum NotificationType: string
     case AbsenceRequestRejected = 'absence_request_rejected';
     case TimeCorrectionApproved = 'time_correction_approved';
     case TimeCorrectionRejected = 'time_correction_rejected';
+    case TimeRecordEditConfirmationRequired = 'time_record_edit_confirmation_required';
+    case OwnScheduleChanged = 'own_schedule_changed';
+    case SchedulePublished = 'schedule_published';
 
     public function label(): string
     {
@@ -30,15 +33,28 @@ enum NotificationType: string
             self::AbsenceRequestRejected => 'Antrag abgelehnt',
             self::TimeCorrectionApproved => 'Zeitkorrektur genehmigt',
             self::TimeCorrectionRejected => 'Zeitkorrektur abgelehnt',
+            self::TimeRecordEditConfirmationRequired => 'Zeitkorrektur bestaetigen',
+            self::OwnScheduleChanged => 'Dienstplan geaendert',
+            self::SchedulePublished => 'Dienstplan veroeffentlicht',
         };
     }
 
     public function badgeVariant(): string
     {
         return match ($this) {
-            self::ShiftSwapRequested, self::ShiftAdjustmentRequested => 'info',
-            self::ShiftSwapApproved, self::ShiftAdjustmentApproved, self::AbsenceRequestApproved, self::TimeCorrectionApproved => 'success',
-            self::ShiftSwapRejected, self::ShiftAdjustmentRejected, self::AbsenceRequestRejected, self::TimeCorrectionRejected => 'danger',
+            self::ShiftSwapRequested,
+            self::ShiftAdjustmentRequested,
+            self::TimeRecordEditConfirmationRequired,
+            self::OwnScheduleChanged => 'info',
+            self::ShiftSwapApproved,
+            self::ShiftAdjustmentApproved,
+            self::AbsenceRequestApproved,
+            self::TimeCorrectionApproved,
+            self::SchedulePublished => 'success',
+            self::ShiftSwapRejected,
+            self::ShiftAdjustmentRejected,
+            self::AbsenceRequestRejected,
+            self::TimeCorrectionRejected => 'danger',
         };
     }
 }

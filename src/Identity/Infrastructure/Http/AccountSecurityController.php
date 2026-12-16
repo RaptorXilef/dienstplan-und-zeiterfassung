@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Notifications\FictionalEmailCheckerInterface;
+use App\Contracts\Notifications\UserMailPreferences;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailCommand;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailHandler;
 use App\Identity\Application\AccountSelfService\ChangeOwnPasswordCommand;
@@ -67,6 +71,9 @@ final class AccountSecurityController extends AbstractController
         private readonly KioskDeviceEnrollmentRepositoryInterface $kioskEnrollmentRepository,
         private readonly AvatarStorageService $avatarStorage,
         private readonly ClockInterface $clock,
+        private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly CarrierDirectoryInterface $carrierDirectory,
+        private readonly FictionalEmailCheckerInterface $fictionalEmailChecker,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
         private readonly KioskPinPolicy $kioskPinPolicy = new KioskPinPolicy(),
     ) {
@@ -84,6 +91,7 @@ final class AccountSecurityController extends AbstractController
         $pendingTotpConfig = $this->mfaSessionState->getPendingTotpConfig($user->getId());
         $flashedRecoveryCodes = $this->mfaSessionState->consumeFlashedRecoveryCodes();
         $systemSecuritySettings = $this->systemSecuritySettingsRepository->get();
+        $isFictionalLoginEmail = $this->isUserEmailFictional($user);
 
         return $this->render('identity/security.html.twig', [
             'user' => $user,
@@ -114,6 +122,8 @@ final class AccountSecurityController extends AbstractController
             'pinMinLength' => KioskPinPolicy::MIN_LENGTH,
             'pinMaxLength' => KioskPinPolicy::MAX_LENGTH,
             'hasAvatar' => $user->hasAvatar() && $this->avatarStorage->resolvePath($user->getAvatarFilename()) !== null,
+            'mailPreferences' => $user->getMailPreferences(),
+            'isFictionalLoginEmail' => $isFictionalLoginEmail,
         ]);
     }
 
@@ -572,6 +582,54 @@ final class AccountSecurityController extends AbstractController
         }
 
         return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/mail-preferences', name: 'identity_security_mail_preferences', methods: ['POST'])]
+    public function updateMailPreferences(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_mail_preferences', $request->request->getString('_token'));
+
+        $preferences = new UserMailPreferences(
+            receiveNotificationEmails: $request->request->getBoolean('receive_notification_emails'),
+            receiveRequestDecisionEmails: $request->request->getBoolean('receive_request_decision_emails'),
+            receiveOwnScheduleChangeEmails: $request->request->getBoolean('receive_own_schedule_change_emails'),
+            receiveSchedulePublishEmail: $request->request->getBoolean('receive_schedule_publish_email'),
+        );
+
+        $user->setMailPreferences($preferences);
+        $this->userRepository->save($user);
+        $this->refreshSecuritySession($user, $request);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::MailPreferencesUpdated,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: $preferences->toArray(),
+        );
+
+        $this->addFlash('success', 'Ihre persoenlichen E-Mail-Benachrichtigungen wurden gespeichert.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    private function isUserEmailFictional(UserEntity $user): bool
+    {
+        $carrierId = $user->carrierId();
+        if ($carrierId === null && $user->getFacilityId() !== null) {
+            $carrierId = $this->facilityDirectory->findSummaryById($user->getFacilityId())?->carrierId;
+        }
+
+        $carrierSummary = $carrierId !== null
+            ? $this->carrierDirectory->findById($carrierId)
+            : null;
+
+        return $this->fictionalEmailChecker->isFictionalOrNonRoutable(
+            email: $user->getEmail(),
+            carrierShortCode: $carrierSummary?->shortCode,
+            carrierLoginDomainSuffix: $carrierSummary?->loginDomainSuffix,
+        );
     }
 
     private function refreshSecuritySession(UserEntity $user, Request $request): void

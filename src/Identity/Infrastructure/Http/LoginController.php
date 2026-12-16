@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http;
 
+use App\Contracts\Notifications\PasswordResetAvailabilityInterface;
 use App\Identity\Infrastructure\SystemOperations\SetupStateDetector;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Response;
@@ -16,6 +17,7 @@ final class LoginController extends AbstractController
 {
     public function __construct(
         private readonly SetupStateDetector $setupStateDetector,
+        private readonly PasswordResetAvailabilityInterface $passwordResetAvailability,
     ) {
     }
 
@@ -41,6 +43,7 @@ final class LoginController extends AbstractController
             'last_username' => $authenticationUtils->getLastUsername(),
             'errorMessage' => $errorMessage,
             'setupDetection' => $this->setupStateDetector->detectDetailed(),
+            'passwordResetAvailable' => $this->passwordResetAvailability->isAnyActiveConfigAllowingPasswordReset(),
         ]);
     }
 

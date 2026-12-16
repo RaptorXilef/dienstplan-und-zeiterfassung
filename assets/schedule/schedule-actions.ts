@@ -26,7 +26,34 @@ function readSelection(checkbox: HTMLInputElement): SelectedShift {
   };
 }
 
+function initSchedulePublishDialog(root: HTMLElement): void {
+  const publishTrigger = root.querySelector<HTMLButtonElement>('[data-schedule-publish-open]');
+  const publishDialogEl = document.getElementById('schedule-publish-dialog');
+  const publishDialog = publishDialogEl instanceof HTMLDialogElement ? publishDialogEl : null;
+
+  if (!publishTrigger || !publishDialog) {
+    return;
+  }
+
+  const unsavedWarning = publishDialog.querySelector<HTMLElement>('[data-publish-unsaved-warning]');
+
+  publishTrigger.addEventListener('click', () => {
+    const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
+    const hasUnsaved = statusPill?.dataset.state === 'unsaved';
+
+    if (unsavedWarning) {
+      unsavedWarning.hidden = !hasUnsaved;
+    }
+
+    if (!publishDialog.open) {
+      publishDialog.showModal();
+    }
+  });
+}
+
 export function initScheduleActions(root: HTMLElement): void {
+  initSchedulePublishDialog(root);
+
   const bar = root.querySelector<HTMLElement>('[data-shift-actions-bar]');
   if (!bar) {
     return;

@@ -35,12 +35,12 @@ Umgesetzt mit `symfony/mailer`, `symfony/http-client` und `symfony/html-sanitize
 - [x] **Sendmail (`sendmail`):** Optionaler lokaler MTA mit festem sicherem Kommando (`/usr/sbin/sendmail -bs`)
 - Hinweis: IMAP und POP3 sind reine Abruf-Protokolle (kein Versand) und werden fuer den E-Mail-Ausgang nicht benoetigt.
 
-## 3. Phase 11B [Geplant - Naechster Schritt] - Ereignisgesteuerter Mail-Versand, "Fertigstellen & Senden" & Passwort-Reset
+## 3. Phase 11B [Umgesetzt] - Ereignisgesteuerter Mail-Versand, "Fertigstellen & Senden" & Passwort-Reset
 
-Aufbauend auf `OutboundMailerPortInterface`, `MailTriggerType` und `MailTriggerSettings` aus Phase 11A (inkl. persoenlichem Nutzer-Opt-In unter `/account/security`; fiktive Login-Adressen werden ueber `FictionalEmailGuard` sauber uebersprungen):
+Aufbauend auf `OutboundMailerPortInterface`, `MailTriggerType` und `MailTriggerSettings` aus Phase 11A (inkl. persoenlichem Nutzer-Opt-In unter `/account/security` ueber `UserMailPreferences` & `MailRecipientLookupInterface`; fiktive Login-Adressen werden ueber `FictionalEmailGuard` sauber uebersprungen; Ausfall des Mailservers blockiert oder rollt niemals Fachworkflows zurueck):
 
-- [ ] **Benachrichtigungen:** Eingehende Tauschanfragen, Zeitanpassungs-Antraege, offene Vier-Augen-Korrekturen.
-- [ ] **Antrags-Entscheidungen:** Annahme oder Ablehnung (Diensttausch, Zeitanpassung, Urlaub, AZV, RT, Mehrzeitabbau, Zeitkorrektur) inkl. optionalem Grund.
-- [ ] **Eigene Dienstplanaenderungen:** Automatischer Hinweis, wenn die eigene Dienstzeit im Plan nachtraeglich geaendert wurde.
-- [ ] **Dienstplan "Fertigstellen & Senden":** Button im Wochenplan fuer Planer/Leitung -> Mitarbeitende mit aktiviertem Mail-Opt-In erhalten ihren Plan direkt per E-Mail; alle anderen erhalten ausschliesslich eine In-App-Benachrichtigung in der Glocke.
-- [ ] **Passwort vergessen (optional):** Selbstbedienungs-Passwort-Reset per zeitlich begrenztem Einmal-Token (pro Traeger / global abschaltbar, damit Traeger-IT auf Wunsch die volle Kontrolle ueber Passwort-Resets behaelt).
+- [x] **Benachrichtigungen (`Notifications`):** Eingehende Tauschanfragen, Zeitanpassungs-Antraege und nachtraegliche Stempelzeit-Korrekturen im Vier-Augen-Prinzip (`TimeRecordEditConfirmationRequired`).
+- [x] **Antrags-Entscheidungen (`RequestDecisions`):** Annahme oder Ablehnung (Diensttausch, Zeitanpassung, Urlaub, AZV, RT, Mehrzeitabbau, Zeitkorrektur) inkl. optionalem Grund.
+- [x] **Eigene Dienstplanaenderungen (`OwnScheduleChanges`):** Automatischer Diff pro Mitarbeiter (`EmployeeWeekChangeDetector`) beim Speichern des Wochenplans mit Benachrichtigung ausschliesslich an betroffene Mitarbeitende.
+- [x] **Dienstplan "Fertigstellen & Senden" (`SchedulePublish`):** Button + `<dialog>` (inkl. Hinweis bei ungespeicherten Aenderungen und optionaler Team-Nachricht) im Wochenplan fuer Planer/Leitung (`POST /facilities/{facilityId}/schedule/{year}/{week}/publish`) -> alle aktiven verknuepften Mitarbeitenden im Planungsbereich erhalten eine Glocke-Benachrichtigung; Mitarbeitende mit aktiviertem persoenlichem Opt-In erhalten zusaetzlich ausschliesslich ihre eigenen Dienstzeiten per E-Mail.
+- [x] **Passwort vergessen (`PasswordReset`, optional):** Selbstbedienungs-Passwort-Reset (`/forgot-password` & `/reset-password/{token}`) mit 60-Minuten-Einmal-Token (nur SHA-256-Hash in `password_reset_tokens`), IP-/E-Mail-Rate-Limiting, strenger Non-Enumeration, vollstaendiger Erhaltung bestehender MFA (TOTP/Passkeys) und bedingtem Link auf `/login` ueber `PasswordResetAvailabilityInterface`.

@@ -4,26 +4,34 @@ declare(strict_types=1);
 
 namespace App\Notifications\Infrastructure\Persistence;
 
-use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationDispatchReport;
+use App\Contracts\Notifications\ReportingNotificationDispatcherInterface;
 use App\Notifications\Application\Port\NotificationRepositoryInterface;
+use App\Notifications\Infrastructure\Mail\NotificationEmailBridge;
 use App\Notifications\Infrastructure\Persistence\Entity\NotificationEntity;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 
-final readonly class DoctrineNotificationDispatcher implements NotificationDispatcherInterface
+final readonly class DoctrineNotificationDispatcher implements ReportingNotificationDispatcherInterface
 {
     public function __construct(
         private NotificationRepositoryInterface $notificationRepository,
         private IdGeneratorInterface $idGenerator,
         private ClockInterface $clock,
+        private ?NotificationEmailBridge $emailBridge = null,
     ) {
     }
 
     public function dispatch(NotificationDispatchItem ...$items): void
     {
+        $this->dispatchWithReport(...$items);
+    }
+
+    public function dispatchWithReport(NotificationDispatchItem ...$items): NotificationDispatchReport
+    {
         if ($items === []) {
-            return;
+            return new NotificationDispatchReport(0, 0);
         }
 
         $now = $this->clock->now();
@@ -42,5 +50,19 @@ final readonly class DoctrineNotificationDispatcher implements NotificationDispa
         }
 
         $this->notificationRepository->saveAll($entities);
+
+        $emailsDelivered = 0;
+        if ($this->emailBridge !== null) {
+            foreach ($items as $item) {
+                if ($this->emailBridge->deliverForItem($item)) {
+                    ++$emailsDelivered;
+                }
+            }
+        }
+
+        return new NotificationDispatchReport(
+            notificationsCreated: count($entities),
+            emailsDelivered: $emailsDelivered,
+        );
     }
 }

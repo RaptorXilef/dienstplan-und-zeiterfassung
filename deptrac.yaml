@@ -162,6 +162,7 @@ deptrac:
 
     ShiftPlanningDomain:
       - SharedKernelDomain
+      - Contracts
       - Vendor
 
     AutomationDomain:

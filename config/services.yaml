@@ -40,8 +40,13 @@ services:
     App\Contracts\Security\SecretEncryptorInterface: '@App\Identity\Infrastructure\Security\OpenSslSecretCipher'
     App\Contracts\Security\SecurityAuditRecorderInterface: '@App\Identity\Application\Audit\SecurityAuditLogger'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
+    App\Contracts\Notifications\ReportingNotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'
     App\Contracts\Notifications\OutboundMailerPortInterface: '@App\Notifications\Infrastructure\Mail\OutboundMailerService'
+    App\Contracts\Notifications\MailRecipientLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineMailRecipientLookup'
+    App\Contracts\Notifications\PasswordResetAvailabilityInterface: '@App\Notifications\Infrastructure\Mail\DoctrinePasswordResetAvailability'
+    App\Contracts\Notifications\FictionalEmailCheckerInterface: '@App\Notifications\Domain\Mail\FictionalEmailGuard'
+    App\Identity\Application\Port\PasswordResetTokenRepositoryInterface: '@App\Identity\Infrastructure\Persistence\DoctrinePasswordResetTokenRepository'
     App\Notifications\Application\Port\NotificationRepositoryInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationRepository'
     App\Notifications\Application\Port\MailConfigurationRepositoryInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineMailConfigurationRepository'
     App\SharedKernel\Domain\ClockInterface: '@App\SharedKernel\Infrastructure\SystemClock'
@@ -53,3 +58,7 @@ when@test:
         App\Tests\Support\MutableClock:
             public: true
         App\SharedKernel\Domain\ClockInterface: '@App\Tests\Support\MutableClock'
+        App\Tests\Support\CapturingMailSender:
+            public: true
+            tags:
+                - { name: 'app.mail_driver_sender', priority: 100 }

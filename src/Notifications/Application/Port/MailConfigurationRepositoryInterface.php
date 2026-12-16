@@ -21,6 +21,11 @@ interface MailConfigurationRepositoryInterface
     /**
      * @return list<MailConfigurationEntity>
      */
+    public function findAllActive(): array;
+
+    /**
+     * @return list<MailConfigurationEntity>
+     */
     public function findAllWithEncryptedSecrets(): array;
 
     public function save(MailConfigurationEntity $configuration): void;

@@ -23,6 +23,8 @@ use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleHandler;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleQuery;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleQuery;
+use App\ShiftPlanning\Application\PublishWeekSchedule\PublishWeekScheduleCommand;
+use App\ShiftPlanning\Application\PublishWeekSchedule\PublishWeekScheduleHandler;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayEventInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
 use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
@@ -47,6 +49,7 @@ final class ScheduleController extends AbstractController
         private readonly PreviewWeekScheduleHandler $previewHandler,
         private readonly SaveWeekScheduleHandler $saveHandler,
         private readonly FillRemainingWeekScheduleHandler $fillRemainingHandler,
+        private readonly PublishWeekScheduleHandler $publishHandler,
     ) {
     }
 
@@ -132,6 +135,7 @@ final class ScheduleController extends AbstractController
             'schedule' => $schedule,
             'isFileZipMode' => $schedule->storageMode === FacilityStorageMode::FileZip,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
+            'publishCsrfTokenId' => $this->publishCsrfTokenId($parsedFacilityId, $year, $week),
             'shiftChangeCsrfTokenId' => 'shift_change_submit_'.$parsedFacilityId->toString(),
             'canUseDirectShiftActions' => $canUseDirectShiftActions,
             'linkedStaffId' => $linkedStaffId?->toString(),
@@ -287,6 +291,49 @@ final class ScheduleController extends AbstractController
             'diagnosticMessages' => $result->diagnosticMessages,
             'summaryMessage' => $result->summaryMessage,
         ], Response::HTTP_OK);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/schedule/{year}/{week}/publish',
+        name: 'app_schedule_publish',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function publish(string $facilityId, int $year, int $week, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $this->assertValidIsoWeek($year, $week);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->denyUnlessCanEditAnyScope($parsedFacilityId, $actor);
+
+        if (!$this->isCsrfTokenValid($this->publishCsrfTokenId($parsedFacilityId, $year, $week), $request->request->getString('_token'))) {
+            $this->addFlash('error', 'Ungueltiges Sicherheits-Token. Bitte versuchen Sie es erneut.');
+
+            return $this->redirectToWeekWithFilters($parsedFacilityId, $year, $week, $request);
+        }
+
+        $publishNote = $request->request->getString('publish_note');
+
+        try {
+            $result = $this->publishHandler->handle(new PublishWeekScheduleCommand(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                actor: $actor,
+                publishNote: $publishNote !== '' ? $publishNote : null,
+            ));
+
+            $this->addFlash('success', $result->summaryMessage());
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleInputValidationException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToWeekWithFilters($parsedFacilityId, $year, $week, $request);
     }
 
     private function denyUnlessCanEditAnyScope(FacilityId $facilityId, AuthenticatedActorInterface $actor): void
@@ -617,6 +664,32 @@ final class ScheduleController extends AbstractController
     private function csrfTokenId(FacilityId $facilityId, int $year, int $week): string
     {
         return sprintf('schedule_week_%s_%d_%d', $facilityId->toString(), $year, $week);
+    }
+
+    private function publishCsrfTokenId(FacilityId $facilityId, int $year, int $week): string
+    {
+        return sprintf('schedule_publish_%s_%d_%d', $facilityId->toString(), $year, $week);
+    }
+
+    private function redirectToWeekWithFilters(FacilityId $facilityId, int $year, int $week, Request $request): Response
+    {
+        $params = [
+            'facilityId' => $facilityId->toString(),
+            'year' => $year,
+            'week' => $week,
+        ];
+
+        $area = trim($request->request->getString('area'));
+        if ($area !== '') {
+            $params['area'] = $area;
+        }
+
+        $detail = trim($request->request->getString('detail'));
+        if ($detail !== '' && ctype_digit($detail)) {
+            $params['detail'] = (int) $detail;
+        }
+
+        return $this->redirectToRoute('app_schedule_week', $params);
     }
 
     private function parseFacilityId(string $id): FacilityId

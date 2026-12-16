@@ -147,6 +147,8 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
             || $path === '/login'
             || $path === '/login/passkey/options'
             || $path === '/login/passkey/verify'
+            || $path === '/forgot-password'
+            || str_starts_with($path, '/reset-password/')
             || $path === '/logout'
             || $this->isPublicKioskPath($path)
             || str_starts_with($path, '/_profiler')

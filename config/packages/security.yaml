@@ -35,6 +35,8 @@ security:
         - { path: ^/setup, roles: PUBLIC_ACCESS }
         - { path: ^/login$, roles: PUBLIC_ACCESS }
         - { path: ^/login/passkey/(options|verify)$, roles: PUBLIC_ACCESS }
+        - { path: ^/forgot-password$, roles: PUBLIC_ACCESS }
+        - { path: ^/reset-password/, roles: PUBLIC_ACCESS }
         - { path: ^/kiosk/[0-9a-f-]+$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/kiosk/[0-9a-f-]+/(pin-login|password-login|forget-card)$, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/kiosk/[0-9a-f-]+/avatar/[0-9a-f-]+$, roles: PUBLIC_ACCESS, methods: [GET] }

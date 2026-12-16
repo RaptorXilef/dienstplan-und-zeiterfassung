@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Notifications\Domain\Mail;
 
-final readonly class FictionalEmailGuard
+use App\Contracts\Notifications\FictionalEmailCheckerInterface;
+
+final readonly class FictionalEmailGuard implements FictionalEmailCheckerInterface
 {
     private const array RESERVED_NON_ROUTABLE_SUFFIXES = [
         '.local',

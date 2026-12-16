@@ -567,5 +567,82 @@
                 {% endif %}
             </section>
         </div>
+
+        <section class="card">
+            <h2 class="label-with-tip">
+                <span>E-Mail-Benachrichtigungen</span>
+                {% include '_partials/_info_tip.html.twig' with {
+                    id: 'security-mail-preferences-overview',
+                    label: 'Persoenliche E-Mail-Benachrichtigungen',
+                    text: 'E-Mails werden nur zugestellt, wenn sowohl der E-Mail-Ausgang Ihrer Einrichtung bzw. Ihres Traegers den jeweiligen Ausloeser aktiviert hat als auch Ihre persoenliche Einstellung aktiv ist. In-App-Benachrichtigungen in der Glocke bleiben immer erhalten.'
+                } only %}
+            </h2>
+            <p class="text-muted">
+                Legen Sie fest, welche Benachrichtigungen zusaetzlich zur Glocke an Ihre E-Mail-Adresse (<code>{{ user.email }}</code>) gesendet werden duerfen.
+            </p>
+
+            {% if isFictionalLoginEmail %}
+                <div class="banner banner-warning" role="status">
+                    <div>
+                        Ihr Konto nutzt eine fiktive Traeger-Login-Adresse ohne Postfach. Benachrichtigungen erscheinen weiterhin in der Glocke.
+                    </div>
+                </div>
+            {% endif %}
+
+            <form method="post" action="{{ path('identity_security_mail_preferences') }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_mail_preferences') }}">
+
+                <label class="checkbox-field">
+                    <input
+                        type="checkbox"
+                        name="receive_notification_emails"
+                        value="1"
+                        {% if mailPreferences.receiveNotificationEmails %}checked{% endif %}
+                    >
+                    <span>Benachrichtigungen per E-Mail (Tauschanfragen, Zeitanpassung, offene Zeitkorrekturen)</span>
+                </label>
+
+                <label class="checkbox-field">
+                    <input
+                        type="checkbox"
+                        name="receive_request_decision_emails"
+                        value="1"
+                        {% if mailPreferences.receiveRequestDecisionEmails %}checked{% endif %}
+                    >
+                    <span>Entscheidungen zu Antraegen per E-Mail (Urlaub, Tausch, Zeitanpassung, Zeitkorrektur)</span>
+                </label>
+
+                <label class="checkbox-field">
+                    <input
+                        type="checkbox"
+                        name="receive_own_schedule_change_emails"
+                        value="1"
+                        {% if mailPreferences.receiveOwnScheduleChangeEmails %}checked{% endif %}
+                    >
+                    <span>Hinweis bei Aenderung meines Dienstplans per E-Mail</span>
+                </label>
+
+                <div class="label-with-tip">
+                    <label class="checkbox-field">
+                        <input
+                            type="checkbox"
+                            name="receive_schedule_publish_email"
+                            value="1"
+                            {% if mailPreferences.receiveSchedulePublishEmail %}checked{% endif %}
+                        >
+                        <span>Fertigen Wochendienstplan per E-Mail erhalten ("Fertigstellen &amp; Senden" - Opt-In)</span>
+                    </label>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'security-mail-schedule-publish-optin',
+                        label: 'Opt-In fuer fertigen Wochendienstplan',
+                        text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Fertigstellen & Senden" eine E-Mail mit ausschliesslich Ihren eigenen Dienstzeiten dieser Woche.'
+                    } only %}
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">E-Mail-Einstellungen speichern</button>
+                </div>
+            </form>
+        </section>
     {% endif %}
 {% endblock %}

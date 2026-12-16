@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Notifications\Domain\Mail;
+
+use App\Contracts\Notifications\MailRecipientProfile;
+use App\Contracts\Notifications\MailTriggerType;
+use App\Contracts\Notifications\NotificationType;
+
+final readonly class NotificationMailPolicy
+{
+    public function __construct(
+        private FictionalEmailGuard $fictionalEmailGuard = new FictionalEmailGuard(),
+    ) {
+    }
+
+    public function triggerForNotificationType(NotificationType $type): MailTriggerType
+    {
+        return match ($type) {
+            NotificationType::ShiftSwapRequested,
+            NotificationType::ShiftAdjustmentRequested,
+            NotificationType::TimeRecordEditConfirmationRequired => MailTriggerType::Notifications,
+            NotificationType::ShiftSwapApproved,
+            NotificationType::ShiftSwapRejected,
+            NotificationType::ShiftAdjustmentApproved,
+            NotificationType::ShiftAdjustmentRejected,
+            NotificationType::AbsenceRequestApproved,
+            NotificationType::AbsenceRequestRejected,
+            NotificationType::TimeCorrectionApproved,
+            NotificationType::TimeCorrectionRejected => MailTriggerType::RequestDecisions,
+            NotificationType::OwnScheduleChanged => MailTriggerType::OwnScheduleChanges,
+            NotificationType::SchedulePublished => MailTriggerType::SchedulePublish,
+        };
+    }
+
+    public function shouldSendEmail(
+        MailRecipientProfile $recipient,
+        MailTriggerType $trigger,
+        bool $scopeTriggerEnabled,
+        ?string $carrierShortCode,
+        ?string $carrierDomainSuffix,
+    ): bool {
+        if (!$recipient->isActive) {
+            return false;
+        }
+
+        if (!$scopeTriggerEnabled) {
+            return false;
+        }
+
+        if (!$recipient->preferences->allowsTrigger($trigger)) {
+            return false;
+        }
+
+        return !$this->fictionalEmailGuard->isFictionalOrNonRoutable(
+            email: $recipient->email,
+            carrierShortCode: $carrierShortCode,
+            carrierLoginDomainSuffix: $carrierDomainSuffix,
+        );
+    }
+}

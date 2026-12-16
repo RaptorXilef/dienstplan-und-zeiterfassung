@@ -7,12 +7,17 @@ namespace App\TimeTracking\Application\RetroactiveEdit;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\UserId;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
@@ -37,6 +42,8 @@ final readonly class RetroactivelyEditTimeRecordHandler
         private TimeRecordRevisionRepositoryInterface $revisionRepository,
         private ClockInterface $clock,
         private IdGeneratorInterface $idGenerator,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private RetroactiveEditValidator $validator = new RetroactiveEditValidator(),
         private TrackedWorkTimeCalculator $calculator = new TrackedWorkTimeCalculator(),
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
@@ -158,7 +165,51 @@ final readonly class RetroactivelyEditTimeRecordHandler
         $this->timeRecordRepository->save($record);
         $this->revisionRepository->save($revision);
 
+        $this->notifyEmployeeOfRetroactiveEdit(
+            facilityId: $command->facilityId,
+            staffId: $command->staffId,
+            workDate: $workDate,
+            editorDisplayName: $command->actor->getDisplayName(),
+            editorUserId: $command->actor->getActorUserId(),
+            reason: trim($command->reason),
+        );
+
         return $record;
+    }
+
+    private function notifyEmployeeOfRetroactiveEdit(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $workDate,
+        string $editorDisplayName,
+        UserId $editorUserId,
+        string $reason,
+    ): void {
+        if ($this->recipientLookup === null || $this->notificationDispatcher === null) {
+            return;
+        }
+
+        $recipientUserId = $this->recipientLookup->findUserIdForLinkedStaff($facilityId, $staffId);
+        if ($recipientUserId === null || $recipientUserId->equals($editorUserId)) {
+            return;
+        }
+
+        $formattedDate = $workDate->format('d.m.Y');
+        $body = sprintf(
+            '%s hat Ihre gestempelte Arbeitszeit am %s nachtraeglich korrigiert (Begruendung: %s). Bitte pruefen und bestaetigen Sie den Eintrag im Vier-Augen-Prinzip.',
+            $editorDisplayName,
+            $formattedDate,
+            $reason,
+        );
+
+        $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+            recipientUserId: $recipientUserId,
+            facilityId: $facilityId,
+            type: NotificationType::TimeRecordEditConfirmationRequired,
+            title: sprintf('Zeitkorrektur fuer %s bestaetigen', $formattedDate),
+            body: $body,
+            actionUrl: sprintf('/facilities/%s/time-tracking', $facilityId->toString()),
+        ));
     }
 
     private function parseWorkDate(string $workDateIso): \DateTimeImmutable

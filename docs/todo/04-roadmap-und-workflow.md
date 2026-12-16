@@ -123,7 +123,7 @@
 ### Phase 11A & 11B: Multi-Provider-E-Mail-Versand & Automatisierte Dienstplan-Zusendung
 
 - [x] **11A:** Multi-Provider-E-Mail-Infrastruktur (`symfony/mailer`, `symfony/http-client`, `symfony/html-sanitizer`), `NotificationsDomain`-Guard, 3-Stufen-Konfigurationshierarchie (Einrichtung -> Traeger -> optionaler, durch Superadmin sperrbarer globaler Fallback), 6 Treiber (`smtp`, `smtp_oauth2`, `microsoft_graph`, `brevo_api`, `resend_api`, `sendmail`), AES-256-GCM-Verschluesselung aller Mail-Secrets inkl. automatischer Schluesselrotation (`SecretEncryptorInterface` & `SecretRotationParticipantInterface`), SSRF-/Fiktiv-Adress-Schutz sowie CSRF-/Voter-geschuetzter Test-Mail-Diagnose
-- [ ] **11B:** Ereignisgesteuerter Mail-Versand ueber die 5 Trigger (Benachrichtigungen, Antragsentscheidungen, eigene Dienstplanaenderungen, Dienstplan "Fertigstellen & Senden" mit Nutzer-Opt-In unter `/account/security`, optionales "Passwort vergessen")
+- [x] **11B:** Ereignisgesteuerter Mail-Versand ueber die 5 Trigger (Benachrichtigungen inkl. Vier-Augen-Zeitkorrektur, Antragsentscheidungen, eigene Dienstplanaenderungen per Diff, Dienstplan "Fertigstellen & Senden" mit Nutzer-Opt-In unter `/account/security` und strenger Datenisolation, optionales Self-Service "Passwort vergessen" mit 60-Min-SHA-256-Einmal-Token, Rate-Limiting, Non-Enumeration & MFA-Erhalt)
 - [x] Spezifikation & Fortschritt siehe `docs/todo/08-benachrichtigungen-und-mailversand.md` Abschnitte 2 & 3
 
 ### Spaetere optionale Ausbaustufen (Backlog)

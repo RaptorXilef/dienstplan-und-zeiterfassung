@@ -171,6 +171,11 @@
                             <button type="button" class="btn btn-secondary" data-schedule-fill-remaining>Rest automatisch ergaenzen</button>
                         {% endif %}
                         <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
+                        {% if not isFileZipMode %}
+                            <button type="button" class="btn btn-secondary" data-schedule-publish-open>Fertigstellen &amp; Senden</button>
+                        {% else %}
+                            <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Fertigstellen &amp; Senden</button>
+                        {% endif %}
                         <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
                         <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
                     </div>
@@ -996,6 +1001,43 @@
                 <button type="button" class="btn btn-secondary" data-dialog-close>Hier bleiben</button>
             </div>
         </dialog>
+
+        {% if not isFileZipMode %}
+            <dialog id="schedule-publish-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-publish-title">
+                <h2 id="schedule-publish-title">Dienstplan KW {{ schedule.weekNumber }}/{{ schedule.year }} fertigstellen &amp; senden</h2>
+                <div class="alert alert-warning" role="alert" data-publish-unsaved-warning hidden>
+                    Es gibt noch ungespeicherte Aenderungen in der Tabelle. Bitte klicken Sie zuerst auf "Woche speichern", damit alle Mitarbeitenden den aktuellen Stand erhalten.
+                </div>
+                <p class="text-muted">
+                    Alle aktiven verknuepften Mitarbeitenden Ihres Planungsbereichs erhalten eine In-App-Benachrichtigung in der Glocke. Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt zusaetzlich ausschliesslich seine eigenen Dienstzeiten per E-Mail.
+                </p>
+                <form
+                    method="post"
+                    action="{{ path('app_schedule_publish', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+                    class="form-stack"
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token(publishCsrfTokenId) }}">
+                    <input type="hidden" name="area" value="{{ schedule.selectedAreaId ?? '' }}">
+                    <input type="hidden" name="detail" value="{{ schedule.detailLevel }}">
+
+                    <div class="form-field">
+                        <label for="schedule-publish-note">Kurze Nachricht an das Team (optional, max. 300 Zeichen)</label>
+                        <textarea
+                            id="schedule-publish-note"
+                            name="publish_note"
+                            rows="3"
+                            maxlength="300"
+                            placeholder="z. B. Bitte Dienstzeiten pruefen - Teammeeting am Mittwoch um 14:00 Uhr."
+                        ></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Jetzt veroeffentlichen &amp; senden</button>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                </form>
+            </dialog>
+        {% endif %}
     {% endif %}
 
     {% if canUseDirectShiftActions %}

@@ -50,6 +50,9 @@ enum SecurityAuditAction: string
     case MailConfigDeleted = 'mail.config_deleted';
     case MailConfigTestSent = 'mail.config_test_sent';
     case MailGlobalFallbackToggled = 'mail.global_fallback_toggled';
+    case PasswordResetRequested = 'account.password_reset_requested';
+    case PasswordResetCompleted = 'account.password_reset_completed';
+    case MailPreferencesUpdated = 'account.mail_preferences_updated';
 
     public function label(): string
     {
@@ -98,6 +101,9 @@ enum SecurityAuditAction: string
             self::MailConfigDeleted => 'E-Mail-Ausgangskonfiguration zurueckgesetzt',
             self::MailConfigTestSent => 'E-Mail-Verbindungstest ausgefuehrt',
             self::MailGlobalFallbackToggled => 'Globalen E-Mail-Fallback umgeschaltet',
+            self::PasswordResetRequested => 'Passwort-Reset per E-Mail angefordert',
+            self::PasswordResetCompleted => 'Passwort ueber Reset-Link neu gesetzt',
+            self::MailPreferencesUpdated => 'Persoenliche E-Mail-Benachrichtigungen aktualisiert',
         };
     }
 }

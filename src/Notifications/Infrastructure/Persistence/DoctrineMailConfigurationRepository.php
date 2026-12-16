@@ -43,6 +43,21 @@ final readonly class DoctrineMailConfigurationRepository implements MailConfigur
         return $entity;
     }
 
+    public function findAllActive(): array
+    {
+        /** @var list<MailConfigurationEntity> $entities */
+        $entities = $this->entityManager->createQueryBuilder()
+            ->select('mc')
+            ->from(MailConfigurationEntity::class, 'mc')
+            ->where('mc.isActive = :active')
+            ->setParameter('active', true)
+            ->orderBy('mc.scopeKey', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
     public function findAllWithEncryptedSecrets(): array
     {
         /** @var list<MailConfigurationEntity> $entities */
