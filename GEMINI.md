@@ -33,15 +33,16 @@
   1. `composer cs-fix`
   2. `composer cs-check`
   3. `composer analyse`
-  4. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur dann ausfuehren, wenn `composer test` fehlgeschlagen ist oder Coverage-Daten zur Fehleranalyse benoetigt werden)
-  5. `npm run fix:biome`
-  6. `npm run chk:biome`
-  7. `npm run typecheck`
-  8. `npm run chk:unused`
-  9. `npm run build`
-  Wenn alles Fehlerfrei ist zum Abschluss des Updates:
-  10.  `composer db:migrate --no-interaction`
-  11.  `composer cache:clear`
+  4. `composer deptrac`
+  5. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur dann ausfuehren, wenn `composer test` fehlgeschlagen ist oder Coverage-Daten zur Fehleranalyse benoetigt werden)
+  6. `npm run fix:biome`
+  7. `npm run chk:biome`
+  8. `npm run typecheck`
+  9. `npm run chk:unused`
+  10. `npm run build`
+- Wenn alles Fehlerfrei ist zum Abschluss des Updates:
+  11. `composer db:migrate`
+  12. `composer cache:clear`
 - Neue Domaenenlogik (insbesondere Zeit-, Pausen-, Ueberstunden- und Schichtregeln) sowie Export-/Import-Roundtrips immer mit PHPUnit-Tests in `tests/` absichern.
 - Am Ende jeder Aufgabe eine Git-Commit-Message im Format `feat/fix/refactor(scope): ...` mit `[EN]`- und `[DE]`-Erklaerung vorschlagen.
 - Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich ASCII-Bindestriche (`-`) statt typografischer Gedankenstriche.
@@ -54,4 +55,8 @@
 
 ## Hinweis
 
-- Lies niemals Dateien aus `.notizen/` oder `_Notizen`
+- Lies niemals Dateien aus `.notizen/` oder `_Notizen`.
+- Dateien in `docs/todo/` sind das historische Projektarchiv:
+  - Neue Punkte oder Dateien duerfen bei Bedarf ergaenzt werden.
+  - Bestehende Inhalte duerfen niemals ohne ausdrueckliche Erlaubnis veraendert oder geloescht werden. Falls etwas durch ein Update nicht mehr stimmt, frage mich explizit um Erlaubnis und nenne genau, was du aendern moechtest. Aktualität ist hier sehr wichtig.
+- Halte bei Aenderungen die Dokumentation in `docs/` auf dem Laufenden. Kuerzungen sind unerwuenscht, eine detaillierte Dokumentation wird bevorzugt.
