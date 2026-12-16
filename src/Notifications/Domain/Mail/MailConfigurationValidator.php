@@ -88,11 +88,7 @@ final readonly class MailConfigurationValidator
             }
         }
 
-        if (!str_contains($host, '.')) {
-            return false;
-        }
-
-        return true;
+        return str_contains($host, '.');
     }
 
     /**

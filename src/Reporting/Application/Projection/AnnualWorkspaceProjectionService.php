@@ -440,11 +440,8 @@ final readonly class AnnualWorkspaceProjectionService
         }
 
         $category = $this->catalog->classify($scheduleRecord?->dayNote);
-        if ($category === AbsenceCategory::FullPaid) {
-            return false;
-        }
 
-        return true;
+        return $category !== AbsenceCategory::FullPaid;
     }
 
     /**
@@ -491,8 +488,8 @@ final readonly class AnnualWorkspaceProjectionService
             note: $scheduleRecord?->dayNote,
             facilityDayInfo: $facilityDayNotice,
             manualBreakCorrection: Minutes::fromInt($breakAdjustment),
-            manualOvertimeCorrectionDecimalHours: $scheduleRecord !== null ? $scheduleRecord->manualOvertimeCorrectionDecimal : 0.0,
-            manualOvertimeCorrectionTime: Minutes::fromInt($scheduleRecord !== null ? $scheduleRecord->manualOvertimeCorrectionMinutes : 0),
+            manualOvertimeCorrectionDecimalHours: $scheduleRecord->manualOvertimeCorrectionDecimal ?? 0.0,
+            manualOvertimeCorrectionTime: Minutes::fromInt($scheduleRecord->manualOvertimeCorrectionMinutes ?? 0),
             overrideWeeklyTargetHours: $scheduleRecord?->weeklyHoursOverride,
             isYouthOverride: $isMinor,
             isInactiveDay: !$isActiveDay,

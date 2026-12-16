@@ -13,7 +13,7 @@ final readonly class SetupTokenPolicy
     private string $normalizedToken;
 
     public function __construct(
-        #[Autowire('%kernel.environment%')]
+        #[Autowire(param: 'kernel.environment')]
         private string $appEnv,
         #[Autowire('%env(default::APP_SETUP_TOKEN)%')]
         ?string $configuredToken = null,

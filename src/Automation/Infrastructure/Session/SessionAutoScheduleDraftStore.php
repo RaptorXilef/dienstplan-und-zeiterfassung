@@ -299,11 +299,11 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                                     startMinute: is_int($eventRaw['start_minute'] ?? null) ? $eventRaw['start_minute'] : null,
                                     endHour: is_int($eventRaw['end_hour'] ?? null) ? $eventRaw['end_hour'] : null,
                                     endMinute: is_int($eventRaw['end_minute'] ?? null) ? $eventRaw['end_minute'] : null,
-                                    countsInGroupCoverage: is_bool($eventRaw['counts_in_group_coverage'] ?? null) ? $eventRaw['counts_in_group_coverage'] : false,
+                                    countsInGroupCoverage: is_bool($eventRaw['counts_in_group_coverage'] ?? null) && $eventRaw['counts_in_group_coverage'],
                                     targetAreaId: $targetAreaRaw !== null ? AreaId::fromString($targetAreaRaw) : null,
                                     note: is_string($eventRaw['note'] ?? null) ? $eventRaw['note'] : null,
                                     privateNote: is_string($eventRaw['private_note'] ?? null) ? $eventRaw['private_note'] : null,
-                                    enteredByEmployee: is_bool($eventRaw['entered_by_employee'] ?? null) ? $eventRaw['entered_by_employee'] : false,
+                                    enteredByEmployee: is_bool($eventRaw['entered_by_employee'] ?? null) && $eventRaw['entered_by_employee'],
                                     createdByDisplayName: is_string($eventRaw['created_by_display_name'] ?? null) ? $eventRaw['created_by_display_name'] : null,
                                 );
                             }
@@ -336,7 +336,7 @@ final readonly class SessionAutoScheduleDraftStore implements AutoScheduleDraftS
                         staffId: StaffId::fromString($rowRaw['staff_id']),
                         days: $days,
                         weeklyWorkDaysOverride: is_int($rowRaw['weekly_work_days_override'] ?? null) ? $rowRaw['weekly_work_days_override'] : null,
-                        extraRowVisible: is_bool($rowRaw['extra_row_visible'] ?? null) ? $rowRaw['extra_row_visible'] : false,
+                        extraRowVisible: is_bool($rowRaw['extra_row_visible'] ?? null) && $rowRaw['extra_row_visible'],
                     );
                 }
             }

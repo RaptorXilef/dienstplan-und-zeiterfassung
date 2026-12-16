@@ -10,6 +10,7 @@ use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Application\SystemOperations\MaintenanceAction;
+use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
 use App\Identity\Domain\Security\RecoveryCodeGenerator;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
@@ -273,8 +274,8 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
             $connection->executeStatement('PRAGMA foreign_keys = ON');
         }
 
-        /** @var \App\Identity\Application\SystemOperations\MigrationRunnerInterface $migrationRunner */
-        $migrationRunner = static::getContainer()->get(\App\Identity\Application\SystemOperations\MigrationRunnerInterface::class);
+        /** @var MigrationRunnerInterface $migrationRunner */
+        $migrationRunner = static::getContainer()->get(MigrationRunnerInterface::class);
         $migrationRunner->migrateToLatest();
 
         $superAdmin = $this->createUser(

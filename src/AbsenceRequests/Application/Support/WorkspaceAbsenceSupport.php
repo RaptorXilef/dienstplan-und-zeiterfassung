@@ -169,7 +169,7 @@ final readonly class WorkspaceAbsenceSupport
         AbsenceRequestType $type,
         ?TimeRange $hourlyWindow = null,
     ): void {
-        foreach ($snapshotsByYear as $year => $snapshot) {
+        foreach ($snapshotsByYear as $snapshot) {
             $updated = $type === AbsenceRequestType::OvertimeReductionHourly && $hourlyWindow !== null
                 ? $this->scheduleApplier->applyHourlyOvertimeReduction($snapshot, $staffId, $workdays, $hourlyWindow)
                 : $this->scheduleApplier->applyFullDayAbsence($snapshot, $staffId, $workdays, $type->canonicalDayNote());

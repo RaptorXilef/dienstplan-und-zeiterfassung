@@ -8,10 +8,12 @@ use App\TimeTracking\Domain\RetroactiveEditInput;
 use App\TimeTracking\Domain\RetroactiveEditValidationException;
 use App\TimeTracking\Domain\RetroactiveEditValidator;
 use App\TimeTracking\Domain\TimeInterval;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use PHPUnit\Framework\TestCase;
 
 final class RetroactiveEditValidatorTest extends TestCase
 {
+    #[DoesNotPerformAssertions]
     public function testValidRetroactiveEditPasses(): void
     {
         $validator = new RetroactiveEditValidator();
@@ -43,8 +45,6 @@ final class RetroactiveEditValidatorTest extends TestCase
             previousBreaks: [],
             previousStampedBreakMinutes: 30,
         );
-
-        $this->addToAssertionCount(1);
     }
 
     public function testTooShortReasonIsRejected(): void

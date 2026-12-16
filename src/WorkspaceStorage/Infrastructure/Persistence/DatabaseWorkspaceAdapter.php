@@ -7,6 +7,7 @@ namespace App\WorkspaceStorage\Infrastructure\Persistence;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\FacilityId;
@@ -57,7 +58,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         );
 
         $staffMembers = array_map(
-            static fn (StaffMemberEntity $entity): \App\Contracts\Workspace\StaffMemberRecord => $entity->toRecord(),
+            static fn (StaffMemberEntity $entity): StaffMemberRecord => $entity->toRecord(),
             $staffEntities,
         );
 

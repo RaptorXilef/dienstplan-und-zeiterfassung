@@ -18,6 +18,7 @@ use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
@@ -123,7 +124,7 @@ final readonly class BuildAreaScheduleHandler
         }
 
         $weekRecord = $this->findWeekRecord($snapshot->weeks, $isoWeek->week);
-        $facilityNotices = $weekRecord !== null ? $weekRecord->facilityDayNotices : [];
+        $facilityNotices = $weekRecord->facilityDayNotices ?? [];
 
         /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
         $rowsByStaffId = [];
@@ -263,7 +264,7 @@ final readonly class BuildAreaScheduleHandler
         array $allAreaNamesById,
         array $rowsByStaffId,
         BuildAreaScheduleQuery $query,
-        ?\App\SharedKernel\Domain\CarrierId $facilityCarrierId = null,
+        ?CarrierId $facilityCarrierId = null,
     ): AreaGroupView {
         /** @var array<int, int> $dutyCountByDay */
         $dutyCountByDay = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];

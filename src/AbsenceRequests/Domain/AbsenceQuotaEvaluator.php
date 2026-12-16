@@ -326,9 +326,7 @@ final readonly class AbsenceQuotaEvaluator
 
         $rollingAccount = $this->absenceCatalog->rollingAccountType($note);
         if (
-            $rollingAccount === RollingAccountType::Vacation
-            || $rollingAccount === RollingAccountType::Azv
-            || $rollingAccount === RollingAccountType::Regeneration
+            in_array($rollingAccount, [RollingAccountType::Vacation, RollingAccountType::Azv, RollingAccountType::Regeneration], true)
         ) {
             return true;
         }

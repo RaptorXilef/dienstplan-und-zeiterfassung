@@ -8,6 +8,7 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\CarrierSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Notifications\EffectiveMailConfigStatus;
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\MailTriggerSettings;
@@ -516,7 +517,7 @@ final class MailSettingsController extends AbstractController
         string $pageSubtitle,
         string $scopeDisplayLabel,
         ?MailConfigurationEntity $config,
-        \App\Contracts\Notifications\EffectiveMailConfigStatus $effectiveStatus,
+        EffectiveMailConfigStatus $effectiveStatus,
         string $saveRoute,
         string $testRoute,
         string $resetRoute,
@@ -532,8 +533,8 @@ final class MailSettingsController extends AbstractController
             MailScopeType::Facility => 'facility_'.$scopeTargetId,
         };
 
-        $transportSettings = $config !== null ? $config->getTransportSettings() : new MailTransportSettings(smtpPort: 587);
-        $triggerSettings = $config !== null ? $config->getTriggerSettings() : MailTriggerSettings::allDisabled();
+        $transportSettings = $config?->getTransportSettings() ?? new MailTransportSettings(smtpPort: 587);
+        $triggerSettings = $config?->getTriggerSettings() ?? MailTriggerSettings::allDisabled();
         $secretPresence = $this->mailConfigService->getStoredSecretPresence($config);
         $hasSavedConfig = $config !== null && trim($config->getFromEmail()) !== '';
 

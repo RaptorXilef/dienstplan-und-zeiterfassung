@@ -59,7 +59,7 @@ final class SystemMaintenanceController extends AbstractController
         private readonly EmergencyBreachResetHandler $emergencyBreachResetHandler,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly CsrfTokenManagerInterface $csrfTokenManager,
-        #[Autowire('%kernel.environment%')]
+        #[Autowire(param: 'kernel.environment')]
         private readonly string $appEnv,
     ) {
     }

@@ -188,7 +188,7 @@ class TimeRecordEntity
     public function getSegments(): array
     {
         return array_map(
-            static fn (array $item): TimeInterval => TimeInterval::fromArray($item),
+            TimeInterval::fromArray(...),
             $this->segmentsJson,
         );
     }
@@ -199,7 +199,7 @@ class TimeRecordEntity
     public function getBreaks(): array
     {
         return array_map(
-            static fn (array $item): TimeInterval => TimeInterval::fromArray($item),
+            TimeInterval::fromArray(...),
             $this->breaksJson,
         );
     }
@@ -212,7 +212,7 @@ class TimeRecordEntity
         $source = $this->physicalSegmentsJson ?? $this->segmentsJson;
 
         return array_map(
-            static fn (array $item): TimeInterval => TimeInterval::fromArray($item),
+            TimeInterval::fromArray(...),
             $source,
         );
     }
@@ -225,7 +225,7 @@ class TimeRecordEntity
         $source = $this->physicalBreaksJson ?? $this->breaksJson;
 
         return array_map(
-            static fn (array $item): TimeInterval => TimeInterval::fromArray($item),
+            TimeInterval::fromArray(...),
             $source,
         );
     }

@@ -72,9 +72,7 @@ final readonly class LoadAutoScheduleViewHandler
         }
 
         foreach ($snapshot->areas as $area) {
-            if (!isset($areaNamesById[$area->id->toString()])) {
-                $areaNamesById[$area->id->toString()] = $area->name;
-            }
+            $areaNamesById[$area->id->toString()] ??= $area->name;
         }
 
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes();
@@ -82,8 +80,6 @@ final readonly class LoadAutoScheduleViewHandler
             $snapshot->staffMembers,
             static fn (StaffMemberRecord $staff): bool => $staff->isActive,
         ));
-
-        $storedDraft = null;
         if ($requestedDraftId !== null && trim($requestedDraftId) !== '') {
             $storedDraft = $this->draftStore->load($facility->id, $facility->planningYear, trim($requestedDraftId));
         } else {
@@ -133,8 +129,8 @@ final readonly class LoadAutoScheduleViewHandler
             workspaceLoaded: true,
             isDirty: $this->workspaceRepository->isDirty($facility->id, $facility->planningYear),
             weeksInYear: $weeksInYear,
-            defaultFromWeek: $draftResult !== null ? $draftResult->fromWeek : $defaultWeek,
-            defaultToWeek: $draftResult !== null ? $draftResult->toWeek : $defaultWeek,
+            defaultFromWeek: $draftResult->fromWeek ?? $defaultWeek,
+            defaultToWeek: $draftResult->toWeek ?? $defaultWeek,
             config: $config,
             activeStaff: $activeStaff,
             areaNamesById: $areaNamesById,

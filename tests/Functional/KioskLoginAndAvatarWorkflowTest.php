@@ -29,6 +29,7 @@ use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\SecurityAuditLogEntity;
 use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
@@ -111,7 +112,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             facilityId: $facility->getId(),
             linkedStaffId: $bertaStaffId,
         );
-        $anton = $this->createUser(
+        $this->createUser(
             email: '5678@jus.de',
             displayName: 'Anton Anker',
             plainPassword: 'Password12345!',
@@ -329,7 +330,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
         $clock->setNow(new \DateTimeImmutable('2027-01-11 08:02:00', $utc));
         $this->client->submit($punchCrawler->selectButton('Pause beenden')->form());
         self::assertResponseRedirects($punchUrl);
-        $punchCrawler = $this->client->followRedirect();
+        $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
         // Strict Punch-Only Route Blocking: ALL other app routes MUST return 403 Forbidden!
@@ -411,7 +412,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
         $recentLogs = $auditRepo->findLatest(50, SecurityAuditAction::KioskPinLoginFailed->value);
         $failedPinLogs = array_filter(
             $recentLogs,
-            static fn ($entry): bool => $entry->getAction() === SecurityAuditAction::KioskPinLoginFailed->value
+            static fn (SecurityAuditLogEntity $entry): bool => $entry->getAction() === SecurityAuditAction::KioskPinLoginFailed->value
                 && $entry->getTargetId() === $erika->getIdString(),
         );
         self::assertGreaterThanOrEqual(6, count($failedPinLogs));

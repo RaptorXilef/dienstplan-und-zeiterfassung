@@ -27,7 +27,7 @@ final class DelegatingWorkspaceRepositoryTest extends TestCase
         $summaryA = new FacilitySummary($facilityA, 'Kita DB', FacilityType::Kita, 2026, FacilityStorageMode::Database);
         $summaryB = new FacilitySummary($facilityB, 'Hort ZIP', FacilityType::Hort, 2026, FacilityStorageMode::FileZip);
 
-        $directory = new class([$summaryA, $summaryB]) implements FacilityDirectoryInterface {
+        $directory = new readonly class([$summaryA, $summaryB]) implements FacilityDirectoryInterface {
             /**
              * @param list<FacilitySummary> $summaries
              */
@@ -132,7 +132,7 @@ final class DelegatingWorkspaceRepositoryTest extends TestCase
             /** @var array<string, bool> */
             private array $dirty = [];
 
-            public function __construct(private bool $trackDirty)
+            public function __construct(private readonly bool $trackDirty)
             {
             }
 

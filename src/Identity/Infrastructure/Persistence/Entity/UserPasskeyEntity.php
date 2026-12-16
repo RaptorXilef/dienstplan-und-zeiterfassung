@@ -89,7 +89,7 @@ class UserPasskeyEntity
         $this->rename($label);
         $this->signCount = $signCount;
         $this->transports = array_values(array_unique(array_filter(
-            array_map(static fn (string $t): string => trim($t), $transports),
+            array_map(trim(...), $transports),
             static fn (string $t): bool => $t !== '',
         )));
         $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));

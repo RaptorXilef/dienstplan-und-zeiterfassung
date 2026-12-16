@@ -339,13 +339,13 @@ final class LoadWeekScheduleHandlerTest extends TestCase
      */
     private function createFacilityDirectory(FacilitySummary $facility, array $areas): FacilityDirectoryInterface
     {
-        return new class($facility, $areas) implements FacilityDirectoryInterface {
+        return new readonly class($facility, $areas) implements FacilityDirectoryInterface {
             /**
              * @param list<FacilityAreaSummary> $areas
              */
             public function __construct(
-                private readonly FacilitySummary $facility,
-                private readonly array $areas,
+                private FacilitySummary $facility,
+                private array $areas,
             ) {
             }
 
@@ -378,9 +378,9 @@ final class LoadWeekScheduleHandlerTest extends TestCase
 
     private function createWorkspaceRepository(?WorkspaceSnapshot $snapshot): PlanningWorkspaceRepositoryInterface
     {
-        return new class($snapshot) implements PlanningWorkspaceRepositoryInterface {
+        return new readonly class($snapshot) implements PlanningWorkspaceRepositoryInterface {
             public function __construct(
-                private readonly ?WorkspaceSnapshot $snapshot,
+                private ?WorkspaceSnapshot $snapshot,
             ) {
             }
 
@@ -418,15 +418,15 @@ final class LoadWeekScheduleHandlerTest extends TestCase
         ?StaffId $linkedStaffId = null,
         array $allowedAreaIds = [],
     ): AuthenticatedActorInterface {
-        return new class($role, $facilityId, $linkedStaffId, $allowedAreaIds) implements AuthenticatedActorInterface {
+        return new readonly class($role, $facilityId, $linkedStaffId, $allowedAreaIds) implements AuthenticatedActorInterface {
             /**
              * @param list<AreaId> $allowedAreaIds
              */
             public function __construct(
-                private readonly UserRole $role,
-                private readonly FacilityId $facilityId,
-                private readonly ?StaffId $linkedStaffId,
-                private readonly array $allowedAreaIds,
+                private UserRole $role,
+                private FacilityId $facilityId,
+                private ?StaffId $linkedStaffId,
+                private array $allowedAreaIds,
             ) {
             }
 

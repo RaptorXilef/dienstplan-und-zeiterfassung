@@ -18,6 +18,7 @@ use App\TimeTracking\Application\View\TimeRecordViewFormatter;
 use App\TimeTracking\Domain\ManagementAlertEvaluator;
 use App\TimeTracking\Domain\ManagementAlertRecordInput;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
 final readonly class LoadFacilityTimeTrackingOverviewHandler
 {
@@ -120,7 +121,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             : [];
 
         $recordIds = array_map(
-            static fn ($record): string => $record->getId(),
+            static fn (TimeRecordEntity $record): string => $record->getId(),
             $records,
         );
         $revisionsByRecordId = $this->revisionRepository->findByTimeRecordIds($recordIds);

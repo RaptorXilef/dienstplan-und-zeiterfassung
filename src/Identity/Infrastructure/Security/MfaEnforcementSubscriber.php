@@ -184,10 +184,7 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
 
     private function isAllowedDuringMfaChallenge(string $path): bool
     {
-        return $path === '/mfa/verify'
-            || $path === '/mfa/passkey/options'
-            || $path === '/mfa/passkey/verify'
-            || $path === '/logout';
+        return in_array($path, ['/mfa/verify', '/mfa/passkey/options', '/mfa/passkey/verify', '/logout'], true);
     }
 
     private function isAllowedDuringMandatorySetup(string $path): bool

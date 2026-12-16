@@ -450,7 +450,7 @@ final class AutoScheduleController extends AbstractController
     {
         $result = [];
         foreach ($rawMap as $dayKey => $rawValue) {
-            if (!is_int($dayKey) && !ctype_digit((string) $dayKey)) {
+            if (!is_int($dayKey) && !ctype_digit($dayKey)) {
                 continue;
             }
             $day = (int) $dayKey;

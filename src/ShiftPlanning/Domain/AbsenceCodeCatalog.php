@@ -259,9 +259,8 @@ final readonly class AbsenceCodeCatalog
 
         $normalized = (string) preg_replace('/\b0[.,]25$/', '0,25', $ascii);
         $normalized = (string) preg_replace('/\b0[.,]50?$/', '0,50', $normalized);
-        $normalized = (string) preg_replace('/\b0[.,]75$/', '0,75', $normalized);
 
-        return $normalized;
+        return (string) preg_replace('/\b0[.,]75$/', '0,75', $normalized);
     }
 
     public function classify(?string $note): ?AbsenceCategory

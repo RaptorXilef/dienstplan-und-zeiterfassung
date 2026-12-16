@@ -14,6 +14,7 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
@@ -121,7 +122,7 @@ final readonly class SubmitAbsenceRequestHandler
         );
 
         $ruleDefinitions = array_map(
-            static fn (AbsenceQuotaRuleEntity $rule) => $rule->toDefinition(),
+            static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
             $this->quotaRuleRepository->findByFacility($command->facilityId),
         );
 

@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Facility\Application\KeywordColorDefaults;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
@@ -83,7 +84,7 @@ final class FacilityEntityTest extends TestCase
         self::assertSame('EG / Nestgruppe', $area1->getName());
 
         $facility->reorderAreas([$area3Id, $area1Id, $area2Id]);
-        $orderedNames = array_map(static fn ($area): string => $area->getName(), $facility->getAreas());
+        $orderedNames = array_map(static fn (FacilityAreaEntity $area): string => $area->getName(), $facility->getAreas());
         self::assertSame(['Kueche', 'EG / Nestgruppe', '1. OG / Elementar'], $orderedNames);
 
         $facility->removeArea($area2Id);

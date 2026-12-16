@@ -13,6 +13,7 @@ use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\MailTriggerSettings;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Notifications\UserMailPreferences;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -612,7 +613,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $userRepo = static::getContainer()->get(UserRepositoryInterface::class);
         $managedA = $userRepo->findById($employeeA->getId());
         self::assertNotNull($managedA);
-        $managedA->setMailPreferences(new \App\Contracts\Notifications\UserMailPreferences(
+        $managedA->setMailPreferences(new UserMailPreferences(
             receiveNotificationEmails: true,
             receiveRequestDecisionEmails: true,
             receiveOwnScheduleChangeEmails: true,
@@ -705,7 +706,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         );
 
         // 1) When PasswordReset is disabled, /login hides "Passwort vergessen?" link
-        $loginCrawlerDisabled = $this->client->request('GET', '/login');
+        $this->client->request('GET', '/login');
         self::assertResponseIsSuccessful();
         self::assertStringNotContainsString('Passwort vergessen?', (string) $this->client->getResponse()->getContent());
 
@@ -747,7 +748,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         );
         $mailRepo->save($managedConfig);
 
-        $loginCrawlerEnabled = $this->client->request('GET', '/login');
+        $this->client->request('GET', '/login');
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('Passwort vergessen?', (string) $this->client->getResponse()->getContent());
 

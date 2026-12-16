@@ -36,6 +36,7 @@ use App\Reporting\Application\YearRollover\PreviewYearRolloverQuery;
 use App\Reporting\Application\YearRollover\YearRolloverOptions;
 use App\Reporting\Application\YearRolloverConflictException;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -607,7 +608,7 @@ final class ReportingController extends AbstractController
      */
     private function buildNavigationPermissions(
         FacilityId $facilityId,
-        ?\App\SharedKernel\Domain\CarrierId $carrierId = null,
+        ?CarrierId $carrierId = null,
         bool $timeTrackingEnabled = false,
     ): array {
         $subject = FacilityAccessSubject::forFacility($facilityId, $carrierId);

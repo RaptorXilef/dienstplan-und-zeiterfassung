@@ -38,9 +38,7 @@ final readonly class UserMailPreferences
             receiveOwnScheduleChangeEmails: array_key_exists('receive_own_schedule_change_emails', $data)
                 ? (bool) $data['receive_own_schedule_change_emails']
                 : true,
-            receiveSchedulePublishEmail: array_key_exists('receive_schedule_publish_email', $data)
-                ? (bool) $data['receive_schedule_publish_email']
-                : false,
+            receiveSchedulePublishEmail: array_key_exists('receive_schedule_publish_email', $data) && (bool) $data['receive_schedule_publish_email'],
         );
     }
 

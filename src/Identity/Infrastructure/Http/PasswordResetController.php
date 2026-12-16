@@ -18,6 +18,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 final class PasswordResetController extends AbstractController
 {
     public const string GENERIC_REQUEST_CONFIRMATION = 'Falls fuer diese E-Mail-Adresse ein aktives Konto existiert und der Passwort-Reset fuer Ihren Bereich freigegeben ist, wurde soeben ein Link zum Zuruecksetzen gesendet (gueltig fuer 60 Minuten).';
+    private const string CSRF_REFRESHED_NOTICE = 'Die Sitzung ist abgelaufen und wurde automatisch aktualisiert. Bitte senden Sie das Formular erneut ab.';
 
     public function __construct(
         private readonly PasswordResetService $passwordResetService,
@@ -38,29 +39,32 @@ final class PasswordResetController extends AbstractController
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('identity_forgot_password', $request->request->getString('_token'))) {
-                $errorMessage = 'Ungueltiges Sicherheits-Token. Bitte versuchen Sie es erneut.';
-                $statusCode = Response::HTTP_BAD_REQUEST;
+                $this->addFlash('warning', self::CSRF_REFRESHED_NOTICE);
+                $redirect = $this->redirectToRoute('identity_forgot_password', [], Response::HTTP_SEE_OTHER);
+                $redirect->headers->set('Cache-Control', 'no-store, private');
+
+                return $redirect;
+            }
+
+            $clientIp = $request->getClientIp() ?? 'unknown';
+            $rawEmail = $request->request->getString('email');
+
+            if (!$this->rateLimiter->consumeIpQuota($clientIp)) {
+                $errorMessage = 'Zu viele Anfragen in kurzer Zeit. Bitte warten Sie einige Minuten und versuchen Sie es erneut.';
+                $statusCode = Response::HTTP_TOO_MANY_REQUESTS;
             } else {
-                $clientIp = $request->getClientIp() ?? 'unknown';
-                $rawEmail = $request->request->getString('email');
+                $submitted = true;
 
-                if (!$this->rateLimiter->consumeIpQuota($clientIp)) {
-                    $errorMessage = 'Zu viele Anfragen in kurzer Zeit. Bitte warten Sie einige Minuten und versuchen Sie es erneut.';
-                    $statusCode = Response::HTTP_TOO_MANY_REQUESTS;
-                } else {
-                    $submitted = true;
-
-                    if ($this->rateLimiter->consumeEmailQuota($rawEmail)) {
-                        $this->passwordResetService->requestReset(
-                            rawEmail: $rawEmail,
-                            clientIp: $clientIp,
-                            resetUrlBuilder: fn (string $rawToken): string => $this->generateUrl(
-                                'identity_reset_password',
-                                ['token' => $rawToken],
-                                UrlGeneratorInterface::ABSOLUTE_URL,
-                            ),
-                        );
-                    }
+                if ($this->rateLimiter->consumeEmailQuota($rawEmail)) {
+                    $this->passwordResetService->requestReset(
+                        rawEmail: $rawEmail,
+                        clientIp: $clientIp,
+                        resetUrlBuilder: fn (string $rawToken): string => $this->generateUrl(
+                            'identity_reset_password',
+                            ['token' => $rawToken],
+                            UrlGeneratorInterface::ABSOLUTE_URL,
+                        ),
+                    );
                 }
             }
         }
@@ -89,9 +93,15 @@ final class PasswordResetController extends AbstractController
 
         if ($request->isMethod('POST')) {
             if (!$this->isCsrfTokenValid('identity_reset_password', $request->request->getString('_token'))) {
-                $errorMessage = 'Ungueltiges Sicherheits-Token. Bitte versuchen Sie es erneut.';
-                $statusCode = Response::HTTP_BAD_REQUEST;
-            } elseif (!$tokenValid) {
+                $this->addFlash('warning', self::CSRF_REFRESHED_NOTICE);
+                $redirect = $this->redirectToRoute('identity_reset_password', ['token' => $token], Response::HTTP_SEE_OTHER);
+                $redirect->headers->set('Cache-Control', 'no-store, private');
+                $redirect->headers->set('Referrer-Policy', 'no-referrer');
+
+                return $redirect;
+            }
+
+            if (!$tokenValid) {
                 $errorMessage = 'Dieser Link zum Zuruecksetzen des Passworts ist ungueltig, abgelaufen oder wurde bereits verwendet.';
                 $statusCode = Response::HTTP_BAD_REQUEST;
             } else {

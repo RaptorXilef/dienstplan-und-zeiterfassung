@@ -30,11 +30,17 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 
 | Befehl                        | Funktion                                                                                             |
 | :---------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `composer rector:check`       | Prueft automatisierte PHP-8.3-/Symfony-7.4-/Doctrine-Modernisierungen im Dry-Run gegen `rector.php`. |
+| `composer rector:fix`         | Wendet sichere Rector-Modernisierungen in `src/` und `tests/` an (nur nach Pruefung der Diffs).      |
 | `composer cs-fix`             | Formatiert PHP-Code automatisch nach `.php-cs-fixer.dist.php`.                                       |
 | `composer cs-check`           | Prueft PHP-Code-Stil im Dry-Run mit Diff (CI-Check).                                                 |
 | `composer analyse`            | Statische Analyse mit **PHPStan** (inkl. Doctrine-, Symfony-, PHPUnit- und Disallowed-Calls-Regeln). |
 | `composer deptrac`            | Prueft alle VSA- und DDD-Layer-Grenzen gegen `deptrac.yaml`.                                         |
-| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite aus (`@php bin/phpunit`).                          |
+| `composer lint:twig`          | Prueft alle Twig-Templates unter `templates/` auf Syntax- und Filterfehler.                          |
+| `composer lint:yaml`          | Prueft alle YAML-Konfigurationsdateien unter `config/` inkl. Symfony-Tags (`--parse-tags`).          |
+| `composer lint:container`     | Prueft die vollstaendige Symfony DI-Container-Konfiguration (z. B. vor Releases / Composer-Updates). |
+| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite schnell ohne Xdebug/Coverage aus.                  |
+| `composer test:coverage`      | Fuehrt PHPUnit 12 inkl. Coverage-Auswertung aus (bei Bedarf zur Fehleranalyse).                      |
 | `composer db:migrate`         | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                  |
 | `composer db:migrate:dry-run` | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).      |
 | `composer db:migrate:status`  | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                             |
@@ -57,17 +63,35 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 
 Alle Befehle werden **einzeln nacheinander** (ohne Befehlsverkettung) ausgefuehrt und muessen fehlerfrei durchlaufen:
 
-1. `composer cs-fix`
-2. `composer cs-check`
-3. `composer analyse`
-4. `composer deptrac`
-5. `composer test`
-6. `npm run fix:biome`
-7. `npm run chk:biome`
-8. `npm run typecheck`
-9. `npm run chk:unused`
-10. `npm run build`
-11. Zum Abschluss bei lokalen DB-/Code-Updates: `composer db:migrate` und `composer cache:clear`.
+1. `composer rector:check` (bei Funden vorsichtig `composer rector:fix` ausfuehren und PHP-8.3-Kompatibilitaet pruefen)
+2. `composer cs-fix`
+3. `composer cs-check`
+4. `composer analyse`
+5. `composer deptrac`
+6. `composer lint:twig`
+7. `composer lint:yaml`
+8. `composer test`
+9. `npm run fix:biome`
+10. `npm run chk:biome`
+11. `npm run typecheck`
+12. `npm run chk:unused`
+13. `npm run build`
+14. Zum Abschluss bei lokalen DB-/Code-Updates: `composer db:migrate` und `composer cache:clear`.
+
+### Rector-Sicherheitskonfiguration (`rector.php`)
+
+Rector (`rector/rector ^2.9`) ist in `rector.php` bewusst defensiv fuer **PHP 8.3 (IONOS-Zielumgebung)**, **Symfony 7.4 LTS**, **Doctrine ORM 3.3+** und **Deptrac** konfiguriert:
+
+- **Explizite Zielversion:** `->withPhpVersion(PhpVersion::PHP_83)` und `->withPhpSets(php83: true)` verhindern zu neue PHP-8.4+/8.5+/8.6-Syntax, auch wenn lokal auf neueren PHP-Versionen entwickelt wird.
+- **Eingeschraenkte Pfade:** Rector analysiert ausschliesslich `src/` und `tests/` (und ueberspringt `tests/bootstrap.php`), sodass Symfony-Flex-Dateien unter `config/` und `public/` unberuehrt bleiben.
+- **Cache-Isolation:** Der Rector-Cache liegt in `.cache/rector` (ueber `.cache/` in `.gitignore` ausgeschlossen).
+- **Sicherheits-Skips (`withSkip`):**
+  - `DoctrineQueryBuilderSortDirectionRector`: Verhindert das Umschreiben von `'ASC'`/`'DESC'` in Doctrine-QueryBuildern auf PHP-8.6-`\SortDirection` (erfordert ORM 3.7+ inkl. `symfony/polyfill-php86` und gefaehrdet die Kompatibilitaet zu `doctrine/orm ^3.3`).
+  - `RemoveDefaultValueFromAssignedPropertyRector`: Bewahrt explizite `= null`-Initialwerte auf nullable Doctrine-ORM-Entity-Properties (Proxy-/Hydration-Sicherheit).
+  - `ExplicitNullableObjectInstanceRector`: Belaesst idiomatische `$x !== null`-Pruefungen statt massenhafter `instanceof`-Umschreibungen mit neuen Cross-Layer-`use`-Imports (schuetzt Deptrac-Schichtgrenzen).
+  - `NarrowObjectReturnTypeRector`: Belaesst Symfony-Controller-Rueckgabetypen bei `: Response` statt starrem `: RedirectResponse`.
+  - `EventSubscriberToAttributeRector` & `GetFiltersAndFunctionsToAsTwigAttributeRector`: Bewahren explizite `EventSubscriberInterface::getSubscribedEvents()`-Prioritaetstabellen sowie klassische `AbstractExtension`-Twig-Erweiterungen.
+  - `RemoveUnusedPromotedPropertyRector`, `UnusedImportRemovingPostRector`, `ConvertStaticToSelfRector` und `SortCallLikeNamedArgsRector`: Schuetzen benannte Konstruktor-Parameter, Docblock-Imports (Bereinigung uebernimmt `php-cs-fixer`), `static::getContainer()` in Symfony-Tests und lesbare Argument-Reihenfolgen.
 
 ---
 

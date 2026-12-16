@@ -239,8 +239,7 @@ final class WebAuthnPasskeyServiceTest extends TestCase
         $request = Request::create('https://dienstplan.example.test/login/passkey/verify', 'POST');
         $request->setSession($session);
 
-        $requestStack = new RequestStack();
-        $requestStack->push($request);
+        $requestStack = new RequestStack([$request]);
 
         $mfaSessionState = new MfaSessionState($requestStack);
 

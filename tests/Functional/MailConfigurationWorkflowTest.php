@@ -19,6 +19,7 @@ use App\Identity\Application\SystemOperations\RotateEncryptionKeyHandler;
 use App\Identity\Infrastructure\Persistence\Entity\SecurityAuditLogEntity;
 use App\Identity\Infrastructure\Security\OpenSslSecretCipher;
 use App\Notifications\Application\Port\MailConfigurationRepositoryInterface;
+use App\Notifications\Domain\Mail\MailSecretCredentials;
 use App\Notifications\Infrastructure\Mail\MailCredentialsCodec;
 use App\Notifications\Infrastructure\Security\MailSecretRotationParticipant;
 use App\SharedKernel\Domain\ClockInterface;
@@ -310,7 +311,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($entity);
 
         $oldCodec = new MailCredentialsCodec($oldCipher);
-        $oldCiphertext = $oldCodec->encrypt(new \App\Notifications\Domain\Mail\MailSecretCredentials(apiKey: 're_rotate_me_777'));
+        $oldCiphertext = $oldCodec->encrypt(new MailSecretCredentials(apiKey: 're_rotate_me_777'));
         self::assertNotNull($oldCiphertext);
         $entity->replaceEncryptedSecretsJson($oldCiphertext, $clock->now());
         $repo->save($entity);

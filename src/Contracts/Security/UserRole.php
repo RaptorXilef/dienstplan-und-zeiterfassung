@@ -59,7 +59,7 @@ enum UserRole: string
 
     public function isFacilityScoped(): bool
     {
-        return $this === self::Leitung || $this === self::Planer || $this === self::Mitarbeiter;
+        return in_array($this, [self::Leitung, self::Planer, self::Mitarbeiter], true);
     }
 
     /**

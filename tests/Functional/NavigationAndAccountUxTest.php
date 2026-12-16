@@ -102,7 +102,7 @@ final class NavigationAndAccountUxTest extends DatabaseWebTestCase
         $this->client->submit($carrierForm);
         self::assertResponseRedirects('/carriers');
 
-        $crawler = $this->client->followRedirect();
+        $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('*@jus.de', (string) $this->client->getResponse()->getContent());
 

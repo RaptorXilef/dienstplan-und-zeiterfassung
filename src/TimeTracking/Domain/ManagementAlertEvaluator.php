@@ -49,17 +49,15 @@ final readonly class ManagementAlertEvaluator
                 continue;
             }
 
-            if (!isset($byStaff[$record->staffId])) {
-                $byStaff[$record->staffId] = [
-                    'staffId' => $record->staffId,
-                    'staffDisplayName' => $record->staffDisplayName,
-                    'areaName' => $record->areaName,
-                    'breakWarningCount' => 0,
-                    'breakWarningEntries' => [],
-                    'spontaneousMinutesTotal' => 0,
-                    'spontaneousEntries' => [],
-                ];
-            }
+            $byStaff[$record->staffId] ??= [
+                'staffId' => $record->staffId,
+                'staffDisplayName' => $record->staffDisplayName,
+                'areaName' => $record->areaName,
+                'breakWarningCount' => 0,
+                'breakWarningEntries' => [],
+                'spontaneousMinutesTotal' => 0,
+                'spontaneousEntries' => [],
+            ];
 
             $dateLabel = $this->formatDateLabel($record->workDateIso);
 

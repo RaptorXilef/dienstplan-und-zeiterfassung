@@ -32,7 +32,7 @@ final readonly class OpenSslSecretCipher implements SecretCipherInterface, Secre
     private array $fallbackRawKeys;
 
     public function __construct(
-        #[Autowire('%kernel.secret%')]
+        #[Autowire(param: 'kernel.secret')]
         string $appSecret,
         #[Autowire('%env(default::APP_ENCRYPTION_KEY)%')]
         ?string $encryptionKey = null,

@@ -258,7 +258,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function getAllowedAreaIds(): array
     {
         return array_map(
-            static fn (string $areaId): AreaId => AreaId::fromString($areaId),
+            AreaId::fromString(...),
             $this->allowedAreaIds,
         );
     }

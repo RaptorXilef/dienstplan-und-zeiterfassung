@@ -13,6 +13,7 @@ use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
@@ -349,7 +350,7 @@ final class ScheduleController extends AbstractController
         }
     }
 
-    private function hasAnyEditGrant(FacilityId $facilityId, AuthenticatedActorInterface $actor, ?\App\SharedKernel\Domain\CarrierId $carrierId = null): bool
+    private function hasAnyEditGrant(FacilityId $facilityId, AuthenticatedActorInterface $actor, ?CarrierId $carrierId = null): bool
     {
         if ($this->isGranted(Permission::ScheduleEdit->value, FacilityAccessSubject::forFacility($facilityId, $carrierId))) {
             return true;
@@ -647,7 +648,7 @@ final class ScheduleController extends AbstractController
     {
         if (isset($dayData['manualOvertimeCorrectionTime']) && is_string($dayData['manualOvertimeCorrectionTime'])) {
             $trimmed = trim($dayData['manualOvertimeCorrectionTime']);
-            if ($trimmed === '' || $trimmed === '00:00' || $trimmed === '0:00') {
+            if (in_array($trimmed, ['', '00:00', '0:00'], true)) {
                 return 0;
             }
 

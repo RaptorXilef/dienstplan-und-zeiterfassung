@@ -129,13 +129,13 @@ final readonly class ShiftChangeApplier
         ShiftBlockRecord $block1,
         ?ShiftBlockRecord $block2,
     ): EmployeeWeekRecord {
-        $days = $existingRow !== null ? $existingRow->days : [];
+        $days = $existingRow->days ?? [];
         $existingDay = $days[$dayOfWeek] ?? null;
 
         $preservedNote = $existingDay?->dayNote;
         if ($preservedNote !== null) {
             $category = $this->absenceCatalog->classify($preservedNote);
-            if ($category === AbsenceCategory::FullPaid || $category === AbsenceCategory::UnpaidNoTargetReduction || $category === AbsenceCategory::NonWorkingDayTargetReduction) {
+            if (in_array($category, [AbsenceCategory::FullPaid, AbsenceCategory::UnpaidNoTargetReduction, AbsenceCategory::NonWorkingDayTargetReduction], true)) {
                 $preservedNote = null;
             }
         }

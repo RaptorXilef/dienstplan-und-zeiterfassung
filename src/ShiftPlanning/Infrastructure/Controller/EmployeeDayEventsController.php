@@ -71,7 +71,7 @@ final class EmployeeDayEventsController extends AbstractController
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        $defaultYear = $facility !== null ? $facility->planningYear : (int) date('Y');
+        $defaultYear = $facility->planningYear ?? (int) date('Y');
         $fallbackYear = $request->request->getInt('return_year', $defaultYear);
         $fallbackWeek = $request->request->getInt('return_week', 1);
 
@@ -128,7 +128,7 @@ final class EmployeeDayEventsController extends AbstractController
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        $defaultYear = $facility !== null ? $facility->planningYear : (int) date('Y');
+        $defaultYear = $facility->planningYear ?? (int) date('Y');
         $year = $request->request->getInt('year', $defaultYear);
         $week = $request->request->getInt('week', 1);
         $dayOfWeek = $request->request->getInt('day_of_week', 1);

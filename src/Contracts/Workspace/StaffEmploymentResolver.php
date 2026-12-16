@@ -146,9 +146,7 @@ final readonly class StaffEmploymentResolver
 
             if ($isActive) {
                 $anyActive = true;
-                if ($firstActiveWorkDays === null) {
-                    $firstActiveWorkDays = $contract->weeklyWorkDays;
-                }
+                $firstActiveWorkDays ??= $contract->weeklyWorkDays;
                 $distinctSignatures[sprintf('%.2f:%d:%s', $contract->weeklyHours, $contract->weeklyWorkDays, $contract->distributionMode->value)] = true;
             }
             if ($isMinor) {

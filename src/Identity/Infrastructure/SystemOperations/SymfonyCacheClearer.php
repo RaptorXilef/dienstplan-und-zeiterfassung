@@ -14,7 +14,7 @@ final readonly class SymfonyCacheClearer implements ApplicationCacheClearerInter
     public function __construct(
         #[Autowire(service: 'cache.global_clearer')]
         private Psr6CacheClearer $globalCacheClearer,
-        #[Autowire('%kernel.cache_dir%')]
+        #[Autowire(param: 'kernel.cache_dir')]
         private string $cacheDir,
     ) {
     }

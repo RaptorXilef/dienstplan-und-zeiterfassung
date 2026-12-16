@@ -120,6 +120,79 @@ function updateDialogAvatar(
   }
 }
 
+function initKioskIdleAutoRefresh(
+  kioskRoot: HTMLElement,
+  pinDialog: HTMLDialogElement,
+  forgetDialog: Element | null
+): void {
+  const rawSeconds = kioskRoot.dataset.kioskAutoRefreshSeconds ?? '';
+  const refreshSeconds = Number.parseInt(rawSeconds, 10);
+  if (!Number.isFinite(refreshSeconds) || refreshSeconds <= 0) {
+    return;
+  }
+
+  const thresholdMs = refreshSeconds * 1000;
+  const checkIntervalMs = 60_000;
+  const emailInput = kioskRoot.querySelector<HTMLInputElement>('#kiosk-login-email');
+  const passwordInput = kioskRoot.querySelector<HTMLInputElement>('#kiosk-login-password');
+
+  let lastInteractionAt = Date.now();
+  let reloading = false;
+
+  const recordInteraction = (): void => {
+    lastInteractionAt = Date.now();
+  };
+
+  const canSafelyReload = (): boolean => {
+    if (pinDialog.open) {
+      return false;
+    }
+
+    if (forgetDialog instanceof HTMLDialogElement && forgetDialog.open) {
+      return false;
+    }
+
+    if (emailInput && emailInput.value.trim() !== '') {
+      return false;
+    }
+
+    if (passwordInput && passwordInput.value !== '') {
+      return false;
+    }
+
+    return true;
+  };
+
+  const maybeReload = (): void => {
+    if (reloading || document.visibilityState === 'hidden') {
+      return;
+    }
+
+    if (Date.now() - lastInteractionAt < thresholdMs) {
+      return;
+    }
+
+    if (!canSafelyReload()) {
+      return;
+    }
+
+    reloading = true;
+    window.location.reload();
+  };
+
+  document.addEventListener('pointerdown', recordInteraction, { passive: true });
+  document.addEventListener('keydown', recordInteraction, { passive: true });
+  document.addEventListener('touchstart', recordInteraction, { passive: true });
+  document.addEventListener('input', recordInteraction, { passive: true });
+
+  window.setInterval(maybeReload, checkIntervalMs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      maybeReload();
+    }
+  });
+}
+
 export function initKioskLoginUi(): void {
   initCopyKioskUrlButtons();
   initKioskPwa();
@@ -150,6 +223,8 @@ export function initKioskLoginUi(): void {
     forgetDialog instanceof HTMLDialogElement
       ? forgetDialog.querySelector<HTMLInputElement>('[data-kiosk-forget-user-id]')
       : null;
+
+  initKioskIdleAutoRefresh(kioskRoot, pinDialog, forgetDialog);
 
   let activeUserId = '';
   let activeDisplayName = '';

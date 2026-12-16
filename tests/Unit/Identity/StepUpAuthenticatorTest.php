@@ -279,8 +279,7 @@ final class StepUpAuthenticatorTest extends TestCase
 
         $request = Request::create('https://localhost/admin/system');
         $request->setSession(new Session(new MockArraySessionStorage()));
-        $requestStack = new RequestStack();
-        $requestStack->push($request);
+        $requestStack = new RequestStack([$request]);
 
         $proofStore = new SessionStepUpProofStore($requestStack, $clock);
         $auditRepo = new InMemoryStepUpAuditRepository();

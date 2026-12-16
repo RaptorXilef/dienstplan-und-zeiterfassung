@@ -170,7 +170,7 @@ final class AutoScheduleWorkflowTest extends DatabaseWebTestCase
         $adoptForm = $previewCrawler->selectButton('Entwurf in Dienstplan uebernehmen')->form();
         $this->client->submit($adoptForm);
         self::assertResponseRedirects(sprintf('/facilities/%s/schedule/2026/8', $facilityId));
-        $scheduleCrawler = $this->client->followRedirect();
+        $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', 'Auto-Planer');
         self::assertSelectorTextContains('[data-coverage-panel]', 'Optimal');

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\SharedKernel\Domain;
 
-final readonly class IsoWeek
+final readonly class IsoWeek implements \Stringable
 {
     public const int MIN_WEEK = 1;
     public const int MAX_WEEK = 53;

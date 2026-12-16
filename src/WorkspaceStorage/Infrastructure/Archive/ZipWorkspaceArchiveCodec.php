@@ -193,7 +193,7 @@ final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecIn
                 throw new InvalidWorkspaceArchiveException(sprintf('Unerwarteter Archiveintrag "%s" gefunden.', $name));
             }
 
-            if ($allowed[$name] === true) {
+            if ($allowed[$name]) {
                 throw new InvalidWorkspaceArchiveException(sprintf('Doppelter Archiveintrag "%s" gefunden.', $name));
             }
 

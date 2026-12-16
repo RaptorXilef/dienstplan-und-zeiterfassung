@@ -15,7 +15,7 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
 {
     public function __construct(
         private Security $security,
-        #[Autowire('%kernel.environment%')]
+        #[Autowire(param: 'kernel.environment')]
         private string $environment,
         private SecurityHeadersPolicy $policy = new SecurityHeadersPolicy(),
     ) {

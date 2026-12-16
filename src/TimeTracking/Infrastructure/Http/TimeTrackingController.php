@@ -31,6 +31,7 @@ use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\InvalidPunchTransitionException;
 use App\TimeTracking\Domain\PunchAction;
 use App\TimeTracking\Domain\RetroactiveEditValidationException;
+use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -146,7 +147,7 @@ final class TimeTrackingController extends AbstractController
 
             $this->addFlash('success', sprintf('Aktion "%s" wurde erfolgreich gespeichert.', $action->label()));
             if ($action === PunchAction::CheckOut && $record->isStatutoryBreakWarningTriggered()) {
-                $this->addFlash('warning', \App\TimeTracking\Domain\TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
+                $this->addFlash('warning', TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
             }
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

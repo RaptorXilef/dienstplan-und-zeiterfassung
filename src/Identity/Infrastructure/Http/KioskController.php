@@ -42,6 +42,8 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 
 final class KioskController extends AbstractController
 {
+    private const string KIOSK_SESSION_REFRESHED_NOTICE = 'Die Kiosk-Sitzung ist abgelaufen und wurde automatisch aktualisiert. Bitte melden Sie sich erneut an.';
+
     public function __construct(
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly CarrierDirectoryInterface $carrierDirectory,
@@ -70,7 +72,11 @@ final class KioskController extends AbstractController
         $enrolledFacilities = $this->resolveEnrolledActiveFacilities($request, $now);
 
         if ($request->isMethod('POST')) {
-            $this->assertValidCsrfToken('kiosk_entry_code', $request->request->getString('_token'));
+            if (!$this->isCsrfTokenValid('kiosk_entry_code', $request->request->getString('_token'))) {
+                $this->addFlash('warning', self::KIOSK_SESSION_REFRESHED_NOTICE);
+
+                return $this->redirectToRoute('app_kiosk_entry', [], Response::HTTP_SEE_OTHER);
+            }
 
             $enteredCode = strtolower(trim($request->request->getString('kiosk_code')));
             if ($enteredCode !== '') {
@@ -223,7 +229,9 @@ JS;
             return $disabledResponse;
         }
 
-        $this->assertValidCsrfToken('kiosk_pin_login_'.$facility->id->toString(), $request->request->getString('_token'));
+        if (!$this->isCsrfTokenValid('kiosk_pin_login_'.$facility->id->toString(), $request->request->getString('_token'))) {
+            return $this->redirectToKioskWithSessionRefreshedNotice($facility);
+        }
 
         $deviceTokenHash = $this->cookieManager->readTokenHash($request);
         $rawUserId = trim($request->request->getString('user_id'));
@@ -352,7 +360,9 @@ JS;
             return $disabledResponse;
         }
 
-        $this->assertValidCsrfToken('kiosk_password_login_'.$facility->id->toString(), $request->request->getString('_token'));
+        if (!$this->isCsrfTokenValid('kiosk_password_login_'.$facility->id->toString(), $request->request->getString('_token'))) {
+            return $this->redirectToKioskWithSessionRefreshedNotice($facility);
+        }
 
         $email = trim($request->request->getString('email'));
         $password = $request->request->getString('password');
@@ -458,7 +468,9 @@ JS;
         $retentionLabel = $this->retentionPolicy->formatRetentionLabel($retentionDays);
 
         if ($request->isMethod('POST')) {
-            $this->assertValidCsrfToken('kiosk_pin_setup_'.$facility->id->toString(), $request->request->getString('_token'));
+            if (!$this->isCsrfTokenValid('kiosk_pin_setup_'.$facility->id->toString(), $request->request->getString('_token'))) {
+                return $this->redirectToKioskWithSessionRefreshedNotice($facility);
+            }
 
             $decision = trim($request->request->getString('decision', 'enable'));
             if ($decision === 'skip') {
@@ -548,7 +560,9 @@ JS;
             return $disabledResponse;
         }
 
-        $this->assertValidCsrfToken('kiosk_forget_card_'.$facility->id->toString(), $request->request->getString('_token'));
+        if (!$this->isCsrfTokenValid('kiosk_forget_card_'.$facility->id->toString(), $request->request->getString('_token'))) {
+            return $this->redirectToKioskWithSessionRefreshedNotice($facility);
+        }
 
         $deviceTokenHash = $this->cookieManager->readTokenHash($request);
         $rawUserId = trim($request->request->getString('user_id'));
@@ -776,6 +790,17 @@ JS;
         $minutes = max(1, (int) ceil($retryAfterSeconds / 60));
 
         return sprintf('Zu viele fehlerhafte PIN-Versuche. Der PIN-Login fuer diese Karte ist voruebergehend gesperrt (bitte ca. %d Min. warten oder mit E-Mail und Passwort anmelden).', $minutes);
+    }
+
+    private function redirectToKioskWithSessionRefreshedNotice(FacilitySummary $facility): Response
+    {
+        $this->addFlash('warning', self::KIOSK_SESSION_REFRESHED_NOTICE);
+
+        return $this->redirectToRoute(
+            'app_kiosk_login',
+            ['facilityId' => $facility->id->toString()],
+            Response::HTTP_SEE_OTHER,
+        );
     }
 
     private function assertValidCsrfToken(string $tokenId, string $token): void

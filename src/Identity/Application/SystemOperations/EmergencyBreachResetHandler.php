@@ -8,6 +8,7 @@ use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class EmergencyBreachResetHandler
@@ -25,7 +26,7 @@ final readonly class EmergencyBreachResetHandler
         $allUsers = $this->userRepository->findAllOrdered();
         $targetUsers = array_values(array_filter(
             $allUsers,
-            static fn ($user): bool => !$command->onlyAdmins || $user->isSystemAdmin(),
+            static fn (UserEntity $user): bool => !$command->onlyAdmins || $user->isSystemAdmin(),
         ));
 
         $scope = $command->onlyAdmins ? 'admins_only' : 'all_users';

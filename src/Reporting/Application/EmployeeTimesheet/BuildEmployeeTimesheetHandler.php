@@ -6,6 +6,7 @@ namespace App\Reporting\Application\EmployeeTimesheet;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -164,7 +165,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         $todayIso = $today->format('Y-m-d');
         $canEditEmployeeRemarks = $this->accessPolicy->isOwnStaff($query->actor, $query->staffId)
-            && $query->actor->hasEffectivePermission(\App\Contracts\Security\Permission::EmployeeViewOwnRecords);
+            && $query->actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords);
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;

@@ -29,7 +29,7 @@ final class DeployController extends AbstractController
         private readonly DeployTokenPolicy $deployTokenPolicy,
         private readonly DeployRateLimiterInterface $rateLimiter,
         private readonly ExecuteDeployMaintenanceHandler $maintenanceHandler,
-        #[Autowire('%kernel.environment%')]
+        #[Autowire(param: 'kernel.environment')]
         private readonly string $appEnv,
         #[Autowire('%env(default::APP_DEPLOY_TOKEN)%')]
         ?string $configuredToken = null,

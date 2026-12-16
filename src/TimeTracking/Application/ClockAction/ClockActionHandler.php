@@ -10,6 +10,7 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
@@ -73,15 +74,13 @@ final readonly class ClockActionHandler
             $today,
         );
 
-        if ($record === null) {
-            $record = new TimeRecordEntity(
-                id: $this->idGenerator->generateUuidV7(),
-                facilityId: $command->facilityId,
-                staffId: $linkedStaffId,
-                workDate: $today,
-                now: $now,
-            );
-        }
+        $record ??= new TimeRecordEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            facilityId: $command->facilityId,
+            staffId: $linkedStaffId,
+            workDate: $today,
+            now: $now,
+        );
 
         $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
             $command->facilityId,
@@ -189,7 +188,7 @@ final readonly class ClockActionHandler
     }
 
     private function resolveIsMinor(
-        \App\SharedKernel\Domain\FacilityId $facilityId,
+        FacilityId $facilityId,
         StaffId $staffId,
         int $workYear,
         int $fallbackYear,

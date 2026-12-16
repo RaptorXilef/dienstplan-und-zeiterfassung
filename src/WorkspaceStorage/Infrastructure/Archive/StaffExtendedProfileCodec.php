@@ -143,7 +143,7 @@ final readonly class StaffExtendedProfileCodec
                 $fixedHours = [];
                 if (array_key_exists('fixed_weekday_hours', $phaseRaw) && is_array($phaseRaw['fixed_weekday_hours'])) {
                     foreach ($phaseRaw['fixed_weekday_hours'] as $dayKey => $hoursVal) {
-                        if ((!is_int($dayKey) && !ctype_digit((string) $dayKey)) || (!is_int($hoursVal) && !is_float($hoursVal))) {
+                        if ((!is_int($dayKey) && !ctype_digit($dayKey)) || (!is_int($hoursVal) && !is_float($hoursVal))) {
                             throw new InvalidWorkspaceArchiveException('Ungueltiger Eintrag in "fixed_weekday_hours".');
                         }
                         $fixedHours[(int) $dayKey] = (float) $hoursVal;

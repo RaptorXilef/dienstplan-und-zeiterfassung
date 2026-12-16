@@ -87,7 +87,7 @@ final readonly class TimeRecordViewFormatter
             canEdit: $canEdit,
             canRespond: $canRespond,
             revisions: array_map(
-                fn (TimeRecordRevisionEntity $rev): TimeRecordRevisionView => $this->formatRevision($rev),
+                $this->formatRevision(...),
                 $revisions,
             ),
             physicalSegmentsSummary: $physicalSummary,

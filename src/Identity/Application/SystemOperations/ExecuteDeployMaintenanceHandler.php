@@ -18,7 +18,7 @@ final readonly class ExecuteDeployMaintenanceHandler
         private SecurityAuditLogger $auditLogger,
         private Connection $connection,
         private ClockInterface $clock,
-        #[Autowire('%kernel.environment%')]
+        #[Autowire(param: 'kernel.environment')]
         private string $appEnv,
     ) {
     }

@@ -14,6 +14,7 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
+use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\TimeCorrectionRequestStatus;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
@@ -131,7 +132,7 @@ final readonly class LoadAbsenceRequestsHubHandler
                     facilityDayNoticesByYearWeek: $notices,
                 );
                 $ruleDefinitions = array_map(
-                    static fn (AbsenceQuotaRuleEntity $rule) => $rule->toDefinition(),
+                    static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
                     $this->quotaRuleRepository->findByFacility($query->facilityId),
                 );
 

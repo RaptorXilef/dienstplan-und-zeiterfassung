@@ -23,7 +23,7 @@ final class CarrierAccessControlTest extends DatabaseWebTestCase
         $carrierB = $this->createCarrier('Traeger Sued');
 
         $facilityA1 = $this->createFacility('Kita Nord 1', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrierA->getId());
-        $facilityA2Zip = $this->createFacility('Hort Nord 2 ZIP', FacilityType::Hort, 2026, FacilityStorageMode::FileZip, $carrierA->getId());
+        $this->createFacility('Hort Nord 2 ZIP', FacilityType::Hort, 2026, FacilityStorageMode::FileZip, $carrierA->getId());
         $facilityB = $this->createFacility('Kita Sued 1', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrierB->getId());
         $facilityStandalone = $this->createFacility('Kita Eigenstaendig', FacilityType::Kita, 2026, FacilityStorageMode::Database, null);
 

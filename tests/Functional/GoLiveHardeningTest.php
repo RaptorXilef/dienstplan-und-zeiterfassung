@@ -16,6 +16,7 @@ use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\KioskDeviceEnrollmentEntity;
 use App\Identity\Infrastructure\Persistence\Entity\PasswordResetTokenEntity;
+use App\Identity\Infrastructure\Persistence\Entity\SecurityAuditLogEntity;
 use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
@@ -216,7 +217,7 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
         /** @var SecurityAuditLogRepositoryInterface $auditRepo */
         $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);
         $logs = $auditRepo->findLatest(10);
-        $actions = array_map(static fn ($entry): string => $entry->getAction(), $logs);
+        $actions = array_map(static fn (SecurityAuditLogEntity $entry): string => $entry->getAction(), $logs);
         self::assertContains(SecurityAuditAction::LegalSettingsUpdated->value, $actions);
     }
 
@@ -254,7 +255,7 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
 
             /** @var SecurityAuditLogRepositoryInterface $auditRepo */
             $auditRepo = static::getContainer()->get(SecurityAuditLogRepositoryInterface::class);
-            $actions = array_map(static fn ($entry): string => $entry->getAction(), $auditRepo->findLatest(10));
+            $actions = array_map(static fn (SecurityAuditLogEntity $entry): string => $entry->getAction(), $auditRepo->findLatest(10));
             self::assertContains(SecurityAuditAction::LoginRateLimited->value, $actions);
 
             // Advance clock past 15-minute window -> login succeeds!

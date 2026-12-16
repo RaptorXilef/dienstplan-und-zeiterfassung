@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\StaffManagement\Infrastructure\Http;
 
+use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
@@ -393,7 +394,7 @@ final class StaffController extends AbstractController
     }
 
     /**
-     * @param list<\App\Contracts\Facility\FacilityAreaSummary>                                 $areas
+     * @param list<FacilityAreaSummary>                                                         $areas
      * @param list<array{code: string, label: string, defaultSpecialist: bool, isCustom: bool}> $qualificationOptions
      * @param list<array{code: string, label: string, isCustom: bool}>                          $kitaRoleOptions
      * @param array<string, mixed>                                                              $formValues
@@ -453,26 +454,22 @@ final class StaffController extends AbstractController
         }
 
         foreach (array_merge($facility->customQualifications, $snapshot->customQualifications) as $custom) {
-            if (!isset($byCode[$custom->code])) {
-                $byCode[$custom->code] = [
-                    'code' => $custom->code,
-                    'label' => $custom->name,
-                    'defaultSpecialist' => $custom->defaultCountsAsQualifiedSpecialist,
-                    'isCustom' => true,
-                ];
-            }
+            $byCode[$custom->code] ??= [
+                'code' => $custom->code,
+                'label' => $custom->name,
+                'defaultSpecialist' => $custom->defaultCountsAsQualifiedSpecialist,
+                'isCustom' => true,
+            ];
         }
 
         if ($existing !== null) {
             foreach ($existing->qualifications as $assigned) {
-                if (!isset($byCode[$assigned->code])) {
-                    $byCode[$assigned->code] = [
-                        'code' => $assigned->code,
-                        'label' => $assigned->label,
-                        'defaultSpecialist' => $assigned->countsAsQualifiedSpecialist,
-                        'isCustom' => true,
-                    ];
-                }
+                $byCode[$assigned->code] ??= [
+                    'code' => $assigned->code,
+                    'label' => $assigned->label,
+                    'defaultSpecialist' => $assigned->countsAsQualifiedSpecialist,
+                    'isCustom' => true,
+                ];
             }
         }
 
@@ -497,24 +494,20 @@ final class StaffController extends AbstractController
         }
 
         foreach (array_merge($facility->customKitaRoles, $snapshot->customKitaRoles) as $custom) {
-            if (!isset($byCode[$custom->code])) {
-                $byCode[$custom->code] = [
-                    'code' => $custom->code,
-                    'label' => $custom->name,
-                    'isCustom' => true,
-                ];
-            }
+            $byCode[$custom->code] ??= [
+                'code' => $custom->code,
+                'label' => $custom->name,
+                'isCustom' => true,
+            ];
         }
 
         if ($existing !== null) {
             foreach ($existing->kitaRoles as $assigned) {
-                if (!isset($byCode[$assigned->roleCode])) {
-                    $byCode[$assigned->roleCode] = [
-                        'code' => $assigned->roleCode,
-                        'label' => $assigned->roleLabel,
-                        'isCustom' => true,
-                    ];
-                }
+                $byCode[$assigned->roleCode] ??= [
+                    'code' => $assigned->roleCode,
+                    'label' => $assigned->roleLabel,
+                    'isCustom' => true,
+                ];
             }
         }
 
@@ -658,11 +651,11 @@ final class StaffController extends AbstractController
             'non_facility_enabled' => $rule !== null,
             'non_facility_mode' => $rule !== null ? $rule->mode->value : NonFacilityDayMode::Fixed->value,
             'non_facility_kind' => $rule !== null ? $rule->kind->value : NonFacilityDayKind::Frei->value,
-            'non_facility_label' => $rule !== null ? $rule->label : 'Frei',
+            'non_facility_label' => $rule->label ?? 'Frei',
             'non_facility_external_hours' => ($rule !== null && $rule->externalWorkHours !== null) ? (string) $rule->externalWorkHours : '',
             'non_facility_days_per_week' => $rule !== null ? (string) $rule->daysPerWeek : '1',
-            'non_facility_fixed_weekdays' => $rule !== null ? $rule->fixedWeekdays : [],
-            'non_facility_candidate_weekdays' => $rule !== null ? $rule->candidateWeekdays : [],
+            'non_facility_fixed_weekdays' => $rule->fixedWeekdays ?? [],
+            'non_facility_candidate_weekdays' => $rule->candidateWeekdays ?? [],
             'kita_roles' => $kitaRoles,
             'inactive_periods' => $inactivePeriods,
         ];
@@ -1020,9 +1013,7 @@ final class StaffController extends AbstractController
                     break;
                 }
             }
-            if ($primaryEducationStatus === null) {
-                $primaryEducationStatus = EducationStatus::Sonstige;
-            }
+            $primaryEducationStatus ??= EducationStatus::Sonstige;
 
             $primarySpecialization = $qualifications[0]->specialization;
             $legacyQualification = $primaryEducationStatus->toLegacyQualification();
@@ -1031,9 +1022,7 @@ final class StaffController extends AbstractController
         }
 
         $educationStatus = $this->parseOptionalEducationStatus($rawEducationStatus);
-        $qualification = $educationStatus !== null
-            ? $educationStatus->toLegacyQualification()
-            : $this->parseQualification($rawLegacyQualification);
+        $qualification = $educationStatus?->toLegacyQualification() ?? $this->parseQualification($rawLegacyQualification);
         $specialization = $rawEducationSpecialization !== '' ? $rawEducationSpecialization : null;
 
         return [$educationStatus, $specialization, $qualification];

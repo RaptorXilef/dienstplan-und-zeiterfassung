@@ -9,6 +9,7 @@ use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\FacilityId;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
+use App\TimeTracking\Domain\TimeInterval;
 
 final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeProviderInterface
 {
@@ -88,7 +89,7 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
     }
 
     /**
-     * @param list<\App\TimeTracking\Domain\TimeInterval> $intervals
+     * @param list<TimeInterval> $intervals
      */
     private function formatIntervals(array $intervals): string
     {

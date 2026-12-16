@@ -53,7 +53,7 @@ final readonly class KioskCardSorter
             return $sorted;
         }
 
-        usort($sorted, static fn (KioskCardItem $left, KioskCardItem $right): int => self::compareAlphabetical($left, $right));
+        usort($sorted, self::compareAlphabetical(...));
 
         return $sorted;
     }

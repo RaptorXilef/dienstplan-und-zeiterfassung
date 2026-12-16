@@ -15,7 +15,7 @@ use CBOR\UnsignedIntegerObject;
 /**
  * Software-simulated ES256 WebAuthn authenticator for deterministic cryptographic tests.
  */
-final class SoftwareWebAuthnAuthenticator
+final readonly class SoftwareWebAuthnAuthenticator
 {
     private \OpenSSLAsymmetricKey $privateKey;
     private string $credentialIdRaw;

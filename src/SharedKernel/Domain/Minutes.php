@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\SharedKernel\Domain;
 
-final readonly class Minutes
+final readonly class Minutes implements \Stringable
 {
     public function __construct(
         public int $value,

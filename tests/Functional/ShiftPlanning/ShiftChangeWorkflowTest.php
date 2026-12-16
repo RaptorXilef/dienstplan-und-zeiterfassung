@@ -21,7 +21,11 @@ use App\ShiftPlanning\Infrastructure\Persistence\Entity\ShiftChangeProposalEntit
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
 {
@@ -357,7 +361,7 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
 
     private function generateCsrfTokenForSession(string $tokenId): string
     {
-        /** @var \Symfony\Component\HttpFoundation\Session\SessionFactoryInterface $sessionFactory */
+        /** @var SessionFactoryInterface $sessionFactory */
         $sessionFactory = static::getContainer()->get('session.factory');
         $session = $sessionFactory->createSession();
         $cookie = $this->client->getCookieJar()->get($session->getName());
@@ -366,14 +370,14 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
         }
         $session->start();
 
-        /** @var \Symfony\Component\HttpFoundation\RequestStack $requestStack */
+        /** @var RequestStack $requestStack */
         $requestStack = static::getContainer()->get('request_stack');
-        $fakeRequest = \Symfony\Component\HttpFoundation\Request::create('/');
+        $fakeRequest = Request::create('/');
         $fakeRequest->setSession($session);
         $requestStack->push($fakeRequest);
 
         try {
-            /** @var \Symfony\Component\Security\Csrf\CsrfTokenManagerInterface $csrfManager */
+            /** @var CsrfTokenManagerInterface $csrfManager */
             $csrfManager = static::getContainer()->get('security.csrf.token_manager');
             $token = $csrfManager->getToken($tokenId)->getValue();
             $session->save();

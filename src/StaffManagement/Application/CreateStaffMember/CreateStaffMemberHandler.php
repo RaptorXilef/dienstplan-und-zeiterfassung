@@ -51,9 +51,7 @@ final readonly class CreateStaffMemberHandler
             }
         }
 
-        $legacyQualification = $command->educationStatus !== null
-            ? $command->educationStatus->toLegacyQualification()
-            : $command->qualification;
+        $legacyQualification = $command->educationStatus?->toLegacyQualification() ?? $command->qualification;
 
         $created = new StaffMemberRecord(
             id: $this->idGenerator->generateStaffId(),

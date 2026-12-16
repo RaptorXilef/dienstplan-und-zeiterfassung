@@ -120,8 +120,8 @@ final readonly class BreakCalculator
         $maxBreak = $isYouth ? self::YOUTH_MAX_BREAK_MINUTES : self::ADULT_MAX_BREAK_MINUTES;
 
         if ($validAdditional === []) {
-            $firstDuration = $validFirst !== null ? $validFirst->duration() : Minutes::zero();
-            $secondDuration = $validSecond !== null ? $validSecond->duration() : Minutes::zero();
+            $firstDuration = $validFirst?->duration() ?? Minutes::zero();
+            $secondDuration = $validSecond?->duration() ?? Minutes::zero();
 
             // Fall B: Mindestens ein Block erreicht oder ueberschreitet die Block-Schwelle
             if ($firstDuration->value >= $blockThreshold || $secondDuration->value >= $blockThreshold) {

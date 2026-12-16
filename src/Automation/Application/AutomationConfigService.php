@@ -89,9 +89,7 @@ final readonly class AutomationConfigService
         }
 
         foreach ($snapshot->areas as $area) {
-            if (!isset($areaNamesById[$area->id->toString()])) {
-                $areaNamesById[$area->id->toString()] = $area->name;
-            }
+            $areaNamesById[$area->id->toString()] ??= $area->name;
         }
 
         $config = $snapshot->automationConfig ?? AutomationConfigRecord::withDefaultShiftTypes();

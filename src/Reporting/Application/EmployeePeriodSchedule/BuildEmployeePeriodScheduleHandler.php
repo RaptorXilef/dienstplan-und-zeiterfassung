@@ -17,6 +17,7 @@ use App\Reporting\Application\Security\ReportingAccessPolicy;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\StaffId;
 
 final readonly class BuildEmployeePeriodScheduleHandler
 {
@@ -326,7 +327,7 @@ final readonly class BuildEmployeePeriodScheduleHandler
     /**
      * @param list<StaffMemberRecord> $staffMembers
      */
-    private function findStaff(array $staffMembers, \App\SharedKernel\Domain\StaffId $staffId): ?StaffMemberRecord
+    private function findStaff(array $staffMembers, StaffId $staffId): ?StaffMemberRecord
     {
         foreach ($staffMembers as $member) {
             if ($member->id->equals($staffId)) {

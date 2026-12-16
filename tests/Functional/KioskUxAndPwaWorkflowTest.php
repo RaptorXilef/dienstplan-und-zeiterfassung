@@ -22,6 +22,7 @@ use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
@@ -107,7 +108,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $clock->setNow(new \DateTimeImmutable('2027-01-11 08:02:00', $utc));
         $this->client->submit($punchCrawler->selectButton('Pause beenden')->form());
-        $punchCrawler = $this->client->followRedirect();
+        $this->client->followRedirect();
 
         // Advance to 08:03:00 -> presence 3 min (00:03 h), break 1 min, net 2 min (00:02 h), planned 360 min -> delta -05:58 h
         $clock->setNow(new \DateTimeImmutable('2027-01-11 08:03:00', $utc));
@@ -417,6 +418,156 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->request('GET', $swUrl);
         self::assertResponseIsSuccessful();
+    }
+
+    public function testExpiredCsrfTokensRecoverGracefullyOnKioskAndPublicAuthForms(): void
+    {
+        $this->client->disableReboot();
+
+        $utc = new \DateTimeZone('UTC');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:00:00', $utc));
+
+        $facility = $this->createKioskEnabledFacility('Kita CSRF Recovery', 'kita-csrf');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c240');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Klara Kiosk', '2027-01-11');
+
+        $employee = $this->createUser(
+            email: 'klara.csrf@example.test',
+            displayName: 'Klara Kiosk',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $punchUrl = sprintf('/kiosk/%s/punch', $facility->getIdString());
+        $kioskNotice = 'Die Kiosk-Sitzung ist abgelaufen und wurde automatisch aktualisiert. Bitte melden Sie sich erneut an.';
+
+        // 1. POST /kiosk with invalid/expired CSRF token redirects 303 back to /kiosk with notice & fresh token
+        $this->client->request('POST', '/kiosk', [
+            '_token' => 'expired-entry-token',
+            'kiosk_code' => 'kita-csrf',
+        ]);
+        self::assertResponseRedirects('/kiosk', 303);
+
+        $refreshedEntryCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-warning', $kioskNotice);
+
+        // Fresh CSRF token on /kiosk works immediately
+        $this->client->submit($refreshedEntryCrawler->selectButton('Kiosk oeffnen')->form([
+            'kiosk_code' => 'kita-csrf',
+        ]));
+        self::assertResponseRedirects($kioskUrl);
+
+        // 2. Kiosk login page exposes proactive idle auto-refresh attribute (1200s = 20 min)
+        $kioskCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSame('1200', $kioskCrawler->filter('[data-kiosk-page]')->attr('data-kiosk-auto-refresh-seconds'));
+
+        // 3. POST /kiosk/{facilityId}/password-login with expired CSRF does NOT throw 400 and does NOT authenticate
+        $this->client->request('POST', sprintf('/kiosk/%s/password-login', $facility->getIdString()), [
+            '_token' => 'expired-password-token',
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]);
+        self::assertResponseRedirects($kioskUrl, 303);
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        $refreshedKioskCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-warning', $kioskNotice);
+
+        // Submitting the freshly rendered password-login form succeeds and allows PIN setup
+        $this->client->submit($refreshedKioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        // Invalid CSRF on POST /kiosk/{facilityId}/pin-setup redirects 303 cleanly to /kiosk/{facilityId}
+        $this->client->request('POST', sprintf('/kiosk/%s/pin-setup', $facility->getIdString()), [
+            '_token' => 'expired-pin-setup-token',
+            'decision' => 'enable',
+            'pin' => '4321',
+            'pin_confirm' => '4321',
+        ]);
+        self::assertResponseRedirects($kioskUrl, 303);
+
+        // Re-open pin-setup and activate PIN legitimately
+        $setupCrawler = $this->client->request('GET', sprintf('/kiosk/%s/pin-setup', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '4321',
+            'pin_confirm' => '4321',
+        ]));
+
+        // Simulate expired PHP session while retaining the kiosk_device_id cookie
+        $kioskCookie = $this->client->getCookieJar()->get(KioskDeviceCookieManager::COOKIE_NAME, '/kiosk');
+        self::assertNotNull($kioskCookie);
+        $this->client->getCookieJar()->clear();
+        $this->client->getCookieJar()->set($kioskCookie);
+
+        // 4. POST /kiosk/{facilityId}/pin-login with expired CSRF does NOT throw 400 and does NOT authenticate
+        $this->client->request('POST', sprintf('/kiosk/%s/pin-login', $facility->getIdString()), [
+            '_token' => 'expired-pin-token',
+            'user_id' => $employee->getIdString(),
+            'pin' => '4321',
+        ]);
+        self::assertResponseRedirects($kioskUrl, 303);
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        $refreshedPinCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-warning', $kioskNotice);
+        self::assertCount(1, $refreshedPinCrawler->filter('[data-kiosk-card]'));
+
+        // 5. POST /kiosk/{facilityId}/forget-card with expired CSRF redirects 303 and keeps the enrolled card intact
+        $this->client->request('POST', sprintf('/kiosk/%s/forget-card', $facility->getIdString()), [
+            '_token' => 'expired-forget-token',
+            'user_id' => $employee->getIdString(),
+        ]);
+        self::assertResponseRedirects($kioskUrl, 303);
+
+        $afterForgetAttemptCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-warning', $kioskNotice);
+        self::assertCount(1, $afterForgetAttemptCrawler->filter('[data-kiosk-card]'));
+
+        // Freshly rendered PIN form authenticates cleanly to /kiosk/{facilityId}/punch
+        $this->client->submit($afterForgetAttemptCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '4321',
+        ]));
+        self::assertResponseRedirects($punchUrl);
+
+        // 6. Public password-reset forms also recover gracefully via 303 redirect on expired CSRF
+        $this->client->getCookieJar()->clear();
+        $resetNotice = 'Die Sitzung ist abgelaufen und wurde automatisch aktualisiert. Bitte senden Sie das Formular erneut ab.';
+
+        $this->client->request('POST', '/forgot-password', [
+            '_token' => 'expired-forgot-token',
+            'email' => $employee->getEmail(),
+        ]);
+        self::assertResponseRedirects('/forgot-password', 303);
+        $forgotCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-warning', $resetNotice);
+        self::assertNotSame('', (string) $forgotCrawler->filter('input[name="_token"]')->attr('value'));
+
+        $this->client->request('POST', '/reset-password/sample-expired-csrf-token', [
+            '_token' => 'expired-reset-token',
+            'new_password' => 'NewPassword12345!',
+            'confirm_password' => 'NewPassword12345!',
+        ]);
+        self::assertResponseRedirects('/reset-password/sample-expired-csrf-token', 303);
+        $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-warning', $resetNotice);
     }
 
     private function createKioskEnabledFacility(string $name, ?string $kioskCode): FacilityEntity

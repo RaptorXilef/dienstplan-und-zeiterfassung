@@ -119,9 +119,7 @@ class PasswordResetTokenEntity
 
     public function markUsed(\DateTimeImmutable $usedAt): void
     {
-        if ($this->usedAt === null) {
-            $this->usedAt = $usedAt->setTimezone(new \DateTimeZone('UTC'));
-        }
+        $this->usedAt ??= $usedAt->setTimezone(new \DateTimeZone('UTC'));
     }
 
     private static function asUtc(\DateTimeImmutable $value): \DateTimeImmutable

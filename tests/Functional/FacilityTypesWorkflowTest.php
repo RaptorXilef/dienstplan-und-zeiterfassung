@@ -6,6 +6,8 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Contracts\Security\UserRole;
+use App\Facility\Application\ManageFacilityTypes\DeleteFacilityTypeCommand;
+use App\Facility\Application\ManageFacilityTypes\DeleteFacilityTypeHandler;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 
 final class FacilityTypesWorkflowTest extends DatabaseWebTestCase
@@ -101,9 +103,9 @@ final class FacilityTypesWorkflowTest extends DatabaseWebTestCase
         );
 
         // Confirm domain handler also rejects deleting active default type
-        $deleteHandler = static::getContainer()->get(\App\Facility\Application\ManageFacilityTypes\DeleteFacilityTypeHandler::class);
+        $deleteHandler = static::getContainer()->get(DeleteFacilityTypeHandler::class);
         try {
-            $deleteHandler->handle(new \App\Facility\Application\ManageFacilityTypes\DeleteFacilityTypeCommand($hortType->id));
+            $deleteHandler->handle(new DeleteFacilityTypeCommand($hortType->id));
             self::fail('Expected DomainException when attempting to delete active fallback type.');
         } catch (\DomainException $exception) {
             self::assertStringContainsString('Standard-/Fallback-Typ kann nicht geloescht werden', $exception->getMessage());

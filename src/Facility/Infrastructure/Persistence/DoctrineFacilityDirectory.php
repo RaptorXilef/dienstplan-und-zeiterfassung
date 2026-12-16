@@ -46,7 +46,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
     public function findAllSummaries(): array
     {
         return array_map(
-            fn (FacilityEntity $facility): FacilitySummary => $this->toSummary($facility),
+            $this->toSummary(...),
             $this->facilityRepository->findAllOrdered(),
         );
     }
@@ -54,7 +54,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
     public function findSummariesByCarrierId(CarrierId $carrierId): array
     {
         return array_map(
-            fn (FacilityEntity $facility): FacilitySummary => $this->toSummary($facility),
+            $this->toSummary(...),
             $this->facilityRepository->findByCarrierId($carrierId),
         );
     }

@@ -53,13 +53,11 @@ final readonly class ListStaffMembersHandler
             $areaNamesById[$area->id->toString()] = $area->name;
         }
         foreach ($snapshot->areas as $area) {
-            if (!isset($areaNamesById[$area->id->toString()])) {
-                $areaNamesById[$area->id->toString()] = $area->name;
-            }
+            $areaNamesById[$area->id->toString()] ??= $area->name;
         }
 
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $facility->planningYear);
-        $today = $this->clock !== null ? $this->clock->today() : new \DateTimeImmutable('today');
+        $today = $this->clock?->today() ?? new \DateTimeImmutable('today');
 
         if ($includesSensitive) {
             $detailMembers = array_map(

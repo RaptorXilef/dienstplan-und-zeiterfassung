@@ -32,7 +32,7 @@ final readonly class AvatarStorageService
     ];
 
     public function __construct(
-        #[Autowire('%app.avatar_storage_dir%')]
+        #[Autowire(param: 'app.avatar_storage_dir')]
         private string $storageDirectory,
     ) {
     }

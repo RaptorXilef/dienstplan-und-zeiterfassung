@@ -87,7 +87,7 @@ final readonly class WorkspaceSnapshotSerializer
                 $snapshot->staffMembers,
             ),
             'weeks' => array_map(
-                fn (WeekScheduleRecord $week): array => $this->weekToArray($week),
+                $this->weekToArray(...),
                 $snapshot->weeks,
             ),
             'automation' => $snapshot->automationConfig !== null
@@ -279,8 +279,6 @@ final readonly class WorkspaceSnapshotSerializer
                 customQualifications: $customQualifications,
                 customKitaRoles: $customKitaRoles,
             );
-        } catch (InvalidWorkspaceArchiveException $exception) {
-            throw $exception;
         } catch (\InvalidArgumentException $exception) {
             throw new InvalidWorkspaceArchiveException($exception->getMessage(), 0, $exception);
         }
@@ -309,7 +307,7 @@ final readonly class WorkspaceSnapshotSerializer
 
             if ($day->additionalBlocks !== []) {
                 $item['additional_blocks'] = array_map(
-                    fn (ShiftBlockRecord $block): array => $this->blockToArray($block),
+                    $this->blockToArray(...),
                     $day->additionalBlocks,
                 );
             }
@@ -321,7 +319,7 @@ final readonly class WorkspaceSnapshotSerializer
             }
             if ($day->actualAdditionalBlocks !== []) {
                 $item['actual_additional_blocks'] = array_map(
-                    fn (ShiftBlockRecord $block): array => $this->blockToArray($block),
+                    $this->blockToArray(...),
                     $day->actualAdditionalBlocks,
                 );
             }
@@ -829,7 +827,7 @@ final readonly class WorkspaceSnapshotSerializer
 
         $notices = [];
         foreach ($weekRaw['facility_day_notices'] as $dayKey => $notice) {
-            if ((!is_int($dayKey) && !ctype_digit((string) $dayKey)) || !is_string($notice)) {
+            if ((!is_int($dayKey) && !ctype_digit($dayKey)) || !is_string($notice)) {
                 throw new InvalidWorkspaceArchiveException('Ungueltiger Eintrag in "facility_day_notices".');
             }
 
@@ -1125,7 +1123,7 @@ final readonly class WorkspaceSnapshotSerializer
 
         $result = [];
         foreach ($data[$key] as $dayKey => $value) {
-            if ((!is_int($dayKey) && !ctype_digit((string) $dayKey)) || !is_int($value)) {
+            if ((!is_int($dayKey) && !ctype_digit($dayKey)) || !is_int($value)) {
                 throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Eintrag in "%s".', $key));
             }
             $result[(int) $dayKey] = $value;

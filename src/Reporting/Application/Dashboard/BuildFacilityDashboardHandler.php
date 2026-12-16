@@ -6,6 +6,7 @@ namespace App\Reporting\Application\Dashboard;
 
 use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardProviderInterface;
 use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardSummary;
+use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -105,9 +106,7 @@ final readonly class BuildFacilityDashboardHandler
             $facility->planningYear => $primarySnapshot,
         ];
 
-        $areas = $primarySnapshot !== null
-            ? $primarySnapshot->areas
-            : $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $areas = $primarySnapshot->areas ?? $this->facilityDirectory->findAreasByFacilityId($facility->id);
 
         /** @var array<string, string> $areaNamesById */
         $areaNamesById = [];
@@ -342,7 +341,7 @@ final readonly class BuildFacilityDashboardHandler
     }
 
     /**
-     * @param list<\App\Contracts\Facility\FacilityAreaSummary> $areas
+     * @param list<FacilityAreaSummary> $areas
      */
     private function buildQuickStart(
         string $facilityId,

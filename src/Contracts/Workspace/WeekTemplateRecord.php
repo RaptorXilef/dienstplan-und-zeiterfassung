@@ -11,18 +11,13 @@ final readonly class WeekTemplateRecord
     public string $description;
 
     /**
-     * @var list<EmployeeWeekRecord>
-     */
-    public array $rows;
-
-    /**
      * @param list<EmployeeWeekRecord> $rows
      */
     public function __construct(
         string $id,
         string $name,
         string $description = '',
-        array $rows = [],
+        public array $rows = [],
     ) {
         $trimmedId = trim($id);
         if ($trimmedId === '' || strlen($trimmedId) > 36) {
@@ -42,6 +37,5 @@ final readonly class WeekTemplateRecord
         $this->id = $trimmedId;
         $this->name = $trimmedName;
         $this->description = $trimmedDescription;
-        $this->rows = $rows;
     }
 }

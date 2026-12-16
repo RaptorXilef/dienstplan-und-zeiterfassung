@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AbsenceRequests;
 
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
+use App\AbsenceRequests\Domain\WorkdaySlot;
 use PHPUnit\Framework\TestCase;
 
 final class WorkdayRangeExpanderTest extends TestCase
@@ -46,7 +47,7 @@ final class WorkdayRangeExpanderTest extends TestCase
 
         self::assertSame(
             ['2026-12-31', '2027-01-01', '2027-01-04', '2027-01-05'],
-            array_map(static fn ($slot): string => $slot->dateIso, $slots),
+            array_map(static fn (WorkdaySlot $slot): string => $slot->dateIso, $slots),
         );
         self::assertSame(2026, $slots[0]->isoYear);
         self::assertSame(53, $slots[0]->weekNumber);

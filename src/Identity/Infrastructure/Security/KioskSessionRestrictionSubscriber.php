@@ -164,17 +164,11 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             return true;
         }
 
-        if (
-            $method === 'GET'
-            && (
-                $path === sprintf('/kiosk/%s/manifest.webmanifest', $facilityId)
-                || $path === sprintf('/kiosk/%s/sw.js', $facilityId)
-            )
-        ) {
-            return true;
-        }
-
-        return false;
+        return $method === 'GET'
+        && (
+            $path === sprintf('/kiosk/%s/manifest.webmanifest', $facilityId)
+            || $path === sprintf('/kiosk/%s/sw.js', $facilityId)
+        );
     }
 
     private function isAssetOrProfilerPath(string $path): bool

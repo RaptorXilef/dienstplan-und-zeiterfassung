@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\SharedKernel\Domain;
 
-final readonly class TimeOfDay
+final readonly class TimeOfDay implements \Stringable
 {
     public const int MIN_HOUR = 0;
     public const int MAX_HOUR = 23;

@@ -17,6 +17,7 @@
         class="kiosk-shell"
         data-kiosk-page
         data-facility-id="{{ facility.id.toString }}"
+        data-kiosk-auto-refresh-seconds="1200"
         data-sw-url="{{ path('app_kiosk_service_worker', {facilityId: facility.id.toString}) }}"
         data-sw-scope="{{ path('app_kiosk_login', {facilityId: facility.id.toString}) }}"
     >

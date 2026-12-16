@@ -157,7 +157,7 @@ final readonly class AutomationConfigRecord
         $shiftTypes = [];
         foreach (self::DEFAULT_SHIFT_TYPES as $definition) {
             $shiftTypes[] = new ShiftTypeRecord(
-                id: $idGenerator !== null ? $idGenerator->generateUuidV7() : $definition['id'],
+                id: $idGenerator?->generateUuidV7() ?? $definition['id'],
                 code: $definition['code'],
                 name: $definition['name'],
                 startHour: $definition['startHour'],

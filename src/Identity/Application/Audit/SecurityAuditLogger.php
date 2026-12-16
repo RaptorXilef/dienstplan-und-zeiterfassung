@@ -33,7 +33,7 @@ final readonly class SecurityAuditLogger implements SecurityAuditRecorderInterfa
     ): SecurityAuditLogEntity {
         $entry = new SecurityAuditLogEntity(
             id: $this->idGenerator->generateUuidV7(),
-            occurredAt: $this->clock !== null ? $this->clock->now() : new \DateTimeImmutable('now'),
+            occurredAt: $this->clock?->now() ?? new \DateTimeImmutable('now'),
             actorUserId: $actor?->getActorUserId()->toString(),
             actorEmail: $actor?->getEmail(),
             action: $action->value,

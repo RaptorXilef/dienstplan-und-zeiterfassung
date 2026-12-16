@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Infrastructure\Controller;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -147,7 +148,7 @@ final class ShiftChangeController extends AbstractController
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
-            throw new NotFoundHttpException($exception->getMessage());
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -179,7 +180,7 @@ final class ShiftChangeController extends AbstractController
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
-            throw new NotFoundHttpException($exception->getMessage());
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -204,7 +205,7 @@ final class ShiftChangeController extends AbstractController
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
-            throw new NotFoundHttpException($exception->getMessage());
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -224,7 +225,7 @@ final class ShiftChangeController extends AbstractController
         } catch (ScheduleAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage());
         } catch (ScheduleFacilityNotFoundException|ShiftChangeNotFoundException $exception) {
-            throw new NotFoundHttpException($exception->getMessage());
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (ScheduleInputValidationException|ShiftChangeDatabaseRequiredException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
@@ -233,7 +234,7 @@ final class ShiftChangeController extends AbstractController
     }
 
     /**
-     * @return array{0: FacilityId, 1: \App\Contracts\Security\AuthenticatedActorInterface}
+     * @return array{0: FacilityId, 1: AuthenticatedActorInterface}
      */
     private function resolveFacilityAndRequireAccess(string $rawFacilityId): array
     {

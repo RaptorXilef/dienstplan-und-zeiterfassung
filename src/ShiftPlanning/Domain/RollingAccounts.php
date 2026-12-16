@@ -40,6 +40,6 @@ final readonly class RollingAccounts
 
         $rounded = round($value, 2);
 
-        return $rounded == 0.0 ? 0.0 : $rounded;
+        return $rounded === 0.0 ? 0.0 : $rounded;
     }
 }

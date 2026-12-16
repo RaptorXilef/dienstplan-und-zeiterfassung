@@ -176,7 +176,7 @@ class StaffMemberEntity
     {
         $qualification = StaffQualification::tryFrom($this->qualification) ?? StaffQualification::Fachkraft;
         $secondaryAreaIds = array_map(
-            static fn (string $id): AreaId => AreaId::fromString($id),
+            AreaId::fromString(...),
             $this->secondaryAreaIds,
         );
 

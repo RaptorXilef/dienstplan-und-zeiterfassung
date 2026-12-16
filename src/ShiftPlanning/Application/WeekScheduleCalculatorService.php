@@ -44,11 +44,13 @@ use App\ShiftPlanning\Application\View\ValidationErrorView;
 use App\ShiftPlanning\Application\View\WeekScheduleView;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounters;
+use App\ShiftPlanning\Domain\AnnualCounterType;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\ShiftPlanning\Domain\DailyShiftDraft;
 use App\ShiftPlanning\Domain\DailyShiftEntry;
 use App\ShiftPlanning\Domain\EmployeeWeekDraft;
 use App\ShiftPlanning\Domain\RollingAccounts;
+use App\ShiftPlanning\Domain\RollingAccountType;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
 use App\ShiftPlanning\Domain\ShiftValidationError;
 use App\ShiftPlanning\Domain\ShiftValidator;
@@ -128,10 +130,7 @@ final readonly class WeekScheduleCalculatorService
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
-        $applyScheduleActualCorrections = !(
-            $facility->timeTrackingEnabled
-            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime
-        );
+        $applyScheduleActualCorrections = !$facility->timeTrackingEnabled || $facility->overtimeCalculationSource !== OvertimeCalculationSource::TrackedTime;
 
         /** @var array<string, string> $areaNamesById */
         $areaNamesById = [];
@@ -161,13 +160,7 @@ final readonly class WeekScheduleCalculatorService
         $targetWeekNumber = $isoWeek->week;
         $targetNotices = $overrideFacilityDayNotices ?? ($weeksByNumber[$targetWeekNumber]->facilityDayNotices ?? []);
         $workdays = $isoWeek->workdays();
-        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup !== null
-            ? $this->approvedAbsenceLookup->findForWeek(
-                facilityId: $facility->id,
-                mondayIso: $workdays[0]->format('Y-m-d'),
-                fridayIso: $workdays[4]->format('Y-m-d'),
-            )
-            : [];
+        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $workdays[0]->format('Y-m-d'), fridayIso: $workdays[4]->format('Y-m-d')) ?? [];
 
         $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
 
@@ -702,13 +695,13 @@ final readonly class WeekScheduleCalculatorService
                 secondBlock: $secondRange !== null ? ShiftBlockInput::fromTimeRange($secondRange) : null,
                 note: $record?->dayNote,
                 additionalBlocks: array_map(
-                    static fn (TimeRange $range): ShiftBlockInput => ShiftBlockInput::fromTimeRange($range),
+                    ShiftBlockInput::fromTimeRange(...),
                     $additionalRanges,
                 ),
                 actualFirstBlock: $actualFirstRange !== null ? ShiftBlockInput::fromTimeRange($actualFirstRange) : null,
                 actualSecondBlock: $actualSecondRange !== null ? ShiftBlockInput::fromTimeRange($actualSecondRange) : null,
                 actualAdditionalBlocks: array_map(
-                    static fn (TimeRange $range): ShiftBlockInput => ShiftBlockInput::fromTimeRange($range),
+                    ShiftBlockInput::fromTimeRange(...),
                     $actualAdditionalRanges,
                 ),
             );
@@ -1245,7 +1238,7 @@ final readonly class WeekScheduleCalculatorService
             return ['key' => null, 'color' => null];
         }
 
-        /** @var list<array{normalized: string, expanded: string, account: ?\App\ShiftPlanning\Domain\RollingAccountType, counter: ?\App\ShiftPlanning\Domain\AnnualCounterType}> $preparedTokens */
+        /** @var list<array{normalized: string, expanded: string, account: ?RollingAccountType, counter: ?AnnualCounterType}> $preparedTokens */
         $preparedTokens = [];
         foreach ($tokens as $token) {
             $normalizedToken = $this->absenceCatalog->normalize($token);

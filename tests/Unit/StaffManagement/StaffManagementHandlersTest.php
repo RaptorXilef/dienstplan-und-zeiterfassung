@@ -59,7 +59,7 @@ final class StaffManagementHandlersTest extends TestCase
         );
         $area = new FacilityAreaSummary($this->validAreaId, $this->facilityId, 'EG / Krippe', 0);
 
-        $this->facilityDirectory = new class($summary, [$area]) implements FacilityDirectoryInterface {
+        $this->facilityDirectory = new readonly class($summary, [$area]) implements FacilityDirectoryInterface {
             /**
              * @param list<FacilityAreaSummary> $areas
              */

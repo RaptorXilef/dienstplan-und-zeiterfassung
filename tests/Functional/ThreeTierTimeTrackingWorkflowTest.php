@@ -21,6 +21,8 @@ use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
+use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
@@ -501,10 +503,10 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
 
     /**
      * @return array{
-     *     \App\Facility\Infrastructure\Persistence\Entity\FacilityEntity,
+     *     FacilityEntity,
      *     StaffId,
-     *     \App\Identity\Infrastructure\Persistence\Entity\UserEntity,
-     *     \App\Identity\Infrastructure\Persistence\Entity\UserEntity
+     *     UserEntity,
+     *     UserEntity
      * }
      */
     private function seedTimeTrackingFacility(

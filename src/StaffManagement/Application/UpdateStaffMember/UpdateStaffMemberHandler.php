@@ -43,9 +43,7 @@ final readonly class UpdateStaffMemberHandler
             throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
         }
 
-        $legacyQualification = $command->educationStatus !== null
-            ? $command->educationStatus->toLegacyQualification()
-            : $command->qualification;
+        $legacyQualification = $command->educationStatus?->toLegacyQualification() ?? $command->qualification;
 
         $updatedRecord = null;
         $updatedStaff = [];
