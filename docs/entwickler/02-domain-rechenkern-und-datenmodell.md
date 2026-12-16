@@ -1,0 +1,136 @@
+# 02 - Domain-Rechenkern & Datenmodell
+
+Dieses Kapitel beschreibt die zentralen fachlichen Rechenkerne in den reinen Domain-Layern sowie das relationale Datenbankmodell (Doctrine ORM + Multi-Plattform-Migrationen).
+
+---
+
+## 1. Pausen-Engine (`App\ShiftPlanning\Domain\BreakCalculator`)
+
+`BreakCalculator` berechnet gesetzliche Pausen deterministisch aus den Arbeitszeitbloecken eines Tages, dem Altersstatus (`isYouth`), der Einrichtungs-Pausen-Variante (`BreakCalculationMode`), der Tagesnotiz, Einrichtungs-Tageshinweisen und optionaler manueller Pausenkorrektur.
+
+### Gesetzliche Schwellenwerte
+
+| Regelwerk                         | 1. Schwelle         | 1. Stufe Pause | 2. Schwelle         | Maximalpause |
+| :-------------------------------- | :------------------ | :------------- | :------------------ | :----------- |
+| **Erwachsene (`ArbZG`)**          | `360 Min.` (6:00 h) | `30 Min.`      | `540 Min.` (9:00 h) | `45 Min.`    |
+| **Jugendliche < 18 (`JArbSchG`)** | `270 Min.` (4:30 h) | `30 Min.`      | `360 Min.` (6:00 h) | `60 Min.`    |
+
+### Pausen-Varianten (`BreakCalculationMode`)
+
+1. **Variante 1 - Stufenweiser Ramp-Up (Standard):** Zwischen Schwelle und Schwelle + Pausenstufe steigt der Pausenabzug minutengenau an (Erwachsene: `361..389 Min.` -> `1..29 Min.` Pause, `541..554 Min.` -> `31..44 Min.`; Jugendliche: `271..299 Min.` -> `1..29 Min.`, `361..389 Min.` -> `31..59 Min.`), sodass niemand durch 5 Minuten Mehrarbeit weniger Nettozeit erhaelt.
+2. **Variante 2 - Voller Abzug (`BreakCalculationMode::FullDeduction`):** Ab Ueberschreiten der Schwelle wird sofort die volle gesetzliche Pause (`30 Min.` bzw. `45`/`60 Min.`) abgezogen.
+
+### Lueckenregel (`870` Sekunden) & 2 vs. 3+ Zeitbloecke
+
+- **Lueckenanrechnung:** Eine Unterbrechung zwischen zwei Zeitbloecken wird ab **`870` Sekunden (14,5 Minuten)** als gesetzliche Pause angerechnet (`MIN_CREDITED_GAP_SECONDS = 870`).
+- **Bis zu 2 Bloecke (`additionalBlocks === []`):**
+  - **Fall B (mindestens ein Einzelblock >= Block-Schwelle 360 bzw. 270 Min.):** Jeder Block wird einzeln gegen die Pausentabelle gerechnet und auf die Maximalpause gedeckelt.
+  - **Fall A (beide Einzelbloecke < Block-Schwelle):** Die Gesamtdauer wird nach Tabelle bewertet; eine angerechnete Luecke >= 870s zwischen Block 1 und Block 2 reduziert die automatische Pause (bis auf 0).
+- **3+ Zeitbloecke (`additionalBlocks !== []`):** Alle gueltigen Bloecke werden chronologisch nach Startzeit sortiert. Berechnet werden sowohl die Summe der intrinsischen Einzelblock-Pausen (`intrinsicBlockBreak`, gedeckelt auf Maximalpause) als auch die um alle angerechneten Luecken >= 870s reduzierte Tages-Tabellenpause (`gapReducedDayBreak`). Ergebnis ist `min(maxBreak, max(intrinsicBlockBreak, gapReducedDayBreak))`.
+- **Pausenbefreiung & Korrektur:** Bei Einrichtungs-Freitagen (`Frei`/`Feiertag`), Abwesenheiten mit Pausenverzicht oder dem Token `ohne Pause` (`oP`) betraegt die automatische Pause `0 Min.`. Anschliessend wird `manualCorrection` addiert (`max(0, automaticBreak + manualCorrection)`).
+
+---
+
+## 2. Arbeitszeit-, Vertrags- & Salden-Engine
+
+- **`DailyWorkTimeCalculator` & `WeeklyBalanceCalculator` (`ShiftPlanning\Domain`):** Berechnen pro Tag Bruttozeit, Pause, Netto-Ist, bezahlte Abwesenheitsgutschriften (voll oder `0,25`/`0,50`/`0,75`), effektives Tages- und Wochen-Soll sowie den laufenden Wochen- und Ueberstunden-Saldo.
+- **`StaffEmploymentResolver` (`Contracts\Workspace`):** Loest fuer jedes Datum bzw. jede Kalenderwoche exakt auf:
+  - Ist der Mitarbeitende im aktiven Ein-/Austrittszeitraum und nicht in einer `InactivePeriodRecord`-Phase?
+  - Gilt fuer dieses Datum `ArbZG` oder `JArbSchG` (abgeleitet aus dem Geburtsdatum)?
+  - Welche zeitraumbezogene `ContractPhaseRecord` gilt, welches `DailyDistributionMode`-Modell (gleichmaessig vs. individuelle Tagesstunden) und welche `NonFacilityDayRuleRecord` (`Frei` vs. externer Arbeitstag wie `IT-Tag`/`Schule`) greifen?
+- **`ProRataLeaveCalculator` (`Contracts\Workspace`):** Berechnet anteilige Urlaubstage bei unterjaehrigem Ein- oder Austritt.
+- **`RollingAccounts` & `AnnualCounters` (`ShiftPlanning\Domain`):** Fuehren fortlaufend Resturlaub, AZV und Regenerationstage (RT) sowie Jahreszaehler fuer `Bildungsurlaub`, `Krank`, `Kindkrank`, `Krank mit Attest` und `Karenztag`.
+- **`ShiftValidator`:** Validiert Zeitbloecke (gueltige Uhrzeiten, Ende nach Beginn, keine Ueberlappung zwischen Bloecken desselben Tages).
+
+---
+
+## 3. `AbsenceCodeCatalog` (`|`-Tokens, Prioritaet & DSGVO-Maskierung)
+
+`AbsenceCodeCatalog` parst und klassifiziert alle Tagesnotizen zentral:
+
+1. **Token-Zerlegung (`splitTokens`):** Teilt Mehrfach-Notizen am Trennzeichen `|` (z. B. `W1 | Urlaub 0,5 | DB`) und trimmt jedes Segment.
+2. **Normalisierung (`normalize`):** Kleinschreibung, Zusammenfassen von Leerzeichen, Umlaut-Vereinheitlichung (`ae`/`oe`/`ue`/`ss`) und Vereinheitlichung von Teilwerten (`0.5`, `0,5`, `0.50` -> `0,50`).
+3. **8-stufige Prioritaetsrangfolge (`categoryPriorityRank`):** Bei kombinierten Tokens bestimmt das hoechstpriorisierte Token die Tageskategorie:
+   1. `FullPaid` (z. B. `Urlaub`, `U`, `AZV`, `RT`, `Krank`, `KA`, `KK`, `KO`, `Fobi`, `BU`, `HO`, `Feiertag`)
+   2. `PartialThreeQuarters` (`... 0,75`)
+   3. `PartialHalf` (`... 0,50`)
+   4. `PartialQuarter` (`... 0,25`)
+   5. `NonWorkingDayTargetReduction` (`Frei`, `Schule`, `S`)
+   6. `UnpaidNoTargetReduction` (`Mehrzeit`, `Ueberstunden`, `UeS`, `Fehlt unentschuldigt`)
+   7. `NoBreakOverride` (`ohne Pause`, `ohnepause`, `oP` - wirkt zudem tokenuebergreifend in `isBreakExempt`)
+   8. `InfoOnly` (`DB`, `MPA`, `Elterngespraech`, `Jour-Fixe`, Freitext)
+4. **Kurzform-Expansion (`expandLabel` / `expandForTimesheet`):** Erweitert Kuerzel wie `U`, `KA`, `MPA`, `DB` fuer lesbare Berichte und Zeiterfassungen.
+5. **DSGVO-Maskierung (`isSensitiveAbsenceNote`):** Markiert `Krank`/`K`, `Kindkrank`/`KK`, `Krank mit Attest`/`KA`, `Karenztag`/`KO`/`Krank ohne Attest` und `Fehlt unentschuldigt` als sensibel, sodass oeffentliche Ansichten fuer Kolleginnen diese Gruende neutral ausblenden.
+
+---
+
+## 4. Besetzungspruefung & Auto-Scheduler (`Automation\Domain`)
+
+- **`CoverageIntervalSplitter` & `StaffingCoverageEvaluator`:**
+  - Zerlegen alle Arbeitsbloecke, aktiven Besetzungsregeln und `Springen / Aushelfen`-Tagesereignisse eines Tages in elementare, nicht ueberlappende Zeitintervalle.
+  - Pruefen fuer jedes Teilintervall Mindestanzahl anwesender Personen sowie Mindestanzahl paedagogischer Fachkraefte pro Bereich bzw. Gesamthaus und liefern `WeekCoverageReport` mit `CoverageStatus` (`Ok`, `Warning`, `Critical`).
+- **`AutoScheduleSolver` & `DailyShiftDurationCalculator`:**
+  - Arbeitet im **15-Minuten-Raster** (`START_TIME_STEP_MINUTES = 15`) ueber frei waehlbare Wochenbereiche (`fromWeek..toWeek`).
+  - Beruecksichtigt aktive Besetzungsregeln (Frueh-/Kern-/Spaet-/Spaetschicht-Fenster), Vertragsphasen, individuelle Tagesstunden, Nicht-Einrichtungstage, bestehende Eintraege (abhaengig von `ApplyConflictMode`), Mitarbeiter-Planungsprofile (`earliestStart`, `latestEnd`, erlaubte Schichttypen, **Monatslimits**), sowie historische Freitags-Spaetdienste fuer faire Rotation.
+  - Wird sowohl vom Mehrwochen-Assistenten (`/automation/auto-schedule` mit Zwischenspeicherung im `SessionAutoScheduleDraftStore`) als auch ueber den Port `AutoScheduleFillPortInterface` fuer den 1-Klick-Button **"Rest automatisch ergaenzen"** genutzt.
+
+---
+
+## 5. Das 3-Ebenen-Zeitmodell (`TimeTracking\Domain`)
+
+Die Live-Stempeluhr speichert und bewertet pro Mitarbeiter und Tag drei getrennte Ebenen:
+
+1. **Ebene 1 - Originalplan:** Abgerufen ueber `PlannedShiftLookupInterface` (`PlannedShiftForDay`) aus dem Workspace.
+2. **Ebene 2 - Abgerechnetes Ist (`segments_json`, `breaks_json`):** Entsteht durch `PunchStateMachine` und `BillingTimeChoiceEvaluator` (2er-Auswahl beim Check-in, 2er-/4er-Auswahl beim Check-out ab konfigurierbarer Abweichungsschwelle, Standard `5 Min.`). Berechnet durch `TrackedWorkTimeCalculator` inkl. Pausen-Karenzzeit (Standard `10 Min.`).
+3. **Ebene 3 - Physische Anwesenheit (`physical_segments_json` / Zeitstempel):** Reale Stempelzeitpunkte fuer Dokumentation und Kontrolle.
+
+Zusaetzliche Bausteine:
+
+- **`ManagementAlertEvaluator`:** Wertet rollierend (Standard `30 Tage`) haeufige Pausen-Hinweise (`BreakWarningFrequency`, Standard >= `3`) und spontane Mehrzeit-Summen (`SpontaneousOvertimeVolume`, Standard >= `120 Min.`) aus.
+- **`RetroactiveEditValidator` & `TimeRecordRevisionEntity`:** Erzwingen Pflichtbegruendung bei nachtraeglichen Aenderungen, schreiben unveraenderliche Append-Only-Revisionen und setzen `TimeEntryConfirmationStatus` fuer die Vier-Augen-Pruefung (`confirmed` / `disputed`).
+
+---
+
+## 6. Doctrine-Datenmodell & Multi-Plattform-Migrationen
+
+### Uebersicht aller Doctrine-Tabellen
+
+| Slice                | Tabelle                       | Zweck                                                                                                                                              |
+| :------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Identity**         | `app_user`                    | Benutzerkonten, Rollen, Zuordnungen, verschluesselte TOTP-Secrets, Recovery-Codes, Kiosk-PIN-Hash, Avatar-Dateiname, `mail_preferences_json`.      |
+| **Identity**         | `permission_groups`           | Vom Superadmin gepflegte Berechtigungsgruppen pro Zielrolle.                                                                                       |
+| **Identity**         | `user_passkeys`               | Registrierte WebAuthn-Passkeys (`credential_id_hash`, Public Key, Sign-Count).                                                                     |
+| **Identity**         | `kiosk_device_enrollments`    | Gemerkte Kiosk-Karten je Geraete-Token-Hash, Einrichtung und Benutzer inkl. Ablaufdatum.                                                           |
+| **Identity**         | `password_reset_tokens`       | Einmal-Tokens fuer "Passwort vergessen" (nur SHA-256-Hash, 60 Min. TTL, `used_at`).                                                                |
+| **Identity**         | `system_security_settings`    | Singleton (`id = 'default'`) fuer globale TOTP-Standardparameter.                                                                                  |
+| **Identity**         | `security_audit_logs`         | Unveraenderliches Sicherheits-Audit-Log (Logins, MFA, Konten, Kiosk, Mail, Wartung).                                                               |
+| **Facility**         | `carriers`                    | Traeger inkl. `short_code`, `login_domain_suffix`, `kiosk_pin_retention_days`.                                                                     |
+| **Facility**         | `facility`                    | Einrichtungen inkl. Typ, Planungsjahr, Speichermodus, Pausen-/Detailgrad-/Stempeluhr-/Alarm-Einstellungen, Keyword-Farben, eigene Kataloge.        |
+| **Facility**         | `facility_area`               | Bereiche/Etagen je Einrichtung mit Sortierreihenfolge.                                                                                             |
+| **Facility**         | `facility_types`              | Dynamische Einrichtungstypen inkl. Fallback-/Standard-Flag.                                                                                        |
+| **WorkspaceStorage** | `staff_members`               | Mitarbeiter-Stammdaten je Einrichtung & Planungsjahr inkl. erweitertem Profil-JSON (Vertragsphasen, Qualifikationen, Kita-Rollen, ruhende Phasen). |
+| **WorkspaceStorage** | `week_schedules`              | Wochenkoepfe je Einrichtung/Jahr/KW inkl. `facility_day_notices`.                                                                                  |
+| **WorkspaceStorage** | `employee_week_entries`       | Wochen- und Tagesdaten je Mitarbeiter (`days_data` inkl. 3+ Bloecke, Notizen, Tagesereignisse, Bemerkungen).                                       |
+| **WorkspaceStorage** | `facility_automation_configs` | Schichttypen, Besetzungsregeln, Vorlagen, Muster, Rotationen, Tagesereignis-Vorlagen, Fairness-Policy & Mitarbeiter-Profile je Jahr.               |
+| **ShiftPlanning**    | `shift_change_proposals`      | Diensttausch-, Vertretungs- und Zeitanpassungs-Vorschlaege inkl. Partner- und Leitungsstatus.                                                      |
+| **TimeTracking**     | `time_records`                | Stempeldatensaetze pro Einrichtung, Mitarbeiter und Datum (3-Ebenen-Daten, Status, Vier-Augen-Status).                                             |
+| **TimeTracking**     | `time_record_revisions`       | Unveraenderliche Append-Only-Revisionshistorie fuer nachtraegliche Stempelkorrekturen.                                                             |
+| **AbsenceRequests**  | `absence_requests`            | Abwesenheitsantraege (Urlaub, AZV, RT, Mehrzeitabbau - tage-/stundenweise).                                                                        |
+| **AbsenceRequests**  | `absence_quota_rules`         | Ferien- und Haus-/Bereichs-Kontingentregeln.                                                                                                       |
+| **AbsenceRequests**  | `sick_leave_records`          | Ueber den Krankmeldungs-Assistenten erfasste Krankheitszeitraeume.                                                                                 |
+| **AbsenceRequests**  | `time_correction_requests`    | Von Mitarbeitenden eingereichte Zeitkorrektur-Antraege.                                                                                            |
+| **Notifications**    | `user_notifications`          | In-App-Benachrichtigungsposteingang je Empfaenger (`is_read`, `action_url`).                                                                       |
+| **Notifications**    | `mail_configurations`         | 3-Stufen-Mail-Ausgangskonfigurationen (Global/Traeger/Einrichtung) mit verschluesselten Zugangsdaten.                                              |
+
+### Regeln fuer Multi-Plattform-Migrationen (MariaDB + SQLite)
+
+Alle Doctrine-Migrationen unter `migrations/` muessen sowohl auf **MariaDB/MySQL** (XAMPP & IONOS Produktion) als auch auf **SQLite** (schnelle PHPUnit-Funktionaltests) fehlerfrei laufen:
+
+- Plattform explizit pruefen: `$isSqlite = $this->connection->getDatabasePlatform() instanceof SQLitePlatform;`.
+- Datentypen plattformgerecht waehlen (z. B. `JSON` unter MariaDB vs. `CLOB` unter SQLite; `CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE = InnoDB` nur fuer MariaDB; kein `AFTER ...` in SQLite).
+- Defensive Schema-Checks (`$schema->hasTable(...)`, `$schema->getTable(...)->hasColumn(...)`), damit Migrationen robust bleiben.
+- Automatische Absicherung: `tests/Functional/MigrationsSchemaSyncTest.php` fuehrt alle Migrationen auf einer frischen Datenbank aus und prueft gegen das Doctrine-Entity-Metadata-Schema.
+
+---
+
+**Zurueck:** [01 - Architektur & Vertical Slices](01-architektur-und-slices.md) | **Weiter:** [03 - Sicherheit, Authentifizierung & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md)

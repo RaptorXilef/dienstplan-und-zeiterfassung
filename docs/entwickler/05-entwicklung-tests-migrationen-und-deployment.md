@@ -1,0 +1,134 @@
+# 05 - Entwicklung, Tests, Migrationen & Deployment
+
+Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NPM-Skripte, die Testarchitektur, Regeln fuer Multi-Plattform-Migrationen sowie die CI- und IONOS-Release-Pipeline. Fuer die reine Inbetriebnahme ohne Entwickler-Tooling siehe zusaetzlich [Installation & Setup](../setup-und-installation.md) und [IONOS Go-Live-Checkliste](../go-live-ionos.md).
+
+---
+
+## 1. Lokales Setup (XAMPP / PHP 8.3 Target)
+
+### Voraussetzungen
+
+- **PHP:** Lokale Entwicklung laeuft auf PHP `8.3+` (u. a. PHP `8.6` unter XAMPP); `composer.json` erzwingt ueber `"platform": { "php": "8.3.0" }` strikte PHP-8.3-Kompatibilitaet fuer IONOS Shared Hosting. Benoetigte Extensions: `ctype`, `iconv`, `intl`, `mbstring`, `openssl`, `pdo_mysql`, `pdo_sqlite`, `zip`.
+- **Datenbank:** MariaDB (z. B. XAMPP) fuer den lokalen Betrieb; SQLite (`pdo_sqlite`) fuer die automatisierte PHPUnit-Testsuite.
+- **Node.js & npm:** `node >= 26.0.0`, `npm >= 11.0.0` (laut `package.json`).
+
+### Erststart fuer Entwickler
+
+1. `.env.local` anlegen (wird nicht eingecheckt; `APP_ENV=dev`, `APP_DEBUG=1`, `DATABASE_URL`, `APP_ENCRYPTION_KEY`, `DEFAULT_URI`).
+2. Abhaengigkeiten installieren: `composer install` und `npm ci`.
+3. Datenbank anlegen und migrieren:
+   - `php bin/console doctrine:database:create --if-not-exists`
+   - `composer db:migrate`
+4. Ersten Superadmin anlegen: `php bin/console app:user:create-superadmin`.
+5. Frontend-Assets bauen (`npm run build`) oder im Dev-Modus starten (`npm run dev`).
+
+---
+
+## 2. Alle Composer- & NPM-Skripte
+
+### Composer-Skripte (`composer.json`)
+
+| Befehl                        | Funktion                                                                                             |
+| :---------------------------- | :--------------------------------------------------------------------------------------------------- |
+| `composer cs-fix`             | Formatiert PHP-Code automatisch nach `.php-cs-fixer.dist.php`.                                       |
+| `composer cs-check`           | Prueft PHP-Code-Stil im Dry-Run mit Diff (CI-Check).                                                 |
+| `composer analyse`            | Statische Analyse mit **PHPStan** (inkl. Doctrine-, Symfony-, PHPUnit- und Disallowed-Calls-Regeln). |
+| `composer deptrac`            | Prueft alle VSA- und DDD-Layer-Grenzen gegen `deptrac.yaml`.                                         |
+| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite aus (`@php bin/phpunit`).                          |
+| `composer db:migrate`         | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                  |
+| `composer db:migrate:dry-run` | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).      |
+| `composer db:migrate:status`  | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                             |
+| `composer cache:clear`        | Leert den Symfony-Cache (`php bin/console cache:clear`).                                             |
+
+### NPM-Skripte (`package.json`)
+
+| Befehl               | Funktion                                                                       |
+| :------------------- | :----------------------------------------------------------------------------- |
+| `npm run dev`        | Startet den Vite 8 Dev-Server mit HMR.                                         |
+| `npm run build`      | Baut Production-Assets nach `public/build/`.                                   |
+| `npm run preview`    | Lokale Vorschau des Vite-Builds.                                               |
+| `npm run fix:biome`  | Formatiert und korrigiert Frontend-Dateien mit Biome.                          |
+| `npm run chk:biome`  | Prueft Formatierung und Linter-Regeln (`biome.json`).                          |
+| `npm run typecheck`  | Fuehrt strikte TypeScript-Pruefung (`tsc --noEmit`) aus.                       |
+| `npm run chk:unused` | Sucht ungenutzten Frontend-Code und ungenutzte Abhaengigkeiten (`knip`).       |
+| `npm run release`    | Erstellt Releases inkl. Changelog ueber `release-it` und Conventional Commits. |
+
+### Verpflichtende Qualitaetssicherung vor jedem Commit
+
+Alle Befehle werden **einzeln nacheinander** (ohne Befehlsverkettung) ausgefuehrt und muessen fehlerfrei durchlaufen:
+
+1. `composer cs-fix`
+2. `composer cs-check`
+3. `composer analyse`
+4. `composer deptrac`
+5. `composer test`
+6. `npm run fix:biome`
+7. `npm run chk:biome`
+8. `npm run typecheck`
+9. `npm run chk:unused`
+10. `npm run build`
+11. Zum Abschluss bei lokalen DB-/Code-Updates: `composer db:migrate` und `composer cache:clear`.
+
+---
+
+## 3. Testarchitektur (`tests/`)
+
+Die Testsuite basiert auf **PHPUnit 12** und trennt konsequent zwischen schnellen Unit-Tests und realitaetsnahen Ende-zu-Ende-Funktionaltests:
+
+- **`tests/Unit/`:**
+  - Testet alle reinen Domain-Klassen (`BreakCalculatorTest`, `AbsenceCodeCatalogTest`, `DailyWorkTimeCalculatorTest`, `WeeklyBalanceCalculatorTest`, `AutoScheduleSolverTest`, `CoverageIntervalSplitterTest`, `BillingTimeChoiceEvaluatorTest`, `ManagementAlertEvaluatorTest`, `PunchStateMachineTest`, `AbsenceQuotaEvaluatorTest`, `SecurityHeadersPolicyTest`, `TotpServiceTest`, `FictionalEmailGuardTest`, `MailConfigurationResolverTest`, `ZipWorkspaceArchiveCodecTest` u. v. m.) vollstaendig isoliert ohne Datenbank.
+- **`tests/Functional/`:**
+  - Baut auf `tests/Functional/DatabaseWebTestCase.php` auf, die fuer jeden Test ueber Doctrines `SchemaTool` ein sauberes SQLite-Testschema erstellt und echte HTTP-Requests ueber `KernelBrowser` durchfuehrt.
+  - Deckt saemtliche Workflows und Zugriffsgrenzen ab (RBAC/Access-Control pro Slice, `ThreeTierTimeTrackingWorkflowTest`, `KioskLoginAndAvatarWorkflowTest`, `MailConfigurationWorkflowTest`, `MailWorkflowsAndPasswordResetTest`, `FileZipWorkflowTest`, `StorageModeSwitchTest`, `BrowserSetupWorkflowTest`, `DeployMigrationEndpointTest`, `SystemMaintenanceWorkflowTest`).
+- **Wichtige Querschnitts-Tests:**
+  - `MigrationsSchemaSyncTest`: Fuehrt alle Migrationen auf einer leeren DB aus und prueft die vollstaendige Deckungsgleichheit mit den Doctrine-Entity-Metadaten.
+  - `SecurityHardeningTest`: Verifiziert CSP-Header, HSTS, `Cache-Control: no-store`, CSRF-Schutz, Session-Idle-Timeout, Kiosk-Isolation und fehlende Inline-Handler.
+  - `FacilitySubnavConsistencyTest`: Stellt konsistente Einrichtungs-Navigation je Rolle und Speichermodus sicher.
+- **Test-Hilfsklassen (`tests/Support/`):**
+  - `MutableClock`: Implementiert `ClockInterface` fuer deterministische Zeit-, Pausen-, TTL- und Idle-Timeout-Tests.
+  - `CapturingMailSender`: Faengt ausgehende E-Mails im Test ohne echten SMTP-/API-Netzwerkverkehr ab.
+  - `SoftwareWebAuthnAuthenticator`: Simuliert kryptografisch gueltige WebAuthn-Passkey-Registrierungen und -Assertions in Funktionaltests.
+
+---
+
+## 4. Multi-Plattform-Migrations-Regeln
+
+Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence/Entity/`:
+
+1. Neue Migrationsklasse unter `migrations/VersionYYYYMMDDHHMMSS.php` anlegen.
+2. Sowohl **MariaDB/MySQL** (Produktion/XAMPP) als auch **SQLite** (PHPUnit) explizit unterstuetzen:
+   - Plattformweiche ueber `$isSqlite = $this->connection->getDatabasePlatform() instanceof SQLitePlatform;`.
+   - Keine MySQL-spezifischen Klauseln (`AFTER ...`, `ENGINE = InnoDB`, `COLLATE`) im SQLite-Zweig.
+   - `JSON` fuer MariaDB, `CLOB` fuer SQLite.
+   - Defensive Pruefungen (`$schema->hasTable(...)`, `$schema->getTable(...)->hasColumn(...)`).
+3. Mit `composer db:migrate:dry-run`, `composer test` (insbesondere `MigrationsSchemaSyncTest`) und lokal gegen XAMPP MariaDB via `composer db:migrate` verifizieren.
+
+---
+
+## 5. GitHub Actions CI & IONOS-Deployment
+
+### Continuous Integration (`.github/workflows/ci.yml`)
+
+Bei jedem Push und Pull Request auf `main` laeuft das vollstaendige Quality Gate auf Ubuntu mit **PHP 8.3** und **Node 26**:
+
+- `composer cs-check`, `composer analyse`, `composer deptrac`, `composer test`
+- `npm run chk:biome`, `npm run typecheck`, `npm run chk:unused`, `npm run build`
+
+### Release & IONOS FTPS-Deployment (`.github/workflows/release.yml`)
+
+Ausgeloest bei einem veroeffentlichten GitHub Release oder manuell per `workflow_dispatch`:
+
+1. Fuehrt alle PHP- und Frontend-Qualitaetspruefungen erneut aus.
+2. Baut die produktiven Vite-Assets (`npm run build` -> `public/build/`).
+3. Installiert Production-Vendor fuer PHP 8.3 ohne Dev-Abhaengigkeiten (`composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts`) und `php bin/console assets:install public --env=prod`.
+4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf IONOS. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-Dateien bleiben konsequent ausgeschlossen und unberuehrt.
+5. **Post-Deploy-Migration:** Sind die GitHub Secrets `DEPLOY_MIGRATE_URL` und `DEPLOY_TOKEN` gesetzt, ruft der Workflow automatisch `POST /deploy/migrate` mit dem Header `X-Deploy-Token` auf, fuehrt alle ausstehenden Migrationen aus und leert den App-Cache. Als manueller Notfall-Fallback steht zusaetzlich `/deploy` im Browser zur Verfuegung.
+
+### Commit- & Stilkonventionen
+
+- Commit-Messages folgen **Conventional Commits** (`feat(scope): ...`, `fix(scope): ...`, `refactor(scope): ...`, `docs(scope): ...`), geprueft durch Husky + Commitlint (`commitlint.config.cjs`), mit `[EN]`- und `[DE]`-Erklaerung im Body.
+- In Code, Kommentaren, UI-Texten, Dokumentation und Commit-Messages ausschliesslich **ASCII-Bindestriche (`-`)** und **gerade Anfuehrungszeichen (`"` oder `'`)** verwenden.
+
+---
+
+**Zurueck:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md) | **Startseite:** [Dokumentations-Uebersicht](../README.md)

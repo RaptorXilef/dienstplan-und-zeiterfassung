@@ -1,0 +1,124 @@
+# 03 - Stammdaten, Bereiche, Qualifikationen & Arbeitszeitmodelle
+
+Dieses Kapitel richtet sich an **Einrichtungsleitungen**, **Dienstplaner** (sofern entsprechend berechtigt) und **Traeger**. Eine saubere Pflege von Bereichen, Qualifikationen und Arbeitszeitmodellen ist die Grundlage fuer korrekte Soll-/Ist-Salden, automatische Pausenberechnung, Besetzungsampeln und den Auto-Scheduler.
+
+---
+
+## 1. Bereiche / Etagen verwalten (`/facilities/{id}/settings`)
+
+Bereiche strukturieren deine Einrichtung - zum Beispiel `Krippe`, `Elementar`, `Hort`, `Etage 1`, `Kueche` oder `Leitung`.
+
+Unter `/facilities/{id}/settings` im Abschnitt **"Bereiche / Etagen"** kannst du:
+
+- **Neue Bereiche anlegen** (Name frei waehlbar).
+- **Bestehende Bereiche umbenennen** (alle zugeordneten Mitarbeitenden und Besetzungsregeln uebernehmen den neuen Namen automatisch).
+- **Reihenfolge anpassen:** Die Reihenfolge bestimmt die Gruppierung in der Wochen-Planungsmatrix und im gedruckten Bereichs-/Etagenplan.
+- **Bereiche loeschen:** Nicht mehr benoetigte Bereiche lassen sich entfernen; dort zugeordnete Mitarbeitende werden dabei sauber auf "Ohne Bereich" umgestellt.
+
+---
+
+## 2. Qualifikationen & Kita-Zusatzfunktionen (`/facilities/{id}/settings`)
+
+Neben den mitgelieferten Standard-Qualifikationen (z. B. `Paedagogische Fachkraft`, `Erzieher/in`, `Sozialpaedagogische Assistenz`, `Auszubildende/r`, `FSJ/BFD`, `Hauswirtschaft`) und Kita-Zusatzfunktionen (z. B. `Ersthelfer`, `Kinderschutzfachkraft`, `Brandschutzhelfer`, `Sicherheitsbeauftragte/r`, `Hygienebeauftragte/r`, `Praxisanleitung`) kannst du unter `/facilities/{id}/settings` **eigene Katalogeintraege** fuer deine Einrichtung pflegen:
+
+- **Eigene Qualifikationen anlegen/entfernen:** Ergaenze einrichtungsspezifische Abschluesse oder Rollen (inkl. Einordnung, ob diese fuer Fachkraft-Besetzungsregeln zaehlen).
+- **Eigene Kita-Zusatzfunktionen anlegen/entfernen:** Definiere eigene Sonderaufgaben (z. B. `Sprach-Kita-Fachkraft` oder `Medikamentengabe`) und lege fest, ob fuer den Nachweis ein Ablaufdatum verfolgt werden soll.
+
+### Mehrfachzuordnung, Fachrichtungen & Ablaufwarnungen
+
+Im Mitarbeiterformular (`/facilities/{id}/staff/{staffId}/edit`) unterstuetzt jeder Datensatz:
+
+- **Mehrere Qualifikationen gleichzeitig:** Eine Person kann z. B. sowohl `Erzieher/in` als auch `Heilpaedagogin` besitzen und eine zusaetzliche **Fachrichtung / Spezialisierung** tragen.
+- **Kita-Zusatzfunktionen mit Gueltigkeitsdatum:** Hinterlege bei nachweispflichtigen Funktionen (wie `Erste Hilfe am Kind`) das Ablaufdatum der Bescheinigung.
+- **Automatische Ablaufwarnung:** Laeuft ein Nachweis bald ab oder ist bereits ueberschritten, zeigt das Heute-Dashboard (`/facilities/{facilityId}/dashboard`) der Einrichtungsleitung automatisch eine Warnkarte mit den betroffenen Mitarbeitenden an.
+
+---
+
+## 3. Mitarbeiter-Stammdaten pflegen (`/facilities/{id}/staff`)
+
+Unter `/facilities/{id}/staff` siehst du alle Mitarbeitenden des aktuellen Planungsjahres:
+
+- **Neuen Mitarbeitenden anlegen (`/facilities/{id}/staff/new`)** oder **bearbeiten (`/facilities/{id}/staff/{staffId}/edit`)**.
+- **Anzeigereihenfolge aendern:** Bestimmt die Reihenfolge in der Planungsmatrix und in Listen.
+- **Aktiv / Inaktiv schalten:** Ausgeschiedene oder pausierte Personen koennen auf inaktiv gesetzt werden, ohne historische Wochenplaene zu verlieren.
+- **Dauerhaft loeschen:** Nur fuer Einrichtungsleitung, Admin, Superadmin oder ausdruecklich berechtigte Traeger moeglich - fuer Dienstplaner immer gesperrt.
+
+### Basisdaten & Startsalden
+
+Fuer jeden Mitarbeitenden pflegst du:
+
+- **Anzeigename** (erscheint im Dienstplan und auf Berichten) und optionale **Personalnummer** (auch nutzbar fuer fiktive Traeger-Login-Adressen).
+- **Stammbereich / Etage** (fuer Gruppierung, Besetzungsregeln und Bereichsplan).
+- **Startwerte fuer das Planungsjahr:** Ueberstunden-Startsaldo (in Stunden/Minuten, positiv oder negativ), Jahresurlaubsanspruch (Tage) inkl. Resturlaub aus dem Vorjahr, AZV-Tage und Regenerationstage (RT). Diese Werte werden beim [Jahreswechsel](06-berichte-zeiterfassung-und-jahreswechsel.md) automatisch fuer das Folgejahr uebernommen.
+
+---
+
+## 4. Zeitraumbezogene Vertragsphasen (`von - bis`)
+
+In der Praxis aendert sich die Wochenarbeitszeit haeufig mitten im Jahr (z. B. Aufstockung von 30 auf 39 Stunden zum 01.07. oder befristete Stundenreduzierung). Statt den Grundvertrag zu ueberschreiben und damit Rueckrechnungen zu verfaelschen, legst du **Vertragsphasen mit Start- und Enddatum (`von - bis`)** an:
+
+- Jede Phase definiert fuer ihren Gueltigkeitszeitraum die **Wochenstunden**, die **Arbeitstage pro Woche** sowie das **Tagesverteilungs-Modell**.
+- Wochenplaene, Live-Restzeit, monatliche Zeiterfassung und der Auto-Scheduler loesen fuer jede einzelne Kalenderwoche automatisch die exakt gueltige Vertragsphase auf.
+- Bei einem Phasenwechsel innerhalb einer Woche wird die Sollzeit tagesgenau berechnet.
+
+---
+
+## 5. Ungleichmaessige Tagesstunden & flexible 3-/4-Tage-Woche
+
+Viele Teilzeitkraefte arbeiten nicht jeden Tag gleich lang. Das System bildet deshalb sowohl gleichmaessige als auch individuelle Tagesmodelle exakt ab:
+
+### Ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h)
+
+Du kannst waehlen zwischen:
+
+- **Gleichmaessige Verteilung:** Die Wochenstunden werden gleichmaessig auf die vereinbarten Arbeitstage verteilt (z. B. 35 h / 5 Tage = 7:00 h pro Tag).
+- **Individuelle Tagesstunden (Mo-Fr):** Hinterlege fuer jeden Wochentag das exakte Tages-Soll (z. B. Mo-Do je `6:00`, Fr `8:00` = `32:00` Wochenstunden). Auch bei bezahlten Abwesenheiten wie Urlaub oder Krankheit wird dadurch der exakt passende Tageswert gutgeschrieben.
+
+### Flexible 3-/4-Tage-Woche: `Frei` vs. externer Arbeitstag (z. B. `IT-Tag`, `Schule`)
+
+Bei weniger als 5 Tagen Praesenz in der Einrichtung unterscheidet das System sauber zwischen zwei Faellen:
+
+1. **Vertragsfreier Tag (`Frei` / Nicht-Arbeitstag):**
+   - Der Mitarbeitende arbeitet z. B. 32 Stunden an 4 Tagen; ein Tag ist frei (entweder ein **fester Wochentag** wie Mittwoch oder **flexibel** pro Woche waehlbar).
+   - Wird dieser Tag im Plan als `Frei` gefuehrt, sinkt das verbleibende Wochen-Soll nicht zusaetzlich - die 32 Stunden bleiben auf die 4 verbleibenden Arbeitstage verteilt.
+2. **Externer Arbeitstag ausserhalb der Einrichtung (z. B. `IT-Tag`, `Berufsschule`, `Traeger-Tag`):**
+   - Der Mitarbeitende erbringt an diesem Tag Arbeitszeit ausserhalb der Gruppe (oder besucht die Berufsschule).
+   - Hinterlege eine **Nicht-Einrichtungstag-Regel** mit Art (`Frei` vs. `Externer Arbeitstag` mit Bezeichnung wie `IT-Tag` oder `Schule`), festem Wochentag oder flexibler Wahl sowie optionalem Stundenwert.
+   - Der Auto-Scheduler und die Besetzungsampel wissen dadurch sofort, dass die Person an diesem Tag **nicht** fuer die Gruppenbesetzung zur Verfuegung steht, waehrend die vertragliche Soll-/Ist-Rechnung korrekt bleibt.
+
+---
+
+## 6. Geburtsdatum & automatischer Jugendschutz (ArbZG vs. JArbSchG)
+
+Wenn du das **Geburtsdatum** eines Mitarbeitenden hinterlegst, ermittelt das System fuer jedes einzelne Dienstdatum automatisch, ob die Person an diesem Tag noch **unter 18 Jahren** ist:
+
+- **Unter 18 Jahren (`JArbSchG`):** Strengere Pausenregeln greifen automatisch (30 Minuten Pause nach 4,5 Stunden, 60 Minuten nach 6 Stunden).
+- **Ab dem 18. Geburtstag (`ArbZG`):** Automatischer Wechsel auf die Erwachsenen-Pausenregeln (30 Minuten nach 6 Stunden, 45 Minuten nach 9 Stunden) - ohne manuelles Umstellen im Stammdatensatz.
+- Das Geburtsdatum zaehlt zu den sensiblen HR-Daten und ist fuer Kolleginnen niemals einsehbar.
+
+---
+
+## 7. Ein-/Austritt, anteiliger Urlaubsrechner, ruhende Phasen & Zusatzurlaub
+
+### Eintritts- und Austrittsdatum inkl. anteiligem Urlaubsrechner
+
+- Traegst du ein **Eintrittsdatum** und/oder **Austrittsdatum** im laufenden Planungsjahr ein, beruecksichtigen Planungsmatrix, Auto-Scheduler und Berichte die Person nur im aktiven Beschaeftigungszeitraum.
+- Der integrierte **anteilige Urlaubsrechner** berechnet direkt im Mitarbeiterformular aus dem vollen Jahresurlaubsanspruch und dem Beschaeftigungszeitraum den anteiligen Jahresurlaub (inkl. transparenter Anzeige der Berechnungsmonate), den du per Klick uebernehmen kannst.
+
+### Ruhende Phasen (z. B. Elternzeit, Langzeitkrank, Sabbatical)
+
+Fuer laengere Unterbrechungen ohne vollstaendigen Austritt legst du eine oder mehrere **ruhende Phasen** mit Zeitraum (`von - bis`) und Art (z. B. `Elternzeit`, `Mutterschutz`, `Langzeitkrank`, `Sabbatical`, `Unbezahlter Urlaub`) an:
+
+- Waehrend einer ruhenden Phase wird kein Arbeitszeit-Soll aufsummiert und der Auto-Scheduler verplant die Person nicht.
+- Alle bisherigen Salden und historischen Eintraege im selben Planungsjahr bleiben vollstaendig erhalten.
+
+### Vertraulicher Zusatzurlaub
+
+Zusaetzliche Urlaubstage aus sensiblen Gruenden (z. B. Zusatzurlaub wegen Schwerbehinderung nach SGB IX) koennen in einem **vertraulichen Feld** separat erfasst werden:
+
+- Der Anspruch fliesst korrekt in den verfuegbaren Urlaubssaldo ein.
+- Der Grund bzw. das Feld selbst ist ausschliesslich fuer Rollen mit dem Recht `staff.view_sensitive_data` (Einrichtungsleitung, berechtigter Traeger, Admin/Superadmin) sichtbar - niemals fuer Kolleginnen oder reine Planer ohne sensible Rechte.
+
+---
+
+**Zurueck:** [02 - Administration & Systemwartung](02-admin-traeger-und-einrichtungen.md) | **Weiter:** [04 - Dienstplanung & Automatisierung](04-dienstplanung-und-automatisierung.md)

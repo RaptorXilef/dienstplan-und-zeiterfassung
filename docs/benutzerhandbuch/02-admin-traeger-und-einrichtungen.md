@@ -1,0 +1,153 @@
+# 02 - Administration: Traeger, Einrichtungen, Konten, E-Mail & Systemwartung
+
+Dieses Kapitel richtet sich an **Superadmins**, **System-Admins** und **Traeger** (fuer Benutzerkonten auf Einrichtungsebene zusaetzlich an **Einrichtungsleitungen**). Einen kompakten Ueberblick ueber das 6-stufige Rollen- und Delegationsmodell findest du ausserdem in [Rollen, Berechtigungsgruppen & Delegationen](../rollen-und-berechtigungsgruppen.md).
+
+---
+
+## 1. Traeger verwalten (`/carriers`)
+
+Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach. Superadmins und System-Admins verwalten Traeger unter `/carriers`:
+
+- **Neuen Traeger anlegen:** Vergib den Traegernamen sowie optional:
+  - **Traegerkuerzel** (z. B. `jus`, eindeutig im System) und **Domain-Endung** (Standard: `de`). Beides dient zur automatischen Erzeugung fiktiver Login-Adressen nach dem Schema `[Personalnummer]@[Kuerzel].[Endung]` (z. B. `1234@jus.de`).
+  - **Kiosk-PIN-Merkdauer:** Legt fest, wie lange sich ein gemeinsames Einrichtungs-Tablet eine Mitarbeiter-Karte merkt (waehlbar zwischen **1 und 3650 Tagen** oder **unbegrenzt**; Standard: **30 Tage**).
+- **Traeger umbenennen & anpassen:** Kuerzel, Domain-Endung und Kiosk-Merkdauer koennen jederzeit ueber das Bearbeitungsformular aktualisiert werden.
+- **Einrichtungen zuordnen:** Bestehende Einrichtungen lassen sich ueber die Zuordnung einem Traeger anschliessen oder wieder eigenstaendig schalten.
+
+---
+
+## 2. Einrichtungen anlegen (`/facilities`, `/facilities/new`)
+
+Unter `/facilities` sehen Superadmin und System-Admin alle Einrichtungen des Systems; Traeger sehen alle ihrem Traeger zugeordneten Einrichtungen.
+
+Beim Anlegen einer neuen Einrichtung unter `/facilities/new` legst du fest:
+
+1. **Name der Einrichtung** (z. B. `Kita Sonnenblume`).
+2. **Traeger-Zuordnung:** Einem bestehenden Traeger zuordnen oder als **eigenstaendige Einrichtung** ohne Traeger fuehren (fuer Traeger-Konten ist der eigene Traeger vorbelegt).
+3. **Einrichtungstyp:** Auswahl aus den dynamisch gepflegten Einrichtungstypen (z. B. Kita, Hort, Schule).
+4. **Planungsjahr:** Startjahr fuer Dienstplaene und Salden (z. B. `2026`).
+5. **Speichermodus:** Wahl zwischen `database` (Datenbank-Modus) und `file_zip` (Datei-/ZIP-Modus).
+
+---
+
+## 3. Dynamische Einrichtungstypen (`/admin/facility-types`)
+
+Superadmins und System-Admins verwalten unter `/admin/facility-types` die verfuegbaren Einrichtungstypen:
+
+- **Anlegen & Bearbeiten:** Jeder Typ besitzt einen eindeutigen technischen Code, einen Anzeigenamen und eine Sortierreihenfolge.
+- **Fallback-/Standard-Typ:** Genau ein Typ ist als Standard markiert. Er wird beim Neuanlegen einer Einrichtung vorausgewaehlt und dient als sicherer Auffangtyp.
+- **Sicheres Loeschen:** Wird ein Einrichtungstyp geloescht, der noch Einrichtungen zugeordnet ist, verhindert das System Datenverlust und weist betroffene Einrichtungen kontrolliert dem Fallback-Typ zu (der aktive Standard-Typ selbst kann nicht geloescht werden).
+
+---
+
+## 4. Speichermodus: Datenbank (`database`) vs. Datei-/ZIP-Modus (`file_zip`)
+
+Jede Einrichtung arbeitet in genau einem der beiden Betriebsmodi:
+
+| Eigenschaft                           | Datenbank-Modus (`database`)                     | Datei-/ZIP-Modus (`file_zip`)                                       |
+| :------------------------------------ | :----------------------------------------------- | :------------------------------------------------------------------ |
+| **Speicherort operativer Daten**      | Server-Datenbank (MariaDB/MySQL)                 | Ausschliesslich lokale `.zip`-Arbeitsdatei + aktive Browser-Sitzung |
+| **Live-Stempeluhr, Kiosk & Antraege** | Vollstaendig verfuegbar                          | Nicht verfuegbar (erfordert zentrale DB-Persistenz)                 |
+| **Diensttausch & In-App-Glocke**      | Vollstaendig verfuegbar                          | Nicht verfuegbar                                                    |
+| **Mehrbenutzer-Parallelbetrieb**      | Ja (Leitung, Planer, Mitarbeitende gleichzeitig) | Einzelnutzung pro Sitzung (Export am Ende der Bearbeitung)          |
+| **Datenschutz-Profil**                | Zentral verwaltet mit RBAC & Audit-Log           | Maximale Datenminimierung ohne dauerhafte Server-Personaldaten      |
+
+### Moduswechsel durchfuehren
+
+Der Wechsel zwischen beiden Modi erfolgt unter `/facilities/{id}/settings` (bzw. ueber `/facilities/{id}/workspace`) und erfordert die Berechtigung `facility.switch_storage_mode`:
+
+- **Von `database` nach `file_zip`:** Das System exportiert den kompletten aktuellen Datenstand (Mitarbeitende, Wochenplaene, Automatisierung) als versionierte `.zip`-Datei zum sofortigen Download und schaltet die Einrichtung um.
+- **Von `file_zip` nach `database`:** Du laedst deine aktuelle `.zip`-Arbeitsdatei hoch (oder uebernimmst die geladene Sitzung); alle Stammdaten, Wochenplaene und Automatisierungsregeln werden transaktional in die Datenbank uebernommen.
+
+---
+
+## 5. Benutzerkonten verwalten (`/accounts` und `/accounts/{id}/edit`)
+
+Das Konten-Formular unter `/accounts` passt sich automatisch an deine Rolle an:
+
+- **Superadmin:** Kann Konten fuer alle 6 Rollen anlegen und verwalten (inkl. weiterer Superadmins).
+- **System-Admin:** Kann Konten bis einschliesslich `ROLE_ADMIN` verwalten; Superadmins sind fuer System-Admins gesperrt.
+- **Traeger:** Kann Leitungs-, Planer- und Mitarbeiter-Konten fuer seine eigenen Einrichtungen anlegen.
+- **Einrichtungsleitung:** Kann Dienstplaner- und Mitarbeiter-Konten fuer die eigene Einrichtung anlegen.
+
+### Wichtige Funktionen in der Kontoverwaltung
+
+- **Rollenabhaengige Felder:** Je nach Zielrolle blendet das Formular nur relevante Zuordnungen ein (z. B. Traeger fuer `ROLE_CARRIER`, Einrichtung fuer `ROLE_LEITUNG`/`ROLE_PLANER`/`ROLE_MITARBEITER`, optionaler Bereichs-Fokus fuer Planer, Verknuepfung mit einem konkreten Mitarbeiter-Stammdatensatz fuer `ROLE_MITARBEITER`).
+- **Fiktive Traeger-Login-Adresse erzeugen:** Ist die gewaehlte Einrichtung einem Traeger mit Kuerzel zugeordnet, bietet das Formular einen Generator, der aus Personalnummer + Traegerkuerzel + Domain-Endung automatisch die Login-Adresse bildet (z. B. `1234@jus.de`).
+- **Bearbeiten (`/accounts/{id}/edit`):** Passwort neu setzen, Berechtigungsgruppe zuweisen, einzelne Delegationen aktivieren/entfernen, 1:1-Profilbild hochladen oder loeschen.
+- **Aktivieren / Deaktivieren & Loeschen:** Konten koennen voruebergehend gesperrt oder dauerhaft geloescht werden. Das letzte aktive Superadmin-Konto ist dabei systemseitig gegen Deaktivierung, Herabstufung und Loeschung geschuetzt.
+- **MFA zuruecksetzen:** Verliert eine Person ihr Smartphone oder ihren Passkey, kann eine uebergeordnete Rolle unter `/accounts` MFA gezielt zuruecksetzen (wird im Sicherheits-Audit-Log festgehalten).
+
+---
+
+## 6. Berechtigungsgruppen (`/admin/permission-groups`) & Delegationen
+
+Statt Rechte fuer jedes Konto einzeln anzuklicken, nutzt die Anwendung das **3-Schichten-Prinzip**:
+
+1. **Basis-Rolle** (z. B. Traeger oder Dienstplaner) liefert das Grundpaket an Rechten.
+2. **Berechtigungsgruppe** (nur durch Superadmins unter `/admin/permission-groups` pflegbar) buendelt ein wiederverwendbares Rechteprofil fuer eine Zielrolle (z. B. `"Stellvertretende Leitung"` fuer Dienstplaner oder `"Traeger - Vollverwaltung"` fuer Traeger).
+3. **Optionale Einzel-Delegation** ergaenzt pro Konto gezielt einzelne Rechte - immer streng begrenzt durch die rollenabhaengige Obergrenze (`DelegationCeiling`).
+
+**Feste Sicherheitsgrenzen:** Ein Dienstplaner kann zum Beispiel ueber Gruppe oder Delegation das Anlegen/Bearbeiten von Mitarbeitenden sowie nachtraegliche Stempeluhr-Korrekturen erhalten, **niemals** jedoch das endgueltige Loeschen von Mitarbeitenden oder den Zugriff auf globale Admin-Bereiche.
+
+---
+
+## 7. Multi-Provider-E-Mail-Ausgang
+
+E-Mail-Benachrichtigungen und optionales "Passwort vergessen" folgen einer klaren **3-Stufen-Hierarchie**:
+
+1. **Einrichtungs-Ebene** (`/facilities/{facilityId}/mail-settings`) - hoechste Prioritaet; ueberschreibt Traeger und Global-Fallback.
+2. **Traeger-Ebene** (`/carriers/{carrierId}/mail-settings`) - gilt fuer alle Einrichtungen des Traegers ohne eigenen Ausgang.
+3. **Globaler System-Fallback** (`/admin/mail-settings`, nur Superadmin) - greift nur, wenn weder Einrichtung noch Traeger aktiv sind **und** der Superadmin den globalen Fallback explizit aktiviert hat.
+
+### Unterstuetzte 6 Mail-Treiber
+
+Auf jeder der drei Ebenen steht derselbe Baukasten mit sechs Treibern bereit:
+
+1. **SMTP (Benutzername & Passwort):** Klassischer Versand ueber STARTTLS/SMTPS (z. B. IONOS, Strato, eigener Mailserver).
+2. **SMTP mit OAuth2 (`XOAUTH2`):** Token-basierter SMTP-Versand ueber einen OAuth2-Endpunkt (z. B. Microsoft 365 oder Google Workspace).
+3. **Microsoft Graph API:** Versand ueber `sendMail` mit OAuth2 Client Credentials - ideal, wenn SMTP AUTH in Microsoft 365 abgeschaltet ist.
+4. **Brevo REST API:** Transaktionaler Versand per API-Schluessel.
+5. **Resend REST API:** Transaktionaler Versand per API-Schluessel.
+6. **Sendmail:** Lokaler Server-MTA (`/usr/sbin/sendmail -bs`), sofern vom Hoster erlaubt.
+
+Alle Zugangsdaten (Passwoerter, Client Secrets, API-Keys) werden verschluesselt (AES-256-GCM) in der Datenbank gespeichert und im Formular niemals im Klartext zurueckgespielt.
+
+### Mail-Ausloeser, Test-Mail & Schutz vor fiktiven Adressen
+
+- **5 einzeln schaltbare Ausloeser:** Benachrichtigungen (Tausch/Zeitanpassung/Vier-Augen), Antrags-Entscheidungen, eigene Dienstplanaenderungen, Dienstplan "Fertigstellen & Senden" sowie "Passwort vergessen".
+- **Test-Mail:** Auf jeder Mail-Einstellungsseite kannst du nach dem Speichern eine Test-E-Mail an eine reale Zieladresse senden und die Verbindung sofort pruefen.
+- **Schutz vor Irrlaeufern:** Der integrierte `FictionalEmailGuard` blockiert zuverlaessig jeden Versandversuch an fiktive Traeger-Login-Adressen (z. B. `1234@jus.de`) sowie an reservierte Endungen (`.local`, `.invalid`, `.test`, `.localhost`).
+
+---
+
+## 8. Globale Sicherheit, Systemwartung & Audit-Log (nur Superadmin)
+
+### Globale TOTP-Sicherheitsparameter (`/admin/security-settings`)
+
+Hier legt der Superadmin die Standardparameter fuer neu eingerichtete Authenticator-Apps fest:
+
+- **Hash-Algorithmus:** `SHA-1` (maximale App-Kompatibilitaet), `SHA-256` oder `SHA-512`.
+- **Codelaenge:** `6` oder `8` Ziffern.
+- **Zeitfenster (Periode):** Standard `30` Sekunden.
+
+Bestehende Nutzer behalten die Parameter, mit denen ihre App eingerichtet wurde; neue TOTP-Setups verwenden automatisch die aktuellen Vorgaben.
+
+### Systemwartung ohne CLI (`/admin/system`)
+
+Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` vier Wartungsaktionen:
+
+1. **Ausstehende DB-Migrationen ausfuehren:** Prueft den Migrationsstatus und fuehrt offene Migrationen direkt im Browser aus.
+2. **App-Cache leeren:** Leert den Symfony-Cache nach Code-Updates.
+3. **Schluesselrotation (`APP_ENCRYPTION_KEY`):** Verschluesselt alle gespeicherten Secrets (TOTP-Secrets und Mail-Zugangsdaten) unterbrechungsfrei mit dem neuen Schluessel neu - inklusive verpflichtender **Dry-Run-Vorschau** vor der eigentlichen Rotation. Details zum Ablauf mit `APP_ENCRYPTION_KEY_PREVIOUS` stehen in [Installation & Setup](../setup-und-installation.md#4-laufende-updates--wartung-ohne-konsole-adminsystem).
+4. **Notfall-Breach-Reset:** Setzt bei Verdacht auf eine Serverkompromittierung alle TOTP-Secrets und Wiederherstellungscodes (optional inklusive Passkeys) zurueck.
+
+**Step-Up-Pflicht:** Jede ausfuehrende Aktion auf `/admin/system` verlangt eine frische **Step-Up-Authentifizierung** (aktuelles Passwort **plus** frischer TOTP-Code oder frische Passkey-Bestaetigung).
+
+### Sicherheits-Audit-Log (`/admin/audit-log`)
+
+Das unveraenderliche Audit-Log protokolliert alle sicherheitsrelevanten Ereignisse mit Zeitstempel, ausloesender Person, Zielobjekt und Details - darunter erfolgreiche/fehlgeschlagene Logins, MFA-Einrichtungen und -Resets, Kontoaenderungen, Kiosk-PIN-Aktionen, Aenderungen an Mail-Konfigurationen sowie saemtliche Wartungsaktionen aus `/admin/system` und `/deploy`.
+
+---
+
+**Zurueck:** [01 - Erste Schritte & Login](01-erste-schritte-und-login.md) | **Weiter:** [03 - Stammdaten & Arbeitszeitmodelle](03-stammdaten-und-arbeitszeitmodelle.md)
