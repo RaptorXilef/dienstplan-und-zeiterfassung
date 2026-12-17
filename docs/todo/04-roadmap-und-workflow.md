@@ -168,12 +168,12 @@
    6. `composer lint-twig`
    7. `composer lint-yaml`
    8. `composer test-8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; `composer test-single` fuer Einzelfiles, `composer test-debug` fuer Xdebug, `composer test-coverage` nur bei Bedarf)
-   9. `npm run fix-biome`
-   10. `npm run chk-biome`
+   9. `npm run fix:biome`
+   10. `npm run chk:biome`
    11. `npm run typecheck`
-   12. `npm run chk-unused`
+   12. `npm run chk:unused`
    13. `npm run build`
-   14. Zum Abschluss: `composer db:migrate` und `composer cache-clear`
+   14. Zum Abschluss: `composer db-migrate` und `composer cache-clear`
 4. **Commit-Format:** Conventional Commits (`feat(shift-planning): ...`, `fix(...)`, `refactor(...)`) mit `[EN]` und `[DE]` Erklaerung, ausschliesslich ASCII-`-` und gerade Anfuehrungszeichen.
 
 ### Phase 12A [Umgesetzt]: Fortlaufende Mehrjahresplanung ohne Einzeljahr-Lock & konfigurierbarer Jahresabschluss-Stichtag (`31.12.` / `31.07.` Kita-Jahr)
