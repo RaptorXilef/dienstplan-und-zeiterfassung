@@ -5,47 +5,41 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Storage;
 
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Infrastructure\Image\AvatarImageProcessor;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final readonly class AvatarStorageService
 {
-    public const int MAX_FILE_SIZE_BYTES = 2_097_152;
-    public const int TARGET_SIZE_PX = 256;
-
-    /**
-     * @var array<string, string>
-     */
-    private const array ALLOWED_MIME_EXTENSIONS = [
-        'image/jpeg' => 'jpg',
-        'image/png' => 'png',
-        'image/webp' => 'webp',
-    ];
-
-    /**
-     * @var list<int>
-     */
-    private const array ALLOWED_IMAGE_TYPES = [
-        \IMAGETYPE_JPEG,
-        \IMAGETYPE_PNG,
-        \IMAGETYPE_WEBP,
-    ];
+    public const int MAX_FILE_SIZE_BYTES = AvatarImageProcessor::MAX_OUTPUT_BYTES;
+    public const int MAX_RAW_UPLOAD_BYTES = AvatarImageProcessor::MAX_RAW_UPLOAD_BYTES;
+    public const int TARGET_SIZE_PX = AvatarImageProcessor::TARGET_SIZE_PX;
 
     public function __construct(
         #[Autowire(param: 'app.avatar_storage_dir')]
         private string $storageDirectory,
+        private AvatarImageProcessor $imageProcessor = new AvatarImageProcessor(),
     ) {
     }
 
     public function store(UserId $userId, UploadedFile $file, ?string $previousFilename = null): string
     {
+        $uploadError = $file->getError();
+        if ($uploadError === \UPLOAD_ERR_INI_SIZE || $uploadError === \UPLOAD_ERR_FORM_SIZE) {
+            throw new \InvalidArgumentException('Die hochgeladene Bilddatei ueberschreitet das Upload-Limit (maximal 12 MB vor automatischer Optimierung).');
+        }
+
         if (!$file->isValid()) {
             throw new \InvalidArgumentException('Die hochgeladene Bilddatei konnte nicht verarbeitet werden.');
         }
 
         $fileSize = $file->getSize();
-        if ($fileSize === false || $fileSize <= 0 || $fileSize > self::MAX_FILE_SIZE_BYTES) {
-            throw new \InvalidArgumentException('Das Profilbild darf maximal 2 MB gross sein.');
+        if ($fileSize === false || $fileSize <= 0) {
+            throw new \InvalidArgumentException('Die hochgeladene Bilddatei ist leer.');
+        }
+
+        if ($fileSize > self::MAX_RAW_UPLOAD_BYTES) {
+            throw new \InvalidArgumentException('Die hochgeladene Bilddatei ist zu gross (maximal 12 MB vor automatischer Optimierung).');
         }
 
         $sourcePath = $file->getPathname();
@@ -54,54 +48,25 @@ final readonly class AvatarStorageService
             throw new \InvalidArgumentException('Die hochgeladene Bilddatei konnte nicht gelesen werden.');
         }
 
-        if (strlen($rawBytes) > self::MAX_FILE_SIZE_BYTES) {
-            throw new \InvalidArgumentException('Das Profilbild darf maximal 2 MB gross sein.');
-        }
-
-        $finfo = new \finfo(\FILEINFO_MIME_TYPE);
-        $detectedMime = strtolower(trim((string) $finfo->buffer($rawBytes)));
-
-        if (!isset(self::ALLOWED_MIME_EXTENSIONS[$detectedMime])) {
-            throw new \InvalidArgumentException('Nur Bilddateien im Format JPEG, PNG oder WebP (max. 2 MB) sind zulaessig. SVG-Dateien sind aus Sicherheitsgruenden nicht erlaubt.');
-        }
-
-        $imageInfo = @getimagesizefromstring($rawBytes);
-        if ($imageInfo === false) {
-            throw new \InvalidArgumentException('Die hochgeladene Datei ist kein gueltiges Rasterbild.');
-        }
-
-        $width = $imageInfo[0];
-        $height = $imageInfo[1];
-        $imageType = $imageInfo[2];
-
-        if ($width < 1 || $height < 1 || !in_array($imageType, self::ALLOWED_IMAGE_TYPES, true)) {
-            throw new \InvalidArgumentException('Die hochgeladene Datei ist kein unterstuetztes JPEG-, PNG- oder WebP-Bild.');
-        }
+        $processed = $this->imageProcessor->process($rawBytes);
 
         $this->ensureStorageDirectoryExists();
 
-        $encoded = $this->tryCropAndReencode($rawBytes, $width, $height);
-        if ($encoded !== null) {
-            $extension = $encoded['extension'];
-            $outputBytes = $encoded['bytes'];
-        } else {
-            $extension = self::ALLOWED_MIME_EXTENSIONS[$detectedMime];
-            $outputBytes = $rawBytes;
-        }
-
-        $newFilename = sprintf('%s-%s.%s', $userId->toString(), bin2hex(random_bytes(8)), $extension);
+        $newFilename = sprintf('%s-%s.%s', $userId->toString(), bin2hex(random_bytes(8)), $processed->extension);
         $targetPath = $this->buildSafePath($newFilename);
         if ($targetPath === null) {
             throw new \RuntimeException('Interner Fehler beim Speichern des Profilbilds.');
         }
 
-        if (@file_put_contents($targetPath, $outputBytes) === false) {
+        if (@file_put_contents($targetPath, $processed->bytes) === false) {
             throw new \RuntimeException('Das Profilbild konnte nicht gespeichert werden.');
         }
 
         if ($previousFilename !== null && $previousFilename !== $newFilename) {
             $this->delete($previousFilename);
         }
+
+        $this->deleteStaleFilesForUser($userId, $newFilename);
 
         return $newFilename;
     }
@@ -112,6 +77,11 @@ final readonly class AvatarStorageService
         if ($path !== null && is_file($path)) {
             @unlink($path);
         }
+    }
+
+    public function deleteAllForUser(UserId $userId): void
+    {
+        $this->deleteStaleFilesForUser($userId, null);
     }
 
     /**
@@ -128,6 +98,7 @@ final readonly class AvatarStorageService
         $mimeType = match ($extension) {
             'jpg', 'jpeg' => 'image/jpeg',
             'png' => 'image/png',
+            'gif' => 'image/gif',
             'webp' => 'image/webp',
             default => null,
         };
@@ -142,68 +113,32 @@ final readonly class AvatarStorageService
         ];
     }
 
-    /**
-     * @return ?array{bytes: string, extension: string}
-     */
-    private function tryCropAndReencode(string $rawBytes, int $width, int $height): ?array
+    private function deleteStaleFilesForUser(UserId $userId, ?string $keepFilename): void
     {
-        if (!function_exists('imagecreatefromstring') || !function_exists('imagecreatetruecolor')) {
-            return null;
+        if (!is_dir($this->storageDirectory)) {
+            return;
         }
 
-        $source = @imagecreatefromstring($rawBytes);
-        if ($source === false) {
-            throw new \InvalidArgumentException('Die Bilddatei konnte nicht dekodiert werden.');
+        $prefix = $userId->toString().'-';
+        $entries = @scandir($this->storageDirectory);
+        if (!is_array($entries)) {
+            return;
         }
 
-        $side = min($width, $height);
-        $srcX = intdiv($width - $side, 2);
-        $srcY = intdiv($height - $side, 2);
+        foreach ($entries as $entry) {
+            if (in_array($entry, ['.', '..', $keepFilename], true)) {
+                continue;
+            }
 
-        $canvas = imagecreatetruecolor(self::TARGET_SIZE_PX, self::TARGET_SIZE_PX);
-        if ($canvas === false) {
-            return null;
+            if (!str_starts_with($entry, $prefix)) {
+                continue;
+            }
+
+            $candidatePath = $this->buildSafePath($entry);
+            if ($candidatePath !== null && is_file($candidatePath)) {
+                @unlink($candidatePath);
+            }
         }
-
-        imagealphablending($canvas, false);
-        imagesavealpha($canvas, true);
-        $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
-        if ($transparent !== false) {
-            imagefilledrectangle($canvas, 0, 0, self::TARGET_SIZE_PX, self::TARGET_SIZE_PX, $transparent);
-        }
-
-        $copied = imagecopyresampled(
-            $canvas,
-            $source,
-            0,
-            0,
-            $srcX,
-            $srcY,
-            self::TARGET_SIZE_PX,
-            self::TARGET_SIZE_PX,
-            $side,
-            $side,
-        );
-
-        if (!$copied) {
-            return null;
-        }
-
-        $useWebp = function_exists('imagewebp');
-        ob_start();
-        $ok = $useWebp
-            ? imagewebp($canvas, null, 85)
-            : imagepng($canvas, null, 6);
-        $bytes = ob_get_clean();
-
-        if (!$ok || !is_string($bytes) || $bytes === '') {
-            return null;
-        }
-
-        return [
-            'bytes' => $bytes,
-            'extension' => $useWebp ? 'webp' : 'png',
-        ];
     }
 
     private function ensureStorageDirectoryExists(): void
@@ -224,7 +159,7 @@ final readonly class AvatarStorageService
             return null;
         }
 
-        if (preg_match('/^[a-z0-9-]+\.(?:jpg|png|webp)$/i', $trimmed) !== 1) {
+        if (preg_match('/^[a-z0-9-]+\.(?:jpg|jpeg|png|gif|webp)$/i', $trimmed) !== 1) {
             return null;
         }
 

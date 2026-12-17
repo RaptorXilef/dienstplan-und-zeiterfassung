@@ -169,6 +169,9 @@
                 </footer>
             {% endblock %}
         </div>
+        {% if app.user %}
+            {% include 'components/_avatar_crop_dialog.html.twig' %}
+        {% endif %}
         {% block javascripts %}
             {{ vite_entry_script_tags('app') }}
         {% endblock %}

@@ -1,0 +1,69 @@
+<section class="card" data-avatar-upload-widget>
+    <h2>{{ title }}</h2>
+    <p class="text-muted">
+        {{ description }}
+    </p>
+
+    <div class="avatar-preview-row">
+        <span class="avatar-frame avatar-lg" aria-hidden="true">
+            {% if hasAvatar %}
+                <img
+                    class="avatar-img"
+                    src="{{ avatarUrl }}"
+                    alt="{{ displayName }}"
+                    data-avatar-existing-img
+                >
+            {% else %}
+                <span class="avatar-initials" data-avatar-initials>{{ initials }}</span>
+            {% endif %}
+            <canvas
+                class="avatar-img avatar-preview-canvas"
+                width="168"
+                height="168"
+                hidden
+                data-avatar-preview-canvas
+            ></canvas>
+        </span>
+        <div class="avatar-preview-meta">
+            <strong>{{ displayName }}</strong>
+            <p class="text-muted" data-avatar-current-status>
+                {{ statusText }}
+            </p>
+            <p class="avatar-crop-status" role="status" aria-live="polite" hidden data-avatar-crop-status></p>
+        </div>
+    </div>
+
+    <form
+        method="post"
+        action="{{ uploadAction }}"
+        enctype="multipart/form-data"
+        class="form-stack"
+        data-avatar-upload-form
+    >
+        <input type="hidden" name="_token" value="{{ uploadCsrfToken }}">
+        <div class="form-field">
+            <label for="{{ inputId }}">{{ inputLabel }}</label>
+            <input
+                id="{{ inputId }}"
+                name="avatar"
+                type="file"
+                accept="image/*,.ico,.svg,.webp,.png,.jpg,.jpeg,.gif,.bmp,.avif"
+                data-avatar-crop-input
+                required
+            >
+        </div>
+        <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Profilbild speichern</button>
+            <button type="button" class="btn btn-secondary" hidden data-avatar-recrop-btn>
+                Ausschnitt anpassen
+            </button>
+        </div>
+    </form>
+
+    {% if hasAvatar %}
+        <form method="post" action="{{ deleteAction }}" class="mfa-subaction">
+            <input type="hidden" name="_token" value="{{ deleteCsrfToken }}">
+            <button type="submit" class="btn btn-danger">Profilbild entfernen</button>
+        </form>
+    {% endif %}
+</section>

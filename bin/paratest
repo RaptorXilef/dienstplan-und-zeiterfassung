@@ -14,7 +14,7 @@ if (!is_file($paratestBinary)) {
 $command = [PHP_BINARY];
 $passthruPhpFlags = [];
 
-$requiredExtensions = ['pdo_sqlite', 'zip'];
+$requiredExtensions = ['pdo_sqlite', 'zip', 'gd'];
 $extensionDir = ini_get('extension_dir');
 
 if (is_string($extensionDir) && $extensionDir !== '') {

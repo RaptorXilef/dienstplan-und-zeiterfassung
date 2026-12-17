@@ -443,61 +443,21 @@
         </div>
 
         <div class="settings-grid">
-            <section class="card">
-                <h2>Profilbild (1:1, optional)</h2>
-                <p class="text-muted">
-                    Optionales quadratisches Profilbild fuer die Einrichtungs-Kiosk-Karten und das eigene Profil (JPEG, PNG oder WebP, max. 2 MB; automatischer 1:1-Zuschnitt).
-                </p>
-
-                <div class="avatar-preview-row">
-                    <span class="avatar-frame avatar-lg" aria-hidden="true">
-                        {% if hasAvatar %}
-                            <img
-                                class="avatar-img"
-                                src="{{ path('app_account_avatar', {userId: user.idString}) }}"
-                                alt="{{ user.displayName }}"
-                            >
-                        {% else %}
-                            <span class="avatar-initials">{{ user.initials }}</span>
-                        {% endif %}
-                    </span>
-                    <div class="avatar-preview-meta">
-                        <strong>{{ user.displayName }}</strong>
-                        <p class="text-muted">
-                            {{ hasAvatar ? 'Aktuelles Profilbild aktiv' : 'Kein Profilbild hinterlegt (Initialen werden angezeigt)' }}
-                        </p>
-                    </div>
-                </div>
-
-                <form
-                    method="post"
-                    action="{{ path('identity_security_avatar_upload') }}"
-                    enctype="multipart/form-data"
-                    class="form-stack"
-                >
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_avatar_upload') }}">
-                    <div class="form-field">
-                        <label for="security-avatar-file">Bilddatei auswaehlen (JPEG, PNG, WebP)</label>
-                        <input
-                            id="security-avatar-file"
-                            name="avatar"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            required
-                        >
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Profilbild speichern</button>
-                    </div>
-                </form>
-
-                {% if hasAvatar %}
-                    <form method="post" action="{{ path('identity_security_avatar_delete') }}" class="mfa-subaction">
-                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_avatar_delete') }}">
-                        <button type="submit" class="btn btn-danger">Profilbild entfernen</button>
-                    </form>
-                {% endif %}
-            </section>
+            {% include 'components/_avatar_upload_card.html.twig' with {
+                title: 'Profilbild (1:1, optional)',
+                description: 'Optionales quadratisches Profilbild fuer die Einrichtungs-Kiosk-Karten und das eigene Profil (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG; interaktiver 1:1-Zuschnitt im Browser, automatische Verkleinerung ab 2 MB und Speicherung als WebP).',
+                displayName: user.displayName,
+                initials: user.initials,
+                hasAvatar: hasAvatar,
+                avatarUrl: path('app_account_avatar', {userId: user.idString}),
+                statusText: hasAvatar ? 'Aktuelles Profilbild aktiv' : 'Kein Profilbild hinterlegt (Initialen werden angezeigt)',
+                inputId: 'security-avatar-file',
+                inputLabel: 'Bilddatei auswaehlen (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO, SVG)',
+                uploadAction: path('identity_security_avatar_upload'),
+                uploadCsrfToken: csrf_token('identity_security_avatar_upload'),
+                deleteAction: path('identity_security_avatar_delete'),
+                deleteCsrfToken: csrf_token('identity_security_avatar_delete'),
+            } only %}
 
             <section class="card">
                 <h2>Kiosk-PIN &amp; Gemerkte Geraete</h2>

@@ -532,7 +532,7 @@ final class AccountSecurityController extends AbstractController
 
         $uploadedFile = $request->files->get('avatar');
         if (!$uploadedFile instanceof UploadedFile) {
-            $this->addFlash('error', 'Bitte waehlen Sie eine Bilddatei (JPEG, PNG oder WebP, max. 2 MB) aus.');
+            $this->addFlash('error', 'Bitte waehlen Sie eine Bilddatei (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG) aus.');
 
             return $this->redirectToRoute('identity_security_index');
         }
@@ -569,6 +569,7 @@ final class AccountSecurityController extends AbstractController
             $user->setAvatarFilename(null);
             $this->userRepository->save($user);
             $this->avatarStorage->delete($previousFilename);
+            $this->avatarStorage->deleteAllForUser($user->getId());
 
             $this->auditLogger->record(
                 actor: $user,

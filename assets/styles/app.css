@@ -1835,11 +1835,19 @@
     aspect-ratio: 1 / 1;
     object-fit: cover;
     display: block;
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .avatar-initials {
     line-height: 1;
     user-select: none;
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .avatar-preview-row {
@@ -1852,6 +1860,21 @@
 
   .avatar-preview-meta {
     min-width: 0;
+  }
+
+  .avatar-crop-status {
+    margin: 0.35rem 0 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--color-success);
+
+    &.avatar-crop-status-error {
+      color: var(--color-danger);
+    }
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .kiosk-info-box {
@@ -2530,6 +2553,93 @@
 
   .kiosk-pin-dialog {
     width: min(96vw, 26rem);
+  }
+
+  .avatar-crop-dialog {
+    width: min(96vw, 28rem);
+
+    & .banner[hidden] {
+      display: none;
+    }
+  }
+
+  .avatar-crop-header {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+
+    & h2 {
+      margin: 0;
+    }
+
+    & p {
+      margin: 0;
+      font-size: 0.9rem;
+    }
+  }
+
+  .avatar-crop-stage {
+    display: flex;
+    justify-content: center;
+    margin-block: 0.75rem 1rem;
+  }
+
+  .avatar-crop-canvas {
+    width: min(100%, 20rem);
+    aspect-ratio: 1 / 1;
+    display: block;
+    border-radius: var(--radius-md);
+    border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
+    background-color: var(--color-bg);
+    touch-action: none;
+    user-select: none;
+    cursor: grab;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  .avatar-crop-controls {
+    display: grid;
+    gap: 0.45rem;
+    margin-bottom: 1.15rem;
+  }
+
+  .avatar-crop-zoom-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .avatar-crop-zoom-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  .avatar-crop-zoom-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .avatar-crop-zoom-slider {
+    flex: 1 1 8rem;
+    min-width: 0;
+    accent-color: var(--color-primary);
+  }
+
+  .avatar-crop-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.6rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-border);
   }
 
   @media (max-width: 640px) {

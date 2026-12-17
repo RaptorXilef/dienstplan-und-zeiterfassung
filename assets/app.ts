@@ -3,6 +3,7 @@ import './styles/schedule.css';
 import './styles/absence-requests.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
+import { initAvatarCropper } from './avatar-cropper.ts';
 import { initCutoffControls } from './facility/cutoff-controls.ts';
 import { initAccountForm, initLifecycleRetentionGroup } from './identity/account-form.ts';
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
@@ -71,6 +72,7 @@ function initWorkspace(): void {
   initOvertimeCreditsUi();
   initAbsenceRequestsUi();
   initKioskLoginUi();
+  initAvatarCropper();
   initAuthIdleAutoRefresh();
 
   for (const accountForm of document.querySelectorAll<HTMLFormElement>('[data-account-form]')) {

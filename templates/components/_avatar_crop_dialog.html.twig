@@ -1,0 +1,69 @@
+<dialog
+    id="avatar-crop-dialog"
+    class="app-dialog avatar-crop-dialog"
+    aria-labelledby="avatar-crop-dialog-title"
+    data-avatar-crop-dialog
+>
+    <div class="avatar-crop-header">
+        <h2 id="avatar-crop-dialog-title">Profilbild zuschneiden (1:1)</h2>
+        <p class="text-muted">
+            Ziehen Sie das Bild zum Verschieben und passen Sie den Ausschnitt per Zoom an. Der markierte Kreis zeigt die Darstellung auf Kiosk-Karten und Profil-Badges.
+        </p>
+    </div>
+
+    <div class="banner banner-error" role="alert" hidden data-avatar-crop-error></div>
+
+    <div class="avatar-crop-stage">
+        <canvas
+            class="avatar-crop-canvas"
+            width="320"
+            height="320"
+            tabindex="0"
+            role="img"
+            aria-label="Quadratische 1:1-Zuschnitt-Vorschau. Ziehen zum Verschieben, Pfeiltasten oder Plus/Minus fuer Feinjustierung."
+            data-avatar-crop-canvas
+        ></canvas>
+    </div>
+
+    <div class="avatar-crop-controls">
+        <div class="avatar-crop-zoom-header">
+            <label for="avatar-crop-zoom-range">Zoom</label>
+            <span class="avatar-crop-zoom-value" data-avatar-crop-zoom-value>100 %</span>
+        </div>
+        <div class="avatar-crop-zoom-row">
+            <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                aria-label="Herauszoomen"
+                data-avatar-crop-zoom-out
+            >-</button>
+            <input
+                id="avatar-crop-zoom-range"
+                type="range"
+                min="100"
+                max="400"
+                step="1"
+                value="100"
+                class="avatar-crop-zoom-slider"
+                aria-label="Zoomfaktor in Prozent"
+                data-avatar-crop-zoom
+            >
+            <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                aria-label="Hineinzoomen"
+                data-avatar-crop-zoom-in
+            >+</button>
+            <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-avatar-crop-reset
+            >Zuruecksetzen</button>
+        </div>
+    </div>
+
+    <div class="avatar-crop-actions">
+        <button type="button" class="btn btn-secondary" data-avatar-crop-cancel>Abbrechen</button>
+        <button type="button" class="btn btn-primary" data-avatar-crop-confirm>Ausschnitt uebernehmen</button>
+    </div>
+</dialog>

@@ -121,4 +121,15 @@ Zusaetzliche Urlaubstage aus sensiblen Gruenden (z. B. Zusatzurlaub wegen Schwer
 
 ---
 
+## 8. Optionale Profilbilder (1:1-Zuschnitt, Bildformate & WebP-Optimierung)
+
+Fuer Benutzerkonten koennen Mitarbeitende ihr eigenes Profilbild unter **`/account/security`** hochladen oder berechtigte Verwaltungsrollen (Einrichtungsleitung, Traeger, Admin, Superadmin) das Profilbild direkt im jeweiligen Konto unter **`/accounts/{id}/edit`** pflegen. Beide Stellen nutzen denselben einheitlichen Ablauf:
+
+- **Interaktiver 1:1-Bildzuschnitt direkt im Browser:** Sobald eine Bilddatei ausgewaehlt wird, oeffnet sich automatisch der barrierefreie Dialog **"Profilbild zuschneiden (1:1)"**. Dort laesst sich der Bildausschnitt per Maus, Touch oder Tastatur (Pfeiltasten) verschieben und stufenlos von **100 % bis 400 %** zoomen (Regler, Mausrad, `+`/`-`-Tasten oder Schaltflaechen). Eine dezente Kreis-Hilfslinie zeigt direkt an, welcher Bereich spaeter auf den runden Kiosk-Karten und Profil-Badges sichtbar ist.
+- **Breite Formatunterstuetzung:** Unterstuetzt werden **JPEG, PNG, GIF, WebP, BMP, AVIF, ICO und SVG**. Transparenzen (z. B. bei PNG, WebP, ICO oder SVG) bleiben erhalten.
+- **Automatische Verkleinerung ab 2 MB & einheitliches WebP-Format:** Auch grosse Smartphone-Fotos (ueber 2 MB, serverseitig bis 12 MB Rohdateigroesse) werden ohne Fehlermeldung automatisch auf das kompakte Quadrat-Format **`512 x 512 px`** skaliert und als **WebP-Datei (`<= 2 MB`)** gespeichert. Eine Sofort-Vorschau neben dem Dateifeld zeigt den gewaehlten Ausschnitt inklusive Dateigroesse vor dem endgueltigen Speichern; ueber **"Ausschnitt anpassen"** kann der Zuschnitt vor dem Speichern jederzeit nachjustiert werden.
+- **Datenschutz & Bereinigung:** Beim Speichern entfernt der Server automatisch saemtliche Kamera-Metadaten (EXIF, GPS-Koordinaten, IPTC). Beim Ersetzen oder Entfernen eines Profilbilds werden vorherige Bilddateien (auch aeltere `.jpg`- oder `.png`-Dateien) vollstaendig vom Server geloescht.
+
+---
+
 **Zurueck:** [02 - Administration & Systemwartung](02-admin-traeger-und-einrichtungen.md) | **Weiter:** [04 - Dienstplanung & Automatisierung](04-dienstplanung-und-automatisierung.md)

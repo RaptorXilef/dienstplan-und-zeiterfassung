@@ -54,6 +54,7 @@ final readonly class DeleteUserHandler
         $this->kioskEnrollmentRepository?->deleteAllForUser($user->getId());
         $this->userRepository->delete($user);
         $this->avatarStorage?->delete($deletedAvatarFilename);
+        $this->avatarStorage?->deleteAllForUser($user->getId());
 
         $this->auditLogger->record(
             actor: $command->actor,

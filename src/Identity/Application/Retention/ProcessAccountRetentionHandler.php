@@ -169,6 +169,7 @@ final readonly class ProcessAccountRetentionHandler
                         $this->avatarStorage->delete($previousAvatarFilename);
                         $avatarRemoved = true;
                     }
+                    $this->avatarStorage->deleteAllForUser($user->getId());
 
                     $this->auditLogger->record(
                         actor: $command->actor,

@@ -613,7 +613,7 @@ final class AccountManagementController extends AbstractController
 
         $uploadedFile = $request->files->get('avatar');
         if (!$uploadedFile instanceof UploadedFile) {
-            $this->addFlash('error', 'Bitte waehlen Sie eine Bilddatei (JPEG, PNG oder WebP, max. 2 MB) aus.');
+            $this->addFlash('error', 'Bitte waehlen Sie eine Bilddatei (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG) aus.');
 
             return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
         }
@@ -666,6 +666,7 @@ final class AccountManagementController extends AbstractController
             $targetUser->setAvatarFilename(null);
             $this->userRepository->save($targetUser);
             $this->avatarStorage->delete($previousFilename);
+            $this->avatarStorage->deleteAllForUser($targetUser->getId());
 
             $this->auditLogger->record(
                 actor: $actor,

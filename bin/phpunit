@@ -13,7 +13,7 @@ if (!is_file($phpunitBinary)) {
 
 $command = [PHP_BINARY];
 
-$requiredExtensions = ['pdo_sqlite', 'zip'];
+$requiredExtensions = ['pdo_sqlite', 'zip', 'gd'];
 $extensionDir = ini_get('extension_dir');
 
 if (is_string($extensionDir) && $extensionDir !== '') {
