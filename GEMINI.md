@@ -38,14 +38,14 @@
   6. `composer lint-twig`
   7. `composer lint-yaml`
   8. `composer test-8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; fuer gezielte Einzeldateien `composer test-single`, fuer Step-Debugging `composer test-debug`; `composer test-coverage` nur ausfuehren, wenn Coverage-Daten gezielt benoetigt werden)
-  9. `npm run fix-biome`
-  10. `npm run chk-biome`
+  9. `npm run fix:biome`
+  10. `npm run chk:biome`
   11. `npm run typecheck`
-  12. `npm run chk-unused`
+  12. `npm run chk:unused`
   13. `npm run build`
 - Wenn alle Pruefungen fehlerfrei sind, zum Abschluss des Updates einzeln ausfuehren:
-  14.  `composer db-migrate`
-  15.  `composer cache-clear`
+  14. `composer db-migrate`
+  15. `composer cache-clear`
 - Vor einem Release oder nach `composer update` zusaetzlich pruefen:
   - `composer validate --strict`
   - `composer audit`
@@ -57,13 +57,14 @@
 
 ## Console und Terminal
 
-- **Integrierte Tools bevorzugen:** Nutze für das Auflisten von Verzeichnissen, Lesen von Dateien und Durchsuchen von Code ausschließlich deine integrierten Such- und Lese-Tools (`find_by_name`, `view_file`, `grep_search`) - niemals Terminal-Befehle wie `Get-ChildItem`, `Select-String`, `Get-Content`, `cmd /c`, `dir`, `findstr`, `cat`, `ls` oder `node -e`. *(Ausnahme: Nur wenn du gezielt auf Dateien oder Ordner zugreifen musst, die in der `.gitignore` stehen.)*
-- **Keine Befehlsverkettung:** Führe im Terminal immer nur **einen einzelnen Befehl pro Aufruf** aus. Verkette Befehle niemals mit `;`, `&&`, `||` oder Pipes (`|`), damit die Sicherheits-Allowlist zuverlässig greift.
+- **Integrierte Tools bevorzugen:** Nutze fuer das Auflisten von Verzeichnissen, Lesen von Dateien und Durchsuchen von Code ausschliesslich deine integrierten Such- und Lese-Tools (`find_by_name`, `view_file`, `grep_search`) - niemals Terminal-Befehle wie `Get-ChildItem`, `Select-String`, `Get-Content`, `cmd /c`, `dir`, `findstr`, `cat`, `ls` oder `node -e`. *(Ausnahme: Nur wenn du gezielt auf Dateien oder Ordner zugreifen musst, die in der `.gitignore` stehen.)*
+- **Keine Befehlsverkettung:** Fuehre im Terminal immer nur **einen einzelnen Befehl pro Aufruf** aus. Verkette Befehle niemals mit `;`, `&&`, `||` oder Pipes (`|`), damit die Sicherheits-Allowlist zuverlaessig greift.
+- **Erlaubte & gesperrte Terminal-Befehle:** Die aktiven Allow-/Deny-Regeln fuer Antigravity sind in `docs/antigravity-terminal-rules.md` dokumentiert. Nutze bevorzugt die dort freigegebenen Projekt-Skripte (`composer ...`, `npm run ...`) und halte diese Doku bei neuen Skripten aktuell.
 
 ## Hinweis
 
 - Lies niemals Dateien aus `.notizen/` oder `_Notizen`.
 - Dateien in `docs/todo/` sind das historische Projektarchiv:
   - Neue Punkte oder Dateien duerfen bei Bedarf ergaenzt werden.
-  - Bestehende Inhalte duerfen niemals ohne ausdrueckliche Erlaubnis veraendert oder geloescht werden. Falls etwas durch ein Update nicht mehr stimmt, frage mich explizit um Erlaubnis und nenne genau, was du aendern moechtest. Aktualität ist hier sehr wichtig.
+  - Bestehende Inhalte duerfen niemals ohne ausdrueckliche Erlaubnis veraendert oder geloescht werden. Falls etwas durch ein Update nicht mehr stimmt, frage mich explizit um Erlaubnis und nenne genau, was du aendern moechtest. Aktualitaet ist hier sehr wichtig.
 - Halte bei Aenderungen die Dokumentation in `docs/` auf dem Laufenden. Kuerzungen sind unerwuenscht, eine detaillierte Dokumentation wird bevorzugt.
