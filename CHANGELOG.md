@@ -1,0 +1,60 @@
+# Changelog
+
+## 0.2.0 (2026-12-17)
+
+### 🚀 Features
+
+* **absence-requests:** add self-service absence requests, quotas, sick-leave wizard, ... ([db8ba93](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/db8ba93f6f4b15cdf13139ea33d1d27892b8d553))
+* **automation:** add rule-based auto-scheduler draft generator and AutomationDomain guard ([5877ac5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/5877ac5eb10b5807c2e2067b1f6002b4b8c28526))
+* **automation:** implement shift types, staff qualifications, templates, rotations and ... ([510ff48](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/510ff48d0039cccf69090063fb445b5fc7bbe152))
+* **dashboard:** add role-aware today dashboard, onboarding, mobile UX and ... ([903d7f0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/903d7f0723c39421a5fbb25892f13cbaaec2e5cd))
+* **domain:** implement framework-free shift planning calculation core ([54c4a0b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/54c4a0b8246a473fc03e4ea2eaa9d6afae8afc44))
+* **identity,facility:** add tenant isolation, authentication, security voters, and deptrac guard ([a998a68](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/a998a6881abff2ba2927909374ab5f1182e79000))
+* **identity:** add configurable RFC 6238 TOTP, account self-service, and encryption key rotation ([40b5f9b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/40b5f9bd612073baf58dbcc6fc7c9e72577dcc89))
+* **identity:** add facility kiosk card PIN login and 1:1 profile avatars (Milestone 10C) ([39f1a36](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/39f1a363a9bbbf813ec010163036819139713eff))
+* **identity:** add mandatory admin MFA with TOTP, recovery codes, and WebAuthn passkeys ([134fbb9](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/134fbb9cdde7d62320f02f483e6e0ae1b2389843))
+* **identity:** add no-CLI browser setup wizard and step-up superadmin maintenance panel ([2832b5d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2832b5d11ae2266510a2adac27895c1748b59dbc))
+* **identity:** add post-deploy migration API and browser fallback for shared hosting ([0e5d8e1](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/0e5d8e1e3326bd10ce802ecd2e295ce132c7c5f6))
+* **identity:** implement 6-tier RBAC, carriers, permission groups, delegation and audit log ([d6b8557](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d6b8557f97e90cd2c99f0b59e7f5a6b07b8de722))
+* **kiosk,time-tracking:** add live work-time breakdown, /kiosk discovery with ... ([db2223a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/db2223a5d464366b97f436e7244d70ccd0423f8d))
+* **milestone-10b:** add multi-block shifts, employee timesheet notes, privacy ... ([408910c](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/408910cb600133f6659897f6cb1eb60122959e9a))
+* **notifications:** add multi-provider outbound mail infrastructure and 3-tier settings ([e02776d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/e02776d6da0a49e8f7f17ded93ecd76c96eb7b80))
+* **notifications:** connect outbound email triggers, schedule publish, self-service password reset ([59f5785](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/59f57851ff76868ca19c90b2308b9f5c1d8db977))
+* **planning:** add shift swaps, sick coverage, 1-click fill-remaining, and monthly scheduler limits ([508c84a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/508c84a870f3d78b7ea86c6e4978eb97fc9974f7))
+* **reporting:** add reporting views, timesheet print layout and year rollover assistant ([3704dfe](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/3704dfe614ece711c8694cf29def30937b25601e))
+* **schedule:** add structured day events, templates, employee self-entry, and ... ([35bb0d2](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/35bb0d2c0bce69291d36d6b7efdd958d13e5a86a))
+* **security:** add strict CSP, HTTP security headers, idle session timeout, and ... ([593c566](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/593c5661781ef2539581256eb4abc35d4be52a2d))
+* **security:** harden go-live legal pages, auth throttling, and Europe/Berlin timezone ([781a723](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/781a72367770d86afc4dea46639caeec793c705b))
+* **setup:** Initialize Symfony 7.4 LTS and Vite 8 project foundation ([312294d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/312294df68ca19e8baff9271e17a94913985a805))
+* **shift-planning:** add interactive weekly shift matrix with rolling calculations, live validation ([48f3857](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/48f38575992c4bf573528c681a27e11b7cdb04c4))
+* **shift-planning:** support multi-token day notes, redesign day details dialog, and ... ([f608f59](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f608f593340d2ea9e9cc0c6eb0261b12aaa9d618))
+* **staff-management:** centralize facility subnav, fix card badge overflow, and ... ([d6e19fb](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d6e19fb3504134978b6753f3602e11902dd21242))
+* **staff-planning:** implement milestone 8a extended staff contracts, flexible ... ([f1cb7e3](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f1cb7e3a86af8cfdf9d6a5d7e58d675db18f9b19))
+* **time-tracking:** add early check-in reasons, same-day billing adjustment within ... ([080a46f](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/080a46f9644ee9e128f7506c39b58e4e1b77808f))
+* **time-tracking:** add early check-in reasons, same-day billing adjustment, ... ([c141ab5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c141ab58cbb350f265263fd1805afd7fb2e55daa))
+* **time-tracking:** add optional live punch clock, immutable edit trail, and four-eyes confirmation ([812020d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/812020d87fab465c43dea9045cc3522ca1528941))
+* **time-tracking:** implement 3-tier time model, punch billing prompts, break grace, ... ([c1c358b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c1c358b5164fcbddbe35ab96d16766bac440a7a3))
+* **ux,migrations:** fix schema drift, unify navigation, add dynamic facility types, ... ([bd416d6](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bd416d6897e65cc5b1e028adbf1e2cca8400e929))
+* **workspace,staff:** add dual-storage workspace engine and staff management slice ([c411dd8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c411dd84d7571e03c650892d66f270b42ac23474))
+
+### 🐛 Bug Fixes
+
+* **assets:** move custom icons to public/brand-icons and bind Vite dev server to IPv4 ([b2b8503](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/b2b8503bd7e603bb8c00a22c985b9e831231a9b6))
+* **kiosk,auth,ui:** fix kiosk session wipe & passkey CSRF refresh, split favicons, redesign punch UI ([dd0ce29](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/dd0ce292d5bde577a9778f215e210dae77d96079))
+* **kiosk,identity:** guarantee kiosk logout redirect, add normal login link, and harden... ([5f7d16b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/5f7d16b6a42fceac90714b4a052970733ff9f4fc))
+* **kiosk,rector:** handle expired CSRF gracefully, add idle kiosk auto-refresh, and ... ([aec434f](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/aec434fa3cf3b9588191507fbcaae9abe91b10de))
+* **time-tracking:** toggle custom reason input for "Sonstiges" and parallelize tests with ParaTest ([cc12830](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/cc128301cab116190ac1dd9f0797ab705a898d2b))
+
+### 📚 Dokumentation
+
+* **handbook:** add structured German user handbook and developer documentation ([c5ec064](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c5ec06465c1e87e611adde7bdfe9fa3c1e2d6700))
+* Notizen hinzugefügt, grober Plan ([2a53a0a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2a53a0a3ff8ce7d598e824e744b825f288a0735a))
+
+### 🧹 Chore / Maintenance
+
+* add rector to GEMINI.md and Composer scripts ([bd8c1ba](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bd8c1ba4c6f57b6d71d676a3aea3908cdfa32d9f))
+* optimize GEMINI.md ([eb9e9a8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/eb9e9a8b0252ea4e6c34b4e41e5022cadf753804))
+* optimize GEMINI.md ([13212ed](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/13212edaf97a8b9cc899afd00c432a8efca58922))
+* update package-lock.json an composer.lock ([999cdc7](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/999cdc762e4cb8f553eab33cf59b874c825fa551))
+* update package-lock.json and composer.lock ([2431a78](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2431a785fbdbbf010aa978d480b5caf74dbcbfe4))
+* Update release.yml and ci.yml ([0699bb6](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/0699bb693cf8a6b36b20c29532c27c11b2975fc3))
