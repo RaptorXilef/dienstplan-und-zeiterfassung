@@ -25,6 +25,7 @@ use App\TimeTracking\Domain\PunchAction;
 use App\TimeTracking\Domain\PunchState;
 use App\TimeTracking\Domain\PunchStateMachine;
 use App\TimeTracking\Domain\TimeInterval;
+use App\TimeTracking\Domain\TimeTrackingReasonPresets;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
@@ -102,6 +103,10 @@ final readonly class ClockActionHandler
             : null;
         $spontaneousWithoutBreak = $record->isSpontaneousOvertimeWithoutBreak();
         $spontaneousReason = $record->getSpontaneousOvertimeReason();
+        $earlyStartReason = $record->getEarlyStartReason();
+        $earlyStartMinutes = $record->getEarlyStartMinutes();
+        $updateEarlyStartReason = false;
+        $rawExistingStartChoice = $record->getBillingStartChoice();
 
         if ($command->action === PunchAction::CheckIn) {
             if (count($newPhysicalState->segments) === 1) {
@@ -109,6 +114,25 @@ final readonly class ClockActionHandler
                 $resolvedStartChoice = $chosenStart;
                 $billedStart = $this->choiceEvaluator->resolveBilledStart($now, $plannedShift, $chosenStart);
                 $billedSegments = [new TimeInterval($billedStart, null)];
+
+                $updateEarlyStartReason = true;
+                $earlyStartReason = null;
+                $earlyStartMinutes = 0;
+
+                if ($plannedShift !== null) {
+                    $plannedStart = $plannedShift->plannedStartDateTime($now->getTimezone());
+                    if ($billedStart < $plannedStart) {
+                        $earlyStartMinutes = intdiv($plannedStart->getTimestamp() - $billedStart->getTimestamp(), 60);
+                        $combinedEarlyReason = TimeTrackingReasonPresets::combinePresetAndNote(
+                            $command->earlyStartReasonPreset,
+                            $command->earlyStartReason,
+                        );
+                        if ($combinedEarlyReason !== null && mb_strlen($combinedEarlyReason) > 500) {
+                            throw new \InvalidArgumentException('Die Begruendung fuer den frueheren Beginn darf hoechstens 500 Zeichen lang sein.');
+                        }
+                        $earlyStartReason = $combinedEarlyReason;
+                    }
+                }
             } else {
                 $billedSegments[] = new TimeInterval($now, null);
             }
@@ -127,20 +151,48 @@ final readonly class ClockActionHandler
 
             if (count($newPhysicalState->segments) === 1 && $plannedShift !== null) {
                 $physicalSegment = $newPhysicalState->segments[0];
-                $chosenStart = $command->billingStartChoice ?? $resolvedStartChoice ?? BillingTimeChoice::Physical;
                 $chosenEnd = $command->billingEndChoice ?? BillingTimeChoice::Physical;
-                $resolvedStartChoice = $chosenStart;
                 $resolvedEndChoice = $chosenEnd;
 
-                $billedSegments = [
-                    $this->choiceEvaluator->resolveBilledSegment(
-                        physicalStart: $physicalSegment->startAt,
-                        physicalEnd: $physicalSegment->endAt ?? $now,
-                        plannedShift: $plannedShift,
-                        startChoice: $chosenStart,
-                        endChoice: $chosenEnd,
-                    ),
-                ];
+                if (
+                    $command->billingStartChoice === null
+                    && $rawExistingStartChoice === 'adjusted'
+                    && $existingBilledSegments !== []
+                ) {
+                    $preservedStart = $existingBilledSegments[0]->startAt;
+                    $resolvedEnd = $chosenEnd === BillingTimeChoice::Planned
+                        ? $plannedShift->plannedEndDateTime($now->getTimezone())
+                        : ($physicalSegment->endAt ?? $now);
+
+                    if ($resolvedEnd <= $preservedStart) {
+                        throw new \InvalidArgumentException(sprintf('Die gewaehlte Abrechnungszeit (%s-%s) ist ungueltig, da das Ende nicht nach dem Beginn liegt.', $preservedStart->format('H:i'), $resolvedEnd->format('H:i')));
+                    }
+
+                    $billedSegments = [new TimeInterval($preservedStart, $resolvedEnd)];
+                } else {
+                    $chosenStart = $command->billingStartChoice ?? $resolvedStartChoice ?? BillingTimeChoice::Physical;
+                    $resolvedStartChoice = $chosenStart;
+
+                    $billedSegments = [
+                        $this->choiceEvaluator->resolveBilledSegment(
+                            physicalStart: $physicalSegment->startAt,
+                            physicalEnd: $physicalSegment->endAt ?? $now,
+                            plannedShift: $plannedShift,
+                            startChoice: $chosenStart,
+                            endChoice: $chosenEnd,
+                        ),
+                    ];
+                }
+
+                $plannedStart = $plannedShift->plannedStartDateTime($now->getTimezone());
+                $finalBilledStart = $billedSegments[0]->startAt;
+                if ($finalBilledStart < $plannedStart) {
+                    $earlyStartMinutes = intdiv($plannedStart->getTimestamp() - $finalBilledStart->getTimestamp(), 60);
+                } else {
+                    $earlyStartMinutes = 0;
+                    $earlyStartReason = null;
+                    $updateEarlyStartReason = true;
+                }
             } elseif ($billedSegments !== []) {
                 $lastIndex = count($billedSegments) - 1;
                 if ($billedSegments[$lastIndex]->isOpen()) {
@@ -159,6 +211,7 @@ final readonly class ClockActionHandler
 
         $isMinor = $this->resolveIsMinor($command->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear);
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
+        $effectiveOvertimeReason = $spontaneousReason ?? $earlyStartReason;
 
         $calculation = $this->calculator->calculate(
             segments: $billedState->segments,
@@ -167,7 +220,7 @@ final readonly class ClockActionHandler
             breakMode: $breakMode,
             breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
             spontaneousOvertimeWithoutBreak: $spontaneousWithoutBreak,
-            spontaneousOvertimeReason: $spontaneousReason,
+            spontaneousOvertimeReason: $effectiveOvertimeReason,
             plannedGrossMinutes: $plannedShift?->plannedDurationMinutes(),
         );
 
@@ -181,6 +234,9 @@ final readonly class ClockActionHandler
             billingEndChoice: $resolvedEndChoice?->value,
             spontaneousOvertimeWithoutBreak: $spontaneousWithoutBreak,
             spontaneousOvertimeReason: $spontaneousReason,
+            updateEarlyStartReason: $updateEarlyStartReason,
+            earlyStartReason: $earlyStartReason,
+            earlyStartMinutes: $earlyStartMinutes,
         );
         $this->timeRecordRepository->save($record);
 

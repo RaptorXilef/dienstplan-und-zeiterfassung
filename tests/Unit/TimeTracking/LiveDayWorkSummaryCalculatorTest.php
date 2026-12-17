@@ -293,4 +293,69 @@ final class LiveDayWorkSummaryCalculatorTest extends TestCase
         self::assertSame(20, $summary->overtimeDeltaMinutes);
         self::assertFalse($summary->isLiveProjection);
     }
+
+    public function testEarlyArrivalDeficitHintTriggersOnlyWhenPhysicalArrivalIsEarlierAndOvertimeIsNegative(): void
+    {
+        $utc = new \DateTimeZone('UTC');
+        $calculator = new LiveDayWorkSummaryCalculator();
+
+        $planned = new PlannedShiftForDay(
+            date: '2027-01-11',
+            block1StartHour: 7,
+            block1StartMinute: 30,
+            block1EndHour: 16,
+            block1EndMinute: 0,
+        );
+
+        // Arrived physically at 07:15, picked planned start 07:30, took 45m break (12:00-12:45) -> at 16:00 net is 465m vs 480m target (-15m)
+        $billedState = new PunchState(
+            status: PunchSessionStatus::Working,
+            segments: [new TimeInterval(new \DateTimeImmutable('2027-01-11 07:30:00', $utc), null)],
+            breaks: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2027-01-11 12:00:00', $utc),
+                    new \DateTimeImmutable('2027-01-11 12:45:00', $utc),
+                ),
+            ],
+        );
+        $physicalState = new PunchState(
+            status: PunchSessionStatus::Working,
+            segments: [new TimeInterval(new \DateTimeImmutable('2027-01-11 07:15:00', $utc), null)],
+            breaks: $billedState->breaks,
+        );
+
+        $deficitSummary = $calculator->calculate(
+            state: $billedState,
+            now: new \DateTimeImmutable('2027-01-11 16:00:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            breakGracePeriodMinutes: 0,
+            plannedShift: $planned,
+            physicalState: $physicalState,
+        );
+
+        self::assertSame(-15, $deficitSummary->overtimeDeltaMinutes);
+        self::assertTrue($deficitSummary->showEarlyArrivalDeficitHint);
+        self::assertSame('07:15', $deficitSummary->physicalCheckInLabel);
+        self::assertSame('07:30', $deficitSummary->billingStartLabel);
+        self::assertSame(
+            'Hinweis: Ihr physischer Check-in war bereits um 07:15 Uhr (Abrechnungsbeginn aktuell 07:30 Uhr). Falls Sie ab 07:15 Uhr tatsaechlich gearbeitet haben, koennen Sie den Abrechnungsbeginn heute noch innerhalb Ihrer Anwesenheit anpassen.',
+            $deficitSummary->earlyArrivalDeficitHintMessage(),
+        );
+
+        // Once overtime reaches 0 at 16:15, hint disappears
+        $balancedSummary = $calculator->calculate(
+            state: $billedState,
+            now: new \DateTimeImmutable('2027-01-11 16:15:00', $utc),
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+            breakGracePeriodMinutes: 0,
+            plannedShift: $planned,
+            physicalState: $physicalState,
+        );
+
+        self::assertSame(0, $balancedSummary->overtimeDeltaMinutes);
+        self::assertFalse($balancedSummary->showEarlyArrivalDeficitHint);
+        self::assertNull($balancedSummary->earlyArrivalDeficitHintMessage());
+    }
 }

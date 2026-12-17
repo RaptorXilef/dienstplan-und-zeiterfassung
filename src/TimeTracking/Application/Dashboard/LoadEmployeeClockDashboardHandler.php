@@ -224,6 +224,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
         };
         $todayPunchState = $todayEntity !== null ? $todayEntity->toPunchState() : PunchState::initial();
+        $todayPhysicalPunchState = $todayEntity !== null ? $todayEntity->toPhysicalPunchState() : PunchState::initial();
         $overrideBreak = $todayEntity !== null
             ? ($todayEntity->getRawStampedBreakMinutes() > 0
                 ? $todayEntity->getRawStampedBreakMinutes()
@@ -238,8 +239,18 @@ final readonly class LoadEmployeeClockDashboardHandler
             breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
             plannedShift: $plannedShift,
             spontaneousOvertimeWithoutBreak: $todayEntity !== null && $todayEntity->isSpontaneousOvertimeWithoutBreak(),
-            spontaneousOvertimeReason: $todayEntity?->getSpontaneousOvertimeReason(),
+            spontaneousOvertimeReason: $todayEntity?->getSpontaneousOvertimeReason() ?? $todayEntity?->getEarlyStartReason(),
             overrideStampedBreakMinutes: $overrideBreak,
+            physicalState: $todayPhysicalPunchState,
+        );
+
+        $sameDayBillingBounds = $this->buildSameDayAdjustmentBounds(
+            canClockOwn: $canClockOwn,
+            todayStatus: $todayStatus,
+            billedState: $todayPunchState,
+            physicalState: $todayPhysicalPunchState,
+            confirmationStatus: $todayEntity?->getConfirmationStatus(),
+            now: $now,
         );
 
         return new EmployeeClockDashboardView(
@@ -272,6 +283,87 @@ final readonly class LoadEmployeeClockDashboardHandler
             liveDaySummary: $liveDaySummary,
             isMinor: $isMinor,
             breakCalculationSetting: $facility->breakCalculationSetting,
+            canAdjustSameDayBilling: $sameDayBillingBounds !== null,
+            sameDayBillingBounds: $sameDayBillingBounds,
+        );
+    }
+
+    private function buildSameDayAdjustmentBounds(
+        bool $canClockOwn,
+        PunchSessionStatus $todayStatus,
+        PunchState $billedState,
+        PunchState $physicalState,
+        ?TimeEntryConfirmationStatus $confirmationStatus,
+        \DateTimeImmutable $now,
+    ): ?SameDayBillingAdjustmentBoundsView {
+        if (!$canClockOwn || $todayStatus === PunchSessionStatus::NotStarted) {
+            return null;
+        }
+
+        if (
+            $confirmationStatus === TimeEntryConfirmationStatus::PendingEmployeeConfirmation
+            || $confirmationStatus === TimeEntryConfirmationStatus::DisputedByEmployee
+        ) {
+            return null;
+        }
+
+        if ($billedState->segments === [] || $physicalState->segments === []) {
+            return null;
+        }
+
+        $firstBilled = $billedState->segments[0];
+        $lastBilled = $billedState->segments[count($billedState->segments) - 1];
+        $physicalFirstCheckIn = $physicalState->segments[0]->startAt;
+        $physicalLastSegment = $physicalState->segments[count($physicalState->segments) - 1];
+        $physicalLastCheckOut = $physicalLastSegment->endAt;
+
+        $isCheckedOut = $todayStatus === PunchSessionStatus::CheckedOut
+            && !$lastBilled->isOpen()
+            && $physicalLastCheckOut !== null;
+
+        $maxStartCandidates = [$isCheckedOut ? $physicalLastCheckOut : $now];
+        if (count($billedState->segments) > 1 && $firstBilled->endAt !== null) {
+            $maxStartCandidates[] = $firstBilled->endAt;
+        }
+        foreach ($billedState->breaks as $breakInterval) {
+            $maxStartCandidates[] = $breakInterval->startAt;
+        }
+        $maxStart = min($maxStartCandidates);
+        if ($maxStart < $physicalFirstCheckIn) {
+            $maxStart = $physicalFirstCheckIn;
+        }
+
+        $minEndLabel = null;
+        $maxEndLabel = null;
+        $currentEndLabel = null;
+        $physicalEndLabel = null;
+
+        if ($isCheckedOut && $lastBilled->endAt !== null) {
+            $minEndCandidates = [count($billedState->segments) > 1 ? $lastBilled->startAt : $physicalFirstCheckIn];
+            foreach ($billedState->breaks as $breakInterval) {
+                $minEndCandidates[] = $breakInterval->endAt ?? $breakInterval->startAt;
+            }
+            $minEnd = max($minEndCandidates);
+            if ($minEnd > $physicalLastCheckOut) {
+                $minEnd = $physicalLastCheckOut;
+            }
+
+            $minEndLabel = $minEnd->format('H:i');
+            $maxEndLabel = $physicalLastCheckOut->format('H:i');
+            $currentEndLabel = $lastBilled->endAt->format('H:i');
+            $physicalEndLabel = $physicalLastCheckOut->format('H:i');
+        }
+
+        return new SameDayBillingAdjustmentBoundsView(
+            physicalCheckInLabel: $physicalFirstCheckIn->format('H:i'),
+            currentBillingStartLabel: $firstBilled->startAt->format('H:i'),
+            minStartTime: $physicalFirstCheckIn->format('H:i'),
+            maxStartTime: $maxStart->format('H:i'),
+            canAdjustEnd: $isCheckedOut,
+            physicalCheckOutLabel: $physicalEndLabel,
+            currentBillingEndLabel: $currentEndLabel,
+            minEndTime: $minEndLabel,
+            maxEndTime: $maxEndLabel,
         );
     }
 

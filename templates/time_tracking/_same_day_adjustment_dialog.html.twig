@@ -1,0 +1,107 @@
+{% if dashboard.canAdjustSameDayBilling and dashboard.sameDayBillingBounds is not null %}
+    {% set bounds = dashboard.sameDayBillingBounds %}
+    <dialog id="tt-same-day-adjust-dialog" class="app-dialog tt-choice-dialog" aria-labelledby="tt-same-day-adjust-title">
+        <h2 id="tt-same-day-adjust-title">Abrechnungszeit heute anpassen</h2>
+        <p class="text-muted">
+            Sie koennen Ihre gewertete Arbeitszeit am heutigen Tag ausschliesslich innerhalb Ihrer unveraenderlichen physischen Anwesenheit anpassen. Jede Aenderung wird revisionssicher protokolliert und ist fuer die Leitung transparent sichtbar.
+        </p>
+
+        <dl class="tt-bounds-summary">
+            <div>
+                <dt>Physischer Check-in (unveraenderlich)</dt>
+                <dd>{{ bounds.physicalCheckInLabel }} Uhr</dd>
+            </div>
+            {% if bounds.physicalCheckOutLabel is not null %}
+                <div>
+                    <dt>Physischer Check-out (unveraenderlich)</dt>
+                    <dd>{{ bounds.physicalCheckOutLabel }} Uhr</dd>
+                </div>
+            {% endif %}
+        </dl>
+
+        <form method="post" action="{{ formActionUrl }}" class="form-stack" data-same-day-adjust-form>
+            <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
+            <input type="hidden" name="action" value="adjust_same_day_billing">
+            <input type="hidden" name="adjustment_reason_preset" value="" data-adjust-preset-input>
+
+            <div class="form-row">
+                <div class="form-field">
+                    <label for="tt-adjust-start">Neuer Abrechnungsbeginn (HH:MM)</label>
+                    <input
+                        id="tt-adjust-start"
+                        type="time"
+                        name="new_billing_start"
+                        value="{{ bounds.currentBillingStartLabel }}"
+                        min="{{ bounds.minStartTime }}"
+                        max="{{ bounds.maxStartTime }}"
+                        required
+                        data-adjust-start-input
+                    >
+                    <span class="text-muted">Zulaessig: {{ bounds.minStartTime }} - {{ bounds.maxStartTime }} Uhr</span>
+                    {% if bounds.physicalCheckInLabel < bounds.currentBillingStartLabel %}
+                        <div class="tt-preset-buttons">
+                            <button
+                                type="button"
+                                class="btn btn-secondary tt-preset-btn"
+                                data-adjust-set-start="{{ bounds.physicalCheckInLabel }}"
+                            >
+                                Auf physischen Check-in ({{ bounds.physicalCheckInLabel }} Uhr) setzen
+                            </button>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if bounds.canAdjustEnd and bounds.currentBillingEndLabel is not null and bounds.minEndTime is not null and bounds.maxEndTime is not null %}
+                    <div class="form-field">
+                        <label for="tt-adjust-end">Neues Abrechnungsende (HH:MM)</label>
+                        <input
+                            id="tt-adjust-end"
+                            type="time"
+                            name="new_billing_end"
+                            value="{{ bounds.currentBillingEndLabel }}"
+                            min="{{ bounds.minEndTime }}"
+                            max="{{ bounds.maxEndTime }}"
+                            required
+                            data-adjust-end-input
+                        >
+                        <span class="text-muted">Zulaessig: {{ bounds.minEndTime }} - {{ bounds.maxEndTime }} Uhr</span>
+                    </div>
+                {% endif %}
+            </div>
+
+            <div class="form-field">
+                <label for="tt-adjust-reason-note">Begruendung (Pflichtfeld)</label>
+                <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung fuer Eigenanpassung">
+                    {% for preset in dashboard.sameDayAdjustmentReasonPresets %}
+                        <button
+                            type="button"
+                            class="btn btn-secondary tt-preset-btn"
+                            data-adjust-reason-preset="{{ preset }}"
+                            aria-pressed="false"
+                        >
+                            {{ preset }}
+                        </button>
+                    {% endfor %}
+                </div>
+                <textarea
+                    id="tt-adjust-reason-note"
+                    name="adjustment_reason_note"
+                    rows="2"
+                    maxlength="500"
+                    placeholder="Kurze Erlaeuterung (bei Auswahl eines Grundes optional, bei 'Sonstiges' oder ohne Auswahl Pflicht)"
+                    data-adjust-reason-note
+                ></textarea>
+            </div>
+
+            <label class="checkbox-field tt-truthfulness-checkbox">
+                <input type="checkbox" name="truthfulness_confirmed" value="1" required>
+                <span>Ich bestaetige, dass ich in dem angepassten Zeitraum tatsaechlich gearbeitet habe.</span>
+            </label>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary touch-action">Abrechnungszeit speichern</button>
+                <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+{% endif %}

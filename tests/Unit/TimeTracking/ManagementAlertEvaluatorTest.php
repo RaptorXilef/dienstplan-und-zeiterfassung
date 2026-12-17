@@ -78,4 +78,52 @@ final class ManagementAlertEvaluatorTest extends TestCase
 
         self::assertSame([], $alerts);
     }
+
+    public function testEarlyStartMinutesTriggerOvertimeAlertSymmetricallyWithoutDoubleCounting(): void
+    {
+        $evaluator = new ManagementAlertEvaluator();
+        $referenceDate = new \DateTimeImmutable('2026-06-30', new \DateTimeZone('UTC'));
+
+        $records = [
+            // Day 1: still working / early check-in only -> 30 min early start with reason
+            new ManagementAlertRecordInput(
+                staffId: 'staff-early',
+                staffDisplayName: 'Mitarbeiter Frueh',
+                areaName: 'Krippe',
+                workDateIso: '2026-06-28',
+                statutoryBreakWarningTriggered: false,
+                spontaneousOvertimeMinutes: 0,
+                spontaneousOvertimeReason: null,
+                earlyStartMinutes: 30,
+                earlyStartReason: 'Spontane Vertretung',
+            ),
+            // Day 2: early check-in (20 min) + late check-out (total 35 min spontaneous) -> must count 35 min, NOT 55 min!
+            new ManagementAlertRecordInput(
+                staffId: 'staff-early',
+                staffDisplayName: 'Mitarbeiter Frueh',
+                areaName: 'Krippe',
+                workDateIso: '2026-06-29',
+                statutoryBreakWarningTriggered: false,
+                spontaneousOvertimeMinutes: 35,
+                spontaneousOvertimeReason: 'Eltern spaet abgeholt / Uebergabe',
+                earlyStartMinutes: 20,
+                earlyStartReason: 'Vorbereitung / Dienstuebergabe',
+            ),
+        ];
+
+        $alerts = $evaluator->evaluate(
+            records: $records,
+            referenceDate: $referenceDate,
+            alertWindowDays: 30,
+            breakWarningAlertThresholdCount: 3,
+            spontaneousOvertimeAlertThresholdMinutes: 60,
+        );
+
+        self::assertCount(1, $alerts);
+        self::assertSame(ManagementAlertType::SpontaneousOvertimeVolume, $alerts[0]->type);
+        self::assertSame(65, $alerts[0]->observedValue);
+        self::assertStringContainsString('Vorbereitung / Dienstuebergabe', (string) $alerts[0]->recentEntries[0]['reason']);
+        self::assertStringContainsString('Eltern spaet abgeholt / Uebergabe', (string) $alerts[0]->recentEntries[0]['reason']);
+        self::assertStringContainsString('Frueher Beginn: Spontane Vertretung', (string) $alerts[0]->recentEntries[1]['reason']);
+    }
 }

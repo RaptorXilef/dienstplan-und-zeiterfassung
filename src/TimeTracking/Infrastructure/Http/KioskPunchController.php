@@ -15,6 +15,8 @@ use App\TimeTracking\Application\ClockAction\ClockActionCommand;
 use App\TimeTracking\Application\ClockAction\ClockActionHandler;
 use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardHandler;
 use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardQuery;
+use App\TimeTracking\Application\SameDayAdjustment\AdjustSameDayBillingCommand;
+use App\TimeTracking\Application\SameDayAdjustment\AdjustSameDayBillingHandler;
 use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingDisabledException;
@@ -22,6 +24,7 @@ use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\InvalidPunchTransitionException;
 use App\TimeTracking\Domain\PunchAction;
+use App\TimeTracking\Domain\SameDayBillingAdjustmentValidationException;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -38,6 +41,7 @@ final class KioskPunchController extends AbstractController
         private readonly UserAvatarLookupInterface $avatarLookup,
         private readonly LoadEmployeeClockDashboardHandler $dashboardHandler,
         private readonly ClockActionHandler $clockActionHandler,
+        private readonly AdjustSameDayBillingHandler $sameDayAdjustmentHandler,
         private readonly TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
     ) {
     }
@@ -90,7 +94,39 @@ final class KioskPunchController extends AbstractController
 
         $this->assertValidCsrfToken('kiosk_punch_'.$facility->id->toString(), $request->request->getString('_token'));
 
-        $action = PunchAction::tryFrom($request->request->getString('action'));
+        $rawAction = trim($request->request->getString('action'));
+        if ($rawAction === AdjustSameDayBillingHandler::ACTION_NAME) {
+            $rawStartTime = trim($request->request->getString('new_billing_start'));
+            $rawEndTime = trim($request->request->getString('new_billing_end'));
+            $rawReasonPreset = trim($request->request->getString('adjustment_reason_preset'));
+            $rawReasonNote = trim($request->request->getString('adjustment_reason_note'));
+            $truthfulnessConfirmed = $request->request->getBoolean('truthfulness_confirmed', false);
+
+            try {
+                $record = $this->sameDayAdjustmentHandler->handle(new AdjustSameDayBillingCommand(
+                    facilityId: $facility->id,
+                    actor: $actor,
+                    newBillingStartTime: $rawStartTime !== '' ? $rawStartTime : null,
+                    newBillingEndTime: $rawEndTime !== '' ? $rawEndTime : null,
+                    reasonPreset: $rawReasonPreset !== '' ? $rawReasonPreset : null,
+                    reasonNote: $rawReasonNote !== '' ? $rawReasonNote : null,
+                    truthfulnessConfirmed: $truthfulnessConfirmed,
+                ));
+
+                $this->addFlash('success', 'Abrechnungszeit fuer heute wurde innerhalb Ihrer physischen Anwesenheit angepasst und revisionssicher protokolliert.');
+                if ($record->isStatutoryBreakWarningTriggered()) {
+                    $this->addFlash('warning', TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
+                }
+            } catch (TimeTrackingAccessDeniedException $exception) {
+                throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+            } catch (TimeTrackingDisabledException|SameDayBillingAdjustmentValidationException|\InvalidArgumentException $exception) {
+                $this->addFlash('error', $exception->getMessage());
+            }
+
+            return $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
+        }
+
+        $action = PunchAction::tryFrom($rawAction);
         if ($action === null) {
             $this->addFlash('error', 'Ungueltige Stempelaktion.');
 
@@ -120,6 +156,8 @@ final class KioskPunchController extends AbstractController
         $spontaneousOvertimeWithoutBreak = $request->request->getBoolean('spontaneous_overtime_without_break', false);
         $rawSpontaneousReason = trim($request->request->getString('spontaneous_overtime_reason'));
         $spontaneousOvertimeReason = $rawSpontaneousReason !== '' ? $rawSpontaneousReason : null;
+        $rawEarlyPreset = trim($request->request->getString('early_start_reason_preset'));
+        $rawEarlyReason = trim($request->request->getString('early_start_reason'));
 
         try {
             $record = $this->clockActionHandler->handle(new ClockActionCommand(
@@ -130,6 +168,8 @@ final class KioskPunchController extends AbstractController
                 billingEndChoice: $billingEndChoice,
                 spontaneousOvertimeWithoutBreak: $spontaneousOvertimeWithoutBreak,
                 spontaneousOvertimeReason: $spontaneousOvertimeReason,
+                earlyStartReasonPreset: $rawEarlyPreset !== '' ? $rawEarlyPreset : null,
+                earlyStartReason: $rawEarlyReason !== '' ? $rawEarlyReason : null,
             ));
 
             $this->addFlash('success', sprintf('%s wurde erfolgreich erfasst.', $action->label()));

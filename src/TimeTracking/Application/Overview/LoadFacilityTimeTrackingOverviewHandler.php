@@ -220,6 +220,8 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                     statutoryBreakWarningTriggered: $alertRecord->isStatutoryBreakWarningTriggered(),
                     spontaneousOvertimeMinutes: $alertRecord->getSpontaneousOvertimeMinutes(),
                     spontaneousOvertimeReason: $alertRecord->getSpontaneousOvertimeReason(),
+                    earlyStartMinutes: $alertRecord->getEarlyStartMinutes(),
+                    earlyStartReason: $alertRecord->getEarlyStartReason(),
                 );
             }
 

@@ -30,6 +30,7 @@ final readonly class BillingTimeChoiceEvaluator
 
         $effectiveThreshold = max(0, $thresholdMinutes);
         $shouldPrompt = $absoluteDeviation > 0 && $absoluteDeviation >= $effectiveThreshold;
+        $isEarlyCheckIn = $shouldPrompt && $deviationMinutes < 0;
 
         return new CheckInBillingPrompt(
             shouldPrompt: $shouldPrompt,
@@ -45,6 +46,7 @@ final readonly class BillingTimeChoiceEvaluator
             ),
             plannedOptionLabel: sprintf('Ab %s Uhr (geplanter Beginn)', $plannedStartFormatted),
             physicalOptionLabel: sprintf('Ab %s Uhr (sofort)', $physicalStartFormatted),
+            isEarlyCheckIn: $isEarlyCheckIn,
         );
     }
 

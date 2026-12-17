@@ -243,6 +243,7 @@
                     isMinor: dashboard.isMinor,
                     breakCalculationSetting: dashboard.breakCalculationSetting,
                     breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
+                    canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
                 } only %}
 
                 {% if dashboard.todayRecord is not null %}
@@ -257,6 +258,17 @@
                                 {% endif %}
                             </dd>
                         </div>
+                        {% if today.earlyStartMinutes > 0 or today.earlyStartReason %}
+                            <div>
+                                <dt>Frueherer Beginn</dt>
+                                <dd>
+                                    {% if today.earlyStartMinutes > 0 %}+{{ today.earlyStartMinutes }} min{% endif %}
+                                    {% if today.earlyStartReason %}
+                                        {% if today.earlyStartMinutes > 0 %} ({{ today.earlyStartReason }}){% else %}{{ today.earlyStartReason }}{% endif %}
+                                    {% endif %}
+                                </dd>
+                            </div>
+                        {% endif %}
                         {% if today.spontaneousOvertimeMinutes > 0 %}
                             <div>
                                 <dt>Spontane Mehrzeit</dt>
@@ -269,6 +281,13 @@
                             </div>
                         {% endif %}
                     </dl>
+                    {% if dashboard.canAdjustSameDayBilling %}
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-secondary touch-action" data-dialog-open="tt-same-day-adjust-dialog" data-same-day-adjust-trigger>
+                                Abrechnungszeit heute anpassen
+                            </button>
+                        </div>
+                    {% endif %}
                 {% endif %}
             </section>
 
@@ -300,6 +319,9 @@
                                             {% if record.hasPhysicalDeviation %}
                                                 <div class="tt-presence-note">Anwesend: {{ record.physicalSegmentsSummary }}</div>
                                             {% endif %}
+                                            {% if record.earlyStartReason %}
+                                                <div class="tt-presence-note">Frueher Beginn: {{ record.earlyStartReason }}</div>
+                                            {% endif %}
                                             {% if record.spontaneousOvertimeReason %}
                                                 <div class="tt-presence-note">Grund: {{ record.spontaneousOvertimeReason }}</div>
                                             {% endif %}
@@ -318,13 +340,16 @@
                                         </td>
                                         <td data-label="Netto"><strong>{{ record.netFormatted }}</strong></td>
                                         <td data-label="Pruefstatus">
+                                            {% if record.hasSameDaySelfAdjustment %}
+                                                <span class="badge badge-info">Eigenanpassung</span>
+                                            {% endif %}
                                             {% if record.confirmationStatus.value == 'pending_employee_confirmation' %}
                                                 <span class="badge badge-warning">{{ record.confirmationStatus.label }}</span>
                                             {% elseif record.confirmationStatus.value == 'disputed_by_employee' %}
                                                 <span class="badge badge-danger-soft">{{ record.confirmationStatus.label }}</span>
                                             {% elseif record.confirmationStatus.value == 'confirmed_by_employee' %}
                                                 <span class="badge badge-success-soft">{{ record.confirmationStatus.label }}</span>
-                                            {% else %}
+                                            {% elseif not record.hasSameDaySelfAdjustment %}
                                                 <span class="text-muted">Unveraendert</span>
                                             {% endif %}
                                         </td>
@@ -350,6 +375,9 @@
                                 <div class="tt-revision-list">
                                     {% for rev in record.revisions %}
                                         <div class="tt-revision-entry">
+                                            <div>
+                                                <span class="badge {{ rev.isEmployeeSameDayAdjustment ? 'badge-info' : '' }}">{{ rev.revisionTypeLabel }}</span>
+                                            </div>
                                             <div><strong>{{ rev.editedByDisplayName }}</strong> ({{ rev.editedAtFormatted }})</div>
                                             <div><strong>Begruendung:</strong> {{ rev.reason }}</div>
                                             <div class="text-muted">Vorher: {{ rev.previousSummary }}</div>
@@ -382,26 +410,53 @@
                 <p class="text-muted">
                     Hinweis: Ihre tatsaechliche Ankunft (<strong>{{ ciPrompt.physicalStartFormatted }} Uhr</strong>) wird in jedem Fall unveraenderlich im physischen Anwesenheitsnachweis (Versicherungsdokumentation) gespeichert.
                 </p>
-                <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack">
+                <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack" data-checkin-choice-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                     <input type="hidden" name="action" value="check_in">
+                    <input type="hidden" name="early_start_reason_preset" value="" data-early-preset-input>
 
                     <div class="tt-choice-list">
                         <label class="tt-choice-option">
-                            <input type="radio" name="billing_start_choice" value="planned" checked>
+                            <input type="radio" name="billing_start_choice" value="planned" checked data-checkin-choice-radio>
                             <span>
                                 <strong>{{ ciPrompt.plannedOptionLabel }}</strong>
                                 <span class="text-muted">Abrechnung startet mit dem Dienstplan ({{ ciPrompt.plannedShiftSummary }}).</span>
                             </span>
                         </label>
                         <label class="tt-choice-option">
-                            <input type="radio" name="billing_start_choice" value="physical">
+                            <input type="radio" name="billing_start_choice" value="physical" data-checkin-choice-radio>
                             <span>
                                 <strong>{{ ciPrompt.physicalOptionLabel }}</strong>
-                                <span class="text-muted">Abrechnung startet sofort mit der aktuellen Stempelzeit.</span>
+                                <span class="text-muted">Ab jetzt (Ist-Zeit) als Arbeitszeit werten - Abrechnung startet sofort mit der aktuellen Stempelzeit.</span>
                             </span>
                         </label>
                     </div>
+
+                    {% if ciPrompt.isEarlyCheckIn %}
+                        <div class="form-field tt-early-reason-box" data-early-checkin-reason-box hidden>
+                            <label for="tt-dashboard-early-reason">Grund fuer den frueheren Beginn (wird fuer die Leitung dokumentiert)</label>
+                            <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Grund fuer frueheren Beginn">
+                                {% for preset in dashboard.earlyCheckInReasonPresets %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary tt-preset-btn"
+                                        data-early-reason-preset="{{ preset }}"
+                                        aria-pressed="false"
+                                    >
+                                        {{ preset }}
+                                    </button>
+                                {% endfor %}
+                            </div>
+                            <textarea
+                                id="tt-dashboard-early-reason"
+                                name="early_start_reason"
+                                rows="2"
+                                maxlength="500"
+                                placeholder="Optionale Erlaeuterung (z. B. Gruppe frueher uebernommen)"
+                                data-early-reason-note
+                            ></textarea>
+                        </div>
+                    {% endif %}
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">Einchecken bestaetigen</button>
@@ -421,6 +476,12 @@
                 <p class="text-muted">
                     Hinweis: Ihre tatsaechliche Ausstempelzeit (<strong>{{ coPrompt.physicalEndFormatted }} Uhr</strong>) wird unabhaengig von Ihrer Auswahl immer unveraenderlich im physischen Anwesenheitsnachweis dokumentiert.
                 </p>
+
+                {% if dashboard.liveDaySummary is not null and dashboard.liveDaySummary.showEarlyArrivalDeficitHint %}
+                    <div class="banner tt-deficit-hint-banner" role="status" data-checkout-deficit-hint>
+                        <div>{{ dashboard.liveDaySummary.earlyArrivalDeficitHintMessage }}</div>
+                    </div>
+                {% endif %}
 
                 <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack" data-checkout-choice-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
@@ -461,10 +522,9 @@
                     <div class="form-field">
                         <label for="tt-checkout-reason">Grund fuer Abweichung / spontane Mehrzeit (optional, bei spontaner Mehrzeit ohne Pause Pflicht)</label>
                         <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung">
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Spontane Gruppenvertretung">Spontane Gruppenvertretung</button>
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Kind verspaetet abgeholt">Kind verspaetet abgeholt</button>
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Elterngespraech">Elterngespraech</button>
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Uebergabe">Uebergabe</button>
+                            {% for preset in dashboard.lateCheckOutReasonPresets %}
+                                <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="{{ preset }}">{{ preset }}</button>
+                            {% endfor %}
                         </div>
                         <textarea
                             id="tt-checkout-reason"
@@ -505,5 +565,11 @@
                 </div>
             </form>
         </dialog>
+
+        {% include 'time_tracking/_same_day_adjustment_dialog.html.twig' with {
+            dashboard: dashboard,
+            punchCsrfTokenId: punchCsrfTokenId,
+            formActionUrl: path('app_time_tracking_punch', {facilityId: dashboard.facilityId}),
+        } only %}
     {% endif %}
 {% endblock %}

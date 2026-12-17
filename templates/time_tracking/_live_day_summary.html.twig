@@ -81,4 +81,24 @@
             </span>
         </div>
     </div>
+
+    {% if summary.hasEarlierPhysicalCheckIn %}
+        <div
+            class="banner tt-deficit-hint-banner"
+            role="status"
+            data-early-arrival-deficit-hint
+            {% if not summary.showEarlyArrivalDeficitHint %}hidden{% endif %}
+        >
+            <div>
+                <strong>Hinweis:</strong>
+                Ihr physischer Check-in war bereits um {{ summary.physicalCheckInLabel }} Uhr (Abrechnungsbeginn aktuell {{ summary.billingStartLabel }} Uhr).
+                Falls Sie ab {{ summary.physicalCheckInLabel }} Uhr tatsaechlich gearbeitet haben, koennen Sie den Abrechnungsbeginn heute noch innerhalb Ihrer Anwesenheit anpassen.
+            </div>
+            {% if canAdjustSameDayBilling|default(false) %}
+                <button type="button" class="btn btn-secondary touch-action" data-dialog-open="tt-same-day-adjust-dialog">
+                    Abrechnungszeit heute anpassen
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
 {% endif %}

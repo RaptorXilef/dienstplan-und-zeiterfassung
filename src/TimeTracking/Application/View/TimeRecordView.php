@@ -52,6 +52,9 @@ final readonly class TimeRecordView
         public ?string $spontaneousOvertimeReason = null,
         public int $spontaneousOvertimeMinutes = 0,
         public bool $statutoryBreakWarningTriggered = false,
+        public ?string $earlyStartReason = null,
+        public int $earlyStartMinutes = 0,
+        public bool $hasSameDaySelfAdjustment = false,
     ) {
     }
 }

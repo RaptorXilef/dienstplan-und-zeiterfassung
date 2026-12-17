@@ -14,6 +14,8 @@ final readonly class ManagementAlertRecordInput
         public bool $statutoryBreakWarningTriggered,
         public int $spontaneousOvertimeMinutes,
         public ?string $spontaneousOvertimeReason = null,
+        public int $earlyStartMinutes = 0,
+        public ?string $earlyStartReason = null,
     ) {
     }
 }

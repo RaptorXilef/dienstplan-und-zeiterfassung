@@ -138,6 +138,7 @@
                 isMinor: dashboard.isMinor,
                 breakCalculationSetting: dashboard.breakCalculationSetting,
                 breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
+                canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
             } only %}
         </section>
 
@@ -154,6 +155,17 @@
                             {% endif %}
                         </dd>
                     </div>
+                    {% if today.earlyStartMinutes > 0 or today.earlyStartReason %}
+                        <div>
+                            <dt>Frueherer Beginn</dt>
+                            <dd>
+                                {% if today.earlyStartMinutes > 0 %}+{{ today.earlyStartMinutes }} min{% endif %}
+                                {% if today.earlyStartReason %}
+                                    {% if today.earlyStartMinutes > 0 %} ({{ today.earlyStartReason }}){% else %}{{ today.earlyStartReason }}{% endif %}
+                                {% endif %}
+                            </dd>
+                        </div>
+                    {% endif %}
                     {% if today.spontaneousOvertimeMinutes > 0 %}
                         <div>
                             <dt>Spontane Mehrzeit</dt>
@@ -171,6 +183,11 @@
             {% endif %}
 
             <div class="kiosk-punch-footer-actions">
+                {% if dashboard.canAdjustSameDayBilling %}
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-open="tt-same-day-adjust-dialog" data-same-day-adjust-trigger>
+                        Abrechnungszeit heute anpassen
+                    </button>
+                {% endif %}
                 {% if not isPunchOnlySession %}
                     <a class="btn btn-secondary touch-action" href="{{ path('app_facility_dashboard', {facilityId: dashboard.facilityId}) }}">
                         Zurueck zum Dashboard
@@ -193,26 +210,53 @@
                 <p class="text-muted">
                     Hinweis: Ihre tatsaechliche Ankunft (<strong>{{ ciPrompt.physicalStartFormatted }} Uhr</strong>) wird in jedem Fall unveraenderlich im physischen Anwesenheitsnachweis gespeichert.
                 </p>
-                <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}" class="form-stack">
+                <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}" class="form-stack" data-checkin-choice-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                     <input type="hidden" name="action" value="check_in">
+                    <input type="hidden" name="early_start_reason_preset" value="" data-early-preset-input>
 
                     <div class="tt-choice-list">
                         <label class="tt-choice-option">
-                            <input type="radio" name="billing_start_choice" value="planned" checked>
+                            <input type="radio" name="billing_start_choice" value="planned" checked data-checkin-choice-radio>
                             <span>
                                 <strong>{{ ciPrompt.plannedOptionLabel }}</strong>
                                 <span class="text-muted">Abrechnung startet mit dem Dienstplan ({{ ciPrompt.plannedShiftSummary }}).</span>
                             </span>
                         </label>
                         <label class="tt-choice-option">
-                            <input type="radio" name="billing_start_choice" value="physical">
+                            <input type="radio" name="billing_start_choice" value="physical" data-checkin-choice-radio>
                             <span>
                                 <strong>{{ ciPrompt.physicalOptionLabel }}</strong>
-                                <span class="text-muted">Abrechnung startet sofort mit der aktuellen Stempelzeit.</span>
+                                <span class="text-muted">Ab jetzt (Ist-Zeit) als Arbeitszeit werten - Abrechnung startet sofort mit der aktuellen Stempelzeit.</span>
                             </span>
                         </label>
                     </div>
+
+                    {% if ciPrompt.isEarlyCheckIn %}
+                        <div class="form-field tt-early-reason-box" data-early-checkin-reason-box hidden>
+                            <label for="tt-kiosk-early-reason">Grund fuer den frueheren Beginn (wird fuer die Leitung dokumentiert)</label>
+                            <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Grund fuer frueheren Beginn">
+                                {% for preset in dashboard.earlyCheckInReasonPresets %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-secondary tt-preset-btn"
+                                        data-early-reason-preset="{{ preset }}"
+                                        aria-pressed="false"
+                                    >
+                                        {{ preset }}
+                                    </button>
+                                {% endfor %}
+                            </div>
+                            <textarea
+                                id="tt-kiosk-early-reason"
+                                name="early_start_reason"
+                                rows="2"
+                                maxlength="500"
+                                placeholder="Optionale Erlaeuterung (z. B. Gruppe frueher uebernommen)"
+                                data-early-reason-note
+                            ></textarea>
+                        </div>
+                    {% endif %}
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary touch-action">Einchecken bestaetigen</button>
@@ -232,6 +276,12 @@
                 <p class="text-muted">
                     Hinweis: Ihre tatsaechliche Ausstempelzeit (<strong>{{ coPrompt.physicalEndFormatted }} Uhr</strong>) wird unabhaengig von Ihrer Auswahl immer unveraenderlich im physischen Anwesenheitsnachweis dokumentiert.
                 </p>
+
+                {% if dashboard.liveDaySummary is not null and dashboard.liveDaySummary.showEarlyArrivalDeficitHint %}
+                    <div class="banner tt-deficit-hint-banner" role="status" data-checkout-deficit-hint>
+                        <div>{{ dashboard.liveDaySummary.earlyArrivalDeficitHintMessage }}</div>
+                    </div>
+                {% endif %}
 
                 <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}" class="form-stack" data-checkout-choice-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
@@ -272,10 +322,9 @@
                     <div class="form-field">
                         <label for="tt-checkout-reason">Grund fuer Abweichung / spontane Mehrzeit (optional, bei spontaner Mehrzeit ohne Pause Pflicht)</label>
                         <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung">
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Spontane Gruppenvertretung">Spontane Gruppenvertretung</button>
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Kind verspaetet abgeholt">Kind verspaetet abgeholt</button>
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Elterngespraech">Elterngespraech</button>
-                            <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="Uebergabe">Uebergabe</button>
+                            {% for preset in dashboard.lateCheckOutReasonPresets %}
+                                <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="{{ preset }}">{{ preset }}</button>
+                            {% endfor %}
                         </div>
                         <textarea
                             id="tt-checkout-reason"
@@ -294,5 +343,11 @@
                 </form>
             </dialog>
         {% endif %}
+
+        {% include 'time_tracking/_same_day_adjustment_dialog.html.twig' with {
+            dashboard: dashboard,
+            punchCsrfTokenId: punchCsrfTokenId,
+            formActionUrl: path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}),
+        } only %}
     </section>
 {% endblock %}

@@ -21,6 +21,8 @@ class TimeRecordRevisionEntity
 {
     public const string DECISION_CONFIRMED = 'confirmed';
     public const string DECISION_DISPUTED = 'disputed';
+    public const string TYPE_RETROACTIVE_EDIT = 'retroactive_edit';
+    public const string TYPE_EMPLOYEE_SAME_DAY_ADJUSTMENT = 'employee_same_day_adjustment';
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
@@ -71,6 +73,9 @@ class TimeRecordRevisionEntity
     #[ORM\Column(name: 'employee_decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $employeeDecidedAt = null;
 
+    #[ORM\Column(name: 'revision_type', type: Types::STRING, length: 40, options: ['default' => self::TYPE_RETROACTIVE_EDIT])]
+    private string $revisionType = self::TYPE_RETROACTIVE_EDIT;
+
     /**
      * @param array<string, mixed>|null $previousSnapshotJson
      * @param array<string, mixed>      $newSnapshotJson
@@ -87,10 +92,15 @@ class TimeRecordRevisionEntity
         string $reason,
         ?array $previousSnapshotJson,
         array $newSnapshotJson,
+        string $revisionType = self::TYPE_RETROACTIVE_EDIT,
     ) {
         $trimmedReason = trim($reason);
         if ($trimmedReason === '') {
             throw new \InvalidArgumentException('Revision reason must not be empty.');
+        }
+
+        if ($revisionType !== self::TYPE_RETROACTIVE_EDIT && $revisionType !== self::TYPE_EMPLOYEE_SAME_DAY_ADJUSTMENT) {
+            throw new \InvalidArgumentException(sprintf('Invalid revision type "%s".', $revisionType));
         }
 
         $this->id = $id;
@@ -104,6 +114,7 @@ class TimeRecordRevisionEntity
         $this->reason = $trimmedReason;
         $this->previousSnapshotJson = $previousSnapshotJson;
         $this->newSnapshotJson = $newSnapshotJson;
+        $this->revisionType = $revisionType;
     }
 
     public function getId(): string
@@ -180,6 +191,16 @@ class TimeRecordRevisionEntity
     public function getEmployeeDecidedAt(): ?\DateTimeImmutable
     {
         return $this->employeeDecidedAt;
+    }
+
+    public function getRevisionType(): string
+    {
+        return $this->revisionType;
+    }
+
+    public function isEmployeeSameDayAdjustment(): bool
+    {
+        return $this->revisionType === self::TYPE_EMPLOYEE_SAME_DAY_ADJUSTMENT;
     }
 
     public function recordEmployeeDecision(

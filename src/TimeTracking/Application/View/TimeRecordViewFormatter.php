@@ -58,6 +58,18 @@ final readonly class TimeRecordViewFormatter
 
         $topUp = max(0, $record->getEffectiveBreakMinutes() - $record->getStampedBreakMinutes());
 
+        $formattedRevisions = array_map(
+            $this->formatRevision(...),
+            $revisions,
+        );
+        $hasSameDaySelfAdjustment = false;
+        foreach ($formattedRevisions as $formattedRevision) {
+            if ($formattedRevision->isEmployeeSameDayAdjustment) {
+                $hasSameDaySelfAdjustment = true;
+                break;
+            }
+        }
+
         return new TimeRecordView(
             id: $record->getId(),
             staffId: $record->getStaffIdString(),
@@ -86,10 +98,7 @@ final readonly class TimeRecordViewFormatter
             activeSinceIso: $activeSinceIso,
             canEdit: $canEdit,
             canRespond: $canRespond,
-            revisions: array_map(
-                $this->formatRevision(...),
-                $revisions,
-            ),
+            revisions: $formattedRevisions,
             physicalSegmentsSummary: $physicalSummary,
             hasPhysicalDeviation: $hasPhysicalDeviation,
             rawStampedBreakMinutes: $rawStampedBreak,
@@ -101,6 +110,9 @@ final readonly class TimeRecordViewFormatter
             spontaneousOvertimeReason: $record->getSpontaneousOvertimeReason(),
             spontaneousOvertimeMinutes: $record->getSpontaneousOvertimeMinutes(),
             statutoryBreakWarningTriggered: $record->isStatutoryBreakWarningTriggered(),
+            earlyStartReason: $record->getEarlyStartReason(),
+            earlyStartMinutes: $record->getEarlyStartMinutes(),
+            hasSameDaySelfAdjustment: $hasSameDaySelfAdjustment,
         );
     }
 
@@ -113,6 +125,12 @@ final readonly class TimeRecordViewFormatter
             default => null,
         };
 
+        $revisionType = $revision->getRevisionType();
+        $isEmployeeSelfAdjustment = $revision->isEmployeeSameDayAdjustment();
+        $revisionTypeLabel = $isEmployeeSelfAdjustment
+            ? 'Tagesgleiche Eigenanpassung innerhalb Anwesenheit'
+            : 'Leitungs-Korrektur';
+
         return new TimeRecordRevisionView(
             id: $revision->getId(),
             editedByDisplayName: $revision->getEditedByDisplayName(),
@@ -124,6 +142,9 @@ final readonly class TimeRecordViewFormatter
             employeeDecisionLabel: $decisionLabel,
             employeeDecisionNote: $revision->getEmployeeDecisionNote(),
             employeeDecidedAtFormatted: $revision->getEmployeeDecidedAt()?->format('d.m.Y H:i'),
+            revisionType: $revisionType,
+            revisionTypeLabel: $revisionTypeLabel,
+            isEmployeeSameDayAdjustment: $isEmployeeSelfAdjustment,
         );
     }
 

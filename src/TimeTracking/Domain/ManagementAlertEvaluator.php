@@ -61,23 +61,29 @@ final readonly class ManagementAlertEvaluator
 
             $dateLabel = $this->formatDateLabel($record->workDateIso);
 
+            $effectiveOvertimeMinutes = max(0, $record->spontaneousOvertimeMinutes, $record->earlyStartMinutes);
+            $effectiveOvertimeReason = $this->formatOvertimeReason(
+                $record->earlyStartReason,
+                $record->spontaneousOvertimeReason,
+            );
+
             if ($record->statutoryBreakWarningTriggered) {
                 ++$byStaff[$record->staffId]['breakWarningCount'];
                 $byStaff[$record->staffId]['breakWarningEntries'][] = [
                     'dateIso' => $record->workDateIso,
                     'dateLabel' => $dateLabel,
-                    'minutes' => max(0, $record->spontaneousOvertimeMinutes),
-                    'reason' => $record->spontaneousOvertimeReason,
+                    'minutes' => $effectiveOvertimeMinutes,
+                    'reason' => $effectiveOvertimeReason,
                 ];
             }
 
-            if ($record->spontaneousOvertimeMinutes > 0) {
-                $byStaff[$record->staffId]['spontaneousMinutesTotal'] += $record->spontaneousOvertimeMinutes;
+            if ($effectiveOvertimeMinutes > 0) {
+                $byStaff[$record->staffId]['spontaneousMinutesTotal'] += $effectiveOvertimeMinutes;
                 $byStaff[$record->staffId]['spontaneousEntries'][] = [
                     'dateIso' => $record->workDateIso,
                     'dateLabel' => $dateLabel,
-                    'minutes' => $record->spontaneousOvertimeMinutes,
-                    'reason' => $record->spontaneousOvertimeReason,
+                    'minutes' => $effectiveOvertimeMinutes,
+                    'reason' => $effectiveOvertimeReason,
                 ];
             }
         }
@@ -145,6 +151,26 @@ final readonly class ManagementAlertEvaluator
         );
 
         return $alerts;
+    }
+
+    private function formatOvertimeReason(?string $earlyStartReason, ?string $spontaneousOvertimeReason): ?string
+    {
+        $early = $earlyStartReason !== null ? trim($earlyStartReason) : '';
+        $late = $spontaneousOvertimeReason !== null ? trim($spontaneousOvertimeReason) : '';
+
+        if ($early !== '' && $late !== '' && $early !== $late) {
+            return sprintf('Frueher Beginn: %s | Spaeteres Ende: %s', $early, $late);
+        }
+
+        if ($late !== '') {
+            return $late;
+        }
+
+        if ($early !== '') {
+            return sprintf('Frueher Beginn: %s', $early);
+        }
+
+        return null;
     }
 
     private function formatDateLabel(string $dateIso): string

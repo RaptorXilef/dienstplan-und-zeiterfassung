@@ -104,6 +104,12 @@ class TimeRecordEntity
     #[ORM\Column(name: 'spontaneous_overtime_minutes', type: Types::INTEGER, options: ['default' => 0])]
     private int $spontaneousOvertimeMinutes = 0;
 
+    #[ORM\Column(name: 'early_start_reason', type: Types::STRING, length: 500, nullable: true)]
+    private ?string $earlyStartReason = null;
+
+    #[ORM\Column(name: 'early_start_minutes', type: Types::INTEGER, options: ['default' => 0])]
+    private int $earlyStartMinutes = 0;
+
     #[ORM\Column(name: 'statutory_break_warning_triggered', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $statutoryBreakWarningTriggered = false;
 
@@ -308,6 +314,16 @@ class TimeRecordEntity
         return $this->spontaneousOvertimeMinutes;
     }
 
+    public function getEarlyStartReason(): ?string
+    {
+        return $this->earlyStartReason;
+    }
+
+    public function getEarlyStartMinutes(): int
+    {
+        return $this->earlyStartMinutes;
+    }
+
     public function isStatutoryBreakWarningTriggered(): bool
     {
         return $this->statutoryBreakWarningTriggered;
@@ -377,6 +393,9 @@ class TimeRecordEntity
         ?string $billingEndChoice = null,
         ?bool $spontaneousOvertimeWithoutBreak = null,
         ?string $spontaneousOvertimeReason = null,
+        bool $updateEarlyStartReason = false,
+        ?string $earlyStartReason = null,
+        ?int $earlyStartMinutes = null,
     ): void {
         $resolvedPhysical = $physicalState ?? $newState;
 
@@ -420,8 +439,64 @@ class TimeRecordEntity
             $trimmedReason = trim($spontaneousOvertimeReason);
             $this->spontaneousOvertimeReason = $trimmedReason === '' ? null : $trimmedReason;
         }
+        if ($updateEarlyStartReason) {
+            $trimmedEarlyReason = $earlyStartReason !== null ? trim($earlyStartReason) : '';
+            $this->earlyStartReason = $trimmedEarlyReason === '' ? null : $trimmedEarlyReason;
+        }
+        if ($earlyStartMinutes !== null) {
+            $this->earlyStartMinutes = max(0, $earlyStartMinutes);
+        }
         $this->spontaneousOvertimeMinutes = $calculation->spontaneousOvertimeMinutes;
         $this->statutoryBreakWarningTriggered = $calculation->statutoryBreakWarningTriggered;
+        $this->updatedAt = $now;
+    }
+
+    /**
+     * Adjusts ONLY billed work intervals within immutable physical presence bounds.
+     * Physical segments/breaks are never altered and Four-Eyes pending confirmation is not triggered.
+     *
+     * @param list<TimeInterval> $adjustedSegments
+     */
+    public function applySameDayBillingAdjustment(
+        array $adjustedSegments,
+        TrackedWorkTimeResult $calculation,
+        \DateTimeImmutable $now,
+        ?string $billingStartChoice = null,
+        ?string $billingEndChoice = null,
+        ?int $earlyStartMinutes = null,
+        bool $updateEarlyStartReason = false,
+        ?string $earlyStartReason = null,
+    ): void {
+        $this->physicalSegmentsJson ??= $this->segmentsJson;
+        $this->physicalBreaksJson ??= $this->breaksJson;
+
+        $this->segmentsJson = array_map(
+            static fn (TimeInterval $interval): array => $interval->toArray(),
+            $adjustedSegments,
+        );
+        $this->stampedBreakMinutes = $calculation->stampedBreakMinutes->toInt();
+        $this->rawStampedBreakMinutes = $calculation->rawStampedBreakMinutes->toInt();
+        $this->appliedBreakGraceMinutes = $calculation->appliedBreakGraceMinutes->toInt();
+        $this->effectiveBreakMinutes = $calculation->effectiveBreakMinutes->toInt();
+        $this->grossMinutes = $calculation->grossMinutes->toInt();
+        $this->netMinutes = $calculation->netMinutes->toInt();
+        $this->spontaneousOvertimeMinutes = $calculation->spontaneousOvertimeMinutes;
+        $this->statutoryBreakWarningTriggered = $calculation->statutoryBreakWarningTriggered;
+
+        if ($billingStartChoice !== null) {
+            $this->billingStartChoice = $billingStartChoice;
+        }
+        if ($billingEndChoice !== null) {
+            $this->billingEndChoice = $billingEndChoice;
+        }
+        if ($earlyStartMinutes !== null) {
+            $this->earlyStartMinutes = max(0, $earlyStartMinutes);
+        }
+        if ($updateEarlyStartReason) {
+            $trimmedEarlyReason = $earlyStartReason !== null ? trim($earlyStartReason) : '';
+            $this->earlyStartReason = $trimmedEarlyReason === '' ? null : $trimmedEarlyReason;
+        }
+
         $this->updatedAt = $now;
     }
 

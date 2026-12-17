@@ -12,12 +12,16 @@ use App\TimeTracking\Domain\CheckInBillingPrompt;
 use App\TimeTracking\Domain\CheckOutBillingPrompt;
 use App\TimeTracking\Domain\LiveDayWorkSummary;
 use App\TimeTracking\Domain\PunchSessionStatus;
+use App\TimeTracking\Domain\TimeTrackingReasonPresets;
 
 final readonly class EmployeeClockDashboardView
 {
     /**
      * @param list<TimeRecordView> $pendingConfirmations
      * @param list<TimeRecordView> $recentRecords
+     * @param list<string>         $earlyCheckInReasonPresets
+     * @param list<string>         $lateCheckOutReasonPresets
+     * @param list<string>         $sameDayAdjustmentReasonPresets
      */
     public function __construct(
         public string $facilityId,
@@ -49,6 +53,11 @@ final readonly class EmployeeClockDashboardView
         public ?LiveDayWorkSummary $liveDaySummary = null,
         public bool $isMinor = false,
         public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
+        public bool $canAdjustSameDayBilling = false,
+        public ?SameDayBillingAdjustmentBoundsView $sameDayBillingBounds = null,
+        public array $earlyCheckInReasonPresets = TimeTrackingReasonPresets::EARLY_CHECK_IN,
+        public array $lateCheckOutReasonPresets = TimeTrackingReasonPresets::LATE_CHECK_OUT,
+        public array $sameDayAdjustmentReasonPresets = TimeTrackingReasonPresets::SAME_DAY_ADJUSTMENT,
     ) {
     }
 }

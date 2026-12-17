@@ -17,6 +17,9 @@ final readonly class TimeRecordRevisionView
         public ?string $employeeDecisionLabel,
         public ?string $employeeDecisionNote,
         public ?string $employeeDecidedAtFormatted,
+        public string $revisionType = 'retroactive_edit',
+        public string $revisionTypeLabel = 'Leitungs-Korrektur',
+        public bool $isEmployeeSameDayAdjustment = false,
     ) {
     }
 }

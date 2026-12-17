@@ -19,6 +19,8 @@ final readonly class ClockActionCommand
         public ?BillingTimeChoice $billingEndChoice = null,
         public bool $spontaneousOvertimeWithoutBreak = false,
         public ?string $spontaneousOvertimeReason = null,
+        public ?string $earlyStartReasonPreset = null,
+        public ?string $earlyStartReason = null,
     ) {
     }
 }

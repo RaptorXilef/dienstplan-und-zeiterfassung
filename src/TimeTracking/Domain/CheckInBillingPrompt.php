@@ -16,6 +16,7 @@ final readonly class CheckInBillingPrompt
         public string $promptMessage,
         public string $plannedOptionLabel,
         public string $physicalOptionLabel,
+        public bool $isEarlyCheckIn = false,
     ) {
     }
 }

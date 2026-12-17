@@ -206,7 +206,15 @@
                                     </td>
                                     <td><strong>{{ record.netFormatted }}</strong></td>
                                     <td>
-                                        {% if record.spontaneousOvertimeMinutes > 0 or record.spontaneousOvertimeReason or record.statutoryBreakWarningTriggered %}
+                                        {% if record.spontaneousOvertimeMinutes > 0 or record.spontaneousOvertimeReason or record.statutoryBreakWarningTriggered or record.earlyStartMinutes > 0 or record.earlyStartReason %}
+                                            {% if record.earlyStartMinutes > 0 or record.earlyStartReason %}
+                                                <div>
+                                                    <span class="badge badge-info">Frueher Beginn{% if record.earlyStartMinutes > 0 %}: +{{ record.earlyStartMinutes }} min{% endif %}</span>
+                                                </div>
+                                                {% if record.earlyStartReason %}
+                                                    <div class="text-muted">{{ record.earlyStartReason }}</div>
+                                                {% endif %}
+                                            {% endif %}
                                             {% if record.spontaneousOvertimeMinutes > 0 %}
                                                 <div><strong>+{{ record.spontaneousOvertimeMinutes }} min</strong></div>
                                             {% endif %}
@@ -222,6 +230,9 @@
                                     </td>
                                     <td>
                                         <div class="badge-group">
+                                            {% if record.hasSameDaySelfAdjustment %}
+                                                <span class="badge badge-info">Eigenanpassung (tagesgleich)</span>
+                                            {% endif %}
                                             {% if record.wasRetroactivelyEdited %}
                                                 <span class="badge">Bearbeitet</span>
                                             {% endif %}
@@ -231,7 +242,7 @@
                                                 <span class="badge badge-danger-soft">{{ record.confirmationStatus.label }}</span>
                                             {% elseif record.confirmationStatus.value == 'confirmed_by_employee' %}
                                                 <span class="badge badge-success-soft">{{ record.confirmationStatus.label }}</span>
-                                            {% else %}
+                                            {% elseif not record.hasSameDaySelfAdjustment %}
                                                 <span class="text-muted">Unveraendert</span>
                                             {% endif %}
                                         </div>
@@ -281,6 +292,9 @@
                             <div class="tt-revision-list">
                                 {% for rev in record.revisions %}
                                     <div class="tt-revision-entry">
+                                        <div>
+                                            <span class="badge {{ rev.isEmployeeSameDayAdjustment ? 'badge-info' : '' }}">{{ rev.revisionTypeLabel }}</span>
+                                        </div>
                                         <div><strong>{{ rev.editedByDisplayName }}</strong> ({{ rev.editedAtFormatted }})</div>
                                         <div><strong>Begruendung:</strong> {{ rev.reason }}</div>
                                         <div class="text-muted">Vorher: {{ rev.previousSummary }}</div>

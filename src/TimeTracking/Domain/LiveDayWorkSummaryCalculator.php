@@ -30,6 +30,7 @@ final readonly class LiveDayWorkSummaryCalculator
         bool $spontaneousOvertimeWithoutBreak = false,
         ?string $spontaneousOvertimeReason = null,
         ?int $overrideStampedBreakMinutes = null,
+        ?PunchState $physicalState = null,
     ): LiveDayWorkSummary {
         [$plannedWindowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes] = $this->resolvePlannedShiftMetrics(
             $plannedShift,
@@ -88,6 +89,21 @@ final readonly class LiveDayWorkSummaryCalculator
         $creditedNetMinutes = max(0, $presenceGrossMinutes - $effectiveBreakMinutes);
         $overtimeDeltaMinutes = $creditedNetMinutes - $plannedTargetNetMinutes;
 
+        $effectivePhysicalState = $physicalState ?? $state;
+        $physicalFirstCheckIn = $effectivePhysicalState->segments[0]->startAt ?? null;
+        $billingFirstStart = $state->segments[0]->startAt ?? null;
+        $physicalLastSegment = $effectivePhysicalState->segments !== []
+            ? $effectivePhysicalState->segments[count($effectivePhysicalState->segments) - 1]
+            : null;
+        $billingLastSegment = $state->segments !== []
+            ? $state->segments[count($state->segments) - 1]
+            : null;
+
+        $showEarlyArrivalDeficitHint = $physicalFirstCheckIn !== null
+            && $billingFirstStart !== null
+            && $physicalFirstCheckIn < $billingFirstStart
+            && $overtimeDeltaMinutes < 0;
+
         return new LiveDayWorkSummary(
             plannedWindowLabel: $plannedWindowLabel,
             plannedTargetNetMinutes: $plannedTargetNetMinutes,
@@ -102,6 +118,11 @@ final readonly class LiveDayWorkSummaryCalculator
             appliedBreakGraceMinutes: $tracked->appliedBreakGraceMinutes->toInt(),
             presenceSubminuteSeconds: $openSegmentRemainderSeconds,
             breakSubminuteSeconds: $openBreakRemainderSeconds,
+            physicalCheckInLabel: $physicalFirstCheckIn?->format('H:i'),
+            billingStartLabel: $billingFirstStart?->format('H:i'),
+            physicalCheckOutLabel: $physicalLastSegment?->endAt?->format('H:i'),
+            billingEndLabel: $billingLastSegment?->endAt?->format('H:i'),
+            showEarlyArrivalDeficitHint: $showEarlyArrivalDeficitHint,
         );
     }
 

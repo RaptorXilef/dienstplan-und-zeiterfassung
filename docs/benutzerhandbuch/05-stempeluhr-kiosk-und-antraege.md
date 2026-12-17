@@ -40,12 +40,22 @@ Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:
 
 Weicht der physische Stempelzeitpunkt um mindestens die eingestellte **Abweichungsschwelle** vom Dienstplan ab (Standard: **5 Minuten**, konfigurierbar zwischen 0 und 60 Minuten), fragt das System gezielt nach:
 
-- **Beim Einstempeln (2er-Auswahl):** Beispiel: Dienstplan beginnt `08:00`, Stempelzeit ist `07:45`. Du waehlst zwischen:
+- **Beim Einstempeln (2er-Auswahl inkl. Fruehbeginn-Begruendung):** Beispiel: Dienstplan beginnt `08:00`, Stempelzeit ist `07:45`. Du waehlst zwischen:
   1. `Ab 08:00 Uhr (geplanter Beginn)` - du bist frueher angekommen, Arbeitszeit zaehlt ab Dienstbeginn.
-  2. `Ab 07:45 Uhr (sofort)` - du arbeitest ab sofort (z. B. abgesprochene Vorarbeit).
-- **Beim Ausstempeln (2er- oder 4er-Auswahl):**
+  2. `Ab 07:45 Uhr (sofort)` - du arbeitest ab sofort ("Ab jetzt (Ist-Zeit) als Arbeitszeit werten"). Bei fruehem Check-in vor Planbeginn bietet der Dialog direkt Kita-Schnellauswahl-Buttons fuer den Grund (`Spontane Vertretung`, `Vorbereitung / Dienstuebergabe`, `Anordnung Leitung`, `Sonstiges`) sowie ein optionales Freitextfeld. Der angegebene Grund und die fruehen Mehrzeit-Minuten werden fuer die Leitung in `/time-tracking/overview` transparent angezeigt und symmetrisch zur spaeteren Mehrzeit in den Leitungs-Alarmen beruecksichtigt.
+- **Beim Ausstempeln (2er- oder 4er-Auswahl & intelligenter Defizit-Hinweis):**
   - Gab es nur am Ende (oder nur am Beginn) eine Abweichung, erscheinen **2 Optionen** (geplante vs. tatsaechliche Zeit).
   - Gab es sowohl beim Beginn als auch beim Ende eine Abweichung, bietet die **4er-Auswahl** alle gueltigen Kombinationen an (`Geplant/Geplant`, `Tatsaechlich/Tatsaechlich`, `Geplanter Beginn / tatsaechliches Ende`, `Tatsaechlicher Beginn / geplantes Ende`).
+  - **Intelligenter Defizit-Hinweis bei frueher Ankunft:** Wurde beim fruehen Einstempeln zunaechst aus Entgegenkommen der spaetere Planbeginn gewaehlt (z. B. physischer Check-in `07:15`, Abrechnungsbeginn `07:30`) und liegt die heutige Netto-Arbeitszeit unter dem Tagessoll (z. B. weil die Mittagspause 45 statt 30 Minuten dauerte), blendet die Stempeluhr sowohl in der Live-Tagesuebersicht als auch im Check-out-Dialog einen ruhigen Hinweis mit direktem Knopf zur tagesgleichen Anpassung ein.
+
+### Tagesgleiche Eigenanpassung innerhalb der physischen Anwesenheit
+
+Nur am **aktuellen Kalendertag** (und sofern keine offene nachtraegliche Leitungs-Korrektur vorliegt) koennen Mitarbeitende sowohl auf `/facilities/{facilityId}/time-tracking` als auch direkt im Kiosk (`/kiosk/{facilityId}/punch`) ueber **"Abrechnungszeit heute anpassen"** den gewerteten Abrechnungsbeginn (und nach dem Auschecken auch das Abrechnungsende) nachtraeglich anpassen - strikt geschuetzt durch harte rechtliche Leitplanken:
+
+- **Unveraenderliche physische Grenzen:** Der neue Abrechnungsbeginn darf niemals vor dem physischen Check-in oder nach Beginn der ersten Pause liegen; das neue Abrechnungsende darf niemals nach dem physischen Check-out oder vor Ende der letzten Pause liegen. Die physischen Stempelzeitstempel bleiben dabei **vollstaendig unveraendert**.
+- **Pflichtbegruendung & Wahrheitsbestaetigung:** Jede Eigenanpassung erfordert zwingend eine Begruendung (per Schnellauswahl wie `Spontane Vertretung`, `Vorbereitung / Dienstuebergabe`, `Abloesung verspaetet`, `Eltern spaet abgeholt / Uebergabe`, `Anordnung Leitung`, `Sonstiges` oder Freitext) sowie das aktive Ankreuzen der Bestaetigung: _"Ich bestaetige, dass ich in dem angepassten Zeitraum tatsaechlich gearbeitet habe."_
+- **Revisionssicheres Protokoll & automatische ArbZG-/JArbSchG-Neuberechnung:** Jede Anpassung schreibt sofort einen unveraenderlichen Revisionseintrag vom Typ **"Tagesgleiche Eigenanpassung innerhalb Anwesenheit"** (Vorher vs. Nachher, Grund, Zeitstempel), der fuer die Leitung in `/time-tracking/overview` eindeutig als `Eigenanpassung (tagesgleich)` markiert ist. Gesetzliche Mindestpausen (6h/9h fuer Erwachsene bzw. 4,5h/6h fuer Jugendliche) und Netto-Arbeitszeiten werden unmittelbar neu berechnet.
+- **Vergangene Tage gesperrt:** Ab dem naechsten Kalendertag ist die tagesgleiche Eigenanpassung technisch gesperrt; fuer vergangene Tage steht weiterhin der regulaere Zeitkorrektur-Antrag unter `/facilities/{facilityId}/requests` zur Verfuegung.
 
 ### Pausen-Karenzzeit & spontane Mehrzeit ohne Pause
 
@@ -61,7 +71,7 @@ Die Einrichtungsleitung (sowie berechtigte Planer/Traeger) oeffnet die Team-Uebe
 - **Vollstaendige 3-Ebenen-Sicht:** Vergleiche fuer jeden Tag Plan, Abgerechnetes Ist und Physische Anwesenheit inklusive Pausen und Status.
 - **Automatische Leitungs-Alarme:** In einem rollierenden Beobachtungsfenster (Standard: **30 Tage**, einstellbar 7-365 Tage) meldet das System pro Mitarbeiter zwei Arten von Auffaelligkeiten:
   1. **Haeufung von Pausen-Hinweisen:** Ab der konfigurierten Anzahl (Standard: **3 Hinweise** im Zeitfenster).
-  2. **Spontane Mehrzeit-Summe:** Ab der konfigurierten Minuten-Schwelle (Standard: **120 Minuten** im Zeitfenster).
+  2. **Spontane Mehrzeit-Summe:** Ab der konfigurierten Minuten-Schwelle (Standard: **120 Minuten** im Zeitfenster). Hierzu zaehlen symmetrisch sowohl spaetere Ausstempel-Mehrzeiten als auch bewusst gewertete fruehere Arbeitsbeginne vor Planbeginn (inkl. der dokumentierten Fruehbeginn-Gruende, ohne Doppelzaehlung am selben Tag).
      Die wichtigsten Alarme erscheinen auch direkt als Warnung auf dem Heute-Dashboard.
 - **Nachtraegliche Korrekturen & Vier-Augen-Bestaetigung:**
   - Wurde ein Stempel vergessen oder falsch gesetzt, kann die Leitung (bzw. ein berechtigter Planer) den Eintrag ueber die Uebersicht nachtraeglich korrigieren - immer mit **Pflichtbegruendung**.
@@ -91,7 +101,7 @@ Direkt auf der Anmeldeseite (`/login`) befindet sich der Link **"Zum Stempeluhr-
    - Im anschliessenden Schritt `/kiosk/{facilityId}/pin-setup` kannst du optional deine **4- bis 12-stellige Ziffern-PIN** fuer dieses Geraet aktivieren oder den Schritt ueberspringen, um normal im Dienstplan/Dashboard zu arbeiten.
 2. **Schnelles Stempeln per Karte + PIN:**
    - Beim naechsten Mal tippst du einfach auf deine Karte (mit deinem Namen und optionalem 1:1-Profilbild) und gibst deine Ziffern-PIN ein.
-   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken, Pause und Auschecken inklusive der Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute) moeglich sind.
+   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken (inkl. Fruehbeginn-Begruendung), Pause, Auschecken sowie die tagesgleiche Eigenanpassung innerhalb der physischen Anwesenheit inklusive der Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute) moeglich sind.
 3. **Strikte Kiosk-Sicherheit & automatische Rueckkehr beim Abmelden:**
    - Eine PIN-Sitzung ist vollstaendig isoliert: Alle anderen Seiten (Dienstplan, Antraege, Kontoeinstellungen, Verwaltung) sind in dieser Sitzung gesperrt (`HTTP 403`).
    - Nach **120 Sekunden ohne Eingabe** meldet das System die Kiosk-Sitzung automatisch ab und kehrt zur Kartenuebersicht zurueck.
