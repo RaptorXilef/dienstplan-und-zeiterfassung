@@ -22,6 +22,7 @@ final readonly class WeekScheduleView
      * @param array<int, string>                                                                  $facilityDayNotices
      * @param list<EmployeeWeekView>                                                              $rows
      * @param list<array<string, mixed>>                                                          $dayEventTemplates
+     * @param list<int>                                                                           $availableYears
      */
     public function __construct(
         public string $facilityId,
@@ -54,6 +55,9 @@ final readonly class WeekScheduleView
         public array $rows,
         public ?WeekCoverageReport $coverageReport = null,
         public array $dayEventTemplates = [],
+        public array $availableYears = [],
+        public string $activePeriodLabel = '',
+        public string $cutoffDateLabel = '31.12.',
     ) {
     }
 
@@ -104,6 +108,9 @@ final readonly class WeekScheduleView
             ),
             'coverageReport' => $this->coverageReport?->toArray(),
             'dayEventTemplates' => $this->dayEventTemplates,
+            'availableYears' => $this->availableYears,
+            'activePeriodLabel' => $this->activePeriodLabel,
+            'cutoffDateLabel' => $this->cutoffDateLabel,
         ];
     }
 }

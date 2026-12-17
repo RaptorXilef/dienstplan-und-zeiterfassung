@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\LoadWeekSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\View\WeekScheduleView;
 use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
@@ -17,6 +20,8 @@ final readonly class LoadWeekScheduleHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private WeekScheduleCalculatorService $calculatorService = new WeekScheduleCalculatorService(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -30,9 +35,13 @@ final readonly class LoadWeekScheduleHandler
         }
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
-        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
+        $currentCalendarYear = $this->clock !== null ? (int) $this->clock->now()->format('Y') : $query->year;
+        $resolver = new MultiYearScheduleWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $resolved = $resolver->resolveForWeek($facility, $areas, $isoWeek, $currentCalendarYear);
 
-        if ($snapshot === null) {
+        if ($resolved === null) {
+            $persistedYears = $this->workspaceCatalog?->listAvailableYears($facility->id) ?? [];
+
             return $this->calculatorService->buildUnloadedView(
                 facility: $facility,
                 areas: $areas,
@@ -40,20 +49,21 @@ final readonly class LoadWeekScheduleHandler
                 actor: $query->actor,
                 selectedAreaId: $query->areaId,
                 requestedDetailLevel: $query->requestedDetailLevel,
+                availableYears: $resolver->buildAvailableYears($persistedYears, $query->year, $currentCalendarYear, $facility->planningYear),
             );
         }
-
-        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
 
         return $this->calculatorService->calculateWeekView(
             facility: $facility,
             areas: $areas,
-            snapshot: $snapshot,
+            snapshot: $resolved['snapshot'],
             isoWeek: $isoWeek,
             actor: $query->actor,
             selectedAreaId: $query->areaId,
             requestedDetailLevel: $query->requestedDetailLevel,
-            isDirty: $isDirty,
+            isDirty: $resolved['isDirty'],
+            snapshotsByYear: $resolved['snapshotsByYear'],
+            availableYears: $resolved['availableYears'],
         );
     }
 }

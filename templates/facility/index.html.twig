@@ -56,8 +56,14 @@
                             </dd>
                         </div>
                         <div>
-                            <dt>Planungsjahr</dt>
-                            <dd>{{ facility.planningYear }}</dd>
+                            <dt>Jahresabschluss-Stichtag</dt>
+                            <dd>
+                                {% if effectiveCutoffsByFacility[facility.idString] is defined %}
+                                    {{ effectiveCutoffsByFacility[facility.idString].formatShortDescription }}
+                                {% else %}
+                                    31.12. (Kalenderjahr)
+                                {% endif %}
+                            </dd>
                         </div>
                         <div>
                             <dt>Speichermodus</dt>

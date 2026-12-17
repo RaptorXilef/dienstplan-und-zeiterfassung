@@ -29,6 +29,7 @@ final readonly class CreateCarrierHandler
             shortCode: $normalizedShortCode,
             loginDomainSuffix: $command->loginDomainSuffix,
             kioskPinRetentionDays: $command->kioskPinRetentionDays,
+            annualSummaryCutoffDate: $command->annualSummaryCutoffDate,
         );
 
         $this->carrierRepository->save($carrier);

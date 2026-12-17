@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Reporting\Application\EmployeePeriodSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\Projection\ProjectedDay;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
@@ -38,6 +40,7 @@ final readonly class BuildEmployeePeriodScheduleHandler
         private ClockInterface $clock,
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -52,10 +55,12 @@ final readonly class BuildEmployeePeriodScheduleHandler
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }
 
-        [$from, $to, $activePreset] = $this->resolvePeriodRange($query, $facility->planningYear);
+        [$from, $to, $activePreset] = $this->resolvePeriodRange($query, (int) $this->clock->today()->format('Y'));
         $primaryYear = $query->year ?? (int) $from->format('Y');
 
-        $snapshot = $this->workspaceRepository->load($query->facilityId, $primaryYear);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $snapshot = $resolver->resolveForYear($facility, $areas, $primaryYear);
         $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $primaryYear);
 
         if ($snapshot === null) {
@@ -100,8 +105,6 @@ final readonly class BuildEmployeePeriodScheduleHandler
             throw new ReportingAccessDeniedException('Kein Zugriff auf den Einzel-Dienstplan dieses Mitarbeiters.');
         }
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
-
         // Collect projected days across all ISO years spanned by [from, to]
         /** @var array<string, ProjectedDay> $daysByIsoDate */
         $daysByIsoDate = [];
@@ -116,7 +119,7 @@ final readonly class BuildEmployeePeriodScheduleHandler
         foreach ($isoYears as $isoYear) {
             $yearSnapshot = $isoYear === $primaryYear
                 ? $snapshot
-                : $this->workspaceRepository->load($query->facilityId, $isoYear);
+                : $resolver->resolveForYear($facility, $areas, $isoYear);
 
             if ($yearSnapshot === null) {
                 continue;

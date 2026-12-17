@@ -3,6 +3,7 @@ import './styles/schedule.css';
 import './styles/absence-requests.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
+import { initCutoffControls } from './facility/cutoff-controls.ts';
 import { initAccountForm } from './identity/account-form.ts';
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
@@ -61,6 +62,7 @@ function initWorkspace(): void {
   initDialogs();
   initMobileNav();
   initInfoPopovers();
+  initCutoffControls();
   initReportingControls();
   initPasskeyControls();
   initStepUpControls();

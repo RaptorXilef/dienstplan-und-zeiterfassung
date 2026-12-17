@@ -36,11 +36,16 @@ final readonly class RenameCarrierHandler
                 loginDomainSuffix: $command->loginDomainSuffix,
                 kioskPinRetentionDays: $command->kioskPinRetentionDays,
                 updateKioskPinRetention: $command->updateKioskPinRetention,
+                annualSummaryCutoffDate: $command->annualSummaryCutoffDate,
+                updateAnnualSummaryCutoff: $command->updateAnnualSummaryCutoff,
             );
         } else {
             $carrier->rename($command->name);
             if ($command->updateKioskPinRetention) {
                 $carrier->setKioskPinRetentionDays($command->kioskPinRetentionDays);
+            }
+            if ($command->updateAnnualSummaryCutoff && $command->annualSummaryCutoffDate !== null) {
+                $carrier->setAnnualSummaryCutoffDate($command->annualSummaryCutoffDate);
             }
         }
 

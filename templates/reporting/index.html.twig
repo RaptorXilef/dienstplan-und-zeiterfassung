@@ -7,14 +7,25 @@
         <div>
             <h1>Berichte &amp; Auswertungen: {{ facility.name }}</h1>
             <p class="text-muted">
-                Planungsjahr {{ year }} - {{ facility.storageMode.label }}
+                Jahr {{ year }} (Jahresabschluss-Stichtag: {{ cutoffDate.formatShortDescription }}) - {{ facility.storageMode.label }}
             </p>
         </div>
-        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
-            <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+        <div class="card-actions">
+            <div class="inline-form">
+                <label for="reporting-hub-year">Jahr</label>
+                <select id="reporting-hub-year" data-report-nav-select>
+                    {% for y in availableYears %}
+                        <option
+                            value="{{ path('app_reporting_index', {facilityId: facility.id.toString, year: y}) }}"
+                            {% if y == year %}selected{% endif %}
+                        >{{ y }}</option>
+                    {% endfor %}
+                </select>
             </div>
-        {% endif %}
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            {% endif %}
+        </div>
     </section>
 
     {% include '_partials/_facility_subnav.html.twig' with {
@@ -59,7 +70,6 @@
                         <p class="text-muted">Keine Mitarbeitenden im Arbeitsbereich vorhanden.</p>
                     {% else %}
                         <form method="get" action="{{ path('app_reporting_timesheet_default', {facilityId: facility.id.toString}) }}" class="form-stack">
-                            <input type="hidden" name="year" value="{{ year }}">
                             <div class="form-field">
                                 <label for="hub-timesheet-staff">Mitarbeiter/in</label>
                                 <select id="hub-timesheet-staff" name="staff">
@@ -68,14 +78,24 @@
                                     {% endfor %}
                                 </select>
                             </div>
-                            <div class="form-field">
-                                <label for="hub-timesheet-month">Monat ({{ year }})</label>
-                                <select id="hub-timesheet-month" name="month">
-                                    {% set months = {1: 'Januar', 2: 'Februar', 3: 'Maerz', 4: 'April', 5: 'Mai', 6: 'Juni', 7: 'Juli', 8: 'August', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Dezember'} %}
-                                    {% for m, label in months %}
-                                        <option value="{{ m }}" {% if m == defaultMonth %}selected{% endif %}>{{ label }}</option>
-                                    {% endfor %}
-                                </select>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="hub-timesheet-year">Jahr</label>
+                                    <select id="hub-timesheet-year" name="year">
+                                        {% for y in availableYears %}
+                                            <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="form-field">
+                                    <label for="hub-timesheet-month">Monat</label>
+                                    <select id="hub-timesheet-month" name="month">
+                                        {% set months = {1: 'Januar', 2: 'Februar', 3: 'Maerz', 4: 'April', 5: 'Mai', 6: 'Juni', 7: 'Juli', 8: 'August', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Dezember'} %}
+                                        {% for m, label in months %}
+                                            <option value="{{ m }}" {% if m == defaultMonth %}selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
                             </div>
                             <div class="form-actions">
                                 <button type="submit" class="btn btn-primary">Zeiterfassung oeffnen</button>
@@ -118,13 +138,13 @@
                 <article class="card">
                     <div class="card-header">
                         <h2>Jahreszusammenfassung</h2>
-                        <span class="badge">Leitung / Traeger</span>
+                        <span class="badge">Stichtag {{ cutoffDate.formatGerman }}</span>
                     </div>
                     <p class="text-muted">
-                        Gesamtuebersicht fuer {{ year }} mit Soll-/Ist-Stunden, Ueberstundensalden, Resturlaub, AZV, RT sowie BU-, Krank- und Karenzzaehlern.
+                        Gesamtuebersicht fuer {{ annualPeriod.displayLabel }} mit Soll-/Ist-Stunden, Ueberstundensalden, Resturlaub, AZV, RT sowie BU-, Krank- und Karenzzaehlern.
                     </p>
                     <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_reporting_annual', {facilityId: facility.id.toString, year: year}) }}">Jahresuebersicht {{ year }}</a>
+                        <a class="btn btn-primary" href="{{ path('app_reporting_annual', {facilityId: facility.id.toString, year: year}) }}">Jahresuebersicht {{ annualPeriod.periodKey }}</a>
                     </div>
                 </article>
             {% endif %}
@@ -133,10 +153,10 @@
                 <article class="card">
                     <div class="card-header">
                         <h2>Jahreswechsel-Assistent</h2>
-                        <span class="badge badge-warning">{{ year }} -&gt; {{ year + 1 }}</span>
+                        <span class="badge badge-warning">{{ annualPeriod.periodKey }} -&gt; {{ nextAnnualPeriod ? nextAnnualPeriod.periodKey : (year + 1) }}</span>
                     </div>
                     <p class="text-muted">
-                        Berechnet Endsalden fuer {{ year }} und uebertraegt Resturlaub, Mehrzeit sowie aktive Mitarbeitende in das Planungsjahr {{ year + 1 }}.
+                        Berechnet Endsalden zum Stichtag {{ cutoffDate.formatGerman }} fuer {{ annualPeriod.displayLabel }} und uebertraegt Resturlaub sowie Mehrzeit in den Folgezeitraum. Bestehende Plaene bleiben dauerhaft erhalten.
                     </p>
                     <div class="card-actions">
                         <a class="btn btn-primary" href="{{ path('app_reporting_year_rollover_preview', {facilityId: facility.id.toString, sourceYear: year}) }}">Jahreswechsel vorbereiten</a>

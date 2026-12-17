@@ -14,6 +14,7 @@ use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -27,6 +28,7 @@ use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
 use App\SharedKernel\Domain\UserId;
+use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
@@ -55,6 +57,7 @@ final readonly class ShiftChangeProposalService
         private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -64,7 +67,7 @@ final readonly class ShiftChangeProposalService
         ?string $selectedDateIso = null,
     ): ShiftChangeHubView {
         $facility = $this->requireFacility($facilityId);
-        $defaultDate = $this->resolveDefaultWorkDate($facility->planningYear, $selectedDateIso);
+        $defaultDate = $this->resolveDefaultWorkDate($selectedDateIso);
         $defaultWeek = IsoWeek::fromDate($defaultDate);
         $isPlannerOrManager = $this->policy->canEditAny($actor);
         $linkedStaffId = $actor->getLinkedStaffId();
@@ -89,7 +92,7 @@ final readonly class ShiftChangeProposalService
             );
         }
 
-        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        $snapshot = $this->resolveSnapshotForYear($facility, $defaultWeek->year);
         if ($snapshot === null) {
             return new ShiftChangeHubView(
                 facility: $facility,
@@ -228,8 +231,8 @@ final readonly class ShiftChangeProposalService
     public function submitProposal(SubmitShiftChangeProposalCommand $command): ShiftChangeProposalEntity
     {
         $facility = $this->requireDatabaseFacility($command->facilityId);
-        $snapshot = $this->requireSnapshot($facility);
-        $workDate = $this->parseWorkDate($command->workDateIso, $facility->planningYear);
+        $workDate = $this->parseWorkDate($command->workDateIso);
+        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($workDate)->year);
 
         $isPlannerOrManager = $this->policy->canEditAny($command->actor);
         $linkedStaffId = $command->actor->getLinkedStaffId();
@@ -278,7 +281,7 @@ final readonly class ShiftChangeProposalService
 
         $partnerWorkDate = null;
         if ($command->type === ShiftChangeProposalType::ShiftSwap && $command->partnerWorkDateIso !== null && trim($command->partnerWorkDateIso) !== '') {
-            $parsedPartnerDate = $this->parseWorkDate($command->partnerWorkDateIso, $facility->planningYear);
+            $parsedPartnerDate = $this->parseWorkDate($command->partnerWorkDateIso);
             if ($parsedPartnerDate->format('Y-m-d') !== $workDate->format('Y-m-d')) {
                 $partnerWorkDate = $parsedPartnerDate;
             }
@@ -407,7 +410,7 @@ final readonly class ShiftChangeProposalService
             throw new ScheduleInputValidationException('Dieser Diensttausch wartet nicht mehr auf die Zustimmung des Tauschpartners.');
         }
 
-        $snapshot = $this->requireSnapshot($facility);
+        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
         $updatedSnapshot = $this->applier->apply(
             snapshot: $snapshot,
             type: $proposal->getType(),
@@ -449,7 +452,7 @@ final readonly class ShiftChangeProposalService
             throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
         }
 
-        $snapshot = $this->requireSnapshot($facility);
+        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
         $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
         $partnerStaff = $proposal->getPartnerStaffId() !== null
             ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
@@ -501,7 +504,7 @@ final readonly class ShiftChangeProposalService
             throw new ScheduleInputValidationException('Dieser Aenderungsvorschlag wurde bereits abgeschlossen.');
         }
 
-        $snapshot = $this->requireSnapshot($facility);
+        $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($proposal->getWorkDate())->year);
         $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
         $partnerStaff = $proposal->getPartnerStaffId() !== null
             ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
@@ -847,14 +850,29 @@ final readonly class ShiftChangeProposalService
         return $facility;
     }
 
-    private function requireSnapshot(FacilitySummary $facility): WorkspaceSnapshot
+    private function requireSnapshot(FacilitySummary $facility, ?int $targetYear = null): WorkspaceSnapshot
     {
-        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        $resolvedYear = $targetYear ?? $facility->planningYear;
+        $snapshot = $this->resolveSnapshotForYear($facility, $resolvedYear);
         if ($snapshot === null) {
-            throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
+            throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $resolvedYear);
         }
 
         return $snapshot;
+    }
+
+    private function resolveSnapshotForYear(FacilitySummary $facility, int $year): ?WorkspaceSnapshot
+    {
+        $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
+        $resolver = new MultiYearScheduleWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $resolved = $resolver->resolveForWeek(
+            facility: $facility,
+            areas: $areas,
+            isoWeek: new IsoWeek($year, 1),
+            currentCalendarYear: (int) $this->clock->now()->format('Y'),
+        );
+
+        return $resolved['snapshot'] ?? null;
     }
 
     private function requireProposal(FacilityId $facilityId, string $proposalId): ShiftChangeProposalEntity
@@ -938,7 +956,7 @@ final readonly class ShiftChangeProposalService
         return sprintf('%02d:%02d-%02d:%02d', $block->startHour, $block->startMinute, $block->endHour, $block->endMinute);
     }
 
-    private function parseWorkDate(string $rawDate, int $planningYear): \DateTimeImmutable
+    private function parseWorkDate(string $rawDate): \DateTimeImmutable
     {
         $trimmed = trim($rawDate);
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed, new \DateTimeZone('UTC'));
@@ -947,33 +965,32 @@ final readonly class ShiftChangeProposalService
         }
 
         $isoWeek = IsoWeek::fromDate($date);
-        if ($isoWeek->year !== $planningYear) {
-            throw new ScheduleInputValidationException(sprintf('Das gewaehlte Datum muss im Planungsjahr %d liegen.', $planningYear));
+        if ($isoWeek->year < WorkspaceSnapshot::MIN_PLANNING_YEAR || $isoWeek->year > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+            throw new ScheduleInputValidationException(sprintf('Das gewaehlte Datum liegt ausserhalb des unterstuetzten Bereichs (%d-%d).', WorkspaceSnapshot::MIN_PLANNING_YEAR, WorkspaceSnapshot::MAX_PLANNING_YEAR));
         }
 
         return $date;
     }
 
-    private function resolveDefaultWorkDate(int $planningYear, ?string $selectedDateIso): \DateTimeImmutable
+    private function resolveDefaultWorkDate(?string $selectedDateIso): \DateTimeImmutable
     {
         if ($selectedDateIso !== null && trim($selectedDateIso) !== '') {
             $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', trim($selectedDateIso), new \DateTimeZone('UTC'));
-            if ($parsed !== false && $parsed->format('Y-m-d') === trim($selectedDateIso) && IsoWeek::fromDate($parsed)->year === $planningYear) {
-                return $parsed;
+            if ($parsed !== false && $parsed->format('Y-m-d') === trim($selectedDateIso)) {
+                $isoYear = IsoWeek::fromDate($parsed)->year;
+                if ($isoYear >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $isoYear <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+                    return $parsed;
+                }
             }
         }
 
         $today = $this->clock->now()->setTime(0, 0, 0);
-        if (IsoWeek::fromDate($today)->year === $planningYear) {
-            $dow = (int) $today->format('N');
-            if ($dow <= 5) {
-                return $today;
-            }
-
-            return $today->modify('next monday');
+        $dow = (int) $today->format('N');
+        if ($dow <= 5) {
+            return $today;
         }
 
-        return (new IsoWeek($planningYear, 1))->monday();
+        return $today->modify('next monday');
     }
 
     private function parseRequiredTimeRange(string $startRaw, string $endRaw, string $label): TimeRange

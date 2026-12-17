@@ -58,10 +58,25 @@ final class WorkspaceController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $activeYear = $this->resolveActiveYear($request, $facility->planningYear);
+        $loadedSessionYears = $this->fileSessionAdapter->listAvailableYears($facility->id);
+        $availableDbYears = $facility->storageMode === FacilityStorageMode::Database
+            ? $this->databaseAdapter->listAvailableYears($facility->id)
+            : [];
+        $defaultYear = $facility->storageMode === FacilityStorageMode::FileZip && $loadedSessionYears !== []
+            ? (in_array($facility->planningYear, $loadedSessionYears, true)
+                ? $facility->planningYear
+                : $loadedSessionYears[count($loadedSessionYears) - 1])
+            : $facility->planningYear;
+        $activeYear = $this->resolveActiveYear($request, $defaultYear);
 
         $sessionSnapshot = $this->fileSessionAdapter->load($facility->id, $activeYear);
         $sessionDirty = $this->fileSessionAdapter->isDirty($facility->id, $activeYear);
+        foreach ($loadedSessionYears as $loadedYear) {
+            if ($this->fileSessionAdapter->isDirty($facility->id, $loadedYear)) {
+                $sessionDirty = true;
+                break;
+            }
+        }
         $dbOperationalRowCount = $this->databaseAdapter->countOperationalRows($facility->id, $activeYear);
         $dbSnapshot = $facility->storageMode === FacilityStorageMode::Database
             ? $this->databaseAdapter->load($facility->id, $activeYear)
@@ -70,6 +85,8 @@ final class WorkspaceController extends AbstractController
         return $this->render('workspace/index.html.twig', [
             'facility' => $facility,
             'activeYear' => $activeYear,
+            'loadedSessionYears' => $loadedSessionYears,
+            'availableDbYears' => $availableDbYears,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'sessionSnapshot' => $sessionSnapshot,
             'sessionDirty' => $sessionDirty,
@@ -101,11 +118,17 @@ final class WorkspaceController extends AbstractController
             return $this->redirectToRoute('app_workspace_index', ['id' => $facilityId->toString()]);
         }
 
+        $targetYear = $this->resolveActiveYear($request, $facility->planningYear);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facilityId);
-        $this->fileSessionAdapter->initializeEmpty($facility, $areas);
-        $this->addFlash('success', sprintf('Neuer leerer Arbeitsbereich fuer %d wurde initialisiert.', $facility->planningYear));
+        $this->fileSessionAdapter->initializeEmpty($facility, $areas, $targetYear);
+        $this->addFlash('success', sprintf('Neuer leerer Arbeitsbereich fuer %d wurde initialisiert.', $targetYear));
 
-        return $this->redirectToRoute('app_workspace_index', ['id' => $facilityId->toString()]);
+        $routeParams = ['id' => $facilityId->toString()];
+        if ($targetYear !== $facility->planningYear) {
+            $routeParams['year'] = $targetYear;
+        }
+
+        return $this->redirectToRoute('app_workspace_index', $routeParams);
     }
 
     #[Route('/facilities/{id}/workspace/upload', name: 'app_workspace_upload', methods: ['POST'])]
@@ -149,10 +172,14 @@ final class WorkspaceController extends AbstractController
                 allowFacilityRebind: $allowRebind,
             );
 
+            $includedYears = $snapshot->includedYears();
+            $yearsLabel = count($includedYears) > 1
+                ? sprintf('Jahre %s', implode(', ', $includedYears))
+                : sprintf('Planungsjahr %d', $snapshot->planningYear);
             $this->addFlash('success', sprintf(
-                'Arbeitsdatei geladen (%d Mitarbeitende, Planungsjahr %d).',
+                'Arbeitsdatei geladen (%d Mitarbeitende, %s).',
                 count($snapshot->staffMembers),
-                $snapshot->planningYear,
+                $yearsLabel,
             ));
         } catch (InvalidWorkspaceArchiveException $exception) {
             $this->addFlash('error', $exception->getMessage());

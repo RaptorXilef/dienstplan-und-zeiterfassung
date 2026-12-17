@@ -7,10 +7,12 @@ namespace App\Reporting\Application\EmployeeTimesheet;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\Permission;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
@@ -57,6 +59,7 @@ final readonly class BuildEmployeeTimesheetHandler
         private ClockInterface $clock,
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -86,10 +89,13 @@ final readonly class BuildEmployeeTimesheetHandler
         $useTrackedTime = $facility->timeTrackingEnabled
             && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
 
-        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
-        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $period = $facility->annualSummaryCutoffDate->resolvePeriodForDate($firstDayOfMonth);
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $availableYears = $resolver->buildAvailableYears($facility, $query->year, (int) $today->format('Y'));
+        $resolved = $resolver->resolveForPeriod($facility, $areas, $period);
 
-        if ($snapshot === null) {
+        if ($resolved === null) {
             return new EmployeeTimesheetView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
@@ -130,25 +136,33 @@ final readonly class BuildEmployeeTimesheetHandler
                 nextMonth: (int) $nextMonthDate->format('n'),
                 overtimeCalculationSource: $facility->overtimeCalculationSource,
                 usesTrackedTime: $useTrackedTime,
+                availableYears: $availableYears,
             );
         }
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
-        $projection = $this->projectionService->project($snapshot, $areas, $useTrackedTime);
+        $snapshot = $resolved['primarySnapshot'];
+        $isDirty = $resolved['isDirty'];
+        $projection = $this->projectionService->projectPeriod(
+            period: $period,
+            primarySnapshot: $snapshot,
+            snapshotsByYear: $resolved['snapshotsByYear'],
+            areasOverride: $areas,
+            useTrackedTime: $useTrackedTime,
+        );
 
         $employee = $projection->findEmployee($query->staffId);
         if ($employee === null) {
             throw ReportingStaffNotFoundException::forId($query->staffId);
         }
 
-        // Compute carryover from Jan 1 up to the end of (month - 1) using chronological daily SOLL/IST deltas.
-        $janFirstIso = sprintf('%04d-01-01', $query->year);
+        // Compute carryover from the start of the active annual period up to the end of (month - 1)
+        $periodStartIso = $period->startIso();
         $monthStartIso = $firstDayOfMonth->format('Y-m-d');
         $carryoverMinutes = $employee->staff->overtimeCarryoverMinutes;
 
-        if ($query->month > 1) {
+        if ($monthStartIso > $periodStartIso) {
             foreach ($employee->daysByIsoDate as $isoDate => $projectedDay) {
-                if ($isoDate < $janFirstIso) {
+                if ($isoDate < $periodStartIso) {
                     continue;
                 }
                 if ($isoDate >= $monthStartIso) {
@@ -348,6 +362,7 @@ final readonly class BuildEmployeeTimesheetHandler
             overtimeCalculationSource: $facility->overtimeCalculationSource,
             usesTrackedTime: $useTrackedTime,
             canEditEmployeeRemarks: $canEditEmployeeRemarks,
+            availableYears: $availableYears,
         );
     }
 

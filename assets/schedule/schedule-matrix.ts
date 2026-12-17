@@ -507,6 +507,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const fillRemainingButton = root.querySelector<HTMLButtonElement>('[data-schedule-fill-remaining]');
   const toastRegion = root.querySelector<HTMLElement>('[data-toast-region]');
   const dirtyBanner = root.querySelector<HTMLElement>('[data-dirty-banner]');
+  const yearSelect = root.querySelector<HTMLSelectElement>('[data-year-select]');
   const weekSelect = root.querySelector<HTMLSelectElement>('[data-week-select]');
   const filterForm = root.querySelector<HTMLFormElement>('[data-filter-form]');
   const coveragePanel = root.querySelector<HTMLDetailsElement>('[data-coverage-panel]');
@@ -584,6 +585,26 @@ export function initScheduleMatrix(root: HTMLElement): void {
       if (action) {
         action();
       }
+    });
+  }
+
+  if (yearSelect) {
+    const initialYearValue = yearSelect.value;
+    yearSelect.addEventListener('change', () => {
+      const selectedOption = yearSelect.selectedOptions[0];
+      const targetUrl = selectedOption?.dataset.yearUrl;
+      if (!targetUrl) {
+        return;
+      }
+
+      guardNavigation(
+        () => {
+          window.location.assign(targetUrl);
+        },
+        () => {
+          yearSelect.value = initialYearValue;
+        }
+      );
     });
   }
 

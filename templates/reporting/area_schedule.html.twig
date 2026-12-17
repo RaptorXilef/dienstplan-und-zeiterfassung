@@ -49,8 +49,27 @@
         {% else %}
             <section class="card report-toolbar no-print" aria-label="Bereichsplan Steuerung">
                 <div class="inline-form">
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.previousYear, week: report.previousWeek, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}">&larr; KW {{ report.previousWeek }}</a>
-                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.nextYear, week: report.nextWeek, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}">KW {{ report.nextWeek }} &rarr;</a>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.previousYear, week: report.previousWeek, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}">&larr; KW {{ report.previousWeek }}{% if report.previousYear != report.year %}/{{ report.previousYear }}{% endif %}</a>
+                    <label class="sr-only" for="area-report-year-select">Jahr</label>
+                    <select id="area-report-year-select" data-report-nav-select>
+                        {% set yearChoices = report.availableYears is not empty ? report.availableYears : [report.year - 1, report.year, report.year + 1] %}
+                        {% for y in yearChoices %}
+                            <option
+                                value="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: y, week: min(report.weekNumber, 52), area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}"
+                                {% if y == report.year %}selected{% endif %}
+                            >{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                    <label class="sr-only" for="area-report-week-select">Kalenderwoche</label>
+                    <select id="area-report-week-select" data-report-nav-select>
+                        {% for w in 1..report.weeksInYear %}
+                            <option
+                                value="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.year, week: w, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}"
+                                {% if w == report.weekNumber %}selected{% endif %}
+                            >KW {{ w }}</option>
+                        {% endfor %}
+                    </select>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.nextYear, week: report.nextWeek, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null}) }}">KW {{ report.nextWeek }}{% if report.nextYear != report.year %}/{{ report.nextYear }}{% endif %} &rarr;</a>
                 </div>
 
                 <form method="get" action="{{ path('app_reporting_areas', {facilityId: report.facilityId, year: report.year, week: report.weekNumber}) }}" class="inline-form">

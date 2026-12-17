@@ -7,11 +7,13 @@ namespace App\Reporting\Application\YearRollover;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityPlanningYearUpdaterInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
@@ -25,6 +27,7 @@ final readonly class ExecuteYearRolloverHandler
         private FacilityPlanningYearUpdaterInterface $planningYearUpdater,
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -45,10 +48,18 @@ final readonly class ExecuteYearRolloverHandler
             throw ReportingFacilityNotFoundException::forId($command->facilityId);
         }
 
-        $sourceSnapshot = $this->workspaceRepository->load($command->facilityId, $command->sourceYear);
-        if ($sourceSnapshot === null) {
+        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
+        $cutoff = $facility->annualSummaryCutoffDate;
+        $sourcePeriod = $cutoff->resolvePeriodByEndYear($command->sourceYear);
+        $targetPeriod = $cutoff->resolvePeriodByEndYear($targetYear);
+
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $resolvedSource = $resolver->resolveForPeriod($facility, $areas, $sourcePeriod);
+        if ($resolvedSource === null) {
             throw WorkspaceNotLoadedException::forFacilityYear($command->facilityId, $command->sourceYear);
         }
+
+        $sourceSnapshot = $resolvedSource['primarySnapshot'];
 
         $existingTarget = $this->workspaceRepository->load($command->facilityId, $targetYear);
         $targetHasData = $existingTarget !== null
@@ -58,10 +69,15 @@ final readonly class ExecuteYearRolloverHandler
             throw YearRolloverConflictException::targetYearAlreadyHasData($targetYear);
         }
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
         $useTrackedTime = $facility->timeTrackingEnabled
             && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
-        $projection = $this->projectionService->project($sourceSnapshot, $areas, $useTrackedTime);
+        $projection = $this->projectionService->projectPeriod(
+            period: $sourcePeriod,
+            primarySnapshot: $sourceSnapshot,
+            snapshotsByYear: $resolvedSource['snapshotsByYear'],
+            areasOverride: $areas,
+            useTrackedTime: $useTrackedTime,
+        );
 
         /** @var list<StaffMemberRecord> $nextYearStaff */
         $nextYearStaff = [];
@@ -90,25 +106,18 @@ final readonly class ExecuteYearRolloverHandler
                 ? round($emp->endAccounts->regenerationDays, 2)
                 : round($emp->staff->regenerationDays, 2);
 
-            $nextYearStaff[] = new StaffMemberRecord(
-                id: $emp->staff->id,
-                displayName: $emp->staff->displayName,
-                personnelNumber: $emp->staff->personnelNumber,
-                areaId: $emp->staff->areaId,
-                isMinor: $emp->staff->isMinor,
-                weeklyWorkDays: $emp->staff->weeklyWorkDays,
-                weeklyHours: $emp->staff->weeklyHours,
-                annualLeaveDays: $emp->staff->annualLeaveDays,
+            $nextYearStaff[] = $emp->staff->withOpeningBalances(
                 carryoverLeaveDays: $nextCarryoverLeave,
                 overtimeCarryoverMinutes: $nextOvertimeCarryoverMinutes,
                 azvDays: $nextAzvDays,
                 regenerationDays: $nextRegenerationDays,
                 sortOrder: $sortOrder,
-                isActive: $emp->staff->isActive,
             );
             ++$sortOrder;
         }
 
+        // Preserve any already-planned future weeks and automation config in the target year;
+        // source period data is never deleted or locked.
         $targetSnapshot = new WorkspaceSnapshot(
             facilityId: $facility->id,
             planningYear: $targetYear,
@@ -117,8 +126,11 @@ final readonly class ExecuteYearRolloverHandler
             breakCalculationSetting: $facility->breakCalculationSetting,
             areas: $areas,
             staffMembers: $nextYearStaff,
-            weeks: [],
+            weeks: $existingTarget->weeks ?? [],
             schemaVersion: WorkspaceSnapshot::CURRENT_SCHEMA_VERSION,
+            automationConfig: $existingTarget !== null ? $existingTarget->automationConfig : $sourceSnapshot->automationConfig,
+            customQualifications: $facility->customQualifications,
+            customKitaRoles: $facility->customKitaRoles,
         );
 
         $this->workspaceRepository->save($targetSnapshot);
@@ -137,6 +149,9 @@ final readonly class ExecuteYearRolloverHandler
             skippedInactiveCount: $skippedInactiveCount,
             planningYearUpdated: $planningYearUpdated,
             targetSnapshot: $targetSnapshot,
+            sourcePeriodKey: $sourcePeriod->periodKey,
+            targetPeriodKey: $targetPeriod->periodKey,
+            cutoffDateLabel: $cutoff->formatGerman(),
         );
     }
 }

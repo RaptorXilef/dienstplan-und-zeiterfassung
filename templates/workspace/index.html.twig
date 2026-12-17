@@ -80,7 +80,12 @@
                         </div>
                         <div>
                             <dt>Planungsjahr</dt>
-                            <dd>{{ sessionSnapshot.planningYear }}</dd>
+                            <dd>
+                                {{ sessionSnapshot.planningYear }}
+                                {% if loadedSessionYears is defined and loadedSessionYears|length > 1 %}
+                                    <span class="badge">Mehrjahres-Sitzung: {{ loadedSessionYears|join(', ') }}</span>
+                                {% endif %}
+                            </dd>
                         </div>
                         <div>
                             <dt>Mitarbeitende</dt>
@@ -120,8 +125,13 @@
                 </p>
                 <dl class="meta-list">
                     <div>
-                        <dt>Planungsjahr</dt>
-                        <dd>{{ facility.planningYear }}</dd>
+                        <dt>Aktives Jahr (Ansicht)</dt>
+                        <dd>
+                            {{ activeYear }}
+                            {% if availableDbYears is defined and availableDbYears|length > 1 %}
+                                <span class="badge">Gespeicherte Jahre: {{ availableDbYears|join(', ') }}</span>
+                            {% endif %}
+                        </dd>
                     </div>
                     <div>
                         <dt>Mitarbeitende in DB</dt>

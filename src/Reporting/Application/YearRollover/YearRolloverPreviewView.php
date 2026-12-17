@@ -25,6 +25,12 @@ final readonly class YearRolloverPreviewView
         public int $excludedInactiveCount,
         public YearRolloverOptions $options,
         public array $staffPreviews,
+        public string $sourcePeriodKey = '',
+        public string $sourcePeriodDisplayLabel = '',
+        public string $targetPeriodKey = '',
+        public string $targetPeriodDisplayLabel = '',
+        public string $cutoffDateLabel = '31.12.',
+        public bool $cutoffIsCalendarYear = true,
     ) {
     }
 }

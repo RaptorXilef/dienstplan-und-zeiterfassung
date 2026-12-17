@@ -6,7 +6,7 @@ Dieses Kapitel behandelt alle Auswertungen und Druckansichten unter `/facilities
 
 ## 1. Der Berichte-Hub (`/facilities/{facilityId}/reports`)
 
-Der Berichte-Hub buendelt alle druck- und exportfreundlichen Ansichten an einem Ort. Welche Berichte sichtbar sind, richtet sich nach deiner Rolle:
+Der Berichte-Hub buendelt alle druck- und exportfreundlichen Ansichten an einem Ort und bietet oben einen **Jahres-Wahlschalter**, um direkt zwischen beliebigen Jahren (`2025`, `2026`, `2027`, ...) zu wechseln - unabhaengig vom Startjahr in den Einrichtungs-Einstellungen. Zudem zeigt der Kopf den wirksamen **Jahresabschluss-Stichtag** der Einrichtung (z. B. `31.12. (Kalenderjahr)` oder `31.07. (Kita-Jahr)`). Welche Berichte sichtbar sind, richtet sich nach deiner Rolle:
 
 - **Mitarbeitende** sehen ihren eigenen **Einzel-Mitarbeiter-Zeitraumplan** sowie ihre eigene **monatliche Zeiterfassung**.
 - **Dienstplaner** sehen zusaetzlich den **Bereichs-/Etagenplan** und Einzelplaene ihres Zustaendigkeitsbereichs.
@@ -18,7 +18,7 @@ Der Berichte-Hub buendelt alle druck- und exportfreundlichen Ansichten an einem 
 
 Der Bereichs-/Etagenplan ist fuer den Aushang in den Gruppen und Etagen optimiert:
 
-- **Klare Bereichs-Gruppierung:** Zeigt jede Gruppe / Etage als eigenen Block fuer die gewaehlte Kalenderwoche (Mo-Fr).
+- **Klare Bereichs-Gruppierung & Mehrjahres-Navigation:** Zeigt jede Gruppe / Etage als eigenen Block fuer die gewaehlte Kalenderwoche (Mo-Fr). Ueber die Jahres- und KW-Auswahl sowie die Vor-/Zurueck-Pfeile (inkl. Jahresgrenzen-Uebergang z. B. `KW 53/2026 -> KW 01/2027`) sind alle Jahre direkt erreichbar.
 - **Hin- und Her-Springen transparent dargestellt:** Hilft eine Fachkraft ueber ein Tagesereignis `Springen / Aushelfen` in einer anderen Gruppe aus, markiert der Plan den Einsatz kompakt sowohl im Stammbereich (Abgang mit Zielkuerzel) als auch im Zielbereich (Zugang mit Herkunft und Zeitfenster).
 - **Kompaktes Layout & Besetzungs-Uebersicht:** Zeigt kompakte Zeitangaben, Kurznotizen und optional die Besetzungssituation pro Tag. Sensible Krankheitsgruende bleiben in oeffentlichen Aushang-Ansichten datenschutzkonform geschuetzt.
 
@@ -37,6 +37,7 @@ Diese Ansicht erstellt fuer eine einzelne Person einen uebersichtlichen Einsatzp
 
 Die monatliche Zeiterfassung bereitet einen kompletten Kalendermonat tabellarisch auf - exakt fuer Pruefung, Unterschrift und Ablage:
 
+- **Freie Jahres- & Monatsauswahl inkl. Stichtags-Uebertrag:** In der Werkzeugleiste lassen sich Jahr und Monat frei waehlen (z. B. Dezember `2026`, Januar `2027`). Der Uebertrag aus den Vormonaten berechnet sich automatisch ab dem Beginn der aktiven Abrechnungsperiode (ab `01.01.` bei Kalenderjahr `31.12.` bzw. ab `01.08.` bei Kita-Jahr `31.07.`, sodass im Kita-Jahr der Uebertrag von Dezember nahtlos in den Januar uebernommen wird).
 - **Dynamischer Monatsstatus:** Zeigt auf einen Blick, ob der Monat vollstaendig geplant/gestempelt ist, noch offene Tage enthaelt oder welche Berechnungsgrundlage (Dienstplan vs. abgerechnete Stempelzeiten) gilt.
 - **Unterstuetzung fuer 3+ Zeitbloecke:** Auch Tage mit drei oder mehr getrennten Arbeitsbloecken werden vollstaendig und sauber formatiert ausgewiesen.
 - **Soll, Ist, Pause & laufender Saldo:** Jeder Tag zeigt Arbeitszeitbloecke, berechnete Pause (inkl. eventueller manueller Korrektur), Tages-Ist, Tages-Soll und Differenz sowie die Monatssumme inklusive uebertragenem Ueberstunden-Saldo.
@@ -58,33 +59,44 @@ Alle Berichte (Bereichsplan, Einzelplan, Monats-Zeiterfassung, Jahreszusammenfas
 
 ---
 
-## 6. Jahreszusammenfassung & Jahreswechsel-Assistent
+## 6. Periodenbasierte Jahreszusammenfassung & nicht-destruktiver Jahreswechsel-Assistent
 
-### Jahreszusammenfassung (`/facilities/{facilityId}/reports/annual/{year}`)
+### Jahreszusammenfassung (`/facilities/{facilityId}/reports/annual-summary` bzw. `/annual/{year}`)
 
-Die Jahreszusammenfassung verdichtet das gesamte Planungsjahr fuer alle Mitarbeitenden der Einrichtung in einer Tabelle:
+Die Jahreszusammenfassung richtet sich automatisch nach dem wirksamen **Jahresabschluss-Stichtag** der Einrichtung (vererbt vom Traeger oder individuell pro Einrichtung ueberschrieben):
 
-- Ueberstunden-Startsaldo, Jahres-Differenz und **Jahres-Endsaldo**.
-- Jahresurlaub (Anspruch + Vorjahresrest), genommene Tage und **Resturlaub**.
+- **Kalenderjahr (Stichtag `31.12.`):** Zeitraum `01.01.JJJJ - 31.12.JJJJ` (z. B. `Jahreszusammenfassung 2026 (01.01.2026 - 31.12.2026)`).
+- **Kita-Jahr (Stichtag `31.07.`):** Zeitraum `01.08.(JJJJ-1) - 31.07.JJJJ` (z. B. `Jahreszusammenfassung 2025/2026 (01.08.2025 - 31.07.2026, Stichtag 31.07.)`). Die Berechnung fuehrt die Wochen aus beiden beteiligten Kalenderjahren chronologisch zusammen.
+- **Beliebige weitere Stichtage (z. B. `31.03.` oder `31.08.`):** Werden analog lueckenlos und ohne Doppelzaehlung ueber aufeinanderfolgende Perioden berechnet.
+- **Perioden-Wahlschalter:** Ueber das Auswahlfeld sowie die Vor-/Zurueck-Buttons koennen vergangene, aktuelle und zukuenftige Perioden (z. B. `2025/2026` und `2026/2027`) jederzeit direkt aufgerufen werden.
+
+Verdichtete Kennzahlen pro Mitarbeiterin und Einrichtung gesamt:
+
+- Ueberstunden-Startsaldo, Perioden-Soll/Ist und **Perioden-Endsaldo**.
+- Jahresurlaub (Anspruch + Zusatzurlaub + Vorjahresrest), genommene Tage und **Resturlaub**.
 - **AZV-Tage** und **Regenerationstage (RT)** (Start, genommen, Rest).
 - **Ausfall- und Sonderzaehler** (Bildungsurlaub, Krank, Krank mit Attest, Karenztag, Kindkrank).
 
 ### Jahreswechsel-Assistent (`/facilities/{facilityId}/reports/year-rollover/{sourceYear}`)
 
-Zum Jahresende fuehrt der Jahreswechsel-Assistent sicher vom alten in das neue Planungsjahr (erfordert das Recht `report.run_year_rollover`):
+Zum konfigurierten **Jahresabschluss-Stichtag** (z. B. `31.12.` oder `31.07.`) uebertraegt der Jahreswechsel-Assistent die Endsalden sauber in die Folgeperiode (erfordert `report.run_year_rollover`):
 
-1. Oeffne die **Vorschau** fuer das Quelljahr (z. B. `2026 -> 2027`).
-2. Pruefe fuer jede Mitarbeiterin die berechneten Uebernahmewerte:
-   - Endsaldo Ueberstunden -> neuer Startsaldo im Folgejahr.
-   - Resturlaub (inkl. optionaler Optionen fuer Uebertrag / Verfall) -> Starturlaub im Folgejahr.
-   - Aktive Stammdaten, Vertragsphasen und Automatisierungs-Einstellungen.
-3. Starte den **Jahreswechsel**. Die Einrichtung wechselt kontrolliert auf das neue Planungsjahr, waehrend die Daten des Vorjahres unveraendert fuer Nachweise erhalten bleiben.
+1. Oeffne die **Vorschau** fuer die abzuschliessende Periode (z. B. `2026 -> 2027` bei Stichtag `31.12.` oder `2025/2026 -> 2026/2027` bei Stichtag `31.07.`).
+2. Pruefe fuer jede Mitarbeiterin die berechneten Endsalden zum Stichtag und waehle die gewuenschten Uebertragsoptionen:
+   - Endsaldo Ueberstunden -> neuer Startsaldo der Folgeperiode.
+   - Resturlaub -> Vorjahres-Resturlaub der Folgeperiode.
+   - Optionale Uebernahme von Rest-AZV und Rest-RT (oder Zuruecksetzen auf den Vertragswert).
+   - Vollstaendiger Erhalt aller aktiven Stammdaten (Vertragsphasen, Qualifikationen, Kita-Zusatzfunktionen, Automatisierungs-Einstellungen).
+3. **Nicht-destruktive Ausfuehrung:**
+   - Der abgeschlossene Zeitraum wird **niemals geloescht oder gesperrt** und bleibt dauerhaft im Wochenplan und in allen Berichten zur Pruefung und Nachvollziehbarkeit abrufbar.
+   - Falls im Folgejahr bereits Wochenplaene vorgeplant wurden (z. B. Januar `2027` schon im Dezember `2026` angelegt), bleiben diese **vollstaendig erhalten** - der Assistent aktualisiert ausschliesslich die Startsalden der Mitarbeitenden.
+   - Das Umstellen des optionalen Standard-Startjahrs der Einrichtung ist nicht erforderlich, bleibt aber als Option verfuegbar.
 
 ---
 
 ## 7. Arbeiten im Datei-/ZIP-Modus (`/facilities/{id}/workspace`)
 
-Wenn eine Einrichtung im **Datei-/Session-Modus (`file_zip`)** betrieben wird, liegen operative Personal- und Plandaten bewusst **nicht** dauerhaft in der Server-Datenbank, sondern in einer lokalen, versionierten `.zip`-Arbeitsdatei (Schema-Version `1.0` mit `manifest.json`, `workspace.json` und SHA-256-Integritaetspruefung).
+Wenn eine Einrichtung im **Datei-/Session-Modus (`file_zip`)** betrieben wird, liegen operative Personal- und Plandaten bewusst **nicht** dauerhaft in der Server-Datenbank, sondern in einer lokalen, versionierten `.zip`-Arbeitsdatei (Schema-Version `1.0` mit `manifest.json`, `workspace.json` und SHA-256-Integritaetspruefung). Mehrjahres-Sitzungen (z. B. `2026` und `2027` parallel geplant) werden beim Export automatisch gemeinsam in einer `.zip`-Datei gebuendelt (`additional_years`), waehrend bestehende Einzeljahr-`.zip`-Dateien vollstaendig abwaertskompatibel importiert werden koennen.
 
 ### Typischer Arbeitsablauf im `file_zip`-Modus
 

@@ -6,9 +6,11 @@ namespace App\Reporting\Application\YearRollover;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
@@ -21,6 +23,7 @@ final readonly class PreviewYearRolloverHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -41,13 +44,20 @@ final readonly class PreviewYearRolloverHandler
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }
 
-        $sourceSnapshot = $this->workspaceRepository->load($query->facilityId, $query->sourceYear);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $cutoff = $facility->annualSummaryCutoffDate;
+        $sourcePeriod = $cutoff->resolvePeriodByEndYear($query->sourceYear);
+        $targetPeriod = $cutoff->resolvePeriodByEndYear($targetYear);
+
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $resolvedSource = $resolver->resolveForPeriod($facility, $areas, $sourcePeriod);
+
         $existingTarget = $this->workspaceRepository->load($query->facilityId, $targetYear);
         $existingTargetStaffCount = $existingTarget !== null ? count($existingTarget->staffMembers) : 0;
         $existingTargetWeekCount = $existingTarget !== null ? count($existingTarget->weeks) : 0;
         $targetHasData = $existingTargetStaffCount > 0 || $existingTargetWeekCount > 0;
 
-        if ($sourceSnapshot === null) {
+        if ($resolvedSource === null) {
             return new YearRolloverPreviewView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
@@ -62,13 +72,24 @@ final readonly class PreviewYearRolloverHandler
                 excludedInactiveCount: 0,
                 options: $query->options,
                 staffPreviews: [],
+                sourcePeriodKey: $sourcePeriod->periodKey,
+                sourcePeriodDisplayLabel: $sourcePeriod->displayLabel,
+                targetPeriodKey: $targetPeriod->periodKey,
+                targetPeriodDisplayLabel: $targetPeriod->displayLabel,
+                cutoffDateLabel: $cutoff->formatGerman(),
+                cutoffIsCalendarYear: $cutoff->isCalendarYear(),
             );
         }
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
         $useTrackedTime = $facility->timeTrackingEnabled
             && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
-        $projection = $this->projectionService->project($sourceSnapshot, $areas, $useTrackedTime);
+        $projection = $this->projectionService->projectPeriod(
+            period: $sourcePeriod,
+            primarySnapshot: $resolvedSource['primarySnapshot'],
+            snapshotsByYear: $resolvedSource['snapshotsByYear'],
+            areasOverride: $areas,
+            useTrackedTime: $useTrackedTime,
+        );
 
         /** @var list<YearRolloverStaffPreview> $previews */
         $previews = [];
@@ -135,6 +156,12 @@ final readonly class PreviewYearRolloverHandler
             excludedInactiveCount: $excludedInactiveCount,
             options: $query->options,
             staffPreviews: $previews,
+            sourcePeriodKey: $sourcePeriod->periodKey,
+            sourcePeriodDisplayLabel: $sourcePeriod->displayLabel,
+            targetPeriodKey: $targetPeriod->periodKey,
+            targetPeriodDisplayLabel: $targetPeriod->displayLabel,
+            cutoffDateLabel: $cutoff->formatGerman(),
+            cutoffIsCalendarYear: $cutoff->isCalendarYear(),
         );
     }
 }

@@ -9,12 +9,15 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\SaveWeekSchedule\EmployeeWeekInput;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
@@ -31,6 +34,8 @@ final readonly class FillRemainingWeekScheduleHandler
         private AutoScheduleFillPortInterface $autoScheduleFillPort,
         private WeekScheduleCalculatorService $calculatorService = new WeekScheduleCalculatorService(),
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -47,10 +52,15 @@ final readonly class FillRemainingWeekScheduleHandler
             throw ScheduleFacilityNotFoundException::forId($query->facilityId);
         }
 
-        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
-        if ($snapshot === null) {
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $currentCalendarYear = $this->clock !== null ? (int) $this->clock->now()->format('Y') : $query->year;
+        $resolver = new MultiYearScheduleWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $resolved = $resolver->resolveForWeek($facility, $areas, $isoWeek, $currentCalendarYear);
+        if ($resolved === null) {
             throw WorkspaceNotLoadedException::forFacilityYear($query->facilityId, $query->year);
         }
+
+        $snapshot = $resolved['snapshot'];
 
         /** @var array<string, StaffMemberRecord> $staffById */
         $staffById = [];
@@ -141,8 +151,8 @@ final readonly class FillRemainingWeekScheduleHandler
         $filledWeeks[] = $fillResult->filledWeek;
         $filledSnapshot = $snapshot->withWeeks($filledWeeks);
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
-        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
+        $snapshotsByYear = $resolved['snapshotsByYear'];
+        $snapshotsByYear[$query->year] = $filledSnapshot;
 
         $weekView = $this->calculatorService->calculateWeekView(
             facility: $facility,
@@ -152,7 +162,9 @@ final readonly class FillRemainingWeekScheduleHandler
             actor: $query->actor,
             selectedAreaId: $query->filterAreaId,
             requestedDetailLevel: $query->requestedDetailLevel,
-            isDirty: $isDirty,
+            isDirty: $resolved['isDirty'],
+            snapshotsByYear: $snapshotsByYear,
+            availableYears: $resolved['availableYears'],
         );
 
         $summaryMessage = $fillResult->assignedShiftsCount > 0

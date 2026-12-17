@@ -76,9 +76,17 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         $carrierColumns = $schemaManager->listTableColumns('carriers');
         self::assertArrayHasKey('short_code', $carrierColumns);
         self::assertArrayHasKey('login_domain_suffix', $carrierColumns);
+        self::assertArrayHasKey('annual_summary_cutoff_month', $carrierColumns);
+        self::assertArrayHasKey('annual_summary_cutoff_day', $carrierColumns);
+        self::assertTrue($carrierColumns['annual_summary_cutoff_month']->getNotnull());
+        self::assertTrue($carrierColumns['annual_summary_cutoff_day']->getNotnull());
 
         $facilityColumns = $schemaManager->listTableColumns('facility');
         self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
+        self::assertArrayHasKey('annual_summary_cutoff_month', $facilityColumns);
+        self::assertArrayHasKey('annual_summary_cutoff_day', $facilityColumns);
+        self::assertFalse($facilityColumns['annual_summary_cutoff_month']->getNotnull());
+        self::assertFalse($facilityColumns['annual_summary_cutoff_day']->getNotnull());
 
         self::assertTrue($schemaManager->tablesExist(['facility_types']));
         /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */

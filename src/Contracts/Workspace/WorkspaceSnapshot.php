@@ -36,11 +36,19 @@ final readonly class WorkspaceSnapshot
     public array $weeks;
 
     /**
+     * Additional planning years bundled alongside the primary planningYear (multi-year FileZip support).
+     *
+     * @var array<int, WorkspaceYearData>
+     */
+    public array $additionalYears;
+
+    /**
      * @param list<FacilityAreaSummary>           $areas
      * @param list<StaffMemberRecord>             $staffMembers
      * @param list<WeekScheduleRecord>            $weeks
      * @param list<CustomQualificationDefinition> $customQualifications
      * @param list<CustomKitaRoleDefinition>      $customKitaRoles
+     * @param array<int, WorkspaceYearData>       $additionalYears
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -55,6 +63,7 @@ final readonly class WorkspaceSnapshot
         public ?AutomationConfigRecord $automationConfig = null,
         public array $customQualifications = [],
         public array $customKitaRoles = [],
+        array $additionalYears = [],
     ) {
         if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
             throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', self::MIN_PLANNING_YEAR, self::MAX_PLANNING_YEAR, $planningYear));
@@ -86,19 +95,29 @@ final readonly class WorkspaceSnapshot
             static fn (WeekScheduleRecord $left, WeekScheduleRecord $right): int => $left->weekNumber <=> $right->weekNumber,
         );
 
+        $normalizedAdditionalYears = [];
+        foreach ($additionalYears as $yearBucket) {
+            if ($yearBucket->planningYear === $planningYear) {
+                continue;
+            }
+            $normalizedAdditionalYears[$yearBucket->planningYear] = $yearBucket;
+        }
+        ksort($normalizedAdditionalYears);
+
         $this->areas = $areas;
         $this->staffMembers = $sortedStaff;
         $this->weeks = $sortedWeeks;
+        $this->additionalYears = $normalizedAdditionalYears;
     }
 
     /**
      * @param list<FacilityAreaSummary> $areas
      */
-    public static function emptyForFacility(FacilitySummary $facility, array $areas = []): self
+    public static function emptyForFacility(FacilitySummary $facility, array $areas = [], ?int $planningYear = null): self
     {
         return new self(
             facilityId: $facility->id,
-            planningYear: $facility->planningYear,
+            planningYear: $planningYear ?? $facility->planningYear,
             facilityName: $facility->name,
             facilityType: $facility->type,
             breakCalculationSetting: $facility->breakCalculationSetting,
@@ -129,6 +148,7 @@ final readonly class WorkspaceSnapshot
             automationConfig: $this->automationConfig,
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
+            additionalYears: $this->additionalYears,
         );
     }
 
@@ -150,6 +170,7 @@ final readonly class WorkspaceSnapshot
             automationConfig: $this->automationConfig,
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
+            additionalYears: $this->additionalYears,
         );
     }
 
@@ -171,6 +192,7 @@ final readonly class WorkspaceSnapshot
             automationConfig: $this->automationConfig,
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
+            additionalYears: $this->additionalYears,
         );
     }
 
@@ -189,6 +211,68 @@ final readonly class WorkspaceSnapshot
             automationConfig: $automationConfig,
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
+            additionalYears: $this->additionalYears,
         );
+    }
+
+    /**
+     * @param array<int, WorkspaceYearData> $additionalYears
+     */
+    public function withAdditionalYears(array $additionalYears): self
+    {
+        return new self(
+            facilityId: $this->facilityId,
+            planningYear: $this->planningYear,
+            facilityName: $this->facilityName,
+            facilityType: $this->facilityType,
+            breakCalculationSetting: $this->breakCalculationSetting,
+            areas: $this->areas,
+            staffMembers: $this->staffMembers,
+            weeks: $this->weeks,
+            schemaVersion: $this->schemaVersion,
+            automationConfig: $this->automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
+            additionalYears: $additionalYears,
+        );
+    }
+
+    public function extractYearSnapshot(int $year): ?self
+    {
+        if ($year === $this->planningYear) {
+            return $this->additionalYears === [] ? $this : $this->withAdditionalYears([]);
+        }
+
+        $bucket = $this->additionalYears[$year] ?? null;
+        if ($bucket === null) {
+            return null;
+        }
+
+        return new self(
+            facilityId: $this->facilityId,
+            planningYear: $bucket->planningYear,
+            facilityName: $this->facilityName,
+            facilityType: $this->facilityType,
+            breakCalculationSetting: $this->breakCalculationSetting,
+            areas: $this->areas,
+            staffMembers: $bucket->staffMembers,
+            weeks: $bucket->weeks,
+            schemaVersion: $this->schemaVersion,
+            automationConfig: $bucket->automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
+        );
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function includedYears(): array
+    {
+        $years = [$this->planningYear, ...array_keys($this->additionalYears)];
+        $unique = array_values(array_unique($years));
+        sort($unique);
+
+        return $unique;
     }
 }

@@ -6,17 +6,19 @@ namespace App\WorkspaceStorage\Infrastructure\Session;
 
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Contracts\Workspace\WorkspaceYearData;
 use App\SharedKernel\Domain\FacilityId;
 use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
 use Symfony\Component\HttpFoundation\Exception\SessionNotFoundException;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionInterface;
 
-final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface
+final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface, MultiYearWorkspaceCatalogInterface
 {
     private const string SESSION_KEY_PREFIX = 'dpz_workspace.';
 
@@ -45,8 +47,9 @@ final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRep
     public function save(WorkspaceSnapshot $snapshot): void
     {
         $session = $this->requireSession();
+        $cleanPrimary = $snapshot->additionalYears === [] ? $snapshot : $snapshot->withAdditionalYears([]);
         $session->set($this->sessionKey($snapshot->facilityId, $snapshot->planningYear), [
-            'snapshot' => $this->serializer->toArray($snapshot),
+            'snapshot' => $this->serializer->toArray($cleanPrimary),
             'dirty' => true,
         ]);
     }
@@ -86,12 +89,50 @@ final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRep
         return (bool) $entry['dirty'];
     }
 
+    public function listAvailableYears(FacilityId $facilityId): array
+    {
+        $session = $this->getSessionOrNull();
+        if ($session === null) {
+            return [];
+        }
+
+        $prefix = self::SESSION_KEY_PREFIX.$facilityId->toString().'.';
+        $prefixLength = strlen($prefix);
+        $years = [];
+
+        foreach ($session->all() as $key => $entry) {
+            if (!is_string($key) || !str_starts_with($key, $prefix)) {
+                continue;
+            }
+            if (!is_array($entry) || !isset($entry['snapshot']) || !is_array($entry['snapshot'])) {
+                continue;
+            }
+
+            $suffix = substr($key, $prefixLength);
+            if ($suffix !== '' && ctype_digit($suffix)) {
+                $year = (int) $suffix;
+                if ($year >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $year <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+                    $years[$year] = $year;
+                }
+            }
+        }
+
+        ksort($years);
+
+        return array_values($years);
+    }
+
+    public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool
+    {
+        return $this->hasWorkspace($facilityId, $planningYear);
+    }
+
     /**
      * @param list<FacilityAreaSummary> $areas
      */
-    public function initializeEmpty(FacilitySummary $facility, array $areas = []): WorkspaceSnapshot
+    public function initializeEmpty(FacilitySummary $facility, array $areas = [], ?int $planningYear = null): WorkspaceSnapshot
     {
-        $snapshot = WorkspaceSnapshot::emptyForFacility($facility, $areas);
+        $snapshot = WorkspaceSnapshot::emptyForFacility($facility, $areas, $planningYear);
         $this->storeSnapshotClean($snapshot);
 
         return $snapshot;
@@ -108,7 +149,12 @@ final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRep
             rebindFacilityId: $allowFacilityRebind ? $targetFacilityId : null,
         );
 
-        $this->storeSnapshotClean($snapshot);
+        foreach ($snapshot->includedYears() as $year) {
+            $yearSnapshot = $snapshot->extractYearSnapshot($year);
+            if ($yearSnapshot !== null) {
+                $this->storeSnapshotClean($yearSnapshot);
+            }
+        }
 
         return $snapshot;
     }
@@ -120,7 +166,25 @@ final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRep
             throw WorkspaceNotLoadedException::forFacilityYear($facilityId, $planningYear);
         }
 
-        $zipBinary = $this->archiveCodec->encode($snapshot);
+        $loadedYears = $this->listAvailableYears($facilityId);
+        /** @var array<int, WorkspaceYearData> $additionalYears */
+        $additionalYears = [];
+        foreach ($loadedYears as $otherYear) {
+            if ($otherYear === $planningYear) {
+                continue;
+            }
+            $otherSnapshot = $this->load($facilityId, $otherYear);
+            if ($otherSnapshot !== null) {
+                $additionalYears[$otherYear] = WorkspaceYearData::fromSnapshot($otherSnapshot);
+            }
+        }
+
+        $bundle = $additionalYears === [] ? $snapshot : $snapshot->withAdditionalYears($additionalYears);
+        $zipBinary = $this->archiveCodec->encode($bundle);
+
+        foreach ($loadedYears as $loadedYear) {
+            $this->markExported($facilityId, $loadedYear);
+        }
         $this->markExported($facilityId, $planningYear);
 
         return $zipBinary;
@@ -151,8 +215,9 @@ final readonly class FileSessionWorkspaceAdapter implements PlanningWorkspaceRep
     public function storeSnapshotClean(WorkspaceSnapshot $snapshot): void
     {
         $session = $this->requireSession();
+        $cleanPrimary = $snapshot->additionalYears === [] ? $snapshot : $snapshot->withAdditionalYears([]);
         $session->set($this->sessionKey($snapshot->facilityId, $snapshot->planningYear), [
-            'snapshot' => $this->serializer->toArray($snapshot),
+            'snapshot' => $this->serializer->toArray($cleanPrimary),
             'dirty' => false,
         ]);
     }

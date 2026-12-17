@@ -66,6 +66,8 @@ final readonly class UpdateFacilitySettingsHandler
             kioskPinRetentionDays: $command->kioskPinRetentionDays,
             kioskCode: $command->kioskCode,
             updateKioskCode: $command->updateKioskCode,
+            annualSummaryCutoffOverride: $command->annualSummaryCutoffOverride,
+            updateAnnualSummaryCutoff: $command->updateAnnualSummaryCutoff,
         );
 
         if ($command->updateCarrier) {

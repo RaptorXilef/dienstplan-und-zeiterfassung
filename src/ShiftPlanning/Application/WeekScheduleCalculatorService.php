@@ -86,6 +86,7 @@ final readonly class WeekScheduleCalculatorService
 
     /**
      * @param list<FacilityAreaSummary> $areas
+     * @param list<int>                 $availableYears
      */
     public function buildUnloadedView(
         FacilitySummary $facility,
@@ -94,6 +95,7 @@ final readonly class WeekScheduleCalculatorService
         AuthenticatedActorInterface $actor,
         ?AreaId $selectedAreaId,
         ?int $requestedDetailLevel,
+        array $availableYears = [],
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
 
@@ -108,6 +110,7 @@ final readonly class WeekScheduleCalculatorService
             isDirty: false,
             facilityDayNotices: [],
             rows: [],
+            availableYears: $availableYears,
         );
     }
 
@@ -115,6 +118,8 @@ final readonly class WeekScheduleCalculatorService
      * @param list<FacilityAreaSummary>        $areas
      * @param array<int, string>|null          $overrideFacilityDayNotices
      * @param array<string, EmployeeWeekInput> $overrideEmployeeInputs
+     * @param array<int, WorkspaceSnapshot>    $snapshotsByYear
+     * @param list<int>                        $availableYears
      */
     public function calculateWeekView(
         FacilitySummary $facility,
@@ -127,6 +132,8 @@ final readonly class WeekScheduleCalculatorService
         bool $isDirty,
         ?array $overrideFacilityDayNotices = null,
         array $overrideEmployeeInputs = [],
+        array $snapshotsByYear = [],
+        array $availableYears = [],
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
@@ -138,18 +145,38 @@ final readonly class WeekScheduleCalculatorService
             $areaNamesById[$area->id->toString()] = $area->name;
         }
 
-        /** @var array<int, WeekScheduleRecord> $weeksByNumber */
-        $weeksByNumber = [];
-        foreach ($snapshot->weeks as $weekRecord) {
-            $weeksByNumber[$weekRecord->weekNumber] = $weekRecord;
+        $effectiveSnapshotsByYear = $snapshotsByYear;
+        $effectiveSnapshotsByYear[$snapshot->planningYear] = $snapshot;
+
+        /** @var array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber */
+        $weeksByYearAndNumber = [];
+        /** @var array<int, array<int, array<string, EmployeeWeekRecord>>> $rowsByYearWeekAndStaff */
+        $rowsByYearWeekAndStaff = [];
+        foreach ($effectiveSnapshotsByYear as $yearKey => $yearSnapshot) {
+            foreach ($yearSnapshot->weeks as $weekRecord) {
+                $weeksByYearAndNumber[$yearKey][$weekRecord->weekNumber] = $weekRecord;
+                foreach ($weekRecord->employeeRows as $row) {
+                    $rowsByYearWeekAndStaff[$yearKey][$weekRecord->weekNumber][$row->staffId->toString()] = $row;
+                }
+            }
         }
 
-        /** @var array<int, array<string, EmployeeWeekRecord>> $rowsByWeekAndStaff */
-        $rowsByWeekAndStaff = [];
-        foreach ($weeksByNumber as $weekNumber => $weekRecord) {
-            foreach ($weekRecord->employeeRows as $row) {
-                $rowsByWeekAndStaff[$weekNumber][$row->staffId->toString()] = $row;
+        /** @var array<string, StaffMemberRecord> $periodAnchorStaffById */
+        $periodAnchorStaffById = [];
+        $activePeriod = $facility->annualSummaryCutoffDate->resolvePeriodForDate($isoWeek->thursday());
+        $anchorSnapshot = $effectiveSnapshotsByYear[$activePeriod->endYear] ?? null;
+        if ($anchorSnapshot !== null) {
+            foreach ($anchorSnapshot->staffMembers as $anchorMember) {
+                $periodAnchorStaffById[$anchorMember->id->toString()] = $anchorMember;
             }
+        }
+
+        $periodWeeksBeforeTarget = [];
+        foreach ($activePeriod->isoWeeks() as $periodWeek) {
+            if ([$periodWeek->year, $periodWeek->week] >= [$isoWeek->year, $isoWeek->week]) {
+                break;
+            }
+            $periodWeeksBeforeTarget[] = $periodWeek;
         }
 
         $knownEmployeeNames = array_map(
@@ -158,7 +185,7 @@ final readonly class WeekScheduleCalculatorService
         );
 
         $targetWeekNumber = $isoWeek->week;
-        $targetNotices = $overrideFacilityDayNotices ?? ($weeksByNumber[$targetWeekNumber]->facilityDayNotices ?? []);
+        $targetNotices = $overrideFacilityDayNotices ?? ($weeksByYearAndNumber[$isoWeek->year][$targetWeekNumber]->facilityDayNotices ?? []);
         $workdays = $isoWeek->workdays();
         $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $workdays[0]->format('Y-m-d'), fridayIso: $workdays[4]->format('Y-m-d')) ?? [];
 
@@ -168,7 +195,7 @@ final readonly class WeekScheduleCalculatorService
         $rows = [];
         foreach ($snapshot->staffMembers as $staff) {
             $staffIdString = $staff->id->toString();
-            $targetPersistedRow = $rowsByWeekAndStaff[$targetWeekNumber][$staffIdString] ?? null;
+            $targetPersistedRow = $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber][$staffIdString] ?? null;
             $targetOverrideInput = $overrideEmployeeInputs[$staffIdString] ?? null;
 
             if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$this->policy->isOwnStaffRow($actor, $staff)) {
@@ -183,20 +210,20 @@ final readonly class WeekScheduleCalculatorService
                 continue;
             }
 
-            $overtimeBalance = Minutes::fromInt($staff->overtimeCarryoverMinutes);
+            $openingStaff = $periodAnchorStaffById[$staffIdString] ?? $staff;
+            $overtimeBalance = Minutes::fromInt($openingStaff->overtimeCarryoverMinutes);
             $accounts = new RollingAccounts(
-                vacationDays: round($staff->annualLeaveDays + $staff->additionalLeaveDays + $staff->carryoverLeaveDays, 2),
-                azvDays: $staff->azvDays,
-                regenerationDays: $staff->regenerationDays,
+                vacationDays: round($openingStaff->annualLeaveDays + $openingStaff->additionalLeaveDays + $openingStaff->carryoverLeaveDays, 2),
+                azvDays: $openingStaff->azvDays,
+                regenerationDays: $openingStaff->regenerationDays,
             );
             $counters = new AnnualCounters();
 
-            // Chronological rolling calculation KW 1 .. target KW - 1
-            for ($w = 1; $w < $targetWeekNumber; ++$w) {
-                $weekIso = new IsoWeek($isoWeek->year, $w);
+            // Chronological rolling calculation from period start up to target week - 1
+            foreach ($periodWeeksBeforeTarget as $weekIso) {
                 $resolvedPastWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $weekIso->monday());
-                $weekNotices = $weeksByNumber[$w]->facilityDayNotices ?? [];
-                $weekRow = $rowsByWeekAndStaff[$w][$staffIdString] ?? null;
+                $weekNotices = $weeksByYearAndNumber[$weekIso->year][$weekIso->week]->facilityDayNotices ?? [];
+                $weekRow = $rowsByYearWeekAndStaff[$weekIso->year][$weekIso->week][$staffIdString] ?? null;
 
                 $weekResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
                     baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $resolvedPastWeek->baseWeeklyWorkDays,
@@ -290,7 +317,7 @@ final readonly class WeekScheduleCalculatorService
             planningYear: $isoWeek->year,
             targetWeekNumber: $targetWeekNumber,
             targetNotices: $targetNotices,
-            persistedWeekRows: $rowsByWeekAndStaff[$targetWeekNumber] ?? [],
+            persistedWeekRows: $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber] ?? [],
             overrideEmployeeInputs: $overrideEmployeeInputs,
             areaNamesById: $areaNamesById,
             actor: $actor,
@@ -314,6 +341,7 @@ final readonly class WeekScheduleCalculatorService
             rows: $rows,
             coverageReport: $coverageReport,
             dayEventTemplates: $activeEventTemplates,
+            availableYears: $availableYears,
         );
     }
 
@@ -322,6 +350,7 @@ final readonly class WeekScheduleCalculatorService
      * @param array<int, string>         $facilityDayNotices
      * @param list<EmployeeWeekView>     $rows
      * @param list<array<string, mixed>> $dayEventTemplates
+     * @param list<int>                  $availableYears
      */
     private function createWeekScheduleView(
         FacilitySummary $facility,
@@ -336,6 +365,7 @@ final readonly class WeekScheduleCalculatorService
         array $rows,
         ?WeekCoverageReport $coverageReport = null,
         array $dayEventTemplates = [],
+        array $availableYears = [],
     ): WeekScheduleView {
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
@@ -373,6 +403,14 @@ final readonly class WeekScheduleCalculatorService
             $areas,
         );
 
+        $activePeriod = $facility->annualSummaryCutoffDate->resolvePeriodForDate($isoWeek->thursday());
+        $resolvedAvailableYears = $availableYears !== []
+            ? $availableYears
+            : array_values(array_filter(
+                range($isoWeek->year - 2, $isoWeek->year + 2),
+                static fn (int $y): bool => $y >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $y <= WorkspaceSnapshot::MAX_PLANNING_YEAR,
+            ));
+
         return new WeekScheduleView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -404,6 +442,9 @@ final readonly class WeekScheduleCalculatorService
             rows: $rows,
             coverageReport: $coverageReport,
             dayEventTemplates: $dayEventTemplates,
+            availableYears: $resolvedAvailableYears,
+            activePeriodLabel: $activePeriod->displayLabel,
+            cutoffDateLabel: $facility->annualSummaryCutoffDate->formatGerman(),
         );
     }
 

@@ -45,6 +45,10 @@ final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecIn
             'checksum_sha256' => hash('sha256', $workspaceJson),
         ];
 
+        if ($snapshot->additionalYears !== []) {
+            $manifest['included_years'] = $snapshot->includedYears();
+        }
+
         $manifestJson = json_encode(
             $manifest,
             \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE | \JSON_UNESCAPED_SLASHES | \JSON_PRETTY_PRINT,
@@ -325,6 +329,9 @@ final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecIn
             weeks: $snapshot->weeks,
             schemaVersion: $snapshot->schemaVersion,
             automationConfig: $snapshot->automationConfig,
+            customQualifications: $snapshot->customQualifications,
+            customKitaRoles: $snapshot->customKitaRoles,
+            additionalYears: $snapshot->additionalYears,
         );
     }
 }

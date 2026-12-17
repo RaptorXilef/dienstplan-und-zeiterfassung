@@ -17,6 +17,8 @@ use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\AnnualCutoffDate;
+use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\TimeOfDay;
@@ -51,50 +53,86 @@ final readonly class AnnualWorkspaceProjectionService
         ?array $areasOverride = null,
         bool $useTrackedTime = false,
     ): WorkspaceAnnualProjection {
-        $planningYear = $snapshot->planningYear;
-        $weeksInYear = IsoWeek::weeksInYear($planningYear);
-        $breakMode = $this->resolveBreakMode($snapshot->breakCalculationSetting);
+        $period = AnnualCutoffDate::calendarYear()->resolvePeriodByEndYear($snapshot->planningYear);
 
-        $areas = $areasOverride ?? $snapshot->areas;
+        return $this->projectPeriod(
+            period: $period,
+            primarySnapshot: $snapshot,
+            snapshotsByYear: [$snapshot->planningYear => $snapshot],
+            areasOverride: $areasOverride,
+            useTrackedTime: $useTrackedTime,
+        );
+    }
+
+    /**
+     * Projects an entire AnnualSummaryPeriod across one or two calendar years
+     * (e.g. 01.01.2026 - 31.12.2026 for 31.12. cutoff, or 01.08.2025 - 31.07.2026 for 31.07. Kita-Jahr).
+     *
+     * @param array<int, WorkspaceSnapshot>  $snapshotsByYear
+     * @param list<FacilityAreaSummary>|null $areasOverride
+     */
+    public function projectPeriod(
+        AnnualSummaryPeriod $period,
+        WorkspaceSnapshot $primarySnapshot,
+        array $snapshotsByYear,
+        ?array $areasOverride = null,
+        bool $useTrackedTime = false,
+    ): WorkspaceAnnualProjection {
+        $periodWeeks = $period->isoWeeks();
+        $breakMode = $this->resolveBreakMode($primarySnapshot->breakCalculationSetting);
+
+        $areas = $areasOverride ?? $primarySnapshot->areas;
         /** @var array<string, FacilityAreaSummary> $areasById */
         $areasById = [];
         foreach ($areas as $area) {
             $areasById[$area->id->toString()] = $area;
         }
 
-        /** @var array<int, WeekScheduleRecord> $weeksByNumber */
-        $weeksByNumber = [];
-        foreach ($snapshot->weeks as $weekRecord) {
-            $weeksByNumber[$weekRecord->weekNumber] = $weekRecord;
+        $effectiveSnapshots = $snapshotsByYear;
+        $effectiveSnapshots[$primarySnapshot->planningYear] ??= $primarySnapshot;
+
+        /** @var array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber */
+        $weeksByYearAndNumber = [];
+        foreach ($effectiveSnapshots as $yearKey => $yearSnapshot) {
+            foreach ($yearSnapshot->weeks as $weekRecord) {
+                $weeksByYearAndNumber[$yearKey][$weekRecord->weekNumber] = $weekRecord;
+            }
         }
 
         /** @var array<string, array<string, TrackedDaySummary>> $trackedByStaffAndDate */
-        $trackedByStaffAndDate = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
-            ? $this->trackedWorkTimeProvider->findConfirmedOrActiveForYear($snapshot->facilityId, $planningYear)
-            : [];
+        $trackedByStaffAndDate = [];
+        if ($useTrackedTime && $this->trackedWorkTimeProvider !== null) {
+            foreach ($period->involvedCalendarYears() as $calendarYear) {
+                $yearTracked = $this->trackedWorkTimeProvider->findConfirmedOrActiveForYear($primarySnapshot->facilityId, $calendarYear);
+                foreach ($yearTracked as $staffIdKey => $daysMap) {
+                    foreach ($daysMap as $isoDate => $summary) {
+                        $trackedByStaffAndDate[$staffIdKey][$isoDate] = $summary;
+                    }
+                }
+            }
+        }
 
         /** @var array<string, EmployeeAnnualProjection> $employeesByStaffId */
         $employeesByStaffId = [];
 
-        foreach ($snapshot->staffMembers as $staff) {
+        foreach ($primarySnapshot->staffMembers as $staff) {
             $areaName = $staff->areaId !== null
                 ? ($areasById[$staff->areaId->toString()]->name ?? null)
                 : null;
 
-            $employeesByStaffId[$staff->id->toString()] = $this->projectEmployee(
+            $employeesByStaffId[$staff->id->toString()] = $this->projectEmployeeAcrossWeeks(
                 staff: $staff,
                 areaName: $areaName,
-                planningYear: $planningYear,
-                weeksInYear: $weeksInYear,
-                weeksByNumber: $weeksByNumber,
+                periodWeeks: $periodWeeks,
+                weeksByYearAndNumber: $weeksByYearAndNumber,
                 breakMode: $breakMode,
                 trackedDaysByDate: $trackedByStaffAndDate[$staff->id->toString()] ?? [],
             );
         }
 
         return new WorkspaceAnnualProjection(
-            planningYear: $planningYear,
-            weeksInYear: $weeksInYear,
+            planningYear: $period->endYear,
+            weeksInYear: count($periodWeeks),
             employeesByStaffId: $employeesByStaffId,
             areasById: $areasById,
         );
@@ -124,15 +162,15 @@ final readonly class AnnualWorkspaceProjectionService
     }
 
     /**
-     * @param array<int, WeekScheduleRecord>   $weeksByNumber
-     * @param array<string, TrackedDaySummary> $trackedDaysByDate
+     * @param list<IsoWeek>                              $periodWeeks
+     * @param array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber
+     * @param array<string, TrackedDaySummary>           $trackedDaysByDate
      */
-    private function projectEmployee(
+    private function projectEmployeeAcrossWeeks(
         StaffMemberRecord $staff,
         ?string $areaName,
-        int $planningYear,
-        int $weeksInYear,
-        array $weeksByNumber,
+        array $periodWeeks,
+        array $weeksByYearAndNumber,
         BreakCalculationMode $breakMode,
         array $trackedDaysByDate = [],
     ): EmployeeAnnualProjection {
@@ -157,10 +195,11 @@ final readonly class AnnualWorkspaceProjectionService
 
         $staffIdString = $staff->id->toString();
 
-        for ($weekNumber = 1; $weekNumber <= $weeksInYear; ++$weekNumber) {
-            $isoWeek = new IsoWeek($planningYear, $weekNumber);
+        foreach ($periodWeeks as $isoWeek) {
+            $weekNumber = $isoWeek->week;
+            $weekYear = $isoWeek->year;
             $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $isoWeek->monday());
-            $weekRecord = $weeksByNumber[$weekNumber] ?? null;
+            $weekRecord = $weeksByYearAndNumber[$weekYear][$weekNumber] ?? null;
             $employeeRow = $this->findEmployeeWeekRow($weekRecord, $staffIdString);
             $facilityNotices = $weekRecord !== null ? $weekRecord->facilityDayNotices : [];
 
@@ -284,7 +323,7 @@ final readonly class AnnualWorkspaceProjectionService
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
                     date: $date,
                     isoDate: $isoDate,
-                    isoYear: $planningYear,
+                    isoYear: $weekYear,
                     weekNumber: $weekNumber,
                     dayOfWeek: $day,
                     block1: $displayBlock1[$day],

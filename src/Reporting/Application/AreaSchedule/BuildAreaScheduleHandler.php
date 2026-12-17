@@ -11,14 +11,17 @@ use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
@@ -41,6 +44,8 @@ final readonly class BuildAreaScheduleHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -94,7 +99,11 @@ final readonly class BuildAreaScheduleHandler
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
 
-        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
+        $currentCalendarYear = $this->clock !== null ? (int) $this->clock->today()->format('Y') : $isoWeek->year;
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $availableYears = $resolver->buildAvailableYears($facility, $isoWeek->year, $currentCalendarYear);
+
+        $snapshot = $resolver->resolveForYear($facility, $allAreas, $query->year);
         $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
         $isPublicMaskedView = $query->actor->getPrimaryRole() === UserRole::Mitarbeiter;
 
@@ -120,6 +129,7 @@ final readonly class BuildAreaScheduleHandler
                 isPublicMaskedView: $isPublicMaskedView,
                 areaGroups: [],
                 useShortNames: $query->useShortNames,
+                availableYears: $availableYears,
             );
         }
 
@@ -247,6 +257,7 @@ final readonly class BuildAreaScheduleHandler
             isPublicMaskedView: $isPublicMaskedView,
             areaGroups: $areaGroups,
             useShortNames: $query->useShortNames,
+            availableYears: $availableYears,
         );
     }
 

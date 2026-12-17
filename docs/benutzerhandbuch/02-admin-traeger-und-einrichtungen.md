@@ -11,8 +11,14 @@ Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach.
 - **Neuen Traeger anlegen:** Vergib den Traegernamen sowie optional:
   - **Traegerkuerzel** (z. B. `jus`, eindeutig im System) und **Domain-Endung** (Standard: `de`). Beides dient zur automatischen Erzeugung fiktiver Login-Adressen nach dem Schema `[Personalnummer]@[Kuerzel].[Endung]` (z. B. `1234@jus.de`).
   - **Kiosk-PIN-Merkdauer:** Legt fest, wie lange sich ein gemeinsames Einrichtungs-Tablet eine Mitarbeiter-Karte merkt (waehlbar zwischen **1 und 3650 Tagen** oder **unbegrenzt**; Standard: **30 Tage**).
-- **Traeger umbenennen & anpassen:** Kuerzel, Domain-Endung und Kiosk-Merkdauer koennen jederzeit ueber das Bearbeitungsformular aktualisiert werden.
+  - **Jahresabschluss-Stichtag (Standard fuer Einrichtungen):** Definiert zentral den jaehrlichen Abrechnungs- und Abschluss-Stichtag fuer alle zugeordneten Einrichtungen - zum Beispiel **`31.12.` (Kalenderjahr: `01.01. - 31.12.`)** oder **`31.07.` (Kita-Jahr: `01.08. - 31.07.`)** sowie beliebige andere gueltige Kalendertage (z. B. `31.03.` oder `31.08.`). Schnellauswahl-Buttons (`31.12.`, `31.07.`) erleichtern die Eingabe.
+- **Traeger umbenennen & anpassen:** Kuerzel, Domain-Endung, Kiosk-Merkdauer und Jahresabschluss-Stichtag koennen jederzeit ueber das Bearbeitungsformular aktualisiert werden.
 - **Einrichtungen zuordnen:** Bestehende Einrichtungen lassen sich ueber die Zuordnung einem Traeger anschliessen oder wieder eigenstaendig schalten.
+
+### Einrichtungs-Ueberschreibung & fortlaufende Mehrjahresplanung (`/facilities/{id}/settings`)
+
+- **Vererbung mit optionaler Ueberschreibung:** Jede Einrichtung uebernimmt standardmaessig den **Jahresabschluss-Stichtag** ihres zugeordneten Traegers (bei eigenstaendigen Einrichtungen gilt standardmaessig `31.12.`). In den Einrichtungs-Einstellungen unter `/facilities/{id}/settings` kann bei Bedarf die Option **"Eigenen Stichtag fuer diese Einrichtung festlegen"** aktiviert werden, sodass einzelne Kitas (z. B. mit `31.12.`) vom Traeger-Standard (z. B. `31.07.`) abweichen koennen, waehrend alle uebrigen Einrichtungen des Traegers weiterhin den zentralen Traeger-Stichtag erben.
+- **Kein Einzeljahr-Lock mehr:** Das Feld **"Standard-Startjahr (optional)"** dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Dienstplanung, Bereichsplaene, Zeiterfassung, Jahreszusammenfassungen und Jahreswechsel arbeiten jederzeit fortlaufend ueber beliebige Jahre hinweg (`2025`, `2026`, `2027`, ...), ohne dass das Startjahr in den Einstellungen umgestellt werden muss.
 
 ---
 
@@ -25,7 +31,7 @@ Beim Anlegen einer neuen Einrichtung unter `/facilities/new` legst du fest:
 1. **Name der Einrichtung** (z. B. `Kita Sonnenblume`).
 2. **Traeger-Zuordnung:** Einem bestehenden Traeger zuordnen oder als **eigenstaendige Einrichtung** ohne Traeger fuehren (fuer Traeger-Konten ist der eigene Traeger vorbelegt).
 3. **Einrichtungstyp:** Auswahl aus den dynamisch gepflegten Einrichtungstypen (z. B. Kita, Hort, Schule).
-4. **Planungsjahr:** Startjahr fuer Dienstplaene und Salden (z. B. `2026`).
+4. **Standard-Startjahr (optional):** Referenz- bzw. Fallback-Jahr fuer den ersten Arbeitsbereich (z. B. `2026`); die spaetere Wochenplanung und alle Berichte sind nicht auf dieses Jahr beschraenkt.
 5. **Speichermodus:** Wahl zwischen `database` (Datenbank-Modus) und `file_zip` (Datei-/ZIP-Modus).
 
 ---

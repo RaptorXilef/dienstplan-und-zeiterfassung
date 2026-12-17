@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Facility;
 
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 
 final readonly class CarrierSummary
@@ -14,6 +15,7 @@ final readonly class CarrierSummary
         public ?string $shortCode = null,
         public ?string $loginDomainSuffix = null,
         public ?int $kioskPinRetentionDays = 30,
+        public AnnualCutoffDate $annualSummaryCutoffDate = new AnnualCutoffDate(),
     ) {
     }
 

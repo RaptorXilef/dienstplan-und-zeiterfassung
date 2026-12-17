@@ -15,6 +15,7 @@ use App\Facility\Application\ManageCarriers\RenameCarrierCommand;
 use App\Facility\Application\ManageCarriers\RenameCarrierHandler;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -74,11 +75,14 @@ final class CarrierController extends AbstractController
                     ? $request->request->getInt('kiosk_pin_retention_days', 30)
                     : 30);
 
+            $cutoffDate = $this->parseCarrierCutoffDate($request);
+
             $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
                 shortCode: $rawShortCode !== '' ? $rawShortCode : null,
                 loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
                 kioskPinRetentionDays: $kioskPinRetentionDays,
+                annualSummaryCutoffDate: $cutoffDate,
             ));
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
@@ -108,6 +112,11 @@ final class CarrierController extends AbstractController
                 ? null
                 : $request->request->getInt('kiosk_pin_retention_days', 30);
 
+            $updateAnnualSummaryCutoff = $request->request->has('annual_summary_cutoff_present')
+                || $request->request->has('annual_summary_cutoff_month')
+                || $request->request->has('annual_summary_cutoff_day');
+            $cutoffDate = $updateAnnualSummaryCutoff ? $this->parseCarrierCutoffDate($request) : null;
+
             $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
                 name: $request->request->getString('name'),
@@ -116,6 +125,8 @@ final class CarrierController extends AbstractController
                 loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
                 updateKioskPinRetention: $updateKioskPinRetention,
                 kioskPinRetentionDays: $kioskPinRetentionDays,
+                updateAnnualSummaryCutoff: $updateAnnualSummaryCutoff,
+                annualSummaryCutoffDate: $cutoffDate,
             ));
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');
@@ -150,6 +161,20 @@ final class CarrierController extends AbstractController
         }
 
         return $this->redirectToRoute('app_carrier_index');
+    }
+
+    private function parseCarrierCutoffDate(Request $request): AnnualCutoffDate
+    {
+        $hasMonth = $request->request->has('annual_summary_cutoff_month');
+        $hasDay = $request->request->has('annual_summary_cutoff_day');
+        if (!$hasMonth && !$hasDay) {
+            return AnnualCutoffDate::calendarYear();
+        }
+
+        $month = $request->request->getInt('annual_summary_cutoff_month', AnnualCutoffDate::DEFAULT_MONTH);
+        $day = $request->request->getInt('annual_summary_cutoff_day', AnnualCutoffDate::DEFAULT_DAY);
+
+        return AnnualCutoffDate::fromMonthDay($month, $day);
     }
 
     private function parseCarrierId(string $id): CarrierId

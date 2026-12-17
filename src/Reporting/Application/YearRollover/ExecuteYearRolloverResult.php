@@ -17,6 +17,9 @@ final readonly class ExecuteYearRolloverResult
         public int $skippedInactiveCount,
         public bool $planningYearUpdated,
         public WorkspaceSnapshot $targetSnapshot,
+        public string $sourcePeriodKey = '',
+        public string $targetPeriodKey = '',
+        public string $cutoffDateLabel = '31.12.',
     ) {
     }
 }

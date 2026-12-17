@@ -6,12 +6,15 @@ namespace App\Reporting\Application\AnnualSummary;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\Minutes;
 
 final readonly class BuildAnnualSummaryHandler
@@ -21,6 +24,8 @@ final readonly class BuildAnnualSummaryHandler
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -39,10 +44,35 @@ final readonly class BuildAnnualSummaryHandler
             throw ReportingFacilityNotFoundException::forId($query->facilityId);
         }
 
-        $snapshot = $this->workspaceRepository->load($query->facilityId, $query->year);
-        $isDirty = $this->workspaceRepository->isDirty($query->facilityId, $query->year);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $cutoff = $facility->annualSummaryCutoffDate;
+        $period = $cutoff->resolvePeriodByEndYear($query->year);
+        $previousPeriodKey = $query->year > WorkspaceSnapshot::MIN_PLANNING_YEAR
+            ? $cutoff->resolvePeriodByEndYear($query->year - 1)->periodKey
+            : (string) ($query->year - 1);
+        $nextPeriodKey = $query->year < WorkspaceSnapshot::MAX_PLANNING_YEAR
+            ? $cutoff->resolvePeriodByEndYear($query->year + 1)->periodKey
+            : (string) ($query->year + 1);
 
-        if ($snapshot === null) {
+        $currentCalendarYear = $this->clock !== null ? (int) $this->clock->today()->format('Y') : $query->year;
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $availableYears = $resolver->buildAvailableYears($facility, $query->year, $currentCalendarYear);
+        $availablePeriods = array_map(
+            static function (int $endYear) use ($cutoff): array {
+                $p = $cutoff->resolvePeriodByEndYear($endYear);
+
+                return [
+                    'endYear' => $endYear,
+                    'periodKey' => $p->periodKey,
+                    'displayLabel' => $p->displayLabel,
+                ];
+            },
+            $availableYears,
+        );
+
+        $resolved = $resolver->resolveForPeriod($facility, $areas, $period);
+
+        if ($resolved === null) {
             return new AnnualSummaryView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
@@ -53,13 +83,29 @@ final readonly class BuildAnnualSummaryHandler
                 targetRolloverYear: $query->year + 1,
                 rows: [],
                 totals: $this->emptyTotals(),
+                periodKey: $period->periodKey,
+                periodDisplayLabel: $period->displayLabel,
+                periodStartIso: $period->startIso(),
+                periodEndIso: $period->endIso(),
+                cutoffDateLabel: $cutoff->formatGerman(),
+                cutoffIsCalendarYear: $cutoff->isCalendarYear(),
+                cutoffIsOverridden: $facility->annualSummaryCutoffIsOverridden,
+                previousPeriodKey: $previousPeriodKey,
+                nextPeriodKey: $nextPeriodKey,
+                availablePeriods: $availablePeriods,
             );
         }
 
-        $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
+        $isDirty = $resolved['isDirty'];
         $useTrackedTime = $facility->timeTrackingEnabled
             && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
-        $projection = $this->projectionService->project($snapshot, $areas, $useTrackedTime);
+        $projection = $this->projectionService->projectPeriod(
+            period: $period,
+            primarySnapshot: $resolved['primarySnapshot'],
+            snapshotsByYear: $resolved['snapshotsByYear'],
+            areasOverride: $areas,
+            useTrackedTime: $useTrackedTime,
+        );
 
         /** @var list<AnnualSummaryRowView> $rows */
         $rows = [];
@@ -181,6 +227,16 @@ final readonly class BuildAnnualSummaryHandler
                 totalKaCount: $sumKa,
                 totalKoCount: $sumKo,
             ),
+            periodKey: $period->periodKey,
+            periodDisplayLabel: $period->displayLabel,
+            periodStartIso: $period->startIso(),
+            periodEndIso: $period->endIso(),
+            cutoffDateLabel: $cutoff->formatGerman(),
+            cutoffIsCalendarYear: $cutoff->isCalendarYear(),
+            cutoffIsOverridden: $facility->annualSummaryCutoffIsOverridden,
+            previousPeriodKey: $previousPeriodKey,
+            nextPeriodKey: $nextPeriodKey,
+            availablePeriods: $availablePeriods,
         );
     }
 

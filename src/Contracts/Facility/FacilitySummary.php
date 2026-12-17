@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Contracts\Facility;
 
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
@@ -45,6 +46,9 @@ final readonly class FacilitySummary
         public string $kioskCardSortOrder = 'alphabetical',
         public ?int $kioskPinRetentionDays = 30,
         public ?string $kioskCode = null,
+        public AnnualCutoffDate $annualSummaryCutoffDate = new AnnualCutoffDate(),
+        public bool $annualSummaryCutoffIsOverridden = false,
+        public ?AnnualCutoffDate $carrierAnnualSummaryCutoffDate = null,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

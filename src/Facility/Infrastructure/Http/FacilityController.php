@@ -41,6 +41,7 @@ use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageMode
 use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeHandler;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -95,8 +96,10 @@ final class FacilityController extends AbstractController
         $facilities = $this->listFacilitiesHandler->handle($actor);
 
         $carrierNamesById = [];
+        $carrierCutoffsById = [];
         foreach ($this->carrierRepository->findAllOrdered() as $carrier) {
             $carrierNamesById[$carrier->getIdString()] = $carrier->getName();
+            $carrierCutoffsById[$carrier->getIdString()] = $carrier->getAnnualSummaryCutoffDate();
         }
 
         $permissionsByFacility = [];
@@ -130,10 +133,21 @@ final class FacilityController extends AbstractController
             $facilityTypeLabels[$facilityType->code] = $facilityType->name;
         }
 
+        $effectiveCutoffsByFacility = [];
+        foreach ($facilities as $facility) {
+            $override = $facility->getAnnualSummaryCutoffOverride();
+            $carrierIdStr = $facility->getCarrierIdString();
+            $inherited = ($carrierIdStr !== null && isset($carrierCutoffsById[$carrierIdStr]))
+                ? $carrierCutoffsById[$carrierIdStr]
+                : AnnualCutoffDate::calendarYear();
+            $effectiveCutoffsByFacility[$facility->getIdString()] = $override ?? $inherited;
+        }
+
         return $this->render('facility/index.html.twig', [
             'actor' => $actor,
             'facilities' => $facilities,
             'carrierNamesById' => $carrierNamesById,
+            'effectiveCutoffsByFacility' => $effectiveCutoffsByFacility,
             'facilityTypeLabels' => $facilityTypeLabels,
             'permissionsByFacility' => $permissionsByFacility,
             'canCreateFacility' => $this->isGranted(Permission::FacilityCreate->value),
@@ -229,10 +243,16 @@ final class FacilityController extends AbstractController
         $assignedCarrier = $facility->getCarrierId() !== null
             ? $this->carrierRepository->findById($facility->getCarrierId())
             : null;
+        $inheritedCutoff = $assignedCarrier?->getAnnualSummaryCutoffDate() ?? AnnualCutoffDate::calendarYear();
+        $facilityCutoffOverride = $facility->getAnnualSummaryCutoffOverride();
+        $effectiveCutoff = $facilityCutoffOverride ?? $inheritedCutoff;
 
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
             'assignedCarrier' => $assignedCarrier,
+            'inheritedCutoff' => $inheritedCutoff,
+            'facilityCutoffOverride' => $facilityCutoffOverride,
+            'effectiveCutoff' => $effectiveCutoff,
             'areas' => $facility->getAreas(),
             'facilityTypes' => $this->facilityTypeDirectory->listAll(),
             'storageModes' => FacilityStorageMode::cases(),
@@ -342,6 +362,26 @@ final class FacilityController extends AbstractController
         $updateKioskCode = $request->request->has('kiosk_code');
         $kioskCode = $updateKioskCode ? $request->request->getString('kiosk_code') : null;
 
+        $updateAnnualSummaryCutoff = $request->request->has('annual_summary_cutoff_present')
+            || $request->request->has('annual_summary_cutoff_mode')
+            || $request->request->has('annual_summary_cutoff_month')
+            || $request->request->has('annual_summary_cutoff_day');
+        $annualSummaryCutoffOverride = null;
+        if ($updateAnnualSummaryCutoff) {
+            $cutoffMode = trim($request->request->getString('annual_summary_cutoff_mode', 'inherit'));
+            if ($cutoffMode === 'override') {
+                $cutoffMonth = $request->request->getInt('annual_summary_cutoff_month', AnnualCutoffDate::DEFAULT_MONTH);
+                $cutoffDay = $request->request->getInt('annual_summary_cutoff_day', AnnualCutoffDate::DEFAULT_DAY);
+                try {
+                    $annualSummaryCutoffOverride = AnnualCutoffDate::fromMonthDay($cutoffMonth, $cutoffDay);
+                } catch (\InvalidArgumentException $exception) {
+                    $this->addFlash('error', $exception->getMessage());
+
+                    return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+                }
+            }
+        }
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -365,6 +405,8 @@ final class FacilityController extends AbstractController
                 kioskPinRetentionDays: $kioskPinRetentionDays,
                 kioskCode: $kioskCode,
                 updateKioskCode: $updateKioskCode,
+                annualSummaryCutoffOverride: $annualSummaryCutoffOverride,
+                updateAnnualSummaryCutoff: $updateAnnualSummaryCutoff,
             ));
 
             if ($requestedStorageMode !== null) {

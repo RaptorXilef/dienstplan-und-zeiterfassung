@@ -13,6 +13,7 @@ final readonly class AreaScheduleView
      * @param array<int, string>                                                                  $facilityDayNotices
      * @param list<array{id: string, name: string}>                                               $availableAreas
      * @param list<AreaGroupView>                                                                 $areaGroups
+     * @param list<int>                                                                           $availableYears
      */
     public function __construct(
         public string $facilityId,
@@ -35,6 +36,7 @@ final readonly class AreaScheduleView
         public bool $isPublicMaskedView,
         public array $areaGroups,
         public bool $useShortNames = false,
+        public array $availableYears = [],
     ) {
     }
 }

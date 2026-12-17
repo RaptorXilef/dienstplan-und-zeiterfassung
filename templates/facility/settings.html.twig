@@ -42,7 +42,14 @@
                     </div>
 
                     <div class="form-field">
-                        <label for="settings-year">Planungsjahr</label>
+                        <label for="settings-year" class="label-with-tip">
+                            <span>Standard-Startjahr (optional)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'settings-planning-year',
+                                label: 'Standard-Startjahr',
+                                text: 'Dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Die Dienstplanung und alle Berichte funktionieren jederzeit fortlaufend ueber beliebige Jahre hinweg (z. B. 2025, 2026, 2027), ohne dieses Feld umstellen zu muessen.'
+                            } only %}
+                        </label>
                         <input id="settings-year" name="planning_year" type="number" min="2000" max="2100" required value="{{ facility.planningYear }}">
                     </div>
                 </div>
@@ -90,6 +97,78 @@
                         </select>
                     </div>
                 {% endif %}
+
+                <fieldset class="automation-fieldset" data-cutoff-group>
+                    <legend>Jahresabschluss-Stichtag (Jahreszusammenfassung &amp; Jahreswechsel)</legend>
+                    <div class="form-stack">
+                        <input type="hidden" name="annual_summary_cutoff_present" value="1">
+                        <p class="text-muted">
+                            Aktuell wirksamer Stichtag:
+                            <strong>{{ effectiveCutoff.formatShortDescription }}</strong>
+                            {% if facilityCutoffOverride is not null %}
+                                <span class="badge">Einrichtungs-Ueberschreibung</span>
+                            {% elseif assignedCarrier is not null %}
+                                <span class="badge badge-muted">Vom Traeger "{{ assignedCarrier.name }}" uebernommen</span>
+                            {% else %}
+                                <span class="badge badge-muted">Standard</span>
+                            {% endif %}
+                        </p>
+
+                        <div class="form-field">
+                            <label for="settings-cutoff-mode" class="label-with-tip">
+                                <span>Stichtag-Quelle</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-cutoff-mode-tip',
+                                    label: 'Jahresabschluss-Stichtag',
+                                    text: 'Legt fest, an welchem Stichtag Jahreszusammenfassung, laufende Salden-Perioden und der Jahreswechsel abschliessen (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer das Kita-Jahr 01.08. - 31.07.). Die fortlaufende Wochenplanung ueber Jahresgrenzen hinweg bleibt davon jederzeit unberuehrt.'
+                                } only %}
+                            </label>
+                            <select id="settings-cutoff-mode" name="annual_summary_cutoff_mode" data-cutoff-mode-select>
+                                <option value="inherit" {% if facilityCutoffOverride is null %}selected{% endif %}>
+                                    {% if assignedCarrier is not null %}
+                                        Vom Traeger uebernehmen (aktuell {{ inheritedCutoff.formatGerman }})
+                                    {% else %}
+                                        Standard verwenden (31.12. - Kalenderjahr)
+                                    {% endif %}
+                                </option>
+                                <option value="override" {% if facilityCutoffOverride is not null %}selected{% endif %}>
+                                    Eigenen Stichtag fuer diese Einrichtung festlegen
+                                </option>
+                            </select>
+                        </div>
+
+                        <div class="form-stack" data-cutoff-override-fields{% if facilityCutoffOverride is null %} hidden{% endif %}>
+                            <div class="card-actions">
+                                <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12">31.12. (Kalenderjahr)</button>
+                                <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7">31.07. (Kita-Jahr)</button>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="settings-cutoff-day">Tag (1-31)</label>
+                                    <input
+                                        id="settings-cutoff-day"
+                                        name="annual_summary_cutoff_day"
+                                        type="number"
+                                        min="1"
+                                        max="31"
+                                        value="{{ (facilityCutoffOverride ?? effectiveCutoff).day }}"
+                                        data-cutoff-day
+                                    >
+                                </div>
+                                <div class="form-field">
+                                    <label for="settings-cutoff-month">Monat</label>
+                                    <select id="settings-cutoff-month" name="annual_summary_cutoff_month" data-cutoff-month>
+                                        {% set months = {1: '01 - Januar', 2: '02 - Februar', 3: '03 - Maerz', 4: '04 - April', 5: '05 - Mai', 6: '06 - Juni', 7: '07 - Juli', 8: '08 - August', 9: '09 - September', 10: '10 - Oktober', 11: '11 - November', 12: '12 - Dezember'} %}
+                                        {% set currentCutoffMonth = (facilityCutoffOverride ?? effectiveCutoff).month %}
+                                        {% for m, label in months %}
+                                            <option value="{{ m }}" {% if m == currentCutoffMonth %}selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </fieldset>
 
                 <fieldset class="automation-fieldset">
                     <legend>Datenschutz &amp; Dienstplan-Sichtbarkeit</legend>

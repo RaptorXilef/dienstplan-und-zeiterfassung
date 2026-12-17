@@ -1,25 +1,39 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Jahreszusammenfassung {{ summary.year }}: {{ summary.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block title %}Jahreszusammenfassung {{ summary.periodKey ?: summary.year }}: {{ summary.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set periodHeading = summary.cutoffIsCalendarYear
+        ? (summary.periodDisplayLabel ?: summary.year)
+        : ((summary.periodDisplayLabel ?: summary.year) ~ ', Stichtag ' ~ summary.cutoffDateLabel) %}
     <div class="report-page report-print-landscape">
         <section class="page-header no-print">
             <div>
-                <h1>Jahreszusammenfassung {{ summary.year }}: {{ summary.facilityName }}</h1>
+                <h1>Jahreszusammenfassung {{ summary.periodKey ?: summary.year }}: {{ summary.facilityName }}</h1>
                 <p class="text-muted">
-                    Vollstaendige Leitungsuebersicht (KW 1 bis Jahresende) - {{ summary.storageMode.label }}
+                    Zeitraum: {{ summary.periodDisplayLabel ?: summary.year }} (Stichtag {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %}, Einrichtung{% endif %}) - {{ summary.storageMode.label }}
                 </p>
             </div>
             <div class="card-actions">
                 {% if summary.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
                     {% if canRunYearRollover %}
-                        <a class="btn btn-primary" href="{{ path('app_reporting_year_rollover_preview', {facilityId: summary.facilityId, sourceYear: summary.year}) }}">Jahreswechsel {{ summary.year }} -&gt; {{ summary.targetRolloverYear }}</a>
+                        <a class="btn btn-primary" href="{{ path('app_reporting_year_rollover_preview', {facilityId: summary.facilityId, sourceYear: summary.year}) }}">Jahreswechsel {{ summary.periodKey ?: summary.year }} -&gt; {{ summary.nextPeriodKey ?: summary.targetRolloverYear }}</a>
                     {% endif %}
                 {% endif %}
-                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: summary.year - 1}) }}">&larr; {{ summary.year - 1 }}</a>
-                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: summary.year + 1}) }}">{{ summary.year + 1 }} &rarr;</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: summary.year - 1}) }}">&larr; {{ summary.previousPeriodKey ?: (summary.year - 1) }}</a>
+                {% if summary.availablePeriods is not empty %}
+                    <label class="sr-only" for="annual-summary-period-select">Zeitraum waehlen</label>
+                    <select id="annual-summary-period-select" data-report-nav-select>
+                        {% for p in summary.availablePeriods %}
+                            <option
+                                value="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: p.endYear}) }}"
+                                {% if p.endYear == summary.year %}selected{% endif %}
+                            >{{ p.displayLabel }}</option>
+                        {% endfor %}
+                    </select>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: summary.facilityId, year: summary.year + 1}) }}">{{ summary.nextPeriodKey ?: (summary.year + 1) }} &rarr;</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: summary.facilityId, year: summary.year}) }}">Alle Berichte</a>
             </div>
         </section>
@@ -55,7 +69,7 @@
             <article class="card report-sheet">
                 <header class="report-sheet-header">
                     <div>
-                        <h2 class="report-sheet-title">Jahreszusammenfassung {{ summary.year }}</h2>
+                        <h2 class="report-sheet-title">Jahreszusammenfassung {{ periodHeading }}</h2>
                         <p class="report-sheet-subtitle">{{ summary.facilityName }} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)</p>
                     </div>
                 </header>

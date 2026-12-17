@@ -30,6 +30,7 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             shortCode: $carrier->getShortCode(),
             loginDomainSuffix: $carrier->getLoginDomainSuffix(),
             kioskPinRetentionDays: $carrier->getKioskPinRetentionDays(),
+            annualSummaryCutoffDate: $carrier->getAnnualSummaryCutoffDate(),
         );
     }
 
@@ -42,6 +43,7 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 shortCode: $carrier->getShortCode(),
                 loginDomainSuffix: $carrier->getLoginDomainSuffix(),
                 kioskPinRetentionDays: $carrier->getKioskPinRetentionDays(),
+                annualSummaryCutoffDate: $carrier->getAnnualSummaryCutoffDate(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

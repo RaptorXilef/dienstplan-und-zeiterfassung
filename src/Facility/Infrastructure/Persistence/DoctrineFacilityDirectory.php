@@ -9,9 +9,11 @@ use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityTypeDirectoryInterface;
+use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
@@ -20,6 +22,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
     public function __construct(
         private FacilityRepositoryInterface $facilityRepository,
         private FacilityTypeDirectoryInterface $facilityTypeDirectory,
+        private ?CarrierRepositoryInterface $carrierRepository = null,
     ) {
     }
 
@@ -79,6 +82,13 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
 
     private function toSummary(FacilityEntity $facility): FacilitySummary
     {
+        $carrierId = $facility->getCarrierId();
+        $carrierCutoff = ($carrierId !== null && $this->carrierRepository !== null)
+            ? $this->carrierRepository->findById($carrierId)?->getAnnualSummaryCutoffDate()
+            : null;
+        $facilityCutoffOverride = $facility->getAnnualSummaryCutoffOverride();
+        $effectiveCutoff = $facilityCutoffOverride ?? $carrierCutoff ?? AnnualCutoffDate::calendarYear();
+
         return new FacilitySummary(
             id: $facility->getId(),
             name: $facility->getName(),
@@ -89,7 +99,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
                 ?? BreakCalculationSetting::MinuteExact,
             defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
             keywordColorGroups: $facility->getKeywordColorGroups(),
-            carrierId: $facility->getCarrierId(),
+            carrierId: $carrierId,
             timeTrackingEnabled: $facility->isTimeTrackingEnabled(),
             overtimeCalculationSource: $facility->getOvertimeCalculationSource(),
             autoApproveHourlyOvertimeReduction: $facility->isAutoApproveHourlyOvertimeReduction(),
@@ -105,6 +115,9 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             kioskCardSortOrder: $facility->getKioskCardSortOrder(),
             kioskPinRetentionDays: $facility->getKioskPinRetentionDays(),
             kioskCode: $facility->getKioskCode(),
+            annualSummaryCutoffDate: $effectiveCutoff,
+            annualSummaryCutoffIsOverridden: $facilityCutoffOverride !== null,
+            carrierAnnualSummaryCutoffDate: $carrierCutoff,
         );
     }
 }

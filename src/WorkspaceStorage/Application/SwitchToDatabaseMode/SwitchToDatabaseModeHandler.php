@@ -39,17 +39,41 @@ final readonly class SwitchToDatabaseModeHandler
                 expectedFacilityId: $command->allowFacilityRebind ? null : $facility->id,
                 rebindFacilityId: $command->allowFacilityRebind ? $facility->id : null,
             );
+            $snapshotsToPersist = [];
+            foreach ($snapshot->includedYears() as $year) {
+                $yearSnapshot = $snapshot->extractYearSnapshot($year);
+                if ($yearSnapshot !== null) {
+                    $snapshotsToPersist[] = $yearSnapshot->withFacilityMetadata($facility, $areas);
+                }
+            }
         } else {
+            $loadedYears = $this->fileSessionAdapter->listAvailableYears($facility->id);
             $snapshot = $this->fileSessionAdapter->load($facility->id, $facility->planningYear);
+            if ($snapshot === null && $loadedYears !== []) {
+                $snapshot = $this->fileSessionAdapter->load($facility->id, $loadedYears[count($loadedYears) - 1]);
+            }
             if ($snapshot === null) {
                 throw WorkspaceNotLoadedException::forFacilityYear($facility->id, $facility->planningYear);
+            }
+
+            $snapshotsToPersist = [];
+            foreach (array_values(array_unique([$snapshot->planningYear, ...$loadedYears])) as $year) {
+                $yearSnapshot = $this->fileSessionAdapter->load($facility->id, $year);
+                if ($yearSnapshot !== null) {
+                    $snapshotsToPersist[] = $yearSnapshot->withFacilityMetadata($facility, $areas);
+                }
             }
         }
 
         $normalizedSnapshot = $snapshot->withFacilityMetadata($facility, $areas);
 
-        $this->databaseAdapter->save($normalizedSnapshot);
+        foreach ($snapshotsToPersist as $yearSnapshot) {
+            $this->databaseAdapter->save($yearSnapshot);
+        }
         $this->storageModeSwitcher->switchStorageMode($facility->id, FacilityStorageMode::Database);
+        foreach ($this->fileSessionAdapter->listAvailableYears($facility->id) as $sessionYear) {
+            $this->fileSessionAdapter->clearSession($facility->id, $sessionYear);
+        }
         $this->fileSessionAdapter->clearSession($facility->id, $normalizedSnapshot->planningYear);
         $this->fileSessionAdapter->clearSession($facility->id, $facility->planningYear);
 

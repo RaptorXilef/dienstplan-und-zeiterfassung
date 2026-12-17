@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Application\ManageCarriers;
 
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 
 final readonly class RenameCarrierCommand
@@ -16,6 +17,8 @@ final readonly class RenameCarrierCommand
         public ?string $loginDomainSuffix = null,
         public bool $updateKioskPinRetention = false,
         public ?int $kioskPinRetentionDays = 30,
+        public bool $updateAnnualSummaryCutoff = false,
+        public ?AnnualCutoffDate $annualSummaryCutoffDate = null,
     ) {
     }
 }

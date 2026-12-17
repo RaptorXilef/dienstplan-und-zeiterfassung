@@ -1,18 +1,20 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Jahreswechsel {{ preview.sourceYear }} -&gt; {{ preview.targetYear }}: {{ preview.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block title %}Jahreswechsel {{ preview.sourcePeriodKey ?: preview.sourceYear }} -&gt; {{ preview.targetPeriodKey ?: preview.targetYear }}: {{ preview.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set srcLabel = preview.sourcePeriodKey ?: preview.sourceYear %}
+    {% set tgtLabel = preview.targetPeriodKey ?: preview.targetYear %}
     <div class="report-page">
         <section class="page-header no-print">
             <div>
-                <h1>Jahreswechsel-Assistent: {{ preview.sourceYear }} -&gt; {{ preview.targetYear }}</h1>
+                <h1>Jahreswechsel-Assistent: {{ srcLabel }} -&gt; {{ tgtLabel }}</h1>
                 <p class="text-muted">
-                    {{ preview.facilityName }} - {{ preview.storageMode.label }}
+                    {{ preview.facilityName }} - Stichtag {{ preview.cutoffDateLabel }} ({{ preview.sourcePeriodDisplayLabel ?: preview.sourceYear }} -&gt; {{ preview.targetPeriodDisplayLabel ?: preview.targetYear }}) - {{ preview.storageMode.label }}
                 </p>
             </div>
             <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: preview.facilityId, year: preview.sourceYear}) }}">Jahresuebersicht {{ preview.sourceYear }}</a>
+                <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: preview.facilityId, year: preview.sourceYear}) }}">Jahresuebersicht {{ srcLabel }}</a>
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: preview.facilityId, year: preview.sourceYear}) }}">Alle Berichte</a>
             </div>
         </section>
@@ -35,18 +37,25 @@
                 {% endif %}
             </section>
         {% else %}
+            <div class="banner" role="status">
+                <div>
+                    <strong>Hinweis zur Aufbewahrung &amp; Nachvollziehbarkeit:</strong>
+                    Der abgeschlossene Zeitraum <strong>{{ preview.sourcePeriodDisplayLabel ?: preview.sourceYear }}</strong> (Stichtag {{ preview.cutoffDateLabel }}) wird durch den Jahreswechsel weder geloescht noch gesperrt und bleibt jederzeit im Wochenplan sowie in allen Berichten einsehbar. Bereits vorgeplante Wochen im Zieljahr {{ preview.targetYear }} bleiben erhalten.
+                </div>
+            </div>
+
             {% if preview.targetYearHasExistingData %}
                 <div class="banner banner-warning" role="status">
                     <div>
                         <strong>Achtung - Zieljahr {{ preview.targetYear }} enthaelt bereits Daten:</strong>
                         {{ preview.existingTargetStaffCount }} Mitarbeitende und {{ preview.existingTargetWeekCount }} Wochenplaene.
-                        Beim Ausfuehren mit Ueberschreiben werden bestehende Daten im Zieljahr {{ preview.targetYear }} ersetzt.
+                        Beim Ausfuehren mit Ueberschreiben werden die Startsalden der Mitarbeitenden im Zieljahr {{ preview.targetYear }} mit den Endsalden aus {{ srcLabel }} aktualisiert (bereits geplante Wochen bleiben erhalten).
                     </div>
                 </div>
             {% endif %}
 
             <section class="card">
-                <h2>Optionen fuer den Jahreswechsel ({{ preview.sourceYear }} -&gt; {{ preview.targetYear }})</h2>
+                <h2>Optionen fuer den Jahreswechsel ({{ srcLabel }} -&gt; {{ tgtLabel }})</h2>
                 <form
                     id="year-rollover-execute-form"
                     method="post"
@@ -85,7 +94,7 @@
 
                     <label class="checkbox-field">
                         <input type="checkbox" name="update_facility_planning_year" value="1" {% if preview.options.updateFacilityPlanningYear %}checked{% endif %}>
-                        <span>Aktives Planungsjahr der Einrichtung auf {{ preview.targetYear }} umstellen</span>
+                        <span>Standard-Startjahr der Einrichtung auf {{ preview.targetYear }} aktualisieren (optional; alle Jahre bleiben weiterhin direkt erreichbar)</span>
                     </label>
 
                     <div class="form-actions">

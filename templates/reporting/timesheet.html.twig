@@ -64,7 +64,6 @@
                 </div>
 
                 <form method="get" action="{{ path('app_reporting_timesheet_default', {facilityId: timesheet.facilityId}) }}" class="inline-form">
-                    <input type="hidden" name="year" value="{{ timesheet.year }}">
                     {% if timesheet.selectableStaff|length > 1 %}
                         <label for="timesheet-staff-select">Mitarbeiter/in</label>
                         <select id="timesheet-staff-select" name="staff">
@@ -75,11 +74,18 @@
                     {% else %}
                         <input type="hidden" name="staff" value="{{ timesheet.staffId }}">
                     {% endif %}
+                    <label for="timesheet-year-select">Jahr</label>
+                    <select id="timesheet-year-select" name="year">
+                        {% set yearChoices = timesheet.availableYears is not empty ? timesheet.availableYears : [timesheet.year - 1, timesheet.year, timesheet.year + 1] %}
+                        {% for y in yearChoices %}
+                            <option value="{{ y }}" {% if y == timesheet.year %}selected{% endif %}>{{ y }}</option>
+                        {% endfor %}
+                    </select>
                     <label for="timesheet-month-select">Monat</label>
                     <select id="timesheet-month-select" name="month">
                         {% set months = {1: 'Januar', 2: 'Februar', 3: 'Maerz', 4: 'April', 5: 'Mai', 6: 'Juni', 7: 'Juli', 8: 'August', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Dezember'} %}
                         {% for m, label in months %}
-                            <option value="{{ m }}" {% if m == timesheet.month %}selected{% endif %}>{{ label }} {{ timesheet.year }}</option>
+                            <option value="{{ m }}" {% if m == timesheet.month %}selected{% endif %}>{{ label }}</option>
                         {% endfor %}
                     </select>
                     <button type="submit" class="btn btn-secondary">Anzeigen</button>

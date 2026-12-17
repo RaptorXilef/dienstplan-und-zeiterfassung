@@ -10,6 +10,7 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -25,6 +26,7 @@ use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksCo
 use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksHandler;
 use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksCommand;
 use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksHandler;
+use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
@@ -39,6 +41,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
@@ -63,6 +66,7 @@ final class ReportingController extends AbstractController
         private readonly PreviewYearRolloverHandler $previewRolloverHandler,
         private readonly ExecuteYearRolloverHandler $executeRolloverHandler,
         private readonly ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private readonly ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
     }
 
@@ -79,13 +83,29 @@ final class ReportingController extends AbstractController
         }
 
         $actor = $this->actorProvider->requireCurrentActor();
-        $year = $this->resolveYearParam($request, $facility->planningYear);
         $today = $this->clock->today();
+        $currentYear = (int) $today->format('Y');
+        $defaultYear = $currentYear;
+        if ($facility->storageMode === FacilityStorageMode::FileZip && $this->workspaceCatalog !== null) {
+            $loadedYears = $this->workspaceCatalog->listAvailableYears($parsedFacilityId);
+            if ($loadedYears !== [] && !in_array($defaultYear, $loadedYears, true)) {
+                $defaultYear = $loadedYears[count($loadedYears) - 1];
+            }
+        }
+        $year = $this->resolveYearParam($request, $defaultYear);
         $defaultMonth = (int) $today->format('Y') === $year ? (int) $today->format('n') : 1;
         $defaultWeek = (int) $today->format('o') === $year ? (int) $today->format('W') : 1;
 
-        $snapshot = $this->workspaceRepository->load($parsedFacilityId, $year);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($parsedFacilityId);
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $snapshot = $resolver->resolveForYear($facility, $areas, $year);
         $isDirty = $this->workspaceRepository->isDirty($parsedFacilityId, $year);
+        $availableYears = $resolver->buildAvailableYears($facility, $year, $currentYear);
+        $cutoff = $facility->annualSummaryCutoffDate;
+        $annualPeriod = $cutoff->resolvePeriodByEndYear($year);
+        $nextAnnualPeriod = $year < WorkspaceSnapshot::MAX_PLANNING_YEAR
+            ? $cutoff->resolvePeriodByEndYear($year + 1)
+            : null;
 
         $canViewSensitive = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject);
         $canViewAnnual = $this->isGranted(Permission::ReportViewAnnual->value, $subject);
@@ -115,6 +135,10 @@ final class ReportingController extends AbstractController
         return $this->render('reporting/index.html.twig', [
             'facility' => $facility,
             'year' => $year,
+            'availableYears' => $availableYears,
+            'annualPeriod' => $annualPeriod,
+            'nextAnnualPeriod' => $nextAnnualPeriod,
+            'cutoffDate' => $cutoff,
             'defaultMonth' => $defaultMonth,
             'defaultWeek' => $defaultWeek,
             'workspaceLoaded' => $snapshot !== null,
@@ -147,8 +171,8 @@ final class ReportingController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $year = $this->resolveYearParam($request, $facility->planningYear);
         $today = $this->clock->today();
+        $year = $this->resolveYearParam($request, (int) $today->format('Y'));
         $month = $request->query->getInt('month', (int) $today->format('Y') === $year ? (int) $today->format('n') : 1);
         $month = max(1, min(12, $month));
 
@@ -178,7 +202,9 @@ final class ReportingController extends AbstractController
             ]);
         }
 
-        $snapshot = $this->workspaceRepository->load($parsedFacilityId, $year);
+        $areas = $this->facilityDirectory->findAreasByFacilityId($parsedFacilityId);
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $snapshot = $resolver->resolveForYear($facility, $areas, $year);
         if ($snapshot === null || $snapshot->staffMembers === []) {
             $this->addFlash('error', 'Fuer die Zeiterfassung ist noch kein Mitarbeiter im Arbeitsbereich vorhanden.');
 
@@ -360,14 +386,12 @@ final class ReportingController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $today = $this->clock->today();
-        $year = $facility->planningYear;
-        $week = (int) $today->format('o') === $year ? (int) $today->format('W') : 1;
+        $todayWeek = IsoWeek::fromDate($this->clock->today());
 
         return $this->redirectToRoute('app_reporting_areas', [
             'facilityId' => $parsedFacilityId->toString(),
-            'year' => $year,
-            'week' => $week,
+            'year' => $todayWeek->year,
+            'week' => $todayWeek->week,
         ]);
     }
 
@@ -456,6 +480,28 @@ final class ReportingController extends AbstractController
             'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/annual-summary',
+        name: 'app_reporting_annual_default',
+        methods: ['GET'],
+    )]
+    public function annualSummaryDefault(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ReportViewAnnual->value, $subject);
+
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $currentPeriod = $facility->annualSummaryCutoffDate->resolvePeriodForDate($this->clock->today());
+        $year = $this->resolveYearParam($request, $currentPeriod->endYear);
+
+        return $this->annualSummary($facilityId, $year);
     }
 
     #[Route(
@@ -576,11 +622,14 @@ final class ReportingController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
+        $sourceLabel = $result->sourcePeriodKey !== '' ? $result->sourcePeriodKey : (string) $result->sourceYear;
+        $targetLabel = $result->targetPeriodKey !== '' ? $result->targetPeriodKey : (string) $result->targetYear;
+
         if ($result->storageMode === FacilityStorageMode::FileZip) {
             $this->addFlash('success', sprintf(
-                'Jahreswechsel %d -> %d in der Sitzung erstellt (%d Mitarbeitende uebernommen). Bitte laden Sie jetzt die neue .zip-Arbeitsdatei herunter.',
-                $result->sourceYear,
-                $result->targetYear,
+                'Jahreswechsel %s -> %s in der Sitzung erstellt (%d Mitarbeitende uebernommen). Das bisherige Jahr bleibt unveraendert einsehbar. Bitte laden Sie jetzt die neue .zip-Arbeitsdatei herunter.',
+                $sourceLabel,
+                $targetLabel,
                 $result->transferredStaffCount,
             ));
 
@@ -591,9 +640,9 @@ final class ReportingController extends AbstractController
         }
 
         $this->addFlash('success', sprintf(
-            'Jahreswechsel %d -> %d erfolgreich in der Datenbank gespeichert (%d Mitarbeitende uebernommen).',
-            $result->sourceYear,
-            $result->targetYear,
+            'Jahreswechsel %s -> %s erfolgreich in der Datenbank gespeichert (%d Mitarbeitende uebernommen). Das bisherige Jahr bleibt dauerhaft einsehbar.',
+            $sourceLabel,
+            $targetLabel,
             $result->transferredStaffCount,
         ));
 

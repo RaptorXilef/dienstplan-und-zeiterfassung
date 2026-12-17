@@ -8,6 +8,16 @@ Dieses Kapitel erklaert die taegliche Dienstplanung in der interaktiven Wochen-P
 
 Die Planungsmatrix zeigt alle aktiven Mitarbeitenden (gruppiert nach Bereichen) fuer eine Kalenderwoche von **Montag bis Freitag** inklusive Einrichtungs-Tageshinweisen (z. B. `Feiertag`, `Frei`, `Schliesstag`).
 
+### Fortlaufende Mehrjahresplanung & nahtlose Jahresgrenzen-Navigation
+
+Die Wochenplanung ist **nicht** auf ein einzelnes Planungsjahr gesperrt:
+
+- **Aktuelle Startwoche als Standard:** Der Einstieg ueber `/facilities/{facilityId}/schedule` oeffnet automatisch die aktuelle Kalenderwoche (laut Systemuhr, alternativ gezielt ueber `?year=JJJJ&week=KW`).
+- **Nahtloser Jahresuebergang ueber Pfeil-Buttons:** Ein Klick auf **"Naechste Woche"** in der letzten ISO-Kalenderwoche eines Jahres (z. B. `KW 53/2026` bzw. `KW 52/2025`) springt direkt nach **`KW 01/2027`** (bzw. `KW 01/2026`). Ebenso fuehrt **"Vorherige Woche"** von `KW 01/2027` nahtlos zurueck in die letzte ISO-Woche von `2026` (52- und 53-Wochen-Jahre nach ISO 8601 werden exakt beruecksichtigt).
+- **Direkte Jahres- und KW-Auswahl:** Neben dem Kalenderwochen-Dropdown steht ein eigener **Jahres-Wahlschalter** (`Jahr`) bereit, mit dem Planerinnen jederzeit direkt zwischen vergangenen, laufenden und zukuenftigen Jahren (z. B. `2025`, `2026`, `2027`) wechseln koennen - ohne Einstellungen zu aendern und ohne Zugriff auf vorherige Jahre zu verlieren.
+- **Automatische Personal-Uebernahme & durchgaengige Salden:** Beim erstmaligen Planen in einem neuen Jahr (z. B. Januar `2027` bereits im Dezember `2026`) wird die aktive Mitarbeiterliste automatisch uebernommen, sodass sofort geplant und gespeichert werden kann, waehrend die Daten aus `2026` vollstaendig erhalten bleiben. Bei einem unterjaehrigen **Jahresabschluss-Stichtag** wie dem Kita-Jahr (`31.07.`, Zeitraum `01.08. - 31.07.`) rollen laufende Salden (`Ueberstunden`, `Urlaub`, `AZV`, `RT` sowie Jahreszaehler) nahtlos ueber den Jahreswechsel Dezember -> Januar weiter und starten erst am Stichtag der neuen Periode neu.
+- **Sowohl im Datenbank- als auch im Datei-/ZIP-Modus:** In beiden Speichermodi koennen mehrere Jahre parallel gepflegt werden; im Datei-/ZIP-Modus werden alle in der Sitzung bearbeiteten Jahre gemeinsam in einer abwaertskompatiblen `.zip`-Arbeitsdatei gesichert und beim naechsten Upload wieder vollstaendig hergestellt.
+
 ### Detailgrade & Keyword-Farben (`/facilities/{id}/settings`)
 
 - **Detailgrad 1 bis 6:** Steuert, wie viele Zusatzspalten (z. B. Pausen, Tages-Ist, Wochen-Soll, laufende Konten) eingeblendet werden. Sensible Konten und Detailgrade 4-6 stehen nur Rollen mit `schedule.view_sensitive` zur Verfuegung.

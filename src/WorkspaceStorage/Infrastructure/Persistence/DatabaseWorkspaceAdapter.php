@@ -6,6 +6,7 @@ namespace App\WorkspaceStorage\Infrastructure\Persistence;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
@@ -19,7 +20,7 @@ use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
 use Doctrine\ORM\EntityManagerInterface;
 
-final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface
+final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceRepositoryInterface, MultiYearWorkspaceCatalogInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -197,6 +198,44 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             + $this->entityManager->getRepository(WeekScheduleEntity::class)->count($criteria)
             + $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count($criteria)
             + $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count($criteria);
+    }
+
+    public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool
+    {
+        return $this->countOperationalRows($facilityId, $planningYear) > 0;
+    }
+
+    public function listAvailableYears(FacilityId $facilityId): array
+    {
+        $facilityIdString = $facilityId->toString();
+        $years = [];
+
+        foreach ([
+            StaffMemberEntity::class,
+            WeekScheduleEntity::class,
+            EmployeeWeekEntryEntity::class,
+            FacilityAutomationConfigEntity::class,
+        ] as $entityClass) {
+            /** @var list<array{planningYear: int|string}> $rows */
+            $rows = $this->entityManager->createQueryBuilder()
+                ->select('DISTINCT e.planningYear AS planningYear')
+                ->from($entityClass, 'e')
+                ->where('e.facilityId = :facilityId')
+                ->setParameter('facilityId', $facilityIdString)
+                ->getQuery()
+                ->getArrayResult();
+
+            foreach ($rows as $row) {
+                $year = (int) $row['planningYear'];
+                if ($year >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $year <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+                    $years[$year] = $year;
+                }
+            }
+        }
+
+        ksort($years);
+
+        return array_values($years);
     }
 
     private function syncStaffMembers(

@@ -348,6 +348,49 @@ final readonly class StaffMemberRecord
         );
     }
 
+    public function withOpeningBalances(
+        float $carryoverLeaveDays,
+        int $overtimeCarryoverMinutes,
+        float $azvDays,
+        float $regenerationDays,
+        ?int $sortOrder = null,
+    ): self {
+        return new self(
+            id: $this->id,
+            displayName: $this->displayName,
+            personnelNumber: $this->personnelNumber,
+            areaId: $this->areaId,
+            isMinor: $this->isMinor,
+            weeklyWorkDays: $this->weeklyWorkDays,
+            weeklyHours: $this->weeklyHours,
+            annualLeaveDays: $this->annualLeaveDays,
+            carryoverLeaveDays: $carryoverLeaveDays,
+            overtimeCarryoverMinutes: $overtimeCarryoverMinutes,
+            azvDays: $azvDays,
+            regenerationDays: $regenerationDays,
+            sortOrder: $sortOrder ?? $this->sortOrder,
+            isActive: $this->isActive,
+            qualification: $this->qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $this->secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate,
+            educationStatus: $this->educationStatus,
+            educationSpecialization: $this->educationSpecialization,
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate,
+            exitDate: $this->exitDate,
+            contractEndDate: $this->contractEndDate,
+            probationEndDate: $this->probationEndDate,
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $this->contractPhases,
+            nonFacilityDayRule: $this->nonFacilityDayRule,
+            kitaRoles: $this->kitaRoles,
+            inactivePeriods: $this->inactivePeriods,
+            qualifications: $this->qualifications,
+        );
+    }
+
     private static function assertFinite(float $value, string $fieldLabel): void
     {
         if (!is_finite($value)) {

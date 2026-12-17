@@ -6,12 +6,13 @@ namespace App\WorkspaceStorage\Infrastructure;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\FacilityId;
 
-final readonly class DelegatingWorkspaceRepository implements PlanningWorkspaceRepositoryInterface
+final readonly class DelegatingWorkspaceRepository implements PlanningWorkspaceRepositoryInterface, MultiYearWorkspaceCatalogInterface
 {
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
@@ -68,6 +69,26 @@ final readonly class DelegatingWorkspaceRepository implements PlanningWorkspaceR
         }
 
         return $adapter->isDirty($facilityId, $planningYear);
+    }
+
+    public function listAvailableYears(FacilityId $facilityId): array
+    {
+        $adapter = $this->resolveAdapterOrNull($facilityId);
+        if (!$adapter instanceof MultiYearWorkspaceCatalogInterface) {
+            return [];
+        }
+
+        return $adapter->listAvailableYears($facilityId);
+    }
+
+    public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool
+    {
+        $adapter = $this->resolveAdapterOrNull($facilityId);
+        if (!$adapter instanceof MultiYearWorkspaceCatalogInterface) {
+            return false;
+        }
+
+        return $adapter->hasPersistedData($facilityId, $planningYear);
     }
 
     private function resolveAdapterOrNull(FacilityId $facilityId): ?PlanningWorkspaceRepositoryInterface

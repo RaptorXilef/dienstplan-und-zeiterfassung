@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Infrastructure\Persistence\Entity;
 
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -33,6 +34,12 @@ class CarrierEntity
     #[ORM\Column(name: 'kiosk_pin_retention_days', type: Types::INTEGER, nullable: true, options: ['default' => self::DEFAULT_KIOSK_PIN_RETENTION_DAYS])]
     private ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS;
 
+    #[ORM\Column(name: 'annual_summary_cutoff_month', type: Types::SMALLINT, options: ['default' => AnnualCutoffDate::DEFAULT_MONTH])]
+    private int $annualSummaryCutoffMonth = AnnualCutoffDate::DEFAULT_MONTH;
+
+    #[ORM\Column(name: 'annual_summary_cutoff_day', type: Types::SMALLINT, options: ['default' => AnnualCutoffDate::DEFAULT_DAY])]
+    private int $annualSummaryCutoffDay = AnnualCutoffDate::DEFAULT_DAY;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -46,6 +53,7 @@ class CarrierEntity
         ?string $shortCode = null,
         ?string $loginDomainSuffix = null,
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
+        ?AnnualCutoffDate $annualSummaryCutoffDate = null,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -58,6 +66,8 @@ class CarrierEntity
             now: $timestamp,
             kioskPinRetentionDays: $kioskPinRetentionDays,
             updateKioskPinRetention: true,
+            annualSummaryCutoffDate: $annualSummaryCutoffDate ?? AnnualCutoffDate::calendarYear(),
+            updateAnnualSummaryCutoff: true,
         );
     }
 
@@ -100,6 +110,21 @@ class CarrierEntity
         return $this->kioskPinRetentionDays;
     }
 
+    public function getAnnualSummaryCutoffMonth(): int
+    {
+        return $this->annualSummaryCutoffMonth;
+    }
+
+    public function getAnnualSummaryCutoffDay(): int
+    {
+        return $this->annualSummaryCutoffDay;
+    }
+
+    public function getAnnualSummaryCutoffDate(): AnnualCutoffDate
+    {
+        return new AnnualCutoffDate($this->annualSummaryCutoffMonth, $this->annualSummaryCutoffDay);
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -121,6 +146,13 @@ class CarrierEntity
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
+    public function setAnnualSummaryCutoffDate(AnnualCutoffDate $cutoffDate, ?\DateTimeImmutable $now = null): void
+    {
+        $this->annualSummaryCutoffMonth = $cutoffDate->month;
+        $this->annualSummaryCutoffDay = $cutoffDate->day;
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
     public function updateDetails(
         string $name,
         ?string $shortCode = null,
@@ -128,6 +160,8 @@ class CarrierEntity
         ?\DateTimeImmutable $now = null,
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
         bool $updateKioskPinRetention = false,
+        ?AnnualCutoffDate $annualSummaryCutoffDate = null,
+        bool $updateAnnualSummaryCutoff = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -138,6 +172,11 @@ class CarrierEntity
         $normalizedSuffix = self::normalizeLoginDomainSuffix($loginDomainSuffix, $normalizedShortCode);
         if ($updateKioskPinRetention) {
             $this->kioskPinRetentionDays = self::normalizeKioskPinRetentionDays($kioskPinRetentionDays);
+        }
+        if ($updateAnnualSummaryCutoff) {
+            $effectiveCutoff = $annualSummaryCutoffDate ?? AnnualCutoffDate::calendarYear();
+            $this->annualSummaryCutoffMonth = $effectiveCutoff->month;
+            $this->annualSummaryCutoffDay = $effectiveCutoff->day;
         }
 
         $this->name = $trimmed;

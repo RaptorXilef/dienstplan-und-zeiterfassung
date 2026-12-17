@@ -14,6 +14,7 @@ use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
@@ -51,11 +52,12 @@ final class ScheduleController extends AbstractController
         private readonly SaveWeekScheduleHandler $saveHandler,
         private readonly FillRemainingWeekScheduleHandler $fillRemainingHandler,
         private readonly PublishWeekScheduleHandler $publishHandler,
+        private readonly ClockInterface $clock,
     ) {
     }
 
     #[Route('/facilities/{facilityId}/schedule', name: 'app_schedule_index', methods: ['GET'])]
-    public function index(string $facilityId): Response
+    public function index(string $facilityId, Request $request): Response
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
@@ -68,12 +70,24 @@ final class ScheduleController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $todayWeek = IsoWeek::fromDate(new \DateTimeImmutable('today'));
-        $targetWeek = $todayWeek->year === $facility->planningYear ? $todayWeek->week : 1;
+        $todayWeek = IsoWeek::fromDate($this->clock->now());
+        $rawYear = $request->query->get('year');
+        $rawWeek = $request->query->get('week');
+
+        $targetYear = (is_numeric($rawYear) && (int) $rawYear >= 2000 && (int) $rawYear <= 2100)
+            ? (int) $rawYear
+            : $todayWeek->year;
+
+        $maxWeeks = IsoWeek::weeksInYear($targetYear);
+        if (is_numeric($rawWeek) && (int) $rawWeek >= 1 && (int) $rawWeek <= $maxWeeks) {
+            $targetWeek = (int) $rawWeek;
+        } else {
+            $targetWeek = $targetYear === $todayWeek->year ? $todayWeek->week : 1;
+        }
 
         return $this->redirectToRoute('app_schedule_week', [
             'facilityId' => $facility->id->toString(),
-            'year' => $facility->planningYear,
+            'year' => $targetYear,
             'week' => $targetWeek,
         ]);
     }

@@ -13,6 +13,7 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\KeywordColorDefaults;
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
@@ -133,6 +134,12 @@ class FacilityEntity
 
     #[ORM\Column(name: 'kiosk_code', type: Types::STRING, length: 40, nullable: true)]
     private ?string $kioskCode = null;
+
+    #[ORM\Column(name: 'annual_summary_cutoff_month', type: Types::SMALLINT, nullable: true)]
+    private ?int $annualSummaryCutoffMonth = null;
+
+    #[ORM\Column(name: 'annual_summary_cutoff_day', type: Types::SMALLINT, nullable: true)]
+    private ?int $annualSummaryCutoffDay = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -497,6 +504,33 @@ class FacilityEntity
         return $this->kioskCode;
     }
 
+    public function getAnnualSummaryCutoffMonth(): ?int
+    {
+        return $this->annualSummaryCutoffMonth;
+    }
+
+    public function getAnnualSummaryCutoffDay(): ?int
+    {
+        return $this->annualSummaryCutoffDay;
+    }
+
+    public function getAnnualSummaryCutoffOverride(): ?AnnualCutoffDate
+    {
+        return AnnualCutoffDate::fromNullableMonthDay($this->annualSummaryCutoffMonth, $this->annualSummaryCutoffDay);
+    }
+
+    public function hasAnnualSummaryCutoffOverride(): bool
+    {
+        return $this->annualSummaryCutoffMonth !== null && $this->annualSummaryCutoffDay !== null;
+    }
+
+    public function setAnnualSummaryCutoffOverride(?AnnualCutoffDate $cutoffDate, ?\DateTimeImmutable $now = null): void
+    {
+        $this->annualSummaryCutoffMonth = $cutoffDate?->month;
+        $this->annualSummaryCutoffDay = $cutoffDate?->day;
+        $this->touch($now);
+    }
+
     public static function normalizeKioskCode(?string $rawCode): ?string
     {
         if ($rawCode === null) {
@@ -556,6 +590,8 @@ class FacilityEntity
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
         ?string $kioskCode = null,
         bool $updateKioskCode = false,
+        ?AnnualCutoffDate $annualSummaryCutoffOverride = null,
+        bool $updateAnnualSummaryCutoff = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -648,6 +684,10 @@ class FacilityEntity
         $this->kioskPinRetentionDays = $kioskPinRetentionDays;
         if ($updateKioskCode) {
             $this->kioskCode = $normalizedKioskCode;
+        }
+        if ($updateAnnualSummaryCutoff) {
+            $this->annualSummaryCutoffMonth = $annualSummaryCutoffOverride?->month;
+            $this->annualSummaryCutoffDay = $annualSummaryCutoffOverride?->day;
         }
 
         if ($keywordColorGroups !== null) {

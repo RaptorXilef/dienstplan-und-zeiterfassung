@@ -7,6 +7,7 @@ namespace App\Facility\Application\UpdateFacilitySettings;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Facility\Application\KeywordColorDefaults;
+use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 
@@ -43,6 +44,8 @@ final readonly class UpdateFacilitySettingsCommand
         public ?int $kioskPinRetentionDays = 30,
         public ?string $kioskCode = null,
         public bool $updateKioskCode = false,
+        public ?AnnualCutoffDate $annualSummaryCutoffOverride = null,
+        public bool $updateAnnualSummaryCutoff = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

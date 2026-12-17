@@ -28,6 +28,7 @@ use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WeekTemplateRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Contracts\Workspace\WorkspaceYearData;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -39,7 +40,7 @@ final readonly class WorkspaceSnapshotSerializer
      */
     public function toArray(WorkspaceSnapshot $snapshot): array
     {
-        return [
+        $payload = [
             'schema_version' => $snapshot->schemaVersion,
             'facility_id' => $snapshot->facilityId->toString(),
             'planning_year' => $snapshot->planningYear,
@@ -55,35 +56,7 @@ final readonly class WorkspaceSnapshotSerializer
                 $snapshot->areas,
             ),
             'staff_members' => array_map(
-                static fn (StaffMemberRecord $staff): array => [
-                    'id' => $staff->id->toString(),
-                    'display_name' => $staff->displayName,
-                    'personnel_number' => $staff->personnelNumber,
-                    'area_id' => $staff->areaId?->toString(),
-                    'is_minor' => $staff->isMinor,
-                    'weekly_work_days' => $staff->weeklyWorkDays,
-                    'weekly_hours' => $staff->weeklyHours,
-                    'annual_leave_days' => $staff->annualLeaveDays,
-                    'carryover_leave_days' => $staff->carryoverLeaveDays,
-                    'overtime_carryover_minutes' => $staff->overtimeCarryoverMinutes,
-                    'azv_days' => $staff->azvDays,
-                    'regeneration_days' => $staff->regenerationDays,
-                    'sort_order' => $staff->sortOrder,
-                    'is_active' => $staff->isActive,
-                    'qualification' => $staff->qualification->value,
-                    'is_key_holder' => $staff->isKeyHolder,
-                    'secondary_area_ids' => array_map(
-                        static fn (AreaId $areaId): string => $areaId->toString(),
-                        $staff->secondaryAreaIds,
-                    ),
-                    'short_name' => $staff->shortName,
-                    'birth_date' => $staff->birthDate,
-                    'counts_as_qualified_specialist' => $staff->countsAsQualifiedSpecialist,
-                    'entry_date' => $staff->entryDate,
-                    'exit_date' => $staff->exitDate,
-                    'additional_leave_days' => $staff->additionalLeaveDays,
-                    ...StaffExtendedProfileCodec::encodeExtendedProfile($staff),
-                ],
+                $this->staffMemberToArray(...),
                 $snapshot->staffMembers,
             ),
             'weeks' => array_map(
@@ -109,6 +82,29 @@ final readonly class WorkspaceSnapshotSerializer
                 $snapshot->customKitaRoles,
             ),
         ];
+
+        if ($snapshot->additionalYears !== []) {
+            $additionalYearsPayload = [];
+            foreach ($snapshot->additionalYears as $year => $yearData) {
+                $additionalYearsPayload[(string) $year] = [
+                    'planning_year' => $yearData->planningYear,
+                    'staff_members' => array_map(
+                        $this->staffMemberToArray(...),
+                        $yearData->staffMembers,
+                    ),
+                    'weeks' => array_map(
+                        $this->weekToArray(...),
+                        $yearData->weeks,
+                    ),
+                    'automation' => $yearData->automationConfig !== null
+                        ? $this->automationConfigToArray($yearData->automationConfig)
+                        : null,
+                ];
+            }
+            $payload['additional_years'] = $additionalYearsPayload;
+        }
+
+        return $payload;
     }
 
     /**
@@ -150,89 +146,10 @@ final readonly class WorkspaceSnapshotSerializer
             }
 
             $staffRaw = $this->requireList($data, 'staff_members');
-            $staffMembers = [];
-            foreach ($staffRaw as $index => $memberRaw) {
-                if (!is_array($memberRaw)) {
-                    throw new InvalidWorkspaceArchiveException(sprintf('Mitarbeitereintrag #%d ist ungueltig.', $index));
-                }
-
-                $areaIdRaw = $this->optionalString($memberRaw, 'area_id');
-                $qualificationRaw = $this->optionalString($memberRaw, 'qualification');
-                $qualification = StaffQualification::Fachkraft;
-                if ($qualificationRaw !== null) {
-                    $parsedQualification = StaffQualification::tryFrom($qualificationRaw);
-                    if ($parsedQualification === null) {
-                        throw new InvalidWorkspaceArchiveException(sprintf('Ungueltige Qualifikation "%s".', $qualificationRaw));
-                    }
-                    $qualification = $parsedQualification;
-                }
-
-                $isKeyHolder = $this->optionalBool($memberRaw, 'is_key_holder', false);
-                $secondaryAreaIds = [];
-                if (array_key_exists('secondary_area_ids', $memberRaw) && $memberRaw['secondary_area_ids'] !== null) {
-                    foreach ($this->requireList($memberRaw, 'secondary_area_ids') as $secondaryRaw) {
-                        if (!is_string($secondaryRaw)) {
-                            throw new InvalidWorkspaceArchiveException('Ungueltige sekundaere Bereichs-ID in "secondary_area_ids".');
-                        }
-                        $secondaryAreaIds[] = AreaId::fromString($secondaryRaw);
-                    }
-                }
-
-                $countsAsQualifiedSpecialist = null;
-                if (array_key_exists('counts_as_qualified_specialist', $memberRaw) && $memberRaw['counts_as_qualified_specialist'] !== null) {
-                    if (!is_bool($memberRaw['counts_as_qualified_specialist'])) {
-                        throw new InvalidWorkspaceArchiveException('Feld "counts_as_qualified_specialist" muss ein Wahrheitswert oder null sein.');
-                    }
-                    $countsAsQualifiedSpecialist = $memberRaw['counts_as_qualified_specialist'];
-                }
-
-                $extended = StaffExtendedProfileCodec::decodeExtendedProfile($memberRaw);
-
-                $staffMembers[] = new StaffMemberRecord(
-                    id: StaffId::fromString($this->requireString($memberRaw, 'id')),
-                    displayName: $this->requireString($memberRaw, 'display_name'),
-                    personnelNumber: $this->optionalString($memberRaw, 'personnel_number'),
-                    areaId: $areaIdRaw !== null ? AreaId::fromString($areaIdRaw) : null,
-                    isMinor: $this->requireBool($memberRaw, 'is_minor'),
-                    weeklyWorkDays: $this->requireInt($memberRaw, 'weekly_work_days'),
-                    weeklyHours: $this->requireFloat($memberRaw, 'weekly_hours'),
-                    annualLeaveDays: $this->requireFloat($memberRaw, 'annual_leave_days'),
-                    carryoverLeaveDays: $this->requireFloat($memberRaw, 'carryover_leave_days'),
-                    overtimeCarryoverMinutes: $this->requireInt($memberRaw, 'overtime_carryover_minutes'),
-                    azvDays: $this->requireFloat($memberRaw, 'azv_days'),
-                    regenerationDays: $this->requireFloat($memberRaw, 'regeneration_days'),
-                    sortOrder: $this->requireInt($memberRaw, 'sort_order'),
-                    isActive: $this->requireBool($memberRaw, 'is_active'),
-                    qualification: $qualification,
-                    isKeyHolder: $isKeyHolder,
-                    secondaryAreaIds: $secondaryAreaIds,
-                    shortName: $this->optionalString($memberRaw, 'short_name'),
-                    birthDate: $this->optionalString($memberRaw, 'birth_date'),
-                    educationStatus: $extended['educationStatus'],
-                    educationSpecialization: $extended['educationSpecialization'],
-                    countsAsQualifiedSpecialist: $countsAsQualifiedSpecialist,
-                    entryDate: $this->optionalString($memberRaw, 'entry_date'),
-                    exitDate: $this->optionalString($memberRaw, 'exit_date'),
-                    contractEndDate: $extended['contractEndDate'],
-                    probationEndDate: $extended['probationEndDate'],
-                    additionalLeaveDays: $this->optionalFloat($memberRaw, 'additional_leave_days') ?? 0.0,
-                    contractPhases: $extended['contractPhases'],
-                    nonFacilityDayRule: $extended['nonFacilityDayRule'],
-                    kitaRoles: $extended['kitaRoles'],
-                    inactivePeriods: $extended['inactivePeriods'],
-                    qualifications: $extended['qualifications'],
-                );
-            }
+            $staffMembers = $this->staffMembersFromList($staffRaw);
 
             $weeksRaw = $this->requireList($data, 'weeks');
-            $weeks = [];
-            foreach ($weeksRaw as $index => $weekRaw) {
-                if (!is_array($weekRaw)) {
-                    throw new InvalidWorkspaceArchiveException(sprintf('Wocheneintrag #%d ist ungueltig.', $index));
-                }
-
-                $weeks[] = $this->weekFromArray($weekRaw);
-            }
+            $weeks = $this->weeksFromList($weeksRaw);
 
             $automationConfig = null;
             if (array_key_exists('automation', $data) && $data['automation'] !== null) {
@@ -265,6 +182,40 @@ final readonly class WorkspaceSnapshotSerializer
                 );
             }
 
+            /** @var array<int, WorkspaceYearData> $additionalYears */
+            $additionalYears = [];
+            if (array_key_exists('additional_years', $data) && $data['additional_years'] !== null) {
+                if (!is_array($data['additional_years'])) {
+                    throw new InvalidWorkspaceArchiveException('Feld "additional_years" muss ein Objekt sein.');
+                }
+
+                foreach ($data['additional_years'] as $yearKey => $bucketRaw) {
+                    if (!is_array($bucketRaw)) {
+                        throw new InvalidWorkspaceArchiveException(sprintf('Zusatzjahr "%s" ist ungueltig.', (string) $yearKey));
+                    }
+
+                    $bucketYear = array_key_exists('planning_year', $bucketRaw)
+                        ? $this->requireInt($bucketRaw, 'planning_year')
+                        : (int) $yearKey;
+                    $bucketStaff = $this->staffMembersFromList($this->optionalList($bucketRaw, 'staff_members'));
+                    $bucketWeeks = $this->weeksFromList($this->optionalList($bucketRaw, 'weeks'));
+                    $bucketAutomation = null;
+                    if (array_key_exists('automation', $bucketRaw) && $bucketRaw['automation'] !== null) {
+                        if (!is_array($bucketRaw['automation'])) {
+                            throw new InvalidWorkspaceArchiveException(sprintf('Feld "automation" in Zusatzjahr %d muss ein Objekt oder null sein.', $bucketYear));
+                        }
+                        $bucketAutomation = $this->automationConfigFromArray($bucketRaw['automation']);
+                    }
+
+                    $additionalYears[$bucketYear] = new WorkspaceYearData(
+                        planningYear: $bucketYear,
+                        staffMembers: $bucketStaff,
+                        weeks: $bucketWeeks,
+                        automationConfig: $bucketAutomation,
+                    );
+                }
+            }
+
             return new WorkspaceSnapshot(
                 facilityId: $facilityId,
                 planningYear: $planningYear,
@@ -278,6 +229,7 @@ final readonly class WorkspaceSnapshotSerializer
                 automationConfig: $automationConfig,
                 customQualifications: $customQualifications,
                 customKitaRoles: $customKitaRoles,
+                additionalYears: $additionalYears,
             );
         } catch (\InvalidArgumentException $exception) {
             throw new InvalidWorkspaceArchiveException($exception->getMessage(), 0, $exception);
@@ -787,6 +739,145 @@ final readonly class WorkspaceSnapshotSerializer
             fairnessPolicy: $fairnessPolicy,
             dayEventTemplates: $dayEventTemplates,
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function staffMemberToArray(StaffMemberRecord $staff): array
+    {
+        return [
+            'id' => $staff->id->toString(),
+            'display_name' => $staff->displayName,
+            'personnel_number' => $staff->personnelNumber,
+            'area_id' => $staff->areaId?->toString(),
+            'is_minor' => $staff->isMinor,
+            'weekly_work_days' => $staff->weeklyWorkDays,
+            'weekly_hours' => $staff->weeklyHours,
+            'annual_leave_days' => $staff->annualLeaveDays,
+            'carryover_leave_days' => $staff->carryoverLeaveDays,
+            'overtime_carryover_minutes' => $staff->overtimeCarryoverMinutes,
+            'azv_days' => $staff->azvDays,
+            'regeneration_days' => $staff->regenerationDays,
+            'sort_order' => $staff->sortOrder,
+            'is_active' => $staff->isActive,
+            'qualification' => $staff->qualification->value,
+            'is_key_holder' => $staff->isKeyHolder,
+            'secondary_area_ids' => array_map(
+                static fn (AreaId $areaId): string => $areaId->toString(),
+                $staff->secondaryAreaIds,
+            ),
+            'short_name' => $staff->shortName,
+            'birth_date' => $staff->birthDate,
+            'counts_as_qualified_specialist' => $staff->countsAsQualifiedSpecialist,
+            'entry_date' => $staff->entryDate,
+            'exit_date' => $staff->exitDate,
+            'additional_leave_days' => $staff->additionalLeaveDays,
+            ...StaffExtendedProfileCodec::encodeExtendedProfile($staff),
+        ];
+    }
+
+    /**
+     * @param list<mixed> $staffRaw
+     *
+     * @return list<StaffMemberRecord>
+     */
+    private function staffMembersFromList(array $staffRaw): array
+    {
+        $staffMembers = [];
+        foreach ($staffRaw as $index => $memberRaw) {
+            if (!is_array($memberRaw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Mitarbeitereintrag #%d ist ungueltig.', $index));
+            }
+
+            $areaIdRaw = $this->optionalString($memberRaw, 'area_id');
+            $qualificationRaw = $this->optionalString($memberRaw, 'qualification');
+            $qualification = StaffQualification::Fachkraft;
+            if ($qualificationRaw !== null) {
+                $parsedQualification = StaffQualification::tryFrom($qualificationRaw);
+                if ($parsedQualification === null) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltige Qualifikation "%s".', $qualificationRaw));
+                }
+                $qualification = $parsedQualification;
+            }
+
+            $isKeyHolder = $this->optionalBool($memberRaw, 'is_key_holder', false);
+            $secondaryAreaIds = [];
+            if (array_key_exists('secondary_area_ids', $memberRaw) && $memberRaw['secondary_area_ids'] !== null) {
+                foreach ($this->requireList($memberRaw, 'secondary_area_ids') as $secondaryRaw) {
+                    if (!is_string($secondaryRaw)) {
+                        throw new InvalidWorkspaceArchiveException('Ungueltige sekundaere Bereichs-ID in "secondary_area_ids".');
+                    }
+                    $secondaryAreaIds[] = AreaId::fromString($secondaryRaw);
+                }
+            }
+
+            $countsAsQualifiedSpecialist = null;
+            if (array_key_exists('counts_as_qualified_specialist', $memberRaw) && $memberRaw['counts_as_qualified_specialist'] !== null) {
+                if (!is_bool($memberRaw['counts_as_qualified_specialist'])) {
+                    throw new InvalidWorkspaceArchiveException('Feld "counts_as_qualified_specialist" muss ein Wahrheitswert oder null sein.');
+                }
+                $countsAsQualifiedSpecialist = $memberRaw['counts_as_qualified_specialist'];
+            }
+
+            $extended = StaffExtendedProfileCodec::decodeExtendedProfile($memberRaw);
+
+            $staffMembers[] = new StaffMemberRecord(
+                id: StaffId::fromString($this->requireString($memberRaw, 'id')),
+                displayName: $this->requireString($memberRaw, 'display_name'),
+                personnelNumber: $this->optionalString($memberRaw, 'personnel_number'),
+                areaId: $areaIdRaw !== null ? AreaId::fromString($areaIdRaw) : null,
+                isMinor: $this->requireBool($memberRaw, 'is_minor'),
+                weeklyWorkDays: $this->requireInt($memberRaw, 'weekly_work_days'),
+                weeklyHours: $this->requireFloat($memberRaw, 'weekly_hours'),
+                annualLeaveDays: $this->requireFloat($memberRaw, 'annual_leave_days'),
+                carryoverLeaveDays: $this->requireFloat($memberRaw, 'carryover_leave_days'),
+                overtimeCarryoverMinutes: $this->requireInt($memberRaw, 'overtime_carryover_minutes'),
+                azvDays: $this->requireFloat($memberRaw, 'azv_days'),
+                regenerationDays: $this->requireFloat($memberRaw, 'regeneration_days'),
+                sortOrder: $this->requireInt($memberRaw, 'sort_order'),
+                isActive: $this->requireBool($memberRaw, 'is_active'),
+                qualification: $qualification,
+                isKeyHolder: $isKeyHolder,
+                secondaryAreaIds: $secondaryAreaIds,
+                shortName: $this->optionalString($memberRaw, 'short_name'),
+                birthDate: $this->optionalString($memberRaw, 'birth_date'),
+                educationStatus: $extended['educationStatus'],
+                educationSpecialization: $extended['educationSpecialization'],
+                countsAsQualifiedSpecialist: $countsAsQualifiedSpecialist,
+                entryDate: $this->optionalString($memberRaw, 'entry_date'),
+                exitDate: $this->optionalString($memberRaw, 'exit_date'),
+                contractEndDate: $extended['contractEndDate'],
+                probationEndDate: $extended['probationEndDate'],
+                additionalLeaveDays: $this->optionalFloat($memberRaw, 'additional_leave_days') ?? 0.0,
+                contractPhases: $extended['contractPhases'],
+                nonFacilityDayRule: $extended['nonFacilityDayRule'],
+                kitaRoles: $extended['kitaRoles'],
+                inactivePeriods: $extended['inactivePeriods'],
+                qualifications: $extended['qualifications'],
+            );
+        }
+
+        return $staffMembers;
+    }
+
+    /**
+     * @param list<mixed> $weeksRaw
+     *
+     * @return list<WeekScheduleRecord>
+     */
+    private function weeksFromList(array $weeksRaw): array
+    {
+        $weeks = [];
+        foreach ($weeksRaw as $index => $weekRaw) {
+            if (!is_array($weekRaw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Wocheneintrag #%d ist ungueltig.', $index));
+            }
+
+            $weeks[] = $this->weekFromArray($weekRaw);
+        }
+
+        return $weeks;
     }
 
     /**
