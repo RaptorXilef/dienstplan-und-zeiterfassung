@@ -20,7 +20,9 @@ final readonly class NotificationMailPolicy
         return match ($type) {
             NotificationType::ShiftSwapRequested,
             NotificationType::ShiftAdjustmentRequested,
-            NotificationType::TimeRecordEditConfirmationRequired => MailTriggerType::Notifications,
+            NotificationType::TimeRecordEditConfirmationRequired,
+            NotificationType::OvertimeCreditGranted,
+            NotificationType::OvertimeCreditRevoked => MailTriggerType::Notifications,
             NotificationType::ShiftSwapApproved,
             NotificationType::ShiftSwapRejected,
             NotificationType::ShiftAdjustmentApproved,

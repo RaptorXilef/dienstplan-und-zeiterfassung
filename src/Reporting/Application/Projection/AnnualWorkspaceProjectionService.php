@@ -11,6 +11,7 @@ use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\ResolvedWeekContract;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
@@ -93,9 +94,27 @@ final readonly class AnnualWorkspaceProjectionService
 
         /** @var array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber */
         $weeksByYearAndNumber = [];
+        $periodStartIso = $period->startIso();
+        $periodEndIso = $period->endIso();
+        /** @var array<string, true> $seenCreditIds */
+        $seenCreditIds = [];
+        /** @var array<string, list<OvertimeCreditRecord>> $overtimeCreditsByStaff */
+        $overtimeCreditsByStaff = [];
         foreach ($effectiveSnapshots as $yearKey => $yearSnapshot) {
             foreach ($yearSnapshot->weeks as $weekRecord) {
                 $weeksByYearAndNumber[$yearKey][$weekRecord->weekNumber] = $weekRecord;
+            }
+            foreach ($yearSnapshot->overtimeCredits as $credit) {
+                if (isset($seenCreditIds[$credit->id])) {
+                    continue;
+                }
+                $seenCreditIds[$credit->id] = true;
+
+                if ($credit->creditDate < $periodStartIso || $credit->creditDate > $periodEndIso) {
+                    continue;
+                }
+
+                $overtimeCreditsByStaff[$credit->staffId][] = $credit;
             }
         }
 
@@ -127,6 +146,7 @@ final readonly class AnnualWorkspaceProjectionService
                 weeksByYearAndNumber: $weeksByYearAndNumber,
                 breakMode: $breakMode,
                 trackedDaysByDate: $trackedByStaffAndDate[$staff->id->toString()] ?? [],
+                periodOvertimeCredits: $overtimeCreditsByStaff[$staff->id->toString()] ?? [],
             );
         }
 
@@ -165,6 +185,7 @@ final readonly class AnnualWorkspaceProjectionService
      * @param list<IsoWeek>                              $periodWeeks
      * @param array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber
      * @param array<string, TrackedDaySummary>           $trackedDaysByDate
+     * @param list<OvertimeCreditRecord>                 $periodOvertimeCredits
      */
     private function projectEmployeeAcrossWeeks(
         StaffMemberRecord $staff,
@@ -173,7 +194,37 @@ final readonly class AnnualWorkspaceProjectionService
         array $weeksByYearAndNumber,
         BreakCalculationMode $breakMode,
         array $trackedDaysByDate = [],
+        array $periodOvertimeCredits = [],
     ): EmployeeAnnualProjection {
+        $sortedCredits = $periodOvertimeCredits;
+        usort(
+            $sortedCredits,
+            static fn (OvertimeCreditRecord $left, OvertimeCreditRecord $right): int => [$left->creditDate, $left->grantedAt->getTimestamp(), $left->id] <=> [$right->creditDate, $right->grantedAt->getTimestamp(), $right->id],
+        );
+
+        /** @var array<string, true> $periodWeekKeys */
+        $periodWeekKeys = [];
+        foreach ($periodWeeks as $periodWeek) {
+            $periodWeekKeys[sprintf('%04d-%02d', $periodWeek->year, $periodWeek->week)] = true;
+        }
+
+        /** @var array<string, int> $creditMinutesByIsoWeek */
+        $creditMinutesByIsoWeek = [];
+        $boundaryCreditMinutes = 0;
+        $totalOvertimeCreditMinutes = 0;
+        foreach ($sortedCredits as $credit) {
+            if (!$credit->isActive()) {
+                continue;
+            }
+            $totalOvertimeCreditMinutes += $credit->minutes;
+            $creditWeekKey = sprintf('%04d-%02d', $credit->isoYear(), $credit->isoWeek());
+            if (isset($periodWeekKeys[$creditWeekKey])) {
+                $creditMinutesByIsoWeek[$creditWeekKey] = ($creditMinutesByIsoWeek[$creditWeekKey] ?? 0) + $credit->minutes;
+            } else {
+                $boundaryCreditMinutes += $credit->minutes;
+            }
+        }
+
         $startOvertimeBalance = Minutes::fromInt($staff->overtimeCarryoverMinutes);
         $startAccounts = new RollingAccounts(
             vacationDays: round($staff->annualLeaveDays + $staff->additionalLeaveDays + $staff->carryoverLeaveDays, 2),
@@ -181,7 +232,7 @@ final readonly class AnnualWorkspaceProjectionService
             regenerationDays: round($staff->regenerationDays, 2),
         );
 
-        $runningOvertime = $startOvertimeBalance;
+        $runningOvertime = $startOvertimeBalance->add(Minutes::fromInt($boundaryCreditMinutes));
         $runningAccounts = $startAccounts;
         $runningCounters = new AnnualCounters();
 
@@ -268,6 +319,7 @@ final readonly class AnnualWorkspaceProjectionService
                 ? $employeeRow->weeklyWorkDaysOverride
                 : $resolvedWeek->baseWeeklyWorkDays;
 
+            $weekKey = sprintf('%04d-%02d', $weekYear, $weekNumber);
             $weekResult = $this->weeklyCalculator->calculate(new WeeklyCalculationInput(
                 baseWorkdays: $baseWorkdays,
                 contractWeeklyHours: $resolvedWeek->averageWeeklyHours,
@@ -277,6 +329,7 @@ final readonly class AnnualWorkspaceProjectionService
                 previousOvertimeBalance: $runningOvertime,
                 previousAccounts: $runningAccounts,
                 previousCounters: $runningCounters,
+                overtimeCreditMinutes: $creditMinutesByIsoWeek[$weekKey] ?? 0,
             ));
 
             $runningOvertime = $weekResult->newOvertimeBalance;
@@ -370,6 +423,8 @@ final readonly class AnnualWorkspaceProjectionService
             startAccounts: $startAccounts,
             endAccounts: $runningAccounts,
             annualCounters: $runningCounters,
+            totalOvertimeCreditTime: Minutes::fromInt($totalOvertimeCreditMinutes),
+            overtimeCredits: $sortedCredits,
         );
     }
 

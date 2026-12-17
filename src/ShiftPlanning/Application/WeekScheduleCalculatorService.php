@@ -178,11 +178,42 @@ final readonly class WeekScheduleCalculatorService
         }
 
         $periodWeeksBeforeTarget = [];
+        $periodWeeksIncludedKeys = [];
         foreach ($activePeriod->isoWeeks() as $periodWeek) {
-            if ([$periodWeek->year, $periodWeek->week] >= [$isoWeek->year, $isoWeek->week]) {
-                break;
+            $periodWeeksIncludedKeys[sprintf('%04d-%02d', $periodWeek->year, $periodWeek->week)] = true;
+            if ([$periodWeek->year, $periodWeek->week] < [$isoWeek->year, $isoWeek->week]) {
+                $periodWeeksBeforeTarget[] = $periodWeek;
             }
-            $periodWeeksBeforeTarget[] = $periodWeek;
+        }
+
+        // Collect active overtime credits within the active AnnualSummaryPeriod (deduplicated by ID)
+        $periodStartIso = $activePeriod->startIso();
+        $periodEndIso = $activePeriod->endIso();
+        $targetWeekEndIso = $isoWeek->sunday()->format('Y-m-d');
+        /** @var array<string, true> $seenCreditIds */
+        $seenCreditIds = [];
+        /** @var array<string, array<string, int>> $creditMinutesByStaffAndIsoWeek */
+        $creditMinutesByStaffAndIsoWeek = [];
+        /** @var array<string, int> $boundaryOpeningCreditMinutesByStaff */
+        $boundaryOpeningCreditMinutesByStaff = [];
+        foreach ($effectiveSnapshotsByYear as $yearSnapshot) {
+            foreach ($yearSnapshot->overtimeCredits as $credit) {
+                if (isset($seenCreditIds[$credit->id]) || !$credit->isActive()) {
+                    continue;
+                }
+                $seenCreditIds[$credit->id] = true;
+
+                if ($credit->creditDate < $periodStartIso || $credit->creditDate > $periodEndIso) {
+                    continue;
+                }
+
+                $creditWeekKey = sprintf('%04d-%02d', $credit->isoYear(), $credit->isoWeek());
+                if (isset($periodWeeksIncludedKeys[$creditWeekKey])) {
+                    $creditMinutesByStaffAndIsoWeek[$credit->staffId][$creditWeekKey] = ($creditMinutesByStaffAndIsoWeek[$credit->staffId][$creditWeekKey] ?? 0) + $credit->minutes;
+                } elseif ($credit->creditDate <= $targetWeekEndIso) {
+                    $boundaryOpeningCreditMinutesByStaff[$credit->staffId] = ($boundaryOpeningCreditMinutesByStaff[$credit->staffId] ?? 0) + $credit->minutes;
+                }
+            }
         }
 
         $knownEmployeeNames = array_map(
@@ -228,7 +259,9 @@ final readonly class WeekScheduleCalculatorService
             }
 
             $openingStaff = $periodAnchorStaffById[$staffIdString] ?? $staff;
-            $overtimeBalance = Minutes::fromInt($openingStaff->overtimeCarryoverMinutes);
+            $overtimeBalance = Minutes::fromInt(
+                $openingStaff->overtimeCarryoverMinutes + ($boundaryOpeningCreditMinutesByStaff[$staffIdString] ?? 0),
+            );
             $accounts = new RollingAccounts(
                 vacationDays: round($openingStaff->annualLeaveDays + $openingStaff->additionalLeaveDays + $openingStaff->carryoverLeaveDays, 2),
                 azvDays: $openingStaff->azvDays,
@@ -241,6 +274,7 @@ final readonly class WeekScheduleCalculatorService
                 $resolvedPastWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $weekIso->monday());
                 $weekNotices = $weeksByYearAndNumber[$weekIso->year][$weekIso->week]->facilityDayNotices ?? [];
                 $weekRow = $rowsByYearWeekAndStaff[$weekIso->year][$weekIso->week][$staffIdString] ?? null;
+                $pastWeekKey = sprintf('%04d-%02d', $weekIso->year, $weekIso->week);
 
                 $weekResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
                     baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $resolvedPastWeek->baseWeeklyWorkDays,
@@ -251,6 +285,7 @@ final readonly class WeekScheduleCalculatorService
                     previousOvertimeBalance: $overtimeBalance,
                     previousAccounts: $accounts,
                     previousCounters: $counters,
+                    overtimeCreditMinutes: $creditMinutesByStaffAndIsoWeek[$staffIdString][$pastWeekKey] ?? 0,
                 ));
 
                 $overtimeBalance = $weekResult->newOvertimeBalance;
@@ -296,6 +331,7 @@ final readonly class WeekScheduleCalculatorService
                 $extraRowVisible = $targetPersistedRow->extraRowVisible ?? false;
             }
 
+            $targetWeekKey = sprintf('%04d-%02d', $isoWeek->year, $isoWeek->week);
             $targetResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
                 baseWorkdays: $weeklyWorkDaysOverride ?? $resolvedTargetWeek->baseWeeklyWorkDays,
                 contractWeeklyHours: $resolvedTargetWeek->averageWeeklyHours,
@@ -305,6 +341,7 @@ final readonly class WeekScheduleCalculatorService
                 previousOvertimeBalance: $overtimeBalance,
                 previousAccounts: $accounts,
                 previousCounters: $counters,
+                overtimeCreditMinutes: $creditMinutesByStaffAndIsoWeek[$staffIdString][$targetWeekKey] ?? 0,
             ));
 
             [$prevWeekLastDayEnd, $prevWeekLastDayOfWeek] = $this->extractPreviousWeekLastShiftEnd(
@@ -1245,6 +1282,12 @@ final readonly class WeekScheduleCalculatorService
             remainingPlannableStatus: $remainingPlannableStatus,
             additionalLeaveDays: $canViewBalances ? $staff->additionalLeaveDays : null,
             isWholeWeekInactive: $resolvedWeek->isWholeWeekInactive,
+            weeklyOvertimeCreditMinutes: ($canViewBalances && $balanceResult->overtimeCredit->isPositive())
+                ? $balanceResult->overtimeCredit->toInt()
+                : null,
+            weeklyOvertimeCreditFormatted: ($canViewBalances && $balanceResult->overtimeCredit->isPositive())
+                ? $balanceResult->overtimeCredit->formatSigned()
+                : null,
         );
     }
 

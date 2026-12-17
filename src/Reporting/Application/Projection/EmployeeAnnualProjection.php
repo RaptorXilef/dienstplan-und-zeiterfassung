@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\Projection;
 
+use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\Minutes;
 use App\ShiftPlanning\Domain\AnnualCounters;
@@ -15,6 +16,7 @@ final readonly class EmployeeAnnualProjection
     /**
      * @param array<string, ProjectedDay>     $daysByIsoDate
      * @param array<int, WeeklyBalanceResult> $weeklyResults
+     * @param list<OvertimeCreditRecord>      $overtimeCredits
      */
     public function __construct(
         public StaffMemberRecord $staff,
@@ -28,6 +30,8 @@ final readonly class EmployeeAnnualProjection
         public RollingAccounts $startAccounts,
         public RollingAccounts $endAccounts,
         public AnnualCounters $annualCounters,
+        public Minutes $totalOvertimeCreditTime = new Minutes(0),
+        public array $overtimeCredits = [],
     ) {
     }
 }

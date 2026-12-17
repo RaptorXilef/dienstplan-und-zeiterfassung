@@ -8,12 +8,15 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
+use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
 use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
@@ -37,6 +40,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         private TimeRecordRevisionRepositoryInterface $revisionRepository,
         private ClockInterface $clock,
         private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
+        private ?OvertimeCreditRepositoryInterface $overtimeCreditRepository = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
@@ -69,6 +73,31 @@ final readonly class LoadEmployeeClockDashboardHandler
             ? $this->resolveStaffMember($query->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear)
             : null;
         $linkedStaffDisplayName = $linkedStaffMember?->displayName;
+        $activePeriod = $facility->annualSummaryCutoffDate->resolvePeriodForDate($today);
+        $ownOvertimeCredits = [];
+        $ownOvertimeCreditTotalMinutes = 0;
+
+        if ($linkedStaffId !== null && $this->overtimeCreditRepository !== null) {
+            $displayTimezone = new \DateTimeZone('Europe/Berlin');
+            $ownStaffName = $linkedStaffDisplayName ?? $query->actor->getDisplayName();
+            $ownCreditRecords = $this->overtimeCreditRepository->findByFacility(
+                facilityId: $query->facilityId,
+                fromDateIso: $activePeriod->startIso(),
+                toDateIso: $activePeriod->endIso(),
+                staffId: $linkedStaffId,
+            );
+            foreach ($ownCreditRecords as $creditRecord) {
+                if ($creditRecord->isActive()) {
+                    $ownOvertimeCreditTotalMinutes += $creditRecord->minutes;
+                }
+                $ownOvertimeCredits[] = OvertimeCreditItemView::fromRecord(
+                    record: $creditRecord,
+                    staffDisplayName: $ownStaffName,
+                    displayTimezone: $displayTimezone,
+                );
+            }
+        }
+        $ownOvertimeCreditTotalFormatted = Minutes::fromInt($ownOvertimeCreditTotalMinutes)->formatSigned();
 
         if (!$isEnabled || $linkedStaffId === null) {
             return new EmployeeClockDashboardView(
@@ -93,6 +122,10 @@ final readonly class LoadEmployeeClockDashboardHandler
                 canCheckOut: false,
                 pendingConfirmations: [],
                 recentRecords: [],
+                ownOvertimeCredits: $ownOvertimeCredits,
+                ownOvertimeCreditTotalMinutes: $ownOvertimeCreditTotalMinutes,
+                ownOvertimeCreditTotalFormatted: $ownOvertimeCreditTotalFormatted,
+                ownOvertimeCreditPeriodLabel: $activePeriod->displayLabel,
             );
         }
 
@@ -305,6 +338,10 @@ final readonly class LoadEmployeeClockDashboardHandler
             canAdjustSameDayBilling: $sameDayBillingBounds !== null,
             sameDayBillingBounds: $sameDayBillingBounds,
             upcomingScheduleSummary: $upcomingScheduleSummary,
+            ownOvertimeCredits: $ownOvertimeCredits,
+            ownOvertimeCreditTotalMinutes: $ownOvertimeCreditTotalMinutes,
+            ownOvertimeCreditTotalFormatted: $ownOvertimeCreditTotalFormatted,
+            ownOvertimeCreditPeriodLabel: $activePeriod->displayLabel,
         );
     }
 

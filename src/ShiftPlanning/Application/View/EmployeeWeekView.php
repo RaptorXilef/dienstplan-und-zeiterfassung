@@ -45,6 +45,8 @@ final readonly class EmployeeWeekView
         public ?string $remainingPlannableStatus = null,
         public ?float $additionalLeaveDays = null,
         public bool $isWholeWeekInactive = false,
+        public ?int $weeklyOvertimeCreditMinutes = null,
+        public ?string $weeklyOvertimeCreditFormatted = null,
     ) {
     }
 
@@ -82,6 +84,8 @@ final readonly class EmployeeWeekView
             'weeklyActualFormatted' => $this->weeklyActualFormatted,
             'weeklyDeltaMinutes' => $this->weeklyDeltaMinutes,
             'weeklyDeltaFormatted' => $this->weeklyDeltaFormatted,
+            'weeklyOvertimeCreditMinutes' => $this->weeklyOvertimeCreditMinutes,
+            'weeklyOvertimeCreditFormatted' => $this->weeklyOvertimeCreditFormatted,
             'remainingPlannableMinutes' => $this->remainingPlannableMinutes,
             'remainingPlannableLabel' => $this->remainingPlannableLabel,
             'remainingPlannableStatus' => $this->remainingPlannableStatus,

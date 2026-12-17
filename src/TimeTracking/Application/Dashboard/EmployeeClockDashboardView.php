@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\TimeTracking\EmployeeUpcomingScheduleSummary;
+use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
 use App\TimeTracking\Application\View\TimeRecordView;
 use App\TimeTracking\Domain\CheckInBillingPrompt;
 use App\TimeTracking\Domain\CheckOutBillingPrompt;
@@ -18,11 +19,12 @@ use App\TimeTracking\Domain\TimeTrackingReasonPresets;
 final readonly class EmployeeClockDashboardView
 {
     /**
-     * @param list<TimeRecordView> $pendingConfirmations
-     * @param list<TimeRecordView> $recentRecords
-     * @param list<string>         $earlyCheckInReasonPresets
-     * @param list<string>         $lateCheckOutReasonPresets
-     * @param list<string>         $sameDayAdjustmentReasonPresets
+     * @param list<TimeRecordView>         $pendingConfirmations
+     * @param list<TimeRecordView>         $recentRecords
+     * @param list<string>                 $earlyCheckInReasonPresets
+     * @param list<string>                 $lateCheckOutReasonPresets
+     * @param list<string>                 $sameDayAdjustmentReasonPresets
+     * @param list<OvertimeCreditItemView> $ownOvertimeCredits
      */
     public function __construct(
         public string $facilityId,
@@ -60,6 +62,10 @@ final readonly class EmployeeClockDashboardView
         public array $lateCheckOutReasonPresets = TimeTrackingReasonPresets::LATE_CHECK_OUT,
         public array $sameDayAdjustmentReasonPresets = TimeTrackingReasonPresets::SAME_DAY_ADJUSTMENT,
         public ?EmployeeUpcomingScheduleSummary $upcomingScheduleSummary = null,
+        public array $ownOvertimeCredits = [],
+        public int $ownOvertimeCreditTotalMinutes = 0,
+        public string $ownOvertimeCreditTotalFormatted = '+00:00',
+        public ?string $ownOvertimeCreditPeriodLabel = null,
     ) {
     }
 }

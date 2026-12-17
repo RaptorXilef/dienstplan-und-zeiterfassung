@@ -60,6 +60,8 @@ enum SecurityAuditAction: string
     case UserRetentionAnonymized = 'user.retention_anonymized';
     case RetentionRunExecuted = 'system.retention_run_executed';
     case CronTokenRejected = 'cron.token_rejected';
+    case OvertimeCreditGranted = 'overtime_credit.granted';
+    case OvertimeCreditRevoked = 'overtime_credit.revoked';
 
     public function label(): string
     {
@@ -118,6 +120,8 @@ enum SecurityAuditAction: string
             self::UserRetentionAnonymized => 'Benutzerkonto nach Aufbewahrungsfrist anonymisiert',
             self::RetentionRunExecuted => 'Aufbewahrungspruefung fuer Benutzerkonten ausgefuehrt',
             self::CronTokenRejected => 'Cron-Token abgelehnt',
+            self::OvertimeCreditGranted => 'Manuelle Mehrzeit-Gutschrift durch Leitung vergeben',
+            self::OvertimeCreditRevoked => 'Manuelle Mehrzeit-Gutschrift durch Leitung storniert',
         };
     }
 }

@@ -6,8 +6,10 @@ namespace App\WorkspaceStorage\Infrastructure\Archive;
 
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
+use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Contracts\Workspace\WorkspaceYearData;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecInterface
@@ -318,6 +320,26 @@ final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecIn
             $snapshot->areas,
         );
 
+        $targetFacilityIdString = $targetFacilityId->toString();
+        $reboundCredits = array_map(
+            static fn (OvertimeCreditRecord $credit): OvertimeCreditRecord => $credit->withFacilityId($targetFacilityIdString),
+            $snapshot->overtimeCredits,
+        );
+
+        $reboundAdditionalYears = [];
+        foreach ($snapshot->additionalYears as $year => $bucket) {
+            $reboundAdditionalYears[$year] = new WorkspaceYearData(
+                planningYear: $bucket->planningYear,
+                staffMembers: $bucket->staffMembers,
+                weeks: $bucket->weeks,
+                automationConfig: $bucket->automationConfig,
+                overtimeCredits: array_map(
+                    static fn (OvertimeCreditRecord $credit): OvertimeCreditRecord => $credit->withFacilityId($targetFacilityIdString),
+                    $bucket->overtimeCredits,
+                ),
+            );
+        }
+
         return new WorkspaceSnapshot(
             facilityId: $targetFacilityId,
             planningYear: $snapshot->planningYear,
@@ -331,7 +353,8 @@ final readonly class ZipWorkspaceArchiveCodec implements WorkspaceArchiveCodecIn
             automationConfig: $snapshot->automationConfig,
             customQualifications: $snapshot->customQualifications,
             customKitaRoles: $snapshot->customKitaRoles,
-            additionalYears: $snapshot->additionalYears,
+            additionalYears: $reboundAdditionalYears,
+            overtimeCredits: $reboundCredits,
         );
     }
 }

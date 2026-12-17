@@ -48,6 +48,13 @@
                 {% if active == 'time_tracking' %}aria-current="page"{% endif %}
             >Stempeluhr</a>
         {% endif %}
+        {% if subnav.overtimeCredits %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_overtime_credits_index', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'overtime_credits' %}aria-current="page"{% endif %}
+            >Mehrzeit-Gutschriften</a>
+        {% endif %}
         {% if subnav.requests %}
             <a
                 class="facility-subnav-link"

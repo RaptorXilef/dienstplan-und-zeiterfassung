@@ -83,6 +83,7 @@ final class FacilitySubnavExtension extends AbstractExtension
                 && $this->authorizationChecker->isGranted(Permission::DayEventSubmitOwn->value, $subject),
             timeTracking: $timeTrackingAvailable && ($canClockOwn || $showTimeTrackingOverviewOnly),
             timeTrackingOverviewOnly: $timeTrackingAvailable && $showTimeTrackingOverviewOnly,
+            overtimeCredits: $this->authorizationChecker->isGranted(Permission::OvertimeCreditManage->value, $subject),
             reports: $canViewFacility,
             requests: $this->authorizationChecker->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                 || $this->authorizationChecker->isGranted(Permission::AbsenceRequestManage->value, $subject),

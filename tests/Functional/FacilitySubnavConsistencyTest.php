@@ -75,6 +75,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Tausch & Vertretung',
             'Berichte',
             'Stempeluhr',
+            'Mehrzeit-Gutschriften',
             'Antraege',
             'Automatisierung',
             'Mitarbeitende',
@@ -98,6 +99,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/workspace', $id),
             sprintf('/facilities/%s/time-tracking', $id),
             sprintf('/facilities/%s/time-tracking/overview', $id),
+            sprintf('/facilities/%s/overtime-credits', $id),
             sprintf('/facilities/%s/settings', $id),
             sprintf('/accounts?facility=%s', $id),
         ];
@@ -199,6 +201,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             );
             self::assertSame($expectedLinks, $actualLinks, sprintf('Employee subnav mismatch on %s', $url));
             self::assertNotContains('Automatisierung', $actualLinks);
+            self::assertNotContains('Mehrzeit-Gutschriften', $actualLinks);
             self::assertNotContains('Mitarbeitende', $actualLinks);
             self::assertNotContains('Benutzerkonten', $actualLinks);
             self::assertNotContains('Einstellungen', $actualLinks);

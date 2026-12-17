@@ -760,6 +760,9 @@
                                                     {% if row.weeklyDeltaFormatted is not null %}
                                                         <div class="text-muted">KW: <span data-metric="weeklyDelta">{{ row.weeklyDeltaFormatted }}</span></div>
                                                     {% endif %}
+                                                    {% if row.weeklyOvertimeCreditMinutes is not null and row.weeklyOvertimeCreditMinutes > 0 and row.weeklyOvertimeCreditFormatted is not null %}
+                                                        <div class="schedule-overtime-credit-badge" data-metric="weeklyOvertimeCredit">{{ row.weeklyOvertimeCreditFormatted }} h Mehrzeit-Gutschrift</div>
+                                                    {% endif %}
                                                 {% else %}
                                                     <span class="text-muted">-</span>
                                                 {% endif %}

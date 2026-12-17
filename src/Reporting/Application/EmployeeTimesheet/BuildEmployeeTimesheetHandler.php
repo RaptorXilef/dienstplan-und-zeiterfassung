@@ -158,6 +158,7 @@ final readonly class BuildEmployeeTimesheetHandler
         // Compute carryover from the start of the active annual period up to the end of (month - 1)
         $periodStartIso = $period->startIso();
         $monthStartIso = $firstDayOfMonth->format('Y-m-d');
+        $nextMonthStartIso = $firstDayOfNextMonth->format('Y-m-d');
         $carryoverMinutes = $employee->staff->overtimeCarryoverMinutes;
 
         if ($monthStartIso > $periodStartIso) {
@@ -171,6 +172,46 @@ final readonly class BuildEmployeeTimesheetHandler
 
                 $carryoverMinutes += $projectedDay->dailyDelta->toInt();
             }
+        }
+
+        $displayTimezone = new \DateTimeZone('Europe/Berlin');
+        /** @var array<string, int> $activeCreditMinutesByDate */
+        $activeCreditMinutesByDate = [];
+        /** @var list<TimesheetOvertimeCreditView> $monthCreditViews */
+        $monthCreditViews = [];
+        $totalOvertimeCreditMinutes = 0;
+
+        foreach ($employee->overtimeCredits as $credit) {
+            if ($credit->creditDate >= $periodStartIso && $credit->creditDate < $monthStartIso) {
+                $carryoverMinutes += $credit->effectiveMinutes();
+                continue;
+            }
+
+            if ($credit->creditDate < $monthStartIso || $credit->creditDate >= $nextMonthStartIso) {
+                continue;
+            }
+
+            if ($credit->isActive()) {
+                $activeCreditMinutesByDate[$credit->creditDate] = ($activeCreditMinutesByDate[$credit->creditDate] ?? 0) + $credit->minutes;
+                $totalOvertimeCreditMinutes += $credit->minutes;
+            }
+
+            $creditMinutes = Minutes::fromInt($credit->minutes);
+            $monthCreditViews[] = new TimesheetOvertimeCreditView(
+                id: $credit->id,
+                creditDateIso: $credit->creditDate,
+                creditDateLabel: $credit->creditDateGerman(),
+                minutes: $credit->minutes,
+                formattedSignedDuration: $creditMinutes->formatSigned(),
+                decimalHours: $creditMinutes->toDecimalHours(2),
+                reason: $credit->reason,
+                grantedByName: $credit->grantedByName,
+                grantedAtFormatted: $credit->grantedAt->setTimezone($displayTimezone)->format('d.m.Y H:i'),
+                isActive: $credit->isActive(),
+                revokedAtFormatted: $credit->revokedAt?->setTimezone($displayTimezone)->format('d.m.Y H:i'),
+                revokedByName: $credit->revokedByName,
+                revocationReason: $credit->revocationReason,
+            );
         }
 
         $carryover = Minutes::fromInt($carryoverMinutes);
@@ -204,7 +245,10 @@ final readonly class BuildEmployeeTimesheetHandler
                     || $projected->employeeTimesheetNote !== null
                 );
 
+            $dayCreditMinutes = $activeCreditMinutesByDate[$isoDate] ?? 0;
+
             if ($isWeekend && !$hasWeekendActivity) {
+                $runningMinutes += $dayCreditMinutes;
                 $dayViews[] = new TimesheetDayView(
                     dayOfMonth: $dayOfMonth,
                     isoDate: $isoDate,
@@ -247,7 +291,7 @@ final readonly class BuildEmployeeTimesheetHandler
             $delta = $projected !== null ? $projected->dailyDelta : Minutes::zero();
             $manualCorrection = $projected !== null ? $projected->manualCorrectionTime : Minutes::zero();
 
-            $runningMinutes += $delta->toInt();
+            $runningMinutes += $delta->toInt() + $dayCreditMinutes;
             $running = Minutes::fromInt($runningMinutes);
 
             $totalTargetMinutes += $target->toInt();
@@ -316,6 +360,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $closingOvertime = Minutes::fromInt($runningMinutes);
         $totalTarget = Minutes::fromInt($totalTargetMinutes);
         $totalNet = Minutes::fromInt($totalNetMinutes);
+        $totalOvertimeCredit = Minutes::fromInt($totalOvertimeCreditMinutes);
 
         $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
         $selectableStaff = [];
@@ -370,6 +415,10 @@ final readonly class BuildEmployeeTimesheetHandler
             usesTrackedTime: $useTrackedTime,
             canEditEmployeeRemarks: $canEditEmployeeRemarks,
             availableYears: $availableYears,
+            overtimeCredits: $monthCreditViews,
+            totalOvertimeCreditMinutes: $totalOvertimeCredit->toInt(),
+            totalOvertimeCreditFormatted: $totalOvertimeCredit->formatSigned(),
+            totalOvertimeCreditDecimal: $totalOvertimeCredit->toDecimalHours(2),
         );
     }
 

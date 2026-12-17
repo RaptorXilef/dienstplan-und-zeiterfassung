@@ -90,6 +90,7 @@ final readonly class MultiYearReportingWorkspaceResolver
                     automationConfig: $endYearSnapshot !== null ? $endYearSnapshot->automationConfig : $fallback->automationConfig,
                     customQualifications: $facility->customQualifications,
                     customKitaRoles: $facility->customKitaRoles,
+                    overtimeCredits: $endYearSnapshot !== null ? $endYearSnapshot->overtimeCredits : [],
                 );
                 $anyLoaded = true;
             } elseif ($endYearSnapshot !== null) {
@@ -181,6 +182,7 @@ final readonly class MultiYearReportingWorkspaceResolver
             automationConfig: $snapshot->automationConfig ?? $fallback->automationConfig,
             customQualifications: $snapshot->customQualifications,
             customKitaRoles: $snapshot->customKitaRoles,
+            overtimeCredits: $snapshot->overtimeCredits,
         );
     }
 

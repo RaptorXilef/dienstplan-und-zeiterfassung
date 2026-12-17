@@ -13,6 +13,7 @@ final readonly class EmployeeTimesheetView
      * @param list<TimesheetDayView>                       $days
      * @param list<array{id: string, displayName: string}> $selectableStaff
      * @param list<int>                                    $availableYears
+     * @param list<TimesheetOvertimeCreditView>            $overtimeCredits
      */
     public function __construct(
         public string $facilityId,
@@ -56,6 +57,10 @@ final readonly class EmployeeTimesheetView
         public bool $usesTrackedTime = false,
         public bool $canEditEmployeeRemarks = false,
         public array $availableYears = [],
+        public array $overtimeCredits = [],
+        public int $totalOvertimeCreditMinutes = 0,
+        public string $totalOvertimeCreditFormatted = '+00:00',
+        public float $totalOvertimeCreditDecimal = 0.0,
     ) {
     }
 }

@@ -19,6 +19,8 @@ enum NotificationType: string
     case TimeRecordEditConfirmationRequired = 'time_record_edit_confirmation_required';
     case OwnScheduleChanged = 'own_schedule_changed';
     case SchedulePublished = 'schedule_published';
+    case OvertimeCreditGranted = 'overtime_credit_granted';
+    case OvertimeCreditRevoked = 'overtime_credit_revoked';
 
     public function label(): string
     {
@@ -36,6 +38,8 @@ enum NotificationType: string
             self::TimeRecordEditConfirmationRequired => 'Zeitkorrektur bestaetigen',
             self::OwnScheduleChanged => 'Dienstplan geaendert',
             self::SchedulePublished => 'Dienstplan veroeffentlicht',
+            self::OvertimeCreditGranted => 'Mehrzeit gutgeschrieben',
+            self::OvertimeCreditRevoked => 'Mehrzeit-Gutschrift storniert',
         };
     }
 
@@ -50,11 +54,13 @@ enum NotificationType: string
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,
             self::TimeCorrectionApproved,
-            self::SchedulePublished => 'success',
+            self::SchedulePublished,
+            self::OvertimeCreditGranted => 'success',
             self::ShiftSwapRejected,
             self::ShiftAdjustmentRejected,
             self::AbsenceRequestRejected,
-            self::TimeCorrectionRejected => 'danger',
+            self::TimeCorrectionRejected,
+            self::OvertimeCreditRevoked => 'danger',
         };
     }
 }

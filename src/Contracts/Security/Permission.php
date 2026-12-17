@@ -39,6 +39,7 @@ enum Permission: string
     case TimeTrackingClockOwn = 'time_tracking.clock_own';
     case TimeTrackingViewAll = 'time_tracking.view_all';
     case TimeTrackingEditRetroactive = 'time_tracking.edit_retroactive';
+    case OvertimeCreditManage = 'overtime_credit.manage';
 
     // Absence Requests, Quotas, Sick-Leave Wizard & Correction Requests (facility-scoped)
     case AbsenceRequestSubmitOwn = 'absence_request.submit_own';
@@ -74,6 +75,7 @@ enum Permission: string
             self::TimeTrackingClockOwn => 'Eigene Arbeitszeit stempeln (Stempeluhr)',
             self::TimeTrackingViewAll => 'Stempelzeiten aller Mitarbeitenden einsehen',
             self::TimeTrackingEditRetroactive => 'Stempelzeiten nachtraeglich korrigieren',
+            self::OvertimeCreditManage => 'Mehrzeit-Gutschriften verwalten',
             self::AbsenceRequestSubmitOwn => 'Eigene Abwesenheits- und Korrekturantraege stellen',
             self::AbsenceRequestManage => 'Antraege genehmigen, Kontingente und Krankmeldungen verwalten',
             self::DayEventSubmitOwn => 'Eigene Tagesereignisse eintragen (Elterngespraech / Springen)',
@@ -107,6 +109,7 @@ enum Permission: string
             self::TimeTrackingClockOwn => 'Erlaubt das eigene Ein-/Ausstempeln von Arbeitszeit und Pausen sowie die Vier-Augen-Bestaetigung eigener Zeiten.',
             self::TimeTrackingViewAll => 'Erlaubt die Team-Uebersicht aller Stempelzeiten, Leitungs-Alarme und Revisionsverlaeufe der Einrichtung.',
             self::TimeTrackingEditRetroactive => 'Erlaubt das nachtraegliche Korrigieren oder Nachtragen von Stempelzeiten mit Pflichtbegruendung und Vier-Augen-Pruefung.',
+            self::OvertimeCreditManage => 'Erlaubt der Einrichtungsleitung das revisionssichere Gutschreiben und Stornieren manueller Mehrzeit (z. B. nachgearbeitete MPA oder Heimvorbereitung).',
             self::AbsenceRequestSubmitOwn => 'Erlaubt das Einreichen eigener Urlaubs-, Mehrzeitabbau- und Zeitkorrektur-Antraege.',
             self::AbsenceRequestManage => 'Erlaubt das Genehmigen/Ablehnen von Antraegen, Pflegen von Abwesenheits-Kontingenten und Erfassen von Krankmeldungen.',
             self::DayEventSubmitOwn => 'Erlaubt das Eintragen freigegebener eigener Tagesereignisse (z. B. Elterngespraech, Aushelfen/Springen).',

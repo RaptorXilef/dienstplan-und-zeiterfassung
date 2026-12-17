@@ -23,6 +23,7 @@ final readonly class WeeklyCalculationInput
         public Minutes $previousOvertimeBalance = new Minutes(0),
         public RollingAccounts $previousAccounts = new RollingAccounts(),
         public AnnualCounters $previousCounters = new AnnualCounters(),
+        public int $overtimeCreditMinutes = 0,
     ) {
         if ($baseWorkdays < 1 || $baseWorkdays > self::WORKDAYS_PER_WEEK) {
             throw new \InvalidArgumentException(sprintf('Base workdays must be between 1 and 5, got %d.', $baseWorkdays));
@@ -30,6 +31,10 @@ final readonly class WeeklyCalculationInput
 
         if (!is_finite($contractWeeklyHours) || $contractWeeklyHours < 0.0) {
             throw new \InvalidArgumentException('Contract weekly hours must be a non-negative finite number.');
+        }
+
+        if ($overtimeCreditMinutes < 0) {
+            throw new \InvalidArgumentException(sprintf('Overtime credit minutes must be non-negative, got %d.', $overtimeCreditMinutes));
         }
 
         $dayCount = count($days);

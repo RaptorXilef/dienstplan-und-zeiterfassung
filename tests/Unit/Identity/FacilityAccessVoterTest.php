@@ -116,6 +116,7 @@ final class FacilityAccessVoterTest extends TestCase
                 Permission::ReportRunYearRollover,
                 Permission::TimeTrackingEditRetroactive,
                 Permission::AbsenceRequestManage,
+                Permission::OvertimeCreditManage,
             ],
         );
         $leitungA = new UserEntity(

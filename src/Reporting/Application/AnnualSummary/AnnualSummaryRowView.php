@@ -39,6 +39,9 @@ final readonly class AnnualSummaryRowView
         public int $kaCount,
         public int $koCount,
         public float $additionalLeaveDays = 0.0,
+        public int $totalOvertimeCreditMinutes = 0,
+        public string $totalOvertimeCreditFormatted = '+00:00',
+        public float $totalOvertimeCreditDecimal = 0.0,
     ) {
     }
 }

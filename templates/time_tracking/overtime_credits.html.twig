@@ -1,0 +1,308 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Mehrzeit-Gutschriften: {{ view.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Mehrzeit-Gutschriften: {{ view.facilityName }}</h1>
+            <p class="text-muted">
+                Zeitraum: {{ view.periodDisplayLabel }} (Stichtag {{ view.cutoffDateLabel }}) - {{ view.storageMode.label }}
+            </p>
+        </div>
+        <div class="card-actions">
+            {% if view.timeTrackingEnabled %}
+                <a class="btn btn-secondary" href="{{ path('app_time_tracking_overview', {facilityId: view.facilityId}) }}">Team-Stempelzeiten</a>
+            {% endif %}
+            <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: view.facilityId, year: view.selectedEndYear}) }}">Jahreszusammenfassung</a>
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            {% endif %}
+        </div>
+    </section>
+
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facility_id: view.facilityId,
+        active_tab: 'overtime_credits',
+    } only %}
+
+    {% if isFileZipMode and view.workspaceLoaded and view.isDirty %}
+        <div class="banner banner-warning" role="status">
+            <div>
+                <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
+                Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um die neuen Mehrzeit-Gutschriften lokal zu sichern.
+            </div>
+            <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: view.facilityId, year: view.selectedEndYear}) }}">Arbeitsdatei (.zip) herunterladen</a>
+        </div>
+    {% endif %}
+
+    {% if not view.workspaceLoaded %}
+        <section class="card empty-state">
+            <h2>Kein Arbeitsbereich geladen</h2>
+            <p class="text-muted">
+                Diese Einrichtung arbeitet im Datei-/ZIP-Modus und es ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+            </p>
+            {% if canAccessWorkspace %}
+                <div class="card-actions">
+                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: view.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                </div>
+            {% endif %}
+        </section>
+    {% else %}
+        <section class="card" aria-labelledby="oc-grant-heading">
+            <h2 id="oc-grant-heading">Mehrzeit gutschreiben</h2>
+            <p class="text-muted">
+                Fuer vereinbarte Zeiten ausserhalb regulaerer Dienste (z. B. nachgearbeitete MPA fuer Entwicklungsgespraeche, Heimvorbereitung oder Sonderaufgaben).
+                Aktive Gutschriften zaehlen als reine Netto-Mehrzeit ohne Erhoehung der Sollstunden und ohne kuenstliche ArbZG-Pausenabzuege.
+            </p>
+
+            {% set activeStaffOptions = view.staffOptions|filter(m => m.isActive) %}
+            {% if activeStaffOptions is empty %}
+                <p class="text-muted">Es sind aktuell keine aktiven Mitarbeitenden in diesem Arbeitsbereich vorhanden.</p>
+            {% else %}
+                <form
+                    method="post"
+                    action="{{ path('app_overtime_credits_grant', {facilityId: view.facilityId}) }}"
+                    class="form-stack"
+                    data-overtime-credit-form
+                >
+                    <input type="hidden" name="_token" value="{{ csrf_token(grantCsrfTokenId) }}">
+                    <input type="hidden" name="return_year" value="{{ view.selectedEndYear }}">
+                    <input type="hidden" name="return_staff" value="{{ view.selectedStaffId ?? '' }}">
+                    <input type="hidden" name="reason_preset" value="" data-overtime-credit-preset-input>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="oc-staff-id">Mitarbeiter/in</label>
+                            <select id="oc-staff-id" name="staff_id" required>
+                                <option value="">Bitte waehlen...</option>
+                                {% for member in activeStaffOptions %}
+                                    <option value="{{ member.id }}" {% if view.selectedStaffId == member.id %}selected{% endif %}>
+                                        {{ member.displayName }}{% if member.areaName %} ({{ member.areaName }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-field">
+                            <label for="oc-credit-date">Bezugsdatum</label>
+                            <input
+                                id="oc-credit-date"
+                                name="credit_date"
+                                type="date"
+                                required
+                                value="{{ view.defaultCreditDateIso }}"
+                            >
+                        </div>
+
+                        <div class="form-field oc-duration-field">
+                            <label for="oc-hours">Stunden (0-24)</label>
+                            <input
+                                id="oc-hours"
+                                name="hours"
+                                type="number"
+                                min="0"
+                                max="24"
+                                step="1"
+                                required
+                                value="1"
+                            >
+                        </div>
+
+                        <div class="form-field oc-duration-field">
+                            <label for="oc-minutes">Minuten (0-59)</label>
+                            <input
+                                id="oc-minutes"
+                                name="minutes"
+                                type="number"
+                                min="0"
+                                max="59"
+                                step="1"
+                                required
+                                value="0"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-field">
+                        <span id="oc-preset-label" class="form-label">Grund (1-Klick-Auswahl fuer Kita-Praxis)</span>
+                        <div class="tt-preset-buttons" role="group" aria-labelledby="oc-preset-label">
+                            {% for preset in view.reasonPresets %}
+                                <button
+                                    type="button"
+                                    class="btn btn-secondary tt-preset-btn"
+                                    data-overtime-credit-preset="{{ preset }}"
+                                    aria-pressed="false"
+                                >
+                                    {{ preset }}
+                                </button>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-field tt-custom-reason-field" data-overtime-credit-custom-wrap hidden>
+                        <label for="oc-custom-reason">Eigene Begruendung (Pflicht bei "Sonstiges", mind. 3 Zeichen)</label>
+                        <textarea
+                            id="oc-custom-reason"
+                            name="reason_note"
+                            rows="2"
+                            minlength="3"
+                            maxlength="500"
+                            placeholder="z. B. Protokollierung und Elternbrief fuer Projektgruppe zu Hause vorbereitet"
+                            data-overtime-credit-custom-note
+                        ></textarea>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary">Mehrzeit gutschreiben</button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
+
+        <section class="card" aria-labelledby="oc-history-heading">
+            <div class="card-header">
+                <h2 id="oc-history-heading">Revisionssicheres Gutschriften-Protokoll</h2>
+                <div class="badge-group">
+                    <span class="badge badge-success-soft">Aktiv: {{ view.activeCount }} ({{ view.activeTotalFormatted }} h)</span>
+                    {% if view.revokedCount > 0 %}
+                        <span class="badge badge-muted">Storniert: {{ view.revokedCount }}</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <form method="get" action="{{ path('app_overtime_credits_index', {facilityId: view.facilityId}) }}" class="inline-form">
+                <div class="form-field">
+                    <label for="oc-filter-year">Zeitraum</label>
+                    <select id="oc-filter-year" name="year">
+                        {% for p in view.availablePeriods %}
+                            <option value="{{ p.endYear }}" {% if p.endYear == view.selectedEndYear %}selected{% endif %}>
+                                {{ p.displayLabel }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-field">
+                    <label for="oc-filter-staff">Mitarbeiter/in</label>
+                    <select id="oc-filter-staff" name="staff">
+                        <option value="">Alle Mitarbeitenden</option>
+                        {% for member in view.staffOptions %}
+                            <option value="{{ member.id }}" {% if view.selectedStaffId == member.id %}selected{% endif %}>
+                                {{ member.displayName }}{% if not member.isActive %} (Inaktiv){% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-secondary">Filtern</button>
+            </form>
+
+            {% if view.credits is empty %}
+                <p class="text-muted">Fuer den gewaehlten Zeitraum und Filter liegen noch keine manuellen Mehrzeit-Gutschriften vor.</p>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="data-table responsive-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Bezugsdatum</th>
+                                <th scope="col">Mitarbeiter/in</th>
+                                <th scope="col" class="num-col">Dauer</th>
+                                <th scope="col">Begruendung</th>
+                                <th scope="col">Freigegeben von</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Aktion</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for credit in view.credits %}
+                                <tr class="{% if not credit.isActive %}oc-row-revoked{% endif %}">
+                                    <td data-label="Bezugsdatum">{{ credit.creditDateLabel }}</td>
+                                    <td data-label="Mitarbeiter/in"><strong>{{ credit.staffDisplayName }}</strong></td>
+                                    <td data-label="Dauer" class="num-col">
+                                        {% if credit.isActive %}
+                                            <strong>{{ credit.formattedSignedDuration }} h</strong>
+                                        {% else %}
+                                            <span class="text-muted">00:00 h (war {{ credit.formattedSignedDuration }} h)</span>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="Begruendung">
+                                        <div>{{ credit.reason }}</div>
+                                        {% if not credit.isActive and credit.revocationReason %}
+                                            <div class="text-muted">Stornierungsgrund: {{ credit.revocationReason }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="Freigegeben von">
+                                        <div>{{ credit.grantedByName }}</div>
+                                        <div class="text-muted">{{ credit.grantedAtFormatted }}</div>
+                                        {% if not credit.isActive and credit.revokedByName %}
+                                            <div class="text-muted">
+                                                Storniert von {{ credit.revokedByName }}{% if credit.revokedAtFormatted %} ({{ credit.revokedAtFormatted }}){% endif %}
+                                            </div>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="Status">
+                                        {% if credit.isActive %}
+                                            <span class="badge badge-success-soft">Aktiv</span>
+                                        {% else %}
+                                            <span class="badge badge-muted">Storniert</span>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="Aktion">
+                                        {% if credit.isActive %}
+                                            <button
+                                                type="button"
+                                                class="btn btn-secondary"
+                                                data-revoke-credit-trigger
+                                                data-revoke-action="{{ path('app_overtime_credits_revoke', {facilityId: view.facilityId, creditId: credit.id}) }}"
+                                                data-revoke-staff="{{ credit.staffDisplayName }}"
+                                                data-revoke-date="{{ credit.creditDateLabel }}"
+                                                data-revoke-duration="{{ credit.formattedSignedDuration }} h"
+                                            >
+                                                Stornieren
+                                            </button>
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+
+        <dialog id="overtime-credit-revoke-dialog" class="app-dialog" aria-labelledby="oc-revoke-dialog-title">
+            <h2 id="oc-revoke-dialog-title">Mehrzeit-Gutschrift stornieren</h2>
+            <p class="text-muted">
+                Gutschrift fuer <strong data-revoke-staff-label>-</strong> vom <strong data-revoke-date-label>-</strong> (<strong data-revoke-duration-label>-</strong>).
+                Der Eintrag bleibt revisionssicher als "Storniert" sichtbar und wird mit 00:00 h beruecksichtigt.
+            </p>
+            <form method="post" action="" class="form-stack" data-revoke-credit-form>
+                <input type="hidden" name="_token" value="{{ csrf_token(revokeCsrfTokenId) }}">
+                <input type="hidden" name="return_year" value="{{ view.selectedEndYear }}">
+                <input type="hidden" name="return_staff" value="{{ view.selectedStaffId ?? '' }}">
+
+                <div class="form-field">
+                    <label for="oc-revocation-reason">Stornierungsgrund (Pflichtfeld, mind. 3 Zeichen)</label>
+                    <textarea
+                        id="oc-revocation-reason"
+                        name="revocation_reason"
+                        rows="3"
+                        required
+                        minlength="3"
+                        maxlength="500"
+                        placeholder="z. B. Versehentlich doppelt eingetragen"
+                        data-revoke-reason-input
+                    ></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger">Gutschrift stornieren</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+    {% endif %}
+{% endblock %}

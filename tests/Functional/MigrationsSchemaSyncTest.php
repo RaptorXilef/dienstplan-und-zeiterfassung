@@ -100,6 +100,30 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($userColumns['scheduled_deletion_at']->getNotnull());
         self::assertFalse($userColumns['anonymized_at']->getNotnull());
 
+        self::assertTrue($schemaManager->tablesExist(['overtime_credits']));
+        $creditColumns = $schemaManager->listTableColumns('overtime_credits');
+        foreach ([
+            'id',
+            'facility_id',
+            'staff_id',
+            'credit_date',
+            'minutes',
+            'reason_preset',
+            'reason',
+            'granted_by_user_id',
+            'granted_by_name',
+            'granted_at',
+            'revoked_at',
+            'revoked_by_user_id',
+            'revoked_by_name',
+            'revocation_reason',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $creditColumns);
+        }
+        $creditIndexes = $schemaManager->listTableIndexes('overtime_credits');
+        self::assertArrayHasKey('idx_overtime_credits_facility_date', $creditIndexes);
+        self::assertArrayHasKey('idx_overtime_credits_facility_staff_date', $creditIndexes);
+
         self::assertTrue($schemaManager->tablesExist(['facility_types']));
         /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */
         $seededTypes = $connection->fetchAllAssociative('SELECT code, name, is_default FROM facility_types ORDER BY sort_order ASC');

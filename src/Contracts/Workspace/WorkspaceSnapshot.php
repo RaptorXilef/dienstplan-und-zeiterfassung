@@ -43,12 +43,20 @@ final readonly class WorkspaceSnapshot
     public array $additionalYears;
 
     /**
+     * Manual audit-safe overtime credits whose creditDate falls in this snapshot's calendar year.
+     *
+     * @var list<OvertimeCreditRecord>
+     */
+    public array $overtimeCredits;
+
+    /**
      * @param list<FacilityAreaSummary>           $areas
      * @param list<StaffMemberRecord>             $staffMembers
      * @param list<WeekScheduleRecord>            $weeks
      * @param list<CustomQualificationDefinition> $customQualifications
      * @param list<CustomKitaRoleDefinition>      $customKitaRoles
      * @param array<int, WorkspaceYearData>       $additionalYears
+     * @param list<OvertimeCreditRecord>          $overtimeCredits
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -64,6 +72,7 @@ final readonly class WorkspaceSnapshot
         public array $customQualifications = [],
         public array $customKitaRoles = [],
         array $additionalYears = [],
+        array $overtimeCredits = [],
     ) {
         if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
             throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', self::MIN_PLANNING_YEAR, self::MAX_PLANNING_YEAR, $planningYear));
@@ -104,10 +113,17 @@ final readonly class WorkspaceSnapshot
         }
         ksort($normalizedAdditionalYears);
 
+        $sortedCredits = $overtimeCredits;
+        usort(
+            $sortedCredits,
+            static fn (OvertimeCreditRecord $left, OvertimeCreditRecord $right): int => [$right->creditDate, $right->grantedAt->getTimestamp(), $left->id] <=> [$left->creditDate, $left->grantedAt->getTimestamp(), $right->id],
+        );
+
         $this->areas = $areas;
         $this->staffMembers = $sortedStaff;
         $this->weeks = $sortedWeeks;
         $this->additionalYears = $normalizedAdditionalYears;
+        $this->overtimeCredits = $sortedCredits;
     }
 
     /**
@@ -149,6 +165,7 @@ final readonly class WorkspaceSnapshot
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
+            overtimeCredits: $this->overtimeCredits,
         );
     }
 
@@ -171,6 +188,7 @@ final readonly class WorkspaceSnapshot
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
+            overtimeCredits: $this->overtimeCredits,
         );
     }
 
@@ -193,6 +211,7 @@ final readonly class WorkspaceSnapshot
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
             additionalYears: $this->additionalYears,
+            overtimeCredits: $this->overtimeCredits,
         );
     }
 
@@ -212,6 +231,7 @@ final readonly class WorkspaceSnapshot
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
+            overtimeCredits: $this->overtimeCredits,
         );
     }
 
@@ -234,6 +254,30 @@ final readonly class WorkspaceSnapshot
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $additionalYears,
+            overtimeCredits: $this->overtimeCredits,
+        );
+    }
+
+    /**
+     * @param list<OvertimeCreditRecord> $overtimeCredits
+     */
+    public function withOvertimeCredits(array $overtimeCredits): self
+    {
+        return new self(
+            facilityId: $this->facilityId,
+            planningYear: $this->planningYear,
+            facilityName: $this->facilityName,
+            facilityType: $this->facilityType,
+            breakCalculationSetting: $this->breakCalculationSetting,
+            areas: $this->areas,
+            staffMembers: $this->staffMembers,
+            weeks: $this->weeks,
+            schemaVersion: $this->schemaVersion,
+            automationConfig: $this->automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
+            additionalYears: $this->additionalYears,
+            overtimeCredits: $overtimeCredits,
         );
     }
 
@@ -261,6 +305,7 @@ final readonly class WorkspaceSnapshot
             automationConfig: $bucket->automationConfig,
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
+            overtimeCredits: $bucket->overtimeCredits,
         );
     }
 

@@ -18,6 +18,7 @@ use App\Contracts\Workspace\EmployeeShiftAllowanceRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
+use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -81,6 +82,10 @@ final readonly class WorkspaceSnapshotSerializer
                 ],
                 $snapshot->customKitaRoles,
             ),
+            'overtime_credits' => array_map(
+                $this->overtimeCreditToArray(...),
+                $snapshot->overtimeCredits,
+            ),
         ];
 
         if ($snapshot->additionalYears !== []) {
@@ -99,6 +104,10 @@ final readonly class WorkspaceSnapshotSerializer
                     'automation' => $yearData->automationConfig !== null
                         ? $this->automationConfigToArray($yearData->automationConfig)
                         : null,
+                    'overtime_credits' => array_map(
+                        $this->overtimeCreditToArray(...),
+                        $yearData->overtimeCredits,
+                    ),
                 ];
             }
             $payload['additional_years'] = $additionalYearsPayload;
@@ -182,6 +191,11 @@ final readonly class WorkspaceSnapshotSerializer
                 );
             }
 
+            $overtimeCredits = $this->overtimeCreditsFromList(
+                $this->optionalList($data, 'overtime_credits'),
+                $facilityId->toString(),
+            );
+
             /** @var array<int, WorkspaceYearData> $additionalYears */
             $additionalYears = [];
             if (array_key_exists('additional_years', $data) && $data['additional_years'] !== null) {
@@ -199,6 +213,10 @@ final readonly class WorkspaceSnapshotSerializer
                         : (int) $yearKey;
                     $bucketStaff = $this->staffMembersFromList($this->optionalList($bucketRaw, 'staff_members'));
                     $bucketWeeks = $this->weeksFromList($this->optionalList($bucketRaw, 'weeks'));
+                    $bucketCredits = $this->overtimeCreditsFromList(
+                        $this->optionalList($bucketRaw, 'overtime_credits'),
+                        $facilityId->toString(),
+                    );
                     $bucketAutomation = null;
                     if (array_key_exists('automation', $bucketRaw) && $bucketRaw['automation'] !== null) {
                         if (!is_array($bucketRaw['automation'])) {
@@ -212,6 +230,7 @@ final readonly class WorkspaceSnapshotSerializer
                         staffMembers: $bucketStaff,
                         weeks: $bucketWeeks,
                         automationConfig: $bucketAutomation,
+                        overtimeCredits: $bucketCredits,
                     );
                 }
             }
@@ -230,6 +249,7 @@ final readonly class WorkspaceSnapshotSerializer
                 customQualifications: $customQualifications,
                 customKitaRoles: $customKitaRoles,
                 additionalYears: $additionalYears,
+                overtimeCredits: $overtimeCredits,
             );
         } catch (\InvalidArgumentException $exception) {
             throw new InvalidWorkspaceArchiveException($exception->getMessage(), 0, $exception);
@@ -1221,5 +1241,81 @@ final readonly class WorkspaceSnapshotSerializer
         }
 
         return $result;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function overtimeCreditToArray(OvertimeCreditRecord $credit): array
+    {
+        return [
+            'id' => $credit->id,
+            'facility_id' => $credit->facilityId,
+            'staff_id' => $credit->staffId,
+            'credit_date' => $credit->creditDate,
+            'minutes' => $credit->minutes,
+            'reason_preset' => $credit->reasonPreset,
+            'reason' => $credit->reason,
+            'granted_by_user_id' => $credit->grantedByUserId,
+            'granted_by_name' => $credit->grantedByName,
+            'granted_at' => $credit->grantedAt->format(\DateTimeInterface::ATOM),
+            'revoked_at' => $credit->revokedAt?->format(\DateTimeInterface::ATOM),
+            'revoked_by_user_id' => $credit->revokedByUserId,
+            'revoked_by_name' => $credit->revokedByName,
+            'revocation_reason' => $credit->revocationReason,
+        ];
+    }
+
+    /**
+     * @param list<mixed> $creditsRaw
+     *
+     * @return list<OvertimeCreditRecord>
+     */
+    private function overtimeCreditsFromList(array $creditsRaw, string $fallbackFacilityId): array
+    {
+        $credits = [];
+        $utc = new \DateTimeZone('UTC');
+
+        foreach ($creditsRaw as $index => $raw) {
+            if (!is_array($raw)) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Mehrzeit-Gutschrift #%d ist ungueltig.', $index));
+            }
+
+            $grantedAtRaw = $this->requireString($raw, 'granted_at');
+            try {
+                $grantedAt = (new \DateTimeImmutable($grantedAtRaw))->setTimezone($utc);
+            } catch (\Exception $exception) {
+                throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Zeitstempel granted_at in Mehrzeit-Gutschrift #%d.', $index), 0, $exception);
+            }
+
+            $revokedAtRaw = $this->optionalString($raw, 'revoked_at');
+            $revokedAt = null;
+            if ($revokedAtRaw !== null) {
+                try {
+                    $revokedAt = (new \DateTimeImmutable($revokedAtRaw))->setTimezone($utc);
+                } catch (\Exception $exception) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Zeitstempel revoked_at in Mehrzeit-Gutschrift #%d.', $index), 0, $exception);
+                }
+            }
+
+            $credits[] = new OvertimeCreditRecord(
+                id: $this->requireString($raw, 'id'),
+                facilityId: $this->optionalString($raw, 'facility_id') ?? $fallbackFacilityId,
+                staffId: $this->requireString($raw, 'staff_id'),
+                creditDate: $this->requireString($raw, 'credit_date'),
+                minutes: $this->requireInt($raw, 'minutes'),
+                reasonPreset: $this->requireString($raw, 'reason_preset'),
+                reason: $this->requireString($raw, 'reason'),
+                grantedByUserId: $this->requireString($raw, 'granted_by_user_id'),
+                grantedByName: $this->requireString($raw, 'granted_by_name'),
+                grantedAt: $grantedAt,
+                revokedAt: $revokedAt,
+                revokedByUserId: $this->optionalString($raw, 'revoked_by_user_id'),
+                revokedByName: $this->optionalString($raw, 'revoked_by_name'),
+                revocationReason: $this->optionalString($raw, 'revocation_reason'),
+            );
+        }
+
+        return $credits;
     }
 }

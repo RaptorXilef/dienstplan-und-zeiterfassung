@@ -44,6 +44,9 @@ Die monatliche Zeiterfassung bereitet einen kompletten Kalendermonat tabellarisc
 - **Eigene Mitarbeiter-Bemerkungen vs. Leitungs-Override:**
   - **Mitarbeitende** koennen in ihrer eigenen Monats-Zeiterfassung zu jedem Tag eigene Bemerkungen eintragen (z. B. `"Elternabend nachbereitet"` oder `"Dienstgang Einkauf"`).
   - **Einrichtungsleitung** (bzw. berechtigte Rollen) kann diese Bemerkungen einsehen und bei Bedarf einen offiziellen **Leitungs-Bemerkungstext** ergaenzen bzw. ueberschreiben, der fuer die finale Monatsabrechnung gilt.
+- **Manuelle Mehrzeit-Gutschriften der Leitung:**
+  - Alle aktiven (und revisionssicher als `Storniert` markierten) Mehrzeit-Gutschriften der Leitung, deren Bezugsdatum im angezeigten Monat liegt, werden unterhalb der Tagestabelle in einem eigenen, fuer Bildschirm und DIN-A4-Druck optimierten Abschnitt **"Mehrzeit-Gutschriften (Leitung)"** mit Datum, `+HH:MM h`, vollstaendiger Begruendung, Namen der freigebenden Leitung und Status ausgewiesen.
+  - Aktive Gutschriften aus Vormonaten derselben Abrechnungsperiode fliessen exakt in den **Uebertrag aus Vormonat** ein; aktive Gutschriften des laufenden Monats werden am jeweiligen Bezugsdatum minutengenau zum laufenden Mehrzeit-Saldo und zum **Uebertrag Mehrzeit fuer Folgemonat** addiert, ohne das Soll zu erhoehen. Stornierte Gutschriften zaehlen mit `00:00 h`.
 
 ---
 
@@ -72,7 +75,7 @@ Die Jahreszusammenfassung richtet sich automatisch nach dem wirksamen **Jahresab
 
 Verdichtete Kennzahlen pro Mitarbeiterin und Einrichtung gesamt:
 
-- Ueberstunden-Startsaldo, Perioden-Soll/Ist (inkl. vollstaendig angerechneter Samstags-/Sonntags-Veranstaltungsstunden ohne Erhoehung des Vertrags-Solls) und **Perioden-Endsaldo**.
+- Ueberstunden-Startsaldo, Perioden-Soll/Ist (inkl. vollstaendig angerechneter Samstags-/Sonntags-Veranstaltungsstunden ohne Erhoehung des Vertrags-Solls), eigene Spalte **Gutschriften** (Summe aller aktiven manuellen Leitungs-Gutschriften mit `period.startDate <= creditDate <= period.endDate`, strikt getrennt nach wirksamem Stichtag `31.12.` bzw. Kita-Jahr `31.07.`) und **Perioden-Endsaldo** (`Mehrzeit Start + (Ist - Soll) + Gutschriften = Mehrzeit Ende`).
 - Jahresurlaub (Anspruch + Zusatzurlaub + Vorjahresrest), genommene Tage und **Resturlaub**.
 - **AZV-Tage** und **Regenerationstage (RT)** (Start, genommen, Rest).
 - **Ausfall- und Sonderzaehler** (Bildungsurlaub, Krank, Krank mit Attest, Karenztag, Kindkrank).
@@ -83,7 +86,8 @@ Zum konfigurierten **Jahresabschluss-Stichtag** (z. B. `31.12.` oder `31.07.`) u
 
 1. Oeffne die **Vorschau** fuer die abzuschliessende Periode (z. B. `2026 -> 2027` bei Stichtag `31.12.` oder `2025/2026 -> 2026/2027` bei Stichtag `31.07.`).
 2. Pruefe fuer jede Mitarbeiterin die berechneten Endsalden zum Stichtag und waehle die gewuenschten Uebertragsoptionen:
-   - Endsaldo Ueberstunden -> neuer Startsaldo der Folgeperiode.
+   - Endsaldo Ueberstunden (inkl. aller aktiven Mehrzeit-Gutschriften innerhalb der abgeschlossenen Periode; stornierte Gutschriften zaehlen mit `00:00 h`) -> neuer Startsaldo der Folgeperiode.
+   - Bereits in der Folgeperiode eingetragene Mehrzeit-Gutschriften bleiben beim Jahreswechsel vollstaendig erhalten.
    - Resturlaub -> Vorjahres-Resturlaub der Folgeperiode.
    - Optionale Uebernahme von Rest-AZV und Rest-RT (oder Zuruecksetzen auf den Vertragswert).
    - Vollstaendiger Erhalt aller aktiven Stammdaten (Vertragsphasen, Qualifikationen, Kita-Zusatzfunktionen, Automatisierungs-Einstellungen).

@@ -22,6 +22,8 @@ final class NotificationMailPolicyTest extends TestCase
             NotificationType::ShiftSwapRequested->value => MailTriggerType::Notifications,
             NotificationType::ShiftAdjustmentRequested->value => MailTriggerType::Notifications,
             NotificationType::TimeRecordEditConfirmationRequired->value => MailTriggerType::Notifications,
+            NotificationType::OvertimeCreditGranted->value => MailTriggerType::Notifications,
+            NotificationType::OvertimeCreditRevoked->value => MailTriggerType::Notifications,
             NotificationType::ShiftSwapApproved->value => MailTriggerType::RequestDecisions,
             NotificationType::ShiftSwapRejected->value => MailTriggerType::RequestDecisions,
             NotificationType::ShiftAdjustmentApproved->value => MailTriggerType::RequestDecisions,

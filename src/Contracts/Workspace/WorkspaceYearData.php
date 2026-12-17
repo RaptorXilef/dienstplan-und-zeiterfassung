@@ -21,14 +21,21 @@ final readonly class WorkspaceYearData
     public array $weeks;
 
     /**
-     * @param list<StaffMemberRecord>  $staffMembers
-     * @param list<WeekScheduleRecord> $weeks
+     * @var list<OvertimeCreditRecord>
+     */
+    public array $overtimeCredits;
+
+    /**
+     * @param list<StaffMemberRecord>    $staffMembers
+     * @param list<WeekScheduleRecord>   $weeks
+     * @param list<OvertimeCreditRecord> $overtimeCredits
      */
     public function __construct(
         public int $planningYear,
         array $staffMembers = [],
         array $weeks = [],
         public ?AutomationConfigRecord $automationConfig = null,
+        array $overtimeCredits = [],
     ) {
         if ($planningYear < WorkspaceSnapshot::MIN_PLANNING_YEAR || $planningYear > WorkspaceSnapshot::MAX_PLANNING_YEAR) {
             throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', WorkspaceSnapshot::MIN_PLANNING_YEAR, WorkspaceSnapshot::MAX_PLANNING_YEAR, $planningYear));
@@ -46,8 +53,15 @@ final readonly class WorkspaceYearData
             static fn (WeekScheduleRecord $left, WeekScheduleRecord $right): int => $left->weekNumber <=> $right->weekNumber,
         );
 
+        $sortedCredits = $overtimeCredits;
+        usort(
+            $sortedCredits,
+            static fn (OvertimeCreditRecord $left, OvertimeCreditRecord $right): int => [$right->creditDate, $right->grantedAt->getTimestamp(), $left->id] <=> [$left->creditDate, $left->grantedAt->getTimestamp(), $right->id],
+        );
+
         $this->staffMembers = $sortedStaff;
         $this->weeks = $sortedWeeks;
+        $this->overtimeCredits = $sortedCredits;
     }
 
     public static function fromSnapshot(WorkspaceSnapshot $snapshot): self
@@ -57,6 +71,7 @@ final readonly class WorkspaceYearData
             staffMembers: $snapshot->staffMembers,
             weeks: $snapshot->weeks,
             automationConfig: $snapshot->automationConfig,
+            overtimeCredits: $snapshot->overtimeCredits,
         );
     }
 }

@@ -97,6 +97,7 @@ final readonly class MultiYearScheduleWorkspaceResolver
                 automationConfig: $targetSnapshot->automationConfig ?? $fallbackSnapshot->automationConfig,
                 customQualifications: $targetSnapshot->customQualifications,
                 customKitaRoles: $targetSnapshot->customKitaRoles,
+                overtimeCredits: $targetSnapshot->overtimeCredits,
             );
         }
 

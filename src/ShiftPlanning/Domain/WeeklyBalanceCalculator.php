@@ -123,7 +123,8 @@ final readonly class WeeklyBalanceCalculator
             ? Minutes::zero()
             : Minutes::fromDecimalHours($weeklyHoursSum / WeeklyCalculationInput::WORKDAYS_PER_WEEK);
 
-        $weeklyDelta = $weeklyActual->subtract($weeklyTarget);
+        $overtimeCredit = Minutes::fromInt($input->overtimeCreditMinutes);
+        $weeklyDelta = $weeklyActual->subtract($weeklyTarget)->add($overtimeCredit);
         $newOvertimeBalance = $input->previousOvertimeBalance->add($weeklyDelta);
 
         $newAccounts = $input->previousAccounts->deduct(
@@ -154,6 +155,7 @@ final readonly class WeeklyBalanceCalculator
             accounts: $newAccounts,
             annualCounters: $newAnnualCounters,
             weeklyCounters: $weeklyCounters,
+            overtimeCredit: $overtimeCredit,
         );
     }
 

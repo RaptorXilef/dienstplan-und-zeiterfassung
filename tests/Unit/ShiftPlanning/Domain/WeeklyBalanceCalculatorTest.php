@@ -316,4 +316,57 @@ final class WeeklyBalanceCalculatorTest extends TestCase
         self::assertSame(2790, $result->weeklyActual->value);
         self::assertSame(390, $result->weeklyDelta->value);
     }
+
+    public function testOvertimeCreditAddsNetOvertimeWithoutInflatingWeeklyTargetOrBreaks(): void
+    {
+        // Employee works exact 40h Soll and 40h Ist (5 x 08:00-16:30 with 30m break = 8h net each)
+        // + 90 min (+01:30 h) manual overtime credit from facility management.
+        // Soll MUST remain 40:00h (2400 min), Ist MUST remain 40:00h (2400 min),
+        // weeklyDelta and newOvertimeBalance MUST become +01:30h (+90 min).
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+            ],
+            overtimeCreditMinutes: 90,
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2400, $result->weeklyActual->value);
+        self::assertSame(90, $result->overtimeCredit->value);
+        self::assertSame(90, $result->weeklyDelta->value);
+        self::assertSame(90, $result->newOvertimeBalance->value);
+        self::assertSame('+01:30', $result->newOvertimeBalance->formatSigned());
+    }
+
+    public function testRevokedZeroOvertimeCreditContributesZeroMinutes(): void
+    {
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+            ],
+            overtimeCreditMinutes: 0,
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2400, $result->weeklyActual->value);
+        self::assertSame(0, $result->overtimeCredit->value);
+        self::assertSame(0, $result->weeklyDelta->value);
+        self::assertSame(0, $result->newOvertimeBalance->value);
+    }
 }

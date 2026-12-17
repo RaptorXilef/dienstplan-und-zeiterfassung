@@ -23,8 +23,14 @@ services:
             $databaseAdapter: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
             $fileSessionAdapter: '@App\WorkspaceStorage\Infrastructure\Session\FileSessionWorkspaceAdapter'
 
+    App\WorkspaceStorage\Infrastructure\DelegatingOvertimeCreditRepository:
+        arguments:
+            $databaseRepository: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineOvertimeCreditRepository'
+            $fileSessionRepository: '@App\WorkspaceStorage\Infrastructure\Session\FileSessionOvertimeCreditRepository'
+
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
+    App\Contracts\Workspace\OvertimeCreditRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingOvertimeCreditRepository'
     App\Contracts\Workspace\WorkspaceArchiveCodecInterface: '@App\WorkspaceStorage\Infrastructure\Archive\ZipWorkspaceArchiveCodec'
     App\Contracts\Automation\StaffingCoverageEvaluatorInterface: '@App\Automation\Domain\StaffingCoverageEvaluator'
     App\Contracts\Automation\AutoScheduleFillPortInterface: '@App\Automation\Application\AutoSchedule\AutoScheduleFillAdapter'

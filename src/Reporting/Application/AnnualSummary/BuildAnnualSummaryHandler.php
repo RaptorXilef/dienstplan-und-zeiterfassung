@@ -115,6 +115,7 @@ final readonly class BuildAnnualSummaryHandler
         $sumTarget = 0;
         $sumNet = 0;
         $sumStartOvertime = 0;
+        $sumOvertimeCredits = 0;
         $sumEndOvertime = 0;
         $sumStartLeave = 0.0;
         $sumEndLeave = 0.0;
@@ -137,6 +138,7 @@ final readonly class BuildAnnualSummaryHandler
             $sumTarget += $emp->totalTargetTime->toInt();
             $sumNet += $emp->totalNetTime->toInt();
             $sumStartOvertime += $emp->startOvertimeBalance->toInt();
+            $sumOvertimeCredits += $emp->totalOvertimeCreditTime->toInt();
             $sumEndOvertime += $emp->endOvertimeBalance->toInt();
             $sumStartLeave += $emp->startAccounts->vacationDays;
             $sumEndLeave += $emp->endAccounts->vacationDays;
@@ -183,12 +185,16 @@ final readonly class BuildAnnualSummaryHandler
                 kaCount: $emp->annualCounters->krankMitAttest,
                 koCount: $emp->annualCounters->karenztag,
                 additionalLeaveDays: $emp->staff->additionalLeaveDays,
+                totalOvertimeCreditMinutes: $emp->totalOvertimeCreditTime->toInt(),
+                totalOvertimeCreditFormatted: $emp->totalOvertimeCreditTime->formatSigned(),
+                totalOvertimeCreditDecimal: $emp->totalOvertimeCreditTime->toDecimalHours(2),
             );
         }
 
         $totalTarget = Minutes::fromInt($sumTarget);
         $totalNet = Minutes::fromInt($sumNet);
         $totalStartOvertime = Minutes::fromInt($sumStartOvertime);
+        $totalOvertimeCredits = Minutes::fromInt($sumOvertimeCredits);
         $totalEndOvertime = Minutes::fromInt($sumEndOvertime);
 
         return new AnnualSummaryView(
@@ -226,6 +232,9 @@ final readonly class BuildAnnualSummaryHandler
                 totalKkCount: $sumKk,
                 totalKaCount: $sumKa,
                 totalKoCount: $sumKo,
+                totalOvertimeCreditMinutes: $totalOvertimeCredits->toInt(),
+                totalOvertimeCreditFormatted: $totalOvertimeCredits->formatSigned(),
+                totalOvertimeCreditDecimal: $totalOvertimeCredits->toDecimalHours(2),
             ),
             periodKey: $period->periodKey,
             periodDisplayLabel: $period->displayLabel,

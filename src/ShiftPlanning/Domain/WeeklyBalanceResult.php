@@ -24,6 +24,7 @@ final readonly class WeeklyBalanceResult
         public RollingAccounts $accounts,
         public AnnualCounters $annualCounters,
         public AnnualCounters $weeklyCounters,
+        public Minutes $overtimeCredit = new Minutes(0),
     ) {
     }
 }

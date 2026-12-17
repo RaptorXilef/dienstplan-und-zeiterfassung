@@ -28,6 +28,7 @@ final readonly class DelegationCeiling
                 Permission::ReportRunYearRollover,
                 Permission::TimeTrackingEditRetroactive,
                 Permission::AbsenceRequestManage,
+                Permission::OvertimeCreditManage,
             ],
             UserRole::SuperAdmin,
             UserRole::Admin,

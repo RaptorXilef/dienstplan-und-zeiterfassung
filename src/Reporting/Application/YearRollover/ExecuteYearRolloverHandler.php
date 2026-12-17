@@ -131,6 +131,7 @@ final readonly class ExecuteYearRolloverHandler
             automationConfig: $existingTarget !== null ? $existingTarget->automationConfig : $sourceSnapshot->automationConfig,
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
+            overtimeCredits: $existingTarget->overtimeCredits ?? [],
         );
 
         $this->workspaceRepository->save($targetSnapshot);

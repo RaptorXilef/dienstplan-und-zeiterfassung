@@ -87,6 +87,7 @@
                                     <th scope="col" class="num-col">Soll gesamt</th>
                                     <th scope="col" class="num-col">Ist gesamt</th>
                                     <th scope="col" class="num-col">Mehrzeit Start</th>
+                                    <th scope="col" class="num-col">Gutschriften</th>
                                     <th scope="col" class="num-col">Mehrzeit Ende</th>
                                     <th scope="col" class="num-col">Urlaub (Start -&gt; Ende)</th>
                                     <th scope="col" class="num-col">AZV (Start -&gt; Ende)</th>
@@ -122,6 +123,14 @@
                                             <span class="report-subvalue">({{ row.startOvertimeDecimal|number_format(2, ',', '.') }})</span>
                                         </td>
                                         <td class="num-col">
+                                            {% if row.totalOvertimeCreditMinutes > 0 %}
+                                                <strong>{{ row.totalOvertimeCreditFormatted }}</strong>
+                                                <span class="report-subvalue">({{ row.totalOvertimeCreditDecimal|number_format(2, ',', '.') }})</span>
+                                            {% else %}
+                                                <span class="text-muted">00:00</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="num-col">
                                             <strong>{{ row.endOvertimeFormatted }}</strong>
                                             <span class="report-subvalue">({{ row.endOvertimeDecimal|number_format(2, ',', '.') }})</span>
                                         </td>
@@ -155,6 +164,10 @@
                                     <td class="num-col">
                                         {{ summary.totals.totalStartOvertimeFormatted }}
                                         <span class="report-subvalue">({{ summary.totals.totalStartOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                    </td>
+                                    <td class="num-col">
+                                        {{ summary.totals.totalOvertimeCreditFormatted }}
+                                        <span class="report-subvalue">({{ summary.totals.totalOvertimeCreditDecimal|number_format(2, ',', '.') }})</span>
                                     </td>
                                     <td class="num-col">
                                         {{ summary.totals.totalEndOvertimeFormatted }}

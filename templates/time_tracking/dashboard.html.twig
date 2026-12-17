@@ -404,6 +404,62 @@
                     {% endfor %}
                 {% endif %}
             </section>
+
+            {% if dashboard.ownOvertimeCredits is not empty %}
+                <section class="card" aria-labelledby="tt-own-credits-heading" data-own-overtime-credits>
+                    <div class="card-header">
+                        <h2 id="tt-own-credits-heading">Meine Mehrzeit-Gutschriften (Leitung)</h2>
+                        <span class="badge badge-success-soft">Aktiv: {{ dashboard.ownOvertimeCreditTotalFormatted }} h</span>
+                    </div>
+                    {% if dashboard.ownOvertimeCreditPeriodLabel %}
+                        <p class="text-muted">Zeitraum: {{ dashboard.ownOvertimeCreditPeriodLabel }} (nur eigene Eintraege sichtbar).</p>
+                    {% endif %}
+                    <div class="table-wrap">
+                        <table class="data-table responsive-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Datum</th>
+                                    <th scope="col" class="num-col">Gutschrift</th>
+                                    <th scope="col">Begruendung</th>
+                                    <th scope="col">Freigegeben von</th>
+                                    <th scope="col">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for credit in dashboard.ownOvertimeCredits %}
+                                    <tr class="{% if not credit.isActive %}oc-row-revoked{% endif %}">
+                                        <td data-label="Datum">{{ credit.creditDateLabel }}</td>
+                                        <td data-label="Gutschrift" class="num-col">
+                                            {% if credit.isActive %}
+                                                <strong>{{ credit.formattedSignedDuration }} h</strong>
+                                            {% else %}
+                                                <span class="text-muted">00:00 h (war {{ credit.formattedSignedDuration }} h)</span>
+                                            {% endif %}
+                                        </td>
+                                        <td data-label="Begruendung">
+                                            <div>{{ credit.reason }}</div>
+                                            {% if not credit.isActive and credit.revocationReason %}
+                                                <div class="text-muted">Stornierungsgrund: {{ credit.revocationReason }}</div>
+                                            {% endif %}
+                                        </td>
+                                        <td data-label="Freigegeben von">
+                                            <div>{{ credit.grantedByName }}</div>
+                                            <div class="text-muted">{{ credit.grantedAtFormatted }}</div>
+                                        </td>
+                                        <td data-label="Status">
+                                            {% if credit.isActive %}
+                                                <span class="badge badge-success-soft">Aktiv</span>
+                                            {% else %}
+                                                <span class="badge badge-muted">Storniert</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            {% endif %}
         {% endif %}
 
         {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}

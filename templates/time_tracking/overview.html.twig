@@ -28,6 +28,9 @@
                     Fehlenden Tag nachtragen
                 </button>
             {% endif %}
+            {% if canManageOvertimeCredits %}
+                <a class="btn btn-secondary" href="{{ path('app_overtime_credits_index', {facilityId: overview.facilityId}) }}">Mehrzeit-Gutschriften</a>
+            {% endif %}
             <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
             {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>

@@ -87,6 +87,15 @@ final readonly class TimeTrackingAccessPolicy
         return $actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive);
     }
 
+    public function canManageOvertimeCredits(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        if (!$this->isWithinTenantScope($actor, $facility)) {
+            return false;
+        }
+
+        return $actor->hasEffectivePermission(Permission::OvertimeCreditManage);
+    }
+
     public function canEditRetroactiveForStaff(
         AuthenticatedActorInterface $actor,
         FacilitySummary $facility,

@@ -172,4 +172,36 @@ Auf derselben Seite `/facilities/{facilityId}/requests` sieht die Leitung zusaet
 
 ---
 
+## 6. Revisionssichere Mehrzeit-Gutschriften durch die Einrichtungsleitung (`/facilities/{facilityId}/overtime-credits`)
+
+In der Kita-Praxis faellt geplante MPA (mittelbare paedagogische Arbeitszeit) bei Personalengpaessen haeufig aus, sodass Mitarbeitende ein anstehendes Entwicklungsgespraech, Portfolio-Dokumentation oder Sonderaufgaben nach Absprache zu Hause oder ausserhalb regulaerer Schichten erledigen. Unter **`/facilities/{facilityId}/overtime-credits`** (auch direkt ueber die Einrichtungs-Navigation **"Mehrzeit-Gutschriften"** und die Team-Stempelzeiten-Uebersicht erreichbar) kann die Einrichtungsleitung diese vereinbarte Zeit revisionssicher auf das Mehrstundenkonto gutschreiben.
+
+### Berechtigungen & Datenschutz (DSGVO)
+
+- **Verwaltung nur fuer berechtigte Leitungsrollen:** Ausschliesslich Rollen mit dem Recht `overtime_credit.manage` (**Einrichtungsleitung**, **Admin**, **Superadmin** sowie **Traeger** mit delegiertem Recht) koennen die Verwaltungsseite oeffnen, Gutschriften vergeben oder stornieren. **Dienstplaner** und **Mitarbeitende** erhalten stets `403 Forbidden` und sehen den Navigationspunkt nicht.
+- **Strikte DSGVO-Isolation:** Mitarbeitende sehen ausschliesslich ihre **eigenen** Mehrzeit-Gutschriften (unter `/facilities/{facilityId}/time-tracking` im Abschnitt **"Meine Mehrzeit-Gutschriften (Leitung)"** sowie in ihrer eigenen Monats-Zeiterfassung). Kolleginnen, Bereichs-/Etagenplaene und Kiosk-Karten zeigen niemals Gutschriften anderer Personen an.
+- **Dual-Storage-Unterstuetzung:** Mehrzeit-Gutschriften funktionieren vollstaendig sowohl im **Datenbank-Modus** als auch im **Datei-/ZIP-Modus** (inkl. Export/Import in der `.zip`-Arbeitsdatei und Moduswechsel) - auch dann, wenn die optionale Live-Stempeluhr ausgeschaltet ist.
+
+### Mehrzeit gutschreiben ("Mehrzeit gutschreiben")
+
+1. Waehle **Mitarbeiter/in** (aktive Mitarbeitende dieser Einrichtung) und das **Bezugsdatum** (bestimmt eindeutig die Kalenderwoche, den Monat und die Abrechnungsperiode laut Jahresabschluss-Stichtag).
+2. Trage die vereinbarte Dauer in **Stunden (`0..24`)** und **Minuten (`0..59`)** ein (z. B. `1` Std. `30` Min. fuer `+01:30 h`; `00:00 h` und mehr als `24:00 h` pro Einzelbuchung werden abgelehnt).
+3. Waehle mit **einem Klick** eine passende Kita-Vorlage als Grund:
+   - `MPA nachgearbeitet (Entwicklungsgespraech / Portfolio)`
+   - `Vorbereitung / Dokumentation zu Hause`
+   - `Sonderarbeit ausserhalb der Dienstzeit`
+   - `Elternabend / Veranstaltung`
+   - `Fortbildung / Fachliteratur ausserhalb Dienstzeit`
+   - `Sonstiges`
+4. **Freitext nur bei `"Sonstiges"`:** Alle Standard-Vorlagen koennen sofort mit 1 Klick gespeichert werden. Erst bei Auswahl von `"Sonstiges"` blendet sich das Freitextfeld ein und verlangt eine eigene Begruendung (mind. 3, max. 500 Zeichen).
+5. **Reine Netto-Mehrzeit:** Aktive Gutschriften zaehlen als reine Netto-Mehrzeit (`+HH:MM h`) direkt im Ueberstunden-Saldo. Sie erhoehen **niemals** das vertragliche Wochen-Soll, veraendern **niemals** physische Kiosk-Stempelzeiten und loesen **keine** kuenstlichen ArbZG-Pausenabzuege aus.
+
+### Revisionssichere Stornierung & Benachrichtigungen
+
+- **Kein stilles Loeschen:** Einmal vergebene Gutschriften werden niemals geloescht. Bei einem Fehler klickt die Leitung auf **"Stornieren"**, traegt im Dialog einen verpflichtenden **Stornierungsgrund** (mind. 3 Zeichen) ein und bestaetigt.
+- **Sofortige Saldenkorrektur & Protokoll:** Stornierte Gutschriften bleiben im Protokoll sowie in der Zeiterfassung mit Status **`Storniert`**, Zeitstempel, Namen der stornierenden Person und Stornierungsgrund sichtbar, fliessen jedoch sofort mit **`00:00 h`** in Wochenplan, Zeiterfassung, Jahreszusammenfassung und Jahreswechsel ein. Sowohl Vergabe (`overtime_credit.granted`) als auch Stornierung (`overtime_credit.revoked`) werden zusaetzlich im Sicherheits-Audit-Log protokolliert.
+- **Transparente Mitarbeiter-Benachrichtigung:** Bei jeder Vergabe und jeder Stornierung erhaelt der verknuepfte aktive Mitarbeiter-Account automatisch eine **In-App-Benachrichtigung** (Glocke) mit Datum, Dauer, Begruendung bzw. Stornierungsgrund und Namen der freigebenden Leitung sowie - sofern konfiguriert, nicht fiktiv und per Mail-Opt-in aktiviert - eine **E-Mail-Benachrichtigung**.
+
+---
+
 **Zurueck:** [04 - Dienstplanung & Automatisierung](04-dienstplanung-und-automatisierung.md) | **Weiter:** [06 - Berichte, Zeiterfassung & Jahreswechsel](06-berichte-zeiterfassung-und-jahreswechsel.md)

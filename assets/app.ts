@@ -17,6 +17,7 @@ import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
 import { initStaffForm } from './staff/staff-form.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
+import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
 import { initMobileNav } from './ui/mobile-nav.ts';
 
@@ -67,6 +68,7 @@ function initWorkspace(): void {
   initPasskeyControls();
   initStepUpControls();
   initTimeTrackingUi();
+  initOvertimeCreditsUi();
   initAbsenceRequestsUi();
   initKioskLoginUi();
   initAuthIdleAutoRefresh();

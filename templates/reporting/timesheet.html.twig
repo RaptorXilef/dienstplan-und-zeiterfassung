@@ -122,6 +122,12 @@
                             <dt>Uebertrag aus Vormonat</dt>
                             <dd>{{ timesheet.carryoverFromPreviousMonthFormatted }} ({{ timesheet.carryoverFromPreviousMonthDecimal|number_format(2, ',', '.') }} h)</dd>
                         </div>
+                        {% if timesheet.totalOvertimeCreditMinutes > 0 %}
+                            <div>
+                                <dt>Mehrzeit-Gutschriften ({{ timesheet.monthName }})</dt>
+                                <dd>{{ timesheet.totalOvertimeCreditFormatted }} h ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} h)</dd>
+                            </div>
+                        {% endif %}
                     </dl>
                 </header>
 
@@ -323,6 +329,63 @@
                             </div>
                         </form>
                     </details>
+                {% endif %}
+
+                {% if timesheet.overtimeCredits is not empty %}
+                    <section class="timesheet-credits-section" aria-labelledby="timesheet-credits-heading">
+                        <h3 id="timesheet-credits-heading">Mehrzeit-Gutschriften (Leitung) - {{ timesheet.monthName }} {{ timesheet.year }}</h3>
+                        <p class="text-muted">
+                            Aktive Gutschriften zaehlen als reine Netto-Mehrzeit ohne Erhoehung der Sollstunden. Summe aktiv:
+                            <strong>{{ timesheet.totalOvertimeCreditFormatted }} h</strong> ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} Dezimalstunden).
+                        </p>
+                        <div class="table-wrap">
+                            <table class="data-table report-table timesheet-credits-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Datum</th>
+                                        <th scope="col" class="num-col">Gutschrift</th>
+                                        <th scope="col">Begruendung</th>
+                                        <th scope="col">Freigegeben von</th>
+                                        <th scope="col">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for credit in timesheet.overtimeCredits %}
+                                        <tr class="{% if not credit.isActive %}timesheet-credit-revoked{% endif %}">
+                                            <td>{{ credit.creditDateLabel }}</td>
+                                            <td class="num-col">
+                                                {% if credit.isActive %}
+                                                    <strong>{{ credit.formattedSignedDuration }} h</strong>
+                                                {% else %}
+                                                    <span class="text-muted">00:00 h (war {{ credit.formattedSignedDuration }} h)</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <div>{{ credit.reason }}</div>
+                                                {% if not credit.isActive and credit.revocationReason %}
+                                                    <div class="report-subvalue">Stornierungsgrund: {{ credit.revocationReason }}</div>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <div>{{ credit.grantedByName }}</div>
+                                                <div class="report-subvalue">{{ credit.grantedAtFormatted }}</div>
+                                                {% if not credit.isActive and credit.revokedByName %}
+                                                    <div class="report-subvalue">Storniert von {{ credit.revokedByName }}{% if credit.revokedAtFormatted %} ({{ credit.revokedAtFormatted }}){% endif %}</div>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if credit.isActive %}
+                                                    <span class="badge badge-success-soft">Aktiv</span>
+                                                {% else %}
+                                                    <span class="badge badge-muted">Storniert</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
                 {% endif %}
 
                 {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}

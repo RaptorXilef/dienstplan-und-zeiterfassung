@@ -140,6 +140,8 @@ export interface EmployeeWeekDto {
   weeklyActualFormatted: string | null;
   weeklyDeltaMinutes: number | null;
   weeklyDeltaFormatted: string | null;
+  weeklyOvertimeCreditMinutes?: number | null;
+  weeklyOvertimeCreditFormatted?: string | null;
   remainingPlannableMinutes: number | null;
   remainingPlannableLabel: string | null;
   remainingPlannableStatus: 'under' | 'exact' | 'over' | 'inactive' | null;

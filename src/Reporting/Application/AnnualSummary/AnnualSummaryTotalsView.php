@@ -32,6 +32,9 @@ final readonly class AnnualSummaryTotalsView
         public int $totalKkCount,
         public int $totalKaCount,
         public int $totalKoCount,
+        public int $totalOvertimeCreditMinutes = 0,
+        public string $totalOvertimeCreditFormatted = '+00:00',
+        public float $totalOvertimeCreditDecimal = 0.0,
     ) {
     }
 }

@@ -88,6 +88,7 @@ final class TimeTrackingController extends AbstractController
                 || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
             'canSubmitTimeCorrection' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'canManageOvertimeCredits' => $this->isGranted(Permission::OvertimeCreditManage->value, $subject),
         ]);
     }
 
@@ -310,6 +311,7 @@ final class TimeTrackingController extends AbstractController
                 || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
                 || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'canManageOvertimeCredits' => $this->isGranted(Permission::OvertimeCreditManage->value, $subject),
         ]);
     }
 

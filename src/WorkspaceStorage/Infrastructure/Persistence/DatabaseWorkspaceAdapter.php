@@ -7,6 +7,7 @@ namespace App\WorkspaceStorage\Infrastructure\Persistence;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
+use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
@@ -16,6 +17,7 @@ use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
+use App\WorkspaceStorage\Infrastructure\Persistence\Entity\OvertimeCreditEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -111,6 +113,8 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             ? $this->serializer->automationConfigFromArray($automationEntity->toSerializedArray())
             : null;
 
+        $overtimeCredits = $this->loadOvertimeCreditsForYear($facilityIdString, $planningYear);
+
         return new WorkspaceSnapshot(
             facilityId: $facility->id,
             planningYear: $planningYear,
@@ -124,6 +128,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             automationConfig: $automationConfig,
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
+            overtimeCredits: $overtimeCredits,
         );
     }
 
@@ -137,6 +142,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             $this->syncStaffMembers($facilityId, $facilityIdString, $planningYear, $snapshot);
             $this->syncWeeks($facilityId, $facilityIdString, $planningYear, $snapshot);
             $this->syncAutomationConfig($facilityId, $facilityIdString, $planningYear, $snapshot);
+            $this->syncOvertimeCredits($facilityIdString, $snapshot);
             $this->entityManager->flush();
         });
     }
@@ -173,6 +179,10 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
                 $this->entityManager->remove($configEntity);
             }
 
+            foreach ($this->findOvertimeCreditEntitiesForYear($facilityId->toString(), $planningYear) as $creditEntity) {
+                $this->entityManager->remove($creditEntity);
+            }
+
             $this->entityManager->flush();
         });
     }
@@ -197,7 +207,8 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         return $this->entityManager->getRepository(StaffMemberEntity::class)->count($criteria)
             + $this->entityManager->getRepository(WeekScheduleEntity::class)->count($criteria)
             + $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count($criteria)
-            + $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count($criteria);
+            + $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count($criteria)
+            + count($this->findOvertimeCreditEntitiesForYear($facilityId->toString(), $planningYear));
     }
 
     public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool
@@ -230,6 +241,17 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
                 if ($year >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $year <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
                     $years[$year] = $year;
                 }
+            }
+        }
+
+        /** @var list<OvertimeCreditEntity> $creditEntities */
+        $creditEntities = $this->entityManager->getRepository(OvertimeCreditEntity::class)->findBy([
+            'facilityId' => $facilityIdString,
+        ]);
+        foreach ($creditEntities as $creditEntity) {
+            $year = (int) $creditEntity->getCreditDate()->format('Y');
+            if ($year >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $year <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+                $years[$year] = $year;
             }
         }
 
@@ -425,5 +447,73 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             rollingRotationsJson: $serialized['rolling_rotations'],
             autoSchedulerJson: $autoSchedulerJson,
         ));
+    }
+
+    /**
+     * @return list<OvertimeCreditEntity>
+     */
+    private function findOvertimeCreditEntitiesForYear(string $facilityIdString, int $planningYear): array
+    {
+        $utc = new \DateTimeZone('UTC');
+        $yearStart = new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $planningYear), $utc);
+        $yearEnd = new \DateTimeImmutable(sprintf('%04d-12-31 00:00:00', $planningYear), $utc);
+
+        /** @var list<OvertimeCreditEntity> $entities */
+        $entities = $this->entityManager->createQueryBuilder()
+            ->select('c')
+            ->from(OvertimeCreditEntity::class, 'c')
+            ->where('c.facilityId = :facilityId')
+            ->andWhere('c.creditDate >= :yearStart')
+            ->andWhere('c.creditDate <= :yearEnd')
+            ->setParameter('facilityId', $facilityIdString)
+            ->setParameter('yearStart', $yearStart)
+            ->setParameter('yearEnd', $yearEnd)
+            ->orderBy('c.creditDate', 'DESC')
+            ->addOrderBy('c.grantedAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $entities;
+    }
+
+    /**
+     * @return list<OvertimeCreditRecord>
+     */
+    private function loadOvertimeCreditsForYear(string $facilityIdString, int $planningYear): array
+    {
+        return array_map(
+            static fn (OvertimeCreditEntity $entity): OvertimeCreditRecord => $entity->toRecord(),
+            $this->findOvertimeCreditEntitiesForYear($facilityIdString, $planningYear),
+        );
+    }
+
+    /**
+     * Audit-safe upsert of overtime credits carried by a WorkspaceSnapshot (e.g. during DB <-> FileZip switches).
+     * Never silently hard-deletes existing overtime credit rows.
+     */
+    private function syncOvertimeCredits(string $facilityIdString, WorkspaceSnapshot $snapshot): void
+    {
+        if ($snapshot->overtimeCredits === []) {
+            return;
+        }
+
+        $repo = $this->entityManager->getRepository(OvertimeCreditEntity::class);
+        foreach ($snapshot->overtimeCredits as $credit) {
+            $normalizedCredit = $credit->facilityId === $facilityIdString
+                ? $credit
+                : $credit->withFacilityId($facilityIdString);
+
+            /** @var ?OvertimeCreditEntity $existing */
+            $existing = $repo->findOneBy([
+                'id' => $normalizedCredit->id,
+                'facilityId' => $facilityIdString,
+            ]);
+
+            if ($existing !== null) {
+                $existing->applyRevocationFromRecord($normalizedCredit);
+            } else {
+                $this->entityManager->persist(new OvertimeCreditEntity($normalizedCredit));
+            }
+        }
     }
 }
