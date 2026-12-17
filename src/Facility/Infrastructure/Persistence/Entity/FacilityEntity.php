@@ -17,6 +17,7 @@ use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
@@ -140,6 +141,9 @@ class FacilityEntity
 
     #[ORM\Column(name: 'annual_summary_cutoff_day', type: Types::SMALLINT, nullable: true)]
     private ?int $annualSummaryCutoffDay = null;
+
+    #[ORM\Column(name: 'schedule_publish_email_scope_override', type: Types::STRING, length: 32, nullable: true, enumType: SchedulePublishEmailScope::class)]
+    private ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -531,6 +535,26 @@ class FacilityEntity
         $this->touch($now);
     }
 
+    public function getSchedulePublishEmailScopeOverride(): ?SchedulePublishEmailScope
+    {
+        return $this->schedulePublishEmailScopeOverride;
+    }
+
+    public function setSchedulePublishEmailScopeOverride(?SchedulePublishEmailScope $scope, ?\DateTimeImmutable $now = null): void
+    {
+        $this->schedulePublishEmailScopeOverride = $scope;
+        $this->touch($now);
+    }
+
+    public function resolveEffectiveSchedulePublishEmailScope(?CarrierEntity $carrier): SchedulePublishEmailScope
+    {
+        return SchedulePublishEmailScope::resolveEffectiveSchedulePublishEmailScope(
+            carrierScope: $carrier?->getSchedulePublishEmailScope(),
+            allowFacilityOverride: $carrier?->allowFacilityScheduleEmailScopeOverride() ?? true,
+            facilityOverride: $this->schedulePublishEmailScopeOverride,
+        );
+    }
+
     public static function normalizeKioskCode(?string $rawCode): ?string
     {
         if ($rawCode === null) {
@@ -592,6 +616,8 @@ class FacilityEntity
         bool $updateKioskCode = false,
         ?AnnualCutoffDate $annualSummaryCutoffOverride = null,
         bool $updateAnnualSummaryCutoff = false,
+        ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null,
+        bool $updateSchedulePublishEmailScopeOverride = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -688,6 +714,9 @@ class FacilityEntity
         if ($updateAnnualSummaryCutoff) {
             $this->annualSummaryCutoffMonth = $annualSummaryCutoffOverride?->month;
             $this->annualSummaryCutoffDay = $annualSummaryCutoffOverride?->day;
+        }
+        if ($updateSchedulePublishEmailScopeOverride) {
+            $this->schedulePublishEmailScopeOverride = $schedulePublishEmailScopeOverride;
         }
 
         if ($keywordColorGroups !== null) {

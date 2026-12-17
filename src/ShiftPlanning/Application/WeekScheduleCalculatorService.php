@@ -529,6 +529,7 @@ final readonly class WeekScheduleCalculatorService
             cutoffDateLabel: $facility->annualSummaryCutoffDate->formatGerman(),
             hasWeekendEntries: $hasWeekendEntries,
             showWeekend: $showWeekend,
+            schedulePublishEmailScope: $facility->effectiveSchedulePublishEmailScope,
         );
     }
 

@@ -6,6 +6,7 @@ namespace App\Facility\Infrastructure\Persistence\Entity;
 
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -40,6 +41,12 @@ class CarrierEntity
     #[ORM\Column(name: 'annual_summary_cutoff_day', type: Types::SMALLINT, options: ['default' => AnnualCutoffDate::DEFAULT_DAY])]
     private int $annualSummaryCutoffDay = AnnualCutoffDate::DEFAULT_DAY;
 
+    #[ORM\Column(name: 'schedule_publish_email_scope', type: Types::STRING, length: 32, enumType: SchedulePublishEmailScope::class, options: ['default' => 'own_only'])]
+    private SchedulePublishEmailScope $schedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly;
+
+    #[ORM\Column(name: 'allow_facility_schedule_email_scope_override', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $allowFacilityScheduleEmailScopeOverride = true;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -54,6 +61,8 @@ class CarrierEntity
         ?string $loginDomainSuffix = null,
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
         ?AnnualCutoffDate $annualSummaryCutoffDate = null,
+        ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
+        bool $allowFacilityScheduleEmailScopeOverride = true,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -68,6 +77,9 @@ class CarrierEntity
             updateKioskPinRetention: true,
             annualSummaryCutoffDate: $annualSummaryCutoffDate ?? AnnualCutoffDate::calendarYear(),
             updateAnnualSummaryCutoff: true,
+            schedulePublishEmailScope: $schedulePublishEmailScope ?? SchedulePublishEmailScope::OwnOnly,
+            allowFacilityScheduleEmailScopeOverride: $allowFacilityScheduleEmailScopeOverride,
+            updateSchedulePublishEmailPolicy: true,
         );
     }
 
@@ -125,6 +137,16 @@ class CarrierEntity
         return new AnnualCutoffDate($this->annualSummaryCutoffMonth, $this->annualSummaryCutoffDay);
     }
 
+    public function getSchedulePublishEmailScope(): SchedulePublishEmailScope
+    {
+        return $this->schedulePublishEmailScope;
+    }
+
+    public function allowFacilityScheduleEmailScopeOverride(): bool
+    {
+        return $this->allowFacilityScheduleEmailScopeOverride;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -153,6 +175,16 @@ class CarrierEntity
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
+    public function setSchedulePublishEmailPolicy(
+        SchedulePublishEmailScope $scope,
+        bool $allowFacilityOverride,
+        ?\DateTimeImmutable $now = null,
+    ): void {
+        $this->schedulePublishEmailScope = $scope;
+        $this->allowFacilityScheduleEmailScopeOverride = $allowFacilityOverride;
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
     public function updateDetails(
         string $name,
         ?string $shortCode = null,
@@ -162,6 +194,9 @@ class CarrierEntity
         bool $updateKioskPinRetention = false,
         ?AnnualCutoffDate $annualSummaryCutoffDate = null,
         bool $updateAnnualSummaryCutoff = false,
+        ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
+        bool $allowFacilityScheduleEmailScopeOverride = true,
+        bool $updateSchedulePublishEmailPolicy = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -177,6 +212,10 @@ class CarrierEntity
             $effectiveCutoff = $annualSummaryCutoffDate ?? AnnualCutoffDate::calendarYear();
             $this->annualSummaryCutoffMonth = $effectiveCutoff->month;
             $this->annualSummaryCutoffDay = $effectiveCutoff->day;
+        }
+        if ($updateSchedulePublishEmailPolicy) {
+            $this->schedulePublishEmailScope = $schedulePublishEmailScope ?? SchedulePublishEmailScope::OwnOnly;
+            $this->allowFacilityScheduleEmailScopeOverride = $allowFacilityScheduleEmailScopeOverride;
         }
 
         $this->name = $trimmed;

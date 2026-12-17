@@ -7,6 +7,7 @@ namespace App\Contracts\Facility;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 /**
  * @phpstan-type KeywordColorGroup array{key: string, label: string, color: string, keywords: list<string>}
@@ -49,6 +50,10 @@ final readonly class FacilitySummary
         public AnnualCutoffDate $annualSummaryCutoffDate = new AnnualCutoffDate(),
         public bool $annualSummaryCutoffIsOverridden = false,
         public ?AnnualCutoffDate $carrierAnnualSummaryCutoffDate = null,
+        public SchedulePublishEmailScope $effectiveSchedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly,
+        public ?SchedulePublishEmailScope $carrierSchedulePublishEmailScope = null,
+        public bool $allowFacilityScheduleEmailScopeOverride = true,
+        public bool $isSchedulePublishEmailScopeOverridden = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

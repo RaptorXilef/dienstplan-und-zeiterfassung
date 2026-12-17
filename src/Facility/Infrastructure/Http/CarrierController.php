@@ -18,6 +18,7 @@ use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -56,6 +57,7 @@ final class CarrierController extends AbstractController
             'carriers' => $carriers,
             'facilities' => $facilities,
             'facilitiesByCarrierId' => $facilitiesByCarrierId,
+            'schedulePublishEmailScopes' => SchedulePublishEmailScope::cases(),
         ]);
     }
 
@@ -76,6 +78,13 @@ final class CarrierController extends AbstractController
                     : 30);
 
             $cutoffDate = $this->parseCarrierCutoffDate($request);
+            $schedulePublishEmailScope = $this->parseCarrierSchedulePublishEmailScope($request);
+            $allowFacilityEmailScopeOverride = (
+                $request->request->has('allow_facility_schedule_email_scope_override_present')
+                || $request->request->has('allow_facility_schedule_email_scope_override')
+            )
+                ? $request->request->getBoolean('allow_facility_schedule_email_scope_override', false)
+                : true;
 
             $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
@@ -83,6 +92,8 @@ final class CarrierController extends AbstractController
                 loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
                 kioskPinRetentionDays: $kioskPinRetentionDays,
                 annualSummaryCutoffDate: $cutoffDate,
+                schedulePublishEmailScope: $schedulePublishEmailScope,
+                allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
             ));
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
@@ -117,6 +128,14 @@ final class CarrierController extends AbstractController
                 || $request->request->has('annual_summary_cutoff_day');
             $cutoffDate = $updateAnnualSummaryCutoff ? $this->parseCarrierCutoffDate($request) : null;
 
+            $updateSchedulePublishEmailPolicy = $request->request->has('schedule_publish_email_policy_present')
+                || $request->request->has('schedule_publish_email_scope')
+                || $request->request->has('allow_facility_schedule_email_scope_override');
+            $schedulePublishEmailScope = $updateSchedulePublishEmailPolicy
+                ? $this->parseCarrierSchedulePublishEmailScope($request)
+                : null;
+            $allowFacilityEmailScopeOverride = $request->request->getBoolean('allow_facility_schedule_email_scope_override', false);
+
             $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
                 name: $request->request->getString('name'),
@@ -127,6 +146,9 @@ final class CarrierController extends AbstractController
                 kioskPinRetentionDays: $kioskPinRetentionDays,
                 updateAnnualSummaryCutoff: $updateAnnualSummaryCutoff,
                 annualSummaryCutoffDate: $cutoffDate,
+                updateSchedulePublishEmailPolicy: $updateSchedulePublishEmailPolicy,
+                schedulePublishEmailScope: $schedulePublishEmailScope,
+                allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
             ));
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');
@@ -175,6 +197,25 @@ final class CarrierController extends AbstractController
         $day = $request->request->getInt('annual_summary_cutoff_day', AnnualCutoffDate::DEFAULT_DAY);
 
         return AnnualCutoffDate::fromMonthDay($month, $day);
+    }
+
+    private function parseCarrierSchedulePublishEmailScope(Request $request): SchedulePublishEmailScope
+    {
+        if (!$request->request->has('schedule_publish_email_scope')) {
+            return SchedulePublishEmailScope::OwnOnly;
+        }
+
+        $raw = trim($request->request->getString('schedule_publish_email_scope'));
+        if ($raw === '') {
+            return SchedulePublishEmailScope::OwnOnly;
+        }
+
+        $parsed = SchedulePublishEmailScope::tryFrom($raw);
+        if ($parsed === null) {
+            throw new \InvalidArgumentException('Ungueltiger Versandumfang fuer "Fertigstellen & Senden".');
+        }
+
+        return $parsed;
     }
 
     private function parseCarrierId(string $id): CarrierId

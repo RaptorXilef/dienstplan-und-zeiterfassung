@@ -45,6 +45,7 @@ use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -247,12 +248,26 @@ final class FacilityController extends AbstractController
         $facilityCutoffOverride = $facility->getAnnualSummaryCutoffOverride();
         $effectiveCutoff = $facilityCutoffOverride ?? $inheritedCutoff;
 
+        $carrierEmailScope = $assignedCarrier?->getSchedulePublishEmailScope();
+        $allowFacilityEmailScopeOverride = $assignedCarrier?->allowFacilityScheduleEmailScopeOverride() ?? true;
+        $facilityEmailScopeOverride = $facility->getSchedulePublishEmailScopeOverride();
+        $effectiveEmailScope = SchedulePublishEmailScope::resolveEffectiveSchedulePublishEmailScope(
+            carrierScope: $carrierEmailScope,
+            allowFacilityOverride: $allowFacilityEmailScopeOverride,
+            facilityOverride: $facilityEmailScopeOverride,
+        );
+
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
             'assignedCarrier' => $assignedCarrier,
             'inheritedCutoff' => $inheritedCutoff,
             'facilityCutoffOverride' => $facilityCutoffOverride,
             'effectiveCutoff' => $effectiveCutoff,
+            'schedulePublishEmailScopes' => SchedulePublishEmailScope::cases(),
+            'carrierEmailScope' => $carrierEmailScope,
+            'allowFacilityEmailScopeOverride' => $allowFacilityEmailScopeOverride,
+            'facilityEmailScopeOverride' => $facilityEmailScopeOverride,
+            'effectiveEmailScope' => $effectiveEmailScope,
             'areas' => $facility->getAreas(),
             'facilityTypes' => $this->facilityTypeDirectory->listAll(),
             'storageModes' => FacilityStorageMode::cases(),
@@ -382,6 +397,21 @@ final class FacilityController extends AbstractController
             }
         }
 
+        $updateSchedulePublishEmailScopeOverride = $request->request->has('schedule_publish_email_scope_present')
+            || $request->request->has('schedule_publish_email_scope_override');
+        $schedulePublishEmailScopeOverride = null;
+        if ($updateSchedulePublishEmailScopeOverride) {
+            $rawEmailScope = trim($request->request->getString('schedule_publish_email_scope_override'));
+            if ($rawEmailScope !== '') {
+                $schedulePublishEmailScopeOverride = SchedulePublishEmailScope::tryFrom($rawEmailScope);
+                if ($schedulePublishEmailScopeOverride === null) {
+                    $this->addFlash('error', 'Ungueltiger Versandumfang fuer "Fertigstellen & Senden".');
+
+                    return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+                }
+            }
+        }
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -407,6 +437,8 @@ final class FacilityController extends AbstractController
                 updateKioskCode: $updateKioskCode,
                 annualSummaryCutoffOverride: $annualSummaryCutoffOverride,
                 updateAnnualSummaryCutoff: $updateAnnualSummaryCutoff,
+                schedulePublishEmailScopeOverride: $schedulePublishEmailScopeOverride,
+                updateSchedulePublishEmailScopeOverride: $updateSchedulePublishEmailScopeOverride,
             ));
 
             if ($requestedStorageMode !== null) {

@@ -10,11 +10,8 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Notifications\ReportingNotificationDispatcherInterface;
-use App\Contracts\Workspace\DayEntryRecord;
-use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
-use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\IsoWeek;
@@ -22,21 +19,11 @@ use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
+use App\ShiftPlanning\Domain\PublishedScheduleEmailContentBuilder;
 
 final readonly class PublishWeekScheduleHandler
 {
     private const int MAX_NOTE_LENGTH = 300;
-
-    /** @var array<int, string> */
-    private const array DAY_LABELS = [
-        1 => 'Montag',
-        2 => 'Dienstag',
-        3 => 'Mittwoch',
-        4 => 'Donnerstag',
-        5 => 'Freitag',
-        6 => 'Samstag',
-        7 => 'Sonntag',
-    ];
 
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
@@ -44,6 +31,7 @@ final readonly class PublishWeekScheduleHandler
         private FacilityNotificationRecipientLookupInterface $recipientLookup,
         private ReportingNotificationDispatcherInterface $notificationDispatcher,
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+        private PublishedScheduleEmailContentBuilder $emailContentBuilder = new PublishedScheduleEmailContentBuilder(),
     ) {
     }
 
@@ -76,6 +64,9 @@ final readonly class PublishWeekScheduleHandler
         if ($snapshot === null) {
             throw WorkspaceNotLoadedException::forFacilityYear($command->facilityId, $command->year);
         }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
+        $effectiveEmailScope = $facility->effectiveSchedulePublishEmailScope;
 
         $weekRecord = null;
         foreach ($snapshot->weeks as $candidateWeek) {
@@ -124,21 +115,14 @@ final readonly class PublishWeekScheduleHandler
             }
             $dispatchedUserIds[$recipientKey] = true;
 
-            $ownRow = $rowsByStaffId[$staff->id->toString()] ?? null;
-            $emailTextBody = $this->buildPersonalScheduleText(
-                employeeName: $staff->displayName,
+            $emailContent = $this->emailContentBuilder->build(
+                scope: $effectiveEmailScope,
                 facilityName: $facility->name,
                 isoWeek: $isoWeek,
-                ownRow: $ownRow,
-                facilityDayNotices: $weekRecord->facilityDayNotices,
-                publishNote: $publishNote,
-                publisherName: $command->actor->getDisplayName(),
-            );
-            $emailHtmlBody = $this->buildPersonalScheduleHtml(
-                employeeName: $staff->displayName,
-                facilityName: $facility->name,
-                isoWeek: $isoWeek,
-                ownRow: $ownRow,
+                recipient: $staff,
+                allStaffMembers: $snapshot->staffMembers,
+                areas: $areas,
+                rowsByStaffId: $rowsByStaffId,
                 facilityDayNotices: $weekRecord->facilityDayNotices,
                 publishNote: $publishNote,
                 publisherName: $command->actor->getDisplayName(),
@@ -162,8 +146,8 @@ final readonly class PublishWeekScheduleHandler
                 title: sprintf('Dienstplan KW %d/%d veroeffentlicht', $command->weekNumber, $command->year),
                 body: $bellBody,
                 actionUrl: $actionUrl,
-                emailHtmlBody: $emailHtmlBody,
-                emailTextBody: $emailTextBody,
+                emailHtmlBody: $emailContent->htmlBody,
+                emailTextBody: $emailContent->textBody,
             );
         }
 
@@ -186,183 +170,5 @@ final readonly class PublishWeekScheduleHandler
             emailsDelivered: $report->emailsDelivered,
             recipientCount: count($dispatchItems),
         );
-    }
-
-    /**
-     * @param array<int, string> $facilityDayNotices
-     */
-    private function buildPersonalScheduleText(
-        string $employeeName,
-        string $facilityName,
-        IsoWeek $isoWeek,
-        ?EmployeeWeekRecord $ownRow,
-        array $facilityDayNotices,
-        ?string $publishNote,
-        string $publisherName,
-    ): string {
-        $lines = [
-            sprintf('Hallo %s,', $employeeName),
-            '',
-            sprintf('der Dienstplan fuer KW %d/%d (%s) wurde von %s veroeffentlicht.', $isoWeek->week, $isoWeek->year, $facilityName, $publisherName),
-        ];
-
-        if ($publishNote !== null) {
-            $lines[] = '';
-            $lines[] = 'Nachricht der Planung:';
-            $lines[] = $publishNote;
-        }
-
-        $lines[] = '';
-        $lines[] = 'Ihre persoenlichen Dienstzeiten:';
-        $lines[] = '----------------------------------------';
-
-        for ($day = 1; $day <= 7; ++$day) {
-            $dayEntry = $ownRow?->days[$day] ?? null;
-            $notice = $facilityDayNotices[$day] ?? null;
-            if ($day >= 6 && $dayEntry === null && ($notice === null || trim($notice) === '')) {
-                continue;
-            }
-            $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
-            $shiftSummary = $this->formatDaySummary($dayEntry);
-
-            $line = sprintf('%s (%s): %s', self::DAY_LABELS[$day], $dateLabel, $shiftSummary);
-            if ($notice !== null && trim($notice) !== '') {
-                $line .= sprintf(' [Einrichtung: %s]', trim($notice));
-            }
-            $lines[] = $line;
-        }
-
-        $lines[] = '----------------------------------------';
-        $lines[] = 'Diese E-Mail enthaelt ausschliesslich Ihre eigenen Dienstzeiten und Termine.';
-        $lines[] = 'Sie koennen den E-Mail-Versand fuer fertige Dienstplaene jederzeit unter Mein Konto > Sicherheit wieder deaktivieren.';
-
-        return implode("\n", $lines);
-    }
-
-    /**
-     * @param array<int, string> $facilityDayNotices
-     */
-    private function buildPersonalScheduleHtml(
-        string $employeeName,
-        string $facilityName,
-        IsoWeek $isoWeek,
-        ?EmployeeWeekRecord $ownRow,
-        array $facilityDayNotices,
-        ?string $publishNote,
-        string $publisherName,
-    ): string {
-        $escapedEmployee = $this->escapeHtml($employeeName);
-        $escapedFacility = $this->escapeHtml($facilityName);
-        $escapedPublisher = $this->escapeHtml($publisherName);
-
-        $html = sprintf(
-            '<h2>Dienstplan KW %d/%d - %s</h2><p>Hallo %s,</p><p>der Dienstplan fuer KW %d/%d wurde von %s fertiggestellt und veroeffentlicht.</p>',
-            $isoWeek->week,
-            $isoWeek->year,
-            $escapedFacility,
-            $escapedEmployee,
-            $isoWeek->week,
-            $isoWeek->year,
-            $escapedPublisher,
-        );
-
-        if ($publishNote !== null) {
-            $html .= sprintf('<p><strong>Nachricht der Planung:</strong> %s</p>', nl2br($this->escapeHtml($publishNote), false));
-        }
-
-        $html .= '<table><thead><tr><th>Tag</th><th>Datum</th><th>Ihre Dienstzeiten / Hinweise</th></tr></thead><tbody>';
-
-        for ($day = 1; $day <= 7; ++$day) {
-            $dayEntry = $ownRow?->days[$day] ?? null;
-            $notice = $facilityDayNotices[$day] ?? null;
-            if ($day >= 6 && $dayEntry === null && ($notice === null || trim($notice) === '')) {
-                continue;
-            }
-            $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
-            $shiftSummary = $this->formatDaySummary($dayEntry);
-
-            $cellContent = $this->escapeHtml($shiftSummary);
-            if ($notice !== null && trim($notice) !== '') {
-                $cellContent .= sprintf('<br><em>Einrichtung: %s</em>', $this->escapeHtml(trim($notice)));
-            }
-
-            $html .= sprintf(
-                '<tr><td>%s</td><td>%s</td><td>%s</td></tr>',
-                $this->escapeHtml(self::DAY_LABELS[$day]),
-                $this->escapeHtml($dateLabel),
-                $cellContent,
-            );
-        }
-
-        $html .= '</tbody></table>';
-        $html .= '<p>Diese E-Mail enthaelt ausschliesslich Ihre eigenen Dienstzeiten und Termine. Ihre E-Mail-Einstellungen koennen Sie jederzeit unter Mein Konto &gt; Sicherheit anpassen.</p>';
-
-        return $html;
-    }
-
-    private function formatDaySummary(?DayEntryRecord $entry): string
-    {
-        if ($entry === null) {
-            return 'Frei';
-        }
-
-        $parts = [];
-
-        $blocks = [];
-        foreach ($entry->allPlannedBlocks() as $block) {
-            $blocks[] = $this->formatBlock($block);
-        }
-        if ($blocks !== []) {
-            $parts[] = implode(', ', $blocks);
-        }
-
-        if ($entry->dayNote !== null && trim($entry->dayNote) !== '') {
-            $parts[] = trim($entry->dayNote);
-        }
-
-        $eventParts = [];
-        foreach ($entry->dayEvents as $event) {
-            $eventParts[] = $this->formatNonSensitiveEvent($event);
-        }
-        if ($eventParts !== []) {
-            $parts[] = implode(', ', $eventParts);
-        }
-
-        if ($parts === []) {
-            return 'Frei';
-        }
-
-        return implode(' | ', $parts);
-    }
-
-    private function formatBlock(ShiftBlockRecord $block): string
-    {
-        return sprintf(
-            '%02d:%02d-%02d:%02d',
-            $block->startHour,
-            $block->startMinute,
-            $block->endHour,
-            $block->endMinute,
-        );
-    }
-
-    private function formatNonSensitiveEvent(DayEventRecord $event): string
-    {
-        $publicEvent = $event->withoutPrivateNote();
-        $label = $publicEvent->title;
-        $timeRange = $publicEvent->timeRangeFormatted();
-        if ($timeRange !== null) {
-            $label .= sprintf(' (%s)', $timeRange);
-        }
-        if ($publicEvent->note !== null) {
-            $label .= sprintf(': %s', $publicEvent->note);
-        }
-
-        return $label;
-    }
-
-    private function escapeHtml(string $value): string
-    {
-        return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

@@ -80,6 +80,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('annual_summary_cutoff_day', $carrierColumns);
         self::assertTrue($carrierColumns['annual_summary_cutoff_month']->getNotnull());
         self::assertTrue($carrierColumns['annual_summary_cutoff_day']->getNotnull());
+        self::assertArrayHasKey('schedule_publish_email_scope', $carrierColumns);
+        self::assertArrayHasKey('allow_facility_schedule_email_scope_override', $carrierColumns);
+        self::assertTrue($carrierColumns['schedule_publish_email_scope']->getNotnull());
+        self::assertTrue($carrierColumns['allow_facility_schedule_email_scope_override']->getNotnull());
 
         $facilityColumns = $schemaManager->listTableColumns('facility');
         self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
@@ -87,6 +91,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('annual_summary_cutoff_day', $facilityColumns);
         self::assertFalse($facilityColumns['annual_summary_cutoff_month']->getNotnull());
         self::assertFalse($facilityColumns['annual_summary_cutoff_day']->getNotnull());
+        self::assertArrayHasKey('schedule_publish_email_scope_override', $facilityColumns);
+        self::assertFalse($facilityColumns['schedule_publish_email_scope_override']->getNotnull());
 
         $userColumns = $schemaManager->listTableColumns('app_user');
         self::assertArrayHasKey('access_end_date', $userColumns);

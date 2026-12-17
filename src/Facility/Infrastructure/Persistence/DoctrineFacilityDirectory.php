@@ -16,6 +16,7 @@ use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInterface
 {
@@ -83,11 +84,26 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
     private function toSummary(FacilityEntity $facility): FacilitySummary
     {
         $carrierId = $facility->getCarrierId();
-        $carrierCutoff = ($carrierId !== null && $this->carrierRepository !== null)
-            ? $this->carrierRepository->findById($carrierId)?->getAnnualSummaryCutoffDate()
+        $carrier = ($carrierId !== null && $this->carrierRepository !== null)
+            ? $this->carrierRepository->findById($carrierId)
             : null;
+        $carrierCutoff = $carrier?->getAnnualSummaryCutoffDate();
         $facilityCutoffOverride = $facility->getAnnualSummaryCutoffOverride();
         $effectiveCutoff = $facilityCutoffOverride ?? $carrierCutoff ?? AnnualCutoffDate::calendarYear();
+
+        $carrierEmailScope = $carrier?->getSchedulePublishEmailScope();
+        $allowFacilityEmailScopeOverride = $carrier?->allowFacilityScheduleEmailScopeOverride() ?? true;
+        $facilityEmailScopeOverride = $facility->getSchedulePublishEmailScopeOverride();
+        $effectiveEmailScope = SchedulePublishEmailScope::resolveEffectiveSchedulePublishEmailScope(
+            carrierScope: $carrierEmailScope,
+            allowFacilityOverride: $allowFacilityEmailScopeOverride,
+            facilityOverride: $facilityEmailScopeOverride,
+        );
+        $isEmailScopeOverridden = SchedulePublishEmailScope::isFacilityOverrideActive(
+            carrierScope: $carrierEmailScope,
+            allowFacilityOverride: $allowFacilityEmailScopeOverride,
+            facilityOverride: $facilityEmailScopeOverride,
+        );
 
         return new FacilitySummary(
             id: $facility->getId(),
@@ -118,6 +134,10 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             annualSummaryCutoffDate: $effectiveCutoff,
             annualSummaryCutoffIsOverridden: $facilityCutoffOverride !== null,
             carrierAnnualSummaryCutoffDate: $carrierCutoff,
+            effectiveSchedulePublishEmailScope: $effectiveEmailScope,
+            carrierSchedulePublishEmailScope: $carrierEmailScope,
+            allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
+            isSchedulePublishEmailScopeOverridden: $isEmailScopeOverridden,
         );
     }
 }

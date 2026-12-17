@@ -30,6 +30,8 @@ final readonly class CreateCarrierHandler
             loginDomainSuffix: $command->loginDomainSuffix,
             kioskPinRetentionDays: $command->kioskPinRetentionDays,
             annualSummaryCutoffDate: $command->annualSummaryCutoffDate,
+            schedulePublishEmailScope: $command->schedulePublishEmailScope,
+            allowFacilityScheduleEmailScopeOverride: $command->allowFacilityScheduleEmailScopeOverride,
         );
 
         $this->carrierRepository->save($carrier);

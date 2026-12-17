@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Facility\Application\ManageCarriers;
 
 use App\SharedKernel\Domain\AnnualCutoffDate;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class CreateCarrierCommand
 {
@@ -14,6 +15,8 @@ final readonly class CreateCarrierCommand
         public ?string $loginDomainSuffix = null,
         public ?int $kioskPinRetentionDays = 30,
         public ?AnnualCutoffDate $annualSummaryCutoffDate = null,
+        public ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
+        public bool $allowFacilityScheduleEmailScopeOverride = true,
     ) {
     }
 }

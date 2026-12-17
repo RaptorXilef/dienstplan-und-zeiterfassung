@@ -6,6 +6,7 @@ namespace App\Facility\Application\ManageCarriers;
 
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class RenameCarrierHandler
 {
@@ -38,6 +39,9 @@ final readonly class RenameCarrierHandler
                 updateKioskPinRetention: $command->updateKioskPinRetention,
                 annualSummaryCutoffDate: $command->annualSummaryCutoffDate,
                 updateAnnualSummaryCutoff: $command->updateAnnualSummaryCutoff,
+                schedulePublishEmailScope: $command->schedulePublishEmailScope,
+                allowFacilityScheduleEmailScopeOverride: $command->allowFacilityScheduleEmailScopeOverride,
+                updateSchedulePublishEmailPolicy: $command->updateSchedulePublishEmailPolicy,
             );
         } else {
             $carrier->rename($command->name);
@@ -46,6 +50,12 @@ final readonly class RenameCarrierHandler
             }
             if ($command->updateAnnualSummaryCutoff && $command->annualSummaryCutoffDate !== null) {
                 $carrier->setAnnualSummaryCutoffDate($command->annualSummaryCutoffDate);
+            }
+            if ($command->updateSchedulePublishEmailPolicy) {
+                $carrier->setSchedulePublishEmailPolicy(
+                    scope: $command->schedulePublishEmailScope ?? SchedulePublishEmailScope::OwnOnly,
+                    allowFacilityOverride: $command->allowFacilityScheduleEmailScopeOverride,
+                );
             }
         }
 

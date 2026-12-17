@@ -10,6 +10,7 @@ use App\Facility\Application\KeywordColorDefaults;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 /**
  * @phpstan-import-type KeywordColorGroup from KeywordColorDefaults
@@ -46,6 +47,8 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $updateKioskCode = false,
         public ?AnnualCutoffDate $annualSummaryCutoffOverride = null,
         public bool $updateAnnualSummaryCutoff = false,
+        public ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null,
+        public bool $updateSchedulePublishEmailScopeOverride = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

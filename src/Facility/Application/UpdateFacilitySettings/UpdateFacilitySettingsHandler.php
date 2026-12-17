@@ -27,8 +27,22 @@ final readonly class UpdateFacilitySettingsHandler
             throw FacilityNotFoundException::withId($command->facilityId);
         }
 
-        if ($command->updateCarrier && $command->carrierId !== null && $this->carrierRepository->findById($command->carrierId) === null) {
+        $effectiveCarrierId = $command->updateCarrier ? $command->carrierId : $facility->getCarrierId();
+        $effectiveCarrier = $effectiveCarrierId !== null
+            ? $this->carrierRepository->findById($effectiveCarrierId)
+            : null;
+
+        if ($command->updateCarrier && $command->carrierId !== null && $effectiveCarrier === null) {
             throw CarrierNotFoundException::withId($command->carrierId);
+        }
+
+        if (
+            $command->updateSchedulePublishEmailScopeOverride
+            && $command->schedulePublishEmailScopeOverride !== null
+            && $effectiveCarrier !== null
+            && !$effectiveCarrier->allowFacilityScheduleEmailScopeOverride()
+        ) {
+            throw new \InvalidArgumentException(sprintf('Der Versandumfang bei "Fertigstellen & Senden" wird verbindlich durch den Traeger vorgegeben (%s) und kann fuer diese Einrichtung nicht abweichend festgelegt werden.', $effectiveCarrier->getSchedulePublishEmailScope()->label()));
         }
 
         $facilityType = $this->facilityTypeRepository->findByCode($command->type);
@@ -68,6 +82,8 @@ final readonly class UpdateFacilitySettingsHandler
             updateKioskCode: $command->updateKioskCode,
             annualSummaryCutoffOverride: $command->annualSummaryCutoffOverride,
             updateAnnualSummaryCutoff: $command->updateAnnualSummaryCutoff,
+            schedulePublishEmailScopeOverride: $command->schedulePublishEmailScopeOverride,
+            updateSchedulePublishEmailScopeOverride: $command->updateSchedulePublishEmailScopeOverride,
         );
 
         if ($command->updateCarrier) {

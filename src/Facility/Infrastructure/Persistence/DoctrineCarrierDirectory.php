@@ -31,6 +31,8 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             loginDomainSuffix: $carrier->getLoginDomainSuffix(),
             kioskPinRetentionDays: $carrier->getKioskPinRetentionDays(),
             annualSummaryCutoffDate: $carrier->getAnnualSummaryCutoffDate(),
+            schedulePublishEmailScope: $carrier->getSchedulePublishEmailScope(),
+            allowFacilityScheduleEmailScopeOverride: $carrier->allowFacilityScheduleEmailScopeOverride(),
         );
     }
 
@@ -44,6 +46,8 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 loginDomainSuffix: $carrier->getLoginDomainSuffix(),
                 kioskPinRetentionDays: $carrier->getKioskPinRetentionDays(),
                 annualSummaryCutoffDate: $carrier->getAnnualSummaryCutoffDate(),
+                schedulePublishEmailScope: $carrier->getSchedulePublishEmailScope(),
+                allowFacilityScheduleEmailScopeOverride: $carrier->allowFacilityScheduleEmailScopeOverride(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

@@ -7,6 +7,7 @@ namespace App\ShiftPlanning\Application\View;
 use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
@@ -60,6 +61,7 @@ final readonly class WeekScheduleView
         public string $cutoffDateLabel = '31.12.',
         public bool $hasWeekendEntries = false,
         public bool $showWeekend = false,
+        public SchedulePublishEmailScope $schedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly,
     ) {
     }
 
@@ -115,6 +117,7 @@ final readonly class WeekScheduleView
             'cutoffDateLabel' => $this->cutoffDateLabel,
             'hasWeekendEntries' => $this->hasWeekendEntries,
             'showWeekend' => $this->showWeekend,
+            'schedulePublishEmailScope' => $this->schedulePublishEmailScope->value,
         ];
     }
 }

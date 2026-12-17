@@ -6,6 +6,7 @@ namespace App\Facility\Application\ManageCarriers;
 
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class RenameCarrierCommand
 {
@@ -19,6 +20,9 @@ final readonly class RenameCarrierCommand
         public ?int $kioskPinRetentionDays = 30,
         public bool $updateAnnualSummaryCutoff = false,
         public ?AnnualCutoffDate $annualSummaryCutoffDate = null,
+        public bool $updateSchedulePublishEmailPolicy = false,
+        public ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
+        public bool $allowFacilityScheduleEmailScopeOverride = true,
     ) {
     }
 }

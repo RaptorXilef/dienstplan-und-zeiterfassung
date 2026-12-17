@@ -6,6 +6,7 @@ namespace App\Contracts\Facility;
 
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class CarrierSummary
 {
@@ -16,6 +17,8 @@ final readonly class CarrierSummary
         public ?string $loginDomainSuffix = null,
         public ?int $kioskPinRetentionDays = 30,
         public AnnualCutoffDate $annualSummaryCutoffDate = new AnnualCutoffDate(),
+        public SchedulePublishEmailScope $schedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly,
+        public bool $allowFacilityScheduleEmailScopeOverride = true,
     ) {
     }
 

@@ -224,6 +224,7 @@
                         <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
                         {% if not isFileZipMode %}
                             <button type="button" class="btn btn-secondary" data-schedule-publish-open>Fertigstellen &amp; Senden</button>
+                            <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
                         {% else %}
                             <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Fertigstellen &amp; Senden</button>
                         {% endif %}
@@ -1077,8 +1078,18 @@
                 <div class="alert alert-warning" role="alert" data-publish-unsaved-warning hidden>
                     Es gibt noch ungespeicherte Aenderungen in der Tabelle. Bitte klicken Sie zuerst auf "Woche speichern", damit alle Mitarbeitenden den aktuellen Stand erhalten.
                 </div>
+                <p data-publish-dialog-scope-hint>
+                    <span class="badge">{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
+                </p>
                 <p class="text-muted">
-                    Alle aktiven verknuepften Mitarbeitenden Ihres Planungsbereichs erhalten eine In-App-Benachrichtigung in der Glocke. Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt zusaetzlich ausschliesslich seine eigenen Dienstzeiten per E-Mail.
+                    Alle aktiven verknuepften Mitarbeitenden Ihres Planungsbereichs erhalten eine In-App-Benachrichtigung in der Glocke.
+                    {% if schedule.schedulePublishEmailScope.value == 'own_only' %}
+                        Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt zusaetzlich ausschliesslich seine eigenen Dienstzeiten als 1-zu-1-Einzel-E-Mail.
+                    {% elseif schedule.schedulePublishEmailScope.value == 'own_area' %}
+                        Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt seine eigenen Dienstzeiten sowie eine kompakte, DSGVO-anonymisierte Uebersicht des eigenen Bereichs / der eigenen Etage (Kolleginnen nur mit Kurznamen, alle Abwesenheiten neutral als "Abwesend", keine Salden oder privaten Notizen) als strikte 1-zu-1-Einzel-E-Mail.
+                    {% else %}
+                        Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt seine eigenen Dienstzeiten sowie eine nach Bereichen gruppierte, DSGVO-anonymisierte Uebersicht der gesamten Einrichtung (Kolleginnen nur mit Kurznamen, alle Abwesenheiten neutral als "Abwesend", keine Salden oder privaten Notizen) als strikte 1-zu-1-Einzel-E-Mail.
+                    {% endif %}
                 </p>
                 <form
                     method="post"

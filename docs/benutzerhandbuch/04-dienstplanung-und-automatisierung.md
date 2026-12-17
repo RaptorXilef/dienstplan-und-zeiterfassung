@@ -134,12 +134,20 @@ Im Datenbank-Modus stehen Mitarbeitenden direkt im Wochenplan zwei Aktions-Butto
   - Mitarbeitende koennen eine konkrete Aenderung ihrer geplanten Dienstzeit beantragen (z. B. 30 Minuten frueher beginnen und enden).
   - Leitung oder Planer pruefen die Besetzungs-Auswirkung und genehmigen oder lehnen mit Begruendung ab.
 
-### "Fertigstellen & Senden"
+### "Fertigstellen & Senden" (konfigurierbarer Versandumfang & 1-zu-1-Datenschutz)
 
-Sobald eine Kalenderwoche vollstaendig geplant und gespeichert ist, klicke in der Wochenmatrix auf **"Fertigstellen & Senden"**:
+Sobald eine Kalenderwoche vollstaendig geplant und gespeichert ist, klicke in der Wochenmatrix auf **"Fertigstellen & Senden"**. Direkt neben dem Button sowie prominent im Bestaetigungsdialog zeigt ein gut sichtbarer Hinweis-Badge den aktuell fuer diese Einrichtung aktiven Versandumfang (z. B. **`Versandumfang: Eigener Bereich / Etage (Kolleginnen anonymisiert, Einzel-E-Mails)`**), sodass Planerinnen vor dem Ausloesen jederzeit exakt sehen, was versendet wird:
 
-- Alle betroffenen Mitarbeitenden erhalten automatisch eine Benachrichtigung in ihrer In-App-Glocke (`/notifications`) mit direktem Link auf die freigegebene Woche.
-- Bei aktivem E-Mail-Ausgang, aktiviertem Ausloeser `schedule_publish` und individuellem Mail-Opt-In des Mitarbeitenden wird zusaetzlich eine E-Mail-Benachrichtigung versendet.
+- **In-App-Benachrichtigung (Glocke):** Alle aktiven, verknuepften Mitarbeitenden des Planungsbereichs erhalten automatisch eine Meldung in ihrer In-App-Glocke (`/notifications`) mit direktem Link auf die freigegebene Woche. Deaktivierte oder abgelaufene Konten erhalten keine Benachrichtigungen und keine E-Mails.
+- **Strikte 1-zu-1-Einzel-E-Mail-Privatsphaere (staerker als BCC):** Bei aktivem E-Mail-Ausgang, aktiviertem Ausloeser `schedule_publish`, gueltiger nicht-fiktiver Adresse und persoenlichem Opt-In unter `/account/security` versendet das System fuer jede empfangsberechtigte Person **eine eigene 1-zu-1-Einzel-E-Mail** mit ausschliesslich dieser einen Adresse im `To:`-Feld (ohne `Cc:`, ohne `Bcc:`, ohne Sammelverteiler). Keine Kollegin sieht jemals die E-Mail-Adresse einer anderen Person - weder in den Mail-Headern noch im HTML- oder Textteil.
+- **Die drei konfigurierbaren Versandumfaenge** (zentral als Traeger-Standard unter `/carriers` mit optionaler Einrichtungs-Abweichung bzw. Traeger-Sperre unter `/facilities/{id}/settings`):
+  1. **`Nur eigener Dienstplan (Datenschutz-Standard)`** _(Voreinstellung)_: Die E-Mail enthaelt ausschliesslich die eigenen geplanten Schichten (alle Zeitbloecke Block 1, Block 2, Block 3+ sowie ggf. Samstag/Sonntag), eigenen Tagesnotizen, eigenen oeffentlichen Tagesereignisse und Einrichtungs-Tageshinweise. Es werden keinerlei Daten von Kolleginnen enthalten.
+  2. **`Eigener Bereich / Etage (Kolleginnen nur mit Kurznamen)`:** Oben stehen hervorgehoben die eigenen persoenlichen Dienstzeiten; darunter folgt eine kompakte Wochenuebersicht aller aktiven Mitarbeitenden desselben Stammbereichs (`Mo-Fr`, sowie `Sa/So` ausschliesslich dann, wenn die Woche Wochenend-Eintraege enthaelt). Ist einer Person kein Stammbereich zugeordnet, faellt das System datenschutzsicher automatisch auf `"Nur eigener Dienstplan"` zurueck, ohne andere Bereiche offenzulegen.
+  3. **`Gesamte Einrichtung (alle Bereiche, Kolleginnen nur mit Kurznamen)`:** Oben stehen die eigenen persoenlichen Dienstzeiten; darunter folgt eine nach Bereichen/Etagen gruppierte, kompakte Wochenuebersicht aller aktiven Mitarbeitenden der Einrichtung (inkl. Gruppe `"Ohne Bereich"`, falls vorhanden; `Mo-Fr` plus `Sa/So` nur bei vorhandenen Wochenend-Eintraegen).
+- **Harte DSGVO-Maskierungsregeln fuer alle Kolleginnen-Zeilen (in HTML- und Reintext-Teil identisch):**
+  - **Name:** Ausschliesslich der oeffentliche Kurz-/Rufname (`shortName`, Fallback `displayName`) - niemals voller Rechtsname bei gesetztem Kurznamen, niemals Personalnummer, E-Mail-Adresse, Geburtsdatum oder Vertragsstunden.
+  - **Sichtbare Inhalte:** Ausschliesslich geplante Arbeitszeitfenster (z. B. `07:30-15:30`, mehrere Bloecke sauber getrennt) sowie rein operative Bereichs-Wechsel (`Springen -> Etage 2`).
+  - **Streng entfernt / neutralisiert:** Saemtliche Krankheits- und sensiblen Abwesenheitscodes (`K`, `KK`, `KA`, `KO`, `BU`, `Krank`, `Kind krank`, `Kur`, `Beschaeftigungsverbot` usw.) **sowie** regulaere Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Frei`, `Fortbildung` usw.) erscheinen einheitlich und neutral als **`Abwesend`** (bzw. **`-`** ohne Eintrag) - niemand kann Urlaub, Krankheit, AZV oder Fortbildung einer Kollegin unterscheiden. Alle privaten Tagesnotizen, Zeiterfassungs-Bemerkungen (`timesheetRemarkOverride`), MPA-/Privatnotizen sowie saemtliche Stunden-, Ueberstunden-, Urlaubs-, AZV-, RT- und Gutschrift-Salden der Kolleginnen werden vollstaendig entfernt.
 
 ---
 
