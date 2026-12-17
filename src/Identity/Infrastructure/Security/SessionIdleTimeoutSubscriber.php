@@ -6,6 +6,7 @@ namespace App\Identity\Infrastructure\Security;
 
 use App\Contracts\Identity\KioskSessionKeys;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -81,10 +82,10 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
         $lastActivity = $session->get(self::SESSION_KEY);
 
         if (is_int($lastActivity) && ($nowTimestamp - $lastActivity) > $this->idleTimeoutSeconds) {
+            $loginUrl = $this->resolveRedirectUrl($session->get(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID));
             $this->tokenStorage->setToken(null);
             $session->invalidate();
 
-            $loginUrl = $this->urlGenerator->generate('app_login');
             if ($this->isJsonRequest($request)) {
                 $event->setResponse(new JsonResponse([
                     'error' => self::EXPIRED_MESSAGE,
@@ -104,6 +105,23 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
         }
 
         $session->set(self::SESSION_KEY, $nowTimestamp);
+    }
+
+    private function resolveRedirectUrl(mixed $originFacilityId): string
+    {
+        if (is_string($originFacilityId) && trim($originFacilityId) !== '') {
+            try {
+                $parsedFacilityId = FacilityId::fromString(trim($originFacilityId));
+
+                return $this->urlGenerator->generate('app_kiosk_login', [
+                    'facilityId' => $parsedFacilityId->toString(),
+                ]);
+            } catch (\InvalidArgumentException) {
+                // Fall back to standard /login for invalid values
+            }
+        }
+
+        return $this->urlGenerator->generate('app_login');
     }
 
     private function isBypassedPath(string $path): bool

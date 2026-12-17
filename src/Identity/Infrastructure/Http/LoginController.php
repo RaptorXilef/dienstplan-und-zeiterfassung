@@ -31,13 +31,14 @@ final class LoginController extends AbstractController
 
         $authError = $authenticationUtils->getLastAuthenticationError();
         $errorMessage = null;
+        $sessionRefreshedNotice = null;
 
         if ($authError instanceof LoginThrottledException) {
             $errorMessage = $authError->getMessageKey();
         } elseif ($authError instanceof CustomUserMessageAccountStatusException) {
             $errorMessage = $authError->getMessageKey();
         } elseif ($authError instanceof InvalidCsrfTokenException) {
-            $errorMessage = 'Ungueltiges Sicherheits-Token. Bitte versuchen Sie es erneut.';
+            $sessionRefreshedNotice = 'Die Anmeldeseite war laenger geoeffnet und wurde automatisch aktualisiert. Bitte melden Sie sich erneut an.';
         } elseif ($authError !== null) {
             $errorMessage = 'Ungueltige Anmeldedaten. Bitte pruefen Sie E-Mail-Adresse und Passwort.';
         }
@@ -45,6 +46,7 @@ final class LoginController extends AbstractController
         return $this->render('identity/login.html.twig', [
             'last_username' => $authenticationUtils->getLastUsername(),
             'errorMessage' => $errorMessage,
+            'sessionRefreshedNotice' => $sessionRefreshedNotice,
             'setupDetection' => $this->setupStateDetector->detectDetailed(),
             'passwordResetAvailable' => $this->passwordResetAvailability->isAnyActiveConfigAllowingPasswordReset(),
         ]);

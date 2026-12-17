@@ -31,6 +31,13 @@ Nach erfolgreicher Anmeldung leitet die Startseite `/` automatisch an den passen
 
 Zum Schutz personenbezogener Personaldaten auf gemeinsam genutzten Kita-PCs meldet dich die Anwendung nach einer festgelegten Zeit ohne Aktivitaet automatisch ab (Standard: 2 Stunden). Melde dich an geteilten Geraeten nach Abschluss deiner Arbeit dennoch immer aktiv ueber **"Abmelden"** ab.
 
+### Automatische Seitenaktualisierung & sichere CSRF-Erneuerung auf `/login`
+
+Bleibt die Anmeldeseite `/login` laengere Zeit ungenutzt im Browser geoeffnet (z. B. ueber Nacht oder nach einem Browser-Ruhezustand), sorgt die Anwendung automatisch fuer einen reibungslosen Login ohne kryptische Fehlermeldungen:
+
+- **20-Minuten-Leerlauf-Aktualisierung:** Solange keine Eingaben im E-Mail- oder Passwortfeld stehen und kein Dialog geoeffnet ist, laedt sich `/login` nach **20 Minuten Inaktivitaet** (sowie beim Wiederaufwecken des Tabs) automatisch sauber neu und haelt das Sicherheits-Token (CSRF) frisch. Laufende Eingaben werden niemals unterbrochen.
+- **Freundliche Wiederherstellung bei abgelaufenem Sicherheits-Token:** Sollte das Formular dennoch einmal mit einem abgelaufenen Sitzungs-Token abgesendet werden, zeigt `/login` einen klaren deutschen Hinweis (_"Die Anmeldeseite war laenger geoeffnet und wurde automatisch aktualisiert. Bitte melden Sie sich erneut an."_) zusammen mit einem frisch erzeugten Token an. Dieser Vorgang zaehlt **nicht** als Fehlversuch fuer die Brute-Force-Sperre, sodass die sofortige erneute Anmeldung direkt gelingt.
+
 ---
 
 ## 2. Passkeys & Zweifaktor-Authentifizierung (TOTP-MFA)

@@ -5,7 +5,7 @@
 {% block header %}{% endblock %}
 
 {% block body %}
-    <section class="auth-container card">
+    <section class="auth-container card" data-auth-auto-refresh-seconds="1200">
         <h1>Anmeldung</h1>
         <p class="text-muted">Melden Sie sich mit Ihrem Benutzerkonto an.</p>
 
@@ -21,6 +21,12 @@
             <div class="flash flash-error" role="alert">
                 <strong>Datenbank derzeit nicht erreichbar:</strong>
                 Bitte pruefen Sie die Datenbank-Verbindungsdaten (<code>DATABASE_URL</code>) in <code>.env.local</code> bzw. <code>.env.prod.local</code>.
+            </div>
+        {% endif %}
+
+        {% if sessionRefreshedNotice is defined and sessionRefreshedNotice %}
+            <div class="flash flash-warning" role="status" data-login-csrf-refreshed>
+                {{ sessionRefreshedNotice }}
             </div>
         {% endif %}
 

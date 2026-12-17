@@ -34,7 +34,6 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -596,14 +595,37 @@ JS;
     public function logout(string $facilityId, Request $request): Response
     {
         $facility = $this->requireExistingFacility($facilityId);
-        $this->assertValidCsrfToken('kiosk_logout_'.$facility->id->toString(), $request->request->getString('_token'));
+        $hasValidCsrf = $this->isCsrfTokenValid('kiosk_logout_'.$facility->id->toString(), $request->request->getString('_token'));
 
-        $this->tokenStorage->setToken(null);
-        if ($request->hasSession()) {
-            $request->getSession()->invalidate();
+        $wasAuthenticated = $this->getUser() !== null;
+        if ($wasAuthenticated) {
+            $this->tokenStorage->setToken(null);
         }
 
-        return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        if ($request->hasSession()) {
+            $session = $request->getSession();
+            if ($request->hasPreviousSession() && !$session->isStarted()) {
+                $session->start();
+            }
+
+            if (
+                $wasAuthenticated
+                || $session->has(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID)
+                || $session->has(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID)
+            ) {
+                $session->invalidate();
+            }
+        }
+
+        if ($wasAuthenticated && !$hasValidCsrf) {
+            $this->addFlash('warning', self::KIOSK_SESSION_REFRESHED_NOTICE);
+        }
+
+        return $this->redirectToRoute(
+            'app_kiosk_login',
+            ['facilityId' => $facility->id->toString()],
+            Response::HTTP_SEE_OTHER,
+        );
     }
 
     #[Route('/kiosk/{facilityId}/avatar/{userId}', name: 'app_kiosk_avatar', methods: ['GET'])]
@@ -801,12 +823,5 @@ JS;
             ['facilityId' => $facility->id->toString()],
             Response::HTTP_SEE_OTHER,
         );
-    }
-
-    private function assertValidCsrfToken(string $tokenId, string $token): void
-    {
-        if (!$this->isCsrfTokenValid($tokenId, $token)) {
-            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
-        }
     }
 }

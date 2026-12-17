@@ -22,11 +22,14 @@ use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\Identity\Domain\Security\TotpService;
 use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
 use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 {
@@ -568,6 +571,316 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('.flash-warning', $resetNotice);
+    }
+
+    public function testKioskLogoutAlwaysRedirectsToKioskAcrossPinPasswordMfaExpiredCsrfAndIdleScenarios(): void
+    {
+        $this->client->disableReboot();
+
+        $utc = new \DateTimeZone('UTC');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $baseNow = new \DateTimeImmutable('2027-01-12 08:00:00', $utc);
+        $clock->setNow($baseNow);
+
+        $facility = $this->createKioskEnabledFacility('Kita Logout Garantie', 'kita-logout-garantie');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c250');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Tanja Treu', '2027-01-12');
+
+        $employee = $this->createUser(
+            email: 'tanja.logout@example.test',
+            displayName: 'Tanja Treu',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+        $leitungWithMfa = $this->createUser(
+            email: 'leitung.mfa.kiosk@example.test',
+            displayName: 'Leitung MFA',
+            plainPassword: 'Password12345!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $totpSecret = $this->enrollTotpForUser($leitungWithMfa);
+
+        /** @var TotpService $totpService */
+        $totpService = static::getContainer()->get(TotpService::class);
+
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $punchUrl = sprintf('/kiosk/%s/punch', $facility->getIdString());
+        $kioskLogoutUrl = sprintf('/kiosk/%s/logout', $facility->getIdString());
+        $dashboardUrl = sprintf('/facilities/%s/dashboard', $facility->getIdString());
+
+        // 1. Password login via /kiosk/{facilityId} skipping PIN setup -> header /logout -> /kiosk/{facilityId}
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('Nein, normal weiter (ohne PIN-Karte)')->form());
+        self::assertResponseRedirects($dashboardUrl);
+        $dashboardCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // 2. Password login via /kiosk/{facilityId} WITH PIN setup -> dashboard -> header /logout -> /kiosk/{facilityId}
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '2468',
+            'pin_confirm' => '2468',
+        ]));
+        $this->client->followRedirect();
+        $dashboardCrawler = $this->client->request('GET', $dashboardUrl);
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // 3. PIN login -> rendered /kiosk/{facilityId}/logout form -> /kiosk/{facilityId} + logged out
+        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '2468',
+        ]));
+        self::assertResponseRedirects($punchUrl);
+        $punchCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // Unauthenticated hit to /kiosk/{facilityId}/punch or /kiosk/{facilityId}/logout -> /kiosk/{facilityId} (NEVER /login)
+        $this->client->request('GET', $punchUrl);
+        self::assertResponseRedirects($kioskUrl, 303);
+
+        $this->client->request('POST', $kioskLogoutUrl, ['_token' => 'stale-or-anonymous-token']);
+        self::assertResponseRedirects($kioskUrl, 303);
+
+        // 4. PIN login -> direct POST /logout -> /kiosk/{facilityId} + logged out
+        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '2468',
+        ]));
+        $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        /** @var RequestStack $requestStack */
+        $requestStack = static::getContainer()->get('request_stack');
+        $activeRequest = $this->client->getRequest();
+        $requestStack->push($activeRequest);
+        try {
+            /** @var CsrfTokenManagerInterface $csrfTokenManager */
+            $csrfTokenManager = static::getContainer()->get(CsrfTokenManagerInterface::class);
+            $logoutCsrf = $csrfTokenManager->getToken('logout')->getValue();
+            $activeRequest->getSession()->save();
+        } finally {
+            $requestStack->pop();
+        }
+
+        $this->client->request('POST', '/logout', ['_csrf_token' => $logoutCsrf]);
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // 5. PIN login -> /kiosk/{facilityId}/logout with expired CSRF -> /kiosk/{facilityId} (303, never 400 or /login)
+        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '2468',
+        ]));
+        $this->client->followRedirect();
+
+        $this->client->request('POST', $kioskLogoutUrl, ['_token' => 'expired-logout-csrf']);
+        self::assertResponseRedirects($kioskUrl, 303);
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // 6. PIN login -> >120s idle timeout -> POST /kiosk/{facilityId}/logout -> /kiosk/{facilityId} (never /login)
+        $pinCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '2468',
+        ]));
+        $punchCrawler = $this->client->followRedirect();
+        $clock->setNow($baseNow->modify('+130 seconds'));
+
+        $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // 7. Password login via /kiosk/{facilityId} WITH MFA (TOTP) -> dashboard -> header /logout -> /kiosk/{facilityId}
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $leitungWithMfa->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $this->client->followRedirect();
+        self::assertResponseRedirects('/mfa/verify');
+        $mfaCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $totpCode = $totpService->computeCode($totpSecret);
+        $this->client->submit($mfaCrawler->selectButton('Code bestaetigen')->form([
+            'code' => $totpCode,
+        ]));
+        self::assertResponseRedirects($dashboardUrl);
+        $mfaDashboardCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($mfaDashboardCrawler->filter('form[action="/logout"]')->form());
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+        // 7b. Kiosk-origin password login expiring via regular 2h SessionIdleTimeoutSubscriber -> /kiosk/{facilityId}
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        self::assertResponseRedirects($dashboardUrl);
+        $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $clock->setNow($baseNow->modify('+3 hours'));
+        $this->client->request('GET', $dashboardUrl);
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+
+        // 8. Normal /login -> header /logout -> MUST redirect to /login (never stale kiosk origin)
+        $loginCrawler = $this->client->request('GET', '/login');
+        $this->client->submit($loginCrawler->selectButton('Anmelden')->form([
+            '_username' => $employee->getEmail(),
+            '_password' => 'Password12345!',
+        ]));
+        $this->client->followRedirect();
+        $normalDashboard = $this->client->request('GET', $dashboardUrl);
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($normalDashboard->filter('form[action="/logout"]')->form());
+        self::assertResponseRedirects('/login');
+        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+    }
+
+    public function testKioskLogoutRedirectsAcrossKernelRebootsWithoutDisableReboot(): void
+    {
+        $facility = $this->createKioskEnabledFacility('Kita Kernel Reboot', 'kita-reboot');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c255');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Rolf Reboot', '2027-01-12');
+
+        $employee = $this->createUser(
+            email: 'rolf.reboot@example.test',
+            displayName: 'Rolf Reboot',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $punchUrl = sprintf('/kiosk/%s/punch', $facility->getIdString());
+        $dashboardUrl = sprintf('/facilities/%s/dashboard', $facility->getIdString());
+
+        // 1. Password login + PIN enrollment -> header /logout across fresh kernel reboots -> /kiosk/{facilityId}
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '5678',
+            'pin_confirm' => '5678',
+        ]));
+        $this->client->followRedirect();
+        $dashboardCrawler = $this->client->request('GET', $dashboardUrl);
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
+        self::assertResponseRedirects($kioskUrl);
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+
+        // 2. PIN login -> /kiosk/{facilityId}/punch -> rendered logout form across fresh kernel reboots -> /kiosk/{facilityId}
+        $pinCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '5678',
+        ]));
+        self::assertResponseRedirects($punchUrl);
+        $punchCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+
+        $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertResponseRedirects($kioskUrl);
+        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+    }
+
+    public function testKioskPagesLinkToNormalLoginAndStandardLoginRecoversGracefullyFromExpiredCsrf(): void
+    {
+        $this->client->disableReboot();
+
+        $facility = $this->createKioskEnabledFacility('Kita Login Link & CSRF', 'kita-login-link');
+        $employee = $this->createUser(
+            email: 'lena.login.csrf@example.test',
+            displayName: 'Lena Login',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+        );
+
+        // 1. Both /kiosk and /kiosk/{facilityId} render the accessible link "Zur normalen Anmeldung" -> /login
+        $entryCrawler = $this->client->request('GET', '/kiosk');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $entryCrawler->filter('a[href="/login"]'));
+        self::assertStringContainsString('Zur normalen Anmeldung', $entryCrawler->filter('a[href="/login"]')->text());
+
+        $kioskCrawler = $this->client->request('GET', sprintf('/kiosk/%s', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $kioskCrawler->filter('a[href="/login"]'));
+        self::assertStringContainsString('Zur normalen Anmeldung', $kioskCrawler->filter('a[href="/login"]')->text());
+
+        // 2. /login renders data-auth-auto-refresh-seconds="1200"
+        $loginCrawler = $this->client->request('GET', '/login');
+        self::assertResponseIsSuccessful();
+        self::assertSame('1200', $loginCrawler->filter('[data-auth-auto-refresh-seconds]')->attr('data-auth-auto-refresh-seconds'));
+
+        // 3. Repeated POST /login with invalid/expired _csrf_token recovers gracefully without brute-force throttling
+        $expectedNotice = 'Die Anmeldeseite war laenger geoeffnet und wurde automatisch aktualisiert. Bitte melden Sie sich erneut an.';
+        $refreshedLoginCrawler = $loginCrawler;
+
+        for ($attempt = 1; $attempt <= 6; ++$attempt) {
+            $this->client->request('POST', '/login', [
+                '_csrf_token' => 'expired-login-csrf-token-'.$attempt,
+                '_username' => $employee->getEmail(),
+                '_password' => 'Password12345!',
+            ]);
+            self::assertResponseRedirects('/login');
+            self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+
+            $refreshedLoginCrawler = $this->client->followRedirect();
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextContains('[data-login-csrf-refreshed]', $expectedNotice);
+            self::assertStringNotContainsString('Invalid CSRF token', $refreshedLoginCrawler->text());
+            self::assertStringNotContainsString('Ungueltige Anmeldedaten', $refreshedLoginCrawler->text());
+            self::assertStringNotContainsString('Zu viele fehlgeschlagene Anmeldeversuche', $refreshedLoginCrawler->text());
+        }
+
+        // 4. Immediately logging in with the freshly rendered CSRF token succeeds cleanly
+        $this->client->submit($refreshedLoginCrawler->selectButton('Anmelden')->form([
+            '_username' => $employee->getEmail(),
+            '_password' => 'Password12345!',
+        ]));
+        self::assertResponseRedirects('/');
     }
 
     private function createKioskEnabledFacility(string $name, ?string $kioskCode): FacilityEntity

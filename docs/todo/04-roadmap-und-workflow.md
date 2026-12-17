@@ -140,6 +140,12 @@
 - [ ] Kiosk-Origin-Logout-Redirect (Ruecksprung auf `/kiosk/{facilityId}` auch nach normalem E-Mail/Passwort-Login ueber die Kiosk-Seite) & Einstellungs-Hinweis
 - [ ] Installierbare Kiosk-PWA (dynamisches Manifest, PNG-Icons, datenschutzkonformer Service Worker, CSP `manifest-src`/`worker-src`)
 
+### Phase 10C.3 [Umgesetzt]: Kiosk-Logout-Garantie, Login-Link & Login-CSRF-Resilienz
+
+- [x] Kiosk-Origin-Logout-Garantie fuer alle Kiosk-Anmeldungen (PIN & E-Mail/Passwort inkl. MFA, abgelaufenem CSRF-Token und Inaktivitaets-Timeout) mit expliziter Bindung an `security.event_dispatcher.main` und Bereinigung bei normalem `/login`
+- [x] Klar sichtbarer Link/Button **"Zur normalen Anmeldung"** (`/login`) auf `/kiosk` und `/kiosk/{facilityId}`
+- [x] Graceful Expired-CSRF-Wiederherstellung (deutscher Hinweis, kein Brute-Force-Zaehler) & gemeinsamer CSP-sicherer 20-Minuten-Idle-Auto-Refresh fuer `/kiosk/{facilityId}` und `/login` (`docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3.4)
+
 ### Spaetere optionale Ausbaustufen (Backlog)
 
 - [ ] Optionaler Passwort-Schutz / Verschluesselung der Arbeitsdatei im `file_zip`-Modus (inkl. Abwaegung eigene Dateiendung `.dpz` vs. `.zip`)

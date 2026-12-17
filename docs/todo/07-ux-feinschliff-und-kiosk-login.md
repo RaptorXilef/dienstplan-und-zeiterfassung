@@ -101,3 +101,9 @@
 ### 3.3 Optionale 1:1-Profilbilder
 
 - Mitarbeitende (bzw. Leitung fuer Mitarbeitende) koennen optional ein quadratisches Profilbild (`1:1`) hochladen und wieder loeschen (strikte Format-/Groessenpruefung ohne SVG/XSS-Risiko, quadratischer Zuschnitt, Fallback auf Initialen-Kachel).
+
+### 3.4 Kiosk-Logout-Garantie, Login-Link & Login-CSRF-Wiederherstellung [Umgesetzt]
+
+- **Kiosk-Origin-Logout-Garantie:** Jede Abmeldung aus einer ueber `/kiosk/{facilityId}` gestarteten Sitzung - sowohl nach **Kiosk-PIN-Login** als auch nach **E-Mail/Passwort-Login** (mit oder ohne PIN-Aktivierung, mit oder ohne MFA, ueber `/kiosk/{facilityId}/logout` oder `/logout`, inklusive abgelaufenem CSRF-Token oder abgelaufenem Timeout) - leitet verbindlich zurueck auf `/kiosk/{facilityId}` statt `/login`; normale `/login`-Sitzungen bereinigen jede alte Kiosk-Herkunft und kehren beim Abmelden nach `/login` zurueck.
+- **Direkter Wechsel zur normalen Anmeldung:** Auf `/kiosk` und `/kiosk/{facilityId}` steht jederzeit ein gut sichtbarer Link/Button **"Zur normalen Anmeldung"** (`/login`) zur Verfuegung.
+- **Graceful CSRF-Wiederherstellung & 20-Minuten-Idle-Auto-Refresh:** Sowohl `/kiosk/{facilityId}` als auch die normale `/login`-Seite behandeln abgelaufene CSRF-Tokens benutzerfreundlich mit deutschem Hinweis (ohne Brute-Force-Sperre) und aktualisieren sich im Leerlauf nach 20 Minuten CSP-konform automatisch, sofern kein Dialog geoeffnet ist und keine Eingaben in den Login-Feldern stehen.

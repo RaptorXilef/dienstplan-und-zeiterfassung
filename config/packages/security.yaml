@@ -42,9 +42,9 @@ security:
         - { path: ^/kiosk$, roles: PUBLIC_ACCESS, methods: [GET, POST] }
         - { path: ^/kiosk/[0-9a-f-]+/(manifest\.webmanifest|sw\.js)$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/kiosk/[0-9a-f-]+$, roles: PUBLIC_ACCESS, methods: [GET] }
-        - { path: ^/kiosk/[0-9a-f-]+/(pin-login|password-login|forget-card)$, roles: PUBLIC_ACCESS, methods: [POST] }
+        - { path: ^/kiosk/[0-9a-f-]+/(pin-login|password-login|forget-card|logout)$, roles: PUBLIC_ACCESS, methods: [POST] }
         - { path: ^/kiosk/[0-9a-f-]+/avatar/[0-9a-f-]+$, roles: PUBLIC_ACCESS, methods: [GET] }
-        - { path: ^/kiosk/[0-9a-f-]+/(punch|pin-setup|logout)$, roles: IS_AUTHENTICATED_FULLY }
+        - { path: ^/kiosk/[0-9a-f-]+/(punch|pin-setup)$, roles: IS_AUTHENTICATED_FULLY }
         - { path: ^/, roles: IS_AUTHENTICATED_FULLY }
 
 when@test:

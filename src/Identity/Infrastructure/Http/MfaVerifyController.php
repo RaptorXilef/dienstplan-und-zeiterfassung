@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Http;
 
+use App\Contracts\Identity\KioskSessionKeys;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
@@ -18,6 +19,7 @@ use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\MfaSessionState;
 use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
+use App\SharedKernel\Domain\FacilityId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -174,11 +176,12 @@ final class MfaVerifyController extends AbstractController
             $credentialJson = json_encode($credential, JSON_THROW_ON_ERROR);
             $this->passkeyService->verifyAuthentication($credentialJson, $request, self::WEBAUTHN_PURPOSE_MFA, $user);
         } catch (CustomUserMessageAccountStatusException $exception) {
+            $redirectUrl = $this->resolvePostTerminationLoginUrl($request);
             $this->terminateSession($request);
 
             return new JsonResponse([
                 'error' => $exception->getMessageKey(),
-                'redirect' => $this->generateUrl('app_login'),
+                'redirect' => $redirectUrl,
             ], Response::HTTP_FORBIDDEN);
         } catch (PasskeyVerificationException $exception) {
             $attempts = $this->mfaSessionState->incrementFailedAttempts();
@@ -195,11 +198,12 @@ final class MfaVerifyController extends AbstractController
             );
 
             if ($attempts >= MfaSessionState::MAX_FAILED_ATTEMPTS) {
+                $redirectUrl = $this->resolvePostTerminationLoginUrl($request);
                 $this->terminateSession($request);
 
                 return new JsonResponse([
                     'error' => 'Zu viele fehlgeschlagene MFA-Versuche. Bitte melden Sie sich erneut an.',
-                    'redirect' => $this->generateUrl('app_login'),
+                    'redirect' => $redirectUrl,
                 ], Response::HTTP_UNAUTHORIZED);
             }
 
@@ -298,10 +302,11 @@ final class MfaVerifyController extends AbstractController
         );
 
         if ($attempts >= MfaSessionState::MAX_FAILED_ATTEMPTS) {
+            $redirectUrl = $this->resolvePostTerminationLoginUrl($request);
             $this->terminateSession($request);
             $this->addFlash('error', 'Zu viele fehlgeschlagene Bestaetigungsversuche. Ihre Sitzung wurde beendet. Bitte melden Sie sich erneut an.');
 
-            return $this->redirectToRoute('app_login');
+            return new RedirectResponse($redirectUrl);
         }
 
         if (!$rateLimitStatus->allowed) {
@@ -362,6 +367,26 @@ final class MfaVerifyController extends AbstractController
             'Zu viele fehlgeschlagene MFA-Versuche. Die Zwei-Faktor-Pruefung ist voruebergehend gesperrt (bitte ca. %d Min. warten).',
             $minutes,
         );
+    }
+
+    private function resolvePostTerminationLoginUrl(Request $request): string
+    {
+        if ($request->hasSession()) {
+            $originFacilityId = $request->getSession()->get(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID);
+            if (is_string($originFacilityId) && trim($originFacilityId) !== '') {
+                try {
+                    $parsedFacilityId = FacilityId::fromString(trim($originFacilityId));
+
+                    return $this->generateUrl('app_kiosk_login', [
+                        'facilityId' => $parsedFacilityId->toString(),
+                    ]);
+                } catch (\InvalidArgumentException) {
+                    // Fall back to standard /login for invalid values
+                }
+            }
+        }
+
+        return $this->generateUrl('app_login');
     }
 
     private function terminateSession(Request $request): void

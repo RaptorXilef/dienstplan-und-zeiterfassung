@@ -52,9 +52,13 @@ Der Kiosk-Modus fuer geteilte Einrichtungs-Geraete trennt schnelle Stempel-Login
   - Solange dieser Marker aktiv ist, sind **ausschliesslich** `GET|POST /kiosk/{facilityId}/punch`, `POST /kiosk/{facilityId}/logout`, `POST /logout`, `GET /kiosk/{facilityId}/avatar/{userId}`, `GET /kiosk/{facilityId}/manifest.webmanifest`, `GET /kiosk/{facilityId}/sw.js`, `GET /impressum` und `GET /datenschutz` erlaubt (sowie Weiterleitung von `/` nach `/kiosk/{facilityId}/punch`).
   - Jeder Zugriff auf eine andere Route wird mit **`HTTP 403 Forbidden`** geblockt.
   - Nach **`120` Sekunden** Inaktivitaet (`KIOSK_IDLE_TIMEOUT_SECONDS = 120`) wird das Security-Token geleert, die Session invalidiert und zur Kiosk-Kartenuebersicht umgeleitet.
-- **Kiosk-Origin-Logout-Redirect (`KioskLogoutRedirectSubscriber`):**
-  - Sowohl `KioskController::pinLogin()` als auch `KioskController::passwordLogin()` setzen `KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID` in der Session.
-  - `KioskLogoutRedirectSubscriber` (`#[AsEventListener(event: LogoutEvent::class, priority: 128)]`) liest diese Herkunfts-Einrichtung vor `DefaultLogoutListener` (Prioritaet `64`) und `SessionLogoutListener` (Prioritaet `0`) aus und leitet beim Abmelden ueber `/logout` automatisch zurueck nach `/kiosk/{facilityId}` statt `/login`.
+- **Kiosk-Origin-Logout-Redirect (`KioskLogoutRedirectSubscriber` & Kiosk-Resilienz):**
+  - Sowohl `KioskController::pinLogin()` als auch `KioskController::passwordLogin()` setzen `KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID` direkt nach `$this->security->login(...)` in der frisch migrierten Session (bleibt auch ueber `/kiosk/{facilityId}/pin-setup` und `/mfa/verify` hinweg erhalten).
+  - `KioskLogoutRedirectSubscriber` bindet zwei Listener explizit direkt an den Firewall-Dispatcher `security.event_dispatcher.main`:
+    1. `#[AsEventListener(event: LogoutEvent::class, priority: 128, dispatcher: 'security.event_dispatcher.main')]` liest `ORIGIN_KIOSK_FACILITY_ID` (Fallback: `PUNCH_ONLY_FACILITY_ID`) strikt vor `DefaultLogoutListener` (Prioritaet `64`) und `SessionLogoutListener` (Prioritaet `0`) aus und setzt `RedirectResponse('/kiosk/{facilityId}')`.
+    2. `#[AsEventListener(event: LoginSuccessEvent::class, priority: 30, dispatcher: 'security.event_dispatcher.main')]` bereinigt vor der Session-Migration alle alten Kiosk-Session-Keys (`ORIGIN_KIOSK_FACILITY_ID`, `PUNCH_ONLY_FACILITY_ID`, `LAST_ACTIVITY_AT`), sodass normale `/login`- und Passkey-Anmeldungen niemals eine veraltete Kiosk-Herkunft uebernehmen (Kiosk-Logins schreiben ihre frischen Keys unmittelbar nach `$this->security->login(...)`).
+  - `POST /kiosk/{facilityId}/logout` ist als `PUBLIC_ACCESS` konfiguriert und beendet in `KioskController::logout()` jede aktive Kiosk-Sitzung sicher mit `303 See Other` zurueck auf `/kiosk/{facilityId}` - selbst bei abgelaufenem CSRF-Token, abgelaufenem 120s-Kiosk-Timeout oder bereits abgelaufener Sitzung (kein HTTP 400, kein Redirect auf `/login`).
+  - Zusaetzlich faengt `KioskSessionRestrictionSubscriber::onKernelException()` (`KernelEvents::EXCEPTION`, Prioritaet `5` vor Symfonys `ExceptionListener` mit Prioritaet `1`) unauthentifizierte `AccessDeniedException`s auf `/kiosk/{facilityId}/(punch|pin-setup|logout)` ab und leitet direkt mit `303 See Other` nach `/kiosk/{facilityId}` weiter; ebenso beruecksichtigen `SessionIdleTimeoutSubscriber` und `MfaVerifyController` vor einer Session-Invalidierung eine vorhandene `ORIGIN_KIOSK_FACILITY_ID`.
 - **Datenschutzsicherer `/kiosk`-Einstieg & Kiosk-PWA:**
   - `GET/POST /kiosk` (`PUBLIC_ACCESS`) veroeffentlicht keine Mandantenliste: Auto-Redirect nur bei aktivem eigenem Geraete-Cookie (`findActiveFacilityIdsForDevice`) oder bereits authentifiziertem Einrichtungs-Konto, sonst neutrale Code-Suche ueber `facility.kiosk_code`.
   - Der dynamische Service Worker (`/kiosk/{facilityId}/sw.js`, Header `Service-Worker-Allowed: /kiosk/{facilityId}`) speichert keinerlei authentifizierte Antworten oder Stempeldaten in Cache Storage (strikt network-only mit minimaler Offline-Hinweisseite bei GET-Navigationsfehlern).
@@ -81,9 +85,13 @@ Jede HTTP-Antwort erhaelt automatische Schutz-Header:
 - **HSTS:** In `prod` bei HTTPS `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
 - **Datenschutz-Cache:** Authentifizierte Antworten erhalten `Cache-Control: no-store, private` und `Pragma: no-cache` (ausgenommen Dateidownloads und privat gecachte Profilbilder), sodass der Browser-Zurueck-Button auf geteilten Kita-PCs keine fremden Personaldaten zeigt.
 
-### Idle-Timeout & Rate-Limiting
+### Idle-Timeout, Login-CSRF-Resilienz & Rate-Limiting
 
-- **`SessionIdleTimeoutSubscriber`:** Beendet inaktive regulaere Sitzungen nach `APP_SESSION_IDLE_TIMEOUT` Sekunden (Standard `7200` = 2 Stunden; `0` deaktiviert).
+- **`SessionIdleTimeoutSubscriber`:** Beendet inaktive regulaere Sitzungen nach `APP_SESSION_IDLE_TIMEOUT` Sekunden (Standard `7200` = 2 Stunden; `0` deaktiviert) und leitet bei gesetzter `ORIGIN_KIOSK_FACILITY_ID` nach `/kiosk/{facilityId}`, sonst nach `/login` weiter.
+- **Graceful Expired-CSRF & CSP-konformer Idle-Auto-Refresh auf `/login` und `/kiosk/{facilityId}`:**
+  - `LoginController` behandelt `Symfony\Component\Security\Core\Exception\InvalidCsrfTokenException` nach abgelaufener Session als freundlichen deutschen Warnhinweis (`data-login-csrf-refreshed`) statt als rohe englische CSRF- oder Zugangsdaten-Fehlermeldung und rendert sofort ein frisches CSRF-Token.
+  - `LoginRateLimitSubscriber` schliesst `InvalidCsrfTokenException` explizit vom Brute-Force-Zaehler aus (`onLoginFailure` prueft vor dem Zaehlen), sodass abgelaufene Login-Tabs niemals eine Kontosperre ausloesen.
+  - Der gemeinsame TypeScript-Helfer `assets/identity/auth-idle-refresh.ts` (initialisiert ueber `assets/app.ts` und `assets/identity/kiosk-login.ts`) ueberwacht sowohl `/login` (`data-auth-auto-refresh-seconds="1200"`) als auch `/kiosk/{facilityId}` (`data-kiosk-auto-refresh-seconds="1200"`) und fuehrt nach 20 Minuten Leerlauf (periodisch alle 60s sowie bei `visibilitychange`) nur dann einen sauberen `window.location.reload()` aus, wenn kein `<dialog open>` geoeffnet ist und saemtliche E-Mail-/Passwortfelder leer sind.
 - **Rate-Limiter:**
   - `CacheKioskPinRateLimiter` fuer Kiosk-PIN-Eingaben.
   - `CacheDeployRateLimiter` fuer `/deploy` und `/deploy/migrate` (max. 5 Fehlversuche pro IP in 15 Minuten -> `HTTP 429`, DB-unabhaengig).
