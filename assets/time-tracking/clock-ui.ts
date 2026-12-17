@@ -318,6 +318,33 @@ function initRetroactiveEditDialog(): void {
   }
 }
 
+const PRESET_OTHER = 'Sonstiges';
+
+function syncCustomReasonField(
+  noteWrap: HTMLElement | null,
+  noteInput: HTMLTextAreaElement | null,
+  showCustomInput: boolean,
+  shouldFocus: boolean
+): void {
+  if (noteWrap) {
+    noteWrap.hidden = !showCustomInput;
+  }
+
+  if (!noteInput) {
+    return;
+  }
+
+  noteInput.required = showCustomInput;
+  if (!showCustomInput) {
+    noteInput.value = '';
+    return;
+  }
+
+  if (shouldFocus) {
+    noteInput.focus();
+  }
+}
+
 function initCheckInChoiceDialog(): void {
   const dialog = document.getElementById('tt-checkin-choice-dialog');
   if (!(dialog instanceof HTMLDialogElement)) {
@@ -326,23 +353,35 @@ function initCheckInChoiceDialog(): void {
 
   const reasonBox = dialog.querySelector<HTMLElement>('[data-early-checkin-reason-box]');
   const presetInput = dialog.querySelector<HTMLInputElement>('[data-early-preset-input]');
+  const noteWrap = dialog.querySelector<HTMLElement>('[data-early-reason-note-wrap]');
   const reasonNote = dialog.querySelector<HTMLTextAreaElement>('[data-early-reason-note]');
   const choiceRadios = dialog.querySelectorAll<HTMLInputElement>('[data-checkin-choice-radio]');
   const presetButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-early-reason-preset]');
 
-  const syncVisibility = (): void => {
-    if (!reasonBox) {
-      return;
-    }
+  const syncState = (shouldFocus = false): void => {
     const physicalRadio = dialog.querySelector<HTMLInputElement>('[data-checkin-choice-radio][value="physical"]');
     const isPhysicalSelected = physicalRadio?.checked ?? false;
-    reasonBox.hidden = !isPhysicalSelected;
+    const selectedPreset = presetInput?.value.trim() ?? '';
+
+    if (reasonBox) {
+      reasonBox.hidden = !isPhysicalSelected;
+    }
+
+    for (const candidate of presetButtons) {
+      const selected = selectedPreset !== '' && candidate.dataset.earlyReasonPreset === selectedPreset;
+      candidate.classList.toggle('is-selected', selected);
+      candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    }
+
+    const showCustomInput = isPhysicalSelected && selectedPreset === PRESET_OTHER;
+    syncCustomReasonField(noteWrap, reasonNote, showCustomInput, shouldFocus);
   };
 
   for (const radio of choiceRadios) {
-    radio.addEventListener('change', syncVisibility);
+    radio.addEventListener('change', () => {
+      syncState(false);
+    });
   }
-  syncVisibility();
 
   for (const button of presetButtons) {
     button.addEventListener('click', () => {
@@ -354,18 +393,17 @@ function initCheckInChoiceDialog(): void {
       const isAlreadySelected = presetInput.value === preset;
       const nextValue = isAlreadySelected ? '' : preset;
       presetInput.value = nextValue;
-
-      for (const candidate of presetButtons) {
-        const selected = nextValue !== '' && candidate.dataset.earlyReasonPreset === nextValue;
-        candidate.classList.toggle('is-selected', selected);
-        candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      }
-
-      if (nextValue === 'Sonstiges' && reasonNote) {
-        reasonNote.focus();
-      }
+      syncState(nextValue === PRESET_OTHER);
     });
   }
+
+  for (const trigger of document.querySelectorAll<HTMLElement>('[data-dialog-open="tt-checkin-choice-dialog"]')) {
+    trigger.addEventListener('click', () => {
+      syncState(false);
+    });
+  }
+
+  syncState(false);
 }
 
 function initSameDayAdjustmentDialog(): void {
@@ -375,17 +413,22 @@ function initSameDayAdjustmentDialog(): void {
   }
 
   const presetInput = dialog.querySelector<HTMLInputElement>('[data-adjust-preset-input]');
+  const noteWrap = dialog.querySelector<HTMLElement>('[data-adjust-reason-note-wrap]');
   const reasonNote = dialog.querySelector<HTMLTextAreaElement>('[data-adjust-reason-note]');
   const startInput = dialog.querySelector<HTMLInputElement>('[data-adjust-start-input]');
   const presetButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-adjust-reason-preset]');
   const setStartButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-adjust-set-start]');
 
-  const syncReasonRequired = (): void => {
-    if (!reasonNote) {
-      return;
-    }
+  const syncState = (shouldFocus = false): void => {
     const selectedPreset = presetInput?.value.trim() ?? '';
-    reasonNote.required = selectedPreset === '' || selectedPreset === 'Sonstiges';
+
+    for (const candidate of presetButtons) {
+      const selected = selectedPreset !== '' && candidate.dataset.adjustReasonPreset === selectedPreset;
+      candidate.classList.toggle('is-selected', selected);
+      candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    }
+
+    syncCustomReasonField(noteWrap, reasonNote, selectedPreset === PRESET_OTHER, shouldFocus);
   };
 
   for (const button of presetButtons) {
@@ -397,17 +440,7 @@ function initSameDayAdjustmentDialog(): void {
       const isAlreadySelected = presetInput.value === preset;
       const nextValue = isAlreadySelected ? '' : preset;
       presetInput.value = nextValue;
-
-      for (const candidate of presetButtons) {
-        const selected = nextValue !== '' && candidate.dataset.adjustReasonPreset === nextValue;
-        candidate.classList.toggle('is-selected', selected);
-        candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      }
-
-      syncReasonRequired();
-      if (nextValue === 'Sonstiges' && reasonNote) {
-        reasonNote.focus();
-      }
+      syncState(nextValue === PRESET_OTHER);
     });
   }
 
@@ -421,7 +454,13 @@ function initSameDayAdjustmentDialog(): void {
     });
   }
 
-  syncReasonRequired();
+  for (const trigger of document.querySelectorAll<HTMLElement>('[data-dialog-open="tt-same-day-adjust-dialog"]')) {
+    trigger.addEventListener('click', () => {
+      syncState(false);
+    });
+  }
+
+  syncState(false);
 }
 
 function initCheckoutChoiceDialog(): void {
@@ -430,13 +469,26 @@ function initCheckoutChoiceDialog(): void {
     return;
   }
 
+  const presetInput = dialog.querySelector<HTMLInputElement>('[data-checkout-preset-input]');
+  const noteWrap = dialog.querySelector<HTMLElement>('[data-checkout-reason-note-wrap]');
   const reasonInput = dialog.querySelector<HTMLTextAreaElement>('[data-checkout-reason]');
-  const spontaneousCheckbox = dialog.querySelector<HTMLInputElement>('[data-spontaneous-no-break]');
   const presetButtons = dialog.querySelectorAll<HTMLButtonElement>('[data-reason-preset]');
+
+  const syncState = (shouldFocus = false): void => {
+    const selectedPreset = presetInput?.value.trim() ?? '';
+
+    for (const candidate of presetButtons) {
+      const selected = selectedPreset !== '' && candidate.dataset.reasonPreset === selectedPreset;
+      candidate.classList.toggle('is-selected', selected);
+      candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    }
+
+    syncCustomReasonField(noteWrap, reasonInput, selectedPreset === PRESET_OTHER, shouldFocus);
+  };
 
   for (const button of presetButtons) {
     button.addEventListener('click', () => {
-      if (!reasonInput) {
+      if (!presetInput) {
         return;
       }
       const preset = button.dataset.reasonPreset ?? '';
@@ -444,32 +496,20 @@ function initCheckoutChoiceDialog(): void {
         return;
       }
 
-      for (const candidate of presetButtons) {
-        const selected = candidate === button;
-        candidate.classList.toggle('is-selected', selected);
-        candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
-      }
-
-      if (preset === 'Sonstiges') {
-        if (reasonInput.value.trim() === '' || reasonInput.value.trim() === 'Sonstiges') {
-          reasonInput.value = '';
-        }
-        reasonInput.focus();
-        return;
-      }
-
-      reasonInput.value = preset;
-      reasonInput.focus();
+      const isAlreadySelected = presetInput.value === preset;
+      const nextValue = isAlreadySelected ? '' : preset;
+      presetInput.value = nextValue;
+      syncState(nextValue === PRESET_OTHER);
     });
   }
 
-  if (spontaneousCheckbox && reasonInput) {
-    const syncRequired = (): void => {
-      reasonInput.required = spontaneousCheckbox.checked;
-    };
-    spontaneousCheckbox.addEventListener('change', syncRequired);
-    syncRequired();
+  for (const trigger of document.querySelectorAll<HTMLElement>('[data-dialog-open="tt-checkout-choice-dialog"]')) {
+    trigger.addEventListener('click', () => {
+      syncState(false);
+    });
   }
+
+  syncState(false);
 }
 
 export function initTimeTrackingUi(): void {

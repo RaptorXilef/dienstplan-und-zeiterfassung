@@ -1,3 +1,8 @@
 framework:
     cache:
         app: cache.adapter.filesystem
+
+when@test:
+    framework:
+        cache:
+            prefix_seed: 'dienstplan_%kernel.cache_dir%'

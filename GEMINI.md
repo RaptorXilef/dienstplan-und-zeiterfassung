@@ -37,15 +37,15 @@
   5. `composer deptrac`
   6. `composer lint:twig`
   7. `composer lint:yaml`
-  8. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur dann ausfuehren, wenn `composer test` fehlgeschlagen ist oder Coverage-Daten zur Fehleranalyse benoetigt werden)
+  8. `composer test:8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; fuer gezielte Einzeldateien `composer test:single`, fuer Step-Debugging `composer test:debug`; `composer test:coverage` nur ausfuehren, wenn Coverage-Daten gezielt benoetigt werden)
   9. `npm run fix:biome`
   10. `npm run chk:biome`
   11. `npm run typecheck`
   12. `npm run chk:unused`
   13. `npm run build`
 - Wenn alle Pruefungen fehlerfrei sind, zum Abschluss des Updates einzeln ausfuehren:
-  14. `composer db:migrate`
-  15. `composer cache:clear`
+  14.  `composer db:migrate`
+  15.  `composer cache:clear`
 - Vor einem Release oder nach `composer update` zusaetzlich pruefen:
   - `composer validate --strict`
   - `composer audit`

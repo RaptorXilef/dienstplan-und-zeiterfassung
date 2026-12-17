@@ -434,8 +434,8 @@
 
                     {% if ciPrompt.isEarlyCheckIn %}
                         <div class="form-field tt-early-reason-box" data-early-checkin-reason-box hidden>
-                            <label for="tt-dashboard-early-reason">Grund fuer den frueheren Beginn (wird fuer die Leitung dokumentiert)</label>
-                            <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Grund fuer frueheren Beginn">
+                            <span id="tt-dashboard-early-reason-label" class="form-label">Grund fuer den frueheren Beginn (wird fuer die Leitung dokumentiert)</span>
+                            <div class="tt-preset-buttons" role="group" aria-labelledby="tt-dashboard-early-reason-label">
                                 {% for preset in dashboard.earlyCheckInReasonPresets %}
                                     <button
                                         type="button"
@@ -447,14 +447,18 @@
                                     </button>
                                 {% endfor %}
                             </div>
-                            <textarea
-                                id="tt-dashboard-early-reason"
-                                name="early_start_reason"
-                                rows="2"
-                                maxlength="500"
-                                placeholder="Optionale Erlaeuterung (z. B. Gruppe frueher uebernommen)"
-                                data-early-reason-note
-                            ></textarea>
+                            <div class="form-field tt-custom-reason-field" data-early-reason-note-wrap hidden>
+                                <label for="tt-dashboard-early-reason">Eigene Begruendung (Pflicht bei "Sonstiges")</label>
+                                <textarea
+                                    id="tt-dashboard-early-reason"
+                                    name="early_start_reason"
+                                    rows="2"
+                                    minlength="3"
+                                    maxlength="500"
+                                    placeholder="Bitte kurz begruenden (z. B. Gruppe frueher uebernommen)"
+                                    data-early-reason-note
+                                ></textarea>
+                            </div>
                         </div>
                     {% endif %}
 
@@ -486,6 +490,7 @@
                 <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}" class="form-stack" data-checkout-choice-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                     <input type="hidden" name="action" value="check_out">
+                    <input type="hidden" name="spontaneous_overtime_reason_preset" value="" data-checkout-preset-input>
 
                     <div class="tt-choice-list">
                         {% for opt in coPrompt.options %}
@@ -520,18 +525,23 @@
                     {% endif %}
 
                     <div class="form-field">
-                        <label for="tt-checkout-reason">Grund fuer Abweichung / spontane Mehrzeit (optional, bei spontaner Mehrzeit ohne Pause Pflicht)</label>
-                        <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung">
+                        <span id="tt-dashboard-checkout-reason-label" class="form-label">Grund fuer Abweichung / spontane Mehrzeit (optional, bei spontaner Mehrzeit ohne Pause Pflicht)</span>
+                        <div class="tt-preset-buttons" role="group" aria-labelledby="tt-dashboard-checkout-reason-label">
                             {% for preset in dashboard.lateCheckOutReasonPresets %}
                                 <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="{{ preset }}" aria-pressed="false">{{ preset }}</button>
                             {% endfor %}
                         </div>
+                    </div>
+
+                    <div class="form-field tt-custom-reason-field" data-checkout-reason-note-wrap hidden>
+                        <label for="tt-checkout-reason">Eigene Begruendung (Pflicht bei "Sonstiges")</label>
                         <textarea
                             id="tt-checkout-reason"
                             name="spontaneous_overtime_reason"
                             rows="2"
+                            minlength="3"
                             maxlength="500"
-                            placeholder="z. B. Kind akut betreut / Uebergabe oder Elterngespraech ging laenger"
+                            placeholder="Bitte kurz begruenden (z. B. Kind akut betreut / Uebergabe)"
                             data-checkout-reason
                         ></textarea>
                     </div>

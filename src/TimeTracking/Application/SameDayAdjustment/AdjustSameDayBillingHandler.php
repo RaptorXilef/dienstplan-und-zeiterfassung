@@ -117,10 +117,14 @@ final readonly class AdjustSameDayBillingHandler
             ])),
         );
 
-        $combinedReason = TimeTrackingReasonPresets::combinePresetAndNote(
-            $command->reasonPreset,
-            $command->reasonNote,
-        ) ?? '';
+        try {
+            $combinedReason = TimeTrackingReasonPresets::combinePresetAndNote(
+                $command->reasonPreset,
+                $command->reasonNote,
+            ) ?? '';
+        } catch (\InvalidArgumentException $exception) {
+            throw new SameDayBillingAdjustmentValidationException($exception->getMessage(), 0, $exception);
+        }
 
         $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
             $command->facilityId,

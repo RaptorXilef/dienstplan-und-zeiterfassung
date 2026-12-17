@@ -135,35 +135,39 @@
 
 ### Phase 10C.2: Kiosk-Feinschliff (Brutto/Netto/Live-Mehrzeit, `/kiosk`-Einstieg, Logout-Redirect & PWA)
 
-- [ ] Vollstaendige Live-Anzeige auf `/kiosk/{facilityId}/punch` & Stempeluhr: geplanter Dienst, Brutto-Anwesenheit, alle Pausen (gestempelt & wirksam), Netto-Arbeitszeit und Live-Mehrzeit (`+/-`)
-- [ ] Datenschutzsicherer `/kiosk`-Einstieg (Auto-Redirect fuer gemerkte Geraete/eingeloggte Nutzer + merkbarer `kioskCode`), Link auf `/login` & Dashboard-Shortcut
-- [ ] Kiosk-Origin-Logout-Redirect (Ruecksprung auf `/kiosk/{facilityId}` auch nach normalem E-Mail/Passwort-Login ueber die Kiosk-Seite) & Einstellungs-Hinweis
-- [ ] Installierbare Kiosk-PWA (dynamisches Manifest, PNG-Icons, datenschutzkonformer Service Worker, CSP `manifest-src`/`worker-src`)
+- [x] Vollstaendige Live-Anzeige auf `/kiosk/{facilityId}/punch` & Stempeluhr: geplanter Dienst, Brutto-Anwesenheit, alle Pausen (gestempelt & wirksam), Netto-Arbeitszeit und Live-Mehrzeit (`+/-`) in ruhiger 5-Spalten-Kennzahlenleiste (`.punch-metrics-bar`)
+- [x] Datenschutzsicherer `/kiosk`-Einstieg (Auto-Redirect fuer gemerkte Geraete/eingeloggte Nutzer + merkbarer `kioskCode`), Link auf `/login` & Dashboard-Shortcut
+- [x] Kiosk-Origin-Logout-Redirect (Ruecksprung auf `/kiosk/{facilityId}` auch nach normalem E-Mail/Passwort-Login ueber die Kiosk-Seite) & Einstellungs-Hinweis
+- [x] Installierbare Kiosk-PWA (dynamisches Manifest, datenschutzkonformer Network-Only Service Worker unter isolierter `kiosk_pwa`-Firewall, 20 eigene App-/Kiosk-Icons unter `public/brand-icons/` ohne Apache-`/icons/`-Kollision, CSP `manifest-src`/`worker-src`)
 
-### Phase 10C.3 [Umgesetzt]: Kiosk-Logout-Garantie, Login-Link & Login-CSRF-Resilienz
+### Phase 10C.3 [Umgesetzt]: Kiosk-Logout-Garantie, Login-/Passkey-CSRF-Resilienz, Fruehstart-Gruende, Tagesgleiche Eigenanpassung & ParaTest
 
 - [x] Kiosk-Origin-Logout-Garantie fuer alle Kiosk-Anmeldungen (PIN & E-Mail/Passwort inkl. MFA, abgelaufenem CSRF-Token und Inaktivitaets-Timeout) mit expliziter Bindung an `security.event_dispatcher.main` und Bereinigung bei normalem `/login`
 - [x] Klar sichtbarer Link/Button **"Zur normalen Anmeldung"** (`/login`) auf `/kiosk` und `/kiosk/{facilityId}`
-- [x] Graceful Expired-CSRF-Wiederherstellung (deutscher Hinweis, kein Brute-Force-Zaehler) & gemeinsamer CSP-sicherer 20-Minuten-Idle-Auto-Refresh fuer `/kiosk/{facilityId}` und `/login` (`docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3.4)
+- [x] Graceful Expired-CSRF-Wiederherstellung (deutscher Hinweis, kein Brute-Force-Zaehler), automatischer Passkey-CSRF-Refresh (`GET /login/csrf-refresh`) & gemeinsamer CSP-sicherer 20-Minuten-Idle-Auto-Refresh fuer `/kiosk/{facilityId}` und `/login` (`docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3.4)
+- [x] Kita-Begruendungskatalog (`TimeTrackingReasonPresets`) fuer fruehen Check-in, spaeten Check-out, ungeplante >6h/4,5h-Mehrzeit ohne Pause & tagesgleiche Eigenanpassung (Freitextfeld nur bei `"Sonstiges"` sichtbar & Pflicht)
+- [x] Revisionssichere tagesgleiche Abrechnungsanpassung (`SameDayBillingAdjustmentPolicy`) innerhalb unveraenderlicher physischer Stempelgrenzen mit Pflichtgrund, Wahrheitsbestaetigung, ArbZG-Neuberechnung, `TimeRecordRevisionEntity` (`employee_same_day_adjustment`) & smartem Check-out-Hinweis bei frueher Ankunft + Minus-Saldo
+- [x] Rector-Audit (`rector.php` PHP-8.3-/Symfony-7.4-/ORM-3.3-sicher), Vite-IPv4-Binding (`127.0.0.1`) & parallele Testausfuehrung mit `brianium/paratest` inkl. vollstaendiger `TEST_TOKEN`-Isolation (`composer test`, `test:single`, `test:debug`, `test:coverage`)
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 
-- [ ] Optionaler Passwort-Schutz / Verschluesselung der Arbeitsdatei im `file_zip`-Modus (inkl. Abwaegung eigene Dateiendung `.dpz` vs. `.zip`)
+- [ ] Eigenes Arbeitsdateiformat `.dpz` im Datei-Modus inkl. optionaler AES-256-GCM-Verschluesselung und abwaertskompatiblem `.zip`-Import
 - [ ] Serverseitiger PDF-Export (`dompdf/dompdf`) zusaetzlich zum DIN-A4-Browser-Print-CSS
+- [ ] PHPStan-Upgrade von Level 6 auf Level 8 (Spaetphase nach Feature-Abschluss)
 
 ## 2. Arbeitsregeln fuer Antigravity & neue Chats
 
 1. **Kontext klein halten:** Pro Aufgabe immer einen frischen Chat fuer genau einen Meilenstein / einen Vertical Slice starten und nur die relevanten `docs/todo/*.md` einbinden.
 2. **Kein Over-Engineering:** Erst wenn Fachlogik stabil und getestet ist, UI und Komfortfunktionen ausbauen.
 3. **Alle Qualitaetschecks nach jeder Aufgabe (einzeln nacheinander, niemals verkettet):**
-   1. `composer rector:check` (bei Funden `composer rector:fix` und PHP-8.3-Kompatibilitaet pruefen)
+   1. `composer rector:check` (bei Funden vorsichtig `composer rector:fix` und PHP-8.3-Kompatibilitaet pruefen)
    2. `composer cs-fix`
    3. `composer cs-check`
    4. `composer analyse`
    5. `composer deptrac`
    6. `composer lint:twig`
    7. `composer lint:yaml`
-   8. `composer test` (schneller Lauf ohne Xdebug/Coverage; `composer test:coverage` nur bei Bedarf)
+   8. `composer test:8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; `composer test:single` fuer Einzelfiles, `composer test:debug` fuer Xdebug, `composer test:coverage` nur bei Bedarf)
    9. `npm run fix:biome`
    10. `npm run chk:biome`
    11. `npm run typecheck`

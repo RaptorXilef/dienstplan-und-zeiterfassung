@@ -396,6 +396,14 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
         }
 
         try {
+            $policy->adjust($today, $today, $now, PunchSessionStatus::Working, TimeEntryConfirmationStatus::NotModified, $billed, $physical, [], new \DateTimeImmutable('2026-12-17 07:15:00', $utc), null, true, 'Sonstiges', false, BreakCalculationMode::MinuteExact);
+            self::fail('Expected bare Sonstiges validation error.');
+        } catch (SameDayBillingAdjustmentValidationException $e) {
+            self::assertStringContainsString('Sonstiges', $e->getMessage());
+            self::assertStringContainsString('mind. 3 Zeichen', $e->getMessage());
+        }
+
+        try {
             $policy->adjust($today, $today, $now, PunchSessionStatus::Working, TimeEntryConfirmationStatus::NotModified, $billed, $physical, [], new \DateTimeImmutable('2026-12-17 07:30:00', $utc), null, true, 'Spontane Vertretung', false, BreakCalculationMode::MinuteExact);
             self::fail('Expected unchanged timestamps error.');
         } catch (SameDayBillingAdjustmentValidationException $e) {
@@ -412,8 +420,24 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
         self::assertSame('Kind akut betreut / Uebergabe', TimeTrackingReasonPresets::combinePresetAndNote('Kind akut betreut / Uebergabe', ''));
         self::assertSame('Elterngespraech ging laenger: Eingew.-Rueckmeldung', TimeTrackingReasonPresets::combinePresetAndNote('Elterngespraech ging laenger', 'Eingew.-Rueckmeldung'));
         self::assertSame('Eigene Notiz', TimeTrackingReasonPresets::combinePresetAndNote('Sonstiges', 'Eigene Notiz'));
-        self::assertSame('Sonstiges', TimeTrackingReasonPresets::combinePresetAndNote('Sonstiges', ''));
         self::assertSame('Nur Freitext', TimeTrackingReasonPresets::combinePresetAndNote(null, 'Nur Freitext'));
+
+        foreach (
+            [
+                ['Sonstiges', ''],
+                ['Sonstiges', '  '],
+                ['Sonstiges', 'ab'],
+                [null, 'Sonstiges'],
+                ['', 'sonstiges'],
+            ] as [$preset, $note]
+        ) {
+            try {
+                TimeTrackingReasonPresets::combinePresetAndNote($preset, $note);
+                self::fail(sprintf('Expected validation exception for preset=%s note=%s', var_export($preset, true), var_export($note, true)));
+            } catch (\InvalidArgumentException $e) {
+                self::assertStringContainsString('Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich', $e->getMessage());
+            }
+        }
     }
 
     public function testReasonPresetCatalogContainsExpectedKitaReasons(): void

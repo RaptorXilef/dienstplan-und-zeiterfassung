@@ -65,6 +65,10 @@ final readonly class SameDayBillingAdjustmentPolicy
         }
 
         $trimmedReason = trim($reason);
+        if (mb_strtolower($trimmedReason) === mb_strtolower(TimeTrackingReasonPresets::PRESET_OTHER)) {
+            throw new SameDayBillingAdjustmentValidationException(sprintf('Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich (mind. %d Zeichen).', self::MIN_REASON_LENGTH));
+        }
+
         $reasonLength = mb_strlen($trimmedReason);
         if ($reasonLength < self::MIN_REASON_LENGTH) {
             throw new SameDayBillingAdjustmentValidationException(sprintf('Bitte geben Sie eine Begruendung an (mind. %d Zeichen).', self::MIN_REASON_LENGTH));

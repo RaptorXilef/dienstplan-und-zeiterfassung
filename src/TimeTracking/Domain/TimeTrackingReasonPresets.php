@@ -7,6 +7,7 @@ namespace App\TimeTracking\Domain;
 final readonly class TimeTrackingReasonPresets
 {
     public const string PRESET_OTHER = 'Sonstiges';
+    public const int MIN_CUSTOM_NOTE_LENGTH = 3;
 
     /** @var list<string> */
     public const array EARLY_CHECK_IN = [
@@ -46,11 +47,19 @@ final readonly class TimeTrackingReasonPresets
             return null;
         }
 
-        if ($cleanPreset === self::PRESET_OTHER) {
-            return $cleanNote !== '' ? $cleanNote : self::PRESET_OTHER;
+        if (mb_strtolower($cleanPreset) === mb_strtolower(self::PRESET_OTHER)) {
+            if (mb_strlen($cleanNote) < self::MIN_CUSTOM_NOTE_LENGTH) {
+                throw new \InvalidArgumentException(sprintf('Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich (mind. %d Zeichen).', self::MIN_CUSTOM_NOTE_LENGTH));
+            }
+
+            return $cleanNote;
         }
 
         if ($cleanPreset === '') {
+            if (mb_strtolower($cleanNote) === mb_strtolower(self::PRESET_OTHER)) {
+                throw new \InvalidArgumentException(sprintf('Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich (mind. %d Zeichen).', self::MIN_CUSTOM_NOTE_LENGTH));
+            }
+
             return $cleanNote;
         }
 

@@ -28,23 +28,25 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 
 ### Composer-Skripte (`composer.json`)
 
-| Befehl                        | Funktion                                                                                             |
-| :---------------------------- | :--------------------------------------------------------------------------------------------------- |
-| `composer rector:check`       | Prueft automatisierte PHP-8.3-/Symfony-7.4-/Doctrine-Modernisierungen im Dry-Run gegen `rector.php`. |
-| `composer rector:fix`         | Wendet sichere Rector-Modernisierungen in `src/` und `tests/` an (nur nach Pruefung der Diffs).      |
-| `composer cs-fix`             | Formatiert PHP-Code automatisch nach `.php-cs-fixer.dist.php`.                                       |
-| `composer cs-check`           | Prueft PHP-Code-Stil im Dry-Run mit Diff (CI-Check).                                                 |
-| `composer analyse`            | Statische Analyse mit **PHPStan** (inkl. Doctrine-, Symfony-, PHPUnit- und Disallowed-Calls-Regeln). |
-| `composer deptrac`            | Prueft alle VSA- und DDD-Layer-Grenzen gegen `deptrac.yaml`.                                         |
-| `composer lint:twig`          | Prueft alle Twig-Templates unter `templates/` auf Syntax- und Filterfehler.                          |
-| `composer lint:yaml`          | Prueft alle YAML-Konfigurationsdateien unter `config/` inkl. Symfony-Tags (`--parse-tags`).          |
-| `composer lint:container`     | Prueft die vollstaendige Symfony DI-Container-Konfiguration (z. B. vor Releases / Composer-Updates). |
-| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite schnell ohne Xdebug/Coverage aus.                  |
-| `composer test:coverage`      | Fuehrt PHPUnit 12 inkl. Coverage-Auswertung aus (bei Bedarf zur Fehleranalyse).                      |
-| `composer db:migrate`         | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                  |
-| `composer db:migrate:dry-run` | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).      |
-| `composer db:migrate:status`  | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                             |
-| `composer cache:clear`        | Leert den Symfony-Cache (`php bin/console cache:clear`).                                             |
+| Befehl                        | Funktion                                                                                                                                                        |
+| :---------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `composer rector:check`       | Prueft automatisierte PHP-8.3-/Symfony-7.4-/Doctrine-Modernisierungen im Dry-Run gegen `rector.php`.                                                            |
+| `composer rector:fix`         | Wendet sichere Rector-Modernisierungen in `src/` und `tests/` an (nur nach Pruefung der Diffs).                                                                 |
+| `composer cs-fix`             | Formatiert PHP-Code automatisch nach `.php-cs-fixer.dist.php`.                                                                                                  |
+| `composer cs-check`           | Prueft PHP-Code-Stil im Dry-Run mit Diff (CI-Check).                                                                                                            |
+| `composer analyse`            | Statische Analyse mit **PHPStan** (inkl. Doctrine-, Symfony-, PHPUnit- und Disallowed-Calls-Regeln).                                                            |
+| `composer deptrac`            | Prueft alle VSA- und DDD-Layer-Grenzen gegen `deptrac.yaml`.                                                                                                    |
+| `composer lint:twig`          | Prueft alle Twig-Templates unter `templates/` auf Syntax- und Filterfehler.                                                                                     |
+| `composer lint:yaml`          | Prueft alle YAML-Konfigurationsdateien unter `config/` inkl. Symfony-Tags (`--parse-tags`).                                                                     |
+| `composer lint:container`     | Prueft die vollstaendige Symfony DI-Container-Konfiguration (z. B. vor Releases / Composer-Updates).                                                            |
+| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite parallel ueber **ParaTest** (`bin/paratest --processes=4 --no-coverage`, `XDEBUG_MODE=off`) aus (auch im CI). |
+| `composer test:single`        | Klassischer Einzelprozess-Lauf mit PHPUnit 12 (`bin/phpunit --no-coverage`, `XDEBUG_MODE=off`) fuer gezieltes Debugging oder einzelne Testdateien.              |
+| `composer test:debug`         | Einzelprozess-PHPUnit mit aktiviertem Xdebug (`XDEBUG_MODE=debug`, `--order-by=defects --stop-on-defect`) fuer IDE-Breakpoints.                                 |
+| `composer test:coverage`      | Paralleler ParaTest-Coverage-Lauf mit Xdebug (`XDEBUG_MODE=coverage`, `bin/paratest --processes=12`) fuer lokale Coverage-Analysen (bei Bedarf).                |
+| `composer db:migrate`         | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                                                                             |
+| `composer db:migrate:dry-run` | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).                                                                 |
+| `composer db:migrate:status`  | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                                                                                        |
+| `composer cache:clear`        | Leert den Symfony-Cache (`php bin/console cache:clear`).                                                                                                        |
 
 ### NPM-Skripte (`package.json`)
 
@@ -112,6 +114,26 @@ Die Testsuite basiert auf **PHPUnit 12** und trennt konsequent zwischen schnelle
   - `MutableClock`: Implementiert `ClockInterface` fuer deterministische Zeit-, Pausen-, TTL- und Idle-Timeout-Tests.
   - `CapturingMailSender`: Faengt ausgehende E-Mails im Test ohne echten SMTP-/API-Netzwerkverkehr ab.
   - `SoftwareWebAuthnAuthenticator`: Simuliert kryptografisch gueltige WebAuthn-Passkey-Registrierungen und -Assertions in Funktionaltests.
+
+### Parallele Testausfuehrung mit ParaTest & Worker-Isolation (`TEST_TOKEN`)
+
+Um die ueber 1.100 PHPUnit-Tests lokal unter Windows/Linux sowie in GitHub Actions deutlich schneller und dennoch 100 % deterministisch auszufuehren, ist **`brianium/paratest`** als reine Dev-Abhaengigkeit (`require-dev`, kein Einfluss auf produktive IONOS-`--no-dev`-Deployments) integriert:
+
+- **Skripte & Einsatz:**
+  - `composer test`: Startet `bin/paratest --processes=4 --no-coverage` mit `XDEBUG_MODE=off` und ohne `--stop-on-defect`, sodass das Qualitaets-Gate lokal und in GitHub Actions (`.github/workflows/ci.yml` und `.github/workflows/release.yml`) stets die komplette Testsuite verifiziert.
+  - `composer test:single`: Fuehrt klassisches Einzelprozess-PHPUnit (`bin/phpunit --no-coverage`, `XDEBUG_MODE=off`) aus - ideal fuer schnelle Einzeldatei-Filter (z. B. `php bin/phpunit tests/Functional/Milestone10C3TimeTrackingWorkflowTest.php`).
+  - `composer test:debug`: Aktiviert `XDEBUG_MODE=debug` im Einzelprozess mit `--order-by=defects --stop-on-defect` fuer schrittweises Debuggen mit IDE-Breakpoints.
+  - `composer test:coverage`: Aktiviert `XDEBUG_MODE=coverage` ueber `bin/paratest --processes=12` (paralleler Xdebug-Coverage-Merge ueber ParaTest-Worker verifiziert; in GitHub Actions laeuft weiterhin `composer test` mit `--processes=4`).
+- **Plattform-Wrapper (`bin/phpunit` & `bin/paratest`):**
+  - Unter lokalem Windows-XAMPP sind `pdo_sqlite` oder `zip` in der Standard-`php.ini` teilweise nicht dauerhaft aktiviert. Beide Wrapper pruefen die geladenen Extensions zur Laufzeit und reichen fehlende DLLs/SOs automatisch per `-d extension=...` (bei `bin/paratest` zusaetzlich ueber `--passthru-php` an jeden Worker) weiter. Auf Linux/CI mit vorinstallierten Extensions bleiben die Wrapper neutral.
+- **Vollstaendige Worker-Isolation ueber `TEST_TOKEN`:**
+  - **Symfony Cache-Dir & Container (`src/Kernel.php`):** `Kernel::getCacheDir()` haengt in der `test`-Umgebung den bereinigten `TEST_TOKEN` als Suffix an (`var/cache/test_w<token>` statt gemeinsamem `var/cache/test`). Dadurch erhaelt jeder ParaTest-Worker seinen eigenen kompilierten DI-Container, eigenen Twig- und HTTP-Cache (entscheidend fuer `DeployMigrationEndpointTest` und `SystemMaintenanceWorkflowTest`, die `SymfonyCacheClearer::clear()` ausfuehren), eigenen `cache.app`-Pool (entscheidend fuer `DatabaseWebTestCase::setUp()` und alle Rate-Limiter-Tests), eigenes Avatar-Testverzeichnis (`%kernel.cache_dir%/test_avatars` in `KioskLoginAndAvatarWorkflowTest`) sowie eigene `mock_file`-Sessions.
+  - **SQLite-Datenbank pro Worker (`.env.test` & `config/packages/doctrine.yaml`):** `.env.test` setzt `DATABASE_URL="sqlite:///%kernel.cache_dir%/data_test.db"`. Da DoctrineBundle `dbname_suffix` nur auf `dbname` (MySQL/PostgreSQL), nicht aber auf SQLite-`path`-Parameter anwendet, stellt die Ablage im isolierten `%kernel.cache_dir%` sicher, dass jeder Worker eine eigene SQLite-Datei (`var/cache/test_w<token>/data_test.db`) nutzt. Damit laufen `DatabaseWebTestCase`, `MigrationsSchemaSyncTest`, `BrowserSetupWorkflowTest` und `DeployMigrationEndpointTest` konfliktfrei parallel. `dbname_suffix: '_test%env(default::TEST_TOKEN)%'` bleibt fuer optionale MySQL-/PostgreSQL-Testdatenbanken zusaetzlich aktiv.
+  - **Cache-Prefix-Seed (`config/packages/cache.yaml`):** Unter `when@test` setzt `prefix_seed: 'dienstplan_%kernel.cache_dir%'` einen zusaetzlichen worker-eindeutigen Praefix fuer Cache-Schluessel.
+  - **Test-Logs (`config/packages/monolog.yaml`):** Unter `when@test` schreibt jeder Worker in seine eigene Logdatei (`%kernel.logs_dir%/%kernel.environment%%env(default::TEST_TOKEN)%.log`), um Dateisperrkonflikte unter Windows auszuschliessen.
+  - **PHPUnit-Cache (`phpunit.dist.xml`):** `cacheDirectory=".phpunit.cache"` beschleunigt wiederholte Laeufe und statische Coverage-Analysen; langsames `branchCoverage` / `pathCoverage` bleibt deaktiviert. Alle erzeugten Worker-Verzeichnisse und SQLite-Dateien liegen unter `var/` bzw. `.phpunit.cache/` (in `.gitignore`).
+- **Performance-Tipp fuer Windows (Microsoft Defender Ausschluesse):**
+  - Waehrend paralleler ParaTest-Laeufe erzeugen die Worker viele kleine SQLite-, Twig- und Cache-Dateien. Das Hinzufuegen von Ausschlussen im **Microsoft Defender Antivirus** fuer das Projektverzeichnis (mindestens `var/cache/`, `vendor/` und `.phpunit.cache/`) sowie die XAMPP-`php.exe` reduziert I/O-Wartezeiten unter Windows deutlich.
 
 ---
 

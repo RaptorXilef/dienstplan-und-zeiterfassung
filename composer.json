@@ -34,6 +34,7 @@
     "web-auth/webauthn-lib": "^5.3"
   },
   "require-dev": {
+    "brianium/paratest": "^7.20",
     "deptrac/deptrac": "^4.7",
     "friendsofphp/php-cs-fixer": "^3.65",
     "phpstan/phpstan": "^2.0",
@@ -83,11 +84,27 @@
     "test": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
+      "@php bin/paratest --processes=4 --no-coverage"
+    ],
+    "test:8": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
+      "@php bin/paratest --processes=8 --no-coverage"
+    ],
+    "test:single": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=off",
       "@php bin/phpunit --no-coverage"
+    ],
+    "test:debug": [
+      "Composer\\Config::disableProcessTimeout",
+      "@putenv XDEBUG_MODE=debug",
+      "@php bin/phpunit --order-by=defects --stop-on-defect"
     ],
     "test:coverage": [
       "Composer\\Config::disableProcessTimeout",
-      "@php bin/phpunit"
+      "@putenv XDEBUG_MODE=coverage",
+      "@php bin/paratest --processes=12"
     ],
     "analyse": "phpstan analyse src tests",
     "deptrac": "deptrac analyse --config-file=deptrac.yaml",

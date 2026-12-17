@@ -65,9 +65,23 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $crawler1 = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('[data-early-checkin-reason-box]');
+        self::assertSelectorExists('#tt-checkin-choice-dialog [data-early-reason-note-wrap][hidden]');
+        self::assertSelectorNotExists('#tt-checkin-choice-dialog [data-early-reason-note][required]');
         self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Fruehdienst / Kind uebernommen');
         self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Elterngespraech vor Dienstbeginn');
         $token1 = $crawler1->filter('#tt-checkin-choice-dialog input[name="_token"]')->attr('value');
+
+        // Reject early check-in with "Sonstiges" and empty/too-short explanation
+        $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
+            '_token' => $token1,
+            'action' => 'check_in',
+            'billing_start_choice' => 'physical',
+            'early_start_reason_preset' => 'Sonstiges',
+            'early_start_reason' => 'ab',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.flash-error', 'Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich');
 
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
             '_token' => $token1,
@@ -185,11 +199,15 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
             'Ihr physischer Check-in war bereits um 07:15 Uhr (Abrechnungsbeginn aktuell 07:30 Uhr)',
         );
         self::assertSelectorExists('#tt-checkout-choice-dialog [data-checkout-deficit-hint]');
+        self::assertSelectorExists('#tt-checkout-choice-dialog [data-checkout-reason-note-wrap][hidden]');
+        self::assertSelectorNotExists('#tt-checkout-choice-dialog [data-checkout-reason][required]');
         self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Kind akut betreut / Uebergabe');
         self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Elterngespraech ging laenger');
         self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Eltern spaet abgeholt / Aufsichtspflicht');
         self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Team- / Dienstbesprechung');
         self::assertSelectorExists('#tt-same-day-adjust-dialog');
+        self::assertSelectorExists('#tt-same-day-adjust-dialog [data-adjust-reason-note-wrap][hidden]');
+        self::assertSelectorNotExists('#tt-same-day-adjust-dialog [data-adjust-reason-note][required]');
         self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Kind akut betreut / Uebergabe');
         self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Elterngespraech ging laenger');
 
@@ -229,6 +247,20 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
         $this->client->followRedirect();
         self::assertSelectorTextContains('.flash-error', 'tatsaechlich gearbeitet');
+
+        // 5b. Reject "Sonstiges" without custom explanation (< 3 chars)
+        $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
+            '_token' => $adjustToken,
+            'action' => 'adjust_same_day_billing',
+            'new_billing_start' => '07:15',
+            'new_billing_end' => '16:00',
+            'adjustment_reason_preset' => 'Sonstiges',
+            'adjustment_reason_note' => '',
+            'truthfulness_confirmed' => '1',
+        ]);
+        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.flash-error', 'Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich');
 
         // 6. Valid same-day adjustment within physical bounds [07:15, 16:00] with reason + confirmation
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
@@ -323,6 +355,8 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         // Reload kiosk punch screen and check in with planned start 07:30 (physical 07:15)
         $kioskCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
         self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#tt-checkin-choice-dialog [data-early-reason-note-wrap][hidden]');
+        self::assertSelectorNotExists('#tt-checkin-choice-dialog [data-early-reason-note][required]');
         self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Fruehdienst / Kind uebernommen');
         self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Elterngespraech vor Dienstbeginn');
         $kioskToken = $kioskCrawler->filter('#tt-checkin-choice-dialog input[name="_token"]')->attr('value');
@@ -346,6 +380,8 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $afterInCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#tt-same-day-adjust-dialog');
+        self::assertSelectorExists('#tt-same-day-adjust-dialog [data-adjust-reason-note-wrap][hidden]');
+        self::assertSelectorNotExists('#tt-same-day-adjust-dialog [data-adjust-reason-note][required]');
         self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Kind akut betreut / Uebergabe');
         self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Elterngespraech ging laenger');
 
@@ -401,16 +437,34 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $coCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#tt-checkout-choice-dialog input[name="spontaneous_overtime_without_break"]');
+        self::assertSelectorExists('#tt-checkout-choice-dialog [data-checkout-reason-note-wrap][hidden]');
+        self::assertSelectorNotExists('#tt-checkout-choice-dialog [data-checkout-reason][required]');
         self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Kind akut betreut / Uebergabe');
         self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Elterngespraech ging laenger');
 
         $coToken = $coCrawler->filter('#tt-checkout-choice-dialog input[name="_token"]')->attr('value');
+
+        // Reject "Sonstiges" without custom explanation on check-out
         $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
             '_token' => $coToken,
             'action' => 'check_out',
             'billing_combination' => 'planned:physical',
             'spontaneous_overtime_without_break' => '1',
-            'spontaneous_overtime_reason' => 'Kind akut betreut / Uebergabe',
+            'spontaneous_overtime_reason_preset' => 'Sonstiges',
+            'spontaneous_overtime_reason' => '',
+        ]);
+        self::assertResponseRedirects('/kiosk/'.$facility->getIdString().'/punch');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.flash-error', 'Bei Auswahl von "Sonstiges" ist eine eigene Begruendung erforderlich');
+
+        // Standard preset without free text succeeds cleanly
+        $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
+            '_token' => $coToken,
+            'action' => 'check_out',
+            'billing_combination' => 'planned:physical',
+            'spontaneous_overtime_without_break' => '1',
+            'spontaneous_overtime_reason_preset' => 'Kind akut betreut / Uebergabe',
+            'spontaneous_overtime_reason' => '',
         ]);
         self::assertResponseRedirects('/kiosk/'.$facility->getIdString().'/punch');
 
@@ -423,6 +477,30 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertSame('Kind akut betreut / Uebergabe', $record->getSpontaneousOvertimeReason());
         self::assertSame(385, $record->getNetMinutes());
         self::assertSame(0, $record->getEffectiveBreakMinutes());
+
+        // Same-day adjustment with "Sonstiges" + valid custom explanation succeeds cleanly
+        $afterOutCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
+        $adjustToken = $afterOutCrawler->filter('#tt-same-day-adjust-dialog input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
+            '_token' => $adjustToken,
+            'action' => 'adjust_same_day_billing',
+            'new_billing_start' => '08:00',
+            'new_billing_end' => '14:20',
+            'adjustment_reason_preset' => 'Sonstiges',
+            'adjustment_reason_note' => 'Abholung nach Gewitter verzoegert',
+            'truthfulness_confirmed' => '1',
+        ]);
+        self::assertResponseRedirects('/kiosk/'.$facility->getIdString().'/punch');
+
+        $this->entityManager->clear();
+        /** @var TimeRecordRevisionRepositoryInterface $revisionRepo */
+        $revisionRepo = static::getContainer()->get(TimeRecordRevisionRepositoryInterface::class);
+        $updated = $recordRepo->findByFacilityStaffAndDate($facility->getId(), $staffId, new \DateTimeImmutable('2026-06-15', $utc));
+        self::assertNotNull($updated);
+        self::assertSame('14:20', $updated->getSegments()[0]->endAt?->format('H:i'));
+        $revisions = $revisionRepo->findByTimeRecordIds([$updated->getId()])[$updated->getId()] ?? [];
+        self::assertCount(1, $revisions);
+        self::assertSame('Abholung nach Gewitter verzoegert', $revisions[0]->getReason());
     }
 
     /**

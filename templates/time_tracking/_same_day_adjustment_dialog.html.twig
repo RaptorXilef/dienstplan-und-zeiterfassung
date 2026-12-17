@@ -70,8 +70,8 @@
             </div>
 
             <div class="form-field">
-                <label for="tt-adjust-reason-note">Begruendung (Pflichtfeld)</label>
-                <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung fuer Eigenanpassung">
+                <span id="tt-adjust-reason-label" class="form-label">Begruendung (Pflichtfeld)</span>
+                <div class="tt-preset-buttons" role="group" aria-labelledby="tt-adjust-reason-label">
                     {% for preset in dashboard.sameDayAdjustmentReasonPresets %}
                         <button
                             type="button"
@@ -83,12 +83,18 @@
                         </button>
                     {% endfor %}
                 </div>
+                <span class="text-muted">Ein Klick auf einen Standardgrund genuegt. Fuer eine eigene Erlaeuterung waehlen Sie "Sonstiges".</span>
+            </div>
+
+            <div class="form-field tt-custom-reason-field" data-adjust-reason-note-wrap hidden>
+                <label for="tt-adjust-reason-note">Eigene Begruendung (Pflicht bei "Sonstiges")</label>
                 <textarea
                     id="tt-adjust-reason-note"
                     name="adjustment_reason_note"
                     rows="2"
+                    minlength="3"
                     maxlength="500"
-                    placeholder="Kurze Erlaeuterung (bei Auswahl eines Grundes optional, bei 'Sonstiges' oder ohne Auswahl Pflicht)"
+                    placeholder="Bitte kurz begruenden (mind. 3 Zeichen)..."
                     data-adjust-reason-note
                 ></textarea>
             </div>

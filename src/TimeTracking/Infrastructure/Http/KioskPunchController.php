@@ -154,6 +154,7 @@ final class KioskPunchController extends AbstractController
         }
 
         $spontaneousOvertimeWithoutBreak = $request->request->getBoolean('spontaneous_overtime_without_break', false);
+        $rawSpontaneousPreset = trim($request->request->getString('spontaneous_overtime_reason_preset'));
         $rawSpontaneousReason = trim($request->request->getString('spontaneous_overtime_reason'));
         $spontaneousOvertimeReason = $rawSpontaneousReason !== '' ? $rawSpontaneousReason : null;
         $rawEarlyPreset = trim($request->request->getString('early_start_reason_preset'));
@@ -170,6 +171,7 @@ final class KioskPunchController extends AbstractController
                 spontaneousOvertimeReason: $spontaneousOvertimeReason,
                 earlyStartReasonPreset: $rawEarlyPreset !== '' ? $rawEarlyPreset : null,
                 earlyStartReason: $rawEarlyReason !== '' ? $rawEarlyReason : null,
+                spontaneousOvertimeReasonPreset: $rawSpontaneousPreset !== '' ? $rawSpontaneousPreset : null,
             ));
 
             $this->addFlash('success', sprintf('%s wurde erfolgreich erfasst.', $action->label()));

@@ -137,17 +137,23 @@ final readonly class ClockActionHandler
                 $billedSegments[] = new TimeInterval($now, null);
             }
         } elseif ($command->action === PunchAction::CheckOut) {
-            $trimmedReason = $command->spontaneousOvertimeReason !== null ? trim($command->spontaneousOvertimeReason) : null;
-            if ($trimmedReason === '') {
-                $trimmedReason = null;
+            $combinedCheckoutReason = TimeTrackingReasonPresets::combinePresetAndNote(
+                $command->spontaneousOvertimeReasonPreset,
+                $command->spontaneousOvertimeReason,
+            );
+            if ($combinedCheckoutReason !== null && mb_strlen($combinedCheckoutReason) > 500) {
+                throw new \InvalidArgumentException('Die Begruendung beim Auschecken darf hoechstens 500 Zeichen lang sein.');
             }
 
-            if ($command->spontaneousOvertimeWithoutBreak && $trimmedReason === null) {
+            if (
+                $command->spontaneousOvertimeWithoutBreak
+                && ($combinedCheckoutReason === null || mb_strlen($combinedCheckoutReason) < TimeTrackingReasonPresets::MIN_CUSTOM_NOTE_LENGTH)
+            ) {
                 throw new \InvalidArgumentException('Fuer spontane Mehrzeit ohne Pause ist eine Begruendung erforderlich.');
             }
 
             $spontaneousWithoutBreak = $command->spontaneousOvertimeWithoutBreak;
-            $spontaneousReason = $trimmedReason;
+            $spontaneousReason = $combinedCheckoutReason;
 
             if (count($newPhysicalState->segments) === 1 && $plannedShift !== null) {
                 $physicalSegment = $newPhysicalState->segments[0];

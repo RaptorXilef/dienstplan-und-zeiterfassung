@@ -1,0 +1,83 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$projectDir = dirname(__DIR__);
+$paratestBinary = $projectDir.'/vendor/bin/paratest';
+
+if (!is_file($paratestBinary)) {
+    fwrite(STDERR, "Unable to find vendor/bin/paratest. Run composer install first.\n");
+    exit(1);
+}
+
+$command = [PHP_BINARY];
+$passthruPhpFlags = [];
+
+$requiredExtensions = ['pdo_sqlite', 'zip'];
+$extensionDir = ini_get('extension_dir');
+
+if (is_string($extensionDir) && $extensionDir !== '') {
+    $normalizedExtensionDir = rtrim($extensionDir, '/\\');
+
+    foreach ($requiredExtensions as $extension) {
+        if (extension_loaded($extension)) {
+            continue;
+        }
+
+        $candidateFiles = PHP_OS_FAMILY === 'Windows'
+            ? ['php_'.$extension.'.dll', $extension.'.dll']
+            : [$extension.'.so'];
+
+        foreach ($candidateFiles as $file) {
+            if (is_file($normalizedExtensionDir.DIRECTORY_SEPARATOR.$file)) {
+                $command[] = '-d';
+                $command[] = 'extension='.$extension;
+                $passthruPhpFlags[] = '-d';
+                $passthruPhpFlags[] = 'extension='.$extension;
+                break;
+            }
+        }
+    }
+}
+
+$command[] = $paratestBinary;
+
+/** @var list<string> $cliArgs */
+$cliArgs = isset($argv) && is_array($argv) ? array_values(array_slice($argv, 1)) : [];
+
+if ($passthruPhpFlags !== []) {
+    $extraPassthru = implode(' ', $passthruPhpFlags);
+    $mergedPassthru = false;
+
+    foreach ($cliArgs as $index => $argument) {
+        if (str_starts_with($argument, '--passthru-php=')) {
+            $existing = substr($argument, strlen('--passthru-php='));
+            $cliArgs[$index] = '--passthru-php='.trim($extraPassthru.' '.$existing);
+            $mergedPassthru = true;
+            break;
+        }
+
+        if ($argument === '--passthru-php' && isset($cliArgs[$index + 1])) {
+            $cliArgs[$index + 1] = trim($extraPassthru.' '.$cliArgs[$index + 1]);
+            $mergedPassthru = true;
+            break;
+        }
+    }
+
+    if (!$mergedPassthru) {
+        $command[] = '--passthru-php='.$extraPassthru;
+    }
+}
+
+foreach ($cliArgs as $argument) {
+    $command[] = $argument;
+}
+
+$process = proc_open($command, [STDIN, STDOUT, STDERR], $pipes, $projectDir);
+if (!is_resource($process)) {
+    fwrite(STDERR, "Failed to start ParaTest process.\n");
+    exit(1);
+}
+
+exit(proc_close($process));

@@ -11,6 +11,21 @@ class Kernel extends BaseKernel
 {
     use MicroKernelTrait;
 
+    public function getCacheDir(): string
+    {
+        $baseCacheDir = parent::getCacheDir();
+        if ($this->environment !== 'test') {
+            return $baseCacheDir;
+        }
+
+        $testToken = $this->resolveSanitizedTestToken();
+        if ($testToken === '') {
+            return $baseCacheDir;
+        }
+
+        return $baseCacheDir.'_w'.$testToken;
+    }
+
     public function boot(): void
     {
         $configured = $_ENV['APP_TIMEZONE'] ?? $_SERVER['APP_TIMEZONE'] ?? 'Europe/Berlin';
@@ -22,5 +37,17 @@ class Kernel extends BaseKernel
         date_default_timezone_set($timezone);
 
         parent::boot();
+    }
+
+    private function resolveSanitizedTestToken(): string
+    {
+        $raw = $_SERVER['TEST_TOKEN'] ?? $_ENV['TEST_TOKEN'] ?? getenv('TEST_TOKEN');
+        if (!is_string($raw)) {
+            return '';
+        }
+
+        $sanitized = preg_replace('/[^A-Za-z0-9_-]/', '', trim($raw));
+
+        return is_string($sanitized) ? $sanitized : '';
     }
 }

@@ -21,6 +21,7 @@ final readonly class ClockActionCommand
         public ?string $spontaneousOvertimeReason = null,
         public ?string $earlyStartReasonPreset = null,
         public ?string $earlyStartReason = null,
+        public ?string $spontaneousOvertimeReasonPreset = null,
     ) {
     }
 }
