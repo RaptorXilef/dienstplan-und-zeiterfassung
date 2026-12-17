@@ -134,22 +134,16 @@ final class KioskController extends AbstractController
             'theme_color' => '#0f4c81',
             'icons' => [
                 [
-                    'src' => '/icons/kiosk-icon-192.png',
+                    'src' => '/brand-icons/kiosk-android-chrome-192x192.png',
                     'sizes' => '192x192',
                     'type' => 'image/png',
                     'purpose' => 'any',
                 ],
                 [
-                    'src' => '/icons/kiosk-icon-512.png',
+                    'src' => '/brand-icons/kiosk-android-chrome-512x512.png',
                     'sizes' => '512x512',
                     'type' => 'image/png',
-                    'purpose' => 'any',
-                ],
-                [
-                    'src' => '/icons/kiosk-icon-maskable-512.png',
-                    'sizes' => '512x512',
-                    'type' => 'image/png',
-                    'purpose' => 'maskable',
+                    'purpose' => 'any maskable',
                 ],
             ],
         ];

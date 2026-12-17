@@ -8,8 +8,8 @@ Das Frontend von **"Dienstplan & Zeiterfassung"** verzichtet bewusst auf schwere
 
 Die Asset-Pipeline besteht aus **Vite 8**, `vite-plugin-symfony` und `pentatrion/vite-bundle`:
 
-- **Konfiguration (`vite.config.ts`):** Definiert genau einen Einstiegspunkt `./assets/app.ts`, der alle benoetigten CSS-Dateien und TypeScript-Module einbindet.
-- **Entwicklung (`npm run dev`):** Startet den Vite Dev-Server (Standard-Port `5173`) mit Hot Module Replacement; `SecurityHeadersPolicy` schaltet die lokalen Dev-Origins in `APP_ENV=dev` gezielt frei.
+- **Konfiguration (`vite.config.ts`):** Definiert genau einen Einstiegspunkt `./assets/app.ts`, der alle benoetigten CSS-Dateien und TypeScript-Module einbindet, sowie die explizite IPv4-Dev-Server-Bindung `server: { host: '127.0.0.1', port: 5173, strictPort: true }`.
+- **Entwicklung (`npm run dev`):** Startet den Vite Dev-Server verbindlich auf IPv4 `http://127.0.0.1:5173` (`strictPort: true`) mit Hot Module Replacement. Durch die explizite IPv4-Bindung bindet Vite unter Windows niemals auf IPv6 `http://[::1]:5173`, was sonst durch die Dev-CSP in `SecurityHeadersPolicy` (`http://localhost:5173`, `http://127.0.0.1:5173` sowie `ws://...`) blockiert wuerde und lokale Stylesheets/Skripte aussperren koennte. In Produktion bleibt die CSP unveraendert strikt (`script-src 'self'`, `style-src 'self'`).
 - **Produktion (`npm run build`):** Erzeugt gebuendelte, gehashte Dateien unter `public/build/` inklusive Vite-Manifest. Auf dem IONOS Shared-Hosting-Server wird daher **kein Node.js** benoetigt.
 
 ---
@@ -70,23 +70,37 @@ Alle Stylesheets befinden sich in `assets/styles/` und arbeiten mit expliziten C
   3. `assets/styles/absence-requests.css` - Antrags-Hub, Kapazitaetskalender und Kontingent-Ansichten.
   4. `assets/styles/print.css` - Berichts-Toolbar, Berichts-Header und `@media print`-Regeln fuer DIN A4 (Hoch- und Querformat).
 
-### Getrennte Favicons & Touch-Icons (App vs. Kiosk)
+### Getrennte Favicons & Touch-Icons (App vs. Kiosk unter `public/brand-icons/`)
 
-`templates/base.html.twig` definiert einen eigenen `{% block head_icons %}`-Block, der standardmaessig die Icons der regulaeren Web-Anwendung einbindet. Alle Kiosk-Templates (`templates/identity/kiosk_entry.html.twig`, `kiosk_login.html.twig`, `kiosk_pin_setup.html.twig`, `kiosk_disabled.html.twig` sowie `templates/time_tracking/kiosk_punch.html.twig`) ueberschreiben `{% block head_icons %}` mit dedizierten Kiosk-Icons:
+`templates/base.html.twig` definiert einen eigenen `{% block head_icons %}`-Block, der standardmaessig alle Icons der regulaeren Web-Anwendung einbindet. Alle Kiosk-Templates (`templates/identity/kiosk_entry.html.twig`, `kiosk_login.html.twig`, `kiosk_pin_setup.html.twig`, `kiosk_disabled.html.twig` sowie `templates/time_tracking/kiosk_punch.html.twig`) ueberschreiben `{% block head_icons %}` mit dedizierten Kiosk-Icons.
 
-| Bereich            | Pfad unter `public/`                       | Format / Groesse        | Verwendung                                                       |
-| :----------------- | :----------------------------------------- | :---------------------- | :--------------------------------------------------------------- |
-| Normale Anwendung  | `public/favicon.ico`                       | ICO (`16x16` + `32x32`) | Browser-Standard-Favicon (verhindert 404-Anfragen durch Symfony) |
-| Normale Anwendung  | `public/icons/app-favicon-32.png`          | PNG (`32x32`)           | Browser-Tab-Icon der Hauptanwendung                              |
-| Normale Anwendung  | `public/icons/app-apple-touch-icon.png`    | PNG (`180x180`)         | iOS / iPadOS Home-Screen-Icon der Hauptanwendung                 |
-| Kiosk (`/kiosk*`)  | `public/icons/kiosk-favicon.ico`           | ICO (`16x16` + `32x32`) | Browser-Favicon im Kiosk-Bereich                                 |
-| Kiosk (`/kiosk*`)  | `public/icons/kiosk-favicon-32.png`        | PNG (`32x32`)           | Browser-Tab-Icon im Kiosk-Bereich                                |
-| Kiosk (`/kiosk*`)  | `public/icons/kiosk-apple-touch-icon.png`  | PNG (`180x180`)         | iOS / iPadOS Home-Screen-Icon im Kiosk-Bereich                   |
-| Kiosk-PWA-Manifest | `public/icons/kiosk-icon-192.png`          | PNG (`192x192`)         | PWA-Installations-Icon (`purpose: any`)                          |
-| Kiosk-PWA-Manifest | `public/icons/kiosk-icon-512.png`          | PNG (`512x512`)         | Hochaufloesendes PWA-Icon (`purpose: any`)                       |
-| Kiosk-PWA-Manifest | `public/icons/kiosk-icon-maskable-512.png` | PNG (`512x512`)         | Adaptives PWA-Icon (`purpose: maskable`)                         |
+> **Wichtiger Hinweis zu Apache/XAMPP (`Alias /icons/`):** Standard-Apache-Installationen (einschliesslich XAMPP unter Windows) konfigurieren global `Alias /icons/ ".../apache/icons/"` fuer Verzeichnisauflistungen. Dateien unter `public/icons/` wuerden daher vom Webserver mit sofortigem `404` abgefangen, noch bevor Symfony oder das Projekt-Document-Root greift. Deshalb liegen saemtliche benutzerdefinierten PNG-Icons bewusst unter `public/brand-icons/`, und im gesamten Projekt existiert kein Verzeichnis `public/icons/` und keine `/icons/`-Referenz.
 
-Alle Icon-Dateien liegen direkt als statische Dateien unter `public/` und koennen ohne Vite-Rebuild direkt ersetzt werden. Die Kiosk-PWA-Endpunkte (`/kiosk/{facilityId}/manifest.webmanifest`, `/kiosk/{facilityId}/sw.js` und `/kiosk/{facilityId}/avatar/{userId}`) laufen in einer eigenen zustandslosen Firewall (`kiosk_pwa`, `security: false`) sowie mit `stateless: true` auf den Routen, sodass Hintergrundabrufe des Browsers niemals eine PHP-Session oeffnen oder `PHPSESSID` zuruecksetzen koennen.
+| Bereich            | Pfad unter `public/`                                    | Format / Groesse  | Verwendung                                                         |
+| :----------------- | :------------------------------------------------------ | :---------------- | :----------------------------------------------------------------- |
+| Normale Anwendung  | `public/favicon.ico`                                    | ICO (`sizes=any`) | Browser-Standard-Favicon im Webroot (verhindert 404 durch Symfony) |
+| Normale Anwendung  | `public/brand-icons/app-favicon-16x16.png`              | PNG (`16x16`)     | Browser-Tab-Favicon der Hauptanwendung (klein)                     |
+| Normale Anwendung  | `public/brand-icons/app-favicon-32x32.png`              | PNG (`32x32`)     | Browser-Tab-Favicon der Hauptanwendung (Standard)                  |
+| Normale Anwendung  | `public/brand-icons/app-favicon-48x48.png`              | PNG (`48x48`)     | Browser-Lesezeichen- und Desktop-Icon der Hauptanwendung           |
+| Normale Anwendung  | `public/brand-icons/app-favicon-96x96.png`              | PNG (`96x96`)     | Hochaufloesendes Browser-/Taskleisten-Icon der Hauptanwendung      |
+| Normale Anwendung  | `public/brand-icons/app-android-chrome-192x192.png`     | PNG (`192x192`)   | Android-/Chrome-Verknuepfungs-Icon der Hauptanwendung              |
+| Normale Anwendung  | `public/brand-icons/app-android-chrome-512x512.png`     | PNG (`512x512`)   | Hochaufloesendes Android-/Chrome-Icon der Hauptanwendung           |
+| Normale Anwendung  | `public/brand-icons/app-apple-touch-icon.png`           | PNG (`180x180`)   | iOS / iPadOS Home-Screen-Icon der Hauptanwendung (Standard Retina) |
+| Normale Anwendung  | `public/brand-icons/app-apple-touch-icon-167x167.png`   | PNG (`167x167`)   | iPad Pro Home-Screen-Icon der Hauptanwendung                       |
+| Normale Anwendung  | `public/brand-icons/app-apple-touch-icon-152x152.png`   | PNG (`152x152`)   | iPad Home-Screen-Icon der Hauptanwendung                           |
+| Normale Anwendung  | `public/brand-icons/app-apple-touch-icon-120x120.png`   | PNG (`120x120`)   | Kompakteres iPhone Home-Screen-Icon der Hauptanwendung             |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-favicon-16x16.png`            | PNG (`16x16`)     | Browser-Tab-Favicon im Kiosk-Bereich (klein)                       |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-favicon-32x32.png`            | PNG (`32x32`)     | Browser-Tab-Favicon im Kiosk-Bereich (Standard)                    |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-favicon-48x48.png`            | PNG (`48x48`)     | Browser-Lesezeichen- und Desktop-Icon im Kiosk-Bereich             |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-favicon-96x96.png`            | PNG (`96x96`)     | Hochaufloesendes Browser-/Taskleisten-Icon im Kiosk-Bereich        |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-apple-touch-icon.png`         | PNG (`180x180`)   | iOS / iPadOS Home-Screen-Icon im Kiosk-Bereich (Standard Retina)   |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-apple-touch-icon-167x167.png` | PNG (`167x167`)   | iPad Pro Home-Screen-Icon im Kiosk-Bereich                         |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-apple-touch-icon-152x152.png` | PNG (`152x152`)   | iPad Home-Screen-Icon im Kiosk-Bereich                             |
+| Kiosk (`/kiosk*`)  | `public/brand-icons/kiosk-apple-touch-icon-120x120.png` | PNG (`120x120`)   | Kompakteres iPhone Home-Screen-Icon im Kiosk-Bereich               |
+| Kiosk-PWA-Manifest | `public/brand-icons/kiosk-android-chrome-192x192.png`   | PNG (`192x192`)   | PWA-Installations-Icon (`purpose: "any"`)                          |
+| Kiosk-PWA-Manifest | `public/brand-icons/kiosk-android-chrome-512x512.png`   | PNG (`512x512`)   | Hochaufloesendes & adaptives PWA-Icon (`purpose: "any maskable"`)  |
+
+Alle 21 Icon-Dateien (`public/favicon.ico` + 20 PNGs unter `public/brand-icons/`) liegen direkt als statische Dateien unter `public/` und koennen ohne Vite-Rebuild direkt ersetzt werden. Die Security-Subscriber (`KioskSessionRestrictionSubscriber`, `MfaEnforcementSubscriber` und `SessionIdleTimeoutSubscriber`) geben den Pfadpraefix `/brand-icons/` explizit als statischen Asset-Pfad frei. Die Kiosk-PWA-Endpunkte (`/kiosk/{facilityId}/manifest.webmanifest`, `/kiosk/{facilityId}/sw.js` und `/kiosk/{facilityId}/avatar/{userId}`) laufen in einer eigenen zustandslosen Firewall (`kiosk_pwa`, `security: false`) sowie mit `stateless: true` auf den Routen, sodass Hintergrundabrufe des Browsers niemals eine PHP-Session oeffnen oder `PHPSESSID` zuruecksetzen koennen.
 
 ### Passkey-Login & automatischer CSRF-Refresh
 

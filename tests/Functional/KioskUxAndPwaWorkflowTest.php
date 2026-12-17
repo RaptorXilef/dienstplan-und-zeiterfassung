@@ -356,35 +356,91 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $manifestUrl = sprintf('/kiosk/%s/manifest.webmanifest', $facility->getIdString());
         $swUrl = sprintf('/kiosk/%s/sw.js', $facility->getIdString());
 
-        // 1. Normal App (/login) exposes dedicated App favicons & touch icon on disk
+        // 1. Normal App (/login) exposes dedicated App favicons & touch icons on disk under /brand-icons/
         $loginCrawler = $this->client->request('GET', '/login');
         self::assertResponseIsSuccessful();
+        self::assertCount(0, $loginCrawler->filter('link[href^="/icons/"]'));
         self::assertCount(1, $loginCrawler->filter('link[rel="icon"][href="/favicon.ico"]'));
-        self::assertCount(1, $loginCrawler->filter('link[rel="icon"][href="/icons/app-favicon-32.png"]'));
-        self::assertCount(1, $loginCrawler->filter('link[rel="apple-touch-icon"][href="/icons/app-apple-touch-icon.png"]'));
+        foreach ([
+            '/brand-icons/app-favicon-16x16.png',
+            '/brand-icons/app-favicon-32x32.png',
+            '/brand-icons/app-favicon-48x48.png',
+            '/brand-icons/app-favicon-96x96.png',
+            '/brand-icons/app-android-chrome-192x192.png',
+            '/brand-icons/app-android-chrome-512x512.png',
+        ] as $appIconHref) {
+            self::assertCount(1, $loginCrawler->filter(sprintf('link[rel="icon"][href="%s"]', $appIconHref)));
+        }
+        foreach ([
+            '/brand-icons/app-apple-touch-icon.png',
+            '/brand-icons/app-apple-touch-icon-167x167.png',
+            '/brand-icons/app-apple-touch-icon-152x152.png',
+            '/brand-icons/app-apple-touch-icon-120x120.png',
+        ] as $appTouchHref) {
+            self::assertCount(1, $loginCrawler->filter(sprintf('link[rel="apple-touch-icon"][href="%s"]', $appTouchHref)));
+        }
 
         $projectDir = (string) static::getContainer()->getParameter('kernel.project_dir');
-        foreach (['/favicon.ico', '/icons/kiosk-favicon.ico'] as $icoPath) {
-            $icoFile = $projectDir.'/public'.$icoPath;
-            self::assertFileExists($icoFile);
-            $icoBytes = file_get_contents($icoFile);
-            self::assertIsString($icoBytes);
-            self::assertStringStartsWith("\x00\x00\x01\x00", $icoBytes);
-        }
-        foreach (['/icons/app-favicon-32.png', '/icons/app-apple-touch-icon.png', '/icons/kiosk-favicon-32.png', '/icons/kiosk-apple-touch-icon.png'] as $pngPath) {
+        self::assertDirectoryDoesNotExist($projectDir.'/public/icons');
+
+        $icoFile = $projectDir.'/public/favicon.ico';
+        self::assertFileExists($icoFile);
+        $icoBytes = file_get_contents($icoFile);
+        self::assertIsString($icoBytes);
+        self::assertGreaterThan(0, strlen($icoBytes));
+        self::assertStringStartsWith("\x00\x00\x01\x00", $icoBytes);
+
+        foreach ([
+            '/brand-icons/app-favicon-16x16.png',
+            '/brand-icons/app-favicon-32x32.png',
+            '/brand-icons/app-favicon-48x48.png',
+            '/brand-icons/app-favicon-96x96.png',
+            '/brand-icons/app-apple-touch-icon.png',
+            '/brand-icons/app-apple-touch-icon-120x120.png',
+            '/brand-icons/app-apple-touch-icon-152x152.png',
+            '/brand-icons/app-apple-touch-icon-167x167.png',
+            '/brand-icons/app-android-chrome-192x192.png',
+            '/brand-icons/app-android-chrome-512x512.png',
+            '/brand-icons/kiosk-favicon-16x16.png',
+            '/brand-icons/kiosk-favicon-32x32.png',
+            '/brand-icons/kiosk-favicon-48x48.png',
+            '/brand-icons/kiosk-favicon-96x96.png',
+            '/brand-icons/kiosk-apple-touch-icon.png',
+            '/brand-icons/kiosk-apple-touch-icon-120x120.png',
+            '/brand-icons/kiosk-apple-touch-icon-152x152.png',
+            '/brand-icons/kiosk-apple-touch-icon-167x167.png',
+            '/brand-icons/kiosk-android-chrome-192x192.png',
+            '/brand-icons/kiosk-android-chrome-512x512.png',
+        ] as $pngPath) {
             $pngFile = $projectDir.'/public'.$pngPath;
             self::assertFileExists($pngFile);
             $pngBytes = file_get_contents($pngFile);
             self::assertIsString($pngBytes);
+            self::assertGreaterThan(0, strlen($pngBytes));
             self::assertStringStartsWith("\x89PNG", $pngBytes);
         }
 
         // 2. Kiosk login page exposes dedicated Kiosk icons, PWA meta tags, install button, and strict CSP
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
         self::assertResponseIsSuccessful();
-        self::assertCount(1, $kioskCrawler->filter('link[rel="icon"][href="/icons/kiosk-favicon.ico"]'));
-        self::assertCount(1, $kioskCrawler->filter('link[rel="icon"][href="/icons/kiosk-favicon-32.png"]'));
-        self::assertCount(1, $kioskCrawler->filter('link[rel="apple-touch-icon"][href="/icons/kiosk-apple-touch-icon.png"]'));
+        self::assertCount(0, $kioskCrawler->filter('link[href^="/icons/"]'));
+        self::assertCount(0, $kioskCrawler->filter('link[href$="kiosk-favicon.ico"]'));
+        foreach ([
+            '/brand-icons/kiosk-favicon-32x32.png',
+            '/brand-icons/kiosk-favicon-16x16.png',
+            '/brand-icons/kiosk-favicon-48x48.png',
+            '/brand-icons/kiosk-favicon-96x96.png',
+        ] as $kioskIconHref) {
+            self::assertCount(1, $kioskCrawler->filter(sprintf('link[rel="icon"][href="%s"]', $kioskIconHref)));
+        }
+        foreach ([
+            '/brand-icons/kiosk-apple-touch-icon.png',
+            '/brand-icons/kiosk-apple-touch-icon-167x167.png',
+            '/brand-icons/kiosk-apple-touch-icon-152x152.png',
+            '/brand-icons/kiosk-apple-touch-icon-120x120.png',
+        ] as $kioskTouchHref) {
+            self::assertCount(1, $kioskCrawler->filter(sprintf('link[rel="apple-touch-icon"][href="%s"]', $kioskTouchHref)));
+        }
         self::assertCount(1, $kioskCrawler->filter(sprintf('link[rel="manifest"][href="%s"]', $manifestUrl)));
         self::assertCount(1, $kioskCrawler->filter('[data-kiosk-install-btn]'));
 
@@ -405,13 +461,27 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertSame($kioskUrl, $manifest['scope']);
         self::assertSame('standalone', $manifest['display']);
         self::assertSame('Stempeluhr - Kita PWA Test', $manifest['name']);
-        self::assertGreaterThanOrEqual(3, count($manifest['icons']));
+        self::assertSame([
+            [
+                'src' => '/brand-icons/kiosk-android-chrome-192x192.png',
+                'sizes' => '192x192',
+                'type' => 'image/png',
+                'purpose' => 'any',
+            ],
+            [
+                'src' => '/brand-icons/kiosk-android-chrome-512x512.png',
+                'sizes' => '512x512',
+                'type' => 'image/png',
+                'purpose' => 'any maskable',
+            ],
+        ], $manifest['icons']);
 
         foreach ($manifest['icons'] as $icon) {
             $iconFile = $projectDir.'/public'.$icon['src'];
             self::assertFileExists($iconFile);
             $bytes = file_get_contents($iconFile);
             self::assertIsString($bytes);
+            self::assertGreaterThan(0, strlen($bytes));
             self::assertStringStartsWith("\x89PNG", $bytes);
         }
 
@@ -924,8 +994,9 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $this->client->getCookieJar()->set($postLoginSessionCookie);
         $punchCrawler = $this->client->request('GET', $punchUrl);
         self::assertResponseIsSuccessful();
-        self::assertCount(1, $punchCrawler->filter('link[rel="icon"][href="/icons/kiosk-favicon.ico"]'));
-        self::assertCount(1, $punchCrawler->filter('link[rel="apple-touch-icon"][href="/icons/kiosk-apple-touch-icon.png"]'));
+        self::assertCount(0, $punchCrawler->filter('link[href^="/icons/"]'));
+        self::assertCount(1, $punchCrawler->filter('link[rel="icon"][href="/brand-icons/kiosk-favicon-32x32.png"]'));
+        self::assertCount(1, $punchCrawler->filter('link[rel="apple-touch-icon"][href="/brand-icons/kiosk-apple-touch-icon.png"]'));
 
         // Also simulate concurrent /favicon.ico hit right after /punch (must not destroy the session!)
         $this->client->request('GET', '/favicon.ico');

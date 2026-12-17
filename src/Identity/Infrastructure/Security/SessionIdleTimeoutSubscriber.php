@@ -144,7 +144,7 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
             || str_starts_with($path, '/build/')
-            || str_starts_with($path, '/icons/');
+            || str_starts_with($path, '/brand-icons/');
     }
 
     private function isJsonRequest(Request $request): bool

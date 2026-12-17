@@ -9,6 +9,11 @@ export default defineConfig({
     /* react(), // if you're using React */
     symfonyPlugin(),
   ],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+  },
   build: {
     rollupOptions: {
       input: {

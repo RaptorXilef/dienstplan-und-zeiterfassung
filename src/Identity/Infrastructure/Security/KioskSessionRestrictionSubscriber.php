@@ -238,7 +238,7 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
             || str_starts_with($path, '/build/')
-            || str_starts_with($path, '/icons/')
+            || str_starts_with($path, '/brand-icons/')
             || preg_match('#^/kiosk/[0-9a-f-]+/(?:manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+)$#i', $path) === 1;
     }
 
