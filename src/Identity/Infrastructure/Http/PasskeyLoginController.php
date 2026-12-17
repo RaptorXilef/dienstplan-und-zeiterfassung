@@ -20,7 +20,9 @@ use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 final class PasskeyLoginController extends AbstractController
 {
+    public const string LOGIN_FORM_CSRF_TOKEN_ID = 'authenticate';
     public const string LOGIN_PASSKEY_CSRF_TOKEN_ID = 'identity_login_passkey';
+    public const string CSRF_EXPIRED_ERROR_CODE = 'csrf_expired';
     private const string WEBAUTHN_PURPOSE_LOGIN = 'login';
 
     public function __construct(
@@ -31,10 +33,26 @@ final class PasskeyLoginController extends AbstractController
     ) {
     }
 
+    #[Route('/login/csrf-refresh', name: 'identity_login_csrf_refresh', methods: ['GET'])]
+    public function refreshCsrfTokens(): JsonResponse
+    {
+        $response = new JsonResponse([
+            'loginToken' => $this->csrfTokenManager->getToken(self::LOGIN_FORM_CSRF_TOKEN_ID)->getValue(),
+            'passkeyToken' => $this->csrfTokenManager->getToken(self::LOGIN_PASSKEY_CSRF_TOKEN_ID)->getValue(),
+        ], Response::HTTP_OK);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Pragma', 'no-cache');
+
+        return $response;
+    }
+
     #[Route('/login/passkey/options', name: 'identity_login_passkey_options', methods: ['POST'])]
     public function options(Request $request): JsonResponse
     {
-        $this->assertValidHeaderCsrf($request, self::LOGIN_PASSKEY_CSRF_TOKEN_ID);
+        $csrfError = $this->validateHeaderCsrf($request, self::LOGIN_PASSKEY_CSRF_TOKEN_ID);
+        if ($csrfError !== null) {
+            return $csrfError;
+        }
 
         $options = $this->passkeyService->createAuthenticationOptions(null, $request, self::WEBAUTHN_PURPOSE_LOGIN);
 
@@ -44,7 +62,10 @@ final class PasskeyLoginController extends AbstractController
     #[Route('/login/passkey/verify', name: 'identity_login_passkey_verify', methods: ['POST'])]
     public function verify(Request $request): JsonResponse
     {
-        $this->assertValidHeaderCsrf($request, self::LOGIN_PASSKEY_CSRF_TOKEN_ID);
+        $csrfError = $this->validateHeaderCsrf($request, self::LOGIN_PASSKEY_CSRF_TOKEN_ID);
+        if ($csrfError !== null) {
+            return $csrfError;
+        }
 
         $payload = $this->decodeJsonBody($request);
         $credential = $payload['credential'] ?? $payload;
@@ -83,12 +104,17 @@ final class PasskeyLoginController extends AbstractController
         ], Response::HTTP_OK);
     }
 
-    private function assertValidHeaderCsrf(Request $request, string $tokenId): void
+    private function validateHeaderCsrf(Request $request, string $tokenId): ?JsonResponse
     {
         $token = (string) $request->headers->get('X-CSRF-Token', '');
         if ($token === '' || !$this->csrfTokenManager->isTokenValid(new CsrfToken($tokenId, $token))) {
-            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+            return new JsonResponse([
+                'error' => 'Die Anmeldesitzung ist abgelaufen. Bitte laden Sie die Seite neu und versuchen Sie es erneut.',
+                'code' => self::CSRF_EXPIRED_ERROR_CODE,
+            ], Response::HTTP_BAD_REQUEST);
         }
+
+        return null;
     }
 
     /**

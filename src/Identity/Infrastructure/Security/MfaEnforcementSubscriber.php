@@ -58,6 +58,10 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
         }
 
         $request = $event->getRequest();
+        if ($request->attributes->getBoolean('_stateless')) {
+            return;
+        }
+
         $path = $request->getPathInfo();
 
         if ($this->isAlwaysBypassedPath($path)) {
@@ -147,12 +151,14 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
             || $path === '/impressum'
             || $path === '/datenschutz'
             || $path === '/login'
+            || $path === '/login/csrf-refresh'
             || $path === '/login/passkey/options'
             || $path === '/login/passkey/verify'
             || $path === '/forgot-password'
             || str_starts_with($path, '/reset-password/')
             || $path === '/logout'
             || $this->isPublicKioskPath($path)
+            || $path === '/favicon.ico'
             || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
@@ -172,7 +178,12 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
             return false;
         }
 
-        $kioskFacilityId = $request->getSession()->get(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
+        $session = $request->getSession();
+        if (!$request->hasPreviousSession() && !$session->isStarted()) {
+            return false;
+        }
+
+        $kioskFacilityId = $session->get(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
         if (!is_string($kioskFacilityId) || $kioskFacilityId === '') {
             return false;
         }

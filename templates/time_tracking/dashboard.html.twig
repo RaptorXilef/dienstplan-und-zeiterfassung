@@ -151,49 +151,54 @@
                 {% endif %}
             </section>
         {% else %}
+            {% set statusBadgeClass = dashboard.todayStatus.value == 'working' ? 'badge-success-soft' : (dashboard.todayStatus.value == 'on_break' ? 'badge-warning' : (dashboard.todayStatus.value == 'checked_out' ? 'badge' : 'badge-muted')) %}
             <section
-                class="card tt-clock-card"
+                class="card punch-surface tt-clock-card"
                 data-time-tracking-clock
                 data-server-now="{{ dashboard.currentServerTimeIso }}"
                 data-active-since="{{ dashboard.todayRecord and dashboard.todayRecord.activeSinceIso ? dashboard.todayRecord.activeSinceIso : '' }}"
                 data-status="{{ dashboard.todayStatus.value }}"
             >
-                <div class="tt-clock-top">
-                    <div>
-                        <p class="text-muted">
-                            Mitarbeiter/in: <strong>{{ dashboard.linkedStaffDisplayName }}</strong>
-                            {% if dashboard.plannedShiftSummary %}
-                                <span class="badge">Geplanter Dienst: {{ dashboard.plannedShiftSummary }}</span>
-                            {% endif %}
-                        </p>
-                        <div class="tt-clock-display" data-live-clock>--:--:--</div>
-                        <p class="text-muted" data-elapsed-label>
-                            {% if dashboard.todayStatus.value == 'working' %}
-                                Aktiver Arbeitsblock laeuft: <strong data-elapsed-timer>00:00:00</strong>
-                            {% elseif dashboard.todayStatus.value == 'on_break' %}
-                                Aktive Pause laeuft: <strong data-elapsed-timer>00:00:00</strong>
-                            {% else %}
-                                Aktueller Status: <strong>{{ dashboard.todayStatus.label }}</strong>
-                            {% endif %}
-                        </p>
+                <div class="punch-surface-header">
+                    <div class="kiosk-punch-person">
+                        <div class="punch-name-row">
+                            <h2>{{ dashboard.linkedStaffDisplayName }}</h2>
+                            <span class="badge {{ statusBadgeClass }}">{{ dashboard.todayStatus.label }}</span>
+                        </div>
+                        {% if dashboard.plannedShiftSummary %}
+                            <p class="punch-subtitle text-muted">
+                                Geplanter Dienst: <strong>{{ dashboard.plannedShiftSummary }}</strong>
+                            </p>
+                        {% endif %}
                     </div>
-                    <div>
-                        {% set statusBadgeClass = dashboard.todayStatus.value == 'working' ? 'badge-success-soft' : (dashboard.todayStatus.value == 'on_break' ? 'badge-warning' : (dashboard.todayStatus.value == 'checked_out' ? 'badge' : 'badge-muted')) %}
-                        <span class="badge {{ statusBadgeClass }}">{{ dashboard.todayStatus.label }}</span>
+                    <div class="punch-clock-meta">
+                        <div class="punch-live-clock" data-live-clock>--:--:--</div>
+                        <div class="punch-elapsed text-muted">
+                            <span data-elapsed-label>
+                                {% if dashboard.todayStatus.value == 'working' %}
+                                    Aktiver Arbeitsblock:
+                                {% elseif dashboard.todayStatus.value == 'on_break' %}
+                                    Aktive Pause:
+                                {% else %}
+                                    Bereit zum Stempeln
+                                {% endif %}
+                            </span>
+                            <strong class="punch-elapsed-value" data-elapsed-timer></strong>
+                        </div>
                     </div>
                 </div>
 
                 {% if dashboard.canClockOwn %}
-                    <div class="tt-punch-actions">
+                    <div class="punch-actions-grid tt-punch-actions">
                         {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
-                            <button type="button" class="btn btn-primary touch-action" data-dialog-open="tt-checkin-choice-dialog">
+                            <button type="button" class="btn btn-primary kiosk-punch-btn" data-dialog-open="tt-checkin-choice-dialog">
                                 Einchecken
                             </button>
                         {% else %}
                             <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                                 <input type="hidden" name="action" value="check_in">
-                                <button type="submit" class="btn btn-primary touch-action" {% if not dashboard.canCheckIn %}disabled{% endif %}>
+                                <button type="submit" class="btn btn-primary kiosk-punch-btn" {% if not dashboard.canCheckIn %}disabled{% endif %}>
                                     {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
                                 </button>
                             </form>
@@ -202,7 +207,7 @@
                         <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                             <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                             <input type="hidden" name="action" value="start_break">
-                            <button type="submit" class="btn btn-secondary touch-action" {% if not dashboard.canStartBreak %}disabled{% endif %}>
+                            <button type="submit" class="btn btn-secondary kiosk-punch-btn" {% if not dashboard.canStartBreak %}disabled{% endif %}>
                                 Pause starten
                             </button>
                         </form>
@@ -210,20 +215,20 @@
                         <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                             <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                             <input type="hidden" name="action" value="end_break">
-                            <button type="submit" class="btn btn-secondary touch-action" {% if not dashboard.canEndBreak %}disabled{% endif %}>
+                            <button type="submit" class="btn btn-secondary kiosk-punch-btn" {% if not dashboard.canEndBreak %}disabled{% endif %}>
                                 Pause beenden
                             </button>
                         </form>
 
                         {% if dashboard.checkOutPrompt is not null and dashboard.checkOutPrompt.shouldPrompt and dashboard.canCheckOut %}
-                            <button type="button" class="btn btn-danger touch-action" data-dialog-open="tt-checkout-choice-dialog">
+                            <button type="button" class="btn btn-danger kiosk-punch-btn" data-dialog-open="tt-checkout-choice-dialog">
                                 Auschecken
                             </button>
                         {% else %}
                             <form method="post" action="{{ path('app_time_tracking_punch', {facilityId: dashboard.facilityId}) }}">
                                 <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                                 <input type="hidden" name="action" value="check_out">
-                                <button type="submit" class="btn btn-danger touch-action" {% if not dashboard.canCheckOut %}disabled{% endif %}>
+                                <button type="submit" class="btn btn-danger kiosk-punch-btn" {% if not dashboard.canCheckOut %}disabled{% endif %}>
                                     Auschecken
                                 </button>
                             </form>
@@ -242,7 +247,7 @@
 
                 {% if dashboard.todayRecord is not null %}
                     {% set today = dashboard.todayRecord %}
-                    <dl class="tt-today-metrics">
+                    <dl class="punch-detail-list tt-today-metrics">
                         <div>
                             <dt>Abgerechnetes Ist (Bloecke)</dt>
                             <dd>

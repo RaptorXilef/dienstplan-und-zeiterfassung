@@ -113,7 +113,7 @@ final class KioskController extends AbstractController
         ]);
     }
 
-    #[Route('/kiosk/{facilityId}/manifest.webmanifest', name: 'app_kiosk_manifest', methods: ['GET'])]
+    #[Route('/kiosk/{facilityId}/manifest.webmanifest', name: 'app_kiosk_manifest', methods: ['GET'], stateless: true)]
     public function manifest(string $facilityId): Response
     {
         $facility = $this->requireExistingFacility($facilityId);
@@ -162,7 +162,7 @@ final class KioskController extends AbstractController
         ]);
     }
 
-    #[Route('/kiosk/{facilityId}/sw.js', name: 'app_kiosk_service_worker', methods: ['GET'])]
+    #[Route('/kiosk/{facilityId}/sw.js', name: 'app_kiosk_service_worker', methods: ['GET'], stateless: true)]
     public function serviceWorker(string $facilityId): Response
     {
         $facility = $this->requireExistingFacility($facilityId);
@@ -628,7 +628,7 @@ JS;
         );
     }
 
-    #[Route('/kiosk/{facilityId}/avatar/{userId}', name: 'app_kiosk_avatar', methods: ['GET'])]
+    #[Route('/kiosk/{facilityId}/avatar/{userId}', name: 'app_kiosk_avatar', methods: ['GET'], stateless: true)]
     public function avatar(string $facilityId, string $userId, Request $request): Response
     {
         $facility = $this->requireExistingFacility($facilityId);

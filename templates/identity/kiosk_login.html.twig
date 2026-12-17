@@ -1,11 +1,16 @@
 {% extends 'base.html.twig' %}
 
+{% block head_icons %}
+    <link rel="icon" href="/icons/kiosk-favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/kiosk-favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/kiosk-apple-touch-icon.png">
+{% endblock %}
+
 {% block head_meta %}
     <link rel="manifest" href="{{ path('app_kiosk_manifest', {facilityId: facility.id.toString}) }}">
     <meta name="theme-color" content="#0f4c81">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Stempeluhr">
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
 {% endblock %}
 
 {% block title %}Kiosk-Login: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}

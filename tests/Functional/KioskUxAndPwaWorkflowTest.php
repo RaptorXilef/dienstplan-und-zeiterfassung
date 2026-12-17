@@ -27,7 +27,10 @@ use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
+use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
@@ -119,16 +122,18 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         $summaryText = $liveCrawler->filter('[data-live-summary-grid]')->text();
-        self::assertStringContainsString('Geplanter Dienst heute', $summaryText);
+        self::assertStringContainsString('Geplanter Dienst', $summaryText);
         self::assertStringContainsString('08:00 - 14:00', $summaryText);
         self::assertStringContainsString('06:00 h', $summaryText);
-        self::assertStringContainsString('Zeit in der Einrichtung (Brutto)', $summaryText);
+        self::assertStringContainsString('Anwesenheit', $summaryText);
+        self::assertStringContainsString('Brutto', $summaryText);
         self::assertStringContainsString('00:03 h', $summaryText);
-        self::assertStringContainsString('Pausen heute', $summaryText);
-        self::assertStringContainsString('1 min gestempelt', $summaryText);
-        self::assertStringContainsString('Netto-Arbeitszeit (Berechnung)', $summaryText);
+        self::assertStringContainsString('Pausen', $summaryText);
+        self::assertStringContainsString('1 min', $summaryText);
+        self::assertStringContainsString('Arbeitszeit', $summaryText);
+        self::assertStringContainsString('Netto', $summaryText);
         self::assertStringContainsString('00:02 h', $summaryText);
-        self::assertStringContainsString('Mehrzeit heute (Stand jetzt / bei Feierabend jetzt)', $summaryText);
+        self::assertStringContainsString('Mehrzeit', $summaryText);
         self::assertStringContainsString('-05:58 h', $summaryText);
 
         // Also check personal time-tracking dashboard renders the same live summary
@@ -141,9 +146,10 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
 
         $personalText = $personalCrawler->filter('[data-live-summary-grid]')->text();
-        self::assertStringContainsString('Zeit in der Einrichtung (Brutto)', $personalText);
+        self::assertStringContainsString('Anwesenheit', $personalText);
+        self::assertStringContainsString('Brutto', $personalText);
         self::assertStringContainsString('06:06 h', $personalText);
-        self::assertStringContainsString('1 min gestempelt', $personalText);
+        self::assertStringContainsString('1 min', $personalText);
         self::assertStringContainsString('6 min', $personalText);
         self::assertStringContainsString('06:00 h', $personalText);
         self::assertStringContainsString('+00:00 h', $personalText);
@@ -350,11 +356,36 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $manifestUrl = sprintf('/kiosk/%s/manifest.webmanifest', $facility->getIdString());
         $swUrl = sprintf('/kiosk/%s/sw.js', $facility->getIdString());
 
-        // 1. Kiosk login page exposes PWA meta tags, install button, and strict CSP with manifest-src & worker-src
+        // 1. Normal App (/login) exposes dedicated App favicons & touch icon on disk
+        $loginCrawler = $this->client->request('GET', '/login');
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $loginCrawler->filter('link[rel="icon"][href="/favicon.ico"]'));
+        self::assertCount(1, $loginCrawler->filter('link[rel="icon"][href="/icons/app-favicon-32.png"]'));
+        self::assertCount(1, $loginCrawler->filter('link[rel="apple-touch-icon"][href="/icons/app-apple-touch-icon.png"]'));
+
+        $projectDir = (string) static::getContainer()->getParameter('kernel.project_dir');
+        foreach (['/favicon.ico', '/icons/kiosk-favicon.ico'] as $icoPath) {
+            $icoFile = $projectDir.'/public'.$icoPath;
+            self::assertFileExists($icoFile);
+            $icoBytes = file_get_contents($icoFile);
+            self::assertIsString($icoBytes);
+            self::assertStringStartsWith("\x00\x00\x01\x00", $icoBytes);
+        }
+        foreach (['/icons/app-favicon-32.png', '/icons/app-apple-touch-icon.png', '/icons/kiosk-favicon-32.png', '/icons/kiosk-apple-touch-icon.png'] as $pngPath) {
+            $pngFile = $projectDir.'/public'.$pngPath;
+            self::assertFileExists($pngFile);
+            $pngBytes = file_get_contents($pngFile);
+            self::assertIsString($pngBytes);
+            self::assertStringStartsWith("\x89PNG", $pngBytes);
+        }
+
+        // 2. Kiosk login page exposes dedicated Kiosk icons, PWA meta tags, install button, and strict CSP
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
         self::assertResponseIsSuccessful();
+        self::assertCount(1, $kioskCrawler->filter('link[rel="icon"][href="/icons/kiosk-favicon.ico"]'));
+        self::assertCount(1, $kioskCrawler->filter('link[rel="icon"][href="/icons/kiosk-favicon-32.png"]'));
+        self::assertCount(1, $kioskCrawler->filter('link[rel="apple-touch-icon"][href="/icons/kiosk-apple-touch-icon.png"]'));
         self::assertCount(1, $kioskCrawler->filter(sprintf('link[rel="manifest"][href="%s"]', $manifestUrl)));
-        self::assertCount(1, $kioskCrawler->filter('link[rel="apple-touch-icon"][href="/icons/apple-touch-icon-180.png"]'));
         self::assertCount(1, $kioskCrawler->filter('[data-kiosk-install-btn]'));
 
         $csp = (string) $this->client->getResponse()->headers->get('Content-Security-Policy', '');
@@ -362,9 +393,10 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString("worker-src 'self'", $csp);
         self::assertStringContainsString("script-src 'self'", $csp);
 
-        // 2. Dynamic manifest returns valid JSON + existing PNG icons on disk
+        // 3. Dynamic manifest returns valid JSON + existing PNG icons on disk
         $this->client->request('GET', $manifestUrl);
         self::assertResponseIsSuccessful();
+        self::assertSame([], $this->client->getResponse()->headers->getCookies());
         self::assertStringContainsString('application/manifest+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
 
         /** @var array{id: string, name: string, short_name: string, start_url: string, scope: string, display: string, icons: list<array{src: string, sizes: string, type: string, purpose: string}>} $manifest */
@@ -375,7 +407,6 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertSame('Stempeluhr - Kita PWA Test', $manifest['name']);
         self::assertGreaterThanOrEqual(3, count($manifest['icons']));
 
-        $projectDir = (string) static::getContainer()->getParameter('kernel.project_dir');
         foreach ($manifest['icons'] as $icon) {
             $iconFile = $projectDir.'/public'.$icon['src'];
             self::assertFileExists($iconFile);
@@ -383,13 +414,11 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             self::assertIsString($bytes);
             self::assertStringStartsWith("\x89PNG", $bytes);
         }
-        $appleIconFile = $projectDir.'/public/icons/apple-touch-icon-180.png';
-        self::assertFileExists($appleIconFile);
-        self::assertStringStartsWith("\x89PNG", (string) file_get_contents($appleIconFile));
 
-        // 3. Privacy-safe Service Worker headers & zero Cache Storage usage
+        // 4. Privacy-safe Service Worker headers, stateless (zero Set-Cookie) & zero Cache Storage usage
         $this->client->request('GET', $swUrl);
         self::assertResponseIsSuccessful();
+        self::assertSame([], $this->client->getResponse()->headers->getCookies());
         self::assertStringContainsString('application/javascript', (string) $this->client->getResponse()->headers->get('Content-Type'));
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Service-Worker-Allowed'));
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
@@ -823,6 +852,135 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
         self::assertResponseRedirects($kioskUrl);
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+    }
+
+    public function testKioskPinLoginAndFullPunchLifecycleSurviveConcurrentSwAndFaviconRequestsAcrossKernelReboots(): void
+    {
+        // Intentionally NO disableReboot() to match real multi-process HTTP requests with session migration!
+        $facility = $this->createKioskEnabledFacility('Kita Punch Reboot Regression', 'kita-punch-reboot');
+        $staffId = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000010c260');
+        $todayIso = (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+        $this->seedPlannedShiftWorkspace($facility, $staffId, 'Sven Stempel', $todayIso);
+
+        $employee = $this->createUser(
+            email: 'sven.stempel@example.test',
+            displayName: 'Sven Stempel',
+            plainPassword: 'Password12345!',
+            role: UserRole::Mitarbeiter,
+            facilityId: $facility->getId(),
+            linkedStaffId: $staffId,
+        );
+
+        $kioskUrl = sprintf('/kiosk/%s', $facility->getIdString());
+        $punchUrl = sprintf('/kiosk/%s/punch', $facility->getIdString());
+        $swUrl = sprintf('/kiosk/%s/sw.js', $facility->getIdString());
+        $manifestUrl = sprintf('/kiosk/%s/manifest.webmanifest', $facility->getIdString());
+
+        // 1. Enroll PIN via kiosk password login & log back out to /kiosk/{facilityId}
+        $kioskCrawler = $this->client->request('GET', $kioskUrl);
+        $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
+            'email' => $employee->getEmail(),
+            'password' => 'Password12345!',
+        ]));
+        $setupCrawler = $this->client->followRedirect();
+        $this->client->submit($setupCrawler->selectButton('PIN-Login fuer dieses Geraet aktivieren')->form([
+            'pin' => '7531',
+            'pin_confirm' => '7531',
+        ]));
+        $this->client->followRedirect();
+        $dashboardCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $facility->getIdString()));
+        $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
+        self::assertResponseRedirects($kioskUrl);
+
+        // 2. Load /kiosk/{facilityId} and capture the pre-login session cookie
+        $pinCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        $preLoginSessionCookie = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($preLoginSessionCookie);
+
+        // 3. First PIN login succeeds on the VERY FIRST attempt -> redirects to /kiosk/{facilityId}/punch
+        $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
+            'user_id' => $employee->getIdString(),
+            'pin' => '7531',
+        ]));
+        self::assertResponseRedirects($punchUrl);
+
+        $postLoginSessionCookie = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($postLoginSessionCookie);
+        self::assertNotSame($preLoginSessionCookie->getValue(), $postLoginSessionCookie->getValue());
+
+        // 4. Simulate the exact live-browser race condition: concurrent sw.js & manifest.webmanifest
+        // requests carrying the stale pre-migration session cookie MUST be stateless and NEVER send Set-Cookie: deleted!
+        $this->client->getCookieJar()->set(new BrowserKitCookie('MOCKSESSID', $preLoginSessionCookie->getValue()));
+        $this->client->request('GET', $swUrl);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->client->getResponse()->headers->getCookies());
+
+        $this->client->request('GET', $manifestUrl);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $this->client->getResponse()->headers->getCookies());
+
+        // Restore the migrated browser cookie (intact because sw.js did NOT clear it) and load /punch
+        $this->client->getCookieJar()->set($postLoginSessionCookie);
+        $punchCrawler = $this->client->request('GET', $punchUrl);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $punchCrawler->filter('link[rel="icon"][href="/icons/kiosk-favicon.ico"]'));
+        self::assertCount(1, $punchCrawler->filter('link[rel="apple-touch-icon"][href="/icons/kiosk-apple-touch-icon.png"]'));
+
+        // Also simulate concurrent /favicon.ico hit right after /punch (must not destroy the session!)
+        $this->client->request('GET', '/favicon.ico');
+        self::assertSame($postLoginSessionCookie->getValue(), $this->client->getCookieJar()->get('MOCKSESSID')?->getValue());
+
+        // 5. POST check_in MUST persist in time_records and stay on /kiosk/{facilityId}/punch showing "Eingecheckt"
+        $checkInButton = $punchCrawler->selectButton('Einchecken');
+        if ($checkInButton->attr('type') === 'button') {
+            $checkInForm = $punchCrawler->selectButton('Einchecken bestaetigen')->form();
+        } else {
+            $checkInForm = $checkInButton->form();
+        }
+        $this->client->submit($checkInForm);
+        self::assertResponseRedirects($punchUrl);
+        $afterCheckInCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Anwesend (arbeitet)', $afterCheckInCrawler->filter('[data-punch-status-badge]')->text());
+
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $records = $em->getRepository(TimeRecordEntity::class)->findBy([
+            'facilityId' => $facility->getIdString(),
+            'staffId' => $staffId->toString(),
+        ]);
+        self::assertCount(1, $records);
+
+        // 6. Pause start -> Pause end -> Check-out all persist cleanly across kernel reboots
+        $this->client->submit($afterCheckInCrawler->selectButton('Pause starten')->form());
+        self::assertResponseRedirects($punchUrl);
+        $onBreakCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('In Pause', $onBreakCrawler->filter('[data-punch-status-badge]')->text());
+
+        $this->client->submit($onBreakCrawler->selectButton('Pause beenden')->form());
+        self::assertResponseRedirects($punchUrl);
+        $backWorkingCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Anwesend (arbeitet)', $backWorkingCrawler->filter('[data-punch-status-badge]')->text());
+
+        $checkOutButton = $backWorkingCrawler->selectButton('Auschecken');
+        if ($checkOutButton->attr('type') === 'button') {
+            $checkOutForm = $backWorkingCrawler->filter('[data-checkout-choice-form]')->form();
+        } else {
+            $checkOutForm = $checkOutButton->form();
+        }
+        $this->client->submit($checkOutForm);
+        self::assertResponseRedirects($punchUrl);
+        $checkedOutCrawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('Ausgestempelt', $checkedOutCrawler->filter('[data-punch-status-badge]')->text());
+
+        // 7. "Fertig / Abmelden" logs out cleanly and returns to /kiosk/{facilityId}
+        $this->client->submit($checkedOutCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
+        self::assertResponseRedirects($kioskUrl);
     }
 
     public function testKioskPagesLinkToNormalLoginAndStandardLoginRecoversGracefullyFromExpiredCsrf(): void

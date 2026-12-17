@@ -29,7 +29,13 @@ export interface RequestOptionsJson {
 
 interface PasskeyApiResponse {
   error?: string;
+  code?: string;
   redirect?: string;
+}
+
+interface CsrfRefreshResponse {
+  loginToken?: string;
+  passkeyToken?: string;
 }
 
 export function base64UrlToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
@@ -82,7 +88,11 @@ function setStatus(container: HTMLElement | null, message: string, isError: bool
   container.classList.toggle('passkey-status-info', !isError);
 }
 
-export async function postJson<T>(url: string, csrfToken: string, body?: unknown): Promise<{ ok: boolean; data: T }> {
+export async function postJson<T>(
+  url: string,
+  csrfToken: string,
+  body?: unknown
+): Promise<{ ok: boolean; status: number; data: T }> {
   const response = await window.fetch(url, {
     method: 'POST',
     credentials: 'same-origin',
@@ -101,7 +111,42 @@ export async function postJson<T>(url: string, csrfToken: string, body?: unknown
     data = {};
   }
 
-  return { ok: response.ok, data: data as T };
+  return { ok: response.ok, status: response.status, data: data as T };
+}
+
+async function refreshLoginCsrfTokens(refreshUrl: string, button: HTMLButtonElement): Promise<string | null> {
+  try {
+    const response = await window.fetch(refreshUrl, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = (await response.json()) as CsrfRefreshResponse;
+    if (typeof payload.loginToken === 'string' && payload.loginToken !== '') {
+      const loginTokenInputs = document.querySelectorAll<HTMLInputElement>(
+        '[data-login-csrf-input], form[action="/login"] input[name="_csrf_token"]'
+      );
+      for (const input of loginTokenInputs) {
+        input.value = payload.loginToken;
+      }
+    }
+
+    if (typeof payload.passkeyToken === 'string' && payload.passkeyToken !== '') {
+      button.dataset.csrfToken = payload.passkeyToken;
+      return payload.passkeyToken;
+    }
+
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function extractErrorMessage(error: unknown, fallback: string): string {
@@ -198,7 +243,8 @@ async function handlePasskeyRegistration(button: HTMLButtonElement, statusBox: H
 async function handlePasskeyAssertion(button: HTMLButtonElement, statusBox: HTMLElement | null): Promise<void> {
   const optionsUrl = button.dataset.optionsUrl;
   const verifyUrl = button.dataset.verifyUrl;
-  const csrfToken = button.dataset.csrfToken;
+  const csrfRefreshUrl = button.dataset.csrfRefreshUrl ?? '';
+  let csrfToken = button.dataset.csrfToken ?? '';
 
   if (!optionsUrl || !verifyUrl || !csrfToken) {
     return;
@@ -208,9 +254,26 @@ async function handlePasskeyAssertion(button: HTMLButtonElement, statusBox: HTML
   setStatus(statusBox, 'Bitte bestaetigen Sie Ihren Passkey auf Ihrem Geraet...', false);
 
   try {
-    const optionsResult = await postJson<RequestOptionsJson & PasskeyApiResponse>(optionsUrl, csrfToken);
+    let optionsResult = await postJson<RequestOptionsJson & PasskeyApiResponse>(optionsUrl, csrfToken);
+    if (
+      !optionsResult.ok &&
+      optionsResult.status === 400 &&
+      optionsResult.data.code === 'csrf_expired' &&
+      csrfRefreshUrl !== ''
+    ) {
+      const refreshedToken = await refreshLoginCsrfTokens(csrfRefreshUrl, button);
+      if (refreshedToken !== null) {
+        csrfToken = refreshedToken;
+        optionsResult = await postJson<RequestOptionsJson & PasskeyApiResponse>(optionsUrl, csrfToken);
+      }
+    }
+
     if (!optionsResult.ok) {
-      setStatus(statusBox, optionsResult.data.error ?? 'Anmelde-Optionen konnten nicht geladen werden.', true);
+      const fallbackMessage =
+        optionsResult.data.code === 'csrf_expired'
+          ? 'Die Anmeldesitzung konnte nicht automatisch aktualisiert werden. Bitte laden Sie die Seite neu und versuchen Sie es erneut.'
+          : 'Anmelde-Optionen konnten nicht geladen werden.';
+      setStatus(statusBox, optionsResult.data.error ?? fallbackMessage, true);
       return;
     }
 

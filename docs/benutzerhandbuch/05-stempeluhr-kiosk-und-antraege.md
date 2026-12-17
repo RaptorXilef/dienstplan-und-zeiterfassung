@@ -26,13 +26,15 @@ Auf `/facilities/{facilityId}/time-tracking` (sowie ueber das Heute-Dashboard) s
 
 ### Live-Tagesuebersicht (Brutto, Pausen, Netto & Mehrzeit heute)
 
-Sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking`) als auch auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) zeigt eine uebersichtliche 5-Karten-Uebersicht alle wichtigen Tageswerte jederzeit live an (inklusive mitlaufender Werte waehrend eines laufenden Arbeitsblocks oder einer laufenden Pause):
+Sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking`) als auch auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) zeigt eine ruhige, kompakte horizontale Kennzahlenleiste (`.punch-metrics-bar` direkt unter den Stempel-Buttons; auf mobilen Bildschirmen automatisch als aufgeraeumtes 2-Spalten-Raster mit vollbreiter Mehrzeit-Zeile) alle wichtigen Tageswerte jederzeit live an (inklusive mitlaufender Werte waehrend eines laufenden Arbeitsblocks oder einer laufenden Pause):
 
-1. **Geplanter Dienst heute:** Geplantes Schichtfenster (`von - bis`) sowie das geplante Tages-Netto-Soll (z. B. `08:00 - 14:00`, `Soll: 06:00 h`; an ungeplanten Tagen `Kein Dienst geplant` mit `00:00 h Soll`).
-2. **Zeit in der Einrichtung (Brutto):** Gesamte bisherige Anwesenheitszeit im Haus inklusive aller gestempelten Pausen (laeuft live mit).
-3. **Pausen heute:** Exakte Summe **aller** gestempelten Pausen (auch kurze Rauch- oder Zwischenpausen von 1-5 Minuten) sowie die fuer die Berechnung **wirksam abgezogene Pause** inklusive Kennzeichnung von Pausen-Karenz (`-X min Karenz`) oder gesetzlicher Mindestpause nach ArbZG/JArbSchG (`+X min gesetzl. Mindestpause`).
-4. **Netto-Arbeitszeit (Berechnung):** Effektive angerechnete Arbeitszeit (`Zeit in der Einrichtung minus wirksame Pausen`, laeuft live mit).
-5. **Mehrzeit heute (`+/-` Kontingent):** Live-Abweichung zum Tagessoll (`Netto-Arbeitszeit minus Tages-Soll`) mit eindeutigem `+`- oder `-`-Vorzeichen und farblicher Kennzeichnung - waehrend einer laufenden Schicht klar beschriftet als **"Mehrzeit heute (Stand jetzt / bei Feierabend jetzt)"**.
+1. **Geplanter Dienst:** Geplantes Schichtfenster (`von - bis`) sowie das geplante Tages-Netto-Soll (z. B. `08:00 - 14:00`, `Soll: 06:00 h`; an ungeplanten Tagen `Kein Dienst geplant` mit `00:00 h Soll`).
+2. **Anwesenheit (Brutto):** Gesamte bisherige Anwesenheitszeit im Haus inklusive aller gestempelten Pausen (mit Kennzeichnung `Brutto (live)`, solange die Schicht laeuft).
+3. **Pausen:** Exakte Summe **aller** gestempelten Pausen (auch kurze Rauch- oder Zwischenpausen von 1-5 Minuten) sowie direkt darunter die fuer die Berechnung **wirksam abgezogene Pause** (`gest. / X min wirks.`) inklusive Kennzeichnung von Pausen-Karenz (`-X min Karenz`) oder gesetzlicher Mindestpause nach ArbZG/JArbSchG (`+X min gesetzl. Mindestpause`).
+4. **Arbeitszeit (Netto):** Effektive angerechnete Netto-Arbeitszeit (`Anwesenheit minus wirksame Pausen`, laeuft live mit).
+5. **Mehrzeit:** Live-Abweichung zum Tagessoll (`Netto-Arbeitszeit minus Tages-Soll`) mit eindeutigem `+`- oder `-`-Vorzeichen, dezenter farblicher Toenung (gruen bei Plus, bernstein bei offenem Tagessoll, neutral bei exaktem Ausgleich) und eindeutigem Hinweis (`+Mehrzeit bei Feierabend jetzt`, `Noch offen bis Tagessoll` bzw. `Tagessoll exakt erreicht`).
+
+Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:1-Avatar/Initialen, Mitarbeitername, Status-Badge und grosse Live-Uhr mit Datum und laufender Zeit), die vier Stempel-Buttons (`Einchecken`, `Pause starten`, `Pause beenden`, `Auschecken`) und die horizontale Kennzahlenleiste in einer zentrierten, ruhigen Hauptkarte zusammengefasst. Darunter folgen uebersichtlich die heutigen Stempelbloecke sowie die Abmelde-Schaltflaeche **"Fertig / Abmelden (zurueck zur Auswahl)"**.
 
 ### Check-in- und Check-out-Rueckfragen (2er- & 4er-Auswahl)
 
@@ -99,13 +101,16 @@ Direkt auf der Anmeldeseite (`/login`) befindet sich der Link **"Zum Stempeluhr-
    - Die **Sortierung der Kiosk-Karten** (alphabetisch A-Z oder zuletzt angemeldet) laesst sich unter `/facilities/{id}/settings` als Standard setzen und direkt auf der Kiosk-Seite umschalten.
    - **Automatische Kiosk-Aktualisierung & sichere Sitzungserneuerung im Dauerbetrieb:** Laeuft ein Kiosk-Tablet oder -PC den ganzen Tag oder ueber Nacht im Eingangsbereich, prueft die Kiosk-Startseite (`/kiosk/{facilityId}`) regelmaessig die Inaktivitaet und laedt sich nach **20 Minuten Leerlauf** automatisch sauber neu (sowie beim Wiederaufwecken des Bildschirms), sofern kein PIN- oder Entfernen-Dialog geoeffnet ist und keine Eingaben im E-Mail- oder Passwortfeld stehen. Dadurch bleiben das Sicherheits-Token (CSRF) und die gemerkten Mitarbeiterkarten stets aktuell. Sollte eine Kiosk-Sitzung dennoch einmal vor dem Absenden abgelaufen sein, erhaelt die Person keinen Fehlerbildschirm, sondern wird automatisch auf die aktualisierte Kiosk-Seite mit einem klaren Hinweis zurueckgeleitet und kann sich sofort erneut anmelden.
 
-### Installation als Kiosk-App (PWA fuer Windows, Android & iOS/iPadOS)
+### Installation als Kiosk-App (PWA fuer Windows, Android & iOS/iPadOS) & getrennte App-/Kiosk-Icons
 
-Die Kiosk-Seite `/kiosk/{facilityId}` ist eine installierbare **Progressive Web App (PWA)** mit eigenem Einrichtungs-Manifest (`manifest.webmanifest`) und einem datenschutzsicheren Service Worker (`sw.js`, strikt network-only ohne lokale Zwischenspeicherung von Mitarbeiter- oder Stempeldaten):
+Die Kiosk-Seite `/kiosk/{facilityId}` ist eine installierbare **Progressive Web App (PWA)** mit eigenem Einrichtungs-Manifest (`manifest.webmanifest`) und einem vollstaendig zustandslosen, datenschutzsicheren Service Worker (`sw.js`, strikt network-only ohne lokale Zwischenspeicherung von Mitarbeiter- oder Stempeldaten und ohne Zugriff auf die PHP-Sitzung, sodass parallele Service-Worker-Updatepruefungen laufende Kiosk-Sitzungen niemals beeinflussen):
 
 - **Windows (Edge / Chrome):** Auf `/kiosk/{facilityId}` erscheint in unterstuetzten Browsern automatisch der Button **"Als App installieren (Windows / Mobil)"** (alternativ ueber das Installations-Symbol in der Adressleiste). Die Kiosk-Stempeluhr oeffnet sich im eigenen Standalone-Fenster ohne Browser-Adressleiste. Fuer den automatischen Start beim Windows-Login kann die Verknuepfung der installierten App in `shell:startup` (`Win + R`) abgelegt oder in Edge unter `edge://apps` fuer den Autostart aktiviert werden.
 - **Android (Chrome / Edge):** Installation direkt ueber den Button **"Als App installieren (Windows / Mobil)"** oder das Browser-Menue ("App installieren").
-- **iOS / iPadOS (Safari):** Im Teilen-Menue **"Zum Home-Bildschirm"** waehlen; die Stempeluhr startet anschliessend im Vollbildmodus mit eigenem App-Icon. Eine ausklappbare Kurzanleitung steht direkt unten auf der Kiosk-Seite bereit.
+- **iOS / iPadOS (Safari):** Im Teilen-Menue **"Zum Home-Bildschirm"** waehlen; die Stempeluhr startet anschliessend im Vollbildmodus mit eigenem Kiosk-App-Icon. Eine ausklappbare Kurzanleitung steht direkt unten auf der Kiosk-Seite bereit.
+- **Getrennte Favicons & Touch-Icons fuer App vs. Kiosk (direkt austauschbar ohne Build):** Die regulaere Web-Anwendung (Tuerkis/Kalender-Motiv) und der Stempeluhr-Kiosk (Blau/Uhr-Motiv) nutzen bewusst getrennte statische Icon-Dateien unter `public/` bzw. `public/icons/`, damit Browser-Tabs, Lesezeichen und Home-Screen-Verknuepfungen klar unterscheidbar bleiben und jederzeit durch eigene Einrichtungs- oder Traeger-Icons ersetzt werden koennen:
+  - **Normale Anwendung:** `public/favicon.ico`, `public/icons/app-favicon-32.png` (`32x32`), `public/icons/app-apple-touch-icon.png` (`180x180`).
+  - **Kiosk-Bereich (`/kiosk*`) & PWA-Manifest:** `public/icons/kiosk-favicon.ico`, `public/icons/kiosk-favicon-32.png` (`32x32`), `public/icons/kiosk-apple-touch-icon.png` (`180x180`), `public/icons/kiosk-icon-192.png` (`192x192`), `public/icons/kiosk-icon-512.png` (`512x512`) und `public/icons/kiosk-icon-maskable-512.png` (`512x512`, maskable).
 
 ---
 

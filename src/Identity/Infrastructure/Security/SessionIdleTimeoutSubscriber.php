@@ -61,7 +61,7 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
         }
 
         $request = $event->getRequest();
-        if ($this->isBypassedPath($request->getPathInfo())) {
+        if ($request->attributes->getBoolean('_stateless') || $this->isBypassedPath($request->getPathInfo())) {
             return;
         }
 
@@ -139,6 +139,7 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
             || str_starts_with($path, '/deploy/')
             || $path === '/kiosk'
             || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1
+            || $path === '/favicon.ico'
             || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')

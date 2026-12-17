@@ -12,6 +12,9 @@ security:
         dev:
             pattern: ^/(_profiler(/|$)|(_wdt|assets|build)/)
             security: false
+        kiosk_pwa:
+            pattern: ^/kiosk/[0-9a-f-]+/(manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+)$
+            security: false
         deploy:
             pattern: ^/deploy
             security: false
@@ -36,6 +39,7 @@ security:
         - { path: ^/datenschutz$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/setup, roles: PUBLIC_ACCESS }
         - { path: ^/login$, roles: PUBLIC_ACCESS }
+        - { path: ^/login/csrf-refresh$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/login/passkey/(options|verify)$, roles: PUBLIC_ACCESS }
         - { path: ^/forgot-password$, roles: PUBLIC_ACCESS }
         - { path: ^/reset-password/, roles: PUBLIC_ACCESS }

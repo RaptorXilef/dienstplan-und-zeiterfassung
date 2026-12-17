@@ -37,7 +37,7 @@
         {% endif %}
 
         <form method="post" action="{{ path('app_login') }}" class="form-stack">
-            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token('authenticate') }}" data-login-csrf-input>
 
             <div class="form-field">
                 <label for="login-email">E-Mail-Adresse</label>
@@ -80,6 +80,7 @@
                 data-passkey-login-btn
                 data-options-url="{{ path('identity_login_passkey_options') }}"
                 data-verify-url="{{ path('identity_login_passkey_verify') }}"
+                data-csrf-refresh-url="{{ path('identity_login_csrf_refresh') }}"
                 data-csrf-token="{{ csrf_token('identity_login_passkey') }}"
             >
                 Mit Passkey anmelden

@@ -47,7 +47,8 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
             $response->headers->set($name, $value);
         }
 
-        $isAuthenticated = $this->security->getUser() !== null;
+        $isAuthenticated = !$request->attributes->getBoolean('_stateless')
+            && $this->security->getUser() !== null;
         $contentDisposition = strtolower((string) $response->headers->get('Content-Disposition', ''));
         $isAttachmentDownload = str_contains($contentDisposition, 'attachment');
         $contentType = strtolower((string) $response->headers->get('Content-Type', ''));

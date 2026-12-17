@@ -1,11 +1,16 @@
 {% extends 'base.html.twig' %}
 
+{% block head_icons %}
+    <link rel="icon" href="/icons/kiosk-favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/kiosk-favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/kiosk-apple-touch-icon.png">
+{% endblock %}
+
 {% block head_meta %}
     <link rel="manifest" href="{{ path('app_kiosk_manifest', {facilityId: dashboard.facilityId}) }}">
     <meta name="theme-color" content="#0f4c81">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Stempeluhr">
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
 {% endblock %}
 
 {% block title %}Kiosk-Stempeluhr: {{ dashboard.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
@@ -13,47 +18,12 @@
 {% block header %}{% endblock %}
 
 {% block body %}
+    {% set statusBadgeClass = dashboard.todayStatus.value == 'working' ? 'badge-success-soft' : (dashboard.todayStatus.value == 'on_break' ? 'badge-warning' : (dashboard.todayStatus.value == 'checked_out' ? 'badge' : 'badge-muted')) %}
     <section
         class="kiosk-punch-shell"
         data-sw-url="{{ path('app_kiosk_service_worker', {facilityId: dashboard.facilityId}) }}"
         data-sw-scope="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}"
     >
-        <header class="card kiosk-punch-header">
-            <div class="kiosk-punch-identity">
-                <span class="avatar-frame avatar-md" aria-hidden="true">
-                    {% if hasAvatar %}
-                        <img
-                            class="avatar-img"
-                            src="{{ path('app_kiosk_avatar', {facilityId: dashboard.facilityId, userId: actor.actorUserId.toString}) }}"
-                            alt="{{ actor.displayName }}"
-                        >
-                    {% else %}
-                        <span class="avatar-initials">{{ initials }}</span>
-                    {% endif %}
-                </span>
-                <div>
-                    <h1>{{ dashboard.linkedStaffDisplayName ?? actor.displayName }}</h1>
-                    <p class="text-muted">
-                        {{ dashboard.facilityName }} - {{ dashboard.todayLabel }}
-                    </p>
-                </div>
-            </div>
-
-            <div class="card-actions">
-                {% if not isPunchOnlySession %}
-                    <a class="btn btn-secondary touch-action" href="{{ path('app_facility_dashboard', {facilityId: dashboard.facilityId}) }}">
-                        Zurueck zum Dashboard
-                    </a>
-                {% endif %}
-                <form method="post" action="{{ path('app_kiosk_logout', {facilityId: dashboard.facilityId}) }}">
-                    <input type="hidden" name="_token" value="{{ csrf_token(logoutCsrfTokenId) }}">
-                    <button type="submit" class="btn btn-primary touch-action">
-                        Fertig / Abmelden (zurueck zur Auswahl)
-                    </button>
-                </form>
-            </div>
-        </header>
-
         {% if dashboard.todayStatutoryBreakWarningMessage is not null %}
             <div class="banner tt-break-warning-banner" role="alert" data-statutory-break-warning>
                 <strong>Gesetzlicher Pausenhinweis:</strong>
@@ -62,26 +32,40 @@
         {% endif %}
 
         <section
-            class="card tt-clock-card kiosk-punch-card"
+            class="card punch-surface kiosk-punch-surface"
             data-time-tracking-clock
             data-server-now="{{ dashboard.currentServerTimeIso }}"
             data-active-since="{{ dashboard.todayRecord ? (dashboard.todayRecord.activeSinceIso ?? '') : '' }}"
             data-status="{{ dashboard.todayStatus.value }}"
         >
-            <div class="tt-clock-top">
-                <div>
-                    <p class="text-muted">
-                        Status: <strong>{{ dashboard.todayStatus.label }}</strong>
-                    </p>
-                    {% if dashboard.plannedShiftSummary %}
-                        <p class="text-muted">
-                            Geplanter Dienst heute: <strong>{{ dashboard.plannedShiftSummary }}</strong>
+            <header class="punch-surface-header">
+                <div class="kiosk-punch-identity">
+                    <span class="avatar-frame avatar-md" aria-hidden="true">
+                        {% if hasAvatar %}
+                            <img
+                                class="avatar-img"
+                                src="{{ path('app_kiosk_avatar', {facilityId: dashboard.facilityId, userId: actor.actorUserId.toString}) }}"
+                                alt="{{ actor.displayName }}"
+                            >
+                        {% else %}
+                            <span class="avatar-initials">{{ initials }}</span>
+                        {% endif %}
+                    </span>
+                    <div class="kiosk-punch-person">
+                        <div class="punch-name-row">
+                            <h1>{{ dashboard.linkedStaffDisplayName ?? actor.displayName }}</h1>
+                            <span class="badge {{ statusBadgeClass }}" data-punch-status-badge>{{ dashboard.todayStatus.label }}</span>
+                        </div>
+                        <p class="punch-subtitle text-muted">
+                            {{ dashboard.facilityName }}
                         </p>
-                    {% endif %}
+                    </div>
                 </div>
-                <div class="tt-clock-display">
-                    <div class="tt-live-time" data-live-clock>--:--:--</div>
-                    <div class="tt-elapsed text-muted">
+
+                <div class="punch-clock-meta">
+                    <div class="punch-live-clock" data-live-clock>--:--:--</div>
+                    <div class="punch-clock-date text-muted">{{ dashboard.todayLabel }}</div>
+                    <div class="punch-elapsed text-muted">
                         <span data-elapsed-label>
                             {% if dashboard.todayStatus.value == 'working' %}
                                 Laufende Arbeitszeit:
@@ -91,12 +75,12 @@
                                 Bereit zum Stempeln
                             {% endif %}
                         </span>
-                        <strong data-elapsed-timer></strong>
+                        <strong class="punch-elapsed-value" data-elapsed-timer></strong>
                     </div>
                 </div>
-            </div>
+            </header>
 
-            <div class="tt-punch-actions kiosk-punch-actions">
+            <div class="punch-actions-grid kiosk-punch-actions">
                 {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}
                     <button type="button" class="btn btn-primary kiosk-punch-btn" data-dialog-open="tt-checkin-choice-dialog">
                         Einchecken
@@ -150,10 +134,12 @@
                 breakCalculationSetting: dashboard.breakCalculationSetting,
                 breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
             } only %}
+        </section>
 
+        <section class="card kiosk-punch-secondary">
             {% if dashboard.todayRecord is not null %}
                 {% set today = dashboard.todayRecord %}
-                <dl class="tt-today-metrics">
+                <dl class="punch-detail-list">
                     <div>
                         <dt>Heutige Stempelungen</dt>
                         <dd>
@@ -175,7 +161,23 @@
                         </div>
                     {% endif %}
                 </dl>
+            {% else %}
+                <p class="punch-empty-note text-muted">Heute liegen noch keine Stempelungen vor.</p>
             {% endif %}
+
+            <div class="kiosk-punch-footer-actions">
+                {% if not isPunchOnlySession %}
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_facility_dashboard', {facilityId: dashboard.facilityId}) }}">
+                        Zurueck zum Dashboard
+                    </a>
+                {% endif %}
+                <form method="post" action="{{ path('app_kiosk_logout', {facilityId: dashboard.facilityId}) }}">
+                    <input type="hidden" name="_token" value="{{ csrf_token(logoutCsrfTokenId) }}">
+                    <button type="submit" class="btn btn-secondary touch-action">
+                        Fertig / Abmelden (zurueck zur Auswahl)
+                    </button>
+                </form>
+            </div>
         </section>
 
         {% if dashboard.checkInPrompt is not null and dashboard.checkInPrompt.shouldPrompt and dashboard.canCheckIn %}

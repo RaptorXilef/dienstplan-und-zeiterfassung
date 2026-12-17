@@ -97,6 +97,10 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         }
 
         $request = $event->getRequest();
+        if ($request->attributes->getBoolean('_stateless')) {
+            return;
+        }
+
         $path = $request->getPathInfo();
         if ($this->isAssetOrProfilerPath($path)) {
             return;
@@ -107,6 +111,10 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         }
 
         $session = $request->getSession();
+        if (!$request->hasPreviousSession() && !$session->isStarted()) {
+            return;
+        }
+
         $kioskFacilityId = $session->get(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
         if (!is_string($kioskFacilityId) || $kioskFacilityId === '') {
             return;
@@ -225,11 +233,13 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
 
     private function isAssetOrProfilerPath(string $path): bool
     {
-        return str_starts_with($path, '/_profiler')
+        return $path === '/favicon.ico'
+            || str_starts_with($path, '/_profiler')
             || str_starts_with($path, '/_wdt')
             || str_starts_with($path, '/assets/')
             || str_starts_with($path, '/build/')
-            || str_starts_with($path, '/icons/');
+            || str_starts_with($path, '/icons/')
+            || preg_match('#^/kiosk/[0-9a-f-]+/(?:manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+)$#i', $path) === 1;
     }
 
     private function isJsonRequest(Request $request): bool
