@@ -34,7 +34,22 @@ Sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking
 4. **Arbeitszeit (Netto):** Effektive angerechnete Netto-Arbeitszeit (`Anwesenheit minus wirksame Pausen`, laeuft live mit).
 5. **Mehrzeit:** Live-Abweichung zum Tagessoll (`Netto-Arbeitszeit minus Tages-Soll`) mit eindeutigem `+`- oder `-`-Vorzeichen, dezenter farblicher Toenung (gruen bei Plus, bernstein bei offenem Tagessoll, neutral bei exaktem Ausgleich) und eindeutigem Hinweis (`+Mehrzeit bei Feierabend jetzt`, `Noch offen bis Tagessoll` bzw. `Tagessoll exakt erreicht`).
 
-Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:1-Avatar/Initialen, Mitarbeitername, Status-Badge und grosse Live-Uhr mit Datum und laufender Zeit), die vier Stempel-Buttons (`Einchecken`, `Pause starten`, `Pause beenden`, `Auschecken`) und die horizontale Kennzahlenleiste in einer zentrierten, ruhigen Hauptkarte zusammengefasst. Darunter folgen uebersichtlich die heutigen Stempelbloecke sowie die Abmelde-Schaltflaeche **"Fertig / Abmelden (zurueck zur Auswahl)"**.
+Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:1-Avatar/Initialen, Mitarbeitername, Status-Badge und grosse Live-Uhr mit Datum und laufender Zeit), die vier Stempel-Buttons (`Einchecken`, `Pause starten`, `Pause beenden`, `Auschecken`), die horizontale Kennzahlenleiste und direkt darunter die reine Lese-Vorschau **"Dein Dienstplan (Heute & Naechster Dienst)"** in einer zentrierten, ruhigen Hauptkarte zusammengefasst. Darunter folgen uebersichtlich die heutigen Stempelbloecke sowie die Abmelde-Schaltflaeche **"Fertig / Abmelden (zurueck zur Auswahl)"**.
+
+### Lese-Vorschau "Dein Dienstplan (Heute & Naechster Dienst)" (Kiosk & Stempeluhr)
+
+Sowohl auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) als auch auf der persoenlichen Live-Stempeluhr (`/facilities/{facilityId}/time-tracking`) sehen Mitarbeitende auf einen Blick ihre aktuelle und kommende Schichtplanung in einer kompakten 2-Spalten-Leiste (auf Smartphones sauber untereinander gestapelt):
+
+1. **Mein Dienst heute:**
+   - Zeigt Wochentag und Datum, alle geplanten Zeitbloecke des heutigen Tages (auch bei 2 oder 3+ getrennten Bloecken wie `07:30 - 13:30` & `14:00 - 16:00`), das geplante Tages-Netto-Soll (z. B. `07:30 h Soll`) sowie nicht-sensible Tagesnotizen, Tagesereignisse oder Bereichsangaben (z. B. `Kita Sommerfest`, `Krippe`).
+   - Ist fuer heute kein Arbeitsdienst eingetragen, erscheint je nach Eintrag ein klarer Hinweis (`Kein Dienst geplant` bzw. das eingetragene Status-Label wie `Urlaub` oder `Frei`).
+   - Auch an **Samstagen und Sonntagen** (z. B. bei einem geplanten Kita-Sommerfest) erkennt die Stempeluhr den geplanten Wochenenddienst vollstaendig fuer die Vorschau, das Tages-Soll und die Check-in-/Check-out-Logik.
+2. **Naechster geplanter Dienst:**
+   - Sucht ab dem morgigen Tag automatisch bis zu **21 Tage** im Voraus den naechsten echten Arbeitseinsatz - nahtlos ueber **Wochen- und Jahresgrenzen** hinweg (z. B. von Freitag, `31.12.` direkt auf Montag, `03.01.`).
+   - **Wochenend-bewusste Logik:** An einem normalen Freitag ohne Wochenenddienst ueberspringt die Vorschau automatisch das freie Wochenende und zeigt direkt den **Montag** (z. B. `Montag, 21.12.2026: 07:30 - 15:30`). Ist fuer die Mitarbeiterin jedoch ein **Samstags- oder Sonntagsdienst** (z. B. Kita-Sommerfest) eingetragen, zeigt die Vorschau am Freitag automatisch **Samstag** (`Samstag, 19.12.2026: 09:00 - 14:00`) statt ihn zu ueberspringen.
+   - **Leere Tage, `Frei` & dazwischenliegende Abwesenheiten:** Leere Tage und `Frei`-Tage werden uebersprungen; liegen vor dem naechsten Arbeitstag geplante Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Fortbildung`), wird dies dezent als Zusatzhinweis angezeigt (z. B. `Dazwischen: Urlaub`). Ist innerhalb der naechsten 21 Tage noch kein Dienst eingetragen, erscheint ruhig `Noch kein naechster Dienst eingetragen`.
+3. **Strikt nur lesend & 100 % Kiosk-Firewall-konform:**
+   - Die Dienstplan-Vorschau enthaelt bewusst **keinerlei Links, Buttons oder Bearbeitungsformulare** (insbesondere keinen Link zu `/schedule`), sodass die strenge Isolation von Kiosk-PIN-Sitzungen (`/kiosk/{facilityId}/punch` only) vollstaendig erhalten bleibt. Interne/private Planungsnotizen und sensible Abwesenheitsgruende werden dort niemals ausgegeben.
 
 ### Check-in- und Check-out-Rueckfragen (2er- & 4er-Auswahl)
 
@@ -101,7 +116,7 @@ Direkt auf der Anmeldeseite (`/login`) befindet sich der Link **"Zum Stempeluhr-
    - Im anschliessenden Schritt `/kiosk/{facilityId}/pin-setup` kannst du optional deine **4- bis 12-stellige Ziffern-PIN** fuer dieses Geraet aktivieren oder den Schritt ueberspringen, um normal im Dienstplan/Dashboard zu arbeiten.
 2. **Schnelles Stempeln per Karte + PIN:**
    - Beim naechsten Mal tippst du einfach auf deine Karte (mit deinem Namen und optionalem 1:1-Profilbild) und gibst deine Ziffern-PIN ein.
-   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken (inkl. Fruehbeginn-Begruendung), Pause, Auschecken sowie die tagesgleiche Eigenanpassung innerhalb der physischen Anwesenheit inklusive der Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute) moeglich sind.
+   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken (inkl. Fruehbeginn-Begruendung), Pause, Auschecken, die tagesgleiche Eigenanpassung innerhalb der physischen Anwesenheit inklusive Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute) sowie die reine Lese-Vorschau **"Dein Dienstplan (Heute & Naechster Dienst)"** (ohne Links zu anderen Bereichen) moeglich sind.
 3. **Strikte Kiosk-Sicherheit & automatische Rueckkehr beim Abmelden:**
    - Eine PIN-Sitzung ist vollstaendig isoliert: Alle anderen Seiten (Dienstplan, Antraege, Kontoeinstellungen, Verwaltung) sind in dieser Sitzung gesperrt (`HTTP 403`).
    - Nach **120 Sekunden ohne Eingabe** meldet das System die Kiosk-Sitzung automatisch ab und kehrt zur Kartenuebersicht zurueck.

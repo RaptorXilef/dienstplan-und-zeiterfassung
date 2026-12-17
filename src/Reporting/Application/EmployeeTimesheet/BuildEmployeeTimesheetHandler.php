@@ -195,7 +195,16 @@ final readonly class BuildEmployeeTimesheetHandler
             $isWeekend = $dayOfWeek >= 6;
             $isFuture = $isoDate > $todayIso;
 
-            if ($isWeekend) {
+            $projected = $employee->daysByIsoDate[$isoDate] ?? null;
+            $hasWeekendActivity = $projected !== null
+                && (
+                    $projected->hasAnyEntry
+                    || $projected->trackedTimeUsed
+                    || $projected->timesheetRemarkOverride !== null
+                    || $projected->employeeTimesheetNote !== null
+                );
+
+            if ($isWeekend && !$hasWeekendActivity) {
                 $dayViews[] = new TimesheetDayView(
                     dayOfMonth: $dayOfMonth,
                     isoDate: $isoDate,
@@ -230,9 +239,7 @@ final readonly class BuildEmployeeTimesheetHandler
                 continue;
             }
 
-            $projected = $employee->daysByIsoDate[$isoDate] ?? null;
-
-            $hasEntry = $projected !== null && $projected->hasAnyEntry;
+            $hasEntry = $projected !== null && ($projected->hasAnyEntry || $hasWeekendActivity);
             $breakMinutes = $projected !== null ? $projected->breakMinutes : 0;
             $weeklyHoursRef = $projected !== null ? $projected->weeklyHoursReference : $employee->staff->weeklyHours;
             $target = $projected !== null ? $projected->effectiveDailyTarget : Minutes::zero();
@@ -267,7 +274,7 @@ final readonly class BuildEmployeeTimesheetHandler
                 isoDate: $isoDate,
                 dateLabel: $date->format('d.m.Y'),
                 weekdayShort: self::WEEKDAY_SHORT[$dayOfWeek],
-                isWeekend: false,
+                isWeekend: $isWeekend,
                 isFuture: $isFuture,
                 hasEntry: $hasEntry,
                 block1Start: $this->formatStart($projected?->block1),

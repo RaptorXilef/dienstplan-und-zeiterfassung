@@ -23,6 +23,7 @@ final readonly class SaveWeekScheduleCommand
         public array $employeeRows = [],
         public ?AreaId $filterAreaId = null,
         public ?int $requestedDetailLevel = null,
+        public bool $requestedShowWeekend = false,
     ) {
     }
 }

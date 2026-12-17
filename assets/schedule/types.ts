@@ -223,6 +223,8 @@ export interface WeekScheduleDto {
   keywordColorGroups: KeywordColorGroup[];
   rows: EmployeeWeekDto[];
   coverageReport: WeekCoverageReportDto | null;
+  hasWeekendEntries?: boolean;
+  showWeekend?: boolean;
 }
 
 export interface PreviewApiResponse {
@@ -286,6 +288,8 @@ export interface ScheduleRequestPayload {
   selectedAreaId: string | null;
   detailLevel: number;
   rows: EmployeeRowPayload[];
+  showWeekend?: boolean;
+  includeWeekend?: boolean;
 }
 
 export interface DayDetailState {

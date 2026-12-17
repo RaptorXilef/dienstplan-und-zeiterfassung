@@ -50,6 +50,7 @@ final readonly class LoadWeekScheduleHandler
                 selectedAreaId: $query->areaId,
                 requestedDetailLevel: $query->requestedDetailLevel,
                 availableYears: $resolver->buildAvailableYears($persistedYears, $query->year, $currentCalendarYear, $facility->planningYear),
+                requestedShowWeekend: $query->requestedShowWeekend,
             );
         }
 
@@ -64,6 +65,7 @@ final readonly class LoadWeekScheduleHandler
             isDirty: $resolved['isDirty'],
             snapshotsByYear: $resolved['snapshotsByYear'],
             availableYears: $resolved['availableYears'],
+            requestedShowWeekend: $query->requestedShowWeekend,
         );
     }
 }

@@ -19,6 +19,7 @@ final readonly class AutoScheduleRequest
         public int $toWeek,
         public ApplyConflictMode $conflictMode = ApplyConflictMode::PreserveAbsencesAndExisting,
         public array $allowedAreaIds = [],
+        public bool $includeWeekend = false,
     ) {
     }
 }

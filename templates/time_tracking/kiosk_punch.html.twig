@@ -140,6 +140,10 @@
                 breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
                 canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
             } only %}
+
+            {% include 'time_tracking/_upcoming_schedule_strip.html.twig' with {
+                upcomingSchedule: dashboard.upcomingScheduleSummary,
+            } only %}
         </section>
 
         <section class="card kiosk-punch-secondary">

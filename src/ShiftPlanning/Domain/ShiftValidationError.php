@@ -12,8 +12,8 @@ final readonly class ShiftValidationError
         public ?int $dayOfWeek = null,
         public ?int $blockNumber = null,
     ) {
-        if ($dayOfWeek !== null && ($dayOfWeek < 1 || $dayOfWeek > 5)) {
-            throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 5, got %d.', $dayOfWeek));
+        if ($dayOfWeek !== null && ($dayOfWeek < 1 || $dayOfWeek > 7)) {
+            throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 7, got %d.', $dayOfWeek));
         }
 
         if ($blockNumber !== null && $blockNumber < 1) {

@@ -44,6 +44,8 @@ final readonly class AutoScheduleSolver
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     private CoverageIntervalSplitter $intervalSplitter;
@@ -143,7 +145,7 @@ final readonly class AutoScheduleSolver
 
         for ($weekNumber = $request->fromWeek; $weekNumber <= $request->toWeek; ++$weekNumber) {
             $existingWeek = $weeksByNumber[$weekNumber] ?? new WeekScheduleRecord($weekNumber);
-            $prevWeekFridayEnds = $this->extractFridayEndMinutes($weeksByNumber[$weekNumber - 1] ?? null);
+            $prevWeekLastEnds = $this->extractPreviousWeekEndInfo($weeksByNumber[$weekNumber - 1] ?? null);
 
             $weekResult = $this->solveSingleWeek(
                 planningYear: $snapshot->planningYear,
@@ -167,11 +169,12 @@ final readonly class AutoScheduleSolver
                 allowedAreaIds: $request->allowedAreaIds,
                 areaNamesById: $areaNamesById,
                 fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
-                prevWeekFridayEnds: $prevWeekFridayEnds,
+                prevWeekLastEnds: $prevWeekLastEnds,
                 lateWindowStart: $lateWindowStart,
                 lateWindowEnd: $lateWindowEnd,
                 earlyWindow: $earlyWindow,
                 lateGapWindow: $lateGapWindow,
+                includeWeekend: $request->includeWeekend,
             );
 
             $draftWeeks[] = $weekResult['draftWeek'];
@@ -218,20 +221,20 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param array<int, WeekScheduleRecord>                 $weeksByNumber
-     * @param list<StaffMemberRecord>                        $activeStaff
-     * @param list<StaffMemberRecord>                        $allStaff
-     * @param array<string, EmployeeSchedulingProfileRecord> $profilesByStaff
-     * @param list<StaffingRuleRecord>                       $activeRules
-     * @param list<StaffingRuleRecord>                       $earlyRules
-     * @param list<StaffingRuleRecord>                       $lateRules
-     * @param list<StaffingRuleRecord>                       $lateGapRules
-     * @param list<AreaId>                                   $allowedAreaIds
-     * @param array<string, string>                          $areaNamesById
-     * @param array<string, list<int>>                       $fridayLateWeeksByStaff
-     * @param array<string, int>                             $prevWeekFridayEnds
-     * @param ?array{0: int, 1: int}                         $earlyWindow
-     * @param ?array{0: int, 1: int}                         $lateGapWindow
+     * @param array<int, WeekScheduleRecord>                        $weeksByNumber
+     * @param list<StaffMemberRecord>                               $activeStaff
+     * @param list<StaffMemberRecord>                               $allStaff
+     * @param array<string, EmployeeSchedulingProfileRecord>        $profilesByStaff
+     * @param list<StaffingRuleRecord>                              $activeRules
+     * @param list<StaffingRuleRecord>                              $earlyRules
+     * @param list<StaffingRuleRecord>                              $lateRules
+     * @param list<StaffingRuleRecord>                              $lateGapRules
+     * @param list<AreaId>                                          $allowedAreaIds
+     * @param array<string, string>                                 $areaNamesById
+     * @param array<string, list<int>>                              $fridayLateWeeksByStaff
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}> $prevWeekLastEnds
+     * @param ?array{0: int, 1: int}                                $earlyWindow
+     * @param ?array{0: int, 1: int}                                $lateGapWindow
      *
      * @return array{
      *     draftWeek: AutoScheduleDraftWeek,
@@ -269,11 +272,12 @@ final readonly class AutoScheduleSolver
         array $allowedAreaIds,
         array $areaNamesById,
         array $fridayLateWeeksByStaff,
-        array $prevWeekFridayEnds,
+        array $prevWeekLastEnds,
         int $lateWindowStart,
         int $lateWindowEnd,
         ?array $earlyWindow,
         ?array $lateGapWindow,
+        bool $includeWeekend = false,
     ): array {
         /** @var array<string, EmployeeWeekRecord> $existingRowsByStaff */
         $existingRowsByStaff = [];
@@ -300,7 +304,7 @@ final readonly class AutoScheduleSolver
             $staffKey = $staff->id->toString();
             $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $targetIsoWeek->monday());
             $resolvedWeeksByStaff[$staffKey] = $resolvedWeek;
-            for ($d = 1; $d <= 5; ++$d) {
+            for ($d = 1; $d <= 7; ++$d) {
                 $dayDate = $targetIsoWeek->weekday($d);
                 $dailyMinorByStaff[$staffKey][$d] = $resolvedWeek->dailyIsMinor[$d];
                 $dailyQualifiedByStaff[$staffKey][$d] = $this->employmentResolver->isQualifiedAdultOnDate($staff, $dayDate);
@@ -330,9 +334,9 @@ final readonly class AutoScheduleSolver
 
         /** @var array<int, bool> $isHolidayDay */
         $isHolidayDay = [];
-        for ($d = 1; $d <= 5; ++$d) {
+        for ($d = 1; $d <= 7; ++$d) {
             $isHolidayDay[$d] = $this->absenceCatalog->isFacilityFreeDay($existingWeek->facilityDayNotices[$d] ?? null);
-            if ($isHolidayDay[$d]) {
+            if ($isHolidayDay[$d] && $d <= 5) {
                 ++$preservedHolidays;
             }
         }
@@ -349,8 +353,37 @@ final readonly class AutoScheduleSolver
             $consumedWorkdays = 0;
             $consumedExternal = 0;
 
-            for ($d = 1; $d <= 5; ++$d) {
+            for ($d = 1; $d <= 7; ++$d) {
                 $existingDay = $existingRow->days[$d] ?? null;
+
+                // Weekend days (Sat=6, Sun=7): strictly manual by default; existing manual weekend
+                // shifts are ALWAYS preserved untouched even when includeWeekend=true or PreserveAbsencesOnly.
+                if ($d >= 6) {
+                    if ($existingDay !== null) {
+                        $workingDaysByStaff[$staffKey][$d] = $existingDay;
+                        if ($this->isProtectedAbsence($existingDay)) {
+                            ++$preservedAbsences;
+                        } elseif ($this->hasExistingShift($existingDay)) {
+                            ++$preservedExisting;
+                        }
+                        $schedulable[$staffKey][$d] = false;
+                        continue;
+                    }
+
+                    if (
+                        !$includeWeekend
+                        || !$resolvedWeek->dailyActive[$d]
+                        || $isHolidayDay[$d]
+                        || !$inScope
+                        || !$profile->autoScheduleEnabled
+                    ) {
+                        $schedulable[$staffKey][$d] = false;
+                        continue;
+                    }
+
+                    $schedulable[$staffKey][$d] = true;
+                    continue;
+                }
 
                 if (!$resolvedWeek->dailyActive[$d]) {
                     if ($existingDay !== null) {
@@ -471,12 +504,13 @@ final readonly class AutoScheduleSolver
                 activeRules: $activeRules,
                 breakMode: $breakMode,
                 enforceMaxDailyWorkTime: $policy->enforceMaxDailyWorkTime,
+                includeWeekend: $includeWeekend,
             );
 
             $durationsByStaffDay[$staffKey] = $dayDurations;
             $remainingWorkdays[$staffKey] = $remainingCount;
 
-            for ($d = 1; $d <= 5; ++$d) {
+            for ($d = 1; $d <= 7; ++$d) {
                 if (($schedulable[$staffKey][$d] ?? false) && $durationsByStaffDay[$staffKey][$d]->grossMinutes <= 0) {
                     $schedulable[$staffKey][$d] = false;
                 }
@@ -497,7 +531,7 @@ final readonly class AutoScheduleSolver
 
         /** @var array<int, string> $weekMonthKeys */
         $weekMonthKeys = [];
-        for ($d = 1; $d <= 5; ++$d) {
+        for ($d = 1; $d <= 7; ++$d) {
             $weekMonthKeys[$d] = $targetIsoWeek->weekday($d)->format('Y-m');
         }
 
@@ -545,17 +579,17 @@ final readonly class AutoScheduleSolver
         }
 
         /** @var array<int, array<string, int>> $lateBoundaryAreasByDay */
-        $lateBoundaryAreasByDay = [1 => [], 2 => [], 3 => [], 4 => [], 5 => []];
+        $lateBoundaryAreasByDay = [1 => [], 2 => [], 3 => [], 4 => [], 5 => [], 6 => [], 7 => []];
 
         // -----------------------------------------------------------------
-        // PHASE 1a: Late Shifts (Spaetdienst)
+        // PHASE 1a: Late Shifts (Spaetdienst, Monday-Friday)
         // -----------------------------------------------------------------
         foreach ($lateRules as $rule) {
             $ruleStart = ($rule->startHour * 60) + $rule->startMinute;
             $ruleEnd = ($rule->endHour * 60) + $rule->endMinute;
 
             foreach ($rule->weekdays as $dayOfWeek) {
-                if ($isHolidayDay[$dayOfWeek]) {
+                if ($dayOfWeek > 5 || $isHolidayDay[$dayOfWeek]) {
                     continue;
                 }
 
@@ -584,7 +618,7 @@ final readonly class AutoScheduleSolver
                     monthlyPhaseCounts: $monthlyPhaseCounts,
                     monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                     fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
-                    prevWeekFridayEnds: $prevWeekFridayEnds,
+                    prevWeekLastEnds: $prevWeekLastEnds,
                     fairnessWarnings: $fairnessWarnings,
                     weekNotes: $weekNotes,
                     assignedAreasToday: $lateBoundaryAreasByDay[$dayOfWeek],
@@ -595,14 +629,14 @@ final readonly class AutoScheduleSolver
         }
 
         // -----------------------------------------------------------------
-        // PHASE 1b: Early Shifts (Fruehdienst)
+        // PHASE 1b: Early Shifts (Fruehdienst, Monday-Friday)
         // -----------------------------------------------------------------
         foreach ($earlyRules as $rule) {
             $ruleStart = ($rule->startHour * 60) + $rule->startMinute;
             $ruleEnd = ($rule->endHour * 60) + $rule->endMinute;
 
             foreach ($rule->weekdays as $dayOfWeek) {
-                if ($isHolidayDay[$dayOfWeek]) {
+                if ($dayOfWeek > 5 || $isHolidayDay[$dayOfWeek]) {
                     continue;
                 }
 
@@ -632,7 +666,7 @@ final readonly class AutoScheduleSolver
                     monthlyPhaseCounts: $monthlyPhaseCounts,
                     monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                     fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
-                    prevWeekFridayEnds: $prevWeekFridayEnds,
+                    prevWeekLastEnds: $prevWeekLastEnds,
                     fairnessWarnings: $fairnessWarnings,
                     weekNotes: $weekNotes,
                     assignedAreasToday: $earlyAreasToday,
@@ -643,14 +677,14 @@ final readonly class AutoScheduleSolver
         }
 
         // -----------------------------------------------------------------
-        // PHASE 1c: Late-Gap Shifts (Spaetschicht, e.g. 16:00-16:30)
+        // PHASE 1c: Late-Gap Shifts (Spaetschicht, Monday-Friday)
         // -----------------------------------------------------------------
         foreach ($lateGapRules as $rule) {
             $ruleStart = ($rule->startHour * 60) + $rule->startMinute;
             $ruleEnd = ($rule->endHour * 60) + $rule->endMinute;
 
             foreach ($rule->weekdays as $dayOfWeek) {
-                if ($isHolidayDay[$dayOfWeek]) {
+                if ($dayOfWeek > 5 || $isHolidayDay[$dayOfWeek]) {
                     continue;
                 }
 
@@ -679,7 +713,7 @@ final readonly class AutoScheduleSolver
                     monthlyPhaseCounts: $monthlyPhaseCounts,
                     monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                     fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
-                    prevWeekFridayEnds: $prevWeekFridayEnds,
+                    prevWeekLastEnds: $prevWeekLastEnds,
                     fairnessWarnings: $fairnessWarnings,
                     weekNotes: $weekNotes,
                     assignedAreasToday: $lateBoundaryAreasByDay[$dayOfWeek],
@@ -754,7 +788,7 @@ final readonly class AutoScheduleSolver
                     activeRules: $activeRules,
                     policy: $policy,
                     workingDaysByStaff: $workingDaysByStaff,
-                    prevWeekFridayEnds: $prevWeekFridayEnds,
+                    prevWeekLastEnds: $prevWeekLastEnds,
                 );
 
                 if ($bestBlock === null) {
@@ -778,6 +812,29 @@ final readonly class AutoScheduleSolver
                 --$remainingWorkdays[$staffKey];
                 ++$assignedShifts;
             }
+        }
+
+        // -----------------------------------------------------------------
+        // PHASE 3: Explicit Per-Week Weekend Opt-In (Saturday & Sunday)
+        // Never executes unless includeWeekend === true; never overwrites manual Sa/So shifts.
+        // -----------------------------------------------------------------
+        if ($includeWeekend) {
+            $assignedShifts += $this->assignWeekendOptInShifts(
+                activeStaff: $activeStaff,
+                profilesByStaff: $profilesByStaff,
+                durationsByStaffDay: $durationsByStaffDay,
+                dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                dailyMinorByStaff: $dailyMinorByStaff,
+                activeRules: $activeRules,
+                isHolidayDay: $isHolidayDay,
+                policy: $policy,
+                workingDaysByStaff: $workingDaysByStaff,
+                schedulable: $schedulable,
+                remainingWorkdays: $remainingWorkdays,
+                existingRowsByStaff: $existingRowsByStaff,
+                existingEventsByStaffDay: $existingEventsByStaffDay,
+                prevWeekLastEnds: $prevWeekLastEnds,
+            );
         }
 
         // Preserve any pre-existing dayEvents on days that remained unscheduled
@@ -1093,6 +1150,7 @@ final readonly class AutoScheduleSolver
         array $activeRules,
         BreakCalculationMode $breakMode,
         bool $enforceMaxDailyWorkTime,
+        bool $includeWeekend = false,
     ): array {
         $zeroDuration = new DailyShiftDuration(0, 0, 0, 0, false);
         /** @var array<int, DailyShiftDuration> $dayDurations */
@@ -1102,6 +1160,8 @@ final readonly class AutoScheduleSolver
             3 => $zeroDuration,
             4 => $zeroDuration,
             5 => $zeroDuration,
+            6 => $zeroDuration,
+            7 => $zeroDuration,
         ];
 
         $schedulableList = [];
@@ -1113,6 +1173,25 @@ final readonly class AutoScheduleSolver
 
         if ($resolvedWeek->isWholeWeekInactive) {
             return [$dayDurations, 0];
+        }
+
+        if ($includeWeekend) {
+            for ($d = 6; $d <= 7; ++$d) {
+                if (!$resolvedWeek->dailyActive[$d]) {
+                    continue;
+                }
+                $dayDurations[$d] = $this->durationCalculator->calculate(
+                    staff: $staff,
+                    breakMode: $breakMode,
+                    existingRow: $existingRow,
+                    enforceMaxDailyWorkTime: $enforceMaxDailyWorkTime,
+                    isMinorOverride: $resolvedWeek->dailyIsMinor[$d],
+                    weeklyHoursOverride: $resolvedWeek->dailyContracts[$d]->weeklyHours,
+                    weeklyWorkDaysOverride: ($existingRow !== null && $existingRow->weeklyWorkDaysOverride !== null)
+                        ? $existingRow->weeklyWorkDaysOverride
+                        : $resolvedWeek->dailyContracts[$d]->weeklyWorkDays,
+                );
+            }
         }
 
         $primaryContract = $resolvedWeek->primaryContract();
@@ -1282,7 +1361,7 @@ final readonly class AutoScheduleSolver
      * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
      * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
      * @param array<string, list<int>>                                                        $fridayLateWeeksByStaff
-     * @param array<string, int>                                                              $prevWeekFridayEnds
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}>                           $prevWeekLastEnds
      * @param list<string>                                                                    $fairnessWarnings
      * @param list<string>                                                                    $weekNotes
      * @param array<string, int>                                                              $assignedAreasToday
@@ -1313,7 +1392,7 @@ final readonly class AutoScheduleSolver
         array &$monthlyPhaseCounts,
         array &$monthlyWeekdayPhaseCounts,
         array $fridayLateWeeksByStaff,
-        array $prevWeekFridayEnds,
+        array $prevWeekLastEnds,
         array &$fairnessWarnings,
         array &$weekNotes,
         array &$assignedAreasToday,
@@ -1378,7 +1457,7 @@ final readonly class AutoScheduleSolver
                 monthlyPhaseCounts: $monthlyPhaseCounts,
                 monthlyWeekdayPhaseCounts: $monthlyWeekdayPhaseCounts,
                 fridayLateWeeksByStaff: $fridayLateWeeksByStaff,
-                prevWeekFridayEnds: $prevWeekFridayEnds,
+                prevWeekLastEnds: $prevWeekLastEnds,
                 assignedAreasToday: $assignedAreasToday,
                 blockedByMonthlyCap: $blockedByMonthlyCap,
                 existingEventsByStaffDay: $existingEventsByStaffDay,
@@ -1461,7 +1540,7 @@ final readonly class AutoScheduleSolver
      * @param array<'early'|'late'|'late_gap', array<string, array<string, int>>>             $monthlyPhaseCounts
      * @param array<'early'|'late'|'late_gap', array<string, array<int, array<string, int>>>> $monthlyWeekdayPhaseCounts
      * @param array<string, list<int>>                                                        $fridayLateWeeksByStaff
-     * @param array<string, int>                                                              $prevWeekFridayEnds
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}>                           $prevWeekLastEnds
      * @param array<string, int>                                                              $assignedAreasToday
      * @param array<string, array<int, list<DayEventRecord>>>                                 $existingEventsByStaffDay
      *
@@ -1496,7 +1575,7 @@ final readonly class AutoScheduleSolver
         array $monthlyPhaseCounts,
         array $monthlyWeekdayPhaseCounts,
         array $fridayLateWeeksByStaff,
-        array $prevWeekFridayEnds,
+        array $prevWeekLastEnds,
         array $assignedAreasToday,
         bool &$blockedByMonthlyCap,
         array $existingEventsByStaffDay = [],
@@ -1605,7 +1684,7 @@ final readonly class AutoScheduleSolver
                 isMinor: $dailyMinorByStaff[$staffKey][$dayOfWeek],
                 policy: $policy,
                 staffDays: $workingDaysByStaff[$staffKey],
-                prevWeekFridayEnd: $prevWeekFridayEnds[$staffKey] ?? null,
+                prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
             )) {
                 continue;
             }
@@ -1782,11 +1861,11 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param list<StaffMemberRecord>                   $activeStaff
-     * @param array<string, array<int, bool>>           $dailyQualifiedByStaff
-     * @param list<StaffingRuleRecord>                  $activeRules
-     * @param array<string, array<int, DayEntryRecord>> $workingDaysByStaff
-     * @param array<string, int>                        $prevWeekFridayEnds
+     * @param list<StaffMemberRecord>                               $activeStaff
+     * @param array<string, array<int, bool>>                       $dailyQualifiedByStaff
+     * @param list<StaffingRuleRecord>                              $activeRules
+     * @param array<string, array<int, DayEntryRecord>>             $workingDaysByStaff
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}> $prevWeekLastEnds
      */
     private function chooseBestCoreShiftBlock(
         int $dayOfWeek,
@@ -1800,7 +1879,7 @@ final readonly class AutoScheduleSolver
         array $activeRules,
         FairnessPolicyRecord $policy,
         array $workingDaysByStaff,
-        array $prevWeekFridayEnds,
+        array $prevWeekLastEnds,
     ): ?ShiftBlockRecord {
         $earliest = $profile->earliestStartMinutes();
         $latestStart = $profile->latestEndMinutes() - $grossMinutes;
@@ -1861,7 +1940,7 @@ final readonly class AutoScheduleSolver
                 isMinor: $isMinor,
                 policy: $policy,
                 staffDays: $workingDaysByStaff[$staffKey],
-                prevWeekFridayEnd: $prevWeekFridayEnds[$staffKey] ?? null,
+                prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
             )) {
                 continue;
             }
@@ -2242,7 +2321,222 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @param array<int, DayEntryRecord> $staffDays
+     * Explicit per-week weekend opt-in scheduler (Saturday = 6, Sunday = 7).
+     * Never overwrites existing manual weekend shifts; respects rest periods across Fr->Sa->So.
+     *
+     * @param list<StaffMemberRecord>                               $activeStaff
+     * @param array<string, EmployeeSchedulingProfileRecord>        $profilesByStaff
+     * @param array<string, array<int, DailyShiftDuration>>         $durationsByStaffDay
+     * @param array<string, array<int, bool>>                       $dailyQualifiedByStaff
+     * @param array<string, array<int, bool>>                       $dailyMinorByStaff
+     * @param list<StaffingRuleRecord>                              $activeRules
+     * @param array<int, bool>                                      $isHolidayDay
+     * @param array<string, array<int, DayEntryRecord>>             $workingDaysByStaff
+     * @param array<string, array<int, bool>>                       $schedulable
+     * @param array<string, int>                                    $remainingWorkdays
+     * @param array<string, EmployeeWeekRecord>                     $existingRowsByStaff
+     * @param array<string, array<int, list<DayEventRecord>>>       $existingEventsByStaffDay
+     * @param array<string, array{dayOfWeek: int, endMinutes: int}> $prevWeekLastEnds
+     */
+    private function assignWeekendOptInShifts(
+        array $activeStaff,
+        array $profilesByStaff,
+        array $durationsByStaffDay,
+        array $dailyQualifiedByStaff,
+        array $dailyMinorByStaff,
+        array $activeRules,
+        array $isHolidayDay,
+        FairnessPolicyRecord $policy,
+        array &$workingDaysByStaff,
+        array &$schedulable,
+        array &$remainingWorkdays,
+        array $existingRowsByStaff,
+        array $existingEventsByStaffDay,
+        array $prevWeekLastEnds,
+    ): int {
+        $assigned = 0;
+
+        for ($dayOfWeek = 6; $dayOfWeek <= 7; ++$dayOfWeek) {
+            if ($isHolidayDay[$dayOfWeek] ?? false) {
+                continue;
+            }
+
+            $weekendRules = array_values(array_filter(
+                $activeRules,
+                static fn (StaffingRuleRecord $rule): bool => in_array($dayOfWeek, $rule->weekdays, true),
+            ));
+
+            if ($weekendRules !== []) {
+                foreach ($weekendRules as $rule) {
+                    $ruleStart = ($rule->startHour * 60) + $rule->startMinute;
+                    $ruleEnd = ($rule->endHour * 60) + $rule->endMinute;
+
+                    while (true) {
+                        [$presentStaff, $presentQualified, $presentKeyHolders] = $this->measureRulePresence(
+                            dayOfWeek: $dayOfWeek,
+                            rule: $rule,
+                            ruleStart: $ruleStart,
+                            ruleEnd: $ruleEnd,
+                            activeStaff: $activeStaff,
+                            dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                            workingDaysByStaff: $workingDaysByStaff,
+                        );
+
+                        $needStaff = $presentStaff < $rule->minStaff;
+                        $needQualified = $presentQualified < $rule->minQualifiedAdults;
+                        $needKeyHolder = $rule->requireKeyHolder && $presentKeyHolders < 1;
+
+                        if (!$needStaff && !$needQualified && !$needKeyHolder) {
+                            break;
+                        }
+                        if ($rule->maxStaff !== null && $presentStaff >= $rule->maxStaff) {
+                            break;
+                        }
+
+                        $remainingSlotsBeforeMin = max(1, $rule->minStaff - $presentStaff);
+                        $mustBeQualified = $needQualified && ($rule->minQualifiedAdults - $presentQualified) >= $remainingSlotsBeforeMin;
+                        $mustBeKeyHolder = $needKeyHolder && $remainingSlotsBeforeMin <= 1;
+
+                        $chosenStaff = null;
+                        $chosenBlock = null;
+
+                        foreach ($activeStaff as $staff) {
+                            $staffKey = $staff->id->toString();
+                            if (!($schedulable[$staffKey][$dayOfWeek] ?? false)) {
+                                continue;
+                            }
+                            if (!$this->staffMatchesRuleScope($staff, $rule)) {
+                                continue;
+                            }
+                            if ($mustBeQualified && !$dailyQualifiedByStaff[$staffKey][$dayOfWeek]) {
+                                continue;
+                            }
+                            if ($mustBeKeyHolder && !$staff->isKeyHolder) {
+                                continue;
+                            }
+
+                            $candidateStart = $ruleStart;
+                            $candidateEnd = $ruleEnd;
+                            if ($candidateEnd <= $candidateStart || $candidateEnd > self::MINUTES_PER_DAY) {
+                                continue;
+                            }
+
+                            if (!$this->satisfiesRestPeriod(
+                                dayOfWeek: $dayOfWeek,
+                                candidateStart: $candidateStart,
+                                candidateEnd: $candidateEnd,
+                                isMinor: $dailyMinorByStaff[$staffKey][$dayOfWeek],
+                                policy: $policy,
+                                staffDays: $workingDaysByStaff[$staffKey],
+                                prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
+                            )) {
+                                continue;
+                            }
+
+                            if ($this->wouldViolateAnyMaxStaff(
+                                dayOfWeek: $dayOfWeek,
+                                staff: $staff,
+                                candidateStart: $candidateStart,
+                                candidateEnd: $candidateEnd,
+                                activeStaff: $activeStaff,
+                                dailyQualifiedByStaff: $dailyQualifiedByStaff,
+                                activeRules: $activeRules,
+                                workingDaysByStaff: $workingDaysByStaff,
+                            )) {
+                                continue;
+                            }
+
+                            $chosenStaff = $staff;
+                            $chosenBlock = $this->blockFromMinutes($candidateStart, $candidateEnd);
+                            break;
+                        }
+
+                        if ($chosenStaff === null) {
+                            break;
+                        }
+
+                        $chosenKey = $chosenStaff->id->toString();
+                        $existingDay = $existingRowsByStaff[$chosenKey]->days[$dayOfWeek] ?? null;
+                        $workingDaysByStaff[$chosenKey][$dayOfWeek] = new DayEntryRecord(
+                            dayOfWeek: $dayOfWeek,
+                            block1: $chosenBlock,
+                            block2: null,
+                            dayNote: $this->preserveNonAbsenceNote($existingDay),
+                            weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
+                            timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                            dayEvents: $existingEventsByStaffDay[$chosenKey][$dayOfWeek] ?? [],
+                        );
+                        $schedulable[$chosenKey][$dayOfWeek] = false;
+                        ++$assigned;
+                    }
+                }
+
+                continue;
+            }
+
+            // No explicit weekend staffing rules: assign remaining open workdays if staff have capacity.
+            foreach ($activeStaff as $staff) {
+                $staffKey = $staff->id->toString();
+                if (!($schedulable[$staffKey][$dayOfWeek] ?? false)) {
+                    continue;
+                }
+                if (($remainingWorkdays[$staffKey] ?? 0) <= 0) {
+                    continue;
+                }
+
+                $profile = $profilesByStaff[$staffKey];
+                $grossMinutes = $durationsByStaffDay[$staffKey][$dayOfWeek]->grossMinutes;
+                if ($grossMinutes <= 0) {
+                    continue;
+                }
+
+                $candidateStart = $profile->preferredStartMinutes() ?? max($profile->earliestStartMinutes(), 480);
+                $latestStart = $profile->latestEndMinutes() - $grossMinutes;
+                if ($latestStart < $profile->earliestStartMinutes()) {
+                    continue;
+                }
+                if ($candidateStart > $latestStart) {
+                    $candidateStart = $latestStart;
+                }
+                $candidateEnd = $candidateStart + $grossMinutes;
+                if ($candidateEnd > self::MINUTES_PER_DAY) {
+                    continue;
+                }
+
+                if (!$this->satisfiesRestPeriod(
+                    dayOfWeek: $dayOfWeek,
+                    candidateStart: $candidateStart,
+                    candidateEnd: $candidateEnd,
+                    isMinor: $dailyMinorByStaff[$staffKey][$dayOfWeek],
+                    policy: $policy,
+                    staffDays: $workingDaysByStaff[$staffKey],
+                    prevWeekLastEnd: $prevWeekLastEnds[$staffKey] ?? null,
+                )) {
+                    continue;
+                }
+
+                $existingDay = $existingRowsByStaff[$staffKey]->days[$dayOfWeek] ?? null;
+                $workingDaysByStaff[$staffKey][$dayOfWeek] = new DayEntryRecord(
+                    dayOfWeek: $dayOfWeek,
+                    block1: $this->blockFromMinutes($candidateStart, $candidateEnd),
+                    block2: null,
+                    dayNote: $this->preserveNonAbsenceNote($existingDay),
+                    weeklyHoursOverride: $existingDay?->weeklyHoursOverride,
+                    timesheetRemarkOverride: $existingDay?->timesheetRemarkOverride,
+                    dayEvents: $existingEventsByStaffDay[$staffKey][$dayOfWeek] ?? [],
+                );
+                $schedulable[$staffKey][$dayOfWeek] = false;
+                --$remainingWorkdays[$staffKey];
+                ++$assigned;
+            }
+        }
+
+        return $assigned;
+    }
+
+    /**
+     * @param array<int, DayEntryRecord>              $staffDays
+     * @param ?array{dayOfWeek: int, endMinutes: int} $prevWeekLastEnd
      */
     private function satisfiesRestPeriod(
         int $dayOfWeek,
@@ -2251,7 +2545,7 @@ final readonly class AutoScheduleSolver
         bool $isMinor,
         FairnessPolicyRecord $policy,
         array $staffDays,
-        ?int $prevWeekFridayEnd,
+        ?array $prevWeekLastEnd,
     ): bool {
         if (!$policy->enforceMinRestPeriod) {
             return true;
@@ -2269,16 +2563,19 @@ final readonly class AutoScheduleSolver
                     return false;
                 }
             }
-        } elseif ($prevWeekFridayEnd !== null) {
-            // Friday of KW-1 -> Monday of target KW includes Sat+Sun (48h)
-            $rest = (self::MINUTES_PER_DAY - $prevWeekFridayEnd) + (2 * self::MINUTES_PER_DAY) + $candidateStart;
+        } elseif ($prevWeekLastEnd !== null) {
+            // Previous week's Sunday (7) -> Monday (1) has 0 intermediate days; Saturday (6) -> 1; Friday (5) -> 2.
+            $intermediateDays = max(0, 7 - $prevWeekLastEnd['dayOfWeek']);
+            $rest = (self::MINUTES_PER_DAY - $prevWeekLastEnd['endMinutes'])
+                + ($intermediateDays * self::MINUTES_PER_DAY)
+                + $candidateStart;
             if ($rest < $minRest) {
                 return false;
             }
         }
 
-        // Check candidate day -> next day (in case next day is already locked or scheduled)
-        if ($dayOfWeek < 5) {
+        // Check candidate day -> next day (including Fr->Sa and Sa->So even when includeWeekend=false!)
+        if ($dayOfWeek < 7) {
             $nextDay = $staffDays[$dayOfWeek + 1] ?? null;
             $nextStart = $this->earliestStartMinutes($nextDay);
             if ($nextStart !== null) {
@@ -2624,9 +2921,12 @@ final readonly class AutoScheduleSolver
     }
 
     /**
-     * @return array<string, int>
+     * Extracts each employee's latest shift end in the previous week (preferring Sunday=7,
+     * then Saturday=6, then Friday=5) so Monday rest checks respect manual weekend shifts.
+     *
+     * @return array<string, array{dayOfWeek: int, endMinutes: int}>
      */
-    private function extractFridayEndMinutes(?WeekScheduleRecord $week): array
+    private function extractPreviousWeekEndInfo(?WeekScheduleRecord $week): array
     {
         if ($week === null) {
             return [];
@@ -2634,9 +2934,15 @@ final readonly class AutoScheduleSolver
 
         $ends = [];
         foreach ($week->employeeRows as $row) {
-            $fridayEnd = $this->latestEndMinutes($row->days[5] ?? null);
-            if ($fridayEnd !== null) {
-                $ends[$row->staffId->toString()] = $fridayEnd;
+            for ($day = 7; $day >= 5; --$day) {
+                $dayEnd = $this->latestEndMinutes($row->days[$day] ?? null);
+                if ($dayEnd !== null) {
+                    $ends[$row->staffId->toString()] = [
+                        'dayOfWeek' => $day,
+                        'endMinutes' => $dayEnd,
+                    ];
+                    break;
+                }
             }
         }
 

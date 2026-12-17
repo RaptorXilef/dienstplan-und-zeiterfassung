@@ -85,6 +85,13 @@
                         </select>
                     </div>
                 </div>
+                <label class="checkbox-field">
+                    <input type="checkbox" name="include_weekend" value="1">
+                    <span>
+                        Wochenende (Sa/So) ausnahmsweise automatisch mitplanen
+                        <span class="text-muted">(Standardmaessig bleiben Samstag und Sonntag rein manuell; bestehende manuelle Wochenenddienste werden nie ueberschrieben.)</span>
+                    </span>
+                </label>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Vorschlag berechnen</button>
                 </div>
@@ -217,13 +224,14 @@
                     {% if view.activeStaff is empty %}
                         <p class="text-muted">Keine aktiven Mitarbeitenden vorhanden.</p>
                     {% else %}
+                        {% set weekDayMap = draftWeek.schedule.hasWeekendEntries ? allWeekdayLabels : weekdayLabels %}
                         <div class="table-wrap">
                             <table class="data-table">
                                 <thead>
                                     <tr>
                                         <th>Mitarbeitende</th>
                                         <th>Bereich</th>
-                                        {% for dayNum, dayLabel in weekdayLabels %}
+                                        {% for dayNum, dayLabel in weekDayMap %}
                                             <th>
                                                 {{ dayLabel }}
                                                 {% if draftWeek.schedule.facilityDayNotices[dayNum] is defined and draftWeek.schedule.facilityDayNotices[dayNum] != '' %}
@@ -249,7 +257,7 @@
                                                     <span class="text-muted">-</span>
                                                 {% endif %}
                                             </td>
-                                            {% for dayNum, dayLabel in weekdayLabels %}
+                                            {% for dayNum, dayLabel in weekDayMap %}
                                                 {% set dayEntry = row is not null and row.days[dayNum] is defined ? row.days[dayNum] : null %}
                                                 {% set facilityNotice = draftWeek.schedule.facilityDayNotices[dayNum] ?? null %}
                                                 <td class="{% if facilityNotice %}auto-matrix-cell-holiday{% elseif dayEntry is not null and dayEntry.dayNote %}auto-matrix-cell-absence{% elseif dayEntry is not null and dayEntry.block1 %}auto-matrix-cell-shift{% endif %}">

@@ -1,0 +1,76 @@
+{% if upcomingSchedule is not null %}
+    {% set todayPlan = upcomingSchedule.today %}
+    {% set nextPlan = upcomingSchedule.nextWorkday %}
+    <section
+        class="punch-schedule-strip"
+        aria-label="Dein Dienstplan (Heute &amp; Naechster Dienst)"
+        data-upcoming-schedule-strip
+    >
+        <div class="punch-schedule-card" data-schedule-preview-today>
+            <div class="punch-schedule-card-head">
+                <span class="punch-metric-label">Mein Dienst heute</span>
+                <span class="punch-schedule-date">{{ todayPlan.dateLabel }}</span>
+            </div>
+
+            {% if todayPlan.hasWorkShift %}
+                <strong class="punch-schedule-time">{{ todayPlan.timeBlocksSummary }}</strong>
+                <div class="punch-schedule-meta">
+                    <span>Soll: <strong>{{ todayPlan.plannedNetFormatted }} h</strong></span>
+                    {% if todayPlan.areaName is not null %}
+                        <span class="badge badge-muted">{{ todayPlan.areaName }}</span>
+                    {% endif %}
+                    {% if todayPlan.isWeekend %}
+                        <span class="badge badge-info">Wochenende</span>
+                    {% endif %}
+                    {% if todayPlan.statusOrNoteLabel is not null %}
+                        <span class="badge">{{ todayPlan.statusOrNoteLabel }}</span>
+                    {% endif %}
+                </div>
+            {% else %}
+                <strong class="punch-schedule-empty">
+                    {{ todayPlan.statusOrNoteLabel ?? 'Kein Dienst geplant' }}
+                </strong>
+                <div class="punch-schedule-meta">
+                    {% if todayPlan.statusOrNoteLabel is not null %}
+                        <span>Kein regulaerer Dienst geplant</span>
+                    {% endif %}
+                    {% if todayPlan.areaName is not null %}
+                        <span class="badge badge-muted">{{ todayPlan.areaName }}</span>
+                    {% endif %}
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="punch-schedule-card" data-schedule-preview-next>
+            <div class="punch-schedule-card-head">
+                <span class="punch-metric-label">Naechster geplanter Dienst</span>
+                {% if nextPlan is not null %}
+                    <span class="punch-schedule-date">{{ nextPlan.dateLabel }}</span>
+                {% endif %}
+            </div>
+
+            {% if nextPlan is not null %}
+                <strong class="punch-schedule-time">{{ nextPlan.timeBlocksSummary }}</strong>
+                <div class="punch-schedule-meta">
+                    <span>Soll: <strong>{{ nextPlan.plannedNetFormatted }} h</strong></span>
+                    {% if nextPlan.areaName is not null %}
+                        <span class="badge badge-muted">{{ nextPlan.areaName }}</span>
+                    {% endif %}
+                    {% if nextPlan.isWeekend %}
+                        <span class="badge badge-info">Wochenende</span>
+                    {% endif %}
+                    {% if nextPlan.statusOrNoteLabel is not null %}
+                        <span class="badge">{{ nextPlan.statusOrNoteLabel }}</span>
+                    {% endif %}
+                </div>
+                {% if upcomingSchedule.interveningAbsenceSummary is not null %}
+                    <div class="punch-schedule-intervening text-muted">
+                        {{ upcomingSchedule.interveningAbsenceSummary }}
+                    </div>
+                {% endif %}
+            {% else %}
+                <strong class="punch-schedule-empty">Noch kein naechster Dienst eingetragen</strong>
+            {% endif %}
+        </div>
+    </section>
+{% endif %}

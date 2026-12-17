@@ -166,7 +166,7 @@
                                 <tr class="{% if day.isWeekend %}timesheet-row-weekend{% elseif day.isFuture and not timesheet.isCompletedMonth %}timesheet-row-future{% endif %}">
                                     <td>{{ day.dateLabel }}</td>
                                     <td>{{ day.weekdayShort }}</td>
-                                    {% if day.isWeekend %}
+                                    {% if day.isWeekend and not day.hasEntry %}
                                         <td colspan="12" class="text-muted">Wochenende</td>
                                     {% else %}
                                         <td>{{ day.block1Start ?? '' }}</td>
@@ -304,7 +304,7 @@
                         >
                             <input type="hidden" name="_token" value="{{ csrf_token(employeeRemarksCsrfTokenId) }}">
                             {% for day in timesheet.days %}
-                                {% if not day.isWeekend %}
+                                {% if not day.isWeekend or day.hasEntry %}
                                     <div class="form-row">
                                         <label for="own-remark-{{ day.isoDate }}">{{ day.dateLabel }} ({{ day.weekdayShort }})</label>
                                         <input

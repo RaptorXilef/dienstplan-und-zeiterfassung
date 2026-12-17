@@ -114,6 +114,7 @@ final class ScheduleController extends AbstractController
 
         $rawDetail = trim($request->query->getString('detail'));
         $requestedDetailLevel = ($rawDetail !== '' && ctype_digit($rawDetail)) ? (int) $rawDetail : null;
+        $requestedShowWeekend = $request->query->getBoolean('weekend', false);
 
         try {
             $schedule = $this->loadHandler->handle(new LoadWeekScheduleQuery(
@@ -123,6 +124,7 @@ final class ScheduleController extends AbstractController
                 actor: $actor,
                 areaId: $areaId,
                 requestedDetailLevel: $requestedDetailLevel,
+                requestedShowWeekend: $requestedShowWeekend,
             ));
         } catch (ScheduleFacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
@@ -192,6 +194,7 @@ final class ScheduleController extends AbstractController
                 employeeRows: $payload['employeeRows'],
                 filterAreaId: $payload['filterAreaId'],
                 requestedDetailLevel: $payload['requestedDetailLevel'],
+                requestedShowWeekend: $payload['showWeekend'],
             ));
         } catch (ScheduleFacilityNotFoundException $exception) {
             return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
@@ -238,6 +241,7 @@ final class ScheduleController extends AbstractController
                 employeeRows: $payload['employeeRows'],
                 filterAreaId: $payload['filterAreaId'],
                 requestedDetailLevel: $payload['requestedDetailLevel'],
+                requestedShowWeekend: $payload['showWeekend'],
             ));
         } catch (ScheduleFacilityNotFoundException $exception) {
             return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
@@ -286,6 +290,8 @@ final class ScheduleController extends AbstractController
                 employeeRows: $payload['employeeRows'],
                 filterAreaId: $payload['filterAreaId'],
                 requestedDetailLevel: $payload['requestedDetailLevel'],
+                includeWeekend: $payload['includeWeekend'],
+                requestedShowWeekend: $payload['showWeekend'],
             ));
         } catch (ScheduleFacilityNotFoundException $exception) {
             return new JsonResponse(['error' => $exception->getMessage()], Response::HTTP_NOT_FOUND);
@@ -385,6 +391,8 @@ final class ScheduleController extends AbstractController
      *     employeeRows: list<EmployeeWeekInput>,
      *     filterAreaId: ?AreaId,
      *     requestedDetailLevel: ?int,
+     *     includeWeekend: bool,
+     *     showWeekend: bool,
      * }
      */
     private function decodePayload(Request $request): array
@@ -413,7 +421,7 @@ final class ScheduleController extends AbstractController
             $facilityDayNotices = [];
             foreach ($decoded['facilityDayNotices'] as $rawDay => $rawNotice) {
                 $day = (int) $rawDay;
-                if ($day < 1 || $day > 5) {
+                if ($day < 1 || $day > 7) {
                     throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d.', $day));
                 }
 
@@ -475,7 +483,7 @@ final class ScheduleController extends AbstractController
                 }
 
                 $dayOfWeek = isset($rawDayData['dayOfWeek']) ? (int) $rawDayData['dayOfWeek'] : (int) $rawDayKey;
-                if ($dayOfWeek < 1 || $dayOfWeek > 5) {
+                if ($dayOfWeek < 1 || $dayOfWeek > 7) {
                     throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d.', $dayOfWeek));
                 }
 
@@ -548,6 +556,8 @@ final class ScheduleController extends AbstractController
             'employeeRows' => $employeeRows,
             'filterAreaId' => $filterAreaId,
             'requestedDetailLevel' => $requestedDetailLevel,
+            'includeWeekend' => isset($decoded['includeWeekend']) && (bool) $decoded['includeWeekend'],
+            'showWeekend' => isset($decoded['showWeekend']) && (bool) $decoded['showWeekend'],
         ];
     }
 

@@ -16,6 +16,7 @@ final readonly class GenerateAutoScheduleDraftCommand
         public int $fromWeek,
         public int $toWeek,
         public ApplyConflictMode $conflictMode = ApplyConflictMode::PreserveAbsencesAndExisting,
+        public bool $includeWeekend = false,
     ) {
     }
 }

@@ -147,7 +147,7 @@
 - [x] Graceful Expired-CSRF-Wiederherstellung (deutscher Hinweis, kein Brute-Force-Zaehler), automatischer Passkey-CSRF-Refresh (`GET /login/csrf-refresh`) & gemeinsamer CSP-sicherer 20-Minuten-Idle-Auto-Refresh fuer `/kiosk/{facilityId}` und `/login` (`docs/todo/07-ux-feinschliff-und-kiosk-login.md` Abschnitt 3.4)
 - [x] Kita-Begruendungskatalog (`TimeTrackingReasonPresets`) fuer fruehen Check-in, spaeten Check-out, ungeplante >6h/4,5h-Mehrzeit ohne Pause & tagesgleiche Eigenanpassung (Freitextfeld nur bei `"Sonstiges"` sichtbar & Pflicht)
 - [x] Revisionssichere tagesgleiche Abrechnungsanpassung (`SameDayBillingAdjustmentPolicy`) innerhalb unveraenderlicher physischer Stempelgrenzen mit Pflichtgrund, Wahrheitsbestaetigung, ArbZG-Neuberechnung, `TimeRecordRevisionEntity` (`employee_same_day_adjustment`) & smartem Check-out-Hinweis bei frueher Ankunft + Minus-Saldo
-- [x] Rector-Audit (`rector.php` PHP-8.3-/Symfony-7.4-/ORM-3.3-sicher), Vite-IPv4-Binding (`127.0.0.1`) & parallele Testausfuehrung mit `brianium/paratest` inkl. vollstaendiger `TEST_TOKEN`-Isolation (`composer test`, `test:single`, `test:debug`, `test:coverage`)
+- [x] Rector-Audit (`rector.php` PHP-8.3-/Symfony-7.4-/ORM-3.3-sicher), Vite-IPv4-Binding (`127.0.0.1`) & parallele Testausfuehrung mit `brianium/paratest` inkl. vollstaendiger `TEST_TOKEN`-Isolation (`composer test`, `test-single`, `test-debug`, `test-coverage`)
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 
@@ -160,20 +160,20 @@
 1. **Kontext klein halten:** Pro Aufgabe immer einen frischen Chat fuer genau einen Meilenstein / einen Vertical Slice starten und nur die relevanten `docs/todo/*.md` einbinden.
 2. **Kein Over-Engineering:** Erst wenn Fachlogik stabil und getestet ist, UI und Komfortfunktionen ausbauen.
 3. **Alle Qualitaetschecks nach jeder Aufgabe (einzeln nacheinander, niemals verkettet):**
-   1. `composer rector:check` (bei Funden vorsichtig `composer rector:fix` und PHP-8.3-Kompatibilitaet pruefen)
+   1. `composer rector-check` (bei Funden vorsichtig `composer rector-fix` und PHP-8.3-Kompatibilitaet pruefen)
    2. `composer cs-fix`
    3. `composer cs-check`
    4. `composer analyse`
    5. `composer deptrac`
-   6. `composer lint:twig`
-   7. `composer lint:yaml`
-   8. `composer test:8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; `composer test:single` fuer Einzelfiles, `composer test:debug` fuer Xdebug, `composer test:coverage` nur bei Bedarf)
-   9. `npm run fix:biome`
-   10. `npm run chk:biome`
+   6. `composer lint-twig`
+   7. `composer lint-yaml`
+   8. `composer test-8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; `composer test-single` fuer Einzelfiles, `composer test-debug` fuer Xdebug, `composer test-coverage` nur bei Bedarf)
+   9. `npm run fix-biome`
+   10. `npm run chk-biome`
    11. `npm run typecheck`
-   12. `npm run chk:unused`
+   12. `npm run chk-unused`
    13. `npm run build`
-   14. Zum Abschluss: `composer db:migrate` und `composer cache:clear`
+   14. Zum Abschluss: `composer db:migrate` und `composer cache-clear`
 4. **Commit-Format:** Conventional Commits (`feat(shift-planning): ...`, `fix(...)`, `refactor(...)`) mit `[EN]` und `[DE]` Erklaerung, ausschliesslich ASCII-`-` und gerade Anfuehrungszeichen.
 
 ### Phase 12A [Umgesetzt]: Fortlaufende Mehrjahresplanung ohne Einzeljahr-Lock & konfigurierbarer Jahresabschluss-Stichtag (`31.12.` / `31.07.` Kita-Jahr)
@@ -183,3 +183,11 @@
 - [x] **Fortlaufende Mehrjahresplanung & Dual-Storage:** Einstieg `/schedule` ueber `ClockInterface::now()`, nahtlose KW-/Jahresgrenzen-Navigation (`KW 53/2026 <-> KW 01/2027`) inkl. Jahres-Wahlschalter, `MultiYearWorkspaceCatalogInterface`, automatische Personal-Uebernahme beim Vorplanen neuer Jahre, durchgaengige laufende Salden ueber Dezember -> Januar innerhalb eines Kita-Jahres (`31.07.`) sowie Mehrjahres-`.zip`-Buendelung (`additional_years`) in `FileSessionWorkspaceAdapter` / `ZipWorkspaceArchiveCodec` bei 100 % Abwaertskompatibilitaet zu Einzeljahr-`.zip`-Dateien
 - [x] **Periodenbasierte Berichte & nicht-destruktiver Jahreswechsel:** `AnnualWorkspaceProjectionService::projectPeriod()`, `/reports/annual-summary` + `/reports/annual/{year}` mit Perioden-Auswahl und Stichtag-Anzeige, Monats-Zeiterfassung & Bereichsplan mit freier Jahreswahl und Stichtags-Uebertrag, sowie nicht-destruktiver Jahreswechsel-Assistent (erhaelt abgeschlossene Perioden dauerhaft lesbar und bewahrt bereits vorgeplante Wochen im Zieljahr)
 - [x] **Testabdeckung:** `AnnualCutoffDateTest`, `MultiYearRollingBalanceTest`, `ContinuousMultiYearAndCutoffWorkflowTest` sowie erweiterter `MigrationsSchemaSyncTest`
+
+### Phase 12B [Umgesetzt]: Optionale Wochenend-Eventplanung (Sa/So, strikt manuell als Standard) & Lese-Vorschau "Heute & Naechster Dienst" auf Kiosk & Stempeluhr
+
+- [x] **7-Tage-Domain & Rechenkern (`SharedKernel`, `Contracts`, `ShiftPlanning`):** `IsoWeek::saturday()` / `sunday()` / `dayDate()` / `allDays()`, abwaertskompatible 5-/7-Tage-Unterstuetzung in `DayEntryRecord`, `WeekScheduleRecord::hasWeekendEntries()`, `WeeklyCalculationInput`, `EmployeeWeekDraft`, `StaffEmploymentResolver` und `WeeklyBalanceCalculator` (Wochen-Soll bleibt strikt Mo-Fr; Samstags-/Sonntags-Nettostunden inkl. gesetzlicher ArbZG-/JArbSchG-Pausen fliessen direkt als Ist/Ueberstunden ein) sowie erweiterte 11h-/12h-Ruhezeitpruefung (`ShiftValidationErrorCode::RestPeriodViolation`) ueber `Fr -> Sa -> So -> Mo` in `ShiftValidator`
+- [x] **Strikte Automatisierungs-Leitplanke (`Automation`, `ShiftPlanning`):** `AutoScheduleSolver`, `"Rest automatisch ergaenzen"`, Wochenvorlagen (`saveWeekAsTemplate` / `applyWeekTemplate`), wiederkehrende Muster und rollende Dienste bleiben standardmaessig strikt auf **Montag bis Freitag (`1..5`)** beschraenkt, schuetzen manuelle Sa/So-Schichten vor Ueberschreibung und respektieren deren Ruhezeiten (`So -> Mo`, `Fr -> Sa`). Nur ueber eine standardmaessig deaktivierte Einzel-Opt-In-Checkbox (`includeWeekend: bool = false`, `"Wochenende (Sa/So) ausnahmsweise automatisch mitplanen"`) darf der Auto-Scheduler / `"Rest automatisch ergaenzen"` offene Wochenend-Bedarfe fuer diesen Lauf ergaenzen
+- [x] **Wochenplan-UI, Berichte & Dual-Storage (`ShiftPlanning`, `Reporting`, `WorkspaceStorage`):** Standardmaessig schlanke Mo-Fr-Matrix mit Toolbar-Schalter `"Wochenende (Sa/So) einblenden"`, automatischem Aufklappen & Schutz bei vorhandenen Sa/So-Eintraegen, nativer CSS-Wochenend-Toenung (`color-mix()`), 7-Tage-Unterstuetzung in Bereichsplan (auto-expand bei Wochenend-Eintraegen oder `?weekend=1`), Einzel-Zeitraumplan, Monats-Zeiterfassung (volle Ausweisung gearbeiteter Wochenendtage mit `00:00` Soll und `+Delta`, freie Wochenenden bleiben kompakt), Jahreszusammenfassung sowie abwaertskompatiblem DB- und `FileZip`-Roundtrip ohne DB-Schema-Migration
+- [x] **Reine Lese-Vorschau "Heute & Naechster Dienst" auf Kiosk & Stempeluhr (`Contracts`, `ShiftPlanning`, `WorkspaceStorage`, `TimeTracking`):** Neue reine DTOs (`PlannedShiftPreview`, `EmployeeUpcomingScheduleSummary`), `NextPlannedShiftResolver` (21-Tage-Vorausschau ueber Wochen- und Jahresgrenzen, wochenend-bewusst: Freitag -> Montag oder Samstag/Sonntag bei Event-Schicht, Hinweis `"Dazwischen: Urlaub"`, strikte Filterung privater/sensibler Notizen), 7-Tage-Unterstuetzung inkl. `additionalBlocks` in `WorkspacePlannedShiftLookup` und `LiveDayWorkSummaryCalculator`, sowie strikt schreibgeschuetzte 2-Spalten-Leiste (`_upcoming_schedule_strip.html.twig`, null Links auf `/schedule` -> 100 % Kiosk-Firewall-konform) auf `/kiosk/{facilityId}/punch` und `/facilities/{facilityId}/time-tracking`
+- [x] **Testabdeckung:** `NextPlannedShiftResolverTest`, erweiterte `WeeklyBalanceCalculatorTest`, `ShiftValidatorTest`, `AutoScheduleSolverTest` sowie End-to-End-Funktionaltest `WeekendPlanningAndKioskSchedulePreviewTest` (DB-Wochenendplanung, Ueberstunden/Berichte, Automatisierungs-Guardrail, FileZip-Roundtrip mit 0 DB-Zeilen, Kiosk-Lese-Vorschau Freitag -> Montag vs. Samstag Sommerfest & Samstags-Check-in)

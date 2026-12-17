@@ -19,6 +19,8 @@
         data-storage-mode="{{ schedule.storageMode.value }}"
         data-selected-area-id="{{ schedule.selectedAreaId ?? '' }}"
         data-detail-level="{{ schedule.detailLevel }}"
+        data-show-weekend="{{ schedule.showWeekend ? '1' : '0' }}"
+        data-has-weekend-entries="{{ schedule.hasWeekendEntries ? '1' : '0' }}"
         data-can-edit-any="{{ schedule.canEditAny ? '1' : '0' }}"
         data-can-edit-notices="{{ schedule.canEditFacilityNotices ? '1' : '0' }}"
         data-can-edit-overtime="{{ schedule.canEditOvertimeCorrections ? '1' : '0' }}"
@@ -187,12 +189,37 @@
                     </div>
 
                     <button type="submit" class="btn btn-secondary">Anwenden</button>
+
+                    <button
+                        type="button"
+                        class="btn btn-secondary schedule-weekend-toggle-btn"
+                        data-weekend-toggle
+                        aria-pressed="{{ schedule.showWeekend ? 'true' : 'false' }}"
+                        {% if schedule.hasWeekendEntries %}disabled title="Diese Woche enthaelt Wochenend-Eintraege und zeigt Sa/So automatisch an."{% endif %}
+                    >
+                        {% if schedule.hasWeekendEntries %}
+                            Wochenende (Sa/So) aktiv
+                        {% elseif schedule.showWeekend %}
+                            Wochenende ausblenden
+                        {% else %}
+                            Wochenende (Sa/So) einblenden
+                        {% endif %}
+                    </button>
                 </form>
 
                 {% if schedule.canEditAny %}
                     <div class="schedule-save-bar">
                         {% if schedule.rows is not empty %}
                             <button type="button" class="btn btn-secondary" data-schedule-fill-remaining>Rest automatisch ergaenzen</button>
+                            <label
+                                class="checkbox-field schedule-weekend-optin"
+                                data-weekend-optin-wrap
+                                title="Standardmaessig bleiben Samstag und Sonntag rein manuell. Nur wenn aktiviert, plant die Automatik fuer diese Woche auch Sa/So mit."
+                                {% if not schedule.showWeekend %}hidden{% endif %}
+                            >
+                                <input type="checkbox" name="include_weekend" value="1" data-schedule-fill-include-weekend>
+                                <span>Wochenende (Sa/So) ausnahmsweise automatisch mitplanen</span>
+                            </label>
                         {% endif %}
                         <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
                         {% if not isFileZipMode %}
@@ -270,7 +297,11 @@
                                     {% set dayNum = dayMeta.dayOfWeek %}
                                     {% set dayStatus = cov.dayStatus(dayNum) %}
                                     {% set dayFindings = cov.findingsByDay[dayNum] ?? [] %}
-                                    <div class="coverage-day-card coverage-day-{{ dayStatus.value }}">
+                                    <div
+                                        class="coverage-day-card coverage-day-{{ dayStatus.value }}{% if dayMeta.isWeekend %} schedule-weekend-col{% endif %}"
+                                        {% if dayMeta.isWeekend %}data-weekend-col{% endif %}
+                                        {% if dayMeta.isWeekend and not schedule.showWeekend and dayFindings is empty %}hidden{% endif %}
+                                    >
                                         <div class="coverage-day-header">
                                             <strong>{{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}</strong>
                                             <span class="coverage-pill coverage-pill-{{ dayStatus.value }}">{{ dayStatus.label }}</span>
@@ -344,7 +375,12 @@
                                 <tr>
                                     <th class="schedule-sticky-col" scope="col">Mitarbeitende</th>
                                     {% for day in schedule.weekdays %}
-                                        <th scope="col">{{ day.shortLabel }} {{ day.dateLabel }}</th>
+                                        <th
+                                            scope="col"
+                                            class="{% if day.isWeekend %}schedule-weekend-col schedule-weekend-header{% endif %}"
+                                            {% if day.isWeekend %}data-weekend-col{% endif %}
+                                            {% if day.isWeekend and not schedule.showWeekend %}hidden{% endif %}
+                                        >{{ day.shortLabel }} {{ day.dateLabel }}</th>
                                     {% endfor %}
                                     {% if showBreakCol %}
                                         <th class="schedule-metric-col" scope="col">Pause</th>
@@ -373,7 +409,11 @@
                                     </th>
                                     {% for day in schedule.weekdays %}
                                         {% set noticeValue = schedule.facilityDayNotices[day.dayOfWeek] ?? '' %}
-                                        <td>
+                                        <td
+                                            class="{% if day.isWeekend %}schedule-weekend-col{% endif %}"
+                                            {% if day.isWeekend %}data-weekend-col{% endif %}
+                                            {% if day.isWeekend and not schedule.showWeekend %}hidden{% endif %}
+                                        >
                                             {% if schedule.canEditFacilityNotices %}
                                                 <label class="sr-only" for="facility-notice-{{ day.dayOfWeek }}">Einrichtungs-Info {{ day.shortLabel }}</label>
                                                 <input
@@ -456,7 +496,9 @@
                                             {% set day = row.days[d] %}
                                             {% set badge = day.absenceBadge %}
                                             <td
-                                                class="schedule-day-cell{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}"
+                                                class="schedule-day-cell{% if dayMeta.isWeekend %} schedule-weekend-col{% endif %}{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}"
+                                                {% if dayMeta.isWeekend %}data-weekend-col{% endif %}
+                                                {% if dayMeta.isWeekend and not schedule.showWeekend %}hidden{% endif %}
                                                 data-day-cell
                                                 data-staff-id="{{ row.staffId }}"
                                                 data-day="{{ d }}"

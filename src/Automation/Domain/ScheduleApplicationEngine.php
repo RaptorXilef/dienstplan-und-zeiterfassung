@@ -79,6 +79,11 @@ final readonly class ScheduleApplicationEngine
                 $rowChanged = false;
 
                 foreach ($templateRow->days as $dayOfWeek => $templateDay) {
+                    // Weekly templates stay strictly Monday-Friday; Saturday/Sunday remain manual.
+                    if ($dayOfWeek < 1 || $dayOfWeek > 5) {
+                        continue;
+                    }
+
                     if ($this->absenceCatalog->isFacilityFreeDay($week->facilityDayNotices[$dayOfWeek] ?? null)) {
                         ++$skippedHolidayDays;
                         continue;
@@ -201,6 +206,11 @@ final readonly class ScheduleApplicationEngine
                 $rowChanged = false;
 
                 foreach ($pattern->days as $dayOfWeek => $patternDay) {
+                    // Recurring patterns stay strictly Monday-Friday; Saturday/Sunday remain manual.
+                    if ($dayOfWeek < 1 || $dayOfWeek > 5) {
+                        continue;
+                    }
+
                     if ($this->absenceCatalog->isFacilityFreeDay($week->facilityDayNotices[$dayOfWeek] ?? null)) {
                         ++$skippedHolidayDays;
                         continue;

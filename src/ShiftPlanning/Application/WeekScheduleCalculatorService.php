@@ -70,6 +70,8 @@ final readonly class WeekScheduleCalculatorService
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     public function __construct(
@@ -96,6 +98,7 @@ final readonly class WeekScheduleCalculatorService
         ?AreaId $selectedAreaId,
         ?int $requestedDetailLevel,
         array $availableYears = [],
+        bool $requestedShowWeekend = false,
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
 
@@ -111,6 +114,8 @@ final readonly class WeekScheduleCalculatorService
             facilityDayNotices: [],
             rows: [],
             availableYears: $availableYears,
+            hasWeekendEntries: false,
+            requestedShowWeekend: $requestedShowWeekend,
         );
     }
 
@@ -134,6 +139,7 @@ final readonly class WeekScheduleCalculatorService
         array $overrideEmployeeInputs = [],
         array $snapshotsByYear = [],
         array $availableYears = [],
+        bool $requestedShowWeekend = false,
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
@@ -186,8 +192,19 @@ final readonly class WeekScheduleCalculatorService
 
         $targetWeekNumber = $isoWeek->week;
         $targetNotices = $overrideFacilityDayNotices ?? ($weeksByYearAndNumber[$isoWeek->year][$targetWeekNumber]->facilityDayNotices ?? []);
-        $workdays = $isoWeek->workdays();
-        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $workdays[0]->format('Y-m-d'), fridayIso: $workdays[4]->format('Y-m-d')) ?? [];
+        $allDays = $isoWeek->allDays();
+        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $allDays[0]->format('Y-m-d'), fridayIso: $allDays[4]->format('Y-m-d')) ?? [];
+        $previousIsoWeek = $isoWeek->previous();
+
+        $hasWeekendEntries = trim($targetNotices[6] ?? '') !== '' || trim($targetNotices[7] ?? '') !== '';
+        if (!$hasWeekendEntries) {
+            foreach ($rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber] ?? [] as $existingRowForCheck) {
+                if (isset($existingRowForCheck->days[6]) || isset($existingRowForCheck->days[7])) {
+                    $hasWeekendEntries = true;
+                    break;
+                }
+            }
+        }
 
         $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
 
@@ -290,10 +307,30 @@ final readonly class WeekScheduleCalculatorService
                 previousCounters: $counters,
             ));
 
-            $validationResult = $this->shiftValidator->validate(
-                new EmployeeWeekDraft($staff->displayName, $targetData['drafts']),
-                $knownEmployeeNames,
+            [$prevWeekLastDayEnd, $prevWeekLastDayOfWeek] = $this->extractPreviousWeekLastShiftEnd(
+                $rowsByYearWeekAndStaff[$previousIsoWeek->year][$previousIsoWeek->week][$staffIdString] ?? null,
+                $applyScheduleActualCorrections,
             );
+
+            $validationResult = $this->shiftValidator->validate(
+                draft: new EmployeeWeekDraft($staff->displayName, $targetData['drafts']),
+                knownEmployeeNames: $knownEmployeeNames,
+                isYouth: $resolvedTargetWeek->anyMinorInWeek,
+                previousWeekLastDayEnd: $prevWeekLastDayEnd,
+                previousWeekLastDayOfWeek: $prevWeekLastDayOfWeek,
+            );
+
+            if (
+                !$hasWeekendEntries
+                && (
+                    $targetData['entries'][5]->hasAnyEntry($this->absenceCatalog)
+                    || $targetData['entries'][6]->hasAnyEntry($this->absenceCatalog)
+                    || $targetData['dayStates'][6]['dayEvents'] !== []
+                    || $targetData['dayStates'][7]['dayEvents'] !== []
+                )
+            ) {
+                $hasWeekendEntries = true;
+            }
 
             $rows[] = $this->buildEmployeeWeekView(
                 staff: $staff,
@@ -302,7 +339,7 @@ final readonly class WeekScheduleCalculatorService
                 areaNamesById: $areaNamesById,
                 actor: $actor,
                 facility: $facility,
-                workdays: $workdays,
+                workdays: $allDays,
                 weeklyWorkDaysOverride: $weeklyWorkDaysOverride,
                 extraRowVisible: $extraRowVisible,
                 dayStates: $targetData['dayStates'],
@@ -342,6 +379,8 @@ final readonly class WeekScheduleCalculatorService
             coverageReport: $coverageReport,
             dayEventTemplates: $activeEventTemplates,
             availableYears: $availableYears,
+            hasWeekendEntries: $hasWeekendEntries,
+            requestedShowWeekend: $requestedShowWeekend,
         );
     }
 
@@ -366,32 +405,38 @@ final readonly class WeekScheduleCalculatorService
         ?WeekCoverageReport $coverageReport = null,
         array $dayEventTemplates = [],
         array $availableYears = [],
+        bool $hasWeekendEntries = false,
+        bool $requestedShowWeekend = false,
     ): WeekScheduleView {
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
-        $workdays = $isoWeek->workdays();
+        $allDays = $isoWeek->allDays();
+        $showWeekend = $hasWeekendEntries || $requestedShowWeekend;
 
         $weekdays = [];
-        foreach ($workdays as $index => $date) {
+        foreach ($allDays as $index => $date) {
             $dayNumber = $index + 1;
             $weekdays[] = [
                 'dayOfWeek' => $dayNumber,
                 'shortLabel' => self::WEEKDAY_LABELS[$dayNumber],
                 'dateLabel' => $date->format('d.m.'),
                 'dateIso' => $date->format('Y-m-d'),
+                'isWeekend' => $dayNumber >= 6,
             ];
         }
 
         $monday = $isoWeek->monday();
-        $friday = $isoWeek->friday();
+        $endOfDisplayedWeek = $showWeekend ? $isoWeek->sunday() : $isoWeek->friday();
+        $endShortLabel = $showWeekend ? 'So' : 'Fr';
         $weekRangeLabel = sprintf(
-            'Mo %s - Fr %s',
+            'Mo %s - %s %s',
             $monday->format('d.m.'),
-            $friday->format('d.m.Y'),
+            $endShortLabel,
+            $endOfDisplayedWeek->format('d.m.Y'),
         );
 
         $normalizedNotices = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $normalizedNotices[$day] = trim($facilityDayNotices[$day] ?? '');
         }
 
@@ -445,6 +490,8 @@ final readonly class WeekScheduleCalculatorService
             availableYears: $resolvedAvailableYears,
             activePeriodLabel: $activePeriod->displayLabel,
             cutoffDateLabel: $facility->annualSummaryCutoffDate->formatGerman(),
+            hasWeekendEntries: $hasWeekendEntries,
+            showWeekend: $showWeekend,
         );
     }
 
@@ -490,7 +537,7 @@ final readonly class WeekScheduleCalculatorService
         foreach ($overrideEmployeeInputs as $staffIdString => $overrideInput) {
             $persistedRow = $persistedWeekRows[$staffIdString] ?? null;
             $days = [];
-            for ($day = 1; $day <= 5; ++$day) {
+            for ($day = 1; $day <= 7; ++$day) {
                 $dayInput = $overrideInput->days[$day] ?? null;
                 $persistedDay = $persistedRow?->days[$day] ?? null;
                 if ($dayInput === null) {
@@ -599,7 +646,7 @@ final readonly class WeekScheduleCalculatorService
         bool $applyScheduleActualCorrections = true,
     ): array {
         $entries = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $record = $weekRow?->days[$day] ?? null;
             $isActiveDay = $resolvedWeek->dailyActive[$day];
             $actualFirst = $applyScheduleActualCorrections ? $this->blockRecordToRange($record?->actualBlock1) : null;
@@ -686,7 +733,7 @@ final readonly class WeekScheduleCalculatorService
         $drafts = [];
         $dayStates = [];
 
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $record = $weekRow?->days[$day] ?? null;
             $isActiveDay = $resolvedWeek->dailyActive[$day];
             $firstRange = $this->blockRecordToRange($record?->block1);
@@ -827,7 +874,7 @@ final readonly class WeekScheduleCalculatorService
         $drafts = [];
         $dayStates = [];
 
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             /** @var ?DayScheduleInput $dayInput */
             $dayInput = $input->days[$day] ?? null;
             /** @var ?DayEntryRecord $persistedDay */
@@ -1066,7 +1113,7 @@ final readonly class WeekScheduleCalculatorService
         $dayViews = [];
         $weeklyBreakMinutes = 0;
 
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $state = $dayStates[$day];
             $dayResult = $balanceResult->dailyResults[$day - 1];
             $weeklyBreakMinutes += $dayResult->breakTime->toInt();
@@ -1373,6 +1420,52 @@ final readonly class WeekScheduleCalculatorService
         }
 
         return $ranges;
+    }
+
+    /**
+     * Extracts the latest valid shift end time from the previous week (preferring Sunday=7,
+     * then Saturday=6, then Friday=5) so Monday rest-period validation detects Sunday->Monday conflicts.
+     *
+     * @return array{0: ?TimeOfDay, 1: ?int}
+     */
+    private function extractPreviousWeekLastShiftEnd(
+        ?EmployeeWeekRecord $previousWeekRow,
+        bool $applyScheduleActualCorrections,
+    ): array {
+        if ($previousWeekRow === null) {
+            return [null, null];
+        }
+
+        for ($day = 7; $day >= 5; --$day) {
+            $entry = $previousWeekRow->days[$day] ?? null;
+            if ($entry === null) {
+                continue;
+            }
+
+            $blocks = ($applyScheduleActualCorrections && $entry->actualBlock1 !== null)
+                ? $entry->allActualBlocks()
+                : $entry->allPlannedBlocks();
+
+            $latestMinutes = -1;
+            $latestEnd = null;
+            foreach ($blocks as $block) {
+                $range = $this->blockRecordToRange($block);
+                if ($range === null || !$range->isValid()) {
+                    continue;
+                }
+                $endMinutes = ($range->end->hour * 60) + $range->end->minute;
+                if ($endMinutes > $latestMinutes) {
+                    $latestMinutes = $endMinutes;
+                    $latestEnd = $range->end;
+                }
+            }
+
+            if ($latestEnd !== null) {
+                return [$latestEnd, $day];
+            }
+        }
+
+        return [null, null];
     }
 
     private function mapBreakMode(BreakCalculationSetting $setting): BreakCalculationMode

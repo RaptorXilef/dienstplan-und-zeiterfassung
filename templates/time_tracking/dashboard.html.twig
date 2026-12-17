@@ -246,6 +246,10 @@
                     canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
                 } only %}
 
+                {% include 'time_tracking/_upcoming_schedule_strip.html.twig' with {
+                    upcomingSchedule: dashboard.upcomingScheduleSummary,
+                } only %}
+
                 {% if dashboard.todayRecord is not null %}
                     {% set today = dashboard.todayRecord %}
                     <dl class="punch-detail-list tt-today-metrics">

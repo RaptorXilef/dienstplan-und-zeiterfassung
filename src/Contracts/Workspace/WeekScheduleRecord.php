@@ -31,8 +31,8 @@ final readonly class WeekScheduleRecord
 
         $normalizedNotices = [];
         foreach ($facilityDayNotices as $day => $notice) {
-            if ($day < 1 || $day > 5) {
-                throw new \InvalidArgumentException(sprintf('Facility day notice key must be between 1 and 5, got %d.', $day));
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Facility day notice key must be between 1 and 7, got %d.', $day));
             }
 
             $trimmedNotice = trim($notice);
@@ -44,5 +44,20 @@ final readonly class WeekScheduleRecord
         ksort($normalizedNotices);
         $this->facilityDayNotices = $normalizedNotices;
         $this->employeeRows = $employeeRows;
+    }
+
+    public function hasWeekendEntries(): bool
+    {
+        if (isset($this->facilityDayNotices[6]) || isset($this->facilityDayNotices[7])) {
+            return true;
+        }
+
+        foreach ($this->employeeRows as $row) {
+            if (isset($row->days[6]) || isset($row->days[7])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

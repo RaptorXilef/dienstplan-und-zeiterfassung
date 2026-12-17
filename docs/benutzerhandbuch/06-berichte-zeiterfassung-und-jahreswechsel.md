@@ -18,7 +18,7 @@ Der Berichte-Hub buendelt alle druck- und exportfreundlichen Ansichten an einem 
 
 Der Bereichs-/Etagenplan ist fuer den Aushang in den Gruppen und Etagen optimiert:
 
-- **Klare Bereichs-Gruppierung & Mehrjahres-Navigation:** Zeigt jede Gruppe / Etage als eigenen Block fuer die gewaehlte Kalenderwoche (Mo-Fr). Ueber die Jahres- und KW-Auswahl sowie die Vor-/Zurueck-Pfeile (inkl. Jahresgrenzen-Uebergang z. B. `KW 53/2026 -> KW 01/2027`) sind alle Jahre direkt erreichbar.
+- **Klare Bereichs-Gruppierung & Mehrjahres-Navigation:** Zeigt jede Gruppe / Etage als eigenen Block fuer die gewaehlte Kalenderwoche (standardmaessig kompakt **Mo-Fr** fuer uebersichtliche Aushaenge; sobald fuer die Woche Samstags- oder Sonntagseintraege vorhanden sind oder `?weekend=1` gewaehlt wird, werden **Samstag & Sonntag** automatisch mit eingeblendet). Ueber die Jahres- und KW-Auswahl sowie die Vor-/Zurueck-Pfeile (inkl. Jahresgrenzen-Uebergang z. B. `KW 53/2026 -> KW 01/2027`) sind alle Jahre direkt erreichbar.
 - **Hin- und Her-Springen transparent dargestellt:** Hilft eine Fachkraft ueber ein Tagesereignis `Springen / Aushelfen` in einer anderen Gruppe aus, markiert der Plan den Einsatz kompakt sowohl im Stammbereich (Abgang mit Zielkuerzel) als auch im Zielbereich (Zugang mit Herkunft und Zeitfenster).
 - **Kompaktes Layout & Besetzungs-Uebersicht:** Zeigt kompakte Zeitangaben, Kurznotizen und optional die Besetzungssituation pro Tag. Sensible Krankheitsgruende bleiben in oeffentlichen Aushang-Ansichten datenschutzkonform geschuetzt.
 
@@ -29,7 +29,7 @@ Der Bereichs-/Etagenplan ist fuer den Aushang in den Gruppen und Etagen optimier
 Diese Ansicht erstellt fuer eine einzelne Person einen uebersichtlichen Einsatzplan ueber einen frei waehlbaren Zeitraum (z. B. 2 Wochen, 4 Wochen oder ein ganzer Monat):
 
 - Ideal zum Ausdrucken, Abheften oder schnellen Nachschauen am Smartphone.
-- Listet alle Dienste (inkl. mehrerer Zeitbloecke pro Tag), Tagesereignisse und oeffentlichen Hinweise wochenweise gegliedert auf.
+- Listet alle Dienste (inkl. mehrerer Zeitbloecke pro Tag sowie geplanter Samstags-/Sonntags-Veranstaltungen, sobald Eintraege vorhanden sind), Tagesereignisse und oeffentlichen Hinweise wochenweise gegliedert auf.
 
 ---
 
@@ -40,7 +40,7 @@ Die monatliche Zeiterfassung bereitet einen kompletten Kalendermonat tabellarisc
 - **Freie Jahres- & Monatsauswahl inkl. Stichtags-Uebertrag:** In der Werkzeugleiste lassen sich Jahr und Monat frei waehlen (z. B. Dezember `2026`, Januar `2027`). Der Uebertrag aus den Vormonaten berechnet sich automatisch ab dem Beginn der aktiven Abrechnungsperiode (ab `01.01.` bei Kalenderjahr `31.12.` bzw. ab `01.08.` bei Kita-Jahr `31.07.`, sodass im Kita-Jahr der Uebertrag von Dezember nahtlos in den Januar uebernommen wird).
 - **Dynamischer Monatsstatus:** Zeigt auf einen Blick, ob der Monat vollstaendig geplant/gestempelt ist, noch offene Tage enthaelt oder welche Berechnungsgrundlage (Dienstplan vs. abgerechnete Stempelzeiten) gilt.
 - **Unterstuetzung fuer 3+ Zeitbloecke:** Auch Tage mit drei oder mehr getrennten Arbeitsbloecken werden vollstaendig und sauber formatiert ausgewiesen.
-- **Soll, Ist, Pause & laufender Saldo:** Jeder Tag zeigt Arbeitszeitbloecke, berechnete Pause (inkl. eventueller manueller Korrektur), Tages-Ist, Tages-Soll und Differenz sowie die Monatssumme inklusive uebertragenem Ueberstunden-Saldo.
+- **Soll, Ist, Pause & laufender Saldo (inkl. Wochenend-Veranstaltungen):** Jeder Tag zeigt Arbeitszeitbloecke, berechnete Pause (inkl. eventueller manueller Korrektur), Tages-Ist, Tages-Soll und Differenz sowie die Monatssumme inklusive uebertragenem Ueberstunden-Saldo. Freie Samstage und Sonntage erscheinen kompakt als `Wochenende`; sobald an einem Samstag oder Sonntag ein Dienst geplant, gestempelt oder mit einer Bemerkung versehen wurde, weist die Tabelle vollstaendig Arbeitszeiten, Pausenabzug, `00:00` Soll, Netto-Ist, positive Differenz (`+...`) und den fortgeschriebenen Ueberstunden-Saldo aus (und unterstuetzt ebenso Mitarbeiter- sowie Leitungs-Bemerkungen).
 - **Eigene Mitarbeiter-Bemerkungen vs. Leitungs-Override:**
   - **Mitarbeitende** koennen in ihrer eigenen Monats-Zeiterfassung zu jedem Tag eigene Bemerkungen eintragen (z. B. `"Elternabend nachbereitet"` oder `"Dienstgang Einkauf"`).
   - **Einrichtungsleitung** (bzw. berechtigte Rollen) kann diese Bemerkungen einsehen und bei Bedarf einen offiziellen **Leitungs-Bemerkungstext** ergaenzen bzw. ueberschreiben, der fuer die finale Monatsabrechnung gilt.
@@ -72,7 +72,7 @@ Die Jahreszusammenfassung richtet sich automatisch nach dem wirksamen **Jahresab
 
 Verdichtete Kennzahlen pro Mitarbeiterin und Einrichtung gesamt:
 
-- Ueberstunden-Startsaldo, Perioden-Soll/Ist und **Perioden-Endsaldo**.
+- Ueberstunden-Startsaldo, Perioden-Soll/Ist (inkl. vollstaendig angerechneter Samstags-/Sonntags-Veranstaltungsstunden ohne Erhoehung des Vertrags-Solls) und **Perioden-Endsaldo**.
 - Jahresurlaub (Anspruch + Zusatzurlaub + Vorjahresrest), genommene Tage und **Resturlaub**.
 - **AZV-Tage** und **Regenerationstage (RT)** (Start, genommen, Rest).
 - **Ausfall- und Sonderzaehler** (Bildungsurlaub, Krank, Krank mit Attest, Karenztag, Kindkrank).

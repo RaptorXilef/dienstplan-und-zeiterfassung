@@ -37,6 +37,8 @@ final readonly class AreaScheduleView
         public array $areaGroups,
         public bool $useShortNames = false,
         public array $availableYears = [],
+        public bool $hasWeekendEntries = false,
+        public bool $showWeekend = false,
     ) {
     }
 }

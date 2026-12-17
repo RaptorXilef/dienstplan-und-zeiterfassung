@@ -9,9 +9,10 @@ use App\SharedKernel\Domain\Minutes;
 final readonly class WeeklyCalculationInput
 {
     public const int WORKDAYS_PER_WEEK = 5;
+    public const int DAYS_PER_WEEK = 7;
 
     /**
-     * @param list<DailyShiftEntry> $days Exactly 5 daily entries (Monday to Friday)
+     * @param list<DailyShiftEntry> $days 5 (Monday to Friday) or 7 (Monday to Sunday) daily entries
      */
     public function __construct(
         public int $baseWorkdays,
@@ -31,8 +32,9 @@ final readonly class WeeklyCalculationInput
             throw new \InvalidArgumentException('Contract weekly hours must be a non-negative finite number.');
         }
 
-        if (count($days) !== self::WORKDAYS_PER_WEEK) {
-            throw new \InvalidArgumentException(sprintf('Weekly calculation requires exactly 5 daily entries (Monday-Friday), got %d.', count($days)));
+        $dayCount = count($days);
+        if ($dayCount !== self::WORKDAYS_PER_WEEK && $dayCount !== self::DAYS_PER_WEEK) {
+            throw new \InvalidArgumentException(sprintf('Weekly calculation requires 5 (Monday-Friday) or 7 (Monday-Sunday) daily entries, got %d.', $dayCount));
         }
     }
 }

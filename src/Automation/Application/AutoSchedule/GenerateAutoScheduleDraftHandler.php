@@ -44,6 +44,7 @@ final readonly class GenerateAutoScheduleDraftHandler
             toWeek: $command->toWeek,
             conflictMode: $command->conflictMode,
             allowedAreaIds: $this->accessPolicy->allowedAreaIdsForActor($command->actor),
+            includeWeekend: $command->includeWeekend,
         ));
 
         $weeks = [];

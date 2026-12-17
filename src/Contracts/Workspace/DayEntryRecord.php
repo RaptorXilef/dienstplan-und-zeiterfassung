@@ -52,8 +52,8 @@ final readonly class DayEntryRecord
         array $actualAdditionalBlocks = [],
         ?string $employeeTimesheetNote = null,
     ) {
-        if ($dayOfWeek < 1 || $dayOfWeek > 5) {
-            throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 5, got %d.', $dayOfWeek));
+        if ($dayOfWeek < 1 || $dayOfWeek > 7) {
+            throw new \InvalidArgumentException(sprintf('Day of week must be between 1 and 7, got %d.', $dayOfWeek));
         }
 
         if (!is_finite($manualOvertimeCorrectionDecimal) || $manualOvertimeCorrectionDecimal < -100.0 || $manualOvertimeCorrectionDecimal > 100.0) {

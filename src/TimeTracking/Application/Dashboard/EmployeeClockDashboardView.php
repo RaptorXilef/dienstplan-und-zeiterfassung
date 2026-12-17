@@ -7,6 +7,7 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\TimeTracking\EmployeeUpcomingScheduleSummary;
 use App\TimeTracking\Application\View\TimeRecordView;
 use App\TimeTracking\Domain\CheckInBillingPrompt;
 use App\TimeTracking\Domain\CheckOutBillingPrompt;
@@ -58,6 +59,7 @@ final readonly class EmployeeClockDashboardView
         public array $earlyCheckInReasonPresets = TimeTrackingReasonPresets::EARLY_CHECK_IN,
         public array $lateCheckOutReasonPresets = TimeTrackingReasonPresets::LATE_CHECK_OUT,
         public array $sameDayAdjustmentReasonPresets = TimeTrackingReasonPresets::SAME_DAY_ADJUSTMENT,
+        public ?EmployeeUpcomingScheduleSummary $upcomingScheduleSummary = null,
     ) {
     }
 }

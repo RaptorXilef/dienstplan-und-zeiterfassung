@@ -227,6 +227,36 @@
   .schedule-day-cell {
     min-width: 10.5rem;
     display: table-cell;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-weekend-header {
+    background-color: color-mix(in srgb, var(--color-primary) 9%, var(--color-bg));
+    color: var(--color-primary);
+  }
+
+  .schedule-weekend-col {
+    background-color: color-mix(in srgb, var(--color-primary) 3%, var(--color-surface));
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-weekend-optin {
+    font-size: 0.84rem;
+    color: var(--color-muted);
+    padding: 0.35rem 0.6rem;
+    border: 1px dashed color-mix(in srgb, var(--color-primary) 38%, var(--color-border));
+    border-radius: var(--radius-md);
+    background-color: color-mix(in srgb, var(--color-primary) 4%, var(--color-surface));
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .schedule-cell-absence-sick {

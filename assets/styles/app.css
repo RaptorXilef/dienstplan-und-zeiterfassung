@@ -2187,6 +2187,65 @@
     }
   }
 
+  .punch-schedule-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+  }
+
+  .punch-schedule-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    padding: 0.95rem 1.05rem;
+    border: 1px solid color-mix(in srgb, var(--color-border) 85%, transparent);
+    border-radius: calc(var(--radius-md) + 0.1rem);
+    background-color: color-mix(in srgb, var(--color-bg) 55%, var(--color-surface));
+  }
+
+  .punch-schedule-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.3rem 0.65rem;
+  }
+
+  .punch-schedule-date {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .punch-schedule-time {
+    font-size: clamp(1.05rem, 1.5vw, 1.25rem);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+    line-height: 1.25;
+  }
+
+  .punch-schedule-empty {
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--color-muted);
+  }
+
+  .punch-schedule-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.5rem;
+    font-size: 0.82rem;
+    color: var(--color-muted);
+  }
+
+  .punch-schedule-intervening {
+    font-size: 0.8rem;
+    margin-top: 0.1rem;
+  }
+
   .kiosk-punch-secondary {
     display: flex;
     flex-wrap: wrap;
@@ -2252,6 +2311,10 @@
 
     .punch-metrics-bar {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .punch-schedule-strip {
+      grid-template-columns: 1fr;
     }
 
     .punch-metric-item {

@@ -256,4 +256,64 @@ final class WeeklyBalanceCalculatorTest extends TestCase
         self::assertSame(1, $result->annualCounters->krank);
         self::assertSame(0, $result->dailyResults[4]->breakTime->value);
     }
+
+    public function testSaturdayKitaSommerfestAddsToActualAndOvertimeWithoutInflatingWeeklyTarget(): void
+    {
+        // Full-time 40h/5d employee works Mo-Fr 8h net (08:00-16:30 = 8:30 gross - 30m break = 8:00 net)
+        // + Saturday Kita Sommerfest 09:00-14:00 (5:00 gross, <= 6h -> 0m break = 5:00 net).
+        // Weekly Soll MUST remain 40:00h (2400 min), Ist = 45:00h (2700 min), Ueberstunden = +5:00h (+300 min).
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('09:00', '14:00'), note: 'Kita Sommerfest'),
+                new DailyShiftEntry(),
+            ],
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertFalse($result->isEmptyWeek);
+        self::assertSame(5, $result->effectiveWorkdays);
+        self::assertSame(0, $result->dailyTargets[5]->value);
+        self::assertSame(0, $result->dailyTargets[6]->value);
+        self::assertSame(0, $result->dailyResults[5]->breakTime->value);
+        self::assertSame(300, $result->dailyResults[5]->netTime->value);
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2700, $result->weeklyActual->value);
+        self::assertSame(300, $result->weeklyDelta->value);
+        self::assertSame(300, $result->newOvertimeBalance->value);
+    }
+
+    public function testSaturdayShiftOverSixHoursDeductsStatutoryArbZgBreak(): void
+    {
+        // Saturday 08:00-15:00 (7:00 raw) -> 30m statutory ArbZG break -> 6:30 net (390 min)
+        $input = new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30')),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '15:00'), note: 'Tag der offenen Tuer'),
+                new DailyShiftEntry(),
+            ],
+        );
+
+        $result = $this->calculator->calculate($input);
+
+        self::assertSame(30, $result->dailyResults[5]->automaticBreakTime->value);
+        self::assertSame(30, $result->dailyResults[5]->breakTime->value);
+        self::assertSame(390, $result->dailyResults[5]->netTime->value);
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2790, $result->weeklyActual->value);
+        self::assertSame(390, $result->weeklyDelta->value);
+    }
 }

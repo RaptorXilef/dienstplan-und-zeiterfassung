@@ -14,6 +14,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
+use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
@@ -398,7 +399,22 @@ final readonly class AutomationConfigService
             if (!$this->accessPolicy->isStaffEditableByActor($actor, $staff)) {
                 continue;
             }
-            $capturedRows[] = $row;
+            // Weekly templates capture Monday-Friday only; weekend event shifts remain manual.
+            $weekdayOnlyDays = [];
+            foreach ($row->days as $dayOfWeek => $dayEntry) {
+                if ($dayOfWeek >= 1 && $dayOfWeek <= 5) {
+                    $weekdayOnlyDays[$dayOfWeek] = $dayEntry;
+                }
+            }
+            if ($weekdayOnlyDays === [] && $row->weeklyWorkDaysOverride === null) {
+                continue;
+            }
+            $capturedRows[] = new EmployeeWeekRecord(
+                staffId: $row->staffId,
+                days: $weekdayOnlyDays,
+                weeklyWorkDaysOverride: $row->weeklyWorkDaysOverride,
+                extraRowVisible: $row->extraRowVisible,
+            );
         }
 
         $template = new WeekTemplateRecord(

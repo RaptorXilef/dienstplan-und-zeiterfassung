@@ -216,7 +216,7 @@ final readonly class AnnualWorkspaceProjectionService
             /** @var array<int, list<ShiftBlockRecord>> $displayAdditionalBlocks */
             $displayAdditionalBlocks = [];
 
-            for ($day = 1; $day <= 5; ++$day) {
+            for ($day = 1; $day <= 7; ++$day) {
                 $date = $isoWeek->weekday($day);
                 $isoDate = $date->format('Y-m-d');
                 $dayRecord = $employeeRow?->days[$day] ?? null;
@@ -286,7 +286,7 @@ final readonly class AnnualWorkspaceProjectionService
             $totalNetMinutes += $weekResult->weeklyActual->toInt();
             $weeklyResults[$weekNumber] = $weekResult;
 
-            for ($day = 1; $day <= 5; ++$day) {
+            for ($day = 1; $day <= 7; ++$day) {
                 $index = $day - 1;
                 $date = $isoWeek->weekday($day);
                 $isoDate = $date->format('Y-m-d');

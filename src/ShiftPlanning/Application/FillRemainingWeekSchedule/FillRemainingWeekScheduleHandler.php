@@ -139,6 +139,7 @@ final readonly class FillRemainingWeekScheduleHandler
             snapshot: $draftSnapshot,
             weekNumber: $query->weekNumber,
             allowedAreaIds: $allowedAreaIds,
+            includeWeekend: $query->includeWeekend,
         );
 
         // Merge filled week into in-memory snapshot for full metric, rolling balance, and validation calculation
@@ -165,6 +166,7 @@ final readonly class FillRemainingWeekScheduleHandler
             isDirty: $resolved['isDirty'],
             snapshotsByYear: $snapshotsByYear,
             availableYears: $resolved['availableYears'],
+            requestedShowWeekend: $query->requestedShowWeekend || $query->includeWeekend,
         );
 
         $summaryMessage = $fillResult->assignedShiftsCount > 0
@@ -198,7 +200,7 @@ final readonly class FillRemainingWeekScheduleHandler
     {
         $normalized = [];
         foreach ($rawNotices as $day => $notice) {
-            if ($day < 1 || $day > 5) {
+            if ($day < 1 || $day > 7) {
                 throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d fuer Tagesinfo.', $day));
             }
 
@@ -225,7 +227,7 @@ final readonly class FillRemainingWeekScheduleHandler
 
         /** @var array<int, DayEntryRecord> $days */
         $days = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $dayInput = $input->days[$day] ?? null;
             $existingDay = $existingRow?->days[$day] ?? null;
 

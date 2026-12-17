@@ -19,5 +19,6 @@ interface AutoScheduleFillPortInterface
         WorkspaceSnapshot $snapshot,
         int $weekNumber,
         array $allowedAreaIds = [],
+        bool $includeWeekend = false,
     ): AutoScheduleFillResult;
 }

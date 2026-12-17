@@ -148,6 +148,15 @@ final readonly class LiveDayWorkSummaryCalculator
                 $plannedShift->block2EndMinute,
             );
         }
+        foreach ($plannedShift->additionalBlocks as $extra) {
+            $windowLabel .= sprintf(
+                ', %02d:%02d - %02d:%02d',
+                $extra['startHour'],
+                $extra['startMinute'],
+                $extra['endHour'],
+                $extra['endMinute'],
+            );
+        }
 
         $firstStart = new TimeOfDay($plannedShift->block1StartHour, $plannedShift->block1StartMinute);
         $firstEnd = new TimeOfDay($plannedShift->block1EndHour, $plannedShift->block1EndMinute);
@@ -162,6 +171,15 @@ final readonly class LiveDayWorkSummaryCalculator
             }
         }
 
+        $additionalBlocks = [];
+        foreach ($plannedShift->additionalBlocks as $extra) {
+            $extraStart = new TimeOfDay($extra['startHour'], $extra['startMinute']);
+            $extraEnd = new TimeOfDay($extra['endHour'], $extra['endMinute']);
+            if ($extraEnd->isAfter($extraStart)) {
+                $additionalBlocks[] = new TimeRange($extraStart, $extraEnd);
+            }
+        }
+
         $plannedGrossMinutes = $plannedShift->plannedDurationMinutes();
         if ($plannedGrossMinutes <= 0) {
             return [$windowLabel, 0, 0];
@@ -173,6 +191,7 @@ final readonly class LiveDayWorkSummaryCalculator
             isYouth: $isMinor,
             mode: $breakMode,
             note: $plannedShift->dayNote,
+            additionalBlocks: $additionalBlocks,
         )->totalBreak->toInt();
 
         $plannedTargetNetMinutes = max(0, $plannedGrossMinutes - $plannedBreakMinutes);

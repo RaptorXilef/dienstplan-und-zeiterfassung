@@ -124,8 +124,9 @@ final readonly class StaffEmploymentResolver
         $anyMinor = false;
         $firstActiveWorkDays = null;
         $distinctSignatures = [];
+        $weekdayWeeklyHoursSum = 0.0;
 
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $dayDate = $monday->modify(sprintf('+%d days', $day - 1));
             $reason = $this->inactiveReasonOnDate($staff, $dayDate, false);
             $maskedReason = $this->inactiveReasonOnDate($staff, $dayDate, true);
@@ -139,22 +140,29 @@ final readonly class StaffEmploymentResolver
             $dailyMaskedInactiveReason[$day] = $maskedReason;
             $dailyContracts[$day] = $contract;
             $dailyWeeklyHours[$day] = $isActive ? $contract->weeklyHours : 0.0;
-            $dailyTargetNetMinutes[$day] = $isActive
+            // Weekend days (Sat/Sun) never inflate a Mo-Fr employee's contract target.
+            $dailyTargetNetMinutes[$day] = ($isActive && $day <= 5)
                 ? Minutes::fromDecimalHours($contract->targetNetHoursForWeekday($day))->value
                 : 0;
             $dailyIsMinor[$day] = $isMinor;
 
+            if ($day <= 5) {
+                $weekdayWeeklyHoursSum += $dailyWeeklyHours[$day];
+            }
+
             if ($isActive) {
                 $anyActive = true;
-                $firstActiveWorkDays ??= $contract->weeklyWorkDays;
-                $distinctSignatures[sprintf('%.2f:%d:%s', $contract->weeklyHours, $contract->weeklyWorkDays, $contract->distributionMode->value)] = true;
+                if ($day <= 5) {
+                    $firstActiveWorkDays ??= $contract->weeklyWorkDays;
+                    $distinctSignatures[sprintf('%.2f:%d:%s', $contract->weeklyHours, $contract->weeklyWorkDays, $contract->distributionMode->value)] = true;
+                }
             }
             if ($isMinor) {
                 $anyMinor = true;
             }
         }
 
-        $averageWeeklyHours = round(array_sum($dailyWeeklyHours) / 5.0, 2);
+        $averageWeeklyHours = round($weekdayWeeklyHoursSum / 5.0, 2);
 
         return new ResolvedWeekContract(
             dailyActive: $dailyActive,

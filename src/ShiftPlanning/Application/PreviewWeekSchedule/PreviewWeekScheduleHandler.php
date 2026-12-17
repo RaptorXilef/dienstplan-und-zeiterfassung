@@ -73,7 +73,7 @@ final readonly class PreviewWeekScheduleHandler
         if ($query->facilityDayNotices !== null) {
             $normalizedNotices = [];
             foreach ($query->facilityDayNotices as $day => $notice) {
-                if ($day < 1 || $day > 5) {
+                if ($day < 1 || $day > 7) {
                     throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d fuer Tagesinfo.', $day));
                 }
 
@@ -126,6 +126,7 @@ final readonly class PreviewWeekScheduleHandler
             overrideEmployeeInputs: $overrideInputs,
             snapshotsByYear: $resolved['snapshotsByYear'],
             availableYears: $resolved['availableYears'],
+            requestedShowWeekend: $query->requestedShowWeekend,
         );
     }
 }

@@ -75,9 +75,6 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
             }
 
             $dayOfWeek = (int) $date->format('N');
-            if ($dayOfWeek > 5) {
-                continue;
-            }
 
             $isoWeek = IsoWeek::fromDate($date);
             if ($isoWeek->year !== $command->year) {

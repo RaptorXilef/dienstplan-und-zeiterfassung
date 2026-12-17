@@ -17,6 +17,7 @@ final readonly class LoadWeekScheduleQuery
         public AuthenticatedActorInterface $actor,
         public ?AreaId $areaId = null,
         public ?int $requestedDetailLevel = null,
+        public bool $requestedShowWeekend = false,
     ) {
     }
 }

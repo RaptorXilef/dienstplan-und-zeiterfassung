@@ -86,22 +86,22 @@
       "@putenv XDEBUG_MODE=off",
       "@php bin/paratest --processes=4 --no-coverage"
     ],
-    "test:8": [
+    "test-8": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
       "@php bin/paratest --processes=8 --no-coverage"
     ],
-    "test:single": [
+    "test-single": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
       "@php bin/phpunit --no-coverage"
     ],
-    "test:debug": [
+    "test-debug": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=debug",
       "@php bin/phpunit --order-by=defects --stop-on-defect"
     ],
-    "test:coverage": [
+    "test-coverage": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=coverage",
       "@php bin/paratest --processes=12"
@@ -110,21 +110,21 @@
     "deptrac": "deptrac analyse --config-file=deptrac.yaml",
     "cs-check": "php-cs-fixer fix --dry-run --diff",
     "cs-fix": "php-cs-fixer fix",
-    "rector:check": [
+    "rector-check": [
       "Composer\\Config::disableProcessTimeout",
       "rector process --dry-run"
     ],
-    "rector:fix": [
+    "rector-fix": [
       "Composer\\Config::disableProcessTimeout",
       "rector process"
     ],
-    "lint:twig": "php bin/console lint:twig templates",
-    "lint:yaml": "php bin/console lint:yaml config --parse-tags",
-    "lint:container": "php bin/console lint:container",
-    "db:migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
-    "db:migrate:dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
-    "db:migrate:status": "php bin/console doctrine:migrations:status",
-    "cache:clear": "php bin/console cache:clear"
+    "lint-twig": "php bin/console lint:twig templates",
+    "lint-yaml": "php bin/console lint:yaml config --parse-tags",
+    "lint-container": "php bin/console lint:container",
+    "db-migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
+    "db-migrate-dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
+    "db-migrate-status": "php bin/console doctrine:migrations:status",
+    "cache-clear": "php bin/console cache:clear"
   },
   "extra": {
     "symfony": {

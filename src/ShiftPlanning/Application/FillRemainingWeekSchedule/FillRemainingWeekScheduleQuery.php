@@ -24,6 +24,8 @@ final readonly class FillRemainingWeekScheduleQuery
         public array $employeeRows = [],
         public ?AreaId $filterAreaId = null,
         public ?int $requestedDetailLevel = null,
+        public bool $includeWeekend = false,
+        public bool $requestedShowWeekend = false,
     ) {
     }
 }

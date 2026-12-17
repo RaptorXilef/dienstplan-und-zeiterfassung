@@ -49,13 +49,13 @@ final readonly class StaffingRuleRecord
 
         $normalizedWeekdays = [];
         foreach ($weekdays as $day) {
-            if ($day < 1 || $day > 5) {
-                throw new \InvalidArgumentException(sprintf('Wochentag muss zwischen 1 und 5 liegen, erhalten: %d.', $day));
+            if ($day < 1 || $day > 7) {
+                throw new \InvalidArgumentException(sprintf('Wochentag muss zwischen 1 und 7 liegen, erhalten: %d.', $day));
             }
             $normalizedWeekdays[$day] = $day;
         }
         if ($normalizedWeekdays === []) {
-            throw new \InvalidArgumentException('Mindestens ein Wochentag (Mo-Fr) muss ausgewaehlt sein.');
+            throw new \InvalidArgumentException('Mindestens ein Wochentag (Mo-So) muss ausgewaehlt sein.');
         }
         ksort($normalizedWeekdays);
 

@@ -6,6 +6,9 @@ namespace App\Contracts\TimeTracking;
 
 final readonly class PlannedShiftForDay
 {
+    /**
+     * @param list<array{startHour: int, startMinute: int, endHour: int, endMinute: int}> $additionalBlocks
+     */
     public function __construct(
         public string $date,
         public int $block1StartHour,
@@ -17,6 +20,7 @@ final readonly class PlannedShiftForDay
         public ?int $block2EndHour = null,
         public ?int $block2EndMinute = null,
         public ?string $dayNote = null,
+        public array $additionalBlocks = [],
     ) {
     }
 
@@ -40,6 +44,12 @@ final readonly class PlannedShiftForDay
 
     public function formatFinalEnd(): string
     {
+        if ($this->additionalBlocks !== []) {
+            $last = $this->additionalBlocks[count($this->additionalBlocks) - 1];
+
+            return sprintf('%02d:%02d', $last['endHour'], $last['endMinute']);
+        }
+
         if ($this->hasSecondBlock()) {
             return sprintf('%02d:%02d', $this->block2EndHour, $this->block2EndMinute);
         }
@@ -59,6 +69,15 @@ final readonly class PlannedShiftForDay
                 $this->block2EndMinute,
             );
         }
+        foreach ($this->additionalBlocks as $extra) {
+            $summary .= sprintf(
+                ', %02d:%02d-%02d:%02d',
+                $extra['startHour'],
+                $extra['startMinute'],
+                $extra['endHour'],
+                $extra['endMinute'],
+            );
+        }
 
         return $summary;
     }
@@ -73,8 +92,14 @@ final readonly class PlannedShiftForDay
 
     public function plannedEndDateTime(\DateTimeZone $timezone): \DateTimeImmutable
     {
-        $endHour = $this->hasSecondBlock() ? $this->block2EndHour : $this->block1EndHour;
-        $endMinute = $this->hasSecondBlock() ? $this->block2EndMinute : $this->block1EndMinute;
+        if ($this->additionalBlocks !== []) {
+            $last = $this->additionalBlocks[count($this->additionalBlocks) - 1];
+            $endHour = $last['endHour'];
+            $endMinute = $last['endMinute'];
+        } else {
+            $endHour = $this->hasSecondBlock() ? $this->block2EndHour : $this->block1EndHour;
+            $endMinute = $this->hasSecondBlock() ? $this->block2EndMinute : $this->block1EndMinute;
+        }
 
         return new \DateTimeImmutable(
             sprintf('%s %02d:%02d:00', $this->date, $endHour, $endMinute),
@@ -84,21 +109,27 @@ final readonly class PlannedShiftForDay
 
     public function plannedDurationMinutes(): int
     {
-        $block1Minutes = max(
+        $totalMinutes = max(
             0,
             ($this->block1EndHour * 60 + $this->block1EndMinute) - ($this->block1StartHour * 60 + $this->block1StartMinute),
         );
 
-        if (!$this->hasSecondBlock()) {
-            return $block1Minutes;
+        if ($this->hasSecondBlock()) {
+            $totalMinutes += max(
+                0,
+                (($this->block2EndHour ?? 0) * 60 + ($this->block2EndMinute ?? 0))
+                - (($this->block2StartHour ?? 0) * 60 + ($this->block2StartMinute ?? 0)),
+            );
         }
 
-        $block2Minutes = max(
-            0,
-            (($this->block2EndHour ?? 0) * 60 + ($this->block2EndMinute ?? 0))
-            - (($this->block2StartHour ?? 0) * 60 + ($this->block2StartMinute ?? 0)),
-        );
+        foreach ($this->additionalBlocks as $extra) {
+            $totalMinutes += max(
+                0,
+                ($extra['endHour'] * 60 + $extra['endMinute'])
+                - ($extra['startHour'] * 60 + $extra['startMinute']),
+            );
+        }
 
-        return $block1Minutes + $block2Minutes;
+        return $totalMinutes;
     }
 }

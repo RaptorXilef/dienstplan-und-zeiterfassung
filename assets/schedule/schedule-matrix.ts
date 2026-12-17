@@ -505,6 +505,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
   const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
   const fillRemainingButton = root.querySelector<HTMLButtonElement>('[data-schedule-fill-remaining]');
+  const fillIncludeWeekendCheckbox = root.querySelector<HTMLInputElement>('[data-schedule-fill-include-weekend]');
+  const weekendToggleButton = root.querySelector<HTMLButtonElement>('[data-weekend-toggle]');
+  const weekendOptInWrap = root.querySelector<HTMLElement>('[data-weekend-optin-wrap]');
   const toastRegion = root.querySelector<HTMLElement>('[data-toast-region]');
   const dirtyBanner = root.querySelector<HTMLElement>('[data-dirty-banner]');
   const yearSelect = root.querySelector<HTMLSelectElement>('[data-year-select]');
@@ -525,6 +528,99 @@ export function initScheduleMatrix(root: HTMLElement): void {
   let previewTimerId: number | null = null;
   let previewRequestCounter = 0;
   let pendingNavigationAction: (() => void) | null = null;
+  let isWeekendVisible = root.dataset.showWeekend === '1';
+  let hasServerWeekendEntries = root.dataset.hasWeekendEntries === '1';
+
+  function hasDomWeekendInputs(): boolean {
+    const weekendNoticeInputs = root.querySelectorAll<HTMLInputElement>(
+      '[data-facility-notice-day="6"], [data-facility-notice-day="7"]'
+    );
+    for (const input of weekendNoticeInputs) {
+      if (input.value.trim() !== '') {
+        return true;
+      }
+    }
+
+    const weekendCells = root.querySelectorAll<HTMLElement>(
+      '[data-day-cell][data-day="6"], [data-day-cell][data-day="7"]'
+    );
+    for (const cell of weekendCells) {
+      const startVal = cell.querySelector<HTMLInputElement>('[data-field="block1Start"]')?.value.trim() ?? '';
+      const endVal = cell.querySelector<HTMLInputElement>('[data-field="block1End"]')?.value.trim() ?? '';
+      const noteVal = cell.querySelector<HTMLInputElement>('[data-field="dayNote"]')?.value.trim() ?? '';
+      if (startVal !== '' || endVal !== '' || noteVal !== '') {
+        return true;
+      }
+      const detailState = readCellDetailState(cell);
+      if (
+        detailState.block2Start !== '' ||
+        detailState.block2End !== '' ||
+        detailState.additionalBlocks.length > 0 ||
+        detailState.actualBlock1Start !== '' ||
+        detailState.actualBlock1End !== '' ||
+        detailState.dayEvents.length > 0 ||
+        detailState.manualBreakCorrectionMinutes !== 0 ||
+        detailState.manualOvertimeCorrectionDecimal !== 0 ||
+        detailState.manualOvertimeCorrectionMinutes !== 0
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  function syncWeekendVisibility(): void {
+    const hasEntries = hasServerWeekendEntries || hasDomWeekendInputs();
+    if (hasEntries) {
+      isWeekendVisible = true;
+    }
+
+    root.dataset.showWeekend = isWeekendVisible ? '1' : '0';
+    root.dataset.hasWeekendEntries = hasEntries ? '1' : '0';
+
+    const weekendColumns = root.querySelectorAll<HTMLElement>('[data-weekend-col]');
+    for (const col of weekendColumns) {
+      col.hidden = !isWeekendVisible;
+    }
+
+    if (weekendOptInWrap) {
+      weekendOptInWrap.hidden = !isWeekendVisible;
+    }
+
+    if (!isWeekendVisible && fillIncludeWeekendCheckbox) {
+      fillIncludeWeekendCheckbox.checked = false;
+    }
+
+    if (weekendToggleButton) {
+      weekendToggleButton.setAttribute('aria-pressed', isWeekendVisible ? 'true' : 'false');
+      weekendToggleButton.disabled = hasEntries;
+      if (hasEntries) {
+        weekendToggleButton.textContent = 'Wochenende (Sa/So) aktiv';
+        weekendToggleButton.title = 'Diese Woche enthaelt Wochenend-Eintraege und zeigt Sa/So automatisch an.';
+      } else if (isWeekendVisible) {
+        weekendToggleButton.textContent = 'Wochenende ausblenden';
+        weekendToggleButton.removeAttribute('title');
+      } else {
+        weekendToggleButton.textContent = 'Wochenende (Sa/So) einblenden';
+        weekendToggleButton.removeAttribute('title');
+      }
+    }
+  }
+
+  if (weekendToggleButton) {
+    weekendToggleButton.addEventListener('click', () => {
+      if (hasServerWeekendEntries || hasDomWeekendInputs()) {
+        isWeekendVisible = true;
+        syncWeekendVisibility();
+        return;
+      }
+      isWeekendVisible = !isWeekendVisible;
+      syncWeekendVisibility();
+    });
+  }
+
+  syncWeekendVisibility();
 
   // Apply initial keyword colors from server-rendered data attributes (no inline style in Twig)
   const tintedElements = root.querySelectorAll<HTMLElement>('[data-note-color]');
@@ -693,7 +789,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       const dayCells = rowElement.querySelectorAll<HTMLElement>('[data-day-cell]');
       for (const cell of dayCells) {
         const dayOfWeek = Number.parseInt(cell.dataset.day ?? '0', 10);
-        if (dayOfWeek < 1 || dayOfWeek > 5) {
+        if (dayOfWeek < 1 || dayOfWeek > 7) {
           continue;
         }
 
@@ -764,6 +860,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       selectedAreaId: selectedAreaId !== '' ? selectedAreaId : null,
       detailLevel,
       rows,
+      showWeekend: isWeekendVisible,
     };
 
     if (canEditNotices) {
@@ -812,7 +909,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
 
     // Per-day metrics & note tint
-    for (let day = 1; day <= 5; day += 1) {
+    for (let day = 1; day <= 7; day += 1) {
       const dayDto: DayScheduleDto | undefined = rowDto.days[String(day)];
       if (!dayDto) {
         continue;
@@ -973,6 +1070,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
       3: 'Mi',
       4: 'Do',
       5: 'Fr',
+      6: 'Sa',
+      7: 'So',
     };
 
     const findingsByDay: Record<number, DayRuleCoverageFindingDto[]> = {
@@ -981,6 +1080,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
       3: [],
       4: [],
       5: [],
+      6: [],
+      7: [],
     };
     for (const finding of report.findings) {
       const bucket = findingsByDay[finding.dayOfWeek];
@@ -992,12 +1093,19 @@ export function initScheduleMatrix(root: HTMLElement): void {
     const grid = document.createElement('div');
     grid.className = 'coverage-days-grid';
 
-    for (let day = 1; day <= 5; day += 1) {
+    for (let day = 1; day <= 7; day += 1) {
       const dayMeta = report.dayStatuses[String(day)] ?? { status: 'optimal', label: 'Optimal' };
       const dayFindings = findingsByDay[day] ?? [];
+      const isWeekendDay = day >= 6;
 
       const card = document.createElement('div');
-      card.className = `coverage-day-card coverage-day-${dayMeta.status}`;
+      card.className = `coverage-day-card coverage-day-${dayMeta.status}${isWeekendDay ? ' schedule-weekend-col' : ''}`;
+      if (isWeekendDay) {
+        card.dataset.weekendCol = '';
+        if (!isWeekendVisible && dayFindings.length === 0) {
+          card.hidden = true;
+        }
+      }
 
       const header = document.createElement('div');
       header.className = 'coverage-day-header';
@@ -1083,6 +1191,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
       3: 'Mi',
       4: 'Do',
       5: 'Fr',
+      6: 'Sa',
+      7: 'So',
     };
 
     const titleEl = coverageWarningBanner.querySelector<HTMLElement>('[data-coverage-warning-title]');
@@ -1120,7 +1230,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
         continue;
       }
 
-      for (let day = 1; day <= 5; day += 1) {
+      for (let day = 1; day <= 7; day += 1) {
         const dayDto: DayScheduleDto | undefined = rowDto.days[String(day)];
         if (!dayDto) {
           continue;
@@ -1156,11 +1266,18 @@ export function initScheduleMatrix(root: HTMLElement): void {
   }
 
   function applyScheduleResponse(schedule: WeekScheduleDto): void {
+    if (schedule.hasWeekendEntries !== undefined) {
+      hasServerWeekendEntries = schedule.hasWeekendEntries;
+    }
+    if (schedule.showWeekend) {
+      isWeekendVisible = true;
+    }
     for (const rowDto of schedule.rows) {
       updateRowFromServer(rowDto);
     }
     renderCoverageReport(schedule.coverageReport);
     renderCoverageWarningBanner(schedule.coverageReport);
+    syncWeekendVisibility();
   }
 
   async function runPreview(): Promise<void> {
@@ -1299,6 +1416,8 @@ export function initScheduleMatrix(root: HTMLElement): void {
     setStatus('previewing', 'Ergaenze offene Dienste...');
 
     try {
+      const fillPayload = collectPayload();
+      fillPayload.includeWeekend = fillIncludeWeekendCheckbox?.checked ?? false;
       const response = await fetch(fillRemainingUrl, {
         method: 'POST',
         headers: {
@@ -1306,7 +1425,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
           Accept: 'application/json',
           'X-CSRF-Token': csrfToken,
         },
-        body: JSON.stringify(collectPayload()),
+        body: JSON.stringify(fillPayload),
       });
 
       const data: unknown = await response.json();

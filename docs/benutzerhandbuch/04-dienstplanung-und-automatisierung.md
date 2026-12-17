@@ -6,7 +6,17 @@ Dieses Kapitel erklaert die taegliche Dienstplanung in der interaktiven Wochen-P
 
 ## 1. Die Wochen-Planungsmatrix (`/facilities/{facilityId}/schedule/{year}/{week}`)
 
-Die Planungsmatrix zeigt alle aktiven Mitarbeitenden (gruppiert nach Bereichen) fuer eine Kalenderwoche von **Montag bis Freitag** inklusive Einrichtungs-Tageshinweisen (z. B. `Feiertag`, `Frei`, `Schliesstag`).
+Die Planungsmatrix zeigt alle aktiven Mitarbeitenden (gruppiert nach Bereichen) fuer eine Kalenderwoche standardmaessig uebersichtlich von **Montag bis Freitag** inklusive Einrichtungs-Tageshinweisen (z. B. `Feiertag`, `Frei`, `Schliesstag`). Fuer besondere Kita-Termine am Wochenende (z. B. Sommerfest, Laternenfest, Tag der offenen Tuer) lassen sich **Samstag und Sonntag** optional pro Woche einblenden.
+
+### Optionale Wochenend-Planung (Samstag & Sonntag) fuer Kita-Veranstaltungen
+
+Regulaere Kita-Wochen bleiben bewusst schlank und uebersichtlich auf **Montag bis Freitag** beschraenkt. Fuer die wenigen Wochen im Jahr mit Wochenend-Veranstaltungen gilt ein strikt **manuell-zuerst** aufgebautes Konzept:
+
+- **Toolbar-Schalter "Wochenende (Sa/So) einblenden":** Direkt in der Werkzeugleiste der Wochenmatrix koennen Planerinnen fuer die aktuelle Kalenderwoche per Klick die Spalten **Samstag** und **Sonntag** einblenden (mit dezenter Wochenend-Farbtoenung im Tabellenkopf). Solange in der Woche keine Samstags- oder Sonntagseintraege gespeichert wurden, koennen die Spalten ueber **"Wochenende ausblenden"** jederzeit wieder verborgen werden.
+- **Automatisches Einblenden bei vorhandenen Eintraegen:** Sobald fuer eine Kalenderwoche mindestens eine Schicht, eine Notiz, ein Tagesereignis oder ein Einrichtungs-Tageshinweis an Samstag oder Sonntag existiert, oeffnet sich die Woche automatisch mit eingeblendeten Sa/So-Spalten und haelt diese sichtbar, damit niemals geplante Wochenenddienste versehentlich verborgen bleiben.
+- **Voller Funktionsumfang wie Mo-Fr:** Live-Vorschau (`/preview`), Speichern (`/save`), 3+ Zeitbloecke im Tagesdetails-Dialog, strukturierte Tagesereignisse, Mehrfach-Notizen mit `|`, Einrichtungs-Tageshinweise sowie die Live-Besetzungsampel funktionieren an Samstag und Sonntag identisch zu Montag bis Freitag.
+- **Exakte Arbeitszeit- und Ueberstundenlogik (kein kuenstliches Aufblaehen des Wochen-Solls):** Ein Samstags- oder Sonntagsdienst erhoeht das vertragliche Wochen-Soll einer Mo-Fr-Mitarbeiterin **nicht**. Das Tages-Soll an Samstag und Sonntag betraegt `00:00 h`; die dort geleisteten Netto-Stunden (nach automatischem Abzug der gesetzlichen Pause nach ArbZG bzw. JArbSchG) werden vollstaendig dem Wochen-Ist gutgeschrieben und fliessen direkt als **Ueberstunden / Freizeitausgleich** in den laufenden Saldo ein (z. B. 40h-Kraft arbeitet Mo-Fr 40h plus Samstag Sommerfest `09:00-14:00` = `5:00 h` ohne Pausenabzug -> Wochen-Soll `40:00 h`, Wochen-Ist `45:00 h`, Saldo `+05:00 h`).
+- **Uebergreifende Ruhezeitpruefung (11h ArbZG / 12h JArbSchG):** `ShiftValidator` prueft bei Wochenenddiensten automatisch die gesetzliche Mindestruhezeit ueber alle Tagesgrenzen hinweg - einschliesslich **Freitag -> Samstag**, **Samstag -> Sonntag** sowie **Sonntag (Vorwoche) -> Montag** - und warnt sofort bei Unterschreitungen.
 
 ### Fortlaufende Mehrjahresplanung & nahtlose Jahresgrenzen-Navigation
 
@@ -75,9 +85,9 @@ Im Automatisierungs-Hub konfigurierst du einmalig die Spielregeln deiner Einrich
 
 1. **Schichttypen:** Definiere wiederkehrende Dienste wie Fruehdienst (`FD`), Mitteldienst (`MD`), Spaetdienst (`SD`) oder Spaetschicht (`SS`) mit Start-/Endzeit und Standard-Kurzbezeichnung (Standard-Vorgaben lassen sich jederzeit wiederherstellen).
 2. **Besetzungsregeln:** Lege fest, wie viele Personen und Fachkraefte in welchen Zeitfenstern (z. B. Frueh-Randzeit `07:00-08:00`, Kernzeit `08:00-14:00`, Spaet-Randzeit `15:00-17:00`) pro Bereich oder fuer das gesamte Haus anwesend sein muessen.
-3. **Wochenvorlagen:** Speichere eine bewaehrte Kalenderwoche als Vorlage und wende sie spaeter per Klick auf neue Wochen an (mit waehlbarem Konfliktmodus: bestehende Eintraege behalten oder ueberschreiben).
-4. **Wiederkehrende Muster:** Hinterlege regelmaessige Einzel-Termine (z. B. woechentliche Dienstberatung oder fester MPA-Slot).
-5. **Rollende Dienste (Rotationen):** Rotiere wiederkehrende Dienste wie Frueh-/Spaetdienst automatisch ueber ein Team im Wochenrhythmus.
+3. **Wochenvorlagen:** Speichere eine bewaehrte Kalenderwoche als Vorlage und wende sie spaeter per Klick auf neue Wochen an (mit waehlbarem Konfliktmodus: bestehende Eintraege behalten oder ueberschreiben). Wochenvorlagen arbeiten strikt auf **Montag bis Freitag** und lassen manuell geplante Samstags-/Sonntags-Veranstaltungen immer unberuehrt.
+4. **Wiederkehrende Muster:** Hinterlege regelmaessige Einzel-Termine (z. B. woechentliche Dienstberatung oder fester MPA-Slot). Auch wiederkehrende Muster greifen standardmaessig ausschliesslich auf **Montag bis Freitag** und veraendern keine Wochenend-Eintraege.
+5. **Rollende Dienste (Rotationen):** Rotiere wiederkehrende Dienste wie Frueh-/Spaetdienst automatisch ueber ein Team im Wochenrhythmus (ebenfalls strikt Montag bis Freitag).
 6. **Tagesereignis-Vorlagen:** Verwalte die auswaehlbaren Ereignistypen, aktiviere/deaktiviere sie und gib gezielt einzelne Typen fuer die Selbst-Eintragung der Mitarbeitenden frei.
 7. **Fairness-Richtlinie & Mitarbeiter-Planungsprofile:**
    - Globale Fairness-Regeln (z. B. Zuordnung von Frueh-/Spaetdienst-Typen, Ausgleich von Freitags-Spaetdiensten).
@@ -92,16 +102,19 @@ Im Automatisierungs-Hub konfigurierst du einmalig die Spielregeln deiner Einrich
 Der Auto-Scheduler erstellt auf Knopfdruck einen vollstaendigen Dienstplan-Entwurf fuer eine einzelne Woche oder einen ganzen Wochenbereich (z. B. KW 10 bis KW 14):
 
 1. Waehle Start- und End-Kalenderwoche sowie den Konfliktmodus (vorhandene Eintraege schuetzen oder neu verteilen).
-2. Klicke auf **"Entwurf erzeugen"**. Der Solver beruecksichtigt Vertragsphasen, individuelle Tagesstunden, Nicht-Einrichtungstage (`Frei`/`IT-Tag`), Urlaube/Abwesenheiten, Besetzungsregeln, Qualifikationen, Fairness-Historie (inkl. Freitags-Spaetdienste) und Monatslimits.
-3. Pruefe den Entwurf inklusive Diagnose-Hinweisen (z. B. verbleibende Besetzungsluecken oder erreichte Monatslimits).
-4. Klicke auf **"Entwurf uebernehmen"**, um die Dienste in den produktiven Plan zu schreiben, oder auf **"Verwerfen"**, um nichts zu aendern.
+2. **Strikte Wochenend-Schutzregel (Standard: nur Montag bis Freitag):** Selbst wenn fuer eine Woche bereits Samstag/Sonntag eingeblendet oder manuelle Event-Schichten eingetragen sind, plant der Auto-Scheduler standardmaessig **ausschliesslich Montag bis Freitag**. Samstag und Sonntag bleiben 100 % manuell und bestehende Wochenend-Schichten werden niemals ueberschrieben oder geloescht - ihre Ruhezeiten (z. B. Sonntagabend -> Montagfrueh bzw. Freitagabend -> Samstagfrueh) werden vom Solver dennoch exakt beruecksichtigt.
+3. **Explizites Einzel-Opt-In fuer Ausnahmen:** Nur wenn fuer diesen konkreten Lauf ausdruecklich die standardmaessig deaktivierte Checkbox **"Wochenende (Sa/So) ausnahmsweise automatisch mitplanen"** angehakt wird, darf der Auto-Scheduler zusaetzlich offene Samstags-/Sonntagsluecken (gemass Wochenend-Besetzungsregeln) ergaenzen - ebenfalls ohne jemals vorhandene manuelle Wochenend-Schichten zu ueberschreiben.
+4. Klicke auf **"Entwurf erzeugen"**. Der Solver beruecksichtigt Vertragsphasen, individuelle Tagesstunden, Nicht-Einrichtungstage (`Frei`/`IT-Tag`), Urlaube/Abwesenheiten, Besetzungsregeln, Qualifikationen, Fairness-Historie (inkl. Freitags-Spaetdienste), Ruhezeiten ueber Wochenendgrenzen hinweg und Monatslimits.
+5. Pruefe den Entwurf inklusive Diagnose-Hinweisen (z. B. verbleibende Besetzungsluecken oder erreichte Monatslimits).
+6. Klicke auf **"Entwurf uebernehmen"**, um die Dienste in den produktiven Plan zu schreiben, oder auf **"Verwerfen"**, um nichts zu aendern.
 
 ### 1-Klick "Rest automatisch ergaenzen" (direkt in der Wochenmatrix)
 
-Wenn du wichtige Eckpunkte (Urlaube, feste Frueh-/Spaetdienste, Termine) bereits manuell in der Woche eingetragen hast, klicke direkt in der Planungsmatrix auf **"Rest automatisch ergaenzen"**:
+Wenn du wichtige Eckpunkte (Urlaube, feste Frueh-/Spaetdienste, Termine oder ein manuelles Sommerfest am Samstag) bereits in der Woche eingetragen hast, klicke direkt in der Planungsmatrix auf **"Rest automatisch ergaenzen"**:
 
-- Alle bereits gesetzten Schichten, Abwesenheiten und Tagesnotizen bleiben **100 % unveraendert**.
-- Das System fuellt ausschliesslich die noch offenen Tage und Besetzungsluecken der aktuellen Woche regelkonform auf.
+- Alle bereits gesetzten Schichten (inklusive manueller Samstags- und Sonntagsschichten), Abwesenheiten und Tagesnotizen bleiben **100 % unveraendert**.
+- **Standardmaessig ausschliesslich Montag bis Freitag:** Ohne ausdrueckliches Opt-In werden auch bei eingeblendeten Wochenendspalten **keine** neuen Schichten an Samstag oder Sonntag automatisch erzeugt.
+- **Optionales Wochen-Opt-In:** Sind Samstag und Sonntag in der Matrix sichtbar, erscheint direkt neben dem Button die standardmaessig deaktivierte Checkbox **"Wochenende (Sa/So) ausnahmsweise automatisch mitplanen"**. Erst nach manuellem Anhaken plant **"Rest automatisch ergaenzen"** fuer genau diesen einen Lauf auch offene Wochenend-Bedarfe mit ein.
 - Anschliessend pruefst du das Ergebnis in der Matrix und speicherst den Plan.
 
 ---

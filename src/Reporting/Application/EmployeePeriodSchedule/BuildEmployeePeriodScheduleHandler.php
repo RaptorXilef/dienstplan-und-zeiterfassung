@@ -32,6 +32,8 @@ final readonly class BuildEmployeePeriodScheduleHandler
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     public function __construct(
@@ -148,13 +150,13 @@ final readonly class BuildEmployeePeriodScheduleHandler
         $cursor = $from;
         while ($cursor <= $to) {
             $dayOfWeek = (int) $cursor->format('N');
-            if ($dayOfWeek <= 5) {
-                $isoDate = $cursor->format('Y-m-d');
+            $isoDate = $cursor->format('Y-m-d');
+            $projected = $daysByIsoDate[$isoDate] ?? null;
+
+            if ($dayOfWeek <= 5 || ($projected !== null && $projected->hasAnyEntry)) {
                 $isoWeek = IsoWeek::fromDate($cursor);
                 $weekKey = $isoWeek->format();
                 $weekMetaByKey[$weekKey] = $isoWeek;
-
-                $projected = $daysByIsoDate[$isoDate] ?? null;
 
                 $daysGroupedByWeekKey[$weekKey][] = new EmployeePeriodDayView(
                     isoDate: $isoDate,

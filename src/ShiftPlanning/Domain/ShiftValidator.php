@@ -4,15 +4,38 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Domain;
 
+use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
 
 final readonly class ShiftValidator
 {
+    private const int MINUTES_PER_DAY = 1440;
+    private const int ADULT_MIN_REST_MINUTES = 660; // 11h per ArbZG
+    private const int YOUTH_MIN_REST_MINUTES = 720; // 12h per JArbSchG
+
+    /** @var array<int, string> */
+    private const array DAY_SHORT_LABELS = [
+        1 => 'Mo',
+        2 => 'Di',
+        3 => 'Mi',
+        4 => 'Do',
+        5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
+    ];
+
     /**
      * @param list<string> $knownEmployeeNames
      */
-    public function validate(EmployeeWeekDraft $draft, array $knownEmployeeNames): ShiftValidationResult
-    {
+    public function validate(
+        EmployeeWeekDraft $draft,
+        array $knownEmployeeNames,
+        bool $isYouth = false,
+        ?TimeOfDay $previousWeekLastDayEnd = null,
+        ?int $previousWeekLastDayOfWeek = null,
+        bool $checkRestPeriods = true,
+    ): ShiftValidationResult {
         /** @var list<ShiftValidationError> $errors */
         $errors = [];
 
@@ -48,10 +71,13 @@ final readonly class ShiftValidator
             );
         }
 
+        /** @var array<int, array{earliestStart: int, latestEnd: int}> $dayBounds */
+        $dayBounds = [];
+
         foreach ($draft->days as $index => $day) {
             $dayOfWeek = $index + 1;
 
-            $this->validateBlockSequence(
+            $plannedBounds = $this->validateBlockSequence(
                 firstBlock: $day->firstBlock,
                 secondBlock: $day->secondBlock,
                 additionalBlocks: $day->additionalBlocks,
@@ -60,13 +86,29 @@ final readonly class ShiftValidator
                 labelPrefix: '',
             );
 
-            $this->validateBlockSequence(
+            $actualBounds = $this->validateBlockSequence(
                 firstBlock: $day->actualFirstBlock,
                 secondBlock: $day->actualSecondBlock,
                 additionalBlocks: $day->actualAdditionalBlocks,
                 dayOfWeek: $dayOfWeek,
                 errors: $errors,
                 labelPrefix: 'Ist-Korrektur ',
+            );
+
+            $effectiveBounds = $actualBounds ?? $plannedBounds;
+            if ($effectiveBounds !== null) {
+                $dayBounds[$dayOfWeek] = $effectiveBounds;
+            }
+        }
+
+        if ($checkRestPeriods) {
+            $this->validateRestPeriods(
+                dayBounds: $dayBounds,
+                dayCount: count($draft->days),
+                isYouth: $isYouth,
+                previousWeekLastDayEnd: $previousWeekLastDayEnd,
+                previousWeekLastDayOfWeek: $previousWeekLastDayOfWeek,
+                errors: $errors,
             );
         }
 
@@ -76,6 +118,8 @@ final readonly class ShiftValidator
     /**
      * @param list<ShiftBlockInput>      $additionalBlocks
      * @param list<ShiftValidationError> $errors
+     *
+     * @return ?array{earliestStart: int, latestEnd: int}
      */
     private function validateBlockSequence(
         ?ShiftBlockInput $firstBlock,
@@ -84,7 +128,7 @@ final readonly class ShiftValidator
         int $dayOfWeek,
         array &$errors,
         string $labelPrefix,
-    ): void {
+    ): ?array {
         /** @var list<array{number: int, range: TimeRange}> $validBlocks */
         $validBlocks = [];
 
@@ -146,6 +190,101 @@ final readonly class ShiftValidator
                     message: $message,
                     dayOfWeek: $dayOfWeek,
                     blockNumber: $current['number'],
+                );
+            }
+        }
+
+        if ($validBlocks === []) {
+            return null;
+        }
+
+        $earliestStart = \PHP_INT_MAX;
+        $latestEnd = 0;
+        foreach ($validBlocks as $block) {
+            $startMin = ($block['range']->start->hour * 60) + $block['range']->start->minute;
+            $endMin = ($block['range']->end->hour * 60) + $block['range']->end->minute;
+            if ($startMin < $earliestStart) {
+                $earliestStart = $startMin;
+            }
+            if ($endMin > $latestEnd) {
+                $latestEnd = $endMin;
+            }
+        }
+
+        return [
+            'earliestStart' => $earliestStart,
+            'latestEnd' => $latestEnd,
+        ];
+    }
+
+    /**
+     * @param array<int, array{earliestStart: int, latestEnd: int}> $dayBounds
+     * @param list<ShiftValidationError>                            $errors
+     */
+    private function validateRestPeriods(
+        array $dayBounds,
+        int $dayCount,
+        bool $isYouth,
+        ?TimeOfDay $previousWeekLastDayEnd,
+        ?int $previousWeekLastDayOfWeek,
+        array &$errors,
+    ): void {
+        $minRestMinutes = $isYouth ? self::YOUTH_MIN_REST_MINUTES : self::ADULT_MIN_REST_MINUTES;
+        $minRestHours = intdiv($minRestMinutes, 60);
+        $lawLabel = $isYouth ? 'JArbSchG' : 'ArbZG';
+
+        if (
+            $previousWeekLastDayEnd !== null
+            && $previousWeekLastDayOfWeek !== null
+            && $previousWeekLastDayOfWeek >= 1
+            && $previousWeekLastDayOfWeek <= 7
+            && isset($dayBounds[1])
+        ) {
+            $prevEndMinutes = ($previousWeekLastDayEnd->hour * 60) + $previousWeekLastDayEnd->minute;
+            $intermediateDays = 7 - $previousWeekLastDayOfWeek;
+            $restMinutes = (self::MINUTES_PER_DAY - $prevEndMinutes)
+                + ($intermediateDays * self::MINUTES_PER_DAY)
+                + $dayBounds[1]['earliestStart'];
+
+            if ($restMinutes < $minRestMinutes) {
+                $prevLabel = self::DAY_SHORT_LABELS[$previousWeekLastDayOfWeek];
+                $errors[] = new ShiftValidationError(
+                    code: ShiftValidationErrorCode::RestPeriodViolation,
+                    message: sprintf(
+                        'Vorwoche %s -> Mo: Ruhezeit unterschritten (%s h statt mind. %d Std. nach %s).',
+                        $prevLabel,
+                        Minutes::fromInt(max(0, $restMinutes))->format(),
+                        $minRestHours,
+                        $lawLabel,
+                    ),
+                    dayOfWeek: 1,
+                    blockNumber: 1,
+                );
+            }
+        }
+
+        for ($day = 1; $day < $dayCount; ++$day) {
+            $nextDay = $day + 1;
+            if (!isset($dayBounds[$day]) || !isset($dayBounds[$nextDay])) {
+                continue;
+            }
+
+            $restMinutes = (self::MINUTES_PER_DAY - $dayBounds[$day]['latestEnd']) + $dayBounds[$nextDay]['earliestStart'];
+            if ($restMinutes < $minRestMinutes) {
+                $prevLabel = self::DAY_SHORT_LABELS[$day] ?? sprintf('Tag %d', $day);
+                $nextLabel = self::DAY_SHORT_LABELS[$nextDay] ?? sprintf('Tag %d', $nextDay);
+                $errors[] = new ShiftValidationError(
+                    code: ShiftValidationErrorCode::RestPeriodViolation,
+                    message: sprintf(
+                        '%s -> %s: Ruhezeit unterschritten (%s h statt mind. %d Std. nach %s).',
+                        $prevLabel,
+                        $nextLabel,
+                        Minutes::fromInt(max(0, $restMinutes))->format(),
+                        $minRestHours,
+                        $lawLabel,
+                    ),
+                    dayOfWeek: $nextDay,
+                    blockNumber: 1,
                 );
             }
         }

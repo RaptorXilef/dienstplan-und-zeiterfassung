@@ -207,6 +207,7 @@ final readonly class SaveWeekScheduleHandler
             isDirty: $isDirty,
             snapshotsByYear: $snapshotsByYear,
             availableYears: $resolved['availableYears'],
+            requestedShowWeekend: $command->requestedShowWeekend,
         );
 
         return new SaveWeekScheduleResult($view, $isDirty);
@@ -281,7 +282,7 @@ final readonly class SaveWeekScheduleHandler
     {
         $normalized = [];
         foreach ($rawNotices as $day => $notice) {
-            if ($day < 1 || $day > 5) {
+            if ($day < 1 || $day > 7) {
                 throw new ScheduleInputValidationException(sprintf('Ungueltiger Wochentag %d fuer Tagesinfo.', $day));
             }
 
@@ -318,7 +319,7 @@ final readonly class SaveWeekScheduleHandler
         $days = [];
         /** @var list<DailyShiftDraft> $actualDraftDays */
         $actualDraftDays = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $dayInput = $input->days[$day] ?? null;
             $existingDay = $existingRow?->days[$day] ?? null;
 
@@ -475,8 +476,9 @@ final readonly class SaveWeekScheduleHandler
         }
 
         $actualValidation = $this->shiftValidator->validate(
-            new EmployeeWeekDraft($employeeName, $actualDraftDays),
-            [$employeeName],
+            draft: new EmployeeWeekDraft($employeeName, $actualDraftDays),
+            knownEmployeeNames: [$employeeName],
+            checkRestPeriods: false,
         );
         if (!$actualValidation->isValid()) {
             throw new ScheduleInputValidationException(sprintf('%s: %s', $employeeName, $actualValidation->errors[0]->message));

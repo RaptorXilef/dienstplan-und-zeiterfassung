@@ -84,6 +84,10 @@
                         <input type="checkbox" name="compact" value="1" {% if report.useShortNames %}checked{% endif %}>
                         <span>Kuerzel (kompakt)</span>
                     </label>
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="weekend" value="1" {% if report.showWeekend %}checked{% endif %} {% if report.hasWeekendEntries %}disabled{% endif %}>
+                        <span>Wochenende (Sa/So)</span>
+                    </label>
                     <button type="submit" class="btn btn-secondary">Filtern</button>
                 </form>
             </section>
@@ -130,7 +134,7 @@
                                         <tbody>
                                             {% if group.staffEntries is empty and group.incomingSupportEntries is empty %}
                                                 <tr>
-                                                    <td colspan="6" class="text-muted">Keine Mitarbeitenden in diesem Bereich zugeordnet.</td>
+                                                    <td colspan="{{ report.weekdays|length + 1 }}" class="text-muted">Keine Mitarbeitenden in diesem Bereich zugeordnet.</td>
                                                 </tr>
                                             {% else %}
                                                 {% for entry in group.staffEntries %}

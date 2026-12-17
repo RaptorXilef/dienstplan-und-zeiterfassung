@@ -52,6 +52,8 @@ final readonly class WeekCoverageReport
             3 => [],
             4 => [],
             5 => [],
+            6 => [],
+            7 => [],
         ];
 
         foreach ($this->findings as $finding) {
@@ -104,7 +106,7 @@ final readonly class WeekCoverageReport
     public function toArray(): array
     {
         $dayStatuses = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $status = $this->dayStatus($day);
             $dayStatuses[(string) $day] = [
                 'status' => $status->value,

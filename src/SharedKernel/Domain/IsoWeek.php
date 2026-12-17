@@ -68,6 +68,21 @@ final readonly class IsoWeek implements \Stringable
         return $this->weekday(5);
     }
 
+    public function saturday(): \DateTimeImmutable
+    {
+        return $this->weekday(6);
+    }
+
+    public function sunday(): \DateTimeImmutable
+    {
+        return $this->weekday(7);
+    }
+
+    public function dayDate(int $dayOfWeek): \DateTimeImmutable
+    {
+        return $this->weekday($dayOfWeek);
+    }
+
     public function weekday(int $isoDayOfWeek): \DateTimeImmutable
     {
         if ($isoDayOfWeek < 1 || $isoDayOfWeek > 7) {
@@ -91,6 +106,24 @@ final readonly class IsoWeek implements \Stringable
             $this->wednesday(),
             $this->thursday(),
             $this->friday(),
+        ];
+    }
+
+    /**
+     * Returns Monday through Sunday of this ISO week.
+     *
+     * @return list<\DateTimeImmutable>
+     */
+    public function allDays(): array
+    {
+        return [
+            $this->monday(),
+            $this->tuesday(),
+            $this->wednesday(),
+            $this->thursday(),
+            $this->friday(),
+            $this->saturday(),
+            $this->sunday(),
         ];
     }
 

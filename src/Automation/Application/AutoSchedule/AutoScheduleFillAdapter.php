@@ -22,6 +22,7 @@ final readonly class AutoScheduleFillAdapter implements AutoScheduleFillPortInte
         WorkspaceSnapshot $snapshot,
         int $weekNumber,
         array $allowedAreaIds = [],
+        bool $includeWeekend = false,
     ): AutoScheduleFillResult {
         $draftResult = $this->solver->solve(new AutoScheduleRequest(
             snapshot: $snapshot,
@@ -29,6 +30,7 @@ final readonly class AutoScheduleFillAdapter implements AutoScheduleFillPortInte
             toWeek: $weekNumber,
             conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
             allowedAreaIds: $allowedAreaIds,
+            includeWeekend: $includeWeekend,
         ));
 
         $draftWeek = $draftResult->weeks[0];

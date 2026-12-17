@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\ShiftPlanning\Domain;
 
+use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Domain\DailyShiftDraft;
 use App\ShiftPlanning\Domain\EmployeeWeekDraft;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
@@ -321,5 +322,96 @@ final class ShiftValidatorTest extends TestCase
         self::assertSame(3, $overlapResult->errors[0]->blockNumber);
         self::assertStringContainsString('Ist-Korrektur', $overlapResult->errors[0]->message);
         self::assertSame(4, $overlapResult->errors[1]->blockNumber);
+    }
+
+    public function testFridayLateShiftAndSaturdayEarlyShiftFlagsRestPeriodViolation(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('13:00', '21:00')),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('07:00', '12:00')),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate($draft, $this->knownEmployees);
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::RestPeriodViolation], $result->codes());
+        self::assertSame(6, $result->errors[0]->dayOfWeek);
+        self::assertStringContainsString('Fr -> Sa', $result->errors[0]->message);
+    }
+
+    public function testPreviousWeekSundayEveningAndMondayMorningFlagsRestPeriodViolation(): void
+    {
+        $draft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('07:00', '15:00')),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $result = $this->validator->validate(
+            draft: $draft,
+            knownEmployeeNames: $this->knownEmployees,
+            isYouth: false,
+            previousWeekLastDayEnd: new TimeOfDay(21, 0),
+            previousWeekLastDayOfWeek: 7,
+        );
+
+        self::assertFalse($result->isValid());
+        self::assertSame([ShiftValidationErrorCode::RestPeriodViolation], $result->codes());
+        self::assertSame(1, $result->errors[0]->dayOfWeek);
+        self::assertStringContainsString('Vorwoche So -> Mo', $result->errors[0]->message);
+    }
+
+    public function testSaturdayValidShiftAndOverlapValidation(): void
+    {
+        $validWeekendDraft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('08:00', '16:30')),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('09:00', '14:00')),
+                new DailyShiftDraft(firstBlock: ShiftBlockInput::fromStrings('10:00', '14:00')),
+            ],
+        );
+
+        self::assertTrue($this->validator->validate($validWeekendDraft, $this->knownEmployees)->isValid());
+
+        $overlapSaturdayDraft = new EmployeeWeekDraft(
+            employeeName: 'Testperson A',
+            days: [
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(),
+                new DailyShiftDraft(
+                    firstBlock: ShiftBlockInput::fromStrings('09:00', '13:00'),
+                    secondBlock: ShiftBlockInput::fromStrings('12:30', '15:00'),
+                ),
+                new DailyShiftDraft(),
+            ],
+        );
+
+        $overlapResult = $this->validator->validate($overlapSaturdayDraft, $this->knownEmployees);
+        self::assertFalse($overlapResult->isValid());
+        self::assertSame([ShiftValidationErrorCode::SecondShiftOverlapsFirst], $overlapResult->codes());
+        self::assertSame(6, $overlapResult->errors[0]->dayOfWeek);
     }
 }

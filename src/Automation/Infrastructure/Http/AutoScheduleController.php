@@ -47,6 +47,17 @@ final class AutoScheduleController extends AbstractController
         5 => 'Fr',
     ];
 
+    /** @var array<int, string> */
+    private const array ALL_WEEKDAY_LABELS = [
+        1 => 'Mo',
+        2 => 'Di',
+        3 => 'Mi',
+        4 => 'Do',
+        5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
+    ];
+
     public function __construct(
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly FacilityDirectoryInterface $facilityDirectory,
@@ -176,6 +187,7 @@ final class AutoScheduleController extends AbstractController
             'view' => $pageView,
             'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'weekdayLabels' => self::WEEKDAY_LABELS,
+            'allWeekdayLabels' => self::ALL_WEEKDAY_LABELS,
             'conflictModes' => ApplyConflictMode::cases(),
             'canAccessWorkspace' => $canAccessWorkspace,
         ]);
@@ -191,6 +203,7 @@ final class AutoScheduleController extends AbstractController
         $toWeek = $request->request->getInt('to_week', $fromWeek);
         $conflictMode = ApplyConflictMode::tryFrom(trim($request->request->getString('conflict_mode')))
             ?? ApplyConflictMode::PreserveAbsencesAndExisting;
+        $includeWeekend = $request->request->getBoolean('include_weekend', false);
 
         try {
             $storedDraft = $this->generateDraftHandler->handle(new GenerateAutoScheduleDraftCommand(
@@ -199,6 +212,7 @@ final class AutoScheduleController extends AbstractController
                 fromWeek: $fromWeek,
                 toWeek: $toWeek,
                 conflictMode: $conflictMode,
+                includeWeekend: $includeWeekend,
             ));
 
             $this->addFlash('success', sprintf(

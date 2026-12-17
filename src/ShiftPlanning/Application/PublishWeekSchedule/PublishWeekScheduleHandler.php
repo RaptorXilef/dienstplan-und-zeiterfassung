@@ -34,6 +34,8 @@ final readonly class PublishWeekScheduleHandler
         3 => 'Mittwoch',
         4 => 'Donnerstag',
         5 => 'Freitag',
+        6 => 'Samstag',
+        7 => 'Sonntag',
     ];
 
     public function __construct(
@@ -214,11 +216,14 @@ final readonly class PublishWeekScheduleHandler
         $lines[] = 'Ihre persoenlichen Dienstzeiten:';
         $lines[] = '----------------------------------------';
 
-        for ($day = 1; $day <= 5; ++$day) {
-            $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
+        for ($day = 1; $day <= 7; ++$day) {
             $dayEntry = $ownRow?->days[$day] ?? null;
-            $shiftSummary = $this->formatDaySummary($dayEntry);
             $notice = $facilityDayNotices[$day] ?? null;
+            if ($day >= 6 && $dayEntry === null && ($notice === null || trim($notice) === '')) {
+                continue;
+            }
+            $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
+            $shiftSummary = $this->formatDaySummary($dayEntry);
 
             $line = sprintf('%s (%s): %s', self::DAY_LABELS[$day], $dateLabel, $shiftSummary);
             if ($notice !== null && trim($notice) !== '') {
@@ -267,11 +272,14 @@ final readonly class PublishWeekScheduleHandler
 
         $html .= '<table><thead><tr><th>Tag</th><th>Datum</th><th>Ihre Dienstzeiten / Hinweise</th></tr></thead><tbody>';
 
-        for ($day = 1; $day <= 5; ++$day) {
-            $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
+        for ($day = 1; $day <= 7; ++$day) {
             $dayEntry = $ownRow?->days[$day] ?? null;
-            $shiftSummary = $this->formatDaySummary($dayEntry);
             $notice = $facilityDayNotices[$day] ?? null;
+            if ($day >= 6 && $dayEntry === null && ($notice === null || trim($notice) === '')) {
+                continue;
+            }
+            $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
+            $shiftSummary = $this->formatDaySummary($dayEntry);
 
             $cellContent = $this->escapeHtml($shiftSummary);
             if ($notice !== null && trim($notice) !== '') {

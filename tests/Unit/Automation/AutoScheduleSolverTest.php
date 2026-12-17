@@ -1291,6 +1291,158 @@ final class AutoScheduleSolverTest extends TestCase
         self::assertSame('Initialen X.Y.', $rowsByStaff[$staff2->id->toString()]->days[1]->dayEvents[0]->privateNote);
     }
 
+    public function testAutoSchedulerKeepsWeekendStrictlyManualByDefaultAndRespectsManualSundayRestPeriod(): void
+    {
+        $facilityId = FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000012b001');
+        $group1 = AreaId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000012b011');
+
+        $staff1 = $this->makeStaff('0194a3b2-c4d5-7e8f-9a0b-00000012b101', 'Clara Fest', $group1, false, 40.0, 1);
+        $staff2 = $this->makeStaff('0194a3b2-c4d5-7e8f-9a0b-00000012b102', 'David Team', $group1, false, 40.0, 2);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $config = $baseConfig
+            ->withStaffingRules([
+                new StaffingRuleRecord('rule-mofr', 'Kernzeit Mo-Fr', $group1, [1, 2, 3, 4, 5], null, 8, 0, 15, 0, 1, null, null, 1),
+                new StaffingRuleRecord('rule-sat', 'Sommerfest Samstag', $group1, [6], null, 9, 0, 14, 0, 2, null, null, 1),
+            ])
+            ->withFairnessPolicy(new FairnessPolicyRecord(
+                enforceMinRestPeriod: true,
+                enforceMaxDailyWorkTime: true,
+            ));
+
+        // KW 9: Staff1 worked a manual Sunday evening shift ending 21:00 -> Monday KW 10 must start >= 08:00 (11h rest)!
+        $week9 = new WeekScheduleRecord(
+            weekNumber: 9,
+            employeeRows: [
+                new EmployeeWeekRecord($staff1->id, [
+                    7 => new DayEntryRecord(7, block1: new ShiftBlockRecord(15, 0, 21, 0), dayNote: 'Elternabend Aufbau'),
+                ]),
+            ],
+        );
+
+        // KW 10: Staff1 already has a manual Saturday Sommerfest shift 09:00-14:00
+        $week10 = new WeekScheduleRecord(
+            weekNumber: 10,
+            employeeRows: [
+                new EmployeeWeekRecord($staff1->id, [
+                    6 => new DayEntryRecord(6, block1: new ShiftBlockRecord(9, 0, 14, 0), dayNote: 'Kita Sommerfest'),
+                ]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Manual Weekend',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($group1, $facilityId, 'Gruppe 1', 1)],
+            staffMembers: [$staff1, $staff2],
+            weeks: [$week9, $week10],
+            automationConfig: $config,
+        );
+
+        // Default includeWeekend = false MUST NOT schedule any new Saturday or Sunday shifts!
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 10,
+            toWeek: 10,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+        ));
+
+        $rowsByStaff = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        // Staff1's manual Saturday shift stays 100% intact
+        self::assertArrayHasKey(6, $rowsByStaff[$staff1->id->toString()]->days);
+        $staff1SatBlock = $rowsByStaff[$staff1->id->toString()]->days[6]->block1;
+        self::assertNotNull($staff1SatBlock);
+        self::assertSame(9, $staff1SatBlock->startHour);
+        self::assertSame(14, $staff1SatBlock->endHour);
+        self::assertSame('Kita Sommerfest', $rowsByStaff[$staff1->id->toString()]->days[6]->dayNote);
+
+        // Staff1's Monday shift MUST respect 11h rest after KW 9 Sunday 21:00 -> start >= 08:00 (480 min)
+        $staff1Mon = $rowsByStaff[$staff1->id->toString()]->days[1]->block1 ?? null;
+        self::assertNotNull($staff1Mon);
+        self::assertGreaterThanOrEqual(480, ($staff1Mon->startHour * 60) + $staff1Mon->startMinute);
+
+        // Staff2 MUST NOT receive any automated Saturday or Sunday shift when includeWeekend = false!
+        self::assertArrayNotHasKey(6, $rowsByStaff[$staff2->id->toString()]->days);
+        self::assertArrayNotHasKey(7, $rowsByStaff[$staff2->id->toString()]->days);
+    }
+
+    public function testAutoSchedulerWithExplicitWeekendOptInPlansOpenWeekendRuleWithoutOverwritingManualWeekendShift(): void
+    {
+        $facilityId = FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000012b002');
+        $group1 = AreaId::fromString('0194a3b2-c4d5-7e8f-9a0b-00000012b012');
+
+        $staff1 = $this->makeStaff('0194a3b2-c4d5-7e8f-9a0b-00000012b201', 'Elena Event', $group1, false, 40.0, 1);
+        $staff2 = $this->makeStaff('0194a3b2-c4d5-7e8f-9a0b-00000012b202', 'Felix Event', $group1, false, 40.0, 2);
+
+        $baseConfig = AutomationConfigRecord::withDefaultShiftTypes();
+        $config = $baseConfig
+            ->withStaffingRules([
+                new StaffingRuleRecord('rule-mofr', 'Kernzeit Mo-Fr', $group1, [1, 2, 3, 4, 5], null, 8, 0, 15, 0, 1, null, null, 1),
+                new StaffingRuleRecord('rule-sat', 'Sommerfest Samstag', $group1, [6], null, 9, 0, 14, 0, 2, null, null, 1),
+            ])
+            ->withFairnessPolicy(new FairnessPolicyRecord(
+                enforceMinRestPeriod: true,
+                enforceMaxDailyWorkTime: true,
+            ));
+
+        // Staff1 already has a manual Saturday shift 09:30-13:30 (must NOT be overwritten!)
+        $week10 = new WeekScheduleRecord(
+            weekNumber: 10,
+            employeeRows: [
+                new EmployeeWeekRecord($staff1->id, [
+                    6 => new DayEntryRecord(6, block1: new ShiftBlockRecord(9, 30, 13, 30), dayNote: 'Manuell Fest'),
+                ]),
+            ],
+        );
+
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita OptIn Weekend',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [new FacilityAreaSummary($group1, $facilityId, 'Gruppe 1', 1)],
+            staffMembers: [$staff1, $staff2],
+            weeks: [$week10],
+            automationConfig: $config,
+        );
+
+        $result = $this->solver->solve(new AutoScheduleRequest(
+            snapshot: $snapshot,
+            fromWeek: 10,
+            toWeek: 10,
+            conflictMode: ApplyConflictMode::PreserveAbsencesAndExisting,
+            includeWeekend: true,
+        ));
+
+        $rowsByStaff = [];
+        foreach ($result->weeks[0]->schedule->employeeRows as $row) {
+            $rowsByStaff[$row->staffId->toString()] = $row;
+        }
+
+        // Staff1 manual Saturday shift preserved verbatim
+        $staff1SatOptBlock = $rowsByStaff[$staff1->id->toString()]->days[6]->block1;
+        self::assertNotNull($staff1SatOptBlock);
+        self::assertSame(9, $staff1SatOptBlock->startHour);
+        self::assertSame(30, $staff1SatOptBlock->startMinute);
+        self::assertSame(13, $staff1SatOptBlock->endHour);
+        self::assertSame(30, $staff1SatOptBlock->endMinute);
+
+        // Staff2 IS automatically scheduled on Saturday to cover the explicit opt-in weekend rule
+        self::assertArrayHasKey(6, $rowsByStaff[$staff2->id->toString()]->days);
+        $staff2SatOptBlock = $rowsByStaff[$staff2->id->toString()]->days[6]->block1;
+        self::assertNotNull($staff2SatOptBlock);
+        self::assertSame(9, $staff2SatOptBlock->startHour);
+        self::assertSame(14, $staff2SatOptBlock->endHour);
+    }
+
     private function makeStaff(
         string $id,
         string $displayName,

@@ -14,15 +14,15 @@ use App\Contracts\Facility\FacilitySummary;
 final readonly class WeekScheduleView
 {
     /**
-     * @param list<array{dayOfWeek: int, shortLabel: string, dateLabel: string, dateIso: string}> $weekdays
-     * @param array<int, string>                                                                  $availableDetailLevels
-     * @param list<array{id: string, name: string}>                                               $areas
-     * @param list<KeywordColorGroup>                                                             $keywordColorGroups
-     * @param list<string>                                                                        $suggestedNotes
-     * @param array<int, string>                                                                  $facilityDayNotices
-     * @param list<EmployeeWeekView>                                                              $rows
-     * @param list<array<string, mixed>>                                                          $dayEventTemplates
-     * @param list<int>                                                                           $availableYears
+     * @param list<array{dayOfWeek: int, shortLabel: string, dateLabel: string, dateIso: string, isWeekend: bool}> $weekdays
+     * @param array<int, string>                                                                                   $availableDetailLevels
+     * @param list<array{id: string, name: string}>                                                                $areas
+     * @param list<KeywordColorGroup>                                                                              $keywordColorGroups
+     * @param list<string>                                                                                         $suggestedNotes
+     * @param array<int, string>                                                                                   $facilityDayNotices
+     * @param list<EmployeeWeekView>                                                                               $rows
+     * @param list<array<string, mixed>>                                                                           $dayEventTemplates
+     * @param list<int>                                                                                            $availableYears
      */
     public function __construct(
         public string $facilityId,
@@ -58,6 +58,8 @@ final readonly class WeekScheduleView
         public array $availableYears = [],
         public string $activePeriodLabel = '',
         public string $cutoffDateLabel = '31.12.',
+        public bool $hasWeekendEntries = false,
+        public bool $showWeekend = false,
     ) {
     }
 
@@ -78,7 +80,7 @@ final readonly class WeekScheduleView
     public function toArray(): array
     {
         $notices = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $notices[(string) $day] = $this->facilityDayNotices[$day] ?? '';
         }
 
@@ -111,6 +113,8 @@ final readonly class WeekScheduleView
             'availableYears' => $this->availableYears,
             'activePeriodLabel' => $this->activePeriodLabel,
             'cutoffDateLabel' => $this->cutoffDateLabel,
+            'hasWeekendEntries' => $this->hasWeekendEntries,
+            'showWeekend' => $this->showWeekend,
         ];
     }
 }

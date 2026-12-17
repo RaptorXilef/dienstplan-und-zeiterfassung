@@ -219,6 +219,25 @@ final readonly class LoadEmployeeClockDashboardHandler
             : null;
 
         $isMinor = $linkedStaffMember !== null && $linkedStaffMember->isMinor;
+
+        $linkedStaffAreaName = null;
+        if ($linkedStaffMember?->areaId !== null) {
+            foreach ($this->facilityDirectory->findAreasByFacilityId($query->facilityId) as $areaSummary) {
+                if ($areaSummary->id->equals($linkedStaffMember->areaId)) {
+                    $linkedStaffAreaName = $areaSummary->name;
+                    break;
+                }
+            }
+        }
+
+        $upcomingScheduleSummary = $this->plannedShiftLookup?->findUpcomingScheduleSummary(
+            facilityId: $query->facilityId,
+            staffId: $linkedStaffId,
+            todayIso: $todayIso,
+            isYouth: $isMinor,
+            breakCalculationSetting: $facility->breakCalculationSetting,
+            areaName: $linkedStaffAreaName,
+        );
         $breakMode = match ($facility->breakCalculationSetting) {
             BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
             BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
@@ -285,6 +304,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             breakCalculationSetting: $facility->breakCalculationSetting,
             canAdjustSameDayBilling: $sameDayBillingBounds !== null,
             sameDayBillingBounds: $sameDayBillingBounds,
+            upcomingScheduleSummary: $upcomingScheduleSummary,
         );
     }
 

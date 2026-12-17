@@ -257,7 +257,7 @@ final readonly class WorkspaceAbsenceSupport
     private function buildDailyEntries(?EmployeeWeekRecord $weekRow, array $facilityDayNotices): array
     {
         $entries = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $record = $weekRow?->days[$day] ?? null;
             $additionalRanges = [];
             if ($record !== null) {

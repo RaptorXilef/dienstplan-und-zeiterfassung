@@ -19,6 +19,8 @@ final readonly class EmployeeWeekChangeDetector
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     public function detectChangeSummary(
@@ -31,7 +33,7 @@ final readonly class EmployeeWeekChangeDetector
 
         $changes = [];
 
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= 7; ++$day) {
             $oldEntry = $oldRow?->days[$day] ?? null;
             $newEntry = $newRow?->days[$day] ?? null;
 

@@ -20,7 +20,7 @@ final readonly class WeeklyBalanceCalculator
         $anyActiveDay = false;
         $targetReductionDays = 0;
 
-        foreach ($input->days as $day) {
+        foreach ($input->days as $index => $day) {
             if ($day->isInactiveDay) {
                 continue;
             }
@@ -30,7 +30,8 @@ final readonly class WeeklyBalanceCalculator
                 $isEmptyWeek = false;
             }
 
-            if ($this->catalog->reducesWeeklyWorkDays($day->note)) {
+            // Target-reduction notes (e.g. "Frei") only affect Mo-Fr contract workdays, never Sat/Sun.
+            if ($index < WeeklyCalculationInput::WORKDAYS_PER_WEEK && $this->catalog->reducesWeeklyWorkDays($day->note)) {
                 ++$targetReductionDays;
             }
         }
@@ -55,8 +56,12 @@ final readonly class WeeklyBalanceCalculator
         $kaCount = 0;
         $koCount = 0;
 
-        foreach ($input->days as $day) {
-            if ($day->isInactiveDay) {
+        foreach ($input->days as $index => $day) {
+            $isWeekendDay = $index >= WeeklyCalculationInput::WORKDAYS_PER_WEEK;
+
+            if ($day->isInactiveDay || $isWeekendDay) {
+                // Weekend days (Sat/Sun) never inflate a Mo-Fr employee's contract target (Soll = 0);
+                // any net worked hours on Sat/Sun add directly to Ist and build up overtime.
                 $dailyTarget = Minutes::zero();
             } else {
                 $dayWeeklyHours = $day->overrideWeeklyTargetHours ?? $day->phaseWeeklyHours ?? $input->contractWeeklyHours;
@@ -83,7 +88,7 @@ final readonly class WeeklyBalanceCalculator
             $dailyResults[] = $dayResult;
             $weeklyActual = $weeklyActual->add($dayResult->netTime);
 
-            if ($day->isInactiveDay) {
+            if ($day->isInactiveDay || $isWeekendDay) {
                 continue;
             }
 

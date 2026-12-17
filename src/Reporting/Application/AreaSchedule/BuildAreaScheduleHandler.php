@@ -37,6 +37,8 @@ final readonly class BuildAreaScheduleHandler
         3 => 'Mi',
         4 => 'Do',
         5 => 'Fr',
+        6 => 'Sa',
+        7 => 'So',
     ];
 
     public function __construct(
@@ -84,18 +86,6 @@ final readonly class BuildAreaScheduleHandler
             $allowedAreas,
         );
 
-        $weekdays = [];
-        for ($d = 1; $d <= 5; ++$d) {
-            $date = $isoWeek->weekday($d);
-            $weekdays[] = [
-                'dayOfWeek' => $d,
-                'shortLabel' => self::WEEKDAY_SHORT[$d],
-                'dateLabel' => $date->format('d.m.'),
-                'isoDate' => $date->format('Y-m-d'),
-            ];
-        }
-
-        $weekRangeLabel = sprintf('%s - %s', $isoWeek->monday()->format('d.m.Y'), $isoWeek->friday()->format('d.m.Y'));
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
 
@@ -108,6 +98,14 @@ final readonly class BuildAreaScheduleHandler
         $isPublicMaskedView = $query->actor->getPrimaryRole() === UserRole::Mitarbeiter;
 
         if ($snapshot === null) {
+            $maxDay = $query->showWeekend ? 7 : 5;
+            $weekdays = $this->buildWeekdays($isoWeek, $maxDay);
+            $weekRangeLabel = sprintf(
+                '%s - %s',
+                $isoWeek->monday()->format('d.m.Y'),
+                $query->showWeekend ? $isoWeek->sunday()->format('d.m.Y') : $isoWeek->friday()->format('d.m.Y'),
+            );
+
             return new AreaScheduleView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
@@ -130,11 +128,22 @@ final readonly class BuildAreaScheduleHandler
                 areaGroups: [],
                 useShortNames: $query->useShortNames,
                 availableYears: $availableYears,
+                hasWeekendEntries: false,
+                showWeekend: $query->showWeekend,
             );
         }
 
         $weekRecord = $this->findWeekRecord($snapshot->weeks, $isoWeek->week);
         $facilityNotices = $weekRecord->facilityDayNotices ?? [];
+        $hasWeekendEntries = $weekRecord !== null && $weekRecord->hasWeekendEntries();
+        $showWeekend = $hasWeekendEntries || $query->showWeekend;
+        $maxDay = $showWeekend ? 7 : 5;
+        $weekdays = $this->buildWeekdays($isoWeek, $maxDay);
+        $weekRangeLabel = sprintf(
+            '%s - %s',
+            $isoWeek->monday()->format('d.m.Y'),
+            $showWeekend ? $isoWeek->sunday()->format('d.m.Y') : $isoWeek->friday()->format('d.m.Y'),
+        );
 
         /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
         $rowsByStaffId = [];
@@ -220,6 +229,7 @@ final readonly class BuildAreaScheduleHandler
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
                 facilityCarrierId: $facility->carrierId,
+                maxDay: $maxDay,
             );
         }
 
@@ -233,6 +243,7 @@ final readonly class BuildAreaScheduleHandler
                 rowsByStaffId: $rowsByStaffId,
                 query: $query,
                 facilityCarrierId: $facility->carrierId,
+                maxDay: $maxDay,
             );
         }
 
@@ -258,7 +269,28 @@ final readonly class BuildAreaScheduleHandler
             areaGroups: $areaGroups,
             useShortNames: $query->useShortNames,
             availableYears: $availableYears,
+            hasWeekendEntries: $hasWeekendEntries,
+            showWeekend: $showWeekend,
         );
+    }
+
+    /**
+     * @return list<array{dayOfWeek: int, shortLabel: string, dateLabel: string, isoDate: string}>
+     */
+    private function buildWeekdays(IsoWeek $isoWeek, int $maxDay): array
+    {
+        $weekdays = [];
+        for ($d = 1; $d <= $maxDay; ++$d) {
+            $date = $isoWeek->weekday($d);
+            $weekdays[] = [
+                'dayOfWeek' => $d,
+                'shortLabel' => self::WEEKDAY_SHORT[$d],
+                'dateLabel' => $date->format('d.m.'),
+                'isoDate' => $date->format('Y-m-d'),
+            ];
+        }
+
+        return $weekdays;
     }
 
     /**
@@ -276,13 +308,19 @@ final readonly class BuildAreaScheduleHandler
         array $rowsByStaffId,
         BuildAreaScheduleQuery $query,
         ?CarrierId $facilityCarrierId = null,
+        int $maxDay = 5,
     ): AreaGroupView {
         /** @var array<int, int> $dutyCountByDay */
-        $dutyCountByDay = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
+        $dutyCountByDay = [];
         /** @var array<int, ?int> $earliestByDay */
-        $earliestByDay = [1 => null, 2 => null, 3 => null, 4 => null, 5 => null];
+        $earliestByDay = [];
         /** @var array<int, ?int> $latestByDay */
-        $latestByDay = [1 => null, 2 => null, 3 => null, 4 => null, 5 => null];
+        $latestByDay = [];
+        for ($d = 1; $d <= $maxDay; ++$d) {
+            $dutyCountByDay[$d] = 0;
+            $earliestByDay[$d] = null;
+            $latestByDay[$d] = null;
+        }
 
         /** @var list<AreaScheduleStaffEntryView> $entries */
         $entries = [];
@@ -296,7 +334,7 @@ final readonly class BuildAreaScheduleHandler
             /** @var array<int, AreaScheduleDayCellView> $dayCells */
             $dayCells = [];
 
-            for ($day = 1; $day <= 5; ++$day) {
+            for ($day = 1; $day <= $maxDay; ++$day) {
                 $dayRecord = $weekRow?->days[$day] ?? null;
                 $plannedBlocks = $dayRecord !== null ? $dayRecord->allPlannedBlocks() : [];
                 $validBlocks = [];
@@ -387,7 +425,7 @@ final readonly class BuildAreaScheduleHandler
                     ? ($allAreaNamesById[$guestHomeAreaId] ?? self::UNASSIGNED_AREA_LABEL)
                     : 'Springer';
 
-                for ($day = 1; $day <= 5; ++$day) {
+                for ($day = 1; $day <= $maxDay; ++$day) {
                     $guestDayRecord = $guestWeekRow->days[$day] ?? null;
                     /** @var list<AreaScheduleDayEventView> $incomingEvents */
                     $incomingEvents = [];
@@ -439,7 +477,7 @@ final readonly class BuildAreaScheduleHandler
 
         /** @var array<int, AreaDayCoverageView> $dailyCoverage */
         $dailyCoverage = [];
-        for ($day = 1; $day <= 5; ++$day) {
+        for ($day = 1; $day <= $maxDay; ++$day) {
             $dailyCoverage[$day] = new AreaDayCoverageView(
                 dayOfWeek: $day,
                 staffOnDutyCount: $dutyCountByDay[$day],

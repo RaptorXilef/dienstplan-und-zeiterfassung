@@ -12,4 +12,5 @@ enum ShiftValidationErrorCode: string
     case EndBeforeStart = 'end_before_start';
     case StartEqualsEnd = 'start_equals_end';
     case SecondShiftOverlapsFirst = 'second_shift_overlaps_first';
+    case RestPeriodViolation = 'rest_period_violation';
 }
