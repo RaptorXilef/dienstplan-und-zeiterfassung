@@ -443,6 +443,21 @@ function initCheckoutChoiceDialog(): void {
       if (preset === '') {
         return;
       }
+
+      for (const candidate of presetButtons) {
+        const selected = candidate === button;
+        candidate.classList.toggle('is-selected', selected);
+        candidate.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      }
+
+      if (preset === 'Sonstiges') {
+        if (reasonInput.value.trim() === '' || reasonInput.value.trim() === 'Sonstiges') {
+          reasonInput.value = '';
+        }
+        reasonInput.focus();
+        return;
+      }
+
       reasonInput.value = preset;
       reasonInput.focus();
     });

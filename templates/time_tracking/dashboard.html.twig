@@ -523,7 +523,7 @@
                         <label for="tt-checkout-reason">Grund fuer Abweichung / spontane Mehrzeit (optional, bei spontaner Mehrzeit ohne Pause Pflicht)</label>
                         <div class="tt-preset-buttons" role="group" aria-label="Schnellauswahl Begruendung">
                             {% for preset in dashboard.lateCheckOutReasonPresets %}
-                                <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="{{ preset }}">{{ preset }}</button>
+                                <button type="button" class="btn btn-secondary tt-preset-btn" data-reason-preset="{{ preset }}" aria-pressed="false">{{ preset }}</button>
                             {% endfor %}
                         </div>
                         <textarea
@@ -531,7 +531,7 @@
                             name="spontaneous_overtime_reason"
                             rows="2"
                             maxlength="500"
-                            placeholder="z. B. Spontane Gruppenvertretung oder Kind verspaetet abgeholt"
+                            placeholder="z. B. Kind akut betreut / Uebergabe oder Elterngespraech ging laenger"
                             data-checkout-reason
                         ></textarea>
                     </div>

@@ -65,6 +65,8 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $crawler1 = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('[data-early-checkin-reason-box]');
+        self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Fruehdienst / Kind uebernommen');
+        self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Elterngespraech vor Dienstbeginn');
         $token1 = $crawler1->filter('#tt-checkin-choice-dialog input[name="_token"]')->attr('value');
 
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/punch', [
@@ -183,7 +185,13 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
             'Ihr physischer Check-in war bereits um 07:15 Uhr (Abrechnungsbeginn aktuell 07:30 Uhr)',
         );
         self::assertSelectorExists('#tt-checkout-choice-dialog [data-checkout-deficit-hint]');
+        self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Kind akut betreut / Uebergabe');
+        self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Elterngespraech ging laenger');
+        self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Eltern spaet abgeholt / Aufsichtspflicht');
+        self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Team- / Dienstbesprechung');
         self::assertSelectorExists('#tt-same-day-adjust-dialog');
+        self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Kind akut betreut / Uebergabe');
+        self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Elterngespraech ging laenger');
 
         // Check out at 16:00 keeping 07:30-16:00 initially
         $coToken = $coCrawler->filter('#tt-checkout-choice-dialog input[name="_token"]')->attr('value');
@@ -315,6 +323,8 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         // Reload kiosk punch screen and check in with planned start 07:30 (physical 07:15)
         $kioskCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
         self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Fruehdienst / Kind uebernommen');
+        self::assertSelectorTextContains('#tt-checkin-choice-dialog', 'Elterngespraech vor Dienstbeginn');
         $kioskToken = $kioskCrawler->filter('#tt-checkin-choice-dialog input[name="_token"]')->attr('value');
 
         $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
@@ -336,13 +346,15 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $afterInCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
         self::assertResponseIsSuccessful();
         self::assertSelectorExists('#tt-same-day-adjust-dialog');
+        self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Kind akut betreut / Uebergabe');
+        self::assertSelectorTextContains('#tt-same-day-adjust-dialog', 'Elterngespraech ging laenger');
 
         $adjustToken = $afterInCrawler->filter('#tt-same-day-adjust-dialog input[name="_token"]')->attr('value');
         $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
             '_token' => $adjustToken,
             'action' => 'adjust_same_day_billing',
             'new_billing_start' => '07:20',
-            'adjustment_reason_preset' => 'Anordnung Leitung',
+            'adjustment_reason_preset' => 'Elterngespraech ging laenger',
             'truthfulness_confirmed' => '1',
         ]);
         self::assertResponseRedirects('/kiosk/'.$facility->getIdString().'/punch');
@@ -354,6 +366,63 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($record);
         self::assertSame('07:20', $record->getSegments()[0]->startAt->format('H:i'));
         self::assertSame('07:15', $record->getPhysicalSegments()[0]->startAt->format('H:i'));
+    }
+
+    public function testKioskCheckoutSpontaneousOvertimeWithoutBreakOffersAndSavesExpandedKitaPresets(): void
+    {
+        $this->client->disableReboot();
+
+        $utc = new \DateTimeZone('UTC');
+        /** @var MutableClock $testClock */
+        $testClock = static::getContainer()->get(MutableClock::class);
+        $testClock->setNow(new \DateTimeImmutable('2026-06-15 08:00:00', $utc));
+
+        [$facility, $staffId, , $employee] = $this->seedFacility(
+            plannedBlock: new ShiftBlockRecord(8, 0, 14, 0),
+            weeklyHours: 30.0,
+            spontaneousOvertimeAlertThresholdMinutes: 120,
+            breakGracePeriodMinutes: 0,
+        );
+
+        $this->loginUserWithMfa($employee);
+        $inCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
+        self::assertResponseIsSuccessful();
+        $inToken = $inCrawler->filter('form[action$="/punch"] input[name="_token"]')->first()->attr('value');
+
+        $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
+            '_token' => $inToken,
+            'action' => 'check_in',
+        ]);
+        self::assertResponseRedirects('/kiosk/'.$facility->getIdString().'/punch');
+
+        // At 14:25 without break -> crosses 6h statutory threshold -> spontaneous_overtime_without_break + expanded Kita presets!
+        $testClock->setNow(new \DateTimeImmutable('2026-06-15 14:25:00', $utc));
+        $this->loginUserWithMfa($employee);
+        $coCrawler = $this->client->request('GET', '/kiosk/'.$facility->getIdString().'/punch');
+        self::assertResponseIsSuccessful();
+        self::assertSelectorExists('#tt-checkout-choice-dialog input[name="spontaneous_overtime_without_break"]');
+        self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Kind akut betreut / Uebergabe');
+        self::assertSelectorTextContains('#tt-checkout-choice-dialog', 'Elterngespraech ging laenger');
+
+        $coToken = $coCrawler->filter('#tt-checkout-choice-dialog input[name="_token"]')->attr('value');
+        $this->client->request('POST', '/kiosk/'.$facility->getIdString().'/punch', [
+            '_token' => $coToken,
+            'action' => 'check_out',
+            'billing_combination' => 'planned:physical',
+            'spontaneous_overtime_without_break' => '1',
+            'spontaneous_overtime_reason' => 'Kind akut betreut / Uebergabe',
+        ]);
+        self::assertResponseRedirects('/kiosk/'.$facility->getIdString().'/punch');
+
+        $this->entityManager->clear();
+        /** @var TimeRecordRepositoryInterface $recordRepo */
+        $recordRepo = static::getContainer()->get(TimeRecordRepositoryInterface::class);
+        $record = $recordRepo->findByFacilityStaffAndDate($facility->getId(), $staffId, new \DateTimeImmutable('2026-06-15', $utc));
+        self::assertNotNull($record);
+        self::assertTrue($record->isSpontaneousOvertimeWithoutBreak());
+        self::assertSame('Kind akut betreut / Uebergabe', $record->getSpontaneousOvertimeReason());
+        self::assertSame(385, $record->getNetMinutes());
+        self::assertSame(0, $record->getEffectiveBreakMinutes());
     }
 
     /**

@@ -12,19 +12,27 @@ final readonly class TimeTrackingReasonPresets
     public const array EARLY_CHECK_IN = [
         'Spontane Vertretung',
         'Vorbereitung / Dienstuebergabe',
+        'Fruehdienst / Kind uebernommen',
+        'Elterngespraech vor Dienstbeginn',
         'Anordnung Leitung',
         self::PRESET_OTHER,
     ];
 
     /** @var list<string> */
     public const array LATE_CHECK_OUT = [
+        'Kind akut betreut / Uebergabe',
+        'Elterngespraech ging laenger',
+        'Eltern spaet abgeholt / Aufsichtspflicht',
+        'Abloesung verspaetet',
         'Spontane Vertretung',
         'Vorbereitung / Dienstuebergabe',
-        'Abloesung verspaetet',
-        'Eltern spaet abgeholt / Uebergabe',
+        'Team- / Dienstbesprechung',
         'Anordnung Leitung',
         self::PRESET_OTHER,
     ];
+
+    /** @var list<string> */
+    public const array SPONTANEOUS_NO_BREAK = self::LATE_CHECK_OUT;
 
     /** @var list<string> */
     public const array SAME_DAY_ADJUSTMENT = self::LATE_CHECK_OUT;

@@ -409,8 +409,40 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
         self::assertNull(TimeTrackingReasonPresets::combinePresetAndNote('   ', '  '));
         self::assertSame('Spontane Vertretung', TimeTrackingReasonPresets::combinePresetAndNote('Spontane Vertretung', ''));
         self::assertSame('Spontane Vertretung: Krippe geoeffnet', TimeTrackingReasonPresets::combinePresetAndNote('Spontane Vertretung', 'Krippe geoeffnet'));
+        self::assertSame('Kind akut betreut / Uebergabe', TimeTrackingReasonPresets::combinePresetAndNote('Kind akut betreut / Uebergabe', ''));
+        self::assertSame('Elterngespraech ging laenger: Eingew.-Rueckmeldung', TimeTrackingReasonPresets::combinePresetAndNote('Elterngespraech ging laenger', 'Eingew.-Rueckmeldung'));
         self::assertSame('Eigene Notiz', TimeTrackingReasonPresets::combinePresetAndNote('Sonstiges', 'Eigene Notiz'));
         self::assertSame('Sonstiges', TimeTrackingReasonPresets::combinePresetAndNote('Sonstiges', ''));
         self::assertSame('Nur Freitext', TimeTrackingReasonPresets::combinePresetAndNote(null, 'Nur Freitext'));
+    }
+
+    public function testReasonPresetCatalogContainsExpectedKitaReasons(): void
+    {
+        self::assertSame([
+            'Spontane Vertretung',
+            'Vorbereitung / Dienstuebergabe',
+            'Fruehdienst / Kind uebernommen',
+            'Elterngespraech vor Dienstbeginn',
+            'Anordnung Leitung',
+            'Sonstiges',
+        ], TimeTrackingReasonPresets::EARLY_CHECK_IN);
+
+        $expectedCheckoutAndAdjustmentPresets = [
+            'Kind akut betreut / Uebergabe',
+            'Elterngespraech ging laenger',
+            'Eltern spaet abgeholt / Aufsichtspflicht',
+            'Abloesung verspaetet',
+            'Spontane Vertretung',
+            'Vorbereitung / Dienstuebergabe',
+            'Team- / Dienstbesprechung',
+            'Anordnung Leitung',
+            'Sonstiges',
+        ];
+
+        self::assertSame($expectedCheckoutAndAdjustmentPresets, TimeTrackingReasonPresets::LATE_CHECK_OUT);
+        self::assertSame($expectedCheckoutAndAdjustmentPresets, TimeTrackingReasonPresets::SPONTANEOUS_NO_BREAK);
+        self::assertSame($expectedCheckoutAndAdjustmentPresets, TimeTrackingReasonPresets::SAME_DAY_ADJUSTMENT);
+        self::assertContains('Kind akut betreut / Uebergabe', TimeTrackingReasonPresets::LATE_CHECK_OUT);
+        self::assertContains('Elterngespraech ging laenger', TimeTrackingReasonPresets::LATE_CHECK_OUT);
     }
 }
