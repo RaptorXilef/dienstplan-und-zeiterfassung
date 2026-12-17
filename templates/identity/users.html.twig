@@ -119,6 +119,7 @@
                             {% endfor %}
                         {% endfor %}
                     </select>
+                    <p class="form-hint">Leer lassen fuer externe Planer oder reine Verwaltungs-Leitung ohne eigene Schichten/Stempeluhr.</p>
                 </div>
             </div>
 
@@ -300,6 +301,8 @@
                             {% set canManage = manageableUserIds[user.idString] ?? false %}
                             {% set canResetMfa = resettableMfaUserIds[user.idString] ?? false %}
                             {% set mfaStatus = mfaStatusByUserId[user.idString] ?? {'totpEnabled': false, 'passkeyCount': 0, 'hasAnyMfa': false, 'isMandatory': false} %}
+                            {% set lifecycleStatus = lifecycleStatusByUserId[user.idString] ?? null %}
+                            {% set isEffectivelyActive = effectivelyActiveByUserId[user.idString] ?? user.active %}
                             <tr>
                                 <td>{{ user.displayName }}</td>
                                 <td>{{ user.email }}</td>
@@ -338,25 +341,95 @@
                                         </span>
                                     {% endif %}
                                 </td>
-                                <td>{{ user.active ? 'Aktiv' : 'Deaktiviert' }}</td>
                                 <td>
-                                    {% if user.idString == actor.actorUserId.toString %}
+                                    {% if lifecycleStatus is not null %}
+                                        <span class="badge {{ lifecycleStatus.badgeClass }}">{{ lifecycleStatus.badgeLabel }}</span>
+                                        {% if lifecycleStatus.detailText %}
+                                            <div class="text-muted">{{ lifecycleStatus.detailText }}</div>
+                                        {% endif %}
+                                    {% else %}
+                                        {{ user.active ? 'Aktiv' : 'Deaktiviert' }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if user.anonymized %}
+                                        <span class="badge badge-muted">Anonymisiert</span>
+                                    {% elseif user.idString == actor.actorUserId.toString %}
                                         <span class="text-muted">Eigenes Konto</span>
                                     {% elseif canManage %}
                                         <div class="inline-form">
                                             <a class="btn btn-secondary" href="{{ path('app_identity_users_edit', {id: user.idString}) }}">Bearbeiten</a>
-                                            <form method="post" action="{{ path('app_identity_users_toggle_active', {id: user.idString}) }}">
-                                                <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ user.idString) }}">
-                                                <input type="hidden" name="active" value="{{ user.active ? '0' : '1' }}">
-                                                <button type="submit" class="btn {{ user.active ? 'btn-secondary' : 'btn-primary' }}">
-                                                    {{ user.active ? 'Deaktivieren' : 'Aktivieren' }}
+                                            {% if isEffectivelyActive %}
+                                                <button type="button" class="btn btn-secondary" data-dialog-open="deactivate-user-{{ user.idString }}">
+                                                    Deaktivieren
                                                 </button>
-                                            </form>
+                                            {% else %}
+                                                <form method="post" action="{{ path('app_identity_users_toggle_active', {id: user.idString}) }}">
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ user.idString) }}">
+                                                    <input type="hidden" name="active" value="1">
+                                                    <input type="hidden" name="clear_access_end_date" value="1">
+                                                    <button type="submit" class="btn btn-primary">Reaktivieren</button>
+                                                </form>
+                                            {% endif %}
                                             {% if canResetMfa and mfaStatus.hasAnyMfa %}
                                                 <button type="button" class="btn btn-secondary" data-dialog-open="reset-mfa-{{ user.idString }}">MFA zuruecksetzen</button>
                                             {% endif %}
                                             <button type="button" class="btn btn-danger" data-dialog-open="delete-user-{{ user.idString }}">Loeschen</button>
                                         </div>
+                                        {% if isEffectivelyActive %}
+                                            <dialog id="deactivate-user-{{ user.idString }}" class="app-dialog" aria-labelledby="deactivate-user-title-{{ user.idString }}">
+                                                <h3 id="deactivate-user-title-{{ user.idString }}">Benutzerkonto deaktivieren</h3>
+                                                <p>
+                                                    Zugang fuer <strong>{{ user.displayName }}</strong> ({{ user.email }}) sofort sperren.
+                                                    Historische Berichte und Audit-Logs bleiben vollstaendig erhalten.
+                                                </p>
+                                                <form
+                                                    method="post"
+                                                    action="{{ path('app_identity_users_toggle_active', {id: user.idString}) }}"
+                                                    class="form-stack"
+                                                    data-lifecycle-retention-group
+                                                    data-lifecycle-default-reference="{{ todayIso }}"
+                                                >
+                                                    <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ user.idString) }}">
+                                                    <input type="hidden" name="active" value="0">
+
+                                                    <div class="form-field">
+                                                        <label for="deactivate-reason-{{ user.idString }}">Grund (optional)</label>
+                                                        <input
+                                                            id="deactivate-reason-{{ user.idString }}"
+                                                            name="reason"
+                                                            type="text"
+                                                            maxlength="255"
+                                                            placeholder="z. B. Austritt zum Monatsende"
+                                                            value="{{ user.deactivationReason ?? '' }}"
+                                                        >
+                                                    </div>
+
+                                                    {% if not user.superAdmin %}
+                                                        <div class="form-field">
+                                                            <label for="deactivate-deletion-{{ user.idString }}">Automatisches Loesch-/Anonymisierungsdatum (Standard: +10 Jahre)</label>
+                                                            <input
+                                                                id="deactivate-deletion-{{ user.idString }}"
+                                                                name="scheduled_deletion_at"
+                                                                type="date"
+                                                                value="{{ user.scheduledDeletionAtIso ?? '' }}"
+                                                                data-lifecycle-deletion-date
+                                                            >
+                                                            <div class="inline-form">
+                                                                <button type="button" class="btn btn-secondary" data-retention-preset-years="8">+ 8 Jahre</button>
+                                                                <button type="button" class="btn btn-secondary" data-retention-preset-years="10">+ 10 Jahre</button>
+                                                                <button type="button" class="btn btn-secondary" data-retention-clear>Leeren</button>
+                                                            </div>
+                                                        </div>
+                                                    {% endif %}
+
+                                                    <div class="form-actions">
+                                                        <button type="submit" class="btn btn-danger">Konto jetzt sperren</button>
+                                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                    </div>
+                                                </form>
+                                            </dialog>
+                                        {% endif %}
                                         {% if canResetMfa and mfaStatus.hasAnyMfa %}
                                             <dialog id="reset-mfa-{{ user.idString }}" class="app-dialog" aria-labelledby="reset-mfa-title-{{ user.idString }}">
                                                 <h3 id="reset-mfa-title-{{ user.idString }}">MFA zuruecksetzen?</h3>

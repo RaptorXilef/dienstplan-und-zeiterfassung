@@ -9,6 +9,8 @@ use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\Retention\ProcessAccountRetentionCommand;
+use App\Identity\Application\Retention\ProcessAccountRetentionHandler;
 use App\Identity\Application\SystemOperations\ClearApplicationCacheHandler;
 use App\Identity\Application\SystemOperations\EmergencyBreachResetCommand;
 use App\Identity\Application\SystemOperations\EmergencyBreachResetHandler;
@@ -24,6 +26,7 @@ use App\Identity\Domain\Security\PasskeyVerificationException;
 use App\Identity\Domain\Security\SecretCipherException;
 use App\Identity\Domain\Security\StepUpAuthenticationException;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Domain\SystemOperations\CronTokenPolicy;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
 use App\Identity\Infrastructure\SystemOperations\SetupStateDetector;
@@ -57,10 +60,14 @@ final class SystemMaintenanceController extends AbstractController
         private readonly ClearApplicationCacheHandler $clearApplicationCacheHandler,
         private readonly RotateEncryptionKeyHandler $rotateEncryptionKeyHandler,
         private readonly EmergencyBreachResetHandler $emergencyBreachResetHandler,
+        private readonly ProcessAccountRetentionHandler $processAccountRetentionHandler,
+        private readonly CronTokenPolicy $cronTokenPolicy,
         private readonly SecurityAuditLogger $auditLogger,
         private readonly CsrfTokenManagerInterface $csrfTokenManager,
         #[Autowire(param: 'kernel.environment')]
         private readonly string $appEnv,
+        #[Autowire('%env(default::APP_CRON_TOKEN)%')]
+        private readonly ?string $configuredCronToken = null,
     ) {
     }
 
@@ -103,6 +110,12 @@ final class SystemMaintenanceController extends AbstractController
         }
 
         $actorPasskeyCount = $this->passkeyRepository->countByUserId($actor->getId());
+        $retentionPreview = $this->processAccountRetentionHandler->handle(new ProcessAccountRetentionCommand(
+            dryRun: true,
+            source: 'admin_ui_preview',
+            actor: $actor,
+        ));
+        $cronTokenConfigured = $this->cronTokenPolicy->isConfigured($this->configuredCronToken ?? '');
 
         return $this->render('identity/system_maintenance.html.twig', [
             'phpVersion' => PHP_VERSION,
@@ -117,6 +130,8 @@ final class SystemMaintenanceController extends AbstractController
             'passkeyUserCount' => $passkeyUserCount,
             'totalPasskeyCount' => $totalPasskeyCount,
             'setupTokenStillConfigured' => $this->setupTokenPolicy->hasConfiguredToken(),
+            'cronTokenConfigured' => $cronTokenConfigured,
+            'retentionPreview' => $retentionPreview,
             'actorHasTotp' => $actor->isTotpEnabled(),
             'actorTotpDigits' => $actor->getTotpDigits(),
             'actorHasPasskeys' => $actorPasskeyCount > 0,
@@ -359,6 +374,39 @@ final class SystemMaintenanceController extends AbstractController
                 $result->deletedPasskeysCount,
             ),
         );
+
+        return $this->redirectToRoute('app_admin_system_index');
+    }
+
+    #[Route('/admin/system/account-retention/run', name: 'app_admin_system_account_retention_run', methods: ['POST'])]
+    public function runAccountRetention(Request $request): Response
+    {
+        $actor = $this->requireSuperAdmin();
+        $this->assertValidFormCsrf($request, 'admin_system_account_retention_run');
+
+        $result = $this->processAccountRetentionHandler->handle(new ProcessAccountRetentionCommand(
+            dryRun: false,
+            source: 'admin_ui',
+            actor: $actor,
+            clientIp: $request->getClientIp(),
+        ));
+
+        if ($result->lockedCount === 0 && $result->anonymizedCount === 0) {
+            $this->addFlash(
+                'success',
+                sprintf('Aufbewahrungspruefung (%s) abgeschlossen: Aktuell waren keine Konten faellig.', $result->evaluatedDate),
+            );
+        } else {
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Aufbewahrungspruefung (%s) ausgefuehrt: %d Konto/Konten nach Austrittsdatum gesperrt, %d Konto/Konten DSGVO-konform anonymisiert.',
+                    $result->evaluatedDate,
+                    $result->lockedCount,
+                    $result->anonymizedCount,
+                ),
+            );
+        }
 
         return $this->redirectToRoute('app_admin_system_index');
     }

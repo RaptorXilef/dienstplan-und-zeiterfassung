@@ -6,6 +6,8 @@ namespace App\Identity\Infrastructure\Security;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
@@ -15,6 +17,11 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
  */
 final class FacilityCreationVoter extends Voter
 {
+    public function __construct(
+        private readonly ?ClockInterface $clock = null,
+    ) {
+    }
+
     public function supportsAttribute(string $attribute): bool
     {
         return $attribute === Permission::FacilityCreate->value;
@@ -35,6 +42,13 @@ final class FacilityCreationVoter extends Voter
         $user = $token->getUser();
         if (!$user instanceof AuthenticatedActorInterface || !$user->isActive()) {
             return false;
+        }
+
+        if ($user instanceof UserEntity) {
+            $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            if (!$user->isEffectivelyActive($now)) {
+                return false;
+            }
         }
 
         return $user->hasEffectivePermission(Permission::FacilityCreate);

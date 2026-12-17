@@ -88,6 +88,18 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($facilityColumns['annual_summary_cutoff_month']->getNotnull());
         self::assertFalse($facilityColumns['annual_summary_cutoff_day']->getNotnull());
 
+        $userColumns = $schemaManager->listTableColumns('app_user');
+        self::assertArrayHasKey('access_end_date', $userColumns);
+        self::assertArrayHasKey('deactivated_at', $userColumns);
+        self::assertArrayHasKey('deactivation_reason', $userColumns);
+        self::assertArrayHasKey('scheduled_deletion_at', $userColumns);
+        self::assertArrayHasKey('anonymized_at', $userColumns);
+        self::assertFalse($userColumns['access_end_date']->getNotnull());
+        self::assertFalse($userColumns['deactivated_at']->getNotnull());
+        self::assertFalse($userColumns['deactivation_reason']->getNotnull());
+        self::assertFalse($userColumns['scheduled_deletion_at']->getNotnull());
+        self::assertFalse($userColumns['anonymized_at']->getNotnull());
+
         self::assertTrue($schemaManager->tablesExist(['facility_types']));
         /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */
         $seededTypes = $connection->fetchAllAssociative('SELECT code, name, is_default FROM facility_types ORDER BY sort_order ASC');

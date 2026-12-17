@@ -188,6 +188,89 @@
         </article>
     </section>
 
+    <section class="card" aria-labelledby="retention-cron-heading">
+        <div class="card-header">
+            <h2 id="retention-cron-heading">5. Konten-Aufbewahrung &amp; Cron-Status</h2>
+            <span class="badge {{ cronTokenConfigured ? 'badge-success-soft' : 'badge-warning' }}">
+                {{ cronTokenConfigured ? 'APP_CRON_TOKEN aktiv' : 'APP_CRON_TOKEN nicht gesetzt' }}
+            </span>
+        </div>
+        <p class="text-muted">
+            Die automatische Finalisierung abgelaufener Austrittsdaten und die DSGVO-Anonymisierung nach 8-10 Jahren laufen
+            ausschliesslich ueber geplante Cron-Aufrufe (<code>POST /cron/account-retention</code> per
+            <code>Authorization: Bearer &lt;APP_CRON_TOKEN&gt;</code> oder <code>X-Cron-Token</code>, z. B. ueber
+            <code>cron-job.org</code>, oder per CLI <code>php bin/console app:identity:process-retention</code>) - niemals
+            waehrend normaler Benutzer-Logins.
+        </p>
+
+        <dl class="meta-list">
+            <div>
+                <dt>Pruefdatum (Dry-Run)</dt>
+                <dd><code>{{ retentionPreview.evaluatedDate }}</code></dd>
+            </div>
+            <div>
+                <dt>Aktive Konten mit hinterlegtem Austrittsdatum</dt>
+                <dd>{{ retentionPreview.scheduledExitCount }}</dd>
+            </div>
+            <div>
+                <dt>Gesperrte Konten mit geplanter Loeschung</dt>
+                <dd>{{ retentionPreview.pendingDeletionCount }}</dd>
+            </div>
+            <div>
+                <dt>Heute faellig zur Sperrung (Austrittsdatum ueberschritten)</dt>
+                <dd>{{ retentionPreview.lockedCount }}</dd>
+            </div>
+            <div>
+                <dt>Heute faellig zur Anonymisierung (Frist erreicht)</dt>
+                <dd>{{ retentionPreview.anonymizedCount }}</dd>
+            </div>
+            <div>
+                <dt>Bereits anonymisierte Konten</dt>
+                <dd>{{ retentionPreview.alreadyProcessedCount }}</dd>
+            </div>
+        </dl>
+
+        {% if retentionPreview.previewItems is not empty %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Konto</th>
+                            <th>Rolle</th>
+                            <th>Geplante Aktion</th>
+                            <th>Austrittsdatum</th>
+                            <th>Loeschdatum</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in retentionPreview.previewItems %}
+                            <tr>
+                                <td>{{ item.displayName }} (<code>{{ item.email }}</code>)</td>
+                                <td>{{ item.roleLabel }}</td>
+                                <td>
+                                    {% if item.action == 'anonymize' %}
+                                        <span class="badge badge-danger-soft">DSGVO-Anonymisierung</span>
+                                    {% else %}
+                                        <span class="badge badge-warning">Nach Austrittsdatum sperren</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ item.accessEndDateIso ?? '-' }}</td>
+                                <td>{{ item.scheduledDeletionAtIso ?? '-' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-muted">Aktuell stehen laut Dry-Run-Vorschau keine Konten zur sofortigen Sperrung oder Anonymisierung an.</p>
+        {% endif %}
+
+        <form method="post" action="{{ path('app_admin_system_account_retention_run') }}" class="card-actions">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_account_retention_run') }}">
+            <button type="submit" class="btn btn-primary">Aufbewahrungspruefung jetzt manuell ausfuehren</button>
+        </form>
+    </section>
+
     {# Dialog 1: Run pending migrations #}
     <dialog id="dialog-step-up-migrations" class="app-dialog" aria-labelledby="dialog-migrations-title">
         <h2 id="dialog-migrations-title">Datenbank-Migrationen ausfuehren</h2>

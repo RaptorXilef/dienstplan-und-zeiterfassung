@@ -31,6 +31,12 @@ final readonly class UpdateUserCommand
         public ?string $permissionGroupId = null,
         public array $delegatedPermissions = [],
         public ?string $newPlainPassword = null,
+        public ?string $email = null,
+        public bool $updateLifecycle = false,
+        public ?\DateTimeImmutable $accessEndDate = null,
+        public ?\DateTimeImmutable $scheduledDeletionAt = null,
+        public ?int $retentionYears = null,
+        public ?string $deactivationReason = null,
     ) {
     }
 }

@@ -9,7 +9,9 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
@@ -21,6 +23,7 @@ final class FacilityAccessVoter extends Voter
 {
     public function __construct(
         private readonly ?FacilityDirectoryInterface $facilityDirectory = null,
+        private readonly ?ClockInterface $clock = null,
     ) {
     }
 
@@ -46,6 +49,13 @@ final class FacilityAccessVoter extends Voter
         $actor = $token->getUser();
         if (!$actor instanceof AuthenticatedActorInterface || !$actor->isActive()) {
             return false;
+        }
+
+        if ($actor instanceof UserEntity) {
+            $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            if (!$actor->isEffectivelyActive($now)) {
+                return false;
+            }
         }
 
         $permission = Permission::tryFrom($attribute);

@@ -84,6 +84,7 @@ final readonly class RoleDefaultPermissions
                 Permission::StaffViewPlanningData,
                 Permission::ScheduleViewPublic,
                 Permission::ScheduleEdit,
+                Permission::EmployeeViewOwnRecords,
                 Permission::TimeTrackingClockOwn,
                 Permission::TimeTrackingViewAll,
                 Permission::AbsenceRequestSubmitOwn,

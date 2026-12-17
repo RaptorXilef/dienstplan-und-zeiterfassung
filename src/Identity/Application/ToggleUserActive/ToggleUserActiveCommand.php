@@ -13,6 +13,11 @@ final readonly class ToggleUserActiveCommand
         public UserId $targetUserId,
         public AuthenticatedActorInterface $actor,
         public bool $active,
+        public ?string $reason = null,
+        public ?int $retentionYears = null,
+        public ?\DateTimeImmutable $scheduledDeletionAt = null,
+        public bool $clearAccessEndDate = false,
+        public ?\DateTimeImmutable $newAccessEndDate = null,
     ) {
     }
 }

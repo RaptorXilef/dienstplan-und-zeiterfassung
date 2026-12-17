@@ -30,6 +30,7 @@ use App\Identity\Application\ToggleUserActive\ToggleUserActiveCommand;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveHandler;
 use App\Identity\Application\UpdateUser\UpdateUserCommand;
 use App\Identity\Application\UpdateUser\UpdateUserHandler;
+use App\Identity\Domain\AccountLifecyclePolicy;
 use App\Identity\Domain\LastSuperAdminProtectionException;
 use App\Identity\Domain\PrivilegeEscalationException;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
@@ -38,6 +39,7 @@ use App\Identity\Domain\UserManagementPolicy;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -67,8 +69,10 @@ final class AccountManagementController extends AbstractController
         private readonly UserPasskeyRepositoryInterface $passkeyRepository,
         private readonly AvatarStorageService $avatarStorage,
         private readonly SecurityAuditLogger $auditLogger,
+        private readonly ClockInterface $clock,
         private readonly UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
+        private readonly AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
     ) {
     }
 
@@ -160,9 +164,12 @@ final class AccountManagementController extends AbstractController
             $facilityNamesById[$facility->id->toString()] = $facility->name;
         }
 
+        $now = $this->clock->now();
         $manageableUserIds = [];
         $resettableMfaUserIds = [];
         $mfaStatusByUserId = [];
+        $lifecycleStatusByUserId = [];
+        $effectivelyActiveByUserId = [];
         foreach ($users as $user) {
             $userFacility = $user->getFacilityIdString() !== null
                 ? ($facilitiesById[$user->getFacilityIdString()] ?? $this->facilityDirectory->findSummaryById($user->getFacilityId()))
@@ -180,6 +187,15 @@ final class AccountManagementController extends AbstractController
                 'hasAnyMfa' => $user->isTotpEnabled() || $passkeyCount > 0,
                 'isMandatory' => $this->mfaEnforcementPolicy->isMfaMandatory($user->highestRole()),
             ];
+            $lifecycleStatusByUserId[$user->getIdString()] = $this->lifecyclePolicy->describeStatus(
+                isActive: $user->isActive(),
+                deactivatedAt: $user->getDeactivatedAt(),
+                accessEndDate: $user->getAccessEndDate(),
+                scheduledDeletionAt: $user->getScheduledDeletionAt(),
+                anonymizedAt: $user->getAnonymizedAt(),
+                now: $now,
+            );
+            $effectivelyActiveByUserId[$user->getIdString()] = $user->isEffectivelyActive($now);
         }
 
         $permissionGroups = $actor->isSystemAdmin()
@@ -198,6 +214,9 @@ final class AccountManagementController extends AbstractController
             'manageableUserIds' => $manageableUserIds,
             'resettableMfaUserIds' => $resettableMfaUserIds,
             'mfaStatusByUserId' => $mfaStatusByUserId,
+            'lifecycleStatusByUserId' => $lifecycleStatusByUserId,
+            'effectivelyActiveByUserId' => $effectivelyActiveByUserId,
+            'todayIso' => $now->format('Y-m-d'),
             'facilities' => $facilities,
             'facilityNamesById' => $facilityNamesById,
             'carriers' => $carriers,
@@ -348,8 +367,27 @@ final class AccountManagementController extends AbstractController
             $rawGroupId = trim($request->request->getString('permission_group_id'));
             $permissionGroupId = $rawGroupId !== '' ? $rawGroupId : null;
             $newPassword = $request->request->getString('password');
+            $submittedEmail = $request->request->has('email') ? trim($request->request->getString('email')) : null;
+            $updateLifecycle = $request->request->has('lifecycle_submitted')
+                || $request->request->has('access_end_date')
+                || $request->request->has('scheduled_deletion_at')
+                || $request->request->has('retention_years')
+                || $request->request->has('deactivation_reason');
 
             try {
+                $accessEndDate = $updateLifecycle
+                    ? $this->parseOptionalIsoDate($request->request->getString('access_end_date'), 'Austritts-/Enddatum')
+                    : null;
+                $scheduledDeletionAt = $updateLifecycle
+                    ? $this->parseOptionalIsoDate($request->request->getString('scheduled_deletion_at'), 'Loeschdatum')
+                    : null;
+                $retentionYears = $updateLifecycle
+                    ? $this->parseOptionalRetentionYears($request->request->getString('retention_years'))
+                    : null;
+                $deactivationReason = $updateLifecycle
+                    ? $request->request->getString('deactivation_reason')
+                    : null;
+
                 $updated = $this->updateUserHandler->handle(new UpdateUserCommand(
                     targetUserId: $targetUserId,
                     actor: $actor,
@@ -362,6 +400,12 @@ final class AccountManagementController extends AbstractController
                     permissionGroupId: $actor->isSystemAdmin() ? $permissionGroupId : $targetUser->getPermissionGroupIdString(),
                     delegatedPermissions: $delegatedPermissions,
                     newPlainPassword: $newPassword !== '' ? $newPassword : null,
+                    email: $submittedEmail !== '' ? $submittedEmail : null,
+                    updateLifecycle: $updateLifecycle,
+                    accessEndDate: $accessEndDate,
+                    scheduledDeletionAt: $scheduledDeletionAt,
+                    retentionYears: $retentionYears,
+                    deactivationReason: $deactivationReason,
                 ));
 
                 $this->addFlash('success', 'Benutzerkonto wurde aktualisiert.');
@@ -390,9 +434,23 @@ final class AccountManagementController extends AbstractController
             $carriersById[$carrier->id->toString()] = $carrier;
         }
 
+        $now = $this->clock->now();
+        $lifecycleStatus = $this->lifecyclePolicy->describeStatus(
+            isActive: $targetUser->isActive(),
+            deactivatedAt: $targetUser->getDeactivatedAt(),
+            accessEndDate: $targetUser->getAccessEndDate(),
+            scheduledDeletionAt: $targetUser->getScheduledDeletionAt(),
+            anonymizedAt: $targetUser->getAnonymizedAt(),
+            now: $now,
+        );
+
         return $this->render('identity/user_edit.html.twig', [
             'actor' => $actor,
             'targetUser' => $targetUser,
+            'canChangeEmail' => $this->userManagementPolicy->canChangeUserEmail($actor, $targetUser, $targetFacility),
+            'lifecycleStatus' => $lifecycleStatus,
+            'targetUserEffectivelyActive' => $targetUser->isEffectivelyActive($now),
+            'todayIso' => $now->format('Y-m-d'),
             'targetUserHasAvatar' => $targetUser->hasAvatar() && $this->avatarStorage->resolvePath($targetUser->getAvatarFilename()) !== null,
             'facilities' => $facilities,
             'carriers' => $actor->isSystemAdmin() ? $allCarriers : [],
@@ -431,13 +489,24 @@ final class AccountManagementController extends AbstractController
         $desiredActive = $request->request->getString('active') === '1';
 
         try {
+            $reason = trim($request->request->getString('reason'));
+            $retentionYears = $this->parseOptionalRetentionYears($request->request->getString('retention_years'));
+            $scheduledDeletionAt = $this->parseOptionalIsoDate($request->request->getString('scheduled_deletion_at'), 'Loeschdatum');
+            $newAccessEndDate = $this->parseOptionalIsoDate($request->request->getString('new_access_end_date'), 'Austritts-/Enddatum');
+            $clearAccessEndDate = $request->request->getBoolean('clear_access_end_date', false);
+
             $this->toggleUserActiveHandler->handle(new ToggleUserActiveCommand(
                 targetUserId: $targetUserId,
                 actor: $actor,
                 active: $desiredActive,
+                reason: $reason !== '' ? $reason : null,
+                retentionYears: $retentionYears,
+                scheduledDeletionAt: $scheduledDeletionAt,
+                clearAccessEndDate: $clearAccessEndDate,
+                newAccessEndDate: $newAccessEndDate,
             ));
 
-            $this->addFlash('success', $desiredActive ? 'Benutzerkonto wurde aktiviert.' : 'Benutzerkonto wurde deaktiviert.');
+            $this->addFlash('success', $desiredActive ? 'Benutzerkonto wurde reaktiviert.' : 'Benutzerkonto wurde deaktiviert.');
         } catch (PrivilegeEscalationException $exception) {
             throw new AccessDeniedHttpException($exception->getMessage(), $exception);
         } catch (LastSuperAdminProtectionException|\InvalidArgumentException $exception) {
@@ -768,6 +837,39 @@ final class AccountManagementController extends AbstractController
         } catch (\InvalidArgumentException) {
             throw new NotFoundHttpException('Ungueltige Benutzer-ID.');
         }
+    }
+
+    private function parseOptionalIsoDate(string $rawDate, string $fieldLabel): ?\DateTimeImmutable
+    {
+        $trimmed = trim($rawDate);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $trimmed) !== 1) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiges Datumsformat fuer %s (JJJJ-MM-TT erwartet).', $fieldLabel));
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $trimmed, new \DateTimeZone('UTC'));
+        if ($parsed === false || $parsed->format('Y-m-d') !== $trimmed) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiges Kalenderdatum fuer %s.', $fieldLabel));
+        }
+
+        return $parsed;
+    }
+
+    private function parseOptionalRetentionYears(string $rawYears): ?int
+    {
+        $trimmed = trim($rawYears);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (!ctype_digit($trimmed)) {
+            throw new \InvalidArgumentException('Die Aufbewahrungsdauer muss eine ganze Zahl in Jahren sein.');
+        }
+
+        return (int) $trimmed;
     }
 
     private function assertValidCsrfToken(string $tokenId, string $token): void

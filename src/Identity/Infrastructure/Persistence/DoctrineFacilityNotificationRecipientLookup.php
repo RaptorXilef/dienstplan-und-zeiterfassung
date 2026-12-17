@@ -8,6 +8,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -16,13 +17,16 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
 {
     public function __construct(
         private UserRepositoryInterface $userRepository,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
     public function findUserIdForLinkedStaff(FacilityId $facilityId, StaffId $staffId): ?UserId
     {
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
         foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
-            if (!$user->isActive()) {
+            if (!$user->isEffectivelyActive($now)) {
                 continue;
             }
 
@@ -40,8 +44,10 @@ final readonly class DoctrineFacilityNotificationRecipientLookup implements Faci
         /** @var array<string, UserId> $recipients */
         $recipients = [];
 
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
         foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
-            if (!$user->isActive()) {
+            if (!$user->isEffectivelyActive($now)) {
                 continue;
             }
 

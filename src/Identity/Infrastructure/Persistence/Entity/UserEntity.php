@@ -9,6 +9,7 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\DelegationCeiling;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Identity\Domain\AccountLifecyclePolicy;
 use App\Identity\Domain\EffectivePermissionResolver;
 use App\Identity\Domain\Security\TotpAlgorithm;
 use App\Identity\Domain\Security\TotpConfig;
@@ -78,6 +79,21 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     #[ORM\Column(name: 'is_active', type: Types::BOOLEAN)]
     private bool $isActive;
+
+    #[ORM\Column(name: 'access_end_date', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $accessEndDate = null;
+
+    #[ORM\Column(name: 'deactivated_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $deactivatedAt = null;
+
+    #[ORM\Column(name: 'deactivation_reason', type: Types::STRING, length: 255, nullable: true)]
+    private ?string $deactivationReason = null;
+
+    #[ORM\Column(name: 'scheduled_deletion_at', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $scheduledDeletionAt = null;
+
+    #[ORM\Column(name: 'anonymized_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $anonymizedAt = null;
 
     #[ORM\Column(name: 'totp_enabled', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $totpEnabled = false;
@@ -330,6 +346,57 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function isActive(): bool
     {
         return $this->isActive;
+    }
+
+    public function isEffectivelyActive(\DateTimeImmutable $now): bool
+    {
+        return (new AccountLifecyclePolicy())->isEffectivelyActive(
+            isActive: $this->isActive,
+            deactivatedAt: $this->deactivatedAt,
+            accessEndDate: $this->accessEndDate,
+            anonymizedAt: $this->anonymizedAt,
+            now: $now,
+        );
+    }
+
+    public function getAccessEndDate(): ?\DateTimeImmutable
+    {
+        return $this->accessEndDate;
+    }
+
+    public function getAccessEndDateIso(): ?string
+    {
+        return $this->accessEndDate?->format('Y-m-d');
+    }
+
+    public function getDeactivatedAt(): ?\DateTimeImmutable
+    {
+        return $this->deactivatedAt;
+    }
+
+    public function getDeactivationReason(): ?string
+    {
+        return $this->deactivationReason;
+    }
+
+    public function getScheduledDeletionAt(): ?\DateTimeImmutable
+    {
+        return $this->scheduledDeletionAt;
+    }
+
+    public function getScheduledDeletionAtIso(): ?string
+    {
+        return $this->scheduledDeletionAt?->format('Y-m-d');
+    }
+
+    public function getAnonymizedAt(): ?\DateTimeImmutable
+    {
+        return $this->anonymizedAt;
+    }
+
+    public function isAnonymized(): bool
+    {
+        return $this->anonymizedAt !== null;
     }
 
     public function isTotpEnabled(): bool
@@ -658,12 +725,124 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     public function activate(): void
     {
+        if ($this->isAnonymized()) {
+            throw new \InvalidArgumentException('Ein bereits anonymisiertes Benutzerkonto kann nicht reaktiviert werden.');
+        }
+
         $this->isActive = true;
+        $this->deactivatedAt = null;
+        $this->deactivationReason = null;
+        $this->scheduledDeletionAt = null;
     }
 
     public function deactivate(): void
     {
         $this->isActive = false;
+    }
+
+    public function configureLifecycle(
+        ?\DateTimeImmutable $accessEndDate,
+        ?\DateTimeImmutable $scheduledDeletionAt,
+        ?string $deactivationReason = null,
+    ): void {
+        if ($this->isAnonymized()) {
+            throw new \InvalidArgumentException('Ein bereits anonymisiertes Benutzerkonto kann nicht mehr bearbeitet werden.');
+        }
+
+        $normalizedEnd = $accessEndDate?->setTime(0, 0, 0);
+        $normalizedDeletion = $scheduledDeletionAt?->setTime(0, 0, 0);
+
+        (new AccountLifecyclePolicy())->assertValidScheduledDeletionAt($normalizedDeletion, $normalizedEnd);
+
+        $this->accessEndDate = $normalizedEnd;
+        $this->scheduledDeletionAt = $normalizedDeletion;
+        $this->deactivationReason = self::normalizeDeactivationReason($deactivationReason);
+    }
+
+    public function deactivateWithLifecycle(
+        \DateTimeImmutable $now,
+        ?string $reason = null,
+        ?\DateTimeImmutable $scheduledDeletionAt = null,
+    ): void {
+        if ($this->isAnonymized()) {
+            throw new \InvalidArgumentException('Ein bereits anonymisiertes Benutzerkonto kann nicht erneut deaktiviert werden.');
+        }
+
+        $this->isActive = false;
+        $this->deactivatedAt = $now->setTimezone(new \DateTimeZone('UTC'));
+
+        if ($reason !== null) {
+            $this->deactivationReason = self::normalizeDeactivationReason($reason);
+        }
+
+        if ($scheduledDeletionAt !== null) {
+            $normalizedDeletion = $scheduledDeletionAt->setTime(0, 0, 0);
+            (new AccountLifecyclePolicy())->assertValidScheduledDeletionAt($normalizedDeletion, $this->accessEndDate);
+            $this->scheduledDeletionAt = $normalizedDeletion;
+        }
+    }
+
+    public function reactivate(
+        bool $clearAccessEndDate = false,
+        ?\DateTimeImmutable $newAccessEndDate = null,
+    ): void {
+        if ($this->isAnonymized()) {
+            throw new \InvalidArgumentException('Ein bereits anonymisiertes Benutzerkonto kann nicht reaktiviert werden.');
+        }
+
+        $this->isActive = true;
+        $this->deactivatedAt = null;
+        $this->deactivationReason = null;
+        $this->scheduledDeletionAt = null;
+
+        if ($newAccessEndDate !== null) {
+            $this->accessEndDate = $newAccessEndDate->setTime(0, 0, 0);
+        } elseif ($clearAccessEndDate) {
+            $this->accessEndDate = null;
+        }
+    }
+
+    public function anonymizeForRetention(
+        string $anonymizedEmail,
+        string $anonymizedDisplayName,
+        string $unusablePasswordHash,
+        \DateTimeImmutable $now,
+    ): void {
+        if ($this->isSuperAdmin()) {
+            throw new \LogicException('Superadmin-Konten duerfen nicht automatisch anonymisiert werden.');
+        }
+
+        $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
+
+        $this->email = self::normalizeEmail($anonymizedEmail);
+        $this->setDisplayName($anonymizedDisplayName);
+        $this->setPasswordHash($unusablePasswordHash);
+        $this->isActive = false;
+        $this->deactivatedAt ??= $nowUtc;
+        $this->anonymizedAt = $nowUtc;
+        $this->scheduledDeletionAt = null;
+        $this->disableTotp();
+        $this->clearKioskPin();
+        $this->setAvatarFilename(null);
+        $this->mailPreferencesJson = null;
+    }
+
+    private static function normalizeDeactivationReason(?string $reason): ?string
+    {
+        if ($reason === null) {
+            return null;
+        }
+
+        $trimmed = trim($reason);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (mb_strlen($trimmed) > 255) {
+            throw new \InvalidArgumentException('Der Deaktivierungsgrund darf maximal 255 Zeichen lang sein.');
+        }
+
+        return $trimmed;
     }
 
     public function eraseCredentials(): void

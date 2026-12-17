@@ -12,6 +12,7 @@ use App\Identity\Domain\Security\StepUpAuthenticationException;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final readonly class StepUpAuthenticator
@@ -23,6 +24,7 @@ final readonly class StepUpAuthenticator
         private UserRepositoryInterface $userRepository,
         private StepUpProofStoreInterface $proofStore,
         private SecurityAuditLogger $auditLogger,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -33,7 +35,8 @@ final readonly class StepUpAuthenticator
         ?string $totpCode = null,
         ?string $passkeyProofToken = null,
     ): StepUpMethod {
-        if (!$actor->isActive() || !$actor->isSuperAdmin()) {
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        if (!$actor->isEffectivelyActive($now) || !$actor->isSuperAdmin()) {
             $this->recordFailure($actor, $action, 'not_active_super_admin');
 
             throw new StepUpAuthenticationException('Nur aktive Superadmins duerfen Systemwartungsaktionen ausfuehren.');

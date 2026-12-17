@@ -27,6 +27,7 @@ Praxisnahe Schritt-fuer-Schritt-Anleitungen fuer Superadmin, System-Admin, Traeg
 | 04      | [Dienstplanung, Tagesereignisse, Vorlagen & Auto-Scheduler](benutzerhandbuch/04-dienstplanung-und-automatisierung.md)               | Einrichtungsleitung, Dienstplaner, Mitarbeitende |
 | 05      | [Live-Stempeluhr, Einrichtungs-Kiosk, Antraege & Krankmeldungen](benutzerhandbuch/05-stempeluhr-kiosk-und-antraege.md)              | Alle Rollen auf Einrichtungsebene                |
 | 06      | [Berichte, Zeiterfassung, Druckansicht, Jahreswechsel & ZIP-Modus](benutzerhandbuch/06-berichte-zeiterfassung-und-jahreswechsel.md) | Einrichtungsleitung, Dienstplaner, Mitarbeitende |
+| 07      | [Rollen, 3-Wege-Dienstplaner-Modell & Kontenlebenszyklus](benutzerhandbuch/07-rollen-dienstplaner-und-kontenlebenszyklus.md)        | Superadmin, System-Admin, Traeger, Leitung       |
 
 ---
 

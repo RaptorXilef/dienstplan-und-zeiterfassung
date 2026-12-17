@@ -60,6 +60,18 @@ final readonly class UserManagementPolicy
         };
     }
 
+    public function canChangeUserEmail(
+        AuthenticatedActorInterface $actor,
+        UserEntity $targetUser,
+        ?FacilitySummary $targetFacility = null,
+    ): bool {
+        if (!$actor->isSystemAdmin() || $targetUser->isAnonymized()) {
+            return false;
+        }
+
+        return $this->canManageUser($actor, $targetUser, $targetFacility);
+    }
+
     public function canManageUser(
         AuthenticatedActorInterface $actor,
         UserEntity $targetUser,
@@ -144,6 +156,10 @@ final readonly class UserManagementPolicy
             throw new PrivilegeEscalationException(sprintf('Keine Berechtigung zur Zuweisung der Rolle "%s".', $newRole->label()));
         }
 
+        if ($targetUser->isAnonymized()) {
+            throw new \InvalidArgumentException('Ein bereits anonymisiertes Benutzerkonto kann nicht mehr bearbeitet werden.');
+        }
+
         if ($targetUser->isSuperAdmin() && $targetUser->isActive() && $newRole !== UserRole::SuperAdmin && $activeSuperAdminCount <= 1) {
             throw LastSuperAdminProtectionException::cannotModifyLastActiveSuperAdmin();
         }
@@ -162,6 +178,10 @@ final readonly class UserManagementPolicy
     ): void {
         if (!$this->canManageUser($actor, $targetUser, $targetFacility)) {
             throw new PrivilegeEscalationException('Keine Berechtigung zum Aendern des Status dieses Benutzerkontos.');
+        }
+
+        if ($targetUser->isAnonymized()) {
+            throw new \InvalidArgumentException('Ein bereits anonymisiertes Benutzerkonto kann nicht aktiviert oder deaktiviert werden.');
         }
 
         if (!$desiredActive && $targetUser->getId()->equals($actor->getActorUserId())) {

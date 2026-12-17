@@ -64,6 +64,15 @@ final class FacilitySubnavExtension extends AbstractExtension
         $canViewFacility = $this->authorizationChecker->isGranted(Permission::FacilityView->value, $subject);
         $canEditSchedule = $this->authorizationChecker->isGranted(Permission::ScheduleEdit->value, $subject)
             || ($canViewFacility && $actor->hasEffectivePermission(Permission::ScheduleEdit));
+        $canClockOwn = $this->authorizationChecker->isGranted(Permission::TimeTrackingClockOwn->value, $subject);
+        $canViewAllTimeTracking = $this->authorizationChecker->isGranted(Permission::TimeTrackingViewAll->value, $subject);
+        $showTimeTrackingOverviewOnly = !$canClockOwn
+            && $canViewAllTimeTracking
+            && (
+                $actor->highestRole() !== UserRole::Planer
+                || $this->authorizationChecker->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject)
+            );
+        $timeTrackingAvailable = $facility->timeTrackingEnabled && $isDatabaseMode;
 
         return new FacilitySubnavContext(
             facilityId: $facility->id->toString(),
@@ -72,12 +81,8 @@ final class FacilitySubnavExtension extends AbstractExtension
             changes: $canViewFacility && $isDatabaseMode,
             myEvents: $isDatabaseMode
                 && $this->authorizationChecker->isGranted(Permission::DayEventSubmitOwn->value, $subject),
-            timeTracking: $facility->timeTrackingEnabled
-                && $isDatabaseMode
-                && (
-                    $this->authorizationChecker->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
-                    || $this->authorizationChecker->isGranted(Permission::TimeTrackingViewAll->value, $subject)
-                ),
+            timeTracking: $timeTrackingAvailable && ($canClockOwn || $showTimeTrackingOverviewOnly),
+            timeTrackingOverviewOnly: $timeTrackingAvailable && $showTimeTrackingOverviewOnly,
             reports: $canViewFacility,
             requests: $this->authorizationChecker->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                 || $this->authorizationChecker->isGranted(Permission::AbsenceRequestManage->value, $subject),

@@ -48,7 +48,7 @@ final readonly class PasswordResetService
         }
 
         $user = $this->userRepository->findByEmail($normalizedEmail);
-        if ($user === null || !$user->isActive()) {
+        if ($user === null || !$user->isEffectivelyActive($this->clock->now())) {
             return;
         }
 
@@ -143,7 +143,7 @@ final readonly class PasswordResetService
         }
 
         $user = $this->userRepository->findById($tokenEntity->getUserId());
-        if ($user === null || !$user->isActive()) {
+        if ($user === null || !$user->isEffectivelyActive($now)) {
             throw new PasswordResetTokenInvalidException('Dieser Link zum Zuruecksetzen des Passworts ist ungueltig oder abgelaufen.');
         }
 
@@ -188,7 +188,7 @@ final readonly class PasswordResetService
         }
 
         $user = $this->userRepository->findById($tokenEntity->getUserId());
-        if ($user === null || !$user->isActive()) {
+        if ($user === null || !$user->isEffectivelyActive($effectiveNow)) {
             return null;
         }
 

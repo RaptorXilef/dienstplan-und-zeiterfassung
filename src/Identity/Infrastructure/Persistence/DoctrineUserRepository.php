@@ -8,6 +8,7 @@ use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\UserId;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,6 +17,7 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -141,9 +143,10 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
             ->getQuery()
             ->getResult();
 
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $count = 0;
         foreach ($activeUsers as $user) {
-            if ($user->highestRole() === UserRole::SuperAdmin) {
+            if ($user->highestRole() === UserRole::SuperAdmin && $user->isEffectivelyActive($now)) {
                 ++$count;
             }
         }

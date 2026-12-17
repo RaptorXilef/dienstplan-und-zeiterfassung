@@ -146,6 +146,8 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
     {
         return $path === '/deploy'
             || str_starts_with($path, '/deploy/')
+            || $path === '/cron'
+            || str_starts_with($path, '/cron/')
             || $path === '/setup'
             || str_starts_with($path, '/setup/')
             || $path === '/impressum'

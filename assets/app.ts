@@ -4,7 +4,7 @@ import './styles/absence-requests.css';
 import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initCutoffControls } from './facility/cutoff-controls.ts';
-import { initAccountForm } from './identity/account-form.ts';
+import { initAccountForm, initLifecycleRetentionGroup } from './identity/account-form.ts';
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
@@ -73,6 +73,10 @@ function initWorkspace(): void {
 
   for (const accountForm of document.querySelectorAll<HTMLFormElement>('[data-account-form]')) {
     initAccountForm(accountForm);
+  }
+
+  for (const retentionGroup of document.querySelectorAll<HTMLElement>('[data-lifecycle-retention-group]')) {
+    initLifecycleRetentionGroup(retentionGroup);
   }
 
   for (const permissionGroupForm of document.querySelectorAll<HTMLFormElement>('[data-permission-group-form]')) {

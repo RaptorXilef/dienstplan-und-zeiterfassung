@@ -9,7 +9,6 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
-use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -111,7 +110,7 @@ final class ReportingController extends AbstractController
         $canViewAnnual = $this->isGranted(Permission::ReportViewAnnual->value, $subject);
         $canRunYearRollover = $this->isGranted(Permission::ReportRunYearRollover->value, $subject);
         $canViewTimesheet = $canViewSensitive
-            || ($actor->highestRole() === UserRole::Mitarbeiter && $actor->getLinkedStaffId() !== null);
+            || ($actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords) && $actor->getLinkedStaffId() !== null);
 
         $timesheetStaff = [];
         $periodStaff = [];
@@ -163,8 +162,13 @@ final class ReportingController extends AbstractController
         $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
 
         $actor = $this->actorProvider->requireCurrentActor();
-        if ($actor->highestRole() === UserRole::Planer) {
-            throw $this->createAccessDeniedException('Kein Zugriff auf die Mitarbeiter-Zeiterfassung.');
+        $canViewSensitive = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject);
+
+        if (!$canViewSensitive) {
+            $linkedStaffId = $actor->getLinkedStaffId();
+            if (!$actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords) || $linkedStaffId === null) {
+                throw $this->createAccessDeniedException('Kein Zugriff auf die Mitarbeiter-Zeiterfassung.');
+            }
         }
 
         if ($facility === null) {
@@ -188,7 +192,7 @@ final class ReportingController extends AbstractController
             ]);
         }
 
-        if ($actor->getPrimaryRole() === UserRole::Mitarbeiter) {
+        if (!$canViewSensitive) {
             $linkedStaffId = $actor->getLinkedStaffId();
             if ($linkedStaffId === null) {
                 throw $this->createAccessDeniedException('Ihrem Konto ist kein Mitarbeiterdatensatz zugeordnet.');

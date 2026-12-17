@@ -7,9 +7,11 @@ namespace App\Identity\Application\ToggleUserActive;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Domain\AccountLifecyclePolicy;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class ToggleUserActiveHandler
 {
@@ -17,7 +19,9 @@ final readonly class ToggleUserActiveHandler
         private UserRepositoryInterface $userRepository,
         private FacilityDirectoryInterface $facilityDirectory,
         private SecurityAuditLogger $auditLogger,
+        private ?ClockInterface $clock = null,
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
+        private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
     ) {
     }
 
@@ -40,10 +44,37 @@ final readonly class ToggleUserActiveHandler
             activeSuperAdminCount: $this->userRepository->countActiveSuperAdmins(),
         );
 
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $clearedExpiredAccessEndDate = false;
+
         if ($command->active) {
-            $user->activate();
+            $shouldClearAccessEndDate = $command->clearAccessEndDate
+                || ($command->newAccessEndDate === null && $this->lifecyclePolicy->isExpiredByAccessEndDate($user->getAccessEndDate(), $now));
+            $clearedExpiredAccessEndDate = $shouldClearAccessEndDate && $user->getAccessEndDate() !== null;
+
+            $user->reactivate(
+                clearAccessEndDate: $shouldClearAccessEndDate,
+                newAccessEndDate: $command->newAccessEndDate,
+            );
         } else {
-            $user->deactivate();
+            $scheduledDeletionAt = null;
+            if (!$user->isSuperAdmin()) {
+                if ($command->scheduledDeletionAt !== null) {
+                    $scheduledDeletionAt = $command->scheduledDeletionAt->setTime(0, 0, 0);
+                    $this->lifecyclePolicy->assertValidScheduledDeletionAt($scheduledDeletionAt, $user->getAccessEndDate());
+                } elseif ($command->retentionYears !== null) {
+                    $scheduledDeletionAt = $this->lifecyclePolicy->calculateScheduledDeletionAt($now, $command->retentionYears);
+                } else {
+                    $scheduledDeletionAt = $user->getScheduledDeletionAt()
+                        ?? $this->lifecyclePolicy->calculateScheduledDeletionAt($now, AccountLifecyclePolicy::DEFAULT_RETENTION_YEARS);
+                }
+            }
+
+            $user->deactivateWithLifecycle(
+                now: $now,
+                reason: $command->reason,
+                scheduledDeletionAt: $scheduledDeletionAt,
+            );
         }
 
         $this->userRepository->save($user);
@@ -57,6 +88,10 @@ final readonly class ToggleUserActiveHandler
                 'email' => $user->getEmail(),
                 'role' => $user->highestRole()->value,
                 'active' => $command->active,
+                'reason' => $user->getDeactivationReason(),
+                'access_end_date' => $user->getAccessEndDateIso(),
+                'scheduled_deletion_at' => $user->getScheduledDeletionAtIso(),
+                'cleared_expired_access_end_date' => $clearedExpiredAccessEndDate,
             ],
         );
 

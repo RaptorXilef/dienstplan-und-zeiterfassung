@@ -44,7 +44,7 @@
         {% if subnav.timeTracking %}
             <a
                 class="facility-subnav-link"
-                href="{{ path('app_time_tracking_dashboard', {facilityId: subnav.facilityId}) }}"
+                href="{{ path(subnav.timeTrackingOverviewOnly ? 'app_time_tracking_overview' : 'app_time_tracking_dashboard', {facilityId: subnav.facilityId}) }}"
                 {% if active == 'time_tracking' %}aria-current="page"{% endif %}
             >Stempeluhr</a>
         {% endif %}

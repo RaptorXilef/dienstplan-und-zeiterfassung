@@ -42,6 +42,11 @@ APP_SETUP_TOKEN=HIER_MINDESTENS_16_ZEICHEN_EINMAL_TOKEN_EINTRAGEN
 # Mindestens 32 Zeichen: php -r "echo bin2hex(random_bytes(32));" (leer = 404 deaktiviert)
 APP_DEPLOY_TOKEN=HIER_MINDESTENS_32_ZEICHEN_HEX_DEPLOY_TOKEN_EINTRAGEN
 
+# Dediziertes Secret fuer geplante Cron-Endpunkte (POST /cron/account-retention via cron-job.org):
+# Mindestens 32 Zeichen: php -r "echo bin2hex(random_bytes(32));" (leer = 503 deaktiviert)
+# NIEMALS identisch mit APP_SECRET oder APP_DEPLOY_TOKEN!
+APP_CRON_TOKEN=HIER_EIGENES_MINDESTENS_32_ZEICHEN_HEX_CRON_TOKEN_EINTRAGEN
+
 # Produktive Domain, Reverse-Proxy-Vertrauen und WebAuthn-Passkeys
 DEFAULT_URI=https://deine-domain.de
 TRUSTED_PROXIES=REMOTE_ADDR
@@ -134,4 +139,53 @@ Ein verlaesslicher Betrieb mit realen Personal- und Arbeitszeitdaten erfordert k
 4. **Wiederherstellung im Notfall:**
    - Code-Stand ueber das letzte bekannte GitHub-Release neu ausrollen (`workflow_dispatch` in `release.yml`).
    - MariaDB-Backup einspielen und `.env.prod.local` (inkl. passendem `APP_ENCRYPTION_KEY`) pruefen.
-   - Bei Verdacht auf Serverkompromittierung in `/admin/system` den Notfall-Breach-Reset ausfuehren und anschliessend `APP_SECRET`, `APP_ENCRYPTION_KEY`, `APP_DEPLOY_TOKEN` sowie das Datenbankpasswort rotieren.
+   - Bei Verdacht auf Serverkompromittierung in `/admin/system` den Notfall-Breach-Reset ausfuehren und anschliessend `APP_SECRET`, `APP_ENCRYPTION_KEY`, `APP_DEPLOY_TOKEN`, `APP_CRON_TOKEN` sowie das Datenbankpasswort rotieren.
+
+---
+
+## 7. Automatische Konten-Aufbewahrung per Cron-Job (`cron-job.org`)
+
+Die Finalisierung abgelaufener Austrittsdaten (`access_end_date`) und die DSGVO-konforme Anonymisierung nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist laufen bewusst **nicht** waehrend regulaerer Benutzer-Logins, sondern ueber den dedizierten, header-authentifizierten Endpunkt `POST /cron/account-retention`.
+
+### Schritt-fuer-Schritt-Einrichtung auf IONOS + `cron-job.org`
+
+1. **Eigenes Cron-Token erzeugen:**
+
+   ```text
+   php -r "echo bin2hex(random_bytes(32));"
+   ```
+
+   Verwende zwingend ein **eigenstaendiges** 64-Zeichen-Token (mindestens 32 Zeichen; niemals `APP_SECRET` oder `APP_DEPLOY_TOKEN` wiederverwenden).
+2. **In `.env.prod.local` auf IONOS hinterlegen:**
+   Trage das Token per FTPS/SFTP in `.env.prod.local` ein:
+
+   ```dotenv
+   APP_CRON_TOKEN=<DEIN_64_ZEICHEN_CRON_TOKEN>
+   ```
+
+   Leere anschliessend einmalig den App-Cache ueber `/admin/system` (oder `POST /deploy/migrate`) und pruefe auf `/admin/system`, dass die Karte **"5. Konten-Aufbewahrung & Cron-Status"** das gruene Badge **`APP_CRON_TOKEN aktiv`** anzeigt.
+3. **Taeglichen Job auf `cron-job.org` anlegen:**
+   - **Titel:** `Dienstplan - Konten-Aufbewahrung`
+   - **URL:** `https://deine-domain.de/cron/account-retention`
+   - **Zeitplan:** Taeglich einmal nachts (z. B. `02:15 Uhr`, Zeitzone `Europe/Berlin`)
+   - **Request-Methode (Erweitert / Advanced):** `POST`
+   - **Custom HTTP Header:**
+     - Name: `Authorization`
+     - Wert: `Bearer <DEIN_64_ZEICHEN_CRON_TOKEN>`
+     - _(Alternative: Header `X-Cron-Token` mit `<DEIN_64_ZEICHEN_CRON_TOKEN>`)_
+   - **Wichtig:** Uebergib das Token **niemals** als URL-Parameter (`?token=...`) - Query-String-Tokens werden serverseitig ignoriert und mit `HTTP 401` abgelehnt, damit Secrets nicht in Webserver-Access-Logs landen.
+4. **Gefahrlosen Einrichtungstest (`dry_run=1`) durchfuehren:**
+   - Teste den Job zunaechst einmalig gegen `https://deine-domain.de/cron/account-retention?dry_run=1` (oder mit Header `X-Cron-Dry-Run: 1`).
+   - Erwartete Antwort: `HTTP 200 OK` mit JSON (`Cache-Control: no-store, private`):
+
+     ```json
+     {"status":"ok","dryRun":true,"evaluatedDate":"2026-12-31","lockedCount":0,"anonymizedCount":0,"alreadyProcessedCount":0}
+     ```
+   - Entferne anschliessend `?dry_run=1` bzw. `X-Cron-Dry-Run`, sodass der taegliche Lauf produktiv arbeitet.
+5. **Alternative mit SSH-Zugang (falls vorhanden):**
+
+   ```text
+   15 2 * * * /usr/bin/php8.3 /pfad/zum/projekt/bin/console app:identity:process-retention --env=prod --no-interaction
+   ```
+
+   Zusaetzlich kann ein Superadmin die Pruefung jederzeit manuell ueber `/admin/system` ausloesen.

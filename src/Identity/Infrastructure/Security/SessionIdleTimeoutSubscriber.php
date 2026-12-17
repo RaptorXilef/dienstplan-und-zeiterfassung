@@ -137,6 +137,8 @@ final readonly class SessionIdleTimeoutSubscriber implements EventSubscriberInte
             || str_starts_with($path, '/setup/')
             || $path === '/deploy'
             || str_starts_with($path, '/deploy/')
+            || $path === '/cron'
+            || str_starts_with($path, '/cron/')
             || $path === '/kiosk'
             || preg_match('#^/kiosk/[0-9a-f-]+(?:/(?:pin-login|password-login|forget-card|manifest\.webmanifest|sw\.js|avatar/[0-9a-f-]+))?$#i', $path) === 1
             || $path === '/favicon.ico'

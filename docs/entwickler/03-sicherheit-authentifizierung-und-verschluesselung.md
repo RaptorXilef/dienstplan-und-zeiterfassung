@@ -22,7 +22,21 @@ Die Anwendung verarbeitet sensible Personal- und Arbeitszeitdaten in gemeinsam g
 - **Voter:** `SystemPermissionVoter`, `FacilityAccessVoter` und `FacilityCreationVoter` pruefen sowohl Rolle/Permission als auch Mandanten-Zugehoerigkeit (`facility_id` / `carrier_id` / optionaler Planer-Bereich).
 - **Firewalls:**
   - `deploy` (`^/deploy`): bewusst `security: false`, vollstaendig isoliert von `app_user` und Sessions, damit Post-Deploy-Migrationen auch bei ausstehenden Schema-Aenderungen an `app_user` funktionieren (Token-gesichert via `DeployTokenPolicy`).
-  - `main`: `form_login` mit CSRF, `ActiveUserChecker` (blockiert deaktivierte Konten), CSRF-geschuetzter `POST /logout`, Default-Access `IS_AUTHENTICATED_FULLY` fuer `^/` mit expliziter `PUBLIC_ACCESS`-Whitelist fuer `/setup`, `/login`, `/login/passkey/*`, `/forgot-password`, `/reset-password/*` und die oeffentlichen Kiosk-Einstiegsrouten.
+  - `cron` (`^/cron/`): bewusst `security: false` (stateless), vollstaendig getrennt von Browser-Sessions und CSRF, fuer externe Cron-Dienste wie `cron-job.org` (z. B. `POST /cron/account-retention`). Gesichert ueber eigenes `APP_CRON_TOKEN` (`CronTokenPolicy`, mind. 32 Zeichen, fail-closed mit `HTTP 503` bei fehlender Konfiguration, ausschliesslich per HTTP-Header `Authorization: Bearer <token>` oder `X-Cron-Token` - Query-String-Tokens werden explizit ignoriert/abgelehnt) sowie dedizierten `CacheCronRateLimiter` (max. 10 Fehlversuche / 15 Min. pro IP -> `HTTP 429`).
+  - `main`: `form_login` mit CSRF, `ActiveUserChecker` (blockiert deaktivierte, anonymisierte und ueber `access_end_date` abgelaufene Konten), CSRF-geschuetzter `POST /logout`, Default-Access `IS_AUTHENTICATED_FULLY` fuer `^/` mit expliziter `PUBLIC_ACCESS`-Whitelist fuer `/setup`, `/login`, `/login/passkey/*`, `/forgot-password`, `/reset-password/*` und die oeffentlichen Kiosk-Einstiegsrouten.
+
+### Kontenlebenszyklus, Sofort-Sperre (Read-Only) & Cron-Aufbewahrung
+
+- **Pure Domain Policy (`App\Identity\Domain\AccountLifecyclePolicy`):**
+  - Bewertet rein lesend gegen `ClockInterface::now()`, ob ein Konto effektiv aktiv ist (`isActive === true`, `deactivatedAt === null`, `anonymizedAt === null`, und `accessEndDate === null || today <= accessEndDate`). Am letzten Arbeitstag (`today === accessEndDate`) bleibt das Konto aktiv; ab dem Folgetag (`today > accessEndDate`) greift sofort die Sperre.
+  - Berechnet schaltjahrsichere Aufbewahrungs-Loeschdaten (`8` / `10` Jahre, `1..30` Jahre zulaessig; z. B. `2024-02-29` + 10 Jahre -> `2034-02-28`) und verweigert die Anonymisierung aktiver Konten sowie saemtlicher `ROLE_SUPER_ADMIN`-Konten strikt.
+- **Lueckenlose Durchsetzung ohne Hintergrund-Schreibzugriffe:**
+  - `ActiveUserChecker` (Login & `WebAuthnPasskeyService`), `ActiveAccountEnforcementSubscriber` (`KernelEvents::REQUEST`, Prioritaet `7`, sofortige Session-Invalidierung inkl. Kiosk-Origin-Rueckleitung ohne DB-Schreibzugriff), `KioskController` (blendet abgelaufene Karten aus und lehnt PIN-/Passwort-Logins ohne DB-Mutation ab), `PasswordResetService` (ueberspringt stumm), `DoctrineMailRecipientLookup` / `DoctrineFacilityNotificationRecipientLookup` (keine Mails an gesperrte/abgelaufene Konten) sowie alle Security-Voter pruefen einheitlich `UserEntity::isEffectivelyActive($now)`.
+- **Professionelle Cron-Verarbeitung (`ProcessAccountRetentionHandler`):**
+  - Kein "Poor-Man's-Cron" in regulaeren Benutzer-Requests. Laeuft ausschliesslich ueber `POST /cron/account-retention` (`CronRetentionController`), CLI `app:identity:process-retention` (`--dry-run` unterstuetzt) oder manuellen Superadmin-Ausloeser unter `POST /admin/system/account-retention/run`.
+  - Schritt A finalisiert abgelaufene `access_end_date`-Konten (`isActive = false`, `deactivatedAt = now`, Standard-`scheduledDeletionAt` +10 Jahre). Schritt B anonymisiert faellige Nicht-Superadmin-Konten (`deleted-<uuid>@anonymized.invalid`, `"Geloeschtes Konto"`, unbrauchbarer Passwort-Hash, Loeschung aller Passkeys, TOTP-Secrets, Recovery-Codes, Reset-Tokens, Kiosk-PINs/Enrollments und Avatare) unter Erhalt aller DB-Fremdschluessel fuer historische Berichte und Audit-Logs.
+- **Administrative E-Mail-Aenderung (`UpdateUserHandler` + `UserManagementPolicy::canChangeUserEmail()`):**
+  - Ausschliesslich fuer `ROLE_ADMIN` und `ROLE_SUPER_ADMIN` im jeweiligen Rollen-Scope (`Admin` kann niemals `SuperAdmin` bearbeiten). Erhaelt die interne UUID, sodass TOTP, Recovery-Codes und WebAuthn-Passkeys nahtlos weiterfunktionieren, und schreibt ein unveraenderliches Audit-Log-Ereignis (`user.email_changed_by_admin`).
 
 ---
 
@@ -95,6 +109,7 @@ Jede HTTP-Antwort erhaelt automatische Schutz-Header:
 - **Rate-Limiter:**
   - `CacheKioskPinRateLimiter` fuer Kiosk-PIN-Eingaben.
   - `CacheDeployRateLimiter` fuer `/deploy` und `/deploy/migrate` (max. 5 Fehlversuche pro IP in 15 Minuten -> `HTTP 429`, DB-unabhaengig).
+  - `CacheCronRateLimiter` fuer `/cron/*` (max. 10 Fehlversuche pro IP in 15 Minuten -> `HTTP 429`, `cache.app`-basiert).
   - `PasswordResetRateLimiter` fuer `/forgot-password`.
 
 ---

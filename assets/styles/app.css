@@ -731,6 +731,13 @@
     margin-block: 0.25rem;
   }
 
+  .form-hint {
+    margin: 0.2rem 0 0;
+    color: var(--color-muted);
+    font-size: 0.85rem;
+    line-height: 1.4;
+  }
+
   .sr-only {
     position: absolute;
     width: 1px;

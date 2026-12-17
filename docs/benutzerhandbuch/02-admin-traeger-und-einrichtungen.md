@@ -78,10 +78,10 @@ Das Konten-Formular unter `/accounts` passt sich automatisch an deine Rolle an:
 
 ### Wichtige Funktionen in der Kontoverwaltung
 
-- **Rollenabhaengige Felder:** Je nach Zielrolle blendet das Formular nur relevante Zuordnungen ein (z. B. Traeger fuer `ROLE_CARRIER`, Einrichtung fuer `ROLE_LEITUNG`/`ROLE_PLANER`/`ROLE_MITARBEITER`, optionaler Bereichs-Fokus fuer Planer, Verknuepfung mit einem konkreten Mitarbeiter-Stammdatensatz fuer `ROLE_MITARBEITER`).
+- **Rollenabhaengige Felder & optionale Mitarbeiter-Verknuepfung (`linkedStaffId`):** Je nach Zielrolle blendet das Formular nur relevante Zuordnungen ein (z. B. Traeger fuer `ROLE_CARRIER`, Einrichtung fuer `ROLE_LEITUNG`/`ROLE_PLANER`/`ROLE_MITARBEITER`, optionaler Bereichs-Fokus fuer Planer). Das Feld **Verknuepfter Mitarbeiter (optional)** steht fuer `Einrichtungsleitung`, `Dienstplaner` und `Mitarbeiter` bereit und trennt sauber zwischen Planungs-/Verwaltungsrolle und eigenem Gruppendienst: Bleibt es leer, erhaelt das Konto keine persoenlichen Stempeluhr-/Kiosk-/Antrags-Eintraege; ist es verknuepft, stehen eigene Stempeluhr, Kiosk-PIN, eigene Antraege und die eigene Monats-Zeiterfassung vollstaendig zur Verfuegung. Details zum 3-Wege-Modell stehen in [Kapitel 07 - Rollen, 3-Wege-Dienstplaner-Modell & Kontenlebenszyklus](07-rollen-dienstplaner-und-kontenlebenszyklus.md).
 - **Fiktive Traeger-Login-Adresse erzeugen:** Ist die gewaehlte Einrichtung einem Traeger mit Kuerzel zugeordnet, bietet das Formular einen Generator, der aus Personalnummer + Traegerkuerzel + Domain-Endung automatisch die Login-Adresse bildet (z. B. `1234@jus.de`).
-- **Bearbeiten (`/accounts/{id}/edit`):** Passwort neu setzen, Berechtigungsgruppe zuweisen, einzelne Delegationen aktivieren/entfernen, 1:1-Profilbild hochladen oder loeschen.
-- **Aktivieren / Deaktivieren & Loeschen:** Konten koennen voruebergehend gesperrt oder dauerhaft geloescht werden. Das letzte aktive Superadmin-Konto ist dabei systemseitig gegen Deaktivierung, Herabstufung und Loeschung geschuetzt.
+- **Bearbeiten (`/accounts/{id}/edit`):** Passwort neu setzen, Berechtigungsgruppe zuweisen, einzelne Delegationen aktivieren/entfernen, 1:1-Profilbild hochladen oder loeschen. Zusaetzlich duerfen **System-Admins und Superadmins** (unter Wahrung der Rollenhierarchie: niemals bei `Superadmin`-Konten durch einen `Admin`) die **E-Mail-Adresse (Login-Name)** eines Kontos aendern - die interne Konto-UUID bleibt identisch, sodass bestehende TOTP-Secrets, Wiederherstellungscodes und WebAuthn-Passkeys ohne Neueinrichtung weiterfunktionieren (inkl. Eintrag im Sicherheits-Audit-Log).
+- **Offboarding, Austrittsdatum, Sperren, Reaktivieren & Loeschen:** Konten koennen sofort gesperrt (mit optionalem Grund und Loeschdatum via `+ 8 Jahre` / `+ 10 Jahre` / Wunschdatum) oder mit einem **Austritts-/Enddatum** versehen werden. Am Austrittsdatum selbst bleibt der Zugang bis `23:59 Uhr` aktiv (Ausstempeln am letzten Arbeitstag); ab dem Folgetag wird der Zugang automatisch auf allen Eingaengen (Login, Passkey, Kiosk, laufende Sitzungen, Passwort-Reset, Benachrichtigungs-Mails) blockiert. Vor dem hinterlegten Loeschdatum koennen gesperrte Konten jederzeit reaktiviert werden. Nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist anonymisiert der geplante Cron-Job das Konto DSGVO-konform unter Erhalt aller historischen Berichte und Audit-Logs. Das letzte aktive Superadmin-Konto ist dabei systemseitig gegen Deaktivierung, Austritts-/Loeschdatum, Herabstufung und Loeschung geschuetzt.
 - **MFA zuruecksetzen:** Verliert eine Person ihr Smartphone oder ihren Passkey, kann eine uebergeordnete Rolle unter `/accounts` MFA gezielt zuruecksetzen (wird im Sicherheits-Audit-Log festgehalten).
 
 ---
@@ -145,14 +145,15 @@ Unter `/admin/legal` (Navigation: **Rechtliches**) pflegt der Superadmin die Bet
 
 ### Systemwartung ohne CLI (`/admin/system`)
 
-Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` vier Wartungsaktionen:
+Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` fuenf Wartungsbereiche:
 
 1. **Ausstehende DB-Migrationen ausfuehren:** Prueft den Migrationsstatus und fuehrt offene Migrationen direkt im Browser aus.
 2. **App-Cache leeren:** Leert den Symfony-Cache nach Code-Updates.
 3. **Schluesselrotation (`APP_ENCRYPTION_KEY`):** Verschluesselt alle gespeicherten Secrets (TOTP-Secrets und Mail-Zugangsdaten) unterbrechungsfrei mit dem neuen Schluessel neu - inklusive verpflichtender **Dry-Run-Vorschau** vor der eigentlichen Rotation. Details zum Ablauf mit `APP_ENCRYPTION_KEY_PREVIOUS` stehen in [Installation & Setup](../setup-und-installation.md#4-laufende-updates--wartung-ohne-konsole-adminsystem).
 4. **Notfall-Breach-Reset:** Setzt bei Verdacht auf eine Serverkompromittierung alle TOTP-Secrets und Wiederherstellungscodes (optional inklusive Passkeys) zurueck.
+5. **Konten-Aufbewahrung & Cron-Status:** Zeigt Kennzahlen zu hinterlegten Austritts- und Loeschdaten, eine reine Dry-Run-Vorschau faelliger Konten, den Konfigurationsstatus von `APP_CRON_TOKEN` fuer `POST /cron/account-retention` (`cron-job.org`) sowie einen CSRF-geschuetzten Button **"Aufbewahrungspruefung jetzt manuell ausfuehren"**.
 
-**Step-Up-Pflicht:** Jede ausfuehrende Aktion auf `/admin/system` verlangt eine frische **Step-Up-Authentifizierung** (aktuelles Passwort **plus** frischer TOTP-Code oder frische Passkey-Bestaetigung).
+**Step-Up-Pflicht:** Die kritischen Systemaktionen 1 bis 4 auf `/admin/system` verlangen eine frische **Step-Up-Authentifizierung** (aktuelles Passwort **plus** frischer TOTP-Code oder frische Passkey-Bestaetigung). Die idempotente Konten-Aufbewahrungspruefung (Punkt 5) ist ueber die Superadmin-Berechtigung und ein eigenes CSRF-Token abgesichert.
 
 ### Sicherheits-Audit-Log (`/admin/audit-log`)
 

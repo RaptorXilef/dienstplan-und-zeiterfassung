@@ -15,6 +15,7 @@ use App\Identity\Application\Kiosk\KioskPinRateLimiterInterface;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Application\Security\AuthRateLimiterInterface;
+use App\Identity\Domain\AccountLifecyclePolicy;
 use App\Identity\Domain\Kiosk\KioskCardItem;
 use App\Identity\Domain\Kiosk\KioskCardSorter;
 use App\Identity\Domain\Kiosk\KioskPinPolicy;
@@ -61,6 +62,7 @@ final class KioskController extends AbstractController
         private readonly KioskPinPolicy $pinPolicy = new KioskPinPolicy(),
         private readonly KioskRetentionPolicy $retentionPolicy = new KioskRetentionPolicy(),
         private readonly KioskCardSorter $cardSorter = new KioskCardSorter(),
+        private readonly AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
     ) {
     }
 
@@ -256,7 +258,16 @@ JS;
         }
 
         $user = $this->userRepository->findById($userId);
-        if ($user === null || !$this->isEligibleForKioskPin($user, $facility) || !$user->hasKioskPin()) {
+        if ($user === null || !$user->isEffectivelyActive($now)) {
+            $message = $user !== null
+                ? $this->lifecyclePolicy->inactiveBlockMessage($user->getAccessEndDate(), $user->getAnonymizedAt(), $now)
+                : 'Fuer dieses Konto ist aktuell kein Kiosk-PIN-Login verfuegbar.';
+            $this->addFlash('error', $message);
+
+            return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
+        }
+
+        if (!$this->isEligibleForKioskPin($user, $facility, $now) || !$user->hasKioskPin()) {
             $this->enrollmentRepository->delete($enrollment);
             $this->addFlash('error', 'Fuer dieses Konto ist aktuell kein Kiosk-PIN-Login verfuegbar.');
 
@@ -401,9 +412,10 @@ JS;
             return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
         }
 
-        if (!$user->isActive()) {
+        $now = $this->clock->now();
+        if (!$user->isEffectivelyActive($now)) {
             $this->authRateLimiter->recordLoginFailure($email, $clientIp);
-            $this->addFlash('error', 'Dieses Benutzerkonto ist deaktiviert.');
+            $this->addFlash('error', $this->lifecyclePolicy->inactiveBlockMessage($user->getAccessEndDate(), $user->getAnonymizedAt(), $now));
 
             return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $facility->id->toString()]);
         }
@@ -784,9 +796,9 @@ JS;
         return $facility->kioskPinRetentionDays;
     }
 
-    private function isEligibleForKioskPin(UserEntity $user, FacilitySummary $facility): bool
+    private function isEligibleForKioskPin(UserEntity $user, FacilitySummary $facility, ?\DateTimeImmutable $now = null): bool
     {
-        if (!$user->isActive()) {
+        if (!$user->isEffectivelyActive($now ?? $this->clock->now())) {
             return false;
         }
 

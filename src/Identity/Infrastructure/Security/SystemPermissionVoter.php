@@ -6,6 +6,8 @@ namespace App\Identity\Infrastructure\Security;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
+use App\SharedKernel\Domain\ClockInterface;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
@@ -23,6 +25,11 @@ final class SystemPermissionVoter extends Voter
         Permission::SystemManagePermissionGroups->value,
         Permission::SystemViewAuditLog->value,
     ];
+
+    public function __construct(
+        private readonly ?ClockInterface $clock = null,
+    ) {
+    }
 
     public function supportsAttribute(string $attribute): bool
     {
@@ -44,6 +51,13 @@ final class SystemPermissionVoter extends Voter
         $actor = $token->getUser();
         if (!$actor instanceof AuthenticatedActorInterface || !$actor->isActive()) {
             return false;
+        }
+
+        if ($actor instanceof UserEntity) {
+            $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            if (!$actor->isEffectivelyActive($now)) {
+                return false;
+            }
         }
 
         $permission = Permission::tryFrom($attribute);

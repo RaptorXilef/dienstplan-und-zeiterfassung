@@ -13,6 +13,7 @@ final readonly class FacilitySubnavContext
         public bool $changes = false,
         public bool $myEvents = false,
         public bool $timeTracking = false,
+        public bool $timeTrackingOverviewOnly = false,
         public bool $reports = false,
         public bool $requests = false,
         public bool $automation = false,

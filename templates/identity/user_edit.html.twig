@@ -6,7 +6,10 @@
     <section class="page-header">
         <div>
             <h1>Benutzerkonto bearbeiten</h1>
-            <p class="text-muted">{{ targetUser.displayName }} ({{ targetUser.email }})</p>
+            <p class="text-muted">
+                {{ targetUser.displayName }} ({{ targetUser.email }})
+                <span class="badge {{ lifecycleStatus.badgeClass }}">{{ lifecycleStatus.badgeLabel }}</span>
+            </p>
         </div>
         <a class="btn btn-secondary" href="{{ path('app_identity_users_index', targetUser.facilityIdString ? {facility: targetUser.facilityIdString} : {}) }}">Zurueck zu Benutzerkonten</a>
     </section>
@@ -19,8 +22,16 @@
     {% endif %}
 
     <section class="card">
-        <form method="post" action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}" class="form-stack" data-account-form>
+        <form
+            method="post"
+            action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}"
+            class="form-stack"
+            data-account-form
+            data-lifecycle-retention-group
+            data-lifecycle-default-reference="{{ todayIso }}"
+        >
             <input type="hidden" name="_token" value="{{ csrf_token('identity_user_edit_' ~ targetUser.idString) }}">
+            <input type="hidden" name="lifecycle_submitted" value="1">
 
             <div class="form-field">
                 <label for="edit-role" class="label-with-tip">
@@ -130,10 +141,26 @@
                             </option>
                         {% endif %}
                     </select>
+                    <p class="form-hint">Leer lassen fuer externe Planer oder reine Verwaltungs-Leitung ohne eigene Schichten/Stempeluhr.</p>
                 </div>
             </div>
 
             <div class="form-row">
+                {% if canChangeEmail %}
+                    <div class="form-field">
+                        <label for="edit-email" class="label-with-tip">
+                            <span>E-Mail-Adresse (Login-Name)</span>
+                            {% include '_partials/_info_tip.html.twig' with {
+                                id: 'account-edit-email',
+                                label: 'E-Mail-Adresse aendern',
+                                text: 'Nur Admins und Superadmins duerfen die Login-E-Mail-Adresse aendern. Die interne Konto-ID bleibt identisch, sodass Authenticator-App (TOTP), Wiederherstellungscodes und WebAuthn-Passkeys ohne Neueinrichtung weiterfunktionieren.'
+                            } only %}
+                        </label>
+                        <input id="edit-email" name="email" type="email" required maxlength="180" value="{{ targetUser.email }}" data-account-email>
+                        <p class="form-hint">Bestehende TOTP-Secrets, Wiederherstellungscodes und Passkeys bleiben bei einer E-Mail-Aenderung unveraendert aktiv.</p>
+                    </div>
+                {% endif %}
+
                 <div class="form-field">
                     <label for="edit-display-name">Anzeigename</label>
                     <input id="edit-display-name" name="display_name" type="text" required maxlength="160" value="{{ targetUser.displayName }}">
@@ -256,12 +283,93 @@
                 </fieldset>
             {% endif %}
 
+            <fieldset class="form-field">
+                <legend class="label-with-tip">
+                    <span>Offboarding, Austrittsdatum &amp; Aufbewahrungsfrist (DSGVO)</span>
+                    {% include '_partials/_info_tip.html.twig' with {
+                        id: 'account-edit-lifecycle',
+                        label: 'Kontenlebenszyklus',
+                        text: 'Mit einem Austritts-/Enddatum bleibt das Konto bis einschliesslich 23:59 Uhr dieses Tages aktiv (z. B. zum Ausstempeln am letzten Arbeitstag) und wird ab dem Folgetag sofort gesperrt. Nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist anonymisiert der geplante Cron-Job das Konto unter Erhalt historischer Berichte.'
+                    } only %}
+                </legend>
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="edit-access-end-date">Austritts-/Enddatum (optional)</label>
+                        <input
+                            id="edit-access-end-date"
+                            name="access_end_date"
+                            type="date"
+                            value="{{ targetUser.accessEndDateIso ?? '' }}"
+                            data-lifecycle-end-date
+                        >
+                        <p class="form-hint">Bis einschliesslich dieses Datums aktiv; ab dem Folgetag automatisch gesperrt.</p>
+                    </div>
+
+                    {% if not targetUser.superAdmin %}
+                        <div class="form-field">
+                            <label for="edit-scheduled-deletion-at">Loesch-/Anonymisierungsdatum (optional)</label>
+                            <input
+                                id="edit-scheduled-deletion-at"
+                                name="scheduled_deletion_at"
+                                type="date"
+                                value="{{ targetUser.scheduledDeletionAtIso ?? '' }}"
+                                data-lifecycle-deletion-date
+                            >
+                            <div class="inline-form">
+                                <button type="button" class="btn btn-secondary" data-retention-preset-years="8">+ 8 Jahre</button>
+                                <button type="button" class="btn btn-secondary" data-retention-preset-years="10">+ 10 Jahre</button>
+                                <button type="button" class="btn btn-secondary" data-retention-clear>Datum leeren</button>
+                            </div>
+                            <p class="form-hint">Wird ein Austrittsdatum gesetzt und dieses Feld leer gelassen, wird automatisch +10 Jahre berechnet.</p>
+                        </div>
+                    {% endif %}
+
+                    <div class="form-field">
+                        <label for="edit-deactivation-reason">Austritts-/Sperrgrund (optional)</label>
+                        <input
+                            id="edit-deactivation-reason"
+                            name="deactivation_reason"
+                            type="text"
+                            maxlength="255"
+                            value="{{ targetUser.deactivationReason ?? '' }}"
+                            placeholder="z. B. Vertragsende am 31.12.2026"
+                        >
+                    </div>
+                </div>
+            </fieldset>
+
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Aenderungen speichern</button>
                 <a class="btn btn-secondary" href="{{ path('app_identity_users_index', targetUser.facilityIdString ? {facility: targetUser.facilityIdString} : {}) }}">Abbrechen</a>
             </div>
         </form>
     </section>
+
+    {% if targetUser.idString != actor.actorUserId.toString and not targetUser.anonymized %}
+        <section class="card">
+            <h2>Kontostatus sofort aendern</h2>
+            {% if targetUserEffectivelyActive %}
+                <p class="text-muted">
+                    Sie koennen den Zugang dieses Kontos sofort sperren. Vor Erreichen des Loeschdatums ist jederzeit eine Reaktivierung moeglich.
+                </p>
+                <form method="post" action="{{ path('app_identity_users_toggle_active', {id: targetUser.idString}) }}" class="inline-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ targetUser.idString) }}">
+                    <input type="hidden" name="active" value="0">
+                    <button type="submit" class="btn btn-danger">Konto sofort sperren</button>
+                </form>
+            {% else %}
+                <p class="text-muted">
+                    Dieses Konto ist aktuell gesperrt. Beim Reaktivieren werden Sperrzeitpunkt und geplantes Loeschdatum zurueckgesetzt (ein abgelaufenes Austrittsdatum wird automatisch geloescht).
+                </p>
+                <form method="post" action="{{ path('app_identity_users_toggle_active', {id: targetUser.idString}) }}" class="inline-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ targetUser.idString) }}">
+                    <input type="hidden" name="active" value="1">
+                    <input type="hidden" name="clear_access_end_date" value="1">
+                    <button type="submit" class="btn btn-primary">Konto jetzt reaktivieren</button>
+                </form>
+            {% endif %}
+        </section>
+    {% endif %}
 
     <section class="card">
         <h2>Profilbild (1:1, optional)</h2>

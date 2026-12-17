@@ -55,6 +55,11 @@ enum SecurityAuditAction: string
     case MailPreferencesUpdated = 'account.mail_preferences_updated';
     case LegalSettingsUpdated = 'legal.settings_updated';
     case LoginRateLimited = 'auth.login_rate_limited';
+    case UserEmailChangedByAdmin = 'user.email_changed_by_admin';
+    case UserAutoDeactivated = 'user.auto_deactivated';
+    case UserRetentionAnonymized = 'user.retention_anonymized';
+    case RetentionRunExecuted = 'system.retention_run_executed';
+    case CronTokenRejected = 'cron.token_rejected';
 
     public function label(): string
     {
@@ -108,6 +113,11 @@ enum SecurityAuditAction: string
             self::MailPreferencesUpdated => 'Persoenliche E-Mail-Benachrichtigungen aktualisiert',
             self::LegalSettingsUpdated => 'Rechtliche Angaben (Impressum & Datenschutz) aktualisiert',
             self::LoginRateLimited => 'Anmeldung wegen zu vieler Fehlversuche voruebergehend gesperrt',
+            self::UserEmailChangedByAdmin => 'E-Mail-Adresse durch Administration geaendert',
+            self::UserAutoDeactivated => 'Benutzerkonto nach Austrittsdatum automatisch deaktiviert',
+            self::UserRetentionAnonymized => 'Benutzerkonto nach Aufbewahrungsfrist anonymisiert',
+            self::RetentionRunExecuted => 'Aufbewahrungspruefung fuer Benutzerkonten ausgefuehrt',
+            self::CronTokenRejected => 'Cron-Token abgelehnt',
         };
     }
 }

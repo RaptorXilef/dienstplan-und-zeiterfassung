@@ -15,5 +15,7 @@ interface PasswordResetTokenRepositoryInterface
 
     public function save(PasswordResetTokenEntity $token): void;
 
+    public function deleteAllForUser(UserId $userId): int;
+
     public function deleteExpired(\DateTimeImmutable $before): int;
 }

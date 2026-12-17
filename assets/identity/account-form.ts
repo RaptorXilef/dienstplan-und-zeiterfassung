@@ -27,6 +27,74 @@ function normalizePersonnelLocalPart(value: string): string {
     .replace(/^[._-]+|[._-]+$/g, '');
 }
 
+function addYearsLeapSafe(isoDate: string, years: number): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate.trim());
+  if (!match) {
+    return null;
+  }
+
+  const baseYear = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (!Number.isInteger(baseYear) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    return null;
+  }
+
+  const targetYear = baseYear + years;
+  const maxDayInMonth = new Date(Date.UTC(targetYear, month, 0)).getUTCDate();
+  const clampedDay = Math.min(day, maxDayInMonth);
+
+  const monthStr = String(month).padStart(2, '0');
+  const dayStr = String(clampedDay).padStart(2, '0');
+  return `${targetYear}-${monthStr}-${dayStr}`;
+}
+
+export function initLifecycleRetentionGroup(container: HTMLElement): void {
+  const deletionInput = container.querySelector<HTMLInputElement>('[data-lifecycle-deletion-date]');
+  if (!deletionInput) {
+    return;
+  }
+
+  const endDateInput = container.querySelector<HTMLInputElement>('[data-lifecycle-end-date]');
+  const defaultReference = (container.dataset.lifecycleDefaultReference ?? '').trim();
+
+  const resolveReferenceDate = (): string => {
+    const endDateVal = endDateInput?.value.trim() ?? '';
+    if (endDateVal !== '') {
+      return endDateVal;
+    }
+    if (defaultReference !== '') {
+      return defaultReference;
+    }
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  };
+
+  for (const presetButton of container.querySelectorAll<HTMLButtonElement>('[data-retention-preset-years]')) {
+    presetButton.addEventListener('click', () => {
+      const years = Number(presetButton.dataset.retentionPresetYears ?? '');
+      if (!Number.isInteger(years) || years < 1 || years > 30) {
+        return;
+      }
+
+      const calculated = addYearsLeapSafe(resolveReferenceDate(), years);
+      if (calculated !== null) {
+        deletionInput.value = calculated;
+        deletionInput.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    });
+  }
+
+  const clearButton = container.querySelector<HTMLButtonElement>('[data-retention-clear]');
+  clearButton?.addEventListener('click', () => {
+    deletionInput.value = '';
+    deletionInput.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
 export function initAccountForm(form: HTMLFormElement): void {
   const roleSelect = form.querySelector<HTMLSelectElement>('[data-account-role]');
   if (!roleSelect) {

@@ -18,6 +18,9 @@ security:
         deploy:
             pattern: ^/deploy
             security: false
+        cron:
+            pattern: ^/cron/
+            security: false
         main:
             lazy: true
             provider: app_user_provider
