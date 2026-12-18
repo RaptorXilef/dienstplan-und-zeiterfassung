@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.3.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.2.0...v0.3.0) (2026-12-18)
+
+### 🚀 Features
+
+* **automation,shift-planning:** add auto-schedule re-roll/discard with manual shift ... ([963ab0d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/963ab0d614b13fa18135852af59665eea8fd9a6d))
+* **identity:** add admin email editing, 3-way planner model, crondriven account lifecycle retention ([2778bb4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2778bb4cf35778dd7b0e8ad4cc10991f4a071159))
+* **identity:** add CSP-safe 1:1 browser avatar cropper and unified GD WebP pipeline ([af6d359](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/af6d359c4c52c0281e32203830bcb89145d96f0a))
+* **planning-reporting:** add multi-year planning and configurable annual cutoff date ([41af7c7](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/41af7c71e5473024f6802c539e63e237061f6fa3))
+* **schedule-codes:** add configurable carrier and facility note/code templates, CSP badge ... ([2a35b99](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2a35b99c81b189dad0280e7513941e6bccbd133e))
+* **shift-planning,notifications:** fix global mail status display and add 2-stage draft vs. ... ([ef8808d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ef8808da6ac927e460177f0fb8431301ba0b25b6))
+* **shift-planning:** add configurable DSGVO-masked email scopes for schedule publishing ([1a137ea](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/1a137ea970b6006898c91aa8fccb7953e59a5815))
+* **shift-planning:** add optional manual-first weekend planning, read-only kiosk schedule preview ([2807059](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2807059cc608c842e1dd53ce9b24b8be306934c5))
+* **shift-planning:** add release calendar bulk publish, toolbar rows, legends & fix Linux CI tests ([6f3ef25](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/6f3ef25e8b43fb45060e7c2704ccbe5da93b3813))
+* **time-tracking:** add audit-safe manual overtime credits for facility management ([f32bbd8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f32bbd822078e6a586a17e924930f223e2c767d7))
+
+### 📚 Dokumentation
+
+* fix 04-roadmap-und-workflow.md ([aac5113](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/aac5113ec5eee9ff01819bff449c16bf565d64ff))
+* fix GEMINI.md and add antigravity rules ([bf21098](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bf2109889e4a280280def0bd87e89d15efd79efe))
+
 ## 0.2.0 (2026-12-17)
 
 ### 🚀 Features
