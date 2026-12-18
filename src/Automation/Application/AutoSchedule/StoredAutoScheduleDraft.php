@@ -28,6 +28,8 @@ final readonly class StoredAutoScheduleDraft
         public array $weekStatsByNumber,
         public AutoScheduleDiagnostics $diagnostics,
         public string $createdAtIso,
+        public int $variationSeed = 0,
+        public bool $includeWeekend = false,
     ) {
     }
 }

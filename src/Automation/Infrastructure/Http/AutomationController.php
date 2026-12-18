@@ -10,6 +10,7 @@ use App\Automation\Application\AutomationConfigService;
 use App\Automation\Application\DayEventTemplates\DeleteDayEventTemplateHandler;
 use App\Automation\Application\DayEventTemplates\RestoreDefaultDayEventTemplatesHandler;
 use App\Automation\Application\DayEventTemplates\SaveDayEventTemplateHandler;
+use App\Automation\Application\StaffingRuleNotFoundException;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutomationApplySummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
@@ -264,6 +265,46 @@ final class AutomationController extends AbstractController
                 isActive: $request->request->getBoolean('is_active', true),
             );
             $this->addFlash('success', 'Besetzungsregel wurde gespeichert.');
+        } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_automation_index', ['facilityId' => $facility->id->toString(), '_fragment' => 'staffing-rules']);
+    }
+
+    #[Route('/facilities/{facilityId}/automation/staffing-rules/{ruleId}/update', name: 'app_automation_staffing_rule_update', methods: ['POST'])]
+    public function updateStaffingRule(string $facilityId, string $ruleId, Request $request): Response
+    {
+        [$facility] = $this->resolveFacilityAndRequireFacilityRuleWrite($facilityId);
+        $this->assertValidCsrfToken('automation_rule_update_'.$ruleId, $request->request->getString('_token'));
+
+        try {
+            $rawAreaId = trim($request->request->getString('area_id'));
+            $areaId = $rawAreaId !== '' ? AreaId::fromString($rawAreaId) : null;
+            $weekdays = $this->parseIntList($request->request->all('weekdays'));
+            $shiftTypeId = trim($request->request->getString('shift_type_id'));
+            $startTime = trim($request->request->getString('start_time'));
+            $endTime = trim($request->request->getString('end_time'));
+
+            $this->automationService->updateStaffingRule(
+                facilityId: $facility->id,
+                ruleId: $ruleId,
+                name: $request->request->getString('name'),
+                areaId: $areaId,
+                weekdays: $weekdays,
+                shiftTypeId: $shiftTypeId !== '' ? $shiftTypeId : null,
+                startTime: $startTime !== '' ? $startTime : null,
+                endTime: $endTime !== '' ? $endTime : null,
+                minStaff: $this->parseRequiredNonNegativeInt($request->request->getString('min_staff'), 'Mindestbesetzung'),
+                idealStaff: $this->parseOptionalNonNegativeInt($request->request->getString('ideal_staff'), 'Idealbesetzung'),
+                maxStaff: $this->parseOptionalNonNegativeInt($request->request->getString('max_staff'), 'Hoechstbesetzung'),
+                minQualifiedAdults: $this->parseRequiredNonNegativeInt($request->request->getString('min_qualified_adults', '0'), 'Mind. Fach-/Ergaenzungskraefte'),
+                requireKeyHolder: $request->request->getBoolean('require_key_holder', false),
+                isActive: $request->request->getBoolean('is_active', false),
+            );
+            $this->addFlash('success', 'Besetzungsregel aktualisiert.');
+        } catch (StaffingRuleNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }

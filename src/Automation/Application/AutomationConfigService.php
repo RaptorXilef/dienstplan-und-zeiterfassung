@@ -301,6 +301,91 @@ final readonly class AutomationConfigService
         return $record;
     }
 
+    /**
+     * @param list<int> $weekdays
+     */
+    public function updateStaffingRule(
+        FacilityId $facilityId,
+        string $ruleId,
+        string $name,
+        ?AreaId $areaId,
+        array $weekdays,
+        ?string $shiftTypeId,
+        ?string $startTime,
+        ?string $endTime,
+        int $minStaff,
+        ?int $idealStaff,
+        ?int $maxStaff,
+        int $minQualifiedAdults,
+        bool $requireKeyHolder,
+        bool $isActive = true,
+    ): StaffingRuleRecord {
+        [$facility, $snapshot, $config] = $this->loadMutableContext($facilityId);
+
+        $trimmedRuleId = trim($ruleId);
+        $existsInFacility = false;
+        foreach ($config->staffingRules as $existingRule) {
+            if ($existingRule->id === $trimmedRuleId) {
+                $existsInFacility = true;
+                break;
+            }
+        }
+        if ($trimmedRuleId === '' || !$existsInFacility) {
+            throw StaffingRuleNotFoundException::forId($ruleId);
+        }
+
+        if ($areaId !== null) {
+            $this->assertAreaBelongsToFacility($facility->id, $areaId);
+        }
+
+        $resolvedShiftTypeId = ($shiftTypeId !== null && trim($shiftTypeId) !== '') ? trim($shiftTypeId) : null;
+        if ($resolvedShiftTypeId !== null) {
+            $shiftType = $config->findShiftTypeById($resolvedShiftTypeId);
+            if ($shiftType === null) {
+                throw new \InvalidArgumentException('Ausgewaehlter Schichttyp wurde nicht gefunden.');
+            }
+            $start = ($startTime !== null && trim($startTime) !== '')
+                ? TimeOfDay::fromString($startTime)
+                : new TimeOfDay($shiftType->startHour, $shiftType->startMinute);
+            $end = ($endTime !== null && trim($endTime) !== '')
+                ? TimeOfDay::fromString($endTime)
+                : new TimeOfDay($shiftType->endHour, $shiftType->endMinute);
+        } else {
+            if ($startTime === null || trim($startTime) === '' || $endTime === null || trim($endTime) === '') {
+                throw new \InvalidArgumentException('Bitte Start- und Endzeit oder einen Schichttyp angeben.');
+            }
+            $start = TimeOfDay::fromString($startTime);
+            $end = TimeOfDay::fromString($endTime);
+        }
+
+        $record = new StaffingRuleRecord(
+            id: $trimmedRuleId,
+            name: $name,
+            areaId: $areaId,
+            weekdays: $weekdays,
+            shiftTypeId: $resolvedShiftTypeId,
+            startHour: $start->hour,
+            startMinute: $start->minute,
+            endHour: $end->hour,
+            endMinute: $end->minute,
+            minStaff: $minStaff,
+            idealStaff: $idealStaff,
+            maxStaff: $maxStaff,
+            minQualifiedAdults: $minQualifiedAdults,
+            requireKeyHolder: $requireKeyHolder,
+            isActive: $isActive,
+        );
+
+        $updated = [];
+        foreach ($config->staffingRules as $existing) {
+            $updated[] = $existing->id === $record->id ? $record : $existing;
+        }
+
+        $this->workspaceRepository->save($snapshot->withAutomationConfig($config->withStaffingRules($updated)));
+
+        return $record;
+    }
+
     public function toggleStaffingRule(FacilityId $facilityId, string $ruleId): StaffingRuleRecord
     {
         [, $snapshot, $config] = $this->loadMutableContext($facilityId);

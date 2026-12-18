@@ -2551,6 +2551,10 @@
     width: min(96vw, 42rem);
   }
 
+  .automation-edit-dialog {
+    width: min(96vw, 44rem);
+  }
+
   .kiosk-pin-dialog {
     width: min(96vw, 26rem);
   }

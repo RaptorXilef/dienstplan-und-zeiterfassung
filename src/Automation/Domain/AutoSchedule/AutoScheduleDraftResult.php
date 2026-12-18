@@ -21,6 +21,8 @@ final readonly class AutoScheduleDraftResult
         public ApplyConflictMode $conflictMode,
         public array $weeks,
         public AutoScheduleDiagnostics $diagnostics,
+        public int $variationSeed = 0,
+        public bool $includeWeekend = false,
     ) {
     }
 

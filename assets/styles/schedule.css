@@ -1895,4 +1895,63 @@
     background-color: currentColor;
     flex-shrink: 0;
   }
+
+  .schedule-cell-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    margin-bottom: 0.25rem;
+
+    & .schedule-unpublished-indicator {
+      margin-bottom: 0;
+    }
+  }
+
+  .cell-auto-generated {
+    background-color: color-mix(in srgb, #0d9488 7%, var(--color-surface));
+    box-shadow: inset 3px 0 0 0 color-mix(in srgb, #0d9488 68%, transparent);
+  }
+
+  .schedule-auto-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.25;
+    border: 1px solid color-mix(in srgb, #0d9488 45%, var(--color-border));
+    background-color: color-mix(in srgb, #14b8a6 14%, var(--color-surface));
+    color: #0f766e;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-auto-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border: 1px solid color-mix(in srgb, #0d9488 38%, var(--color-border));
+    background-color: color-mix(in srgb, #14b8a6 10%, var(--color-surface));
+    color: #0f766e;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-legend-swatch-auto {
+    background-color: color-mix(in srgb, #14b8a6 18%, var(--color-surface));
+    border-color: color-mix(in srgb, #0d9488 58%, var(--color-border));
+  }
+
+  .schedule-automation-row button[hidden] {
+    display: none;
+  }
 }

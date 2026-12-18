@@ -472,28 +472,117 @@
                                             <span class="badge badge-muted">Inaktiv</span>
                                         {% endif %}
                                     </td>
-                                    {% if hub.canManageFacilityRules %}
-                                        <td>
-                                            <div class="inline-form">
-                                                <form method="post" action="{{ path('app_automation_staffing_rule_toggle', {facilityId: facilityId, ruleId: rule.id}) }}">
-                                                    <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_toggle_' ~ rule.id) }}">
-                                                    <button type="submit" class="btn btn-secondary">{{ rule.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
-                                                </form>
-                                                <button type="button" class="btn btn-danger" data-dialog-open="delete-rule-{{ rule.id }}">Entfernen</button>
-                                            </div>
-                                            <dialog id="delete-rule-{{ rule.id }}" class="app-dialog" aria-labelledby="delete-rule-title-{{ rule.id }}">
-                                                <h3 id="delete-rule-title-{{ rule.id }}">Besetzungsregel entfernen?</h3>
-                                                <p>Soll die Besetzungsregel <strong>{{ rule.name }}</strong> entfernt werden?</p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('app_automation_staffing_rule_delete', {facilityId: facilityId, ruleId: rule.id}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_delete_' ~ rule.id) }}">
-                                                        <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        </td>
-                                    {% endif %}
+                                     {% if hub.canManageFacilityRules %}
+                                         <td>
+                                             <div class="inline-form">
+                                                 <button type="button" class="btn btn-secondary" data-dialog-open="edit-rule-{{ rule.id }}">Bearbeiten</button>
+                                                 <form method="post" action="{{ path('app_automation_staffing_rule_toggle', {facilityId: facilityId, ruleId: rule.id}) }}">
+                                                     <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_toggle_' ~ rule.id) }}">
+                                                     <button type="submit" class="btn btn-secondary">{{ rule.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
+                                                 </form>
+                                                 <button type="button" class="btn btn-danger" data-dialog-open="delete-rule-{{ rule.id }}">Entfernen</button>
+                                             </div>
+                                             <dialog id="edit-rule-{{ rule.id }}" class="app-dialog automation-edit-dialog" aria-labelledby="edit-rule-title-{{ rule.id }}">
+                                                 <h3 id="edit-rule-title-{{ rule.id }}">Besetzungsregel bearbeiten</h3>
+                                                 <form method="post" action="{{ path('app_automation_staffing_rule_update', {facilityId: facilityId, ruleId: rule.id}) }}" class="form-stack">
+                                                     <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_update_' ~ rule.id) }}">
+                                                     <div class="form-row">
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-name-{{ rule.id }}">Regelname</label>
+                                                             <input id="edit-rule-name-{{ rule.id }}" name="name" type="text" required maxlength="120" value="{{ rule.name }}">
+                                                         </div>
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-area-{{ rule.id }}">Geltungsbereich</label>
+                                                             <select id="edit-rule-area-{{ rule.id }}" name="area_id">
+                                                                 <option value="">Gesamthaus (alle Bereiche)</option>
+                                                                 {% for area in hub.areas %}
+                                                                     <option value="{{ area.id.toString }}" {% if rule.areaId is not null and rule.areaId.equals(area.id) %}selected{% endif %}>{{ area.name }}</option>
+                                                                 {% endfor %}
+                                                             </select>
+                                                         </div>
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-shift-type-{{ rule.id }}">Schichttyp-Vorlage (optional)</label>
+                                                             <select id="edit-rule-shift-type-{{ rule.id }}" name="shift_type_id">
+                                                                 <option value="">Freies Zeitfenster</option>
+                                                                 {% for st in hub.config.shiftTypes %}
+                                                                     <option value="{{ st.id }}" {% if rule.shiftTypeId == st.id %}selected{% endif %}>{{ st.name }} ({{ st.timeRangeLabel }})</option>
+                                                                 {% endfor %}
+                                                             </select>
+                                                         </div>
+                                                     </div>
+
+                                                     <div class="form-row">
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-start-{{ rule.id }}">Von (HH:MM, optional bei Schichttyp)</label>
+                                                             <input id="edit-rule-start-{{ rule.id }}" name="start_time" type="text" value="{{ rule.startFormatted }}">
+                                                         </div>
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-end-{{ rule.id }}">Bis (HH:MM, optional bei Schichttyp)</label>
+                                                             <input id="edit-rule-end-{{ rule.id }}" name="end_time" type="text" value="{{ rule.endFormatted }}">
+                                                         </div>
+                                                     </div>
+
+                                                     <fieldset class="form-field automation-fieldset">
+                                                         <legend>Wochentage</legend>
+                                                         <div class="checkbox-grid">
+                                                             {% for dayNum, dayLabel in weekdayLabels %}
+                                                                 <label class="checkbox-field">
+                                                                     <input type="checkbox" name="weekdays[]" value="{{ dayNum }}" {% if dayNum in rule.weekdays %}checked{% endif %}>
+                                                                     <span>{{ dayLabel }}</span>
+                                                                 </label>
+                                                             {% endfor %}
+                                                         </div>
+                                                     </fieldset>
+
+                                                     <div class="form-row">
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-min-{{ rule.id }}">Mindestbesetzung</label>
+                                                             <input id="edit-rule-min-{{ rule.id }}" name="min_staff" type="number" min="0" required value="{{ rule.minStaff }}">
+                                                         </div>
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-ideal-{{ rule.id }}">Idealbesetzung (optional)</label>
+                                                             <input id="edit-rule-ideal-{{ rule.id }}" name="ideal_staff" type="number" min="0" value="{{ rule.idealStaff is not null ? rule.idealStaff : '' }}">
+                                                         </div>
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-max-{{ rule.id }}">Hoechstbesetzung (optional)</label>
+                                                             <input id="edit-rule-max-{{ rule.id }}" name="max_staff" type="number" min="0" value="{{ rule.maxStaff is not null ? rule.maxStaff : '' }}">
+                                                         </div>
+                                                         <div class="form-field">
+                                                             <label for="edit-rule-qualified-{{ rule.id }}">Mind. qualifizierte Erwachsene</label>
+                                                             <input id="edit-rule-qualified-{{ rule.id }}" name="min_qualified_adults" type="number" min="0" required value="{{ rule.minQualifiedAdults }}">
+                                                         </div>
+                                                     </div>
+
+                                                     <div class="form-row">
+                                                         <label class="checkbox-field">
+                                                             <input type="checkbox" name="require_key_holder" value="1" {% if rule.requireKeyHolder %}checked{% endif %}>
+                                                             <span>Schluesselberechtigung erforderlich</span>
+                                                         </label>
+                                                         <label class="checkbox-field">
+                                                             <input type="checkbox" name="is_active" value="1" {% if rule.isActive %}checked{% endif %}>
+                                                             <span>Regel aktiv</span>
+                                                         </label>
+                                                     </div>
+
+                                                     <div class="form-actions">
+                                                         <button type="submit" class="btn btn-primary">Speichern</button>
+                                                         <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                     </div>
+                                                 </form>
+                                             </dialog>
+                                             <dialog id="delete-rule-{{ rule.id }}" class="app-dialog" aria-labelledby="delete-rule-title-{{ rule.id }}">
+                                                 <h3 id="delete-rule-title-{{ rule.id }}">Besetzungsregel entfernen?</h3>
+                                                 <p>Soll die Besetzungsregel <strong>{{ rule.name }}</strong> entfernt werden?</p>
+                                                 <div class="form-actions">
+                                                     <form method="post" action="{{ path('app_automation_staffing_rule_delete', {facilityId: facilityId, ruleId: rule.id}) }}">
+                                                         <input type="hidden" name="_token" value="{{ csrf_token('automation_rule_delete_' ~ rule.id) }}">
+                                                         <button type="submit" class="btn btn-danger">Endgueltig entfernen</button>
+                                                     </form>
+                                                     <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                 </div>
+                                             </dialog>
+                                         </td>
+                                     {% endif %}
                                 </tr>
                             {% endfor %}
                         </tbody>
