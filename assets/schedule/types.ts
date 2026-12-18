@@ -5,6 +5,24 @@ export interface KeywordColorGroup {
   keywords: string[];
 }
 
+export interface ScheduleCodeBadgeDto {
+  code: string;
+  fullName: string;
+  cssSlug: string;
+  effectSummary: string;
+  origin: string;
+  isSensitive: boolean;
+}
+
+export interface ScheduleCodeOptionDto {
+  code: string;
+  fullName: string;
+  label: string;
+  effectSummary: string;
+  cssSlug: string;
+  origin: string;
+}
+
 export interface FacilityAreaOption {
   id: string;
   name: string;
@@ -116,6 +134,7 @@ export interface DayScheduleDto {
   dayEvents: DayEventDto[];
   unpublishedDiffKind?: 'draft' | 'changed' | null;
   unpublishedDiffTooltip?: string | null;
+  codeBadges?: ScheduleCodeBadgeDto[];
 }
 
 export interface EmployeeWeekDto {
@@ -235,6 +254,9 @@ export interface WeekScheduleDto {
   publishedAtFormatted?: string | null;
   changedNoticeDays?: number[];
   unpublishedCellCount?: number;
+  usedCodeBadges?: ScheduleCodeBadgeDto[];
+  suggestedCodeOptions?: ScheduleCodeOptionDto[];
+  codeStyleVersion?: string;
 }
 
 export interface PreviewApiResponse {

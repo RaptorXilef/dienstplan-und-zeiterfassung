@@ -224,6 +224,10 @@
                                     <div class="card-actions">
                                         <a
                                             class="btn btn-secondary"
+                                            href="{{ path('app_carrier_schedule_codes_index', {carrierId: carrier.idString}) }}"
+                                        >Notiz- / Code-Vorlagen</a>
+                                        <a
+                                            class="btn btn-secondary"
                                             href="{{ path('app_carrier_mail_settings_index', {carrierId: carrier.idString}) }}"
                                         >E-Mail-Ausgang</a>
                                     </div>

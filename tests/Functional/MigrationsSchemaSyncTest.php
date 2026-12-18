@@ -138,6 +138,36 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('idx_overtime_credits_facility_date', $creditIndexes);
         self::assertArrayHasKey('idx_overtime_credits_facility_staff_date', $creditIndexes);
 
+        self::assertTrue($schemaManager->tablesExist(['schedule_code_templates']));
+        $codeColumns = $schemaManager->listTableColumns('schedule_code_templates');
+        foreach ([
+            'id',
+            'carrier_id',
+            'facility_id',
+            'code',
+            'normalized_code',
+            'aliases_json',
+            'full_name',
+            'effect',
+            'counter',
+            'counter_delta',
+            'absence_fraction',
+            'is_sensitive',
+            'text_color_hex',
+            'badge_background_hex',
+            'sort_order',
+            'is_active',
+            'created_at',
+            'updated_at',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $codeColumns);
+        }
+        $codeIndexes = $schemaManager->listTableIndexes('schedule_code_templates');
+        self::assertArrayHasKey('uniq_schedule_code_carrier_norm', $codeIndexes);
+        self::assertTrue($codeIndexes['uniq_schedule_code_carrier_norm']->isUnique());
+        self::assertArrayHasKey('uniq_schedule_code_facility_norm', $codeIndexes);
+        self::assertTrue($codeIndexes['uniq_schedule_code_facility_norm']->isUnique());
+
         self::assertTrue($schemaManager->tablesExist(['facility_types']));
         /** @var list<array{code: string, name: string, is_default: int|string}> $seededTypes */
         $seededTypes = $connection->fetchAllAssociative('SELECT code, name, is_default FROM facility_types ORDER BY sort_order ASC');

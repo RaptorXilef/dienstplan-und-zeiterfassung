@@ -1,0 +1,198 @@
+{# Reusable CSP-safe form for creating or editing a Carrier/Facility ScheduleCodeTemplate #}
+{% set prefix = form_prefix|default('code-create') %}
+{% set item = template|default(null) %}
+{% set currentFactor = item is not null
+    ? (item.effect.value == 'partial_paid_absence' ? item.absenceFraction : (item.counter.value != 'none' ? item.counterDelta : 1.0))
+    : 1.0
+%}
+
+<form
+    method="post"
+    action="{{ form_action }}"
+    class="form-stack schedule-code-form"
+    data-schedule-code-form="{{ prefix }}"
+>
+    <input type="hidden" name="_token" value="{{ csrf_token(csrf_token_id) }}">
+    <input type="hidden" name="use_custom_text_color_present" value="1">
+    <input type="hidden" name="use_custom_bg_color_present" value="1">
+
+    <div class="form-row">
+        <div class="form-field">
+            <label for="{{ prefix }}-code">Kuerzel (1-32 Zeichen, ohne "|")</label>
+            <input
+                id="{{ prefix }}-code"
+                name="code"
+                type="text"
+                required
+                maxlength="32"
+                placeholder="z. B. FOBI, TEAM, DB"
+                value="{{ item ? item.code : '' }}"
+                data-code-input
+            >
+        </div>
+
+        <div class="form-field">
+            <label for="{{ prefix }}-full-name">Voller Name / Bedeutung (fuer Legende &amp; Tooltip)</label>
+            <input
+                id="{{ prefix }}-full-name"
+                name="full_name"
+                type="text"
+                required
+                maxlength="100"
+                placeholder="z. B. Fortbildung extern, Team-Nachmittag"
+                value="{{ item ? item.fullName : '' }}"
+                data-full-name-input
+            >
+        </div>
+    </div>
+
+    <div class="form-row">
+        <div class="form-field">
+            <label for="{{ prefix }}-aliases">Aliase (optional, kommagetrennt)</label>
+            <input
+                id="{{ prefix }}-aliases"
+                name="aliases"
+                type="text"
+                maxlength="255"
+                placeholder="z. B. Fortbildung, Weiterbildung"
+                value="{{ item ? item.aliasesCsv : '' }}"
+            >
+        </div>
+
+        <div class="form-field">
+            <label for="{{ prefix }}-sort-order">Sortierreihenfolge</label>
+            <input
+                id="{{ prefix }}-sort-order"
+                name="sort_order"
+                type="number"
+                min="0"
+                max="9999"
+                value="{{ item ? item.sortOrder : 0 }}"
+            >
+        </div>
+    </div>
+
+    <div class="form-field">
+        <label for="{{ prefix }}-effect">Rechenwirkung im Dienstplan &amp; Saldo</label>
+        <select id="{{ prefix }}-effect" name="effect" required data-effect-select>
+            {% for eff in effects %}
+                <option
+                    value="{{ eff.value }}"
+                    {% if item is not null and item.effect == eff %}selected{% elseif item is null and eff.value == 'hint_only' %}selected{% endif %}
+                >{{ eff.label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+
+    <div class="form-row">
+        <div class="form-field">
+            <label for="{{ prefix }}-counter">Zaehler / Konto</label>
+            <select id="{{ prefix }}-counter" name="counter" data-counter-select>
+                {% for cnt in counters %}
+                    <option
+                        value="{{ cnt.value }}"
+                        {% if item is not null and item.counter == cnt %}selected{% elseif item is null and cnt.value == 'none' %}selected{% endif %}
+                    >{{ cnt.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-field">
+            <label for="{{ prefix }}-factor">Anteil / Faktor (fuer Anteilige Abwesenheit oder Konto)</label>
+            <select id="{{ prefix }}-factor" name="factor" data-factor-select>
+                {% set factorOptions = {'1.0': '1,0 (voller Tag)', '0.75': '0,75 (dreiviertel Tag)', '0.5': '0,5 (halber Tag)', '0.25': '0,25 (viertel Tag)', '0.0': '0,0 (kein Anteil)'} %}
+                {% for fVal, fLabel in factorOptions %}
+                    {% set fFloat = fVal + 0 %}
+                    <option value="{{ fVal }}" {% if (currentFactor - fFloat)|abs < 0.01 %}selected{% endif %}>{{ fLabel }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    <label class="checkbox-field">
+        <input
+            id="{{ prefix }}-sensitive"
+            name="is_sensitive"
+            type="checkbox"
+            value="1"
+            {% if item is not null and item.isSensitive %}checked{% endif %}
+        >
+        <span>Sensibel / DSGVO-geschuetzt (wird fuer Kolleginnen und Kollegen im Gesamtplan &amp; in E-Mails neutral als "Abwesend" maskiert und nie in deren Legende angezeigt)</span>
+    </label>
+
+    <div class="form-row">
+        <div class="form-field schedule-code-color-field">
+            <label class="checkbox-field">
+                <input
+                    id="{{ prefix }}-use-text-color"
+                    name="use_custom_text_color"
+                    type="checkbox"
+                    value="1"
+                    data-use-text-color
+                    {% if item is not null and item.textColorHex is not null %}checked{% endif %}
+                >
+                <span>Eigene Schriftfarbe verwenden</span>
+            </label>
+            <div class="schedule-code-color-controls">
+                <input
+                    id="{{ prefix }}-text-color"
+                    name="text_color_hex"
+                    type="color"
+                    value="{{ item and item.textColorHex ? item.textColorHex : '#1d4ed8' }}"
+                    aria-label="Schriftfarbe auswaehlen"
+                    data-text-color-input
+                >
+                <code class="schedule-code-hex-label" data-text-color-label>
+                    {{ item and item.textColorHex ? item.textColorHex : 'Standard' }}
+                </code>
+                <button type="button" class="btn btn-secondary btn-compact" data-reset-text-color>Zuruecksetzen</button>
+            </div>
+        </div>
+
+        <div class="form-field schedule-code-color-field">
+            <label class="checkbox-field">
+                <input
+                    id="{{ prefix }}-use-bg-color"
+                    name="use_custom_bg_color"
+                    type="checkbox"
+                    value="1"
+                    data-use-bg-color
+                    {% if item is not null and item.badgeBackgroundHex is not null %}checked{% endif %}
+                >
+                <span>Eigene Badge-Hintergrundfarbe verwenden</span>
+            </label>
+            <div class="schedule-code-color-controls">
+                <input
+                    id="{{ prefix }}-bg-color"
+                    name="badge_background_hex"
+                    type="color"
+                    value="{{ item and item.badgeBackgroundHex ? item.badgeBackgroundHex : '#dbeafe' }}"
+                    aria-label="Badge-Hintergrundfarbe auswaehlen"
+                    data-bg-color-input
+                >
+                <code class="schedule-code-hex-label" data-bg-color-label>
+                    {{ item and item.badgeBackgroundHex ? item.badgeBackgroundHex : 'Standard' }}
+                </code>
+                <button type="button" class="btn btn-secondary btn-compact" data-reset-bg-color>Zuruecksetzen</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="schedule-code-preview-box" aria-live="polite">
+        <span class="text-muted">Live-Vorschau:</span>
+        <span
+            class="schedule-code-badge schedule-code-live-preview--{{ prefix }}"
+            data-code-preview-badge
+        >{{ item ? item.code : 'CODE' }}</span>
+        <span class="schedule-code-preview-meaning" data-code-preview-meaning>
+            = {{ item ? item.fullName : 'Voller Name / Bedeutung' }}
+        </span>
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{{ submit_label|default('Vorlage speichern') }}</button>
+        {% if show_cancel_dialog|default(false) %}
+            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+        {% endif %}
+    </div>
+</form>

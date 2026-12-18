@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Domain;
 
+use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeCounter;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
+
 final readonly class AbsenceCodeCatalog
 {
     /** @var array<string, AbsenceCategory> */
@@ -41,21 +47,30 @@ final readonly class AbsenceCodeCatalog
 
         // 2. Anteilige bezahlte Abwesenheit (Listen!R:R, T:T, V:V)
         'azv 0,25' => AbsenceCategory::PartialQuarter,
+        'azv0,25' => AbsenceCategory::PartialQuarter,
         'regenerationstag 0,25' => AbsenceCategory::PartialQuarter,
         'rt 0,25' => AbsenceCategory::PartialQuarter,
+        'rt0,25' => AbsenceCategory::PartialQuarter,
         'u 0,25' => AbsenceCategory::PartialQuarter,
+        'u0,25' => AbsenceCategory::PartialQuarter,
         'urlaub 0,25' => AbsenceCategory::PartialQuarter,
 
         'azv 0,50' => AbsenceCategory::PartialHalf,
+        'azv0,50' => AbsenceCategory::PartialHalf,
         'regenerationstag 0,50' => AbsenceCategory::PartialHalf,
         'rt 0,50' => AbsenceCategory::PartialHalf,
+        'rt0,50' => AbsenceCategory::PartialHalf,
         'u 0,50' => AbsenceCategory::PartialHalf,
+        'u0,50' => AbsenceCategory::PartialHalf,
         'urlaub 0,50' => AbsenceCategory::PartialHalf,
 
         'azv 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'azv0,75' => AbsenceCategory::PartialThreeQuarters,
         'regenerationstag 0,75' => AbsenceCategory::PartialThreeQuarters,
         'rt 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'rt0,75' => AbsenceCategory::PartialThreeQuarters,
         'u 0,75' => AbsenceCategory::PartialThreeQuarters,
+        'u0,75' => AbsenceCategory::PartialThreeQuarters,
         'urlaub 0,75' => AbsenceCategory::PartialThreeQuarters,
 
         // 3. 0-Stunden-Eintraege mit Soll-Reduktion (reduziert effektive Arbeitstage AZ9)
@@ -82,6 +97,7 @@ final readonly class AbsenceCodeCatalog
         'elterngespraech' => AbsenceCategory::InfoOnly,
         'entwicklungsgespraech' => AbsenceCategory::InfoOnly,
         'etagen-meeting' => AbsenceCategory::InfoOnly,
+        'etagenbesprechung' => AbsenceCategory::InfoOnly,
         'ewg' => AbsenceCategory::InfoOnly,
         'jour-fixe' => AbsenceCategory::InfoOnly,
         'mpa' => AbsenceCategory::InfoOnly,
@@ -102,15 +118,21 @@ final readonly class AbsenceCodeCatalog
         'mpa' => 'Mittelbare paed. Arbeit',
         'rt' => 'Regenerationstag',
         'rt 0,25' => 'Regenerationstag 0,25',
+        'rt0,25' => 'Regenerationstag 0,25',
         'rt 0,50' => 'Regenerationstag 0,5',
+        'rt0,50' => 'Regenerationstag 0,5',
         'rt 0,75' => 'Regenerationstag 0,75',
+        'rt0,75' => 'Regenerationstag 0,75',
         's' => 'Schule',
         'team fobi' => 'Team-Fortbildung',
         't-fobi' => 'Team-Fortbildung',
         'u' => 'Urlaub',
         'u 0,25' => 'Urlaub 0,25',
+        'u0,25' => 'Urlaub 0,25',
         'u 0,50' => 'Urlaub 0,5',
+        'u0,50' => 'Urlaub 0,5',
         'u 0,75' => 'Urlaub 0,75',
+        'u0,75' => 'Urlaub 0,75',
     ];
 
     /** @var array<string, RollingAccountType> */
@@ -119,24 +141,33 @@ final readonly class AbsenceCodeCatalog
         'u' => RollingAccountType::Vacation,
         'urlaub 0,25' => RollingAccountType::Vacation,
         'u 0,25' => RollingAccountType::Vacation,
+        'u0,25' => RollingAccountType::Vacation,
         'urlaub 0,50' => RollingAccountType::Vacation,
         'u 0,50' => RollingAccountType::Vacation,
+        'u0,50' => RollingAccountType::Vacation,
         'urlaub 0,75' => RollingAccountType::Vacation,
         'u 0,75' => RollingAccountType::Vacation,
+        'u0,75' => RollingAccountType::Vacation,
 
         'azv' => RollingAccountType::Azv,
         'azv 0,25' => RollingAccountType::Azv,
+        'azv0,25' => RollingAccountType::Azv,
         'azv 0,50' => RollingAccountType::Azv,
+        'azv0,50' => RollingAccountType::Azv,
         'azv 0,75' => RollingAccountType::Azv,
+        'azv0,75' => RollingAccountType::Azv,
 
         'regenerationstag' => RollingAccountType::Regeneration,
         'rt' => RollingAccountType::Regeneration,
         'regenerationstag 0,25' => RollingAccountType::Regeneration,
         'rt 0,25' => RollingAccountType::Regeneration,
+        'rt0,25' => RollingAccountType::Regeneration,
         'regenerationstag 0,50' => RollingAccountType::Regeneration,
         'rt 0,50' => RollingAccountType::Regeneration,
+        'rt0,50' => RollingAccountType::Regeneration,
         'regenerationstag 0,75' => RollingAccountType::Regeneration,
         'rt 0,75' => RollingAccountType::Regeneration,
+        'rt0,75' => RollingAccountType::Regeneration,
     ];
 
     /** @var array<string, AnnualCounterType> */
@@ -180,6 +211,7 @@ final readonly class AbsenceCodeCatalog
         'U',
         'Urlaub 0,25',
         'Urlaub 0,5',
+        'U0,5',
         'Urlaub 0,75',
         'AZV',
         'AZV 0,5',
@@ -218,6 +250,21 @@ final readonly class AbsenceCodeCatalog
         'MPA',
     ];
 
+    public function __construct(
+        private ?ScheduleCodeCatalog $customCatalog = null,
+    ) {
+    }
+
+    public static function withScheduleCodeCatalog(?ScheduleCodeCatalog $customCatalog): self
+    {
+        return new self($customCatalog);
+    }
+
+    public function customCatalog(): ?ScheduleCodeCatalog
+    {
+        return $this->customCatalog;
+    }
+
     /**
      * @return list<string>
      */
@@ -240,27 +287,7 @@ final readonly class AbsenceCodeCatalog
 
     public function normalize(?string $note): string
     {
-        if ($note === null) {
-            return '';
-        }
-
-        $trimmed = trim($note);
-        if ($trimmed === '') {
-            return '';
-        }
-
-        $collapsed = (string) preg_replace('/\s+/u', ' ', $trimmed);
-        $lower = mb_strtolower($collapsed, 'UTF-8');
-        $ascii = str_replace(
-            ['ä', 'ö', 'ü', 'ß'],
-            ['ae', 'oe', 'ue', 'ss'],
-            $lower,
-        );
-
-        $normalized = (string) preg_replace('/\b0[.,]25$/', '0,25', $ascii);
-        $normalized = (string) preg_replace('/\b0[.,]50?$/', '0,50', $normalized);
-
-        return (string) preg_replace('/\b0[.,]75$/', '0,75', $normalized);
+        return ScheduleCodeDefinition::normalizeToken($note);
     }
 
     public function classify(?string $note): ?AbsenceCategory
@@ -285,6 +312,72 @@ final readonly class AbsenceCodeCatalog
         return $bestCategory;
     }
 
+    /**
+     * Returns an explicit partial paid fraction (0 < f < 1) when matched via a custom ScheduleCodeDefinition.
+     */
+    public function paidAbsenceFraction(?string $note): ?float
+    {
+        if ($this->customCatalog === null) {
+            return null;
+        }
+
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
+            return null;
+        }
+
+        $bestFraction = null;
+        $bestRank = PHP_INT_MAX;
+
+        foreach ($tokens as $token) {
+            $category = $this->classifySingleToken($token);
+            $rank = $this->categoryPriorityRank($category);
+            if ($rank < $bestRank) {
+                $bestRank = $rank;
+                $customDef = $this->customCatalog->matchCustomToken($token);
+                $bestFraction = ($customDef !== null && $customDef->effect === ScheduleCodeEffect::PartialPaidAbsence)
+                    ? $customDef->effectiveAbsenceFraction()
+                    : null;
+            }
+        }
+
+        return $bestFraction;
+    }
+
+    /**
+     * Returns true when the winning PaidNeutralDay token is a custom non-rolling-account definition
+     * (e.g. custom "FOBI" / "Konzeptionstag"), meaning any worked hours entered on that day add on top
+     * of the full daily target instead of triggering the Excel rolling-account partial-deduction rule.
+     */
+    public function addsWorkedTimeOnPaidNeutralDay(?string $note): bool
+    {
+        if ($this->customCatalog === null) {
+            return false;
+        }
+
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
+            return false;
+        }
+
+        $bestMatches = false;
+        $bestRank = PHP_INT_MAX;
+
+        foreach ($tokens as $token) {
+            $category = $this->classifySingleToken($token);
+            $rank = $this->categoryPriorityRank($category);
+            if ($rank < $bestRank) {
+                $bestRank = $rank;
+                $customDef = $this->customCatalog->matchCustomToken($token);
+                $bestMatches = $customDef !== null
+                    && $customDef->effect === ScheduleCodeEffect::PaidNeutralDay
+                    && !$customDef->counter->isRollingAccount();
+            }
+        }
+
+        return $bestMatches;
+    }
+
     public function isBreakExempt(?string $note): bool
     {
         $tokens = $this->splitTokens($note);
@@ -296,6 +389,10 @@ final readonly class AbsenceCodeCatalog
             if ($this->classifySingleToken($token) === AbsenceCategory::NoBreakOverride) {
                 return true;
             }
+        }
+
+        if ($this->addsWorkedTimeOnPaidNeutralDay($note)) {
+            return false;
         }
 
         $category = $this->classify($note);
@@ -329,6 +426,12 @@ final readonly class AbsenceCodeCatalog
 
         $expanded = [];
         foreach ($tokens as $token) {
+            $customDef = $this->customCatalog?->matchCustomToken($token);
+            if ($customDef !== null) {
+                $expanded[] = $customDef->fullName;
+                continue;
+            }
+
             $normalized = $this->normalize($token);
             $expanded[] = self::EXPANSION_MAP[$normalized] ?? $token;
         }
@@ -352,36 +455,115 @@ final readonly class AbsenceCodeCatalog
         $bestRank = PHP_INT_MAX;
 
         foreach ($tokens as $token) {
-            $normalized = $this->normalize($token);
-            if (!isset(self::ROLLING_ACCOUNT_MAP[$normalized])) {
+            $account = $this->rollingAccountTypeForToken($token);
+            if ($account === null) {
                 continue;
             }
 
             $rank = $this->categoryPriorityRank($this->classifySingleToken($token));
             if ($rank < $bestRank) {
                 $bestRank = $rank;
-                $bestAccount = self::ROLLING_ACCOUNT_MAP[$normalized];
+                $bestAccount = $account;
             }
         }
 
         return $bestAccount;
     }
 
+    /**
+     * Resolves an explicit rolling-account deduction when triggered by a custom ScheduleCodeDefinition.
+     * Returns null when built-in Excel rules should apply unchanged.
+     */
+    public function rollingAccountDeductionOverride(
+        ?string $note,
+        Minutes $dailyTarget,
+        Minutes $workedTime,
+    ): ?float {
+        if ($this->customCatalog === null) {
+            return null;
+        }
+
+        $tokens = $this->splitTokens($note);
+        if ($tokens === []) {
+            return null;
+        }
+
+        $bestDef = null;
+        $bestRank = PHP_INT_MAX;
+
+        foreach ($tokens as $token) {
+            $account = $this->rollingAccountTypeForToken($token);
+            if ($account === null) {
+                continue;
+            }
+
+            $rank = $this->categoryPriorityRank($this->classifySingleToken($token));
+            if ($rank < $bestRank) {
+                $bestRank = $rank;
+                $bestDef = $this->customCatalog->matchCustomToken($token);
+            }
+        }
+
+        if ($bestDef === null || !$bestDef->counter->isRollingAccount()) {
+            return null;
+        }
+
+        $delta = $bestDef->effectiveCounterDelta();
+        if ($bestDef->effect === ScheduleCodeEffect::PaidNeutralDay && $workedTime->isPositive()) {
+            if (!$dailyTarget->isPositive()) {
+                return 0.0;
+            }
+
+            return round(max(0.0, ($dailyTarget->value - $workedTime->value) / $dailyTarget->value) * $delta, 4);
+        }
+
+        return $delta;
+    }
+
     public function annualCounterType(?string $note): ?AnnualCounterType
     {
         foreach ($this->splitTokens($note) as $token) {
-            $normalized = $this->normalize($token);
-            if (isset(self::ANNUAL_COUNTER_MAP[$normalized])) {
-                return self::ANNUAL_COUNTER_MAP[$normalized];
+            $counterType = $this->annualCounterTypeForToken($token);
+            if ($counterType !== null) {
+                return $counterType;
             }
         }
 
         return null;
     }
 
+    public function annualCounterIncrement(?string $note): int
+    {
+        if ($this->customCatalog === null) {
+            return 1;
+        }
+
+        foreach ($this->splitTokens($note) as $token) {
+            $customDef = $this->customCatalog->matchCustomToken($token);
+            if ($customDef !== null && $customDef->counter->isAnnualCounter()) {
+                $delta = $customDef->effectiveCounterDelta();
+
+                return $delta > 0.0 ? max(1, (int) round($delta)) : 0;
+            }
+            if ($this->annualCounterTypeForToken($token) !== null) {
+                return 1;
+            }
+        }
+
+        return 1;
+    }
+
     public function isSensitiveAbsenceNote(?string $note): bool
     {
         foreach ($this->splitTokens($note) as $token) {
+            $customDef = $this->customCatalog?->matchCustomToken($token);
+            if ($customDef !== null) {
+                if ($customDef->isSensitive) {
+                    return true;
+                }
+                continue;
+            }
+
             $normalized = $this->normalize($token);
             if (isset(self::SENSITIVE_ABSENCE_NOTES[$normalized])) {
                 return true;
@@ -399,8 +581,7 @@ final readonly class AbsenceCodeCatalog
     public function isSickLeaveNote(?string $note): bool
     {
         foreach ($this->splitTokens($note) as $token) {
-            $normalized = $this->normalize($token);
-            $counterType = self::ANNUAL_COUNTER_MAP[$normalized] ?? null;
+            $counterType = $this->annualCounterTypeForToken($token);
             if (match ($counterType) {
                 AnnualCounterType::Krank,
                 AnnualCounterType::Kindkrank,
@@ -420,14 +601,104 @@ final readonly class AbsenceCodeCatalog
      */
     public function suggestedNotes(): array
     {
-        return self::SUGGESTED_NOTES;
+        if ($this->customCatalog === null || !$this->customCatalog->hasAnyCustomDefinitions()) {
+            return self::SUGGESTED_NOTES;
+        }
+
+        $seen = [];
+        $result = [];
+
+        foreach ($this->customCatalog->suggestedOptions() as $opt) {
+            $key = $this->normalize($opt['code']);
+            if ($key !== '' && !isset($seen[$key])) {
+                $seen[$key] = true;
+                $result[] = $opt['code'];
+            }
+        }
+
+        foreach (self::SUGGESTED_NOTES as $note) {
+            $key = $this->normalize($note);
+            if ($key !== '' && !isset($seen[$key])) {
+                $seen[$key] = true;
+                $result[] = $note;
+            }
+        }
+
+        return $result;
     }
 
     private function classifySingleToken(string $token): AbsenceCategory
     {
+        $customDef = $this->customCatalog?->matchCustomToken($token);
+        if ($customDef !== null) {
+            return $this->mapDefinitionToCategory($customDef);
+        }
+
         $normalized = $this->normalize($token);
 
         return self::CATEGORY_MAP[$normalized] ?? AbsenceCategory::InfoOnly;
+    }
+
+    private function mapDefinitionToCategory(ScheduleCodeDefinition $definition): AbsenceCategory
+    {
+        return match ($definition->effect) {
+            ScheduleCodeEffect::PaidNeutralDay => AbsenceCategory::FullPaid,
+            ScheduleCodeEffect::PartialPaidAbsence => $this->mapFractionToPartialCategory($definition->effectiveAbsenceFraction()),
+            ScheduleCodeEffect::TargetReduction => AbsenceCategory::NonWorkingDayTargetReduction,
+            ScheduleCodeEffect::NoBreakOverride => AbsenceCategory::NoBreakOverride,
+            ScheduleCodeEffect::HintOnly => AbsenceCategory::InfoOnly,
+        };
+    }
+
+    private function mapFractionToPartialCategory(float $fraction): AbsenceCategory
+    {
+        if ($fraction >= 0.999) {
+            return AbsenceCategory::FullPaid;
+        }
+        if ($fraction <= 0.375) {
+            return AbsenceCategory::PartialQuarter;
+        }
+        if ($fraction <= 0.625) {
+            return AbsenceCategory::PartialHalf;
+        }
+
+        return AbsenceCategory::PartialThreeQuarters;
+    }
+
+    private function rollingAccountTypeForToken(string $token): ?RollingAccountType
+    {
+        $customDef = $this->customCatalog?->matchCustomToken($token);
+        if ($customDef !== null) {
+            return match ($customDef->counter) {
+                ScheduleCodeCounter::Urlaub => RollingAccountType::Vacation,
+                ScheduleCodeCounter::Azv => RollingAccountType::Azv,
+                ScheduleCodeCounter::Rt => RollingAccountType::Regeneration,
+                default => null,
+            };
+        }
+
+        $normalized = $this->normalize($token);
+
+        return self::ROLLING_ACCOUNT_MAP[$normalized] ?? null;
+    }
+
+    private function annualCounterTypeForToken(string $token): ?AnnualCounterType
+    {
+        $customDef = $this->customCatalog?->matchCustomToken($token);
+        if ($customDef !== null) {
+            return match ($customDef->counter) {
+                ScheduleCodeCounter::Bildungsurlaub => AnnualCounterType::Bildungsurlaub,
+                ScheduleCodeCounter::Krank => AnnualCounterType::Krank,
+                ScheduleCodeCounter::KindKrank => AnnualCounterType::Kindkrank,
+                ScheduleCodeCounter::KrankArbeit => AnnualCounterType::KrankMitAttest,
+                ScheduleCodeCounter::KrankOhneAttest => AnnualCounterType::Karenztag,
+                default => null,
+            };
+        }
+
+        $normalized = $this->normalize($token);
+
+        return self::ANNUAL_COUNTER_MAP[$normalized] ?? null;
     }
 
     private function categoryPriorityRank(AbsenceCategory $category): int

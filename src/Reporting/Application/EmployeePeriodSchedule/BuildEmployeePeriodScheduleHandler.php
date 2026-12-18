@@ -130,7 +130,12 @@ final readonly class BuildEmployeePeriodScheduleHandler
                 continue;
             }
 
-            $projection = $this->projectionService->project($yearSnapshot, $areas, publishedOnly: $publishedOnly);
+            $projection = $this->projectionService->project(
+                $yearSnapshot,
+                $areas,
+                publishedOnly: $publishedOnly,
+                scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($yearSnapshot->scheduleCodeTemplates),
+            );
             $employeeProjection = $projection->findEmployee($query->staffId);
             if ($employeeProjection === null) {
                 continue;

@@ -9,9 +9,10 @@ use App\Contracts\AbsenceRequests\ApprovedAbsenceBadge;
 final readonly class DayScheduleView
 {
     /**
-     * @param list<DayEventView>   $dayEvents
-     * @param list<ShiftBlockView> $additionalBlocks
-     * @param list<ShiftBlockView> $actualAdditionalBlocks
+     * @param list<DayEventView>          $dayEvents
+     * @param list<ShiftBlockView>        $additionalBlocks
+     * @param list<ShiftBlockView>        $actualAdditionalBlocks
+     * @param list<ScheduleCodeBadgeView> $codeBadges
      */
     public function __construct(
         public int $dayOfWeek,
@@ -47,6 +48,7 @@ final readonly class DayScheduleView
         public ?string $timesheetRemarkOverride = null,
         public ?string $unpublishedDiffKind = null,
         public ?string $unpublishedDiffTooltip = null,
+        public array $codeBadges = [],
     ) {
     }
 
@@ -180,6 +182,14 @@ final readonly class DayScheduleView
      *     },
      *     unpublishedDiffKind: ?string,
      *     unpublishedDiffTooltip: ?string,
+     *     codeBadges: list<array{
+     *         code: string,
+     *         fullName: string,
+     *         cssSlug: string,
+     *         effectSummary: string,
+     *         origin: string,
+     *         isSensitive: bool,
+     *     }>,
      * }
      */
     public function toArray(): array
@@ -230,6 +240,10 @@ final readonly class DayScheduleView
             'absenceBadge' => $this->absenceBadge?->toArray(),
             'unpublishedDiffKind' => $this->unpublishedDiffKind,
             'unpublishedDiffTooltip' => $this->unpublishedDiffTooltip,
+            'codeBadges' => array_map(
+                static fn (ScheduleCodeBadgeView $badge): array => $badge->toArray(),
+                $this->codeBadges,
+            ),
         ];
     }
 }

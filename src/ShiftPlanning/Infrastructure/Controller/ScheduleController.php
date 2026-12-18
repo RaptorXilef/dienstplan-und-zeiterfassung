@@ -11,6 +11,7 @@ use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -18,6 +19,7 @@ use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeStylesheetBuilder;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Application\FillRemainingWeekSchedule\FillRemainingWeekScheduleHandler;
 use App\ShiftPlanning\Application\FillRemainingWeekSchedule\FillRemainingWeekScheduleQuery;
@@ -59,6 +61,8 @@ final class ScheduleController extends AbstractController
         private readonly LoadReleaseCalendarHandler $releaseCalendarHandler,
         private readonly PublishMultipleWeeksHandler $publishMultipleHandler,
         private readonly ClockInterface $clock,
+        private readonly ?PlanningWorkspaceRepositoryInterface $workspaceRepository = null,
+        private readonly ScheduleCodeStylesheetBuilder $codeStylesheetBuilder = new ScheduleCodeStylesheetBuilder(),
     ) {
     }
 
@@ -96,6 +100,40 @@ final class ScheduleController extends AbstractController
             'year' => $targetYear,
             'week' => $targetWeek,
         ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/code-styles.css', name: 'app_schedule_code_styles', methods: ['GET'])]
+    public function codeStyles(string $facilityId): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::ScheduleViewPublic->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $snapshotCodes = [];
+        if ($facility->storageMode === FacilityStorageMode::FileZip && $this->workspaceRepository !== null) {
+            $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+            if ($snapshot !== null) {
+                $snapshotCodes = $snapshot->scheduleCodeTemplates;
+            }
+        }
+
+        $catalog = $facility->effectiveScheduleCodeCatalog($snapshotCodes);
+
+        return new Response(
+            $this->codeStylesheetBuilder->buildCss($catalog),
+            Response::HTTP_OK,
+            [
+                'Content-Type' => 'text/css; charset=utf-8',
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+        );
     }
 
     #[Route('/facilities/{facilityId}/schedule/releases', name: 'app_schedule_releases', methods: ['GET'])]

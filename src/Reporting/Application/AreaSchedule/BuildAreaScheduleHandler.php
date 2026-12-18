@@ -240,6 +240,10 @@ final readonly class BuildAreaScheduleHandler
             $staffByAreaKey[$areaIdString][] = $staff;
         }
 
+        $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog(
+            $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
+        );
+
         /** @var list<AreaGroupView> $areaGroups */
         $areaGroups = [];
 
@@ -264,6 +268,7 @@ final readonly class BuildAreaScheduleHandler
                 query: $query,
                 facilityCarrierId: $facility->carrierId,
                 maxDay: $maxDay,
+                activeCatalog: $activeCatalog,
             );
         }
 
@@ -278,6 +283,7 @@ final readonly class BuildAreaScheduleHandler
                 query: $query,
                 facilityCarrierId: $facility->carrierId,
                 maxDay: $maxDay,
+                activeCatalog: $activeCatalog,
             );
         }
 
@@ -344,6 +350,7 @@ final readonly class BuildAreaScheduleHandler
         BuildAreaScheduleQuery $query,
         ?CarrierId $facilityCarrierId = null,
         int $maxDay = 5,
+        ?AbsenceCodeCatalog $activeCatalog = null,
     ): AreaGroupView {
         /** @var array<int, int> $dutyCountByDay */
         $dutyCountByDay = [];
@@ -397,7 +404,7 @@ final readonly class BuildAreaScheduleHandler
                     }
                 }
 
-                $displayNote = $this->resolveDisplayNote($dayRecord, $maskSensitive);
+                $displayNote = $this->resolveDisplayNote($dayRecord, $maskSensitive, $activeCatalog);
                 $dayEvents = $this->buildHomeDayEventViews(
                     events: $dayRecord->dayEvents ?? [],
                     homeAreaId: $areaId,
@@ -584,18 +591,22 @@ final readonly class BuildAreaScheduleHandler
         return null;
     }
 
-    private function resolveDisplayNote(?DayEntryRecord $dayRecord, bool $maskSensitive): ?string
-    {
+    private function resolveDisplayNote(
+        ?DayEntryRecord $dayRecord,
+        bool $maskSensitive,
+        ?AbsenceCodeCatalog $catalogOverride = null,
+    ): ?string {
         $rawNote = $dayRecord?->dayNote;
         if ($rawNote === null || trim($rawNote) === '') {
             return null;
         }
 
-        if ($maskSensitive && $this->catalog->isSensitiveAbsenceNote($rawNote)) {
+        $catalog = $catalogOverride ?? $this->catalog;
+        if ($maskSensitive && $catalog->isSensitiveAbsenceNote($rawNote)) {
             return ReportingAccessPolicy::MASKED_ABSENCE_LABEL;
         }
 
-        return $this->catalog->expandLabel($rawNote);
+        return $catalog->expandLabel($rawNote);
     }
 
     private function isValidBlock(?ShiftBlockRecord $block): bool

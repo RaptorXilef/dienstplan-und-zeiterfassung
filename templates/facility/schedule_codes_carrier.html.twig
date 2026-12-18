@@ -1,0 +1,180 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Notiz- &amp; Code-Vorlagen ({{ carrier.name }}) - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ path('app_carrier_schedule_codes_styles', {carrierId: carrier.idString, v: styleVersion}) }}">
+{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Notiz- &amp; Code-Vorlagen: {{ carrier.name }}</h1>
+            <p class="text-muted">
+                Traegerweite Kuerzel, Badges, Farben und Rechenwirkungen. Alle hier definierten Codes werden automatisch an alle Einrichtungen dieses Traegers vererbt und koennen dort nicht geloescht werden.
+            </p>
+        </div>
+        <div class="card-actions">
+            {% if canManageCarriers %}
+                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
+            {% else %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>Neue Traeger-Vorlage anlegen</h2>
+        <p class="text-muted">
+            Traeger-Vorlagen stehen allen zugeordneten Einrichtungen sofort im Wochenplan zur Verfuegung. Falls ein bestehendes System-Kuerzel (z. B. <code>FOBI</code>) neu definiert wird, gelten traegerweit die hier festgelegten Farben, Bedeutungen und Wirkungen.
+        </p>
+        {% include 'facility/_schedule_code_form.html.twig' with {
+            form_action: path('app_carrier_schedule_codes_create', {carrierId: carrier.idString}),
+            csrf_token_id: csrfTokenId,
+            form_prefix: 'carrier-code-create',
+            effects: effects,
+            counters: counters,
+            submit_label: 'Traeger-Code anlegen',
+        } only %}
+    </section>
+
+    <section class="card" id="carrier-custom-codes">
+        <h2>Traeger-Vorgaben (vererbt an alle Einrichtungen)</h2>
+        {% if carrierCodes is empty %}
+            <p class="text-muted">Noch keine eigenen Traeger-Vorlagen angelegt.</p>
+        {% else %}
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Badge &amp; Kuerzel</th>
+                            <th>Bedeutung &amp; Aliase</th>
+                            <th>Wirkung &amp; Konto</th>
+                            <th>Datenschutz &amp; Status</th>
+                            <th>Aktionen</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for def in carrierCodes %}
+                            <tr>
+                                <td>
+                                    <span class="schedule-code-badge schedule-code-badge--{{ def.cssSlug }}">{{ def.code }}</span>
+                                </td>
+                                <td>
+                                    <strong>{{ def.fullName }}</strong>
+                                    {% if def.aliases is not empty %}
+                                        <div class="text-muted">Aliase: {{ def.aliasesCsv }}</div>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div>{{ def.effect.shortLabel }}</div>
+                                    <div class="text-muted">{{ def.effectSummaryLabel }}</div>
+                                </td>
+                                <td>
+                                    {% if def.isSensitive %}
+                                        <span class="badge badge-warning">Sensibel (DSGVO)</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Standard</span>
+                                    {% endif %}
+                                    {% if def.isActive %}
+                                        <span class="badge badge-success-soft">Aktiv</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Inaktiv</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="card-actions">
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary"
+                                            data-dialog-open="edit-carrier-code-{{ def.id }}"
+                                        >Bearbeiten</button>
+                                        <form method="post" action="{{ path('app_carrier_schedule_codes_toggle', {carrierId: carrier.idString, templateId: def.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+                                            <button type="submit" class="btn btn-secondary">
+                                                {{ def.isActive ? 'Deaktivieren' : 'Aktivieren' }}
+                                            </button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger"
+                                            data-dialog-open="delete-carrier-code-{{ def.id }}"
+                                        >Loeschen</button>
+                                    </div>
+
+                                    <dialog id="edit-carrier-code-{{ def.id }}" class="app-dialog schedule-dialog" aria-labelledby="edit-carrier-code-title-{{ def.id }}">
+                                        <h3 id="edit-carrier-code-title-{{ def.id }}">Traeger-Code "{{ def.code }}" bearbeiten</h3>
+                                        {% include 'facility/_schedule_code_form.html.twig' with {
+                                            form_action: path('app_carrier_schedule_codes_update', {carrierId: carrier.idString, templateId: def.id}),
+                                            csrf_token_id: csrfTokenId,
+                                            form_prefix: 'carrier-code-edit-' ~ def.cssSlug,
+                                            template: def,
+                                            effects: effects,
+                                            counters: counters,
+                                            submit_label: 'Aenderungen speichern',
+                                            show_cancel_dialog: true,
+                                        } only %}
+                                    </dialog>
+
+                                    <dialog id="delete-carrier-code-{{ def.id }}" class="app-dialog" aria-labelledby="delete-carrier-code-title-{{ def.id }}">
+                                        <h3 id="delete-carrier-code-title-{{ def.id }}">Traeger-Code loeschen?</h3>
+                                        <p>
+                                            Soll die Traeger-Vorlage <strong>{{ def.code }}</strong> ({{ def.fullName }}) dauerhaft entfernt werden?
+                                            Bestehende Notiz-Texte in gespeicherten Wochenplaenen bleiben erhalten.
+                                        </p>
+                                        <div class="form-actions">
+                                            <form method="post" action="{{ path('app_carrier_schedule_codes_delete', {carrierId: carrier.idString, templateId: def.id}) }}">
+                                                <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+                                                <button type="submit" class="btn btn-danger">Dauerhaft loeschen</button>
+                                            </form>
+                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                        </div>
+                                    </dialog>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="card" id="system-default-codes">
+        <h2>System-Standards (Referenz)</h2>
+        <p class="text-muted">
+            Diese integrierten Standard-Codes sind immer verfuegbar und bilden die gesetzliche sowie Kita-typische Grundlogik ab.
+        </p>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Badge &amp; Kuerzel</th>
+                        <th>Voller Name / Bedeutung</th>
+                        <th>Aliase</th>
+                        <th>Rechenwirkung</th>
+                        <th>Herkunft</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for def in systemCodes %}
+                        <tr>
+                            <td>
+                                <span class="schedule-code-badge schedule-code-badge--{{ def.cssSlug }}">{{ def.code }}</span>
+                            </td>
+                            <td><strong>{{ def.fullName }}</strong></td>
+                            <td class="text-muted">{{ def.aliases is not empty ? def.aliasesCsv : '-' }}</td>
+                            <td class="text-muted">{{ def.effectSummaryLabel }}</td>
+                            <td>
+                                <span class="badge badge-muted">System-Standard</span>
+                                {% if def.isSensitive %}
+                                    <span class="badge badge-warning">Sensibel</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+{% endblock %}

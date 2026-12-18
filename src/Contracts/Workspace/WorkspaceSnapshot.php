@@ -11,6 +11,7 @@ use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
 
 final readonly class WorkspaceSnapshot
 {
@@ -57,6 +58,7 @@ final readonly class WorkspaceSnapshot
      * @param list<CustomKitaRoleDefinition>      $customKitaRoles
      * @param array<int, WorkspaceYearData>       $additionalYears
      * @param list<OvertimeCreditRecord>          $overtimeCredits
+     * @param list<ScheduleCodeDefinition>        $scheduleCodeTemplates
      */
     public function __construct(
         public FacilityId $facilityId,
@@ -73,6 +75,7 @@ final readonly class WorkspaceSnapshot
         public array $customKitaRoles = [],
         array $additionalYears = [],
         array $overtimeCredits = [],
+        public array $scheduleCodeTemplates = [],
     ) {
         if ($planningYear < self::MIN_PLANNING_YEAR || $planningYear > self::MAX_PLANNING_YEAR) {
             throw new \InvalidArgumentException(sprintf('Planning year must be between %d and %d, got %d.', self::MIN_PLANNING_YEAR, self::MAX_PLANNING_YEAR, $planningYear));
@@ -143,6 +146,7 @@ final readonly class WorkspaceSnapshot
             schemaVersion: self::CURRENT_SCHEMA_VERSION,
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
+            scheduleCodeTemplates: $facility->facilityScheduleCodes,
         );
     }
 
@@ -166,6 +170,7 @@ final readonly class WorkspaceSnapshot
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
             overtimeCredits: $this->overtimeCredits,
+            scheduleCodeTemplates: $this->scheduleCodeTemplates,
         );
     }
 
@@ -189,6 +194,7 @@ final readonly class WorkspaceSnapshot
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
             overtimeCredits: $this->overtimeCredits,
+            scheduleCodeTemplates: $this->scheduleCodeTemplates,
         );
     }
 
@@ -197,6 +203,10 @@ final readonly class WorkspaceSnapshot
      */
     public function withFacilityMetadata(FacilitySummary $facility, array $areas): self
     {
+        $resolvedTemplates = $facility->facilityScheduleCodes !== []
+            ? $facility->facilityScheduleCodes
+            : $this->scheduleCodeTemplates;
+
         return new self(
             facilityId: $facility->id,
             planningYear: $this->planningYear,
@@ -212,6 +222,7 @@ final readonly class WorkspaceSnapshot
             customKitaRoles: $facility->customKitaRoles,
             additionalYears: $this->additionalYears,
             overtimeCredits: $this->overtimeCredits,
+            scheduleCodeTemplates: $resolvedTemplates,
         );
     }
 
@@ -232,6 +243,7 @@ final readonly class WorkspaceSnapshot
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
             overtimeCredits: $this->overtimeCredits,
+            scheduleCodeTemplates: $this->scheduleCodeTemplates,
         );
     }
 
@@ -255,6 +267,7 @@ final readonly class WorkspaceSnapshot
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $additionalYears,
             overtimeCredits: $this->overtimeCredits,
+            scheduleCodeTemplates: $this->scheduleCodeTemplates,
         );
     }
 
@@ -278,6 +291,31 @@ final readonly class WorkspaceSnapshot
             customKitaRoles: $this->customKitaRoles,
             additionalYears: $this->additionalYears,
             overtimeCredits: $overtimeCredits,
+            scheduleCodeTemplates: $this->scheduleCodeTemplates,
+        );
+    }
+
+    /**
+     * @param list<ScheduleCodeDefinition> $scheduleCodeTemplates
+     */
+    public function withScheduleCodeTemplates(array $scheduleCodeTemplates): self
+    {
+        return new self(
+            facilityId: $this->facilityId,
+            planningYear: $this->planningYear,
+            facilityName: $this->facilityName,
+            facilityType: $this->facilityType,
+            breakCalculationSetting: $this->breakCalculationSetting,
+            areas: $this->areas,
+            staffMembers: $this->staffMembers,
+            weeks: $this->weeks,
+            schemaVersion: $this->schemaVersion,
+            automationConfig: $this->automationConfig,
+            customQualifications: $this->customQualifications,
+            customKitaRoles: $this->customKitaRoles,
+            additionalYears: $this->additionalYears,
+            overtimeCredits: $this->overtimeCredits,
+            scheduleCodeTemplates: $scheduleCodeTemplates,
         );
     }
 
@@ -306,6 +344,7 @@ final readonly class WorkspaceSnapshot
             customQualifications: $this->customQualifications,
             customKitaRoles: $this->customKitaRoles,
             overtimeCredits: $bucket->overtimeCredits,
+            scheduleCodeTemplates: $this->scheduleCodeTemplates,
         );
     }
 

@@ -14,6 +14,11 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeCounter;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
+use App\SharedKernel\Domain\ScheduleCodeOrigin;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\PublishedScheduleEmailContentBuilder;
@@ -563,5 +568,57 @@ final class PublishedScheduleEmailContentBuilderTest extends TestCase
             isActive: $isActive,
             shortName: $shortName,
         );
+    }
+
+    public function testCustomSensitiveCodeIsStrictlyMaskedAsAbwesendForColleaguesInEmails(): void
+    {
+        $customCatalog = ScheduleCodeCatalog::merge(
+            facilityCodes: [
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000501',
+                    code: 'K-CUSTOM',
+                    fullName: 'Medizinischer Sonderfall',
+                    effect: ScheduleCodeEffect::PaidNeutralDay,
+                    counter: ScheduleCodeCounter::Krank,
+                    counterDelta: 1.0,
+                    absenceFraction: 1.0,
+                    isSensitive: true,
+                    origin: ScheduleCodeOrigin::Facility,
+                ),
+            ],
+        );
+
+        $anna = $this->makeStaff('019b1000-0000-7000-8000-000000000511', 'Anna Empfaengerin', 'A.E.', $this->areaAId, 1);
+        $berta = $this->makeStaff('019b1000-0000-7000-8000-000000000512', 'Berta Kollegin', 'B.K.', $this->areaAId, 2);
+
+        $rows = [
+            $anna->id->toString() => new EmployeeWeekRecord($anna->id, [
+                1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 15, 0)),
+            ]),
+            $berta->id->toString() => new EmployeeWeekRecord($berta->id, [
+                1 => new DayEntryRecord(1, null, dayNote: 'K-CUSTOM'),
+            ]),
+        ];
+
+        $content = $this->builder->build(
+            scope: SchedulePublishEmailScope::OwnArea,
+            facilityName: 'Kita Sonnenschein',
+            isoWeek: new IsoWeek(2026, 20),
+            recipient: $anna,
+            allStaffMembers: [$anna, $berta],
+            areas: [new FacilityAreaSummary($this->areaAId, $this->facilityId, 'Etage 1', 1)],
+            rowsByStaffId: $rows,
+            facilityDayNotices: [],
+            publishNote: null,
+            publisherName: 'Leitung',
+            customCatalog: $customCatalog,
+        );
+
+        foreach ([$content->textBody, $content->htmlBody] as $body) {
+            self::assertStringContainsString('B.K.', $body);
+            self::assertStringContainsString('Abwesend', $body);
+            self::assertStringNotContainsString('K-CUSTOM', $body);
+            self::assertStringNotContainsString('Medizinischer Sonderfall', $body);
+        }
     }
 }

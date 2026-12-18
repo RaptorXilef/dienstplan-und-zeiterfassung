@@ -30,6 +30,7 @@ use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayEventInputParser;
@@ -39,6 +40,7 @@ use App\ShiftPlanning\Application\View\AnnualCountersView;
 use App\ShiftPlanning\Application\View\DayEventView;
 use App\ShiftPlanning\Application\View\DayScheduleView;
 use App\ShiftPlanning\Application\View\EmployeeWeekView;
+use App\ShiftPlanning\Application\View\ScheduleCodeBadgeView;
 use App\ShiftPlanning\Application\View\ShiftBlockView;
 use App\ShiftPlanning\Application\View\ValidationErrorView;
 use App\ShiftPlanning\Application\View\WeekScheduleView;
@@ -105,6 +107,7 @@ final readonly class WeekScheduleCalculatorService
         bool $requestedShowWeekend = false,
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
+        $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog();
 
         return $this->createWeekScheduleView(
             facility: $facility,
@@ -120,6 +123,7 @@ final readonly class WeekScheduleCalculatorService
             availableYears: $availableYears,
             hasWeekendEntries: false,
             requestedShowWeekend: $requestedShowWeekend,
+            scheduleCodeCatalog: $scheduleCodeCatalog,
         );
     }
 
@@ -148,6 +152,13 @@ final readonly class WeekScheduleCalculatorService
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
         $applyScheduleActualCorrections = !$facility->timeTrackingEnabled || $facility->overtimeCalculationSource !== OvertimeCalculationSource::TrackedTime;
+        $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
+        $activeAbsenceCatalog = $scheduleCodeCatalog->hasAnyCustomDefinitions()
+            ? AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog)
+            : $this->absenceCatalog;
+        $activeBalanceCalculator = $scheduleCodeCatalog->hasAnyCustomDefinitions()
+            ? new WeeklyBalanceCalculator($activeAbsenceCatalog)
+            : $this->balanceCalculator;
 
         /** @var array<string, string> $areaNamesById */
         $areaNamesById = [];
@@ -321,7 +332,7 @@ final readonly class WeekScheduleCalculatorService
                 $weekRow = $rowsByYearWeekAndStaff[$weekIso->year][$weekIso->week][$staffIdString] ?? null;
                 $pastWeekKey = sprintf('%04d-%02d', $weekIso->year, $weekIso->week);
 
-                $weekResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
+                $weekResult = $activeBalanceCalculator->calculate(new WeeklyCalculationInput(
                     baseWorkdays: $weekRow->weeklyWorkDaysOverride ?? $resolvedPastWeek->baseWeeklyWorkDays,
                     contractWeeklyHours: $resolvedPastWeek->averageWeeklyHours,
                     days: $this->buildPersistedDailyEntries($staff, $resolvedPastWeek, $weekRow, $weekNotices, $applyScheduleActualCorrections),
@@ -377,7 +388,7 @@ final readonly class WeekScheduleCalculatorService
             }
 
             $targetWeekKey = sprintf('%04d-%02d', $isoWeek->year, $isoWeek->week);
-            $targetResult = $this->balanceCalculator->calculate(new WeeklyCalculationInput(
+            $targetResult = $activeBalanceCalculator->calculate(new WeeklyCalculationInput(
                 baseWorkdays: $weeklyWorkDaysOverride ?? $resolvedTargetWeek->baseWeeklyWorkDays,
                 contractWeeklyHours: $resolvedTargetWeek->averageWeeklyHours,
                 days: $targetData['entries'],
@@ -405,8 +416,8 @@ final readonly class WeekScheduleCalculatorService
             if (
                 !$hasWeekendEntries
                 && (
-                    $targetData['entries'][5]->hasAnyEntry($this->absenceCatalog)
-                    || $targetData['entries'][6]->hasAnyEntry($this->absenceCatalog)
+                    $targetData['entries'][5]->hasAnyEntry($activeAbsenceCatalog)
+                    || $targetData['entries'][6]->hasAnyEntry($activeAbsenceCatalog)
                     || $targetData['dayStates'][6]['dayEvents'] !== []
                     || $targetData['dayStates'][7]['dayEvents'] !== []
                 )
@@ -429,6 +440,8 @@ final readonly class WeekScheduleCalculatorService
                 validationErrors: $validationResult->errors,
                 staffAbsenceBadgesByDate: $absenceBadgesByStaffAndDate[$staffIdString] ?? [],
                 diffResult: !$isEmployeeViewer ? $diffResult : null,
+                scheduleCodeCatalog: $scheduleCodeCatalog,
+                activeAbsenceCatalog: $activeAbsenceCatalog,
             );
         }
 
@@ -444,6 +457,8 @@ final readonly class WeekScheduleCalculatorService
             static fn (DayEventTemplateRecord $template): array => $template->toViewArray(),
             ($snapshot->automationConfig ?? AutomationConfigRecord::empty())->activeDayEventTemplates(),
         );
+
+        $usedCodeBadges = $this->collectUsedCodeBadges($rows, $hasWeekendEntries || $requestedShowWeekend);
 
         return $this->createWeekScheduleView(
             facility: $facility,
@@ -466,16 +481,20 @@ final readonly class WeekScheduleCalculatorService
             changedNoticeDays: !$isEmployeeViewer ? array_keys($diffResult->changedNoticeDays) : [],
             unpublishedCellCount: !$isEmployeeViewer ? $diffResult->changedCellCount() : 0,
             isWeekPublishedForViewer: $isWeekPublishedForViewer,
+            scheduleCodeCatalog: $scheduleCodeCatalog,
+            activeAbsenceCatalog: $activeAbsenceCatalog,
+            usedCodeBadges: $usedCodeBadges,
         );
     }
 
     /**
-     * @param list<FacilityAreaSummary>  $areas
-     * @param array<int, string>         $facilityDayNotices
-     * @param list<EmployeeWeekView>     $rows
-     * @param list<array<string, mixed>> $dayEventTemplates
-     * @param list<int>                  $availableYears
-     * @param list<int>                  $changedNoticeDays
+     * @param list<FacilityAreaSummary>   $areas
+     * @param array<int, string>          $facilityDayNotices
+     * @param list<EmployeeWeekView>      $rows
+     * @param list<array<string, mixed>>  $dayEventTemplates
+     * @param list<int>                   $availableYears
+     * @param list<int>                   $changedNoticeDays
+     * @param list<ScheduleCodeBadgeView> $usedCodeBadges
      */
     private function createWeekScheduleView(
         FacilitySummary $facility,
@@ -498,7 +517,12 @@ final readonly class WeekScheduleCalculatorService
         array $changedNoticeDays = [],
         int $unpublishedCellCount = 0,
         bool $isWeekPublishedForViewer = true,
+        ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
+        ?AbsenceCodeCatalog $activeAbsenceCatalog = null,
+        array $usedCodeBadges = [],
     ): WeekScheduleView {
+        $resolvedCodeCatalog = $scheduleCodeCatalog ?? $facility->effectiveScheduleCodeCatalog();
+        $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
         $allDays = $isoWeek->allDays();
@@ -547,6 +571,8 @@ final readonly class WeekScheduleCalculatorService
                 static fn (int $y): bool => $y >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $y <= WorkspaceSnapshot::MAX_PLANNING_YEAR,
             ));
 
+        $canEditAny = $this->policy->canEditAny($actor);
+
         return new WeekScheduleView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -569,9 +595,9 @@ final readonly class WeekScheduleCalculatorService
             selectedAreaId: $selectedAreaId?->toString(),
             areas: $areaList,
             keywordColorGroups: $facility->keywordColorGroups,
-            suggestedNotes: $this->absenceCatalog->suggestedNotes(),
+            suggestedNotes: $canEditAny ? $resolvedAbsenceCatalog->suggestedNotes() : [],
             facilityDayNotices: $normalizedNotices,
-            canEditAny: $this->policy->canEditAny($actor),
+            canEditAny: $canEditAny,
             canEditFacilityNotices: $this->policy->canEditFacilityNotices($actor),
             canEditOvertimeCorrections: $this->policy->canEditOvertimeCorrections($actor),
             hasSensitiveAccess: $this->policy->canViewSensitive($actor),
@@ -589,6 +615,9 @@ final readonly class WeekScheduleCalculatorService
             changedNoticeDays: $changedNoticeDays,
             unpublishedCellCount: $unpublishedCellCount,
             isWeekPublishedForViewer: $isWeekPublishedForViewer,
+            usedCodeBadges: $usedCodeBadges,
+            suggestedCodeOptions: $canEditAny ? $resolvedCodeCatalog->suggestedOptions() : [],
+            codeStyleVersion: $resolvedCodeCatalog->stylesheetVersionHash(),
         );
     }
 
@@ -1211,7 +1240,11 @@ final readonly class WeekScheduleCalculatorService
         array $validationErrors,
         array $staffAbsenceBadgesByDate = [],
         ?WeekDraftDiffResult $diffResult = null,
+        ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
+        ?AbsenceCodeCatalog $activeAbsenceCatalog = null,
     ): EmployeeWeekView {
+        $resolvedCodeCatalog = $scheduleCodeCatalog ?? $facility->effectiveScheduleCodeCatalog();
+        $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
         $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
         $canEdit = $this->policy->canEditStaffRow($actor, $staff);
         $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow);
@@ -1236,11 +1269,27 @@ final readonly class WeekScheduleCalculatorService
                 : null;
 
             $visibleNote = $state['dayNote'];
-            if ($maskSensitiveNotes && $this->absenceCatalog->isSensitiveAbsenceNote($visibleNote)) {
+            if ($maskSensitiveNotes && $resolvedAbsenceCatalog->isSensitiveAbsenceNote($visibleNote)) {
                 $visibleNote = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
             }
 
-            $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups);
+            /** @var list<ScheduleCodeBadgeView> $cellCodeBadges */
+            $cellCodeBadges = [];
+            /** @var array<string, true> $seenCellSlugs */
+            $seenCellSlugs = [];
+            foreach ($resolvedCodeCatalog->resolveTokensInNote($visibleNote) as $matchedDef) {
+                if ($maskSensitiveNotes && $matchedDef->isSensitive) {
+                    continue;
+                }
+                $slug = $matchedDef->cssSlug();
+                if (isset($seenCellSlugs[$slug])) {
+                    continue;
+                }
+                $seenCellSlugs[$slug] = true;
+                $cellCodeBadges[] = ScheduleCodeBadgeView::fromDefinition($matchedDef);
+            }
+
+            $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups, $resolvedAbsenceCatalog);
             $overtimeCorrectionMinutes = $state['manualOvertimeCorrectionMinutes'];
             $dateIso = $workdays[$day - 1]->format('Y-m-d');
             $rawBadge = $staffAbsenceBadgesByDate[$dateIso] ?? null;
@@ -1290,6 +1339,7 @@ final readonly class WeekScheduleCalculatorService
                 timesheetRemarkOverride: $canViewPlanning ? $state['timesheetRemarkOverride'] : null,
                 unpublishedDiffKind: $cellDiffKind?->value,
                 unpublishedDiffTooltip: $cellDiffKind?->tooltip(),
+                codeBadges: $cellCodeBadges,
             );
         }
 
@@ -1437,13 +1487,47 @@ final readonly class WeekScheduleCalculatorService
     }
 
     /**
+     * Collects every unique badge used in any visible cell of the displayed week.
+     * Because colleague sensitive notes have already been masked before constructing DayScheduleView::$codeBadges,
+     * colleague sickness/sensitive codes never leak into the dynamic legend.
+     *
+     * @param list<EmployeeWeekView> $rows
+     *
+     * @return list<ScheduleCodeBadgeView>
+     */
+    private function collectUsedCodeBadges(array $rows, bool $showWeekend): array
+    {
+        $maxDay = $showWeekend ? 7 : 5;
+        /** @var array<string, ScheduleCodeBadgeView> $usedBySlug */
+        $usedBySlug = [];
+
+        foreach ($rows as $row) {
+            for ($day = 1; $day <= $maxDay; ++$day) {
+                $dayView = $row->days[$day] ?? null;
+                if ($dayView === null) {
+                    continue;
+                }
+                foreach ($dayView->codeBadges as $badge) {
+                    $usedBySlug[$badge->cssSlug] ??= $badge;
+                }
+            }
+        }
+
+        return array_values($usedBySlug);
+    }
+
+    /**
      * @param list<KeywordColorGroup> $keywordColorGroups
      *
      * @return array{key: ?string, color: ?string}
      */
-    private function resolveKeywordColor(?string $note, array $keywordColorGroups): array
-    {
-        $tokens = $this->absenceCatalog->splitTokens($note);
+    private function resolveKeywordColor(
+        ?string $note,
+        array $keywordColorGroups,
+        ?AbsenceCodeCatalog $catalogOverride = null,
+    ): array {
+        $catalog = $catalogOverride ?? $this->absenceCatalog;
+        $tokens = $catalog->splitTokens($note);
         if ($tokens === []) {
             return ['key' => null, 'color' => null];
         }
@@ -1451,15 +1535,15 @@ final readonly class WeekScheduleCalculatorService
         /** @var list<array{normalized: string, expanded: string, account: ?RollingAccountType, counter: ?AnnualCounterType}> $preparedTokens */
         $preparedTokens = [];
         foreach ($tokens as $token) {
-            $normalizedToken = $this->absenceCatalog->normalize($token);
+            $normalizedToken = $catalog->normalize($token);
             if ($normalizedToken === '') {
                 continue;
             }
             $preparedTokens[] = [
                 'normalized' => $normalizedToken,
-                'expanded' => $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($token)),
-                'account' => $this->absenceCatalog->rollingAccountType($token),
-                'counter' => $this->absenceCatalog->annualCounterType($token),
+                'expanded' => $catalog->normalize($catalog->expandLabel($token)),
+                'account' => $catalog->rollingAccountType($token),
+                'counter' => $catalog->annualCounterType($token),
             ];
         }
 
@@ -1469,13 +1553,13 @@ final readonly class WeekScheduleCalculatorService
 
         foreach ($keywordColorGroups as $group) {
             foreach ($group['keywords'] as $keyword) {
-                $normalizedKeyword = $this->absenceCatalog->normalize($keyword);
+                $normalizedKeyword = $catalog->normalize($keyword);
                 if ($normalizedKeyword === '') {
                     continue;
                 }
-                $expandedKeyword = $this->absenceCatalog->normalize($this->absenceCatalog->expandLabel($keyword));
-                $keywordAccount = $this->absenceCatalog->rollingAccountType($keyword);
-                $keywordCounter = $this->absenceCatalog->annualCounterType($keyword);
+                $expandedKeyword = $catalog->normalize($catalog->expandLabel($keyword));
+                $keywordAccount = $catalog->rollingAccountType($keyword);
+                $keywordCounter = $catalog->annualCounterType($keyword);
 
                 foreach ($preparedTokens as $tokenData) {
                     if (

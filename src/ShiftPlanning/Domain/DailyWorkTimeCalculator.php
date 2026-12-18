@@ -5,13 +5,23 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Domain;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 
 final readonly class DailyWorkTimeCalculator
 {
+    private AbsenceCodeCatalog $catalog;
+    private BreakCalculator $breakCalculator;
+
     public function __construct(
-        private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
-        private BreakCalculator $breakCalculator = new BreakCalculator(),
+        ?AbsenceCodeCatalog $catalog = null,
+        ?BreakCalculator $breakCalculator = null,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ) {
+        $resolvedCatalog = $customCatalog !== null
+            ? new AbsenceCodeCatalog($customCatalog)
+            : ($catalog ?? new AbsenceCodeCatalog());
+        $this->catalog = $resolvedCatalog;
+        $this->breakCalculator = $breakCalculator ?? new BreakCalculator($resolvedCatalog);
     }
 
     public function calculate(
@@ -19,7 +29,15 @@ final readonly class DailyWorkTimeCalculator
         Minutes $dailyTarget,
         bool $isYouth,
         BreakCalculationMode $breakMode,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ): DailyWorkTimeResult {
+        $activeCatalog = $customCatalog !== null
+            ? new AbsenceCodeCatalog($customCatalog)
+            : $this->catalog;
+        $activeBreakCalculator = $customCatalog !== null
+            ? new BreakCalculator($activeCatalog)
+            : $this->breakCalculator;
+
         if ($entry->isInactiveDay) {
             return new DailyWorkTimeResult(
                 workedTime: Minutes::zero(),
@@ -44,8 +62,8 @@ final readonly class DailyWorkTimeCalculator
             }
         }
 
-        $isFacilityFree = $this->catalog->isFacilityFreeDay($entry->facilityDayInfo);
-        $absenceCategory = $this->catalog->classify($entry->note);
+        $isFacilityFree = $activeCatalog->isFacilityFreeDay($entry->facilityDayInfo);
+        $absenceCategory = $activeCatalog->classify($entry->note);
 
         $decimalCorrection = Minutes::fromDecimalHours($entry->manualOvertimeCorrectionDecimalHours);
         $manualCorrection = $decimalCorrection->add($entry->manualOvertimeCorrectionTime);
@@ -72,9 +90,16 @@ final readonly class DailyWorkTimeCalculator
             );
         }
 
-        $grossTime = $this->resolveGrossTime($isFacilityFree, $absenceCategory, $dailyTarget, $workedTime);
+        $grossTime = $this->resolveGrossTime(
+            $activeCatalog,
+            $isFacilityFree,
+            $absenceCategory,
+            $entry->note,
+            $dailyTarget,
+            $workedTime,
+        );
 
-        $breakResult = $this->breakCalculator->calculate(
+        $breakResult = $activeBreakCalculator->calculate(
             firstBlock: $effectiveFirstBlock,
             secondBlock: $effectiveSecondBlock,
             isYouth: $isYouth,
@@ -101,8 +126,10 @@ final readonly class DailyWorkTimeCalculator
     }
 
     private function resolveGrossTime(
+        AbsenceCodeCatalog $catalog,
         bool $isFacilityFree,
         ?AbsenceCategory $absenceCategory,
+        ?string $note,
         Minutes $dailyTarget,
         Minutes $workedTime,
     ): Minutes {
@@ -111,15 +138,21 @@ final readonly class DailyWorkTimeCalculator
             return $dailyTarget;
         }
 
-        // Prioritaet 2: Voll bezahlte Abwesenheit (Listen!C:C)
+        // Prioritaet 2: Voll bezahlte Abwesenheit (Listen!C:C oder eigener bezahlter Neutral-Tag)
         if ($absenceCategory === AbsenceCategory::FullPaid) {
+            if ($catalog->addsWorkedTimeOnPaidNeutralDay($note) && $workedTime->isPositive()) {
+                return $dailyTarget->add($workedTime);
+            }
+
             return $dailyTarget;
         }
 
-        // Prioritaet 3-5: Anteilige bezahlte Abwesenheit (25 %, 50 %, 75 %) + gearbeitete Zeit
+        // Prioritaet 3-5: Anteilige bezahlte Abwesenheit (25 %, 50 %, 75 % oder eigener Anteil) + gearbeitete Zeit
         if ($absenceCategory !== null && $absenceCategory->isPartialPaid()) {
+            $paidFactor = $catalog->paidAbsenceFraction($note) ?? $absenceCategory->paidFactor();
+
             return $dailyTarget
-                ->multiply($absenceCategory->paidFactor())
+                ->multiply($paidFactor)
                 ->add($workedTime);
         }
 

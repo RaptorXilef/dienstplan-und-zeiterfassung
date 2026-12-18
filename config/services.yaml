@@ -17,6 +17,8 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Kernel.php'
+            - '../src/SharedKernel/Domain/ScheduleCodeCatalog.php'
+            - '../src/SharedKernel/Domain/ScheduleCodeDefinition.php'
 
     App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository:
         arguments:

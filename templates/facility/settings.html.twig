@@ -605,6 +605,22 @@
     <section class="card">
         <div class="card-header">
             <div>
+                <h2>Notiz- / Code-Vorlagen &amp; Farben</h2>
+                <p class="text-muted">
+                    Verwalten Sie eigene Kuerzel, Badges, Schrift- und Hintergrundfarben sowie Rechenwirkungen fuer das Feld "Notiz / Code" im Wochenplan (inkl. vererbter Traeger-Vorgaben und System-Standards).
+                </p>
+            </div>
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_facility_schedule_codes_index', {facilityId: facility.idString}) }}">
+                    Notiz- / Code-Vorlagen verwalten
+                </a>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-header">
+            <div>
                 <h2>E-Mail-Ausgang &amp; Versand-Ausloeser</h2>
                 <p class="text-muted">
                     Optionaler eigener E-Mail-Ausgang (SMTP, OAuth2, Microsoft Graph, Brevo, Resend) fuer diese Einrichtung. Ohne eigene Konfiguration gilt automatisch der Traeger-Ausgang oder (sofern erlaubt) der globale System-Fallback.

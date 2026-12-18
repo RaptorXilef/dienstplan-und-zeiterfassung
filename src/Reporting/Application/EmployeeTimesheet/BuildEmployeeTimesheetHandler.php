@@ -151,6 +151,7 @@ final readonly class BuildEmployeeTimesheetHandler
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
             publishedOnly: $publishedOnly,
+            scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
         );
 
         $employee = $projection->findEmployee($query->staffId);

@@ -306,6 +306,7 @@ final readonly class PublishMultipleWeeksHandler
                 areas: $areas,
                 publishNote: $publishNote,
                 publisherName: $command->actor->getDisplayName(),
+                customCatalog: $facility->effectiveScheduleCodeCatalog(),
             );
 
             if (count($sections) === 1) {

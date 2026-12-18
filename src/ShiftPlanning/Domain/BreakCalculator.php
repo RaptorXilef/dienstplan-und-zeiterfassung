@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Domain;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 use App\SharedKernel\Domain\TimeRange;
 
 final readonly class BreakCalculator
@@ -25,9 +26,15 @@ final readonly class BreakCalculator
     public const int YOUTH_FIRST_STEP_BREAK_MINUTES = 30;
     public const int YOUTH_MAX_BREAK_MINUTES = 60;
 
+    private AbsenceCodeCatalog $catalog;
+
     public function __construct(
-        private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
+        ?AbsenceCodeCatalog $catalog = null,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ) {
+        $this->catalog = $customCatalog !== null
+            ? new AbsenceCodeCatalog($customCatalog)
+            : ($catalog ?? new AbsenceCodeCatalog());
     }
 
     public function isGapCredited(int $gapSeconds): bool

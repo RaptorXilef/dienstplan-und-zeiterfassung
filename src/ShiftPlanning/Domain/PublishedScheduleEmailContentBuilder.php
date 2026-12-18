@@ -12,6 +12,7 @@ use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 /**
@@ -67,9 +68,15 @@ final readonly class PublishedScheduleEmailContentBuilder
         'krank',
     ];
 
+    private AbsenceCodeCatalog $absenceCatalog;
+
     public function __construct(
-        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
+        ?AbsenceCodeCatalog $absenceCatalog = null,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ) {
+        $this->absenceCatalog = $customCatalog !== null
+            ? new AbsenceCodeCatalog($customCatalog)
+            : ($absenceCatalog ?? new AbsenceCodeCatalog());
     }
 
     /**
@@ -90,7 +97,23 @@ final readonly class PublishedScheduleEmailContentBuilder
         ?string $publishNote,
         string $publisherName,
         ?string $changeSummary = null,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ): PublishedScheduleEmailContent {
+        if ($customCatalog !== null) {
+            return (new self(customCatalog: $customCatalog))->build(
+                scope: $scope,
+                facilityName: $facilityName,
+                isoWeek: $isoWeek,
+                recipient: $recipient,
+                allStaffMembers: $allStaffMembers,
+                areas: $areas,
+                rowsByStaffId: $rowsByStaffId,
+                facilityDayNotices: $facilityDayNotices,
+                publishNote: $publishNote,
+                publisherName: $publisherName,
+                changeSummary: $changeSummary,
+            );
+        }
         $appliedScope = $scope;
         if ($scope === SchedulePublishEmailScope::OwnArea && $recipient->areaId === null) {
             $appliedScope = SchedulePublishEmailScope::OwnOnly;
@@ -179,7 +202,20 @@ final readonly class PublishedScheduleEmailContentBuilder
         array $areas,
         ?string $publishNote,
         string $publisherName,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ): PublishedScheduleEmailContent {
+        if ($customCatalog !== null) {
+            return (new self(customCatalog: $customCatalog))->buildBundled(
+                scope: $scope,
+                facilityName: $facilityName,
+                weekSections: $weekSections,
+                recipient: $recipient,
+                allStaffMembers: $allStaffMembers,
+                areas: $areas,
+                publishNote: $publishNote,
+                publisherName: $publisherName,
+            );
+        }
         if ($weekSections === []) {
             throw new \InvalidArgumentException('At least one week section is required to build a bundled schedule email.');
         }

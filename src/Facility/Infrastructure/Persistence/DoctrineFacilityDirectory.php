@@ -11,11 +11,14 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
+use App\Facility\Application\Port\ScheduleCodeTemplateRepositoryInterface;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
+use App\Facility\Infrastructure\Persistence\Entity\ScheduleCodeTemplateEntity;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInterface
@@ -24,6 +27,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
         private FacilityRepositoryInterface $facilityRepository,
         private FacilityTypeDirectoryInterface $facilityTypeDirectory,
         private ?CarrierRepositoryInterface $carrierRepository = null,
+        private ?ScheduleCodeTemplateRepositoryInterface $scheduleCodeRepository = null,
     ) {
     }
 
@@ -105,6 +109,20 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             facilityOverride: $facilityEmailScopeOverride,
         );
 
+        $carrierScheduleCodes = ($carrierId !== null && $this->scheduleCodeRepository !== null)
+            ? array_map(
+                static fn (ScheduleCodeTemplateEntity $entity): ScheduleCodeDefinition => $entity->toDefinition(),
+                $this->scheduleCodeRepository->findByCarrierId($carrierId),
+            )
+            : [];
+
+        $facilityScheduleCodes = $this->scheduleCodeRepository !== null
+            ? array_map(
+                static fn (ScheduleCodeTemplateEntity $entity): ScheduleCodeDefinition => $entity->toDefinition(),
+                $this->scheduleCodeRepository->findByFacilityId($facility->getId()),
+            )
+            : [];
+
         return new FacilitySummary(
             id: $facility->getId(),
             name: $facility->getName(),
@@ -138,6 +156,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             carrierSchedulePublishEmailScope: $carrierEmailScope,
             allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
             isSchedulePublishEmailScopeOverridden: $isEmailScopeOverridden,
+            carrierScheduleCodes: $carrierScheduleCodes,
+            facilityScheduleCodes: $facilityScheduleCodes,
         );
     }
 }

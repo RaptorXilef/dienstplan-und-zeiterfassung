@@ -7,6 +7,8 @@ namespace App\Contracts\Facility;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 /**
@@ -21,6 +23,8 @@ final readonly class FacilitySummary
      * @param list<KeywordColorGroup>             $keywordColorGroups
      * @param list<CustomQualificationDefinition> $customQualifications
      * @param list<CustomKitaRoleDefinition>      $customKitaRoles
+     * @param list<ScheduleCodeDefinition>        $carrierScheduleCodes
+     * @param list<ScheduleCodeDefinition>        $facilityScheduleCodes
      */
     public function __construct(
         public FacilityId $id,
@@ -54,10 +58,37 @@ final readonly class FacilitySummary
         public ?SchedulePublishEmailScope $carrierSchedulePublishEmailScope = null,
         public bool $allowFacilityScheduleEmailScopeOverride = true,
         public bool $isSchedulePublishEmailScopeOverridden = false,
+        public array $carrierScheduleCodes = [],
+        public array $facilityScheduleCodes = [],
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')
             ? trim($typeLabel)
             : FacilityType::fallbackLabel($this->type);
+    }
+
+    /**
+     * @param list<ScheduleCodeDefinition> $snapshotScheduleCodes
+     */
+    public function effectiveScheduleCodeCatalog(array $snapshotScheduleCodes = []): ScheduleCodeCatalog
+    {
+        $facilityCodes = $this->facilityScheduleCodes;
+        if ($snapshotScheduleCodes !== []) {
+            $seenNormalized = [];
+            foreach ($facilityCodes as $existing) {
+                $seenNormalized[$existing->normalizedCode()] = true;
+            }
+            foreach ($snapshotScheduleCodes as $snapCode) {
+                if (!isset($seenNormalized[$snapCode->normalizedCode()])) {
+                    $seenNormalized[$snapCode->normalizedCode()] = true;
+                    $facilityCodes[] = $snapCode;
+                }
+            }
+        }
+
+        return ScheduleCodeCatalog::merge(
+            carrierCodes: $this->carrierScheduleCodes,
+            facilityCodes: $facilityCodes,
+        );
     }
 }

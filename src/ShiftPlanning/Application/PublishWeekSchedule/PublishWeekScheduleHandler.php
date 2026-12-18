@@ -200,6 +200,7 @@ final readonly class PublishWeekScheduleHandler
                 publishNote: $publishNote,
                 publisherName: $command->actor->getDisplayName(),
                 changeSummary: $ownChangeSummary,
+                customCatalog: $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
             );
 
             if ($isDiffRepublish && $ownChangeSummary !== null) {

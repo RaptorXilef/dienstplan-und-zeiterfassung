@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Unit\ShiftPlanning\Domain;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeCounter;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
+use App\SharedKernel\Domain\ScheduleCodeOrigin;
 use App\SharedKernel\Domain\TimeRange;
 use App\ShiftPlanning\Domain\AnnualCounters;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
@@ -368,5 +373,82 @@ final class WeeklyBalanceCalculatorTest extends TestCase
         self::assertSame(0, $result->overtimeCredit->value);
         self::assertSame(0, $result->weeklyDelta->value);
         self::assertSame(0, $result->newOvertimeBalance->value);
+    }
+
+    public function testCustomScheduleCodesDeductAccountsIncrementSensitiveCountersAndPreserveBalance(): void
+    {
+        $customCatalog = ScheduleCodeCatalog::merge(
+            carrierCodes: [
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000401',
+                    code: 'FOBI',
+                    fullName: 'Fortbildung extern',
+                    effect: ScheduleCodeEffect::PaidNeutralDay,
+                    counter: ScheduleCodeCounter::None,
+                    absenceFraction: 1.0,
+                    origin: ScheduleCodeOrigin::Carrier,
+                ),
+            ],
+            facilityCodes: [
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000402',
+                    code: 'ORGA',
+                    fullName: 'Teamtag-Orga',
+                    effect: ScheduleCodeEffect::HintOnly,
+                    origin: ScheduleCodeOrigin::Facility,
+                ),
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000403',
+                    code: 'AU0,5',
+                    fullName: 'Halber Sonderurlaub',
+                    effect: ScheduleCodeEffect::PartialPaidAbsence,
+                    counter: ScheduleCodeCounter::Urlaub,
+                    counterDelta: 0.5,
+                    absenceFraction: 0.5,
+                    origin: ScheduleCodeOrigin::Facility,
+                ),
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000404',
+                    code: 'K-CUSTOM',
+                    fullName: 'Krankheit Sonderfall',
+                    effect: ScheduleCodeEffect::PaidNeutralDay,
+                    counter: ScheduleCodeCounter::Krank,
+                    counterDelta: 1.0,
+                    absenceFraction: 1.0,
+                    isSensitive: true,
+                    origin: ScheduleCodeOrigin::Facility,
+                ),
+            ],
+        );
+
+        $customCalculator = new WeeklyBalanceCalculator(customCatalog: $customCatalog);
+
+        // Daily target = 40h / 5 = 8h (480 min)
+        // Mon: ORGA + 08:00-16:30 (8h net, 0 counter effect) -> 480
+        // Tue: FOBI (no work -> 8h net, +/- 0) -> 480
+        // Wed: AU0,5 + 08:00-12:00 (4h + 4h = 8h net, -0.5 Urlaub) -> 480
+        // Thu: AU0,5 (no work -> 4h net, -4h delta, -0.5 Urlaub) -> 240
+        // Fri: K-CUSTOM (8h net, +/- 0, +1 K counter) -> 480
+        // Total actual = 2160 min, target = 2400 min -> delta = -240 min (-4h = -0.5 day)
+        $result = $customCalculator->calculate(new WeeklyCalculationInput(
+            baseWorkdays: 5,
+            contractWeeklyHours: 40.0,
+            days: [
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30'), note: 'ORGA'),
+                new DailyShiftEntry(note: 'FOBI'),
+                new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '12:00'), note: 'AU0,5'),
+                new DailyShiftEntry(note: 'AU0,5'),
+                new DailyShiftEntry(note: 'K-CUSTOM'),
+            ],
+            previousAccounts: new RollingAccounts(vacationDays: 20.0, azvDays: 2.0, regenerationDays: 2.0),
+        ));
+
+        self::assertSame(2400, $result->weeklyTarget->value);
+        self::assertSame(2160, $result->weeklyActual->value);
+        self::assertSame(-240, $result->weeklyDelta->value);
+        self::assertSame(19.0, $result->accounts->vacationDays);
+        self::assertSame(2.0, $result->accounts->azvDays);
+        self::assertSame(1, $result->weeklyCounters->krank);
+        self::assertSame(1, $result->annualCounters->krank);
     }
 }

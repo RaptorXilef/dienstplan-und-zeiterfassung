@@ -16,6 +16,8 @@ import type {
   KeywordColorGroup,
   PreviewApiResponse,
   SaveApiResponse,
+  ScheduleCodeBadgeDto,
+  ScheduleCodeOptionDto,
   ScheduleRequestPayload,
   ShiftBlockPair,
   WeekCoverageReportDto,
@@ -279,6 +281,67 @@ function parseDayEvents(raw: string | undefined): DayEventDto[] {
   }
 }
 
+function parseScheduleCodeOptions(raw: string | undefined): ScheduleCodeOptionDto[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const result: ScheduleCodeOptionDto[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'object' || item === null) {
+        continue;
+      }
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.code !== 'string' || typeof rec.fullName !== 'string') {
+        continue;
+      }
+      result.push({
+        code: rec.code,
+        fullName: rec.fullName,
+        label: typeof rec.label === 'string' ? rec.label : rec.code,
+        effectSummary: typeof rec.effectSummary === 'string' ? rec.effectSummary : '',
+        cssSlug: typeof rec.cssSlug === 'string' ? rec.cssSlug : '',
+        origin: typeof rec.origin === 'string' ? rec.origin : 'system_default',
+      });
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
+const SAFE_CSS_SLUG_RE = /^[a-z0-9_-]+$/;
+
+function renderCellCodeBadges(cell: HTMLElement, badges: ScheduleCodeBadgeDto[]): void {
+  const container = cell.querySelector<HTMLElement>('[data-code-badges-list]');
+  if (!container) {
+    return;
+  }
+
+  if (badges.length === 0) {
+    container.hidden = true;
+    container.replaceChildren();
+    return;
+  }
+
+  const pills: HTMLSpanElement[] = [];
+  for (const badge of badges) {
+    const span = document.createElement('span');
+    const safeSlug = SAFE_CSS_SLUG_RE.test(badge.cssSlug) ? badge.cssSlug : '';
+    span.className = safeSlug !== '' ? `schedule-code-badge schedule-code-badge--${safeSlug}` : 'schedule-code-badge';
+    span.title = badge.effectSummary !== '' ? `${badge.fullName} (${badge.effectSummary})` : badge.fullName;
+    span.textContent = badge.code;
+    pills.push(span);
+  }
+
+  container.hidden = false;
+  container.replaceChildren(...pills);
+}
+
 function renderCellDayEventPills(cell: HTMLElement, events: DayEventDto[]): void {
   const container = cell.querySelector<HTMLElement>('[data-day-events-list]');
   if (!container) {
@@ -496,11 +559,16 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const canEditAny = root.dataset.canEditAny === '1';
   const canEditNotices = root.dataset.canEditNotices === '1';
   const canEditOvertime = root.dataset.canEditOvertime === '1';
+  const hasSensitiveAccess = root.dataset.hasSensitiveAccess === '1';
   const selectedAreaId = root.dataset.selectedAreaId ?? '';
   const detailLevel = Number.parseInt(root.dataset.detailLevel ?? '1', 10) || 1;
   const keywordGroups = parseKeywordGroups(root.dataset.keywordGroups);
+  const scheduleCodeOptions = parseScheduleCodeOptions(root.dataset.scheduleCodeOptions);
   const dayEventTemplates = parseDayEventTemplates(root.dataset.dayEventTemplates);
   const facilityAreas = parseFacilityAreas(root.dataset.areas);
+
+  const usedCodesLegend = root.querySelector<HTMLElement>('[data-used-codes-legend]');
+  const usedCodesList = root.querySelector<HTMLUListElement>('[data-used-codes-list]');
 
   const statusPill = root.querySelector<HTMLElement>('[data-save-status]');
   const saveButton = root.querySelector<HTMLButtonElement>('[data-schedule-save]');
@@ -938,6 +1006,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
       cell.classList.toggle('schedule-cell-external', dayDto.isExternalWorkDay);
       cell.dataset.dayEvents = JSON.stringify(dayDto.dayEvents);
       renderCellDayEventPills(cell, dayDto.dayEvents);
+      renderCellCodeBadges(cell, dayDto.codeBadges ?? []);
 
       const diffKind = dayDto.unpublishedDiffKind ?? null;
       cell.classList.toggle('cell-unpublished-draft', diffKind === 'draft');
@@ -1339,6 +1408,49 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   }
 
+  function renderUsedCodeBadgesLegend(badges: ScheduleCodeBadgeDto[]): void {
+    if (!usedCodesLegend || !usedCodesList) {
+      return;
+    }
+
+    if (badges.length === 0) {
+      usedCodesLegend.hidden = true;
+      usedCodesList.replaceChildren();
+      return;
+    }
+
+    const showEffectTag = canEditAny || hasSensitiveAccess;
+    const items: HTMLLIElement[] = [];
+
+    for (const badge of badges) {
+      const li = document.createElement('li');
+      li.className = 'schedule-used-code-item';
+
+      const pill = document.createElement('span');
+      const safeSlug = SAFE_CSS_SLUG_RE.test(badge.cssSlug) ? badge.cssSlug : '';
+      pill.className = safeSlug !== '' ? `schedule-code-badge schedule-code-badge--${safeSlug}` : 'schedule-code-badge';
+      pill.textContent = badge.code;
+
+      const meaning = document.createElement('span');
+      meaning.className = 'schedule-used-code-meaning';
+      meaning.textContent = `= ${badge.fullName}`;
+
+      li.append(pill, meaning);
+
+      if (showEffectTag && badge.effectSummary !== '') {
+        const effectTag = document.createElement('span');
+        effectTag.className = 'badge badge-muted';
+        effectTag.textContent = badge.effectSummary;
+        li.append(effectTag);
+      }
+
+      items.push(li);
+    }
+
+    usedCodesList.replaceChildren(...items);
+    usedCodesLegend.hidden = false;
+  }
+
   function applyScheduleResponse(schedule: WeekScheduleDto): void {
     if (schedule.hasWeekendEntries !== undefined) {
       hasServerWeekendEntries = schedule.hasWeekendEntries;
@@ -1348,6 +1460,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
     for (const rowDto of schedule.rows) {
       updateRowFromServer(rowDto);
+    }
+    if (schedule.usedCodeBadges !== undefined) {
+      renderUsedCodeBadgesLegend(schedule.usedCodeBadges);
     }
     syncPublicationUi(schedule);
     renderCoverageReport(schedule.coverageReport);
@@ -1602,6 +1717,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
           areas: facilityAreas,
           keywordGroups,
           suggestedNotes,
+          scheduleCodeOptions,
           onApply: (nextState, nextWeeklyWorkDaysOverride) => {
             writeCellDetailState(cell, nextState, keywordGroups);
             row.dataset.weeklyWorkdaysOverride =

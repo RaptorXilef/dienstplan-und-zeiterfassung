@@ -5,17 +5,36 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Domain;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 
 final readonly class WeeklyBalanceCalculator
 {
+    private AbsenceCodeCatalog $catalog;
+    private DailyWorkTimeCalculator $dailyCalculator;
+
     public function __construct(
-        private AbsenceCodeCatalog $catalog = new AbsenceCodeCatalog(),
-        private DailyWorkTimeCalculator $dailyCalculator = new DailyWorkTimeCalculator(),
+        ?AbsenceCodeCatalog $catalog = null,
+        ?DailyWorkTimeCalculator $dailyCalculator = null,
+        ?ScheduleCodeCatalog $customCatalog = null,
     ) {
+        $resolvedCatalog = $customCatalog !== null
+            ? new AbsenceCodeCatalog($customCatalog)
+            : ($catalog ?? new AbsenceCodeCatalog());
+        $this->catalog = $resolvedCatalog;
+        $this->dailyCalculator = $dailyCalculator ?? new DailyWorkTimeCalculator($resolvedCatalog);
     }
 
-    public function calculate(WeeklyCalculationInput $input): WeeklyBalanceResult
-    {
+    public function calculate(
+        WeeklyCalculationInput $input,
+        ?ScheduleCodeCatalog $customCatalog = null,
+    ): WeeklyBalanceResult {
+        $activeCatalog = $customCatalog !== null
+            ? new AbsenceCodeCatalog($customCatalog)
+            : $this->catalog;
+        $activeDailyCalculator = $customCatalog !== null
+            ? new DailyWorkTimeCalculator($activeCatalog)
+            : $this->dailyCalculator;
+
         $isEmptyWeek = true;
         $anyActiveDay = false;
         $targetReductionDays = 0;
@@ -26,12 +45,12 @@ final readonly class WeeklyBalanceCalculator
             }
 
             $anyActiveDay = true;
-            if ($day->hasAnyEntry($this->catalog)) {
+            if ($day->hasAnyEntry($activeCatalog)) {
                 $isEmptyWeek = false;
             }
 
             // Target-reduction notes (e.g. "Frei") only affect Mo-Fr contract workdays, never Sat/Sun.
-            if ($index < WeeklyCalculationInput::WORKDAYS_PER_WEEK && $this->catalog->reducesWeeklyWorkDays($day->note)) {
+            if ($index < WeeklyCalculationInput::WORKDAYS_PER_WEEK && $activeCatalog->reducesWeeklyWorkDays($day->note)) {
                 ++$targetReductionDays;
             }
         }
@@ -78,7 +97,7 @@ final readonly class WeeklyBalanceCalculator
 
             $dailyTargets[] = $dailyTarget;
 
-            $dayResult = $this->dailyCalculator->calculate(
+            $dayResult = $activeDailyCalculator->calculate(
                 entry: $day,
                 dailyTarget: $dailyTarget,
                 isYouth: $day->isYouthOverride ?? $input->isYouth,
@@ -92,9 +111,14 @@ final readonly class WeeklyBalanceCalculator
                 continue;
             }
 
-            $accountType = $this->catalog->rollingAccountType($day->note);
+            $accountType = $activeCatalog->rollingAccountType($day->note);
             if ($accountType !== null && $dayResult->absenceCategory !== null) {
-                $deduction = $this->calculateAccountDeduction(
+                $customDeduction = $activeCatalog->rollingAccountDeductionOverride(
+                    $day->note,
+                    $dailyTarget,
+                    $dayResult->workedTime,
+                );
+                $deduction = $customDeduction ?? $this->calculateAccountDeduction(
                     $dayResult->absenceCategory,
                     $dailyTarget,
                     $dayResult->workedTime,
@@ -107,15 +131,18 @@ final readonly class WeeklyBalanceCalculator
                 };
             }
 
-            $counterType = $this->catalog->annualCounterType($day->note);
+            $counterType = $activeCatalog->annualCounterType($day->note);
             if ($counterType !== null) {
-                match ($counterType) {
-                    AnnualCounterType::Bildungsurlaub => ++$buCount,
-                    AnnualCounterType::Krank => ++$kCount,
-                    AnnualCounterType::Kindkrank => ++$kkCount,
-                    AnnualCounterType::KrankMitAttest => ++$kaCount,
-                    AnnualCounterType::Karenztag => ++$koCount,
-                };
+                $increment = $activeCatalog->annualCounterIncrement($day->note);
+                if ($increment > 0) {
+                    match ($counterType) {
+                        AnnualCounterType::Bildungsurlaub => $buCount += $increment,
+                        AnnualCounterType::Krank => $kCount += $increment,
+                        AnnualCounterType::Kindkrank => $kkCount += $increment,
+                        AnnualCounterType::KrankMitAttest => $kaCount += $increment,
+                        AnnualCounterType::Karenztag => $koCount += $increment,
+                    };
+                }
             }
         }
 

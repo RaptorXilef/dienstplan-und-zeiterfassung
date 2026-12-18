@@ -22,6 +22,7 @@ use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
 use App\ShiftPlanning\Domain\AbsenceCategory;
@@ -54,6 +55,7 @@ final readonly class AnnualWorkspaceProjectionService
         ?array $areasOverride = null,
         bool $useTrackedTime = false,
         bool $publishedOnly = false,
+        ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
     ): WorkspaceAnnualProjection {
         $period = AnnualCutoffDate::calendarYear()->resolvePeriodByEndYear($snapshot->planningYear);
 
@@ -64,6 +66,7 @@ final readonly class AnnualWorkspaceProjectionService
             areasOverride: $areasOverride,
             useTrackedTime: $useTrackedTime,
             publishedOnly: $publishedOnly,
+            scheduleCodeCatalog: $scheduleCodeCatalog,
         );
     }
 
@@ -81,7 +84,23 @@ final readonly class AnnualWorkspaceProjectionService
         ?array $areasOverride = null,
         bool $useTrackedTime = false,
         bool $publishedOnly = false,
+        ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
     ): WorkspaceAnnualProjection {
+        $effectiveCatalog = $scheduleCodeCatalog ?? (
+            $primarySnapshot->scheduleCodeTemplates !== []
+                ? ScheduleCodeCatalog::merge(facilityCodes: $primarySnapshot->scheduleCodeTemplates)
+                : null
+        );
+        $activeCatalog = $effectiveCatalog !== null
+            ? new AbsenceCodeCatalog($effectiveCatalog)
+            : $this->catalog;
+        $activeWeeklyCalculator = $effectiveCatalog !== null
+            ? new WeeklyBalanceCalculator($activeCatalog)
+            : $this->weeklyCalculator;
+        $activeBreakCalculator = $effectiveCatalog !== null
+            ? new BreakCalculator($activeCatalog)
+            : $this->breakCalculator;
+
         $periodWeeks = $period->isoWeeks();
         $breakMode = $this->resolveBreakMode($primarySnapshot->breakCalculationSetting);
 
@@ -157,6 +176,9 @@ final readonly class AnnualWorkspaceProjectionService
                 breakMode: $breakMode,
                 trackedDaysByDate: $trackedByStaffAndDate[$staff->id->toString()] ?? [],
                 periodOvertimeCredits: $overtimeCreditsByStaff[$staff->id->toString()] ?? [],
+                activeCatalog: $activeCatalog,
+                activeWeeklyCalculator: $activeWeeklyCalculator,
+                activeBreakCalculator: $activeBreakCalculator,
             );
         }
 
@@ -172,6 +194,7 @@ final readonly class AnnualWorkspaceProjectionService
         ?string $dayNote,
         ?string $facilityDayNotice,
         ?string $override,
+        ?AbsenceCodeCatalog $catalogOverride = null,
     ): string {
         if ($override !== null) {
             $trimmedOverride = trim($override);
@@ -188,7 +211,7 @@ final readonly class AnnualWorkspaceProjectionService
             ? $dayNote
             : $facilityDayNotice;
 
-        return $this->catalog->expandLabel($baseNote);
+        return ($catalogOverride ?? $this->catalog)->expandLabel($baseNote);
     }
 
     /**
@@ -205,7 +228,13 @@ final readonly class AnnualWorkspaceProjectionService
         BreakCalculationMode $breakMode,
         array $trackedDaysByDate = [],
         array $periodOvertimeCredits = [],
+        ?AbsenceCodeCatalog $activeCatalog = null,
+        ?WeeklyBalanceCalculator $activeWeeklyCalculator = null,
+        ?BreakCalculator $activeBreakCalculator = null,
     ): EmployeeAnnualProjection {
+        $resolvedCatalog = $activeCatalog ?? $this->catalog;
+        $resolvedWeeklyCalculator = $activeWeeklyCalculator ?? $this->weeklyCalculator;
+        $resolvedBreakCalculator = $activeBreakCalculator ?? $this->breakCalculator;
         $sortedCredits = $periodOvertimeCredits;
         usort(
             $sortedCredits,
@@ -287,7 +316,7 @@ final readonly class AnnualWorkspaceProjectionService
                 $dayIsMinor = $resolvedWeek->dailyIsMinor[$day];
 
                 $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
-                if ($isActiveDay && $trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice)) {
+                if ($isActiveDay && $trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice, $resolvedCatalog)) {
                     $allTrackedBlocks = $trackedDay->allEffectiveBlocks();
                     $trackedBlock1 = $allTrackedBlocks[0];
                     $trackedBlock2 = $allTrackedBlocks[1] ?? null;
@@ -309,6 +338,7 @@ final readonly class AnnualWorkspaceProjectionService
                         facilityDayNotice: $facilityNotice,
                         isMinor: $dayIsMinor,
                         breakMode: $breakMode,
+                        breakCalculatorOverride: $resolvedBreakCalculator,
                     );
                 } else {
                     $appliedTrackedDays[$day] = null;
@@ -330,7 +360,7 @@ final readonly class AnnualWorkspaceProjectionService
                 : $resolvedWeek->baseWeeklyWorkDays;
 
             $weekKey = sprintf('%04d-%02d', $weekYear, $weekNumber);
-            $weekResult = $this->weeklyCalculator->calculate(new WeeklyCalculationInput(
+            $weekResult = $resolvedWeeklyCalculator->calculate(new WeeklyCalculationInput(
                 baseWorkdays: $baseWorkdays,
                 contractWeeklyHours: $resolvedWeek->averageWeeklyHours,
                 days: $domainDays,
@@ -359,7 +389,7 @@ final readonly class AnnualWorkspaceProjectionService
                 $rawDailyTarget = $weekResult->dailyTargets[$index];
                 $facilityNotice = $facilityNotices[$day] ?? null;
 
-                $hasAnyEntry = $domainDay->hasAnyEntry($this->catalog);
+                $hasAnyEntry = $domainDay->hasAnyEntry($resolvedCatalog);
                 $isTargetReduction = $dayResult->absenceCategory === AbsenceCategory::NonWorkingDayTargetReduction;
 
                 $effectiveDailyTarget = (!$hasAnyEntry || $isTargetReduction || $weekResult->isEmptyWeek || !$resolvedWeek->dailyActive[$day])
@@ -372,11 +402,12 @@ final readonly class AnnualWorkspaceProjectionService
                     : $resolvedWeek->dailyWeeklyHours[$day];
 
                 $rawNote = $dayRecord?->dayNote;
-                $expandedScheduleNote = $this->catalog->expandLabel($rawNote ?? $facilityNotice);
+                $expandedScheduleNote = $resolvedCatalog->expandLabel($rawNote ?? $facilityNotice);
                 $resolvedTimesheetRemark = $this->resolveTimesheetRemark(
                     dayNote: $rawNote,
                     facilityDayNotice: $facilityNotice,
                     override: $dayRecord?->timesheetRemarkOverride,
+                    catalogOverride: $resolvedCatalog,
                 );
 
                 $appliedTracked = $appliedTrackedDays[$day];
@@ -537,13 +568,17 @@ final readonly class AnnualWorkspaceProjectionService
         return implode(', ', $parts);
     }
 
-    private function shouldApplyTrackedDay(?DayEntryRecord $scheduleRecord, ?string $facilityDayNotice): bool
-    {
-        if ($this->catalog->isFacilityFreeDay($facilityDayNotice)) {
+    private function shouldApplyTrackedDay(
+        ?DayEntryRecord $scheduleRecord,
+        ?string $facilityDayNotice,
+        ?AbsenceCodeCatalog $catalogOverride = null,
+    ): bool {
+        $catalog = $catalogOverride ?? $this->catalog;
+        if ($catalog->isFacilityFreeDay($facilityDayNotice)) {
             return false;
         }
 
-        $category = $this->catalog->classify($scheduleRecord?->dayNote);
+        $category = $catalog->classify($scheduleRecord?->dayNote);
 
         return $category !== AbsenceCategory::FullPaid;
     }
@@ -563,12 +598,13 @@ final readonly class AnnualWorkspaceProjectionService
         ?string $facilityDayNotice,
         bool $isMinor,
         BreakCalculationMode $breakMode,
+        ?BreakCalculator $breakCalculatorOverride = null,
     ): DailyShiftEntry {
         $firstRange = $this->toTimeRange($trackedBlock1);
         $secondRange = $this->toTimeRange($trackedBlock2);
         $additionalRanges = $this->toTimeRanges($trackedAdditionalBlocks);
 
-        $autoBreak = $this->breakCalculator->calculate(
+        $autoBreak = ($breakCalculatorOverride ?? $this->breakCalculator)->calculate(
             firstBlock: $firstRange,
             secondBlock: $secondRange,
             isYouth: $isMinor,

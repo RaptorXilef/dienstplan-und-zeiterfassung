@@ -2,6 +2,11 @@
 
 {% block title %}Wochenplan KW {{ schedule.weekNumber }}/{{ schedule.year }}: {{ schedule.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
+{% block stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ path('app_schedule_code_styles', {facilityId: schedule.facilityId, v: schedule.codeStyleVersion}) }}">
+{% endblock %}
+
 {% block body %}
     {% set hasOwnRow = schedule.hasAnyOwnRow %}
     {% set showBreakCol = schedule.detailLevel >= 2 or hasOwnRow %}
@@ -24,11 +29,13 @@
         data-can-edit-any="{{ schedule.canEditAny ? '1' : '0' }}"
         data-can-edit-notices="{{ schedule.canEditFacilityNotices ? '1' : '0' }}"
         data-can-edit-overtime="{{ schedule.canEditOvertimeCorrections ? '1' : '0' }}"
+        data-has-sensitive-access="{{ schedule.hasSensitiveAccess ? '1' : '0' }}"
         data-preview-url="{{ path('app_schedule_preview', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
         data-save-url="{{ path('app_schedule_save', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
         data-fill-remaining-url="{{ path('app_schedule_fill_remaining', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
         data-csrf-token="{{ csrf_token(csrfTokenId) }}"
         data-keyword-groups="{{ schedule.keywordColorGroups|json_encode }}"
+        {% if schedule.canEditAny %}data-schedule-code-options="{{ schedule.suggestedCodeOptions|json_encode }}"{% endif %}
         data-day-event-templates="{{ schedule.dayEventTemplates|json_encode }}"
         data-areas="{{ schedule.areas|json_encode }}"
     >
@@ -698,6 +705,15 @@
                                                             >...</button>
                                                         </div>
 
+                                                        <div class="schedule-code-badges-list" data-code-badges-list{% if day.codeBadges is empty %} hidden{% endif %}>
+                                                            {% for cb in day.codeBadges %}
+                                                                <span
+                                                                    class="schedule-code-badge schedule-code-badge--{{ cb.cssSlug }}"
+                                                                    title="{{ cb.fullName }} ({{ cb.effectSummary }})"
+                                                                >{{ cb.code }}</span>
+                                                            {% endfor %}
+                                                        </div>
+
                                                         <div class="schedule-events-list" data-day-events-list{% if day.dayEvents is empty %} hidden{% endif %}>
                                                             {% for ev in day.dayEvents %}
                                                                 <span
@@ -752,6 +768,16 @@
                                                             >{{ day.dayNote }}</span>
                                                         {% elseif day.block1 is null and day.block2 is null and day.dayEvents is empty %}
                                                             <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                        {% if day.codeBadges is not empty %}
+                                                            <div class="schedule-code-badges-list" data-code-badges-list>
+                                                                {% for cb in day.codeBadges %}
+                                                                    <span
+                                                                        class="schedule-code-badge schedule-code-badge--{{ cb.cssSlug }}"
+                                                                        title="{{ cb.fullName }}"
+                                                                    >{{ cb.code }}</span>
+                                                                {% endfor %}
+                                                            </div>
                                                         {% endif %}
                                                         {% if day.dayEvents is not empty %}
                                                             <div class="schedule-events-list" data-day-events-list>
@@ -860,6 +886,29 @@
                     </div>
                 </section>
 
+                <section
+                    class="card schedule-used-codes-card"
+                    data-used-codes-legend
+                    aria-label="Verwendete Codes und Badges in dieser Woche"
+                    {% if schedule.usedCodeBadges is empty %}hidden{% endif %}
+                >
+                    <div class="schedule-used-codes-header">
+                        <h2 class="schedule-used-codes-heading">Verwendete Codes &amp; Badges in dieser Woche</h2>
+                        <span class="text-muted">Bedeutung aller in KW {{ schedule.weekNumber }} verwendeten Kuerzel</span>
+                    </div>
+                    <ul class="schedule-used-codes-list" data-used-codes-list>
+                        {% for ub in schedule.usedCodeBadges %}
+                            <li class="schedule-used-code-item">
+                                <span class="schedule-code-badge schedule-code-badge--{{ ub.cssSlug }}">{{ ub.code }}</span>
+                                <span class="schedule-used-code-meaning">= {{ ub.fullName }}</span>
+                                {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
+                                    <span class="badge badge-muted">{{ ub.effectSummary }}</span>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </section>
+
                 <details class="card schedule-legend-card no-print" open data-schedule-legend>
                     <summary class="schedule-legend-summary">
                         <strong>Legende: Abkuerzungen, Status- &amp; Zellfarben</strong>
@@ -956,8 +1005,15 @@
         </datalist>
 
         <datalist id="schedule-note-suggestions">
+            {% set emittedSuggestionCodes = [] %}
+            {% for opt in schedule.suggestedCodeOptions %}
+                <option value="{{ opt.code }}">{{ opt.label }}</option>
+                {% set emittedSuggestionCodes = emittedSuggestionCodes|merge([opt.code|lower]) %}
+            {% endfor %}
             {% for note in schedule.suggestedNotes %}
-                <option value="{{ note }}"></option>
+                {% if note|lower not in emittedSuggestionCodes %}
+                    <option value="{{ note }}"></option>
+                {% endif %}
             {% endfor %}
         </datalist>
 

@@ -105,6 +105,7 @@ final readonly class BuildAnnualSummaryHandler
             snapshotsByYear: $resolved['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
+            scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates),
         );
 
         /** @var list<AnnualSummaryRowView> $rows */

@@ -137,6 +137,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
             customQualifications: $facility->customQualifications,
             customKitaRoles: $facility->customKitaRoles,
             overtimeCredits: $overtimeCredits,
+            scheduleCodeTemplates: $facility->facilityScheduleCodes,
         );
     }
 

@@ -5,6 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Unit\ShiftPlanning\Domain;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeCounter;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
+use App\SharedKernel\Domain\ScheduleCodeOrigin;
 use App\SharedKernel\Domain\TimeRange;
 use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
@@ -284,5 +289,103 @@ final class DailyWorkTimeCalculatorTest extends TestCase
         self::assertSame(0, $result->automaticBreakTime->value);
         self::assertSame(0, $result->breakTime->value);
         self::assertSame(555, $result->netTime->value);
+    }
+
+    public function testCustomScheduleCodesApplyHintPaidNeutralAndPartialEffects(): void
+    {
+        $customCatalog = ScheduleCodeCatalog::merge(
+            carrierCodes: [
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000301',
+                    code: 'FOBI',
+                    fullName: 'Fortbildung extern',
+                    effect: ScheduleCodeEffect::PaidNeutralDay,
+                    counter: ScheduleCodeCounter::None,
+                    absenceFraction: 1.0,
+                    origin: ScheduleCodeOrigin::Carrier,
+                ),
+            ],
+            facilityCodes: [
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000302',
+                    code: 'ORGA',
+                    fullName: 'Teamtag-Orga',
+                    effect: ScheduleCodeEffect::HintOnly,
+                    origin: ScheduleCodeOrigin::Facility,
+                ),
+                new ScheduleCodeDefinition(
+                    id: '019b1000-0000-7000-8000-000000000303',
+                    code: 'AU0,5',
+                    fullName: 'Halber Sonderurlaub',
+                    effect: ScheduleCodeEffect::PartialPaidAbsence,
+                    counter: ScheduleCodeCounter::Urlaub,
+                    counterDelta: 0.5,
+                    absenceFraction: 0.5,
+                    origin: ScheduleCodeOrigin::Facility,
+                ),
+            ],
+        );
+
+        $customCalculator = new DailyWorkTimeCalculator(customCatalog: $customCatalog);
+
+        // 1. HintOnly ("ORGA"): zero overtime/counter distortion; regular work + break apply normally
+        $orgaResult = $customCalculator->calculate(
+            entry: new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '16:30'), note: 'ORGA'),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(510, $orgaResult->grossTime->value);
+        self::assertSame(30, $orgaResult->breakTime->value);
+        self::assertSame(480, $orgaResult->netTime->value);
+        self::assertSame(AbsenceCategory::InfoOnly, $orgaResult->absenceCategory);
+
+        // 2. PaidNeutralDay ("FOBI") without work -> daily target credited (+/- 0)
+        $fobiNeutral = $customCalculator->calculate(
+            entry: new DailyShiftEntry(note: 'FOBI'),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(480, $fobiNeutral->grossTime->value);
+        self::assertSame(0, $fobiNeutral->breakTime->value);
+        self::assertSame(480, $fobiNeutral->netTime->value);
+
+        // 3. PaidNeutralDay ("FOBI") WITH extra work hours -> extra work adds on top!
+        $fobiWithWork = $customCalculator->calculate(
+            entry: new DailyShiftEntry(firstBlock: TimeRange::fromStrings('14:00', '16:00'), note: 'FOBI'),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(600, $fobiWithWork->grossTime->value);
+        self::assertSame(0, $fobiWithWork->breakTime->value);
+        self::assertSame(600, $fobiWithWork->netTime->value);
+
+        // 4. PartialPaidAbsence ("AU0,5") without work -> 0.5 * dailyTarget (240m -> -4h delta)
+        $partialNoWork = $customCalculator->calculate(
+            entry: new DailyShiftEntry(note: 'AU0,5'),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(240, $partialNoWork->netTime->value);
+
+        // 5. PartialPaidAbsence ("AU0,5" and built-in "U0,5") with 4h work -> 8h net (+/- 0)
+        $partialWithWork = $customCalculator->calculate(
+            entry: new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '12:00'), note: 'AU0,5'),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(480, $partialWithWork->netTime->value);
+
+        $builtInCompactHalf = $customCalculator->calculate(
+            entry: new DailyShiftEntry(firstBlock: TimeRange::fromStrings('08:00', '12:00'), note: 'U0,5'),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(480, $builtInCompactHalf->netTime->value);
     }
 }

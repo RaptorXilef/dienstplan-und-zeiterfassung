@@ -16,16 +16,18 @@ use App\ShiftPlanning\Domain\WeekPublicationStatus;
 final readonly class WeekScheduleView
 {
     /**
-     * @param list<array{dayOfWeek: int, shortLabel: string, dateLabel: string, dateIso: string, isWeekend: bool}> $weekdays
-     * @param array<int, string>                                                                                   $availableDetailLevels
-     * @param list<array{id: string, name: string}>                                                                $areas
-     * @param list<KeywordColorGroup>                                                                              $keywordColorGroups
-     * @param list<string>                                                                                         $suggestedNotes
-     * @param array<int, string>                                                                                   $facilityDayNotices
-     * @param list<EmployeeWeekView>                                                                               $rows
-     * @param list<array<string, mixed>>                                                                           $dayEventTemplates
-     * @param list<int>                                                                                            $availableYears
-     * @param list<int>                                                                                            $changedNoticeDays
+     * @param list<array{dayOfWeek: int, shortLabel: string, dateLabel: string, dateIso: string, isWeekend: bool}>               $weekdays
+     * @param array<int, string>                                                                                                 $availableDetailLevels
+     * @param list<array{id: string, name: string}>                                                                              $areas
+     * @param list<KeywordColorGroup>                                                                                            $keywordColorGroups
+     * @param list<string>                                                                                                       $suggestedNotes
+     * @param array<int, string>                                                                                                 $facilityDayNotices
+     * @param list<EmployeeWeekView>                                                                                             $rows
+     * @param list<array<string, mixed>>                                                                                         $dayEventTemplates
+     * @param list<int>                                                                                                          $availableYears
+     * @param list<int>                                                                                                          $changedNoticeDays
+     * @param list<ScheduleCodeBadgeView>                                                                                        $usedCodeBadges
+     * @param list<array{code: string, fullName: string, label: string, effectSummary: string, cssSlug: string, origin: string}> $suggestedCodeOptions
      */
     public function __construct(
         public string $facilityId,
@@ -69,6 +71,9 @@ final readonly class WeekScheduleView
         public array $changedNoticeDays = [],
         public int $unpublishedCellCount = 0,
         public bool $isWeekPublishedForViewer = true,
+        public array $usedCodeBadges = [],
+        public array $suggestedCodeOptions = [],
+        public string $codeStyleVersion = '',
     ) {
     }
 
@@ -132,6 +137,12 @@ final readonly class WeekScheduleView
             'changedNoticeDays' => $this->changedNoticeDays,
             'unpublishedCellCount' => $this->unpublishedCellCount,
             'isWeekPublishedForViewer' => $this->isWeekPublishedForViewer,
+            'usedCodeBadges' => array_map(
+                static fn (ScheduleCodeBadgeView $badge): array => $badge->toArray(),
+                $this->usedCodeBadges,
+            ),
+            'suggestedCodeOptions' => $this->suggestedCodeOptions,
+            'codeStyleVersion' => $this->codeStyleVersion,
         ];
     }
 }

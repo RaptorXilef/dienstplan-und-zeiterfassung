@@ -5,6 +5,7 @@ import type {
   DayEventTemplateDto,
   FacilityAreaOption,
   KeywordColorGroup,
+  ScheduleCodeOptionDto,
   ShiftBlockPair,
 } from './types.ts';
 
@@ -18,6 +19,7 @@ export interface DayDetailDialogContext {
   areas: FacilityAreaOption[];
   keywordGroups: KeywordColorGroup[];
   suggestedNotes: string[];
+  scheduleCodeOptions?: ScheduleCodeOptionDto[];
   onApply: (nextState: DayDetailState, nextWeeklyWorkDaysOverride: number | null) => void;
 }
 
@@ -206,7 +208,7 @@ export class DayDetailDialogController {
     this.renderAdditionalBlocks();
 
     this.dayNoteInput.value = context.state.dayNote;
-    this.populateNoteAppendOptions(context.keywordGroups, context.suggestedNotes);
+    this.populateNoteAppendOptions(context.scheduleCodeOptions ?? [], context.keywordGroups, context.suggestedNotes);
 
     this.manualBreakInput.value = String(context.state.manualBreakCorrectionMinutes);
     if (this.timesheetRemarkOverrideInput) {
@@ -345,7 +347,11 @@ export class DayDetailDialogController {
     });
   }
 
-  private populateNoteAppendOptions(keywordGroups: KeywordColorGroup[], suggestedNotes: string[]): void {
+  private populateNoteAppendOptions(
+    scheduleCodeOptions: ScheduleCodeOptionDto[],
+    keywordGroups: KeywordColorGroup[],
+    suggestedNotes: string[]
+  ): void {
     const select = this.noteAppendSelect;
     if (!select) {
       return;
@@ -359,7 +365,7 @@ export class DayDetailDialogController {
     placeholder.textContent = '-- Code auswaehlen --';
     options.push(placeholder);
 
-    const pushOption = (rawCode: string, labelSuffix = ''): void => {
+    const pushOption = (rawCode: string, displayLabel?: string): void => {
       const code = rawCode.trim();
       const key = code.toLowerCase();
       if (code === '' || seen.has(key)) {
@@ -368,13 +374,17 @@ export class DayDetailDialogController {
       seen.add(key);
       const option = document.createElement('option');
       option.value = code;
-      option.textContent = labelSuffix !== '' ? `${code} (${labelSuffix})` : code;
+      option.textContent = displayLabel && displayLabel.trim() !== '' ? displayLabel.trim() : code;
       options.push(option);
     };
 
+    for (const opt of scheduleCodeOptions) {
+      pushOption(opt.code, opt.label);
+    }
+
     for (const group of keywordGroups) {
       for (const kw of group.keywords) {
-        pushOption(kw, group.label);
+        pushOption(kw, `${kw} (${group.label})`);
       }
     }
 

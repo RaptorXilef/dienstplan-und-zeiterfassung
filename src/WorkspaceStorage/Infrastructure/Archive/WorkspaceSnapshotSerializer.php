@@ -33,6 +33,10 @@ use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Contracts\Workspace\WorkspaceYearData;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\ScheduleCodeCounter;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
+use App\SharedKernel\Domain\ScheduleCodeOrigin;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class WorkspaceSnapshotSerializer
@@ -86,6 +90,24 @@ final readonly class WorkspaceSnapshotSerializer
             'overtime_credits' => array_map(
                 $this->overtimeCreditToArray(...),
                 $snapshot->overtimeCredits,
+            ),
+            'schedule_code_templates' => array_map(
+                static fn (ScheduleCodeDefinition $template): array => [
+                    'id' => $template->id,
+                    'code' => $template->code,
+                    'aliases' => $template->aliases,
+                    'full_name' => $template->fullName,
+                    'effect' => $template->effect->value,
+                    'counter' => $template->counter->value,
+                    'counter_delta' => $template->counterDelta,
+                    'absence_fraction' => $template->absenceFraction,
+                    'is_sensitive' => $template->isSensitive,
+                    'text_color_hex' => $template->textColorHex,
+                    'badge_background_hex' => $template->badgeBackgroundHex,
+                    'sort_order' => $template->sortOrder,
+                    'is_active' => $template->isActive,
+                ],
+                $snapshot->scheduleCodeTemplates,
             ),
         ];
 
@@ -197,6 +219,49 @@ final readonly class WorkspaceSnapshotSerializer
                 $facilityId->toString(),
             );
 
+            $scheduleCodeTemplates = [];
+            foreach ($this->optionalList($data, 'schedule_code_templates') as $index => $tplRaw) {
+                if (!is_array($tplRaw)) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Notiz-/Code-Vorlage #%d ist ungueltig.', $index));
+                }
+
+                $effectRaw = $this->requireString($tplRaw, 'effect');
+                $effect = ScheduleCodeEffect::tryFrom($effectRaw);
+                if ($effect === null) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltige Wirkung "%s" in Notiz-/Code-Vorlage #%d.', $effectRaw, $index));
+                }
+
+                $counterRaw = $this->optionalString($tplRaw, 'counter') ?? ScheduleCodeCounter::None->value;
+                $counter = ScheduleCodeCounter::tryFrom($counterRaw);
+                if ($counter === null) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Zaehler "%s" in Notiz-/Code-Vorlage #%d.', $counterRaw, $index));
+                }
+
+                $aliases = [];
+                foreach ($this->optionalList($tplRaw, 'aliases') as $aliasRaw) {
+                    if (is_string($aliasRaw) && trim($aliasRaw) !== '') {
+                        $aliases[] = trim($aliasRaw);
+                    }
+                }
+
+                $scheduleCodeTemplates[] = new ScheduleCodeDefinition(
+                    id: $this->requireString($tplRaw, 'id'),
+                    code: $this->requireString($tplRaw, 'code'),
+                    fullName: $this->requireString($tplRaw, 'full_name'),
+                    effect: $effect,
+                    counter: $counter,
+                    counterDelta: $this->optionalFloat($tplRaw, 'counter_delta') ?? 0.0,
+                    absenceFraction: $this->optionalFloat($tplRaw, 'absence_fraction') ?? 0.0,
+                    isSensitive: $this->optionalBool($tplRaw, 'is_sensitive', false),
+                    textColorHex: $this->optionalString($tplRaw, 'text_color_hex'),
+                    badgeBackgroundHex: $this->optionalString($tplRaw, 'badge_background_hex'),
+                    origin: ScheduleCodeOrigin::Facility,
+                    sortOrder: $this->optionalInt($tplRaw, 'sort_order') ?? 0,
+                    isActive: $this->optionalBool($tplRaw, 'is_active', true),
+                    aliases: $aliases,
+                );
+            }
+
             /** @var array<int, WorkspaceYearData> $additionalYears */
             $additionalYears = [];
             if (array_key_exists('additional_years', $data) && $data['additional_years'] !== null) {
@@ -251,6 +316,7 @@ final readonly class WorkspaceSnapshotSerializer
                 customKitaRoles: $customKitaRoles,
                 additionalYears: $additionalYears,
                 overtimeCredits: $overtimeCredits,
+                scheduleCodeTemplates: $scheduleCodeTemplates,
             );
         } catch (\InvalidArgumentException $exception) {
             throw new InvalidWorkspaceArchiveException($exception->getMessage(), 0, $exception);
