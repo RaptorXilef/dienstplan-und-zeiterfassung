@@ -590,12 +590,12 @@
                             value="1"
                             {% if mailPreferences.receiveSchedulePublishEmail %}checked{% endif %}
                         >
-                        <span>Fertigen Wochendienstplan per E-Mail erhalten ("Fertigstellen &amp; Senden" - Opt-In)</span>
+                        <span>Freigegebenen Wochendienstplan per E-Mail erhalten ("Freigeben &amp; Benachrichtigen" - Opt-In)</span>
                     </label>
                     {% include '_partials/_info_tip.html.twig' with {
                         id: 'security-mail-schedule-publish-optin',
-                        label: 'Opt-In fuer fertigen Wochendienstplan',
-                        text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Fertigstellen & Senden" eine E-Mail mit ausschliesslich Ihren eigenen Dienstzeiten dieser Woche.'
+                        label: 'Opt-In fuer freigegebenen Wochendienstplan',
+                        text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Freigeben & Benachrichtigen" eine E-Mail mit Ihrem Dienstplan dieser Woche.'
                     } only %}
                 </div>
 

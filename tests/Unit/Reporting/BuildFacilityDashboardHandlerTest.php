@@ -115,6 +115,7 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
                 ),
             ],
         );
+        $weekRecord = $weekRecord->markPublished(new \DateTimeImmutable('2026-06-01 08:00:00', new \DateTimeZone('UTC')));
 
         $snapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,

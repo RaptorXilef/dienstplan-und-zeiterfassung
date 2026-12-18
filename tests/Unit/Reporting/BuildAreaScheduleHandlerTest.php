@@ -61,7 +61,7 @@ final class BuildAreaScheduleHandlerTest extends TestCase
                 $this->createStaff($staff3, 'Chris Springer', null, 2),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: 2,
                     facilityDayNotices: [5 => 'Konzeptionstag'],
                     employeeRows: [
@@ -86,7 +86,7 @@ final class BuildAreaScheduleHandlerTest extends TestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2026-01-01 08:00:00', new \DateTimeZone('UTC'))),
             ],
         );
 

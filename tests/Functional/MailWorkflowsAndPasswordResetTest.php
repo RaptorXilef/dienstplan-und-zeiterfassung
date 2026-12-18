@@ -337,7 +337,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
             $this->makeStaff($staffAId, 'Anna Plan', 'PN-401', 'A.P.', $areaId, 1),
             $this->makeStaff($staffBId, 'Berta Unveraendert', 'PN-402', 'B.U.', $areaId, 2),
         ], [
-            new WeekScheduleRecord(
+            (new WeekScheduleRecord(
                 weekNumber: 12,
                 employeeRows: [
                     new EmployeeWeekRecord(
@@ -353,7 +353,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
                         ],
                     ),
                 ],
-            ),
+            ))->markPublished(new \DateTimeImmutable('2026-03-01 08:00:00', new \DateTimeZone('UTC'))),
         ]);
 
         $employeeA = $this->createUser(
@@ -425,6 +425,17 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
             $payload,
         );
         self::assertResponseIsSuccessful();
+
+        // Saving draft alone MUST send ZERO Bell notifications and ZERO emails!
+        self::assertCount(0, $this->findNotificationsForUser($employeeA->getIdString()));
+        self::assertCount(0, $this->findNotificationsForUser($employeeB->getIdString()));
+        self::assertCount(0, CapturingMailSender::capturedMessages());
+
+        // Now release via "Freigeben & Benachrichtigen" -> ONLY affected Employee A receives Bell + email!
+        $crawlerAfterSave = $this->client->request('GET', $weekUrl);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($crawlerAfterSave->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
 
         // Employee A received Bell + email with day diff summary
         $aNotifications = $this->findNotificationsForUser($employeeA->getIdString());
@@ -525,13 +536,13 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/account/security');
 
         // Employee B leaves receive_schedule_publish_email at default false
-        // Planner submits "Fertigstellen & Senden"
+        // Planner submits "Freigeben & Benachrichtigen"
         $this->loginUserWithMfa($planer);
         $weekUrl = sprintf('/facilities/%s/schedule/2026/15', $facility->getIdString());
         $weekCrawler = $this->client->request('GET', $weekUrl);
         self::assertResponseIsSuccessful();
 
-        $publishForm = $weekCrawler->selectButton('Jetzt veroeffentlichen & senden')->form([
+        $publishForm = $weekCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form([
             'publish_note' => 'Bitte pruefen - Teammeeting am Mittwoch.',
         ]);
         $this->client->submit($publishForm);
@@ -540,7 +551,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $afterPublish = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(
-            'Dienstplan KW 15 veroeffentlicht: 2 Benachrichtigungen (Glocke), 1 E-Mails zugestellt.',
+            'Dienstplan KW 15/2026 freigegeben: 2 Benachrichtigungen (Glocke), 1 E-Mails zugestellt.',
             $afterPublish->text(),
         );
 
@@ -651,12 +662,12 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         // 2) Schedule publish STILL succeeds with 2 Bell notifications and 0 emails delivered!
         $this->loginUserWithMfa($leitung);
         $weekCrawler = $this->client->request('GET', $weekUrl);
-        $this->client->submit($weekCrawler->selectButton('Jetzt veroeffentlichen & senden')->form());
+        $this->client->submit($weekCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
         self::assertResponseRedirects();
         $afterPublish = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(
-            'Dienstplan KW 16 veroeffentlicht: 2 Benachrichtigungen (Glocke), 0 E-Mails zugestellt.',
+            'Dienstplan KW 16/2026 freigegeben: 2 Benachrichtigungen (Glocke), 0 E-Mails zugestellt.',
             $afterPublish->text(),
         );
 

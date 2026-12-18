@@ -93,14 +93,14 @@
                     </div>
                 </fieldset>
                 <fieldset class="automation-fieldset">
-                    <legend>Versandumfang bei Dienstplan "Fertigstellen &amp; Senden"</legend>
+                    <legend>Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</legend>
                     <input type="hidden" name="allow_facility_schedule_email_scope_override_present" value="1">
                     <div class="form-field">
                         <label for="carrier-schedule-publish-email-scope" class="label-with-tip">
                             <span>Standard-Versandumfang fuer Dienstplan-E-Mails</span>
                             {% include '_partials/_info_tip.html.twig' with {
                                 id: 'carrier-schedule-publish-email-scope-tip',
-                                label: 'Versandumfang bei Dienstplan Fertigstellen & Senden',
+                                label: 'Versandumfang bei Dienstplan Freigeben & Benachrichtigen',
                                 text: 'Legt fest, welchen Ausschnitt des Wochenplans aktive Mitarbeitende mit E-Mail-Opt-In beim Veroeffentlichen per 1-zu-1-Einzel-E-Mail erhalten. Datenschutz-Standard ist "Nur eigener Dienstplan". Bei Bereichs- oder Einrichtungsuebersicht werden Kolleginnen ausschliesslich mit Kurznamen, ohne private Notizen, ohne Salden und bei allen Abwesenheiten neutral als "Abwesend" ausgegeben.'
                             } only %}
                         </label>
@@ -202,7 +202,7 @@
                                         <strong>{{ carrier.annualSummaryCutoffDate.formatShortDescription }}</strong>
                                     </div>
                                     <div class="text-muted">
-                                        Versandumfang "Fertigstellen &amp; Senden":
+                                        Versandumfang "Freigeben &amp; Benachrichtigen":
                                         <strong>{{ carrier.schedulePublishEmailScope.label }}</strong>
                                         {% if carrier.allowFacilityScheduleEmailScopeOverride %}
                                             <span class="badge badge-muted">Einrichtungs-Abweichung erlaubt</span>
@@ -255,12 +255,12 @@
                                         </select>
                                         <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12" title="Auf 31.12. (Kalenderjahr) setzen">31.12.</button>
                                         <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7" title="Auf 31.07. (Kita-Jahr) setzen">31.07.</button>
-                                        <label class="sr-only" for="email-scope-carrier-{{ carrier.idString }}">Versandumfang bei Dienstplan "Fertigstellen &amp; Senden"</label>
+                                        <label class="sr-only" for="email-scope-carrier-{{ carrier.idString }}">Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</label>
                                         <select
                                             id="email-scope-carrier-{{ carrier.idString }}"
                                             name="schedule_publish_email_scope"
                                             class="input-compact"
-                                            title="Versandumfang bei Dienstplan 'Fertigstellen &amp; Senden'"
+                                            title="Versandumfang bei Dienstplan 'Freigeben &amp; Benachrichtigen'"
                                         >
                                             {% for scope in schedulePublishEmailScopes %}
                                                 <option value="{{ scope.value }}" {% if carrier.schedulePublishEmailScope == scope %}selected{% endif %}>{{ scope.label }}</option>

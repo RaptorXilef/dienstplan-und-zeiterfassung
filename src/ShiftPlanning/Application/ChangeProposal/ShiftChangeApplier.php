@@ -6,6 +6,7 @@ namespace App\ShiftPlanning\Application\ChangeProposal;
 
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -112,11 +113,34 @@ final readonly class ShiftChangeApplier
             block2: $block2,
         );
 
+        $updatedPublishedSnapshot = $existingWeek?->publishedSnapshot;
+        if ($existingWeek !== null && $existingWeek->isPublished() && $existingWeek->publishedSnapshot !== null) {
+            /** @var array<string, EmployeeWeekRecord> $publishedRowsByStaffId */
+            $publishedRowsByStaffId = [];
+            foreach ($existingWeek->publishedSnapshot->employeeRows as $pubRow) {
+                $publishedRowsByStaffId[$pubRow->staffId->toString()] = $pubRow;
+            }
+            $publishedRowsByStaffId[$staffKey] = $this->replaceStaffDayBlocks(
+                existingRow: $publishedRowsByStaffId[$staffKey] ?? null,
+                staffId: $staffId,
+                dayOfWeek: $dayOfWeek,
+                block1: $block1,
+                block2: $block2,
+            );
+            $updatedPublishedSnapshot = new PublishedWeekSnapshot(
+                facilityDayNotices: $existingWeek->publishedSnapshot->facilityDayNotices,
+                employeeRows: array_values($publishedRowsByStaffId),
+            );
+        }
+
         $updatedWeeks = $otherWeeks;
         $updatedWeeks[] = new WeekScheduleRecord(
             weekNumber: $targetWeekNumber,
             facilityDayNotices: $existingWeek->facilityDayNotices ?? [],
             employeeRows: array_values($rowsByStaffId),
+            publishedAt: $existingWeek?->publishedAt,
+            publishedByUserId: $existingWeek?->publishedByUserId,
+            publishedSnapshot: $updatedPublishedSnapshot,
         );
 
         return $snapshot->withWeeks($updatedWeeks);

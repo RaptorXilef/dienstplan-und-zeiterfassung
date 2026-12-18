@@ -9,11 +9,13 @@ use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\AreaId;
@@ -140,7 +142,9 @@ final readonly class EmployeeDayEventsService
         $weekSchedule = null;
         foreach ($snapshot->weeks as $week) {
             if ($week->weekNumber === $weekNumber) {
-                $weekSchedule = $week;
+                $weekSchedule = $actor->highestRole() === UserRole::Mitarbeiter
+                    ? $week->publishedAsWeekRecord()
+                    : $week;
                 break;
             }
         }
@@ -513,11 +517,61 @@ final readonly class EmployeeDayEventsService
             }
         }
 
-        if ($targetWeek->facilityDayNotices !== [] || $updatedRows !== []) {
+        $updatedPublishedSnapshot = $targetWeek->publishedSnapshot;
+        if ($targetWeek->isPublished() && $targetWeek->publishedSnapshot !== null) {
+            $pubUpdatedRows = [];
+            foreach ($targetWeek->publishedSnapshot->employeeRows as $pubRow) {
+                if (!$pubRow->staffId->equals($linkedStaffId)) {
+                    $pubUpdatedRows[] = $pubRow;
+                    continue;
+                }
+                $pubDays = $pubRow->days;
+                $pubExistingDay = $pubDays[$dayOfWeek] ?? null;
+                if ($pubExistingDay !== null) {
+                    $pubRemaining = array_values(array_filter(
+                        $pubExistingDay->dayEvents,
+                        static fn (DayEventRecord $e): bool => $e->id !== $eventId,
+                    ));
+                    $pubUpdatedDay = $pubExistingDay->withDayEvents($pubRemaining);
+                    $isPubEmpty = $pubUpdatedDay->block1 === null
+                        && $pubUpdatedDay->block2 === null
+                        && $pubUpdatedDay->actualBlock1 === null
+                        && $pubUpdatedDay->dayNote === null
+                        && $pubUpdatedDay->manualBreakCorrectionMinutes === 0
+                        && $pubUpdatedDay->manualOvertimeCorrectionDecimal === 0.0
+                        && $pubUpdatedDay->manualOvertimeCorrectionMinutes === 0
+                        && $pubUpdatedDay->weeklyHoursOverride === null
+                        && $pubUpdatedDay->timesheetRemarkOverride === null
+                        && $pubUpdatedDay->dayEvents === [];
+                    if ($isPubEmpty) {
+                        unset($pubDays[$dayOfWeek]);
+                    } else {
+                        $pubDays[$dayOfWeek] = $pubUpdatedDay;
+                    }
+                }
+                if ($pubDays !== [] || $pubRow->weeklyWorkDaysOverride !== null || $pubRow->extraRowVisible) {
+                    $pubUpdatedRows[] = new EmployeeWeekRecord(
+                        staffId: $pubRow->staffId,
+                        days: $pubDays,
+                        weeklyWorkDaysOverride: $pubRow->weeklyWorkDaysOverride,
+                        extraRowVisible: $pubRow->extraRowVisible,
+                    );
+                }
+            }
+            $updatedPublishedSnapshot = new PublishedWeekSnapshot(
+                facilityDayNotices: $targetWeek->publishedSnapshot->facilityDayNotices,
+                employeeRows: $pubUpdatedRows,
+            );
+        }
+
+        if ($targetWeek->facilityDayNotices !== [] || $updatedRows !== [] || $targetWeek->isPublished()) {
             $updatedWeeks[] = new WeekScheduleRecord(
                 weekNumber: $weekNumber,
                 facilityDayNotices: $targetWeek->facilityDayNotices,
                 employeeRows: $updatedRows,
+                publishedAt: $targetWeek->publishedAt,
+                publishedByUserId: $targetWeek->publishedByUserId,
+                publishedSnapshot: $updatedPublishedSnapshot,
             );
         }
 
@@ -587,10 +641,38 @@ final readonly class EmployeeDayEventsService
             extraRowVisible: $existingRow->extraRowVisible ?? false,
         );
 
+        $updatedPublishedSnapshot = $existingWeek?->publishedSnapshot;
+        if ($existingWeek !== null && $existingWeek->isPublished() && $existingWeek->publishedSnapshot !== null) {
+            /** @var array<string, EmployeeWeekRecord> $pubRowsByStaff */
+            $pubRowsByStaff = [];
+            foreach ($existingWeek->publishedSnapshot->employeeRows as $pubRow) {
+                $pubRowsByStaff[$pubRow->staffId->toString()] = $pubRow;
+            }
+            $existingPubRow = $pubRowsByStaff[$staffKey] ?? null;
+            $pubDays = $existingPubRow !== null ? $existingPubRow->days : [];
+            $existingPubDay = $pubDays[$dayOfWeek] ?? null;
+            $pubDays[$dayOfWeek] = $existingPubDay !== null
+                ? $existingPubDay->withDayEvents([...$existingPubDay->dayEvents, $event])
+                : new DayEntryRecord(dayOfWeek: $dayOfWeek, dayEvents: [$event]);
+            $pubRowsByStaff[$staffKey] = new EmployeeWeekRecord(
+                staffId: $staffId,
+                days: $pubDays,
+                weeklyWorkDaysOverride: $existingPubRow?->weeklyWorkDaysOverride,
+                extraRowVisible: $existingPubRow->extraRowVisible ?? false,
+            );
+            $updatedPublishedSnapshot = new PublishedWeekSnapshot(
+                facilityDayNotices: $existingWeek->publishedSnapshot->facilityDayNotices,
+                employeeRows: array_values($pubRowsByStaff),
+            );
+        }
+
         return new WeekScheduleRecord(
             weekNumber: $weekNumber,
             facilityDayNotices: $existingWeek->facilityDayNotices ?? [],
             employeeRows: array_values($rowsByStaff),
+            publishedAt: $existingWeek?->publishedAt,
+            publishedByUserId: $existingWeek?->publishedByUserId,
+            publishedSnapshot: $updatedPublishedSnapshot,
         );
     }
 }

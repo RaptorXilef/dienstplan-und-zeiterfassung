@@ -15,7 +15,7 @@ use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 /**
- * Pure domain builder for schedule publication emails ("Fertigstellen & Senden").
+ * Pure domain builder for schedule publication emails ("Freigeben & Benachrichtigen").
  *
  * Security & DSGVO guarantees:
  * - Never receives or emits any colleague email address.
@@ -89,6 +89,7 @@ final readonly class PublishedScheduleEmailContentBuilder
         array $facilityDayNotices,
         ?string $publishNote,
         string $publisherName,
+        ?string $changeSummary = null,
     ): PublishedScheduleEmailContent {
         $appliedScope = $scope;
         if ($scope === SchedulePublishEmailScope::OwnArea && $recipient->areaId === null) {
@@ -131,6 +132,7 @@ final readonly class PublishedScheduleEmailContentBuilder
             overviewDays: $overviewDays,
             rowsByStaffId: $rowsByStaffId,
             areaNamesById: $areaNamesById,
+            changeSummary: $changeSummary,
         );
 
         $htmlBody = $this->renderHtml(
@@ -146,6 +148,7 @@ final readonly class PublishedScheduleEmailContentBuilder
             overviewDays: $overviewDays,
             rowsByStaffId: $rowsByStaffId,
             areaNamesById: $areaNamesById,
+            changeSummary: $changeSummary,
         );
 
         return new PublishedScheduleEmailContent(
@@ -301,12 +304,23 @@ final readonly class PublishedScheduleEmailContentBuilder
         array $overviewDays,
         array $rowsByStaffId,
         array $areaNamesById,
+        ?string $changeSummary = null,
     ): string {
+        $introLine = $changeSummary !== null
+            ? sprintf('Ihr Dienstplan fuer KW %d/%d (%s) wurde von %s angepasst und freigegeben.', $isoWeek->week, $isoWeek->year, $facilityName, $publisherName)
+            : sprintf('der Dienstplan fuer KW %d/%d (%s) wurde von %s freigegeben.', $isoWeek->week, $isoWeek->year, $facilityName, $publisherName);
+
         $lines = [
             sprintf('Hallo %s,', $recipient->displayName),
             '',
-            sprintf('der Dienstplan fuer KW %d/%d (%s) wurde von %s veroeffentlicht.', $isoWeek->week, $isoWeek->year, $facilityName, $publisherName),
+            $introLine,
         ];
+
+        if ($changeSummary !== null) {
+            $lines[] = '';
+            $lines[] = 'Geaenderte Tage:';
+            $lines[] = $changeSummary;
+        }
 
         if ($publishNote !== null) {
             $lines[] = '';
@@ -406,21 +420,28 @@ final readonly class PublishedScheduleEmailContentBuilder
         array $overviewDays,
         array $rowsByStaffId,
         array $areaNamesById,
+        ?string $changeSummary = null,
     ): string {
         $escapedEmployee = $this->escapeHtml($recipient->displayName);
         $escapedFacility = $this->escapeHtml($facilityName);
         $escapedPublisher = $this->escapeHtml($publisherName);
 
+        $introHtml = $changeSummary !== null
+            ? sprintf('Ihr Dienstplan fuer KW %d/%d wurde von %s angepasst und freigegeben.', $isoWeek->week, $isoWeek->year, $escapedPublisher)
+            : sprintf('der Dienstplan fuer KW %d/%d wurde von %s freigegeben.', $isoWeek->week, $isoWeek->year, $escapedPublisher);
+
         $html = sprintf(
-            '<h2>Dienstplan KW %d/%d - %s</h2><p>Hallo %s,</p><p>der Dienstplan fuer KW %d/%d wurde von %s fertiggestellt und veroeffentlicht.</p>',
+            '<h2>Dienstplan KW %d/%d - %s</h2><p>Hallo %s,</p><p>%s</p>',
             $isoWeek->week,
             $isoWeek->year,
             $escapedFacility,
             $escapedEmployee,
-            $isoWeek->week,
-            $isoWeek->year,
-            $escapedPublisher,
+            $introHtml,
         );
+
+        if ($changeSummary !== null) {
+            $html .= sprintf('<p><strong>Geaenderte Tage:</strong> %s</p>', $this->escapeHtml($changeSummary));
+        }
 
         if ($publishNote !== null) {
             $html .= sprintf('<p><strong>Nachricht der Planung:</strong> %s</p>', nl2br($this->escapeHtml($publishNote), false));

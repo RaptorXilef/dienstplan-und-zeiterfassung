@@ -575,7 +575,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
                 ),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: $isoWeek->week,
                     facilityDayNotices: [],
                     employeeRows: [
@@ -590,7 +590,7 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2026-06-01 08:00:00', new \DateTimeZone('UTC'))),
             ],
         ));
 

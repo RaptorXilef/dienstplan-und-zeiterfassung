@@ -8,7 +8,7 @@ Alle Funktionen dieses Kapitels sind im **Datenbank-Modus (`database`)** verfueg
 
 Um gleichzeitig rechtssicher, transparent und praxistauglich fuer Kita, Hort und Schule zu bleiben, trennt die Anwendung Arbeitszeiten konsequent in **drei Ebenen**:
 
-1. **Ebene 1 - Originalplan (Soll-Schicht):** Die im Wochenplan geplante Dienstzeit (z. B. `08:00 - 15:00`). Sie bleibt als Referenz fuer Planung und Besetzungsauswertungen erhalten.
+1. **Ebene 1 - Originalplan (freigegebene Soll-Schicht):** Die im **freigegebenen** Wochenplan hinterlegte Dienstzeit (z. B. `08:00 - 15:00`). Sie bleibt als Referenz fuer Planung und Besetzungsauswertungen erhalten. Unveroeffentlichte Arbeitsentwuerfe oder noch nicht freigegebene Entwurfs-Aenderungen werden in der Stempeluhr und am Kiosk strikt ignoriert, bis die Planerin die Woche ueber **"Freigeben & Benachrichtigen"** freigibt.
 2. **Ebene 2 - Abgerechnetes Ist:** Die fuer Zeiterfassung, Monatsbericht und Ueberstundenkonto massgebliche Arbeitszeit (entsteht aus den gestempelten und ggf. beim Ein-/Auschecken bestaetigten Abrechnungszeiten oder aus genehmigten Korrekturen).
 3. **Ebene 3 - Physische Anwesenheit:** Die exakten, unverfaelschten Zeitstempel, wann die Person das Haus tatsaechlich betreten und verlassen hat (z. B. `07:48` eingestempelt, Abrechnungsbeginn `08:00` gewaehlt).
 
@@ -48,7 +48,8 @@ Sowohl auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) als auch au
    - Sucht ab dem morgigen Tag automatisch bis zu **21 Tage** im Voraus den naechsten echten Arbeitseinsatz - nahtlos ueber **Wochen- und Jahresgrenzen** hinweg (z. B. von Freitag, `31.12.` direkt auf Montag, `03.01.`).
    - **Wochenend-bewusste Logik:** An einem normalen Freitag ohne Wochenenddienst ueberspringt die Vorschau automatisch das freie Wochenende und zeigt direkt den **Montag** (z. B. `Montag, 21.12.2026: 07:30 - 15:30`). Ist fuer die Mitarbeiterin jedoch ein **Samstags- oder Sonntagsdienst** (z. B. Kita-Sommerfest) eingetragen, zeigt die Vorschau am Freitag automatisch **Samstag** (`Samstag, 19.12.2026: 09:00 - 14:00`) statt ihn zu ueberspringen.
    - **Leere Tage, `Frei` & dazwischenliegende Abwesenheiten:** Leere Tage und `Frei`-Tage werden uebersprungen; liegen vor dem naechsten Arbeitstag geplante Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Fortbildung`), wird dies dezent als Zusatzhinweis angezeigt (z. B. `Dazwischen: Urlaub`). Ist innerhalb der naechsten 21 Tage noch kein Dienst eingetragen, erscheint ruhig `Noch kein naechster Dienst eingetragen`.
-3. **Strikt nur lesend & 100 % Kiosk-Firewall-konform:**
+3. **Strikt nur lesend, nur freigegebene Plaene & 100 % Kiosk-Firewall-konform:**
+   - **Ausschliesslich freigegebene Wochen:** Sowohl der heutige geplante Dienst (fuer Live-Tagessoll und Check-in-/Check-out-Rueckfragen) als auch die 21-Tage-Vorschau **"Heute & Naechster Dienst"** lesen strikt ausschliesslich aus dem **zuletzt freigegebenen Stand** (`publishedSnapshot`). Unveroeffentlichte Planungs-Entwuerfe oder noch nicht freigegebene Aenderungen der Leitung erscheinen am Kiosk und in der persoenlichen Stempeluhr niemals vorzeitig.
    - Die Dienstplan-Vorschau enthaelt bewusst **keinerlei Links, Buttons oder Bearbeitungsformulare** (insbesondere keinen Link zu `/schedule`), sodass die strenge Isolation von Kiosk-PIN-Sitzungen (`/kiosk/{facilityId}/punch` only) vollstaendig erhalten bleibt. Interne/private Planungsnotizen und sensible Abwesenheitsgruende werden dort niemals ausgegeben.
 
 ### Check-in- und Check-out-Rueckfragen (2er- & 4er-Auswahl)

@@ -7,6 +7,7 @@ namespace App\Reporting\Application\EmployeeTimesheet;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -142,12 +143,14 @@ final readonly class BuildEmployeeTimesheetHandler
 
         $snapshot = $resolved['primarySnapshot'];
         $isDirty = $resolved['isDirty'];
+        $publishedOnly = $query->actor->highestRole() === UserRole::Mitarbeiter;
         $projection = $this->projectionService->projectPeriod(
             period: $period,
             primarySnapshot: $snapshot,
             snapshotsByYear: $resolved['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
+            publishedOnly: $publishedOnly,
         );
 
         $employee = $projection->findEmployee($query->staffId);

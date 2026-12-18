@@ -114,6 +114,8 @@ export interface DayScheduleDto {
   inactiveReason: string | null;
   isExternalWorkDay: boolean;
   dayEvents: DayEventDto[];
+  unpublishedDiffKind?: 'draft' | 'changed' | null;
+  unpublishedDiffTooltip?: string | null;
 }
 
 export interface EmployeeWeekDto {
@@ -227,6 +229,12 @@ export interface WeekScheduleDto {
   coverageReport: WeekCoverageReportDto | null;
   hasWeekendEntries?: boolean;
   showWeekend?: boolean;
+  publicationStatus?: 'empty' | 'draft' | 'modified_after_publish' | 'published';
+  publicationStatusLabel?: string;
+  publicationStatusShortLabel?: string;
+  publishedAtFormatted?: string | null;
+  changedNoticeDays?: number[];
+  unpublishedCellCount?: number;
 }
 
 export interface PreviewApiResponse {

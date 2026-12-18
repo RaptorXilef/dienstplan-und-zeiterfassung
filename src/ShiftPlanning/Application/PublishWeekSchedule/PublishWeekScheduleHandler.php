@@ -14,12 +14,16 @@ use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
 use App\ShiftPlanning\Domain\PublishedScheduleEmailContentBuilder;
+use App\ShiftPlanning\Domain\WeekDraftDiffEvaluator;
+use App\ShiftPlanning\Domain\WeekPublicationStatus;
 
 final readonly class PublishWeekScheduleHandler
 {
@@ -32,6 +36,8 @@ final readonly class PublishWeekScheduleHandler
         private ReportingNotificationDispatcherInterface $notificationDispatcher,
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
         private PublishedScheduleEmailContentBuilder $emailContentBuilder = new PublishedScheduleEmailContentBuilder(),
+        private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -40,7 +46,7 @@ final readonly class PublishWeekScheduleHandler
         $isoWeek = new IsoWeek($command->year, $command->weekNumber);
 
         if (!$this->policy->canEditAny($command->actor)) {
-            throw new ScheduleAccessDeniedException('Keine Berechtigung zum Veroeffentlichen des Wochenplans.');
+            throw new ScheduleAccessDeniedException('Keine Berechtigung zum Freigeben des Wochenplans.');
         }
 
         $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
@@ -49,7 +55,7 @@ final readonly class PublishWeekScheduleHandler
         }
 
         if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new ScheduleInputValidationException('Die Funktion "Fertigstellen & Senden" ist nur im Datenbank-Modus verfuegbar.');
+            throw new ScheduleInputValidationException('Die Funktion "Freigeben & Benachrichtigen" ist nur im Datenbank-Modus verfuegbar.');
         }
 
         $publishNote = $command->publishNote !== null ? trim($command->publishNote) : null;
@@ -68,18 +74,68 @@ final readonly class PublishWeekScheduleHandler
         $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
         $effectiveEmailScope = $facility->effectiveSchedulePublishEmailScope;
 
-        $weekRecord = null;
+        $existingWeek = null;
+        $otherWeeks = [];
         foreach ($snapshot->weeks as $candidateWeek) {
             if ($candidateWeek->weekNumber === $command->weekNumber) {
-                $weekRecord = $candidateWeek;
-                break;
+                $existingWeek = $candidateWeek;
+            } else {
+                $otherWeeks[] = $candidateWeek;
             }
         }
-        $weekRecord ??= new WeekScheduleRecord($command->weekNumber);
+        $weekRecord = $existingWeek ?? new WeekScheduleRecord($command->weekNumber);
+
+        $diff = $this->diffEvaluator->evaluate($weekRecord);
+
+        // No-Op Guard: already published with zero unpublished changes (unless explicit resend requested)
+        if ($diff->status === WeekPublicationStatus::Published && !$command->forceResend) {
+            return new PublishWeekScheduleResult(
+                weekNumber: $command->weekNumber,
+                year: $command->year,
+                notificationsCreated: 0,
+                emailsDelivered: 0,
+                recipientCount: 0,
+                alreadyPublishedNoChanges: true,
+            );
+        }
+
+        $wasPreviouslyPublished = $weekRecord->isPublished();
+        $previousPublishedSnapshot = $weekRecord->publishedSnapshot;
+
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+
+        // Freeze current working draft into the published snapshot and persist immediately
+        $publishedWeek = $weekRecord->markPublished(
+            publishedAt: $now,
+            publishedByUserId: $command->actor->getActorUserId()->toString(),
+        );
+
+        $updatedWeeks = $otherWeeks;
+        $updatedWeeks[] = $publishedWeek;
+        $this->workspaceRepository->save($snapshot->withWeeks($updatedWeeks));
+
+        $isDiffRepublish = $wasPreviouslyPublished && $previousPublishedSnapshot !== null && !$command->forceResend;
+
+        /** @var array<string, string> $changeSummariesByStaffId */
+        $changeSummariesByStaffId = $isDiffRepublish
+            ? $this->diffEvaluator->detectPerEmployeeChangeSummaries($previousPublishedSnapshot, $publishedWeek)
+            : [];
+
+        $changedNoticeDays = $isDiffRepublish ? $diff->changedNoticeDays : [];
+
+        /** @var array<string, true> $changedAreaIds */
+        $changedAreaIds = [];
+        if ($isDiffRepublish) {
+            foreach ($snapshot->staffMembers as $member) {
+                if (isset($changeSummariesByStaffId[$member->id->toString()]) && $member->areaId !== null) {
+                    $changedAreaIds[$member->areaId->toString()] = true;
+                }
+            }
+        }
 
         /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
         $rowsByStaffId = [];
-        foreach ($weekRecord->employeeRows as $row) {
+        foreach ($publishedWeek->employeeRows as $row) {
             $rowsByStaffId[$row->staffId->toString()] = $row;
         }
 
@@ -104,6 +160,23 @@ final readonly class PublishWeekScheduleHandler
                 continue;
             }
 
+            $staffIdString = $staff->id->toString();
+            $ownChangeSummary = $changeSummariesByStaffId[$staffIdString] ?? null;
+
+            if ($isDiffRepublish && $ownChangeSummary === null) {
+                $shouldNotifyUntouchedColleague = $changedNoticeDays !== []
+                    || ($effectiveEmailScope === SchedulePublishEmailScope::EntireFacility && $changeSummariesByStaffId !== [])
+                    || (
+                        $effectiveEmailScope === SchedulePublishEmailScope::OwnArea
+                        && $staff->areaId !== null
+                        && isset($changedAreaIds[$staff->areaId->toString()])
+                    );
+
+                if (!$shouldNotifyUntouchedColleague) {
+                    continue;
+                }
+            }
+
             $recipientUserId = $this->recipientLookup->findUserIdForLinkedStaff($command->facilityId, $staff->id);
             if ($recipientUserId === null) {
                 continue;
@@ -123,32 +196,65 @@ final readonly class PublishWeekScheduleHandler
                 allStaffMembers: $snapshot->staffMembers,
                 areas: $areas,
                 rowsByStaffId: $rowsByStaffId,
-                facilityDayNotices: $weekRecord->facilityDayNotices,
+                facilityDayNotices: $publishedWeek->facilityDayNotices,
                 publishNote: $publishNote,
                 publisherName: $command->actor->getDisplayName(),
+                changeSummary: $ownChangeSummary,
             );
 
-            $bellBody = sprintf(
-                '%s hat den Dienstplan fuer KW %d/%d (%s) fertiggestellt und veroeffentlicht.',
-                $command->actor->getDisplayName(),
-                $command->weekNumber,
-                $command->year,
-                $facility->name,
-            );
-            if ($publishNote !== null) {
-                $bellBody .= ' Hinweis: '.$publishNote;
+            if ($isDiffRepublish && $ownChangeSummary !== null) {
+                $bellBody = sprintf(
+                    '%s hat Ihren Dienstplan in KW %d/%d angepasst und freigegeben: %s',
+                    $command->actor->getDisplayName(),
+                    $command->weekNumber,
+                    $command->year,
+                    $ownChangeSummary,
+                );
+                if ($publishNote !== null) {
+                    $bellBody .= ' Hinweis: '.$publishNote;
+                }
+
+                $dispatchItems[] = new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $command->facilityId,
+                    type: NotificationType::OwnScheduleChanged,
+                    title: sprintf('Dienstplan KW %d/%d geaendert', $command->weekNumber, $command->year),
+                    body: $bellBody,
+                    actionUrl: $actionUrl,
+                    emailHtmlBody: $emailContent->htmlBody,
+                    emailTextBody: $emailContent->textBody,
+                );
+            } else {
+                $bellBody = $isDiffRepublish
+                    ? sprintf(
+                        '%s hat aktualisierte Aenderungen fuer den Dienstplan KW %d/%d (%s) freigegeben.',
+                        $command->actor->getDisplayName(),
+                        $command->weekNumber,
+                        $command->year,
+                        $facility->name,
+                    )
+                    : sprintf(
+                        '%s hat den Dienstplan fuer KW %d/%d (%s) freigegeben.',
+                        $command->actor->getDisplayName(),
+                        $command->weekNumber,
+                        $command->year,
+                        $facility->name,
+                    );
+                if ($publishNote !== null) {
+                    $bellBody .= ' Hinweis: '.$publishNote;
+                }
+
+                $dispatchItems[] = new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $command->facilityId,
+                    type: NotificationType::SchedulePublished,
+                    title: sprintf('Dienstplan KW %d/%d freigegeben', $command->weekNumber, $command->year),
+                    body: $bellBody,
+                    actionUrl: $actionUrl,
+                    emailHtmlBody: $emailContent->htmlBody,
+                    emailTextBody: $emailContent->textBody,
+                );
             }
-
-            $dispatchItems[] = new NotificationDispatchItem(
-                recipientUserId: $recipientUserId,
-                facilityId: $command->facilityId,
-                type: NotificationType::SchedulePublished,
-                title: sprintf('Dienstplan KW %d/%d veroeffentlicht', $command->weekNumber, $command->year),
-                body: $bellBody,
-                actionUrl: $actionUrl,
-                emailHtmlBody: $emailContent->htmlBody,
-                emailTextBody: $emailContent->textBody,
-            );
         }
 
         if ($dispatchItems === []) {
@@ -158,6 +264,8 @@ final readonly class PublishWeekScheduleHandler
                 notificationsCreated: 0,
                 emailsDelivered: 0,
                 recipientCount: 0,
+                wasRepublish: $isDiffRepublish,
+                changedEmployeeCount: count($changeSummariesByStaffId),
             );
         }
 
@@ -169,6 +277,8 @@ final readonly class PublishWeekScheduleHandler
             notificationsCreated: $report->notificationsCreated,
             emailsDelivered: $report->emailsDelivered,
             recipientCount: count($dispatchItems),
+            wasRepublish: $isDiffRepublish,
+            changedEmployeeCount: count($changeSummariesByStaffId),
         );
     }
 }

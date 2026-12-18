@@ -52,7 +52,7 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
             $this->makeStaff($staffAId, 'Erika Muster', 'PN-101', 'E.M.', $areaId, 1),
             $this->makeStaff($staffBId, 'Anna Beispiel', 'PN-102', 'A.B.', $areaId, 2),
         ], [
-            new WeekScheduleRecord(
+            (new WeekScheduleRecord(
                 weekNumber: 10,
                 employeeRows: [
                     new EmployeeWeekRecord(
@@ -66,7 +66,7 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
                         ],
                     ),
                 ],
-            ),
+            ))->markPublished(new \DateTimeImmutable('2026-03-01 08:00:00', new \DateTimeZone('UTC'))),
         ]);
 
         $employeeA = $this->createUser(
@@ -303,7 +303,7 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
             $this->makeStaff($staffAId, 'Lukas Eigen', 'PN-SELF-01', 'L.E.', $areaId, 1),
             $this->makeStaff($staffBId, 'Anna Mustermann', 'PN-SECRET-99', 'A.M.', $areaId, 2),
         ], [
-            new WeekScheduleRecord(
+            (new WeekScheduleRecord(
                 weekNumber: 10,
                 employeeRows: [
                     new EmployeeWeekRecord(
@@ -319,7 +319,7 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
                         ],
                     ),
                 ],
-            ),
+            ))->markPublished(new \DateTimeImmutable('2026-03-01 08:00:00', new \DateTimeZone('UTC'))),
         ]);
 
         $employeeA = $this->createUser(

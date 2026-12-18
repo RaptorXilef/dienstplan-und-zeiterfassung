@@ -75,4 +75,42 @@ final readonly class MailConfigurationResolver
             sourceLabel: $sourceLabel,
         );
     }
+
+    /**
+     * Resolves the status displayed on the SuperAdmin global mail settings page (/admin/mail-settings).
+     *
+     * Unlike carrier/facility resolution (which treats globalFallbackAllowed=false as disabled for tenants),
+     * the global configuration itself is active whenever globalConfig->isActive is true, while explicitly
+     * reporting whether carrier/facility fallback is allowed or locked.
+     */
+    public function resolveGlobalPageStatus(
+        ?MailConfigurationSnapshot $globalConfig,
+        bool $globalFallbackAllowed,
+    ): EffectiveMailConfigStatus {
+        if ($globalConfig === null || !$globalConfig->isActive) {
+            return new EffectiveMailConfigStatus(
+                enabled: false,
+                effectiveScope: null,
+                driver: null,
+                fromEmail: null,
+                triggers: MailTriggerSettings::allDisabled(),
+                globalFallbackAllowed: $globalFallbackAllowed,
+                sourceLabel: null,
+            );
+        }
+
+        $sourceLabel = $globalFallbackAllowed
+            ? 'Globaler System-Fallback'
+            : 'Globaler E-Mail-Ausgang (Fallback fuer Traeger/Einrichtungen gesperrt)';
+
+        return new EffectiveMailConfigStatus(
+            enabled: true,
+            effectiveScope: MailScopeType::GlobalFallback,
+            driver: $globalConfig->driver,
+            fromEmail: $globalConfig->fromEmail,
+            triggers: $globalConfig->triggers,
+            globalFallbackAllowed: $globalFallbackAllowed,
+            sourceLabel: $sourceLabel,
+        );
+    }
 }

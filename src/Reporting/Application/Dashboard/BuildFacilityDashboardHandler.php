@@ -166,6 +166,7 @@ final readonly class BuildFacilityDashboardHandler
 
         $employeeSection = null;
         if ($matchedStaff !== null) {
+            $publishedOnlyForEmployee = $actor->highestRole() === UserRole::Mitarbeiter;
             $todayShift = $isWeekend
                 ? null
                 : $this->buildEmployeeDayShift(
@@ -175,6 +176,7 @@ final readonly class BuildFacilityDashboardHandler
                     staffId: $matchedStaff->id,
                     date: $today,
                     areaNamesById: $areaNamesById,
+                    publishedOnly: $publishedOnlyForEmployee,
                 );
 
             $upcomingShifts = [];
@@ -188,6 +190,7 @@ final readonly class BuildFacilityDashboardHandler
                         staffId: $matchedStaff->id,
                         date: $cursor,
                         areaNamesById: $areaNamesById,
+                        publishedOnly: $publishedOnlyForEmployee,
                     );
                 }
                 $cursor = $cursor->modify('+1 day');
@@ -296,12 +299,14 @@ final readonly class BuildFacilityDashboardHandler
         StaffId $staffId,
         \DateTimeImmutable $date,
         array $areaNamesById,
+        bool $publishedOnly = false,
     ): DashboardDayShiftView {
         $isoWeek = IsoWeek::fromDate($date);
         $weekday = (int) $date->format('N');
         $snapshot = $this->resolveSnapshotForYear($facilityId, $storageMode, $snapshotsByYear, $isoWeek->year);
 
-        $weekRecord = $snapshot !== null ? $this->findWeekRecord($snapshot, $isoWeek->week) : null;
+        $rawWeekRecord = $snapshot !== null ? $this->findWeekRecord($snapshot, $isoWeek->week) : null;
+        $weekRecord = $publishedOnly ? $rawWeekRecord?->publishedAsWeekRecord() : $rawWeekRecord;
         $facilityDayNotice = $this->normalizeOptionalText($weekRecord->facilityDayNotices[$weekday] ?? null);
         $isFacilityHoliday = $this->absenceCatalog->isFacilityFreeDay($facilityDayNotice);
 

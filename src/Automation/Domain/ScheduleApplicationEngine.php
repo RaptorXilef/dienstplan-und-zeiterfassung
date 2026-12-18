@@ -134,9 +134,8 @@ final readonly class ScheduleApplicationEngine
                 }
             }
 
-            if ($week->facilityDayNotices !== [] || $rowsByStaff !== []) {
-                $weeksByNumber[$weekNumber] = new WeekScheduleRecord(
-                    weekNumber: $weekNumber,
+            if ($week->facilityDayNotices !== [] || $rowsByStaff !== [] || $week->isPublished()) {
+                $weeksByNumber[$weekNumber] = $week->withDraftContent(
                     facilityDayNotices: $week->facilityDayNotices,
                     employeeRows: array_values($rowsByStaff),
                 );
@@ -261,9 +260,8 @@ final readonly class ScheduleApplicationEngine
                 }
             }
 
-            if ($week->facilityDayNotices !== [] || $rowsByStaff !== []) {
-                $weeksByNumber[$weekNumber] = new WeekScheduleRecord(
-                    weekNumber: $weekNumber,
+            if ($week->facilityDayNotices !== [] || $rowsByStaff !== [] || $week->isPublished()) {
+                $weeksByNumber[$weekNumber] = $week->withDraftContent(
                     facilityDayNotices: $week->facilityDayNotices,
                     employeeRows: array_values($rowsByStaff),
                 );
@@ -391,8 +389,7 @@ final readonly class ScheduleApplicationEngine
                     extraRowVisible: $existingRow->extraRowVisible ?? false,
                 );
 
-                $weeksByNumber[$weekNumber] = new WeekScheduleRecord(
-                    weekNumber: $weekNumber,
+                $weeksByNumber[$weekNumber] = $week->withDraftContent(
                     facilityDayNotices: $week->facilityDayNotices,
                     employeeRows: array_values($rowsByStaff),
                 );

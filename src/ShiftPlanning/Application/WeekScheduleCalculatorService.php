@@ -54,9 +54,12 @@ use App\ShiftPlanning\Domain\RollingAccountType;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
 use App\ShiftPlanning\Domain\ShiftValidationError;
 use App\ShiftPlanning\Domain\ShiftValidator;
+use App\ShiftPlanning\Domain\WeekDraftDiffEvaluator;
+use App\ShiftPlanning\Domain\WeekDraftDiffResult;
 use App\ShiftPlanning\Domain\WeeklyBalanceCalculator;
 use App\ShiftPlanning\Domain\WeeklyBalanceResult;
 use App\ShiftPlanning\Domain\WeeklyCalculationInput;
+use App\ShiftPlanning\Domain\WeekPublicationStatus;
 
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
@@ -83,6 +86,7 @@ final readonly class WeekScheduleCalculatorService
         private ?ApprovedAbsenceLookupInterface $approvedAbsenceLookup = null,
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
         private DayEventInputParser $dayEventParser = new DayEventInputParser(),
+        private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
     ) {
     }
 
@@ -151,6 +155,8 @@ final readonly class WeekScheduleCalculatorService
             $areaNamesById[$area->id->toString()] = $area->name;
         }
 
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+
         $effectiveSnapshotsByYear = $snapshotsByYear;
         $effectiveSnapshotsByYear[$snapshot->planningYear] = $snapshot;
 
@@ -160,9 +166,16 @@ final readonly class WeekScheduleCalculatorService
         $rowsByYearWeekAndStaff = [];
         foreach ($effectiveSnapshotsByYear as $yearKey => $yearSnapshot) {
             foreach ($yearSnapshot->weeks as $weekRecord) {
-                $weeksByYearAndNumber[$yearKey][$weekRecord->weekNumber] = $weekRecord;
-                foreach ($weekRecord->employeeRows as $row) {
-                    $rowsByYearWeekAndStaff[$yearKey][$weekRecord->weekNumber][$row->staffId->toString()] = $row;
+                $visibleWeek = $isEmployeeViewer
+                    ? $weekRecord->publishedAsWeekRecord()
+                    : $weekRecord;
+                if ($visibleWeek === null) {
+                    continue;
+                }
+
+                $weeksByYearAndNumber[$yearKey][$visibleWeek->weekNumber] = $visibleWeek;
+                foreach ($visibleWeek->employeeRows as $row) {
+                    $rowsByYearWeekAndStaff[$yearKey][$visibleWeek->weekNumber][$row->staffId->toString()] = $row;
                 }
             }
         }
@@ -222,10 +235,41 @@ final readonly class WeekScheduleCalculatorService
         );
 
         $targetWeekNumber = $isoWeek->week;
-        $targetNotices = $overrideFacilityDayNotices ?? ($weeksByYearAndNumber[$isoWeek->year][$targetWeekNumber]->facilityDayNotices ?? []);
+        $persistedTargetWeek = $weeksByYearAndNumber[$isoWeek->year][$targetWeekNumber] ?? null;
+        $isWeekPublishedForViewer = !$isEmployeeViewer || $persistedTargetWeek !== null;
+
+        $targetNotices = $isEmployeeViewer
+            ? ($persistedTargetWeek->facilityDayNotices ?? [])
+            : ($overrideFacilityDayNotices ?? ($persistedTargetWeek->facilityDayNotices ?? []));
         $allDays = $isoWeek->allDays();
         $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $allDays[0]->format('Y-m-d'), fridayIso: $allDays[4]->format('Y-m-d')) ?? [];
         $previousIsoWeek = $isoWeek->previous();
+
+        $effectiveDraftWeekForPlanner = !$isEmployeeViewer
+            ? $this->buildEffectiveWeekRecord(
+                snapshot: $snapshot,
+                targetWeekNumber: $targetWeekNumber,
+                targetNotices: $targetNotices,
+                persistedWeekRows: $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber] ?? [],
+                overrideEmployeeInputs: $overrideEmployeeInputs,
+                areaNamesById: $areaNamesById,
+                actor: $actor,
+            )
+            : null;
+
+        $diffResult = !$isEmployeeViewer
+            ? $this->diffEvaluator->evaluate(
+                draftWeek: $effectiveDraftWeekForPlanner,
+                publishedSnapshotOverride: $persistedTargetWeek?->publishedSnapshot,
+                usePublishedOverride: true,
+            )
+            : new WeekDraftDiffResult(
+                $isWeekPublishedForViewer ? WeekPublicationStatus::Published : WeekPublicationStatus::Empty,
+            );
+
+        $publishedAtFormatted = $persistedTargetWeek?->publishedAt !== null
+            ? $persistedTargetWeek->publishedAt->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i')
+            : null;
 
         $hasWeekendEntries = trim($targetNotices[6] ?? '') !== '' || trim($targetNotices[7] ?? '') !== '';
         if (!$hasWeekendEntries) {
@@ -237,14 +281,15 @@ final readonly class WeekScheduleCalculatorService
             }
         }
 
-        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
-
         /** @var list<EmployeeWeekView> $rows */
         $rows = [];
         foreach ($snapshot->staffMembers as $staff) {
+            if ($isEmployeeViewer && !$isWeekPublishedForViewer) {
+                break;
+            }
             $staffIdString = $staff->id->toString();
             $targetPersistedRow = $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber][$staffIdString] ?? null;
-            $targetOverrideInput = $overrideEmployeeInputs[$staffIdString] ?? null;
+            $targetOverrideInput = $isEmployeeViewer ? null : ($overrideEmployeeInputs[$staffIdString] ?? null);
 
             if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$this->policy->isOwnStaffRow($actor, $staff)) {
                 continue;
@@ -383,16 +428,14 @@ final readonly class WeekScheduleCalculatorService
                 balanceResult: $targetResult,
                 validationErrors: $validationResult->errors,
                 staffAbsenceBadgesByDate: $absenceBadgesByStaffAndDate[$staffIdString] ?? [],
+                diffResult: !$isEmployeeViewer ? $diffResult : null,
             );
         }
 
         $coverageReport = $this->evaluateCoverageIfAllowed(
             snapshot: $snapshot,
             planningYear: $isoWeek->year,
-            targetWeekNumber: $targetWeekNumber,
-            targetNotices: $targetNotices,
-            persistedWeekRows: $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber] ?? [],
-            overrideEmployeeInputs: $overrideEmployeeInputs,
+            effectiveWeek: $effectiveDraftWeekForPlanner,
             areaNamesById: $areaNamesById,
             actor: $actor,
         );
@@ -418,6 +461,11 @@ final readonly class WeekScheduleCalculatorService
             availableYears: $availableYears,
             hasWeekendEntries: $hasWeekendEntries,
             requestedShowWeekend: $requestedShowWeekend,
+            publicationStatus: $diffResult->status,
+            publishedAtFormatted: $publishedAtFormatted,
+            changedNoticeDays: !$isEmployeeViewer ? array_keys($diffResult->changedNoticeDays) : [],
+            unpublishedCellCount: !$isEmployeeViewer ? $diffResult->changedCellCount() : 0,
+            isWeekPublishedForViewer: $isWeekPublishedForViewer,
         );
     }
 
@@ -427,6 +475,7 @@ final readonly class WeekScheduleCalculatorService
      * @param list<EmployeeWeekView>     $rows
      * @param list<array<string, mixed>> $dayEventTemplates
      * @param list<int>                  $availableYears
+     * @param list<int>                  $changedNoticeDays
      */
     private function createWeekScheduleView(
         FacilitySummary $facility,
@@ -444,6 +493,11 @@ final readonly class WeekScheduleCalculatorService
         array $availableYears = [],
         bool $hasWeekendEntries = false,
         bool $requestedShowWeekend = false,
+        WeekPublicationStatus $publicationStatus = WeekPublicationStatus::Empty,
+        ?string $publishedAtFormatted = null,
+        array $changedNoticeDays = [],
+        int $unpublishedCellCount = 0,
+        bool $isWeekPublishedForViewer = true,
     ): WeekScheduleView {
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
@@ -530,6 +584,11 @@ final readonly class WeekScheduleCalculatorService
             hasWeekendEntries: $hasWeekendEntries,
             showWeekend: $showWeekend,
             schedulePublishEmailScope: $facility->effectiveSchedulePublishEmailScope,
+            publicationStatus: $publicationStatus,
+            publishedAtFormatted: $publishedAtFormatted,
+            changedNoticeDays: $changedNoticeDays,
+            unpublishedCellCount: $unpublishedCellCount,
+            isWeekPublishedForViewer: $isWeekPublishedForViewer,
         );
     }
 
@@ -539,26 +598,15 @@ final readonly class WeekScheduleCalculatorService
      * @param array<string, EmployeeWeekInput>  $overrideEmployeeInputs
      * @param array<string, string>             $areaNamesById
      */
-    private function evaluateCoverageIfAllowed(
+    private function buildEffectiveWeekRecord(
         WorkspaceSnapshot $snapshot,
-        int $planningYear,
         int $targetWeekNumber,
         array $targetNotices,
         array $persistedWeekRows,
         array $overrideEmployeeInputs,
         array $areaNamesById,
         AuthenticatedActorInterface $actor,
-    ): ?WeekCoverageReport {
-        if ($this->coverageEvaluator === null) {
-            return null;
-        }
-
-        $canViewCoverage = $actor->hasEffectivePermission(Permission::ScheduleEdit)
-            || $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
-        if (!$canViewCoverage) {
-            return null;
-        }
-
+    ): WeekScheduleRecord {
         $automationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
         /** @var array<string, DayEventTemplateRecord> $templatesById */
         $templatesById = [];
@@ -648,6 +696,11 @@ final readonly class WeekScheduleCalculatorService
                 );
             }
 
+            if ($days === [] && $overrideInput->weeklyWorkDaysOverride === null && !$overrideInput->extraRowVisible) {
+                unset($effectiveRowsByStaff[$staffIdString]);
+                continue;
+            }
+
             $effectiveRowsByStaff[$staffIdString] = new EmployeeWeekRecord(
                 staffId: $overrideInput->staffId,
                 days: $days,
@@ -656,11 +709,32 @@ final readonly class WeekScheduleCalculatorService
             );
         }
 
-        $effectiveWeek = new WeekScheduleRecord(
+        return new WeekScheduleRecord(
             weekNumber: $targetWeekNumber,
             facilityDayNotices: $targetNotices,
             employeeRows: array_values($effectiveRowsByStaff),
         );
+    }
+
+    /**
+     * @param array<string, string> $areaNamesById
+     */
+    private function evaluateCoverageIfAllowed(
+        WorkspaceSnapshot $snapshot,
+        int $planningYear,
+        ?WeekScheduleRecord $effectiveWeek,
+        array $areaNamesById,
+        AuthenticatedActorInterface $actor,
+    ): ?WeekCoverageReport {
+        if ($this->coverageEvaluator === null || $effectiveWeek === null) {
+            return null;
+        }
+
+        $canViewCoverage = $actor->hasEffectivePermission(Permission::ScheduleEdit)
+            || $actor->hasEffectivePermission(Permission::ScheduleViewSensitive);
+        if (!$canViewCoverage) {
+            return null;
+        }
 
         return $this->coverageEvaluator->evaluate(
             weekSchedule: $effectiveWeek,
@@ -1136,6 +1210,7 @@ final readonly class WeekScheduleCalculatorService
         WeeklyBalanceResult $balanceResult,
         array $validationErrors,
         array $staffAbsenceBadgesByDate = [],
+        ?WeekDraftDiffResult $diffResult = null,
     ): EmployeeWeekView {
         $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
         $canEdit = $this->policy->canEditStaffRow($actor, $staff);
@@ -1170,6 +1245,7 @@ final readonly class WeekScheduleCalculatorService
             $dateIso = $workdays[$day - 1]->format('Y-m-d');
             $rawBadge = $staffAbsenceBadgesByDate[$dateIso] ?? null;
             $visibleBadge = $this->maskBadgeIfSensitive($rawBadge, $maskSensitiveNotes);
+            $cellDiffKind = $diffResult?->cellDiffKind($staff->id->toString(), $day);
 
             $dayViews[$day] = new DayScheduleView(
                 dayOfWeek: $day,
@@ -1212,6 +1288,8 @@ final readonly class WeekScheduleCalculatorService
                 additionalBlocks: $state['additionalBlocks'],
                 actualAdditionalBlocks: $canViewPlanning ? $state['actualAdditionalBlocks'] : [],
                 timesheetRemarkOverride: $canViewPlanning ? $state['timesheetRemarkOverride'] : null,
+                unpublishedDiffKind: $cellDiffKind?->value,
+                unpublishedDiffTooltip: $cellDiffKind?->tooltip(),
             );
         }
 

@@ -157,7 +157,7 @@ final class DashboardAndErrorPagesTest extends DatabaseWebTestCase
                 ),
             ])
             ->withWeeks([
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: $isoWeek->week,
                     facilityDayNotices: [],
                     employeeRows: [
@@ -212,7 +212,7 @@ final class DashboardAndErrorPagesTest extends DatabaseWebTestCase
                             ),
                         ]),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2026-06-01 08:00:00', new \DateTimeZone('UTC'))),
             ]);
         $workspaceRepo->save($updated);
 

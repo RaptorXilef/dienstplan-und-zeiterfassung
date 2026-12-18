@@ -247,7 +247,7 @@ final class DayEventsWorkflowTest extends DatabaseWebTestCase
         // Weekly net hours remain unchanged (2 days * 8:00 net = 16:00 = 960 min)
         self::assertSame(960, $previewData['schedule']['rows'][0]['weeklyActualMinutes']);
 
-        // Save via /save
+        // Save via /save and publish KW 8 so employees see the released schedule
         $this->client->request(
             'POST',
             sprintf('/facilities/%s/schedule/2026/8/save', $facility->getIdString()),
@@ -255,6 +255,11 @@ final class DayEventsWorkflowTest extends DatabaseWebTestCase
             content: json_encode($payload, \JSON_THROW_ON_ERROR),
         );
         self::assertResponseIsSuccessful();
+
+        $publishWeekCrawler = $this->client->request('GET', $weekUrl);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($publishWeekCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
 
         // 3. Employee MA1 self-enters Elterngespraech 10:00-10:45 (privateNote = "Familie M.") AND spontaneous Springen -> Gruppe 2 (14:00-15:00) on Tue (2026-02-17)
         $this->client->loginUser($userMa1);

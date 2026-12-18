@@ -24,6 +24,9 @@ final readonly class WeekScheduleRecord
         public int $weekNumber,
         array $facilityDayNotices = [],
         array $employeeRows = [],
+        public ?\DateTimeImmutable $publishedAt = null,
+        public ?string $publishedByUserId = null,
+        public ?PublishedWeekSnapshot $publishedSnapshot = null,
     ) {
         if ($weekNumber < 1 || $weekNumber > 53) {
             throw new \InvalidArgumentException(sprintf('Week number must be between 1 and 53, got %d.', $weekNumber));
@@ -44,6 +47,78 @@ final readonly class WeekScheduleRecord
         ksort($normalizedNotices);
         $this->facilityDayNotices = $normalizedNotices;
         $this->employeeRows = $employeeRows;
+    }
+
+    public function isPublished(): bool
+    {
+        return $this->publishedAt !== null && $this->publishedSnapshot !== null;
+    }
+
+    /**
+     * Returns a WeekScheduleRecord representing strictly the last published snapshot
+     * (never leaking unpublished draft edits), or null when the week has never been published.
+     */
+    public function publishedAsWeekRecord(): ?self
+    {
+        if (!$this->isPublished() || $this->publishedSnapshot === null) {
+            return null;
+        }
+
+        return $this->publishedSnapshot->toWeekScheduleRecord(
+            weekNumber: $this->weekNumber,
+            publishedAt: $this->publishedAt,
+            publishedByUserId: $this->publishedByUserId,
+        );
+    }
+
+    /**
+     * Replaces the working draft content while strictly preserving existing publication metadata and snapshot.
+     *
+     * @param array<int, string>       $facilityDayNotices
+     * @param list<EmployeeWeekRecord> $employeeRows
+     */
+    public function withDraftContent(array $facilityDayNotices, array $employeeRows): self
+    {
+        return new self(
+            weekNumber: $this->weekNumber,
+            facilityDayNotices: $facilityDayNotices,
+            employeeRows: $employeeRows,
+            publishedAt: $this->publishedAt,
+            publishedByUserId: $this->publishedByUserId,
+            publishedSnapshot: $this->publishedSnapshot,
+        );
+    }
+
+    public function withPublicationMetadata(
+        ?\DateTimeImmutable $publishedAt,
+        ?string $publishedByUserId,
+        ?PublishedWeekSnapshot $publishedSnapshot,
+    ): self {
+        return new self(
+            weekNumber: $this->weekNumber,
+            facilityDayNotices: $this->facilityDayNotices,
+            employeeRows: $this->employeeRows,
+            publishedAt: $publishedAt,
+            publishedByUserId: $publishedByUserId,
+            publishedSnapshot: $publishedSnapshot,
+        );
+    }
+
+    /**
+     * Freezes the current working draft into the published snapshot.
+     */
+    public function markPublished(\DateTimeImmutable $publishedAt, ?string $publishedByUserId = null): self
+    {
+        $utcPublishedAt = $publishedAt->setTimezone(new \DateTimeZone('UTC'));
+
+        return new self(
+            weekNumber: $this->weekNumber,
+            facilityDayNotices: $this->facilityDayNotices,
+            employeeRows: $this->employeeRows,
+            publishedAt: $utcPublishedAt,
+            publishedByUserId: $publishedByUserId,
+            publishedSnapshot: PublishedWeekSnapshot::fromWeekScheduleRecord($this),
+        );
     }
 
     public function hasWeekendEntries(): bool

@@ -378,22 +378,22 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
                 ),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: $week51->week,
                     employeeRows: [
                         new EmployeeWeekRecord($staffId, [
                             5 => new DayEntryRecord(5, block1: new ShiftBlockRecord(7, 30, 15, 30)),
                         ]),
                     ],
-                ),
-                new WeekScheduleRecord(
+                ))->markPublished(new \DateTimeImmutable('2026-12-01 08:00:00', $utc)),
+                (new WeekScheduleRecord(
                     weekNumber: $week52->week,
                     employeeRows: [
                         new EmployeeWeekRecord($staffId, [
                             1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(7, 30, 15, 30)),
                         ]),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2026-12-01 08:00:00', $utc)),
             ],
         );
 
@@ -451,9 +451,9 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
         self::assertCount(0, $punchCrawler->filter('[data-upcoming-schedule-strip] a'));
         self::assertCount(0, $punchCrawler->filter('a[href*="/schedule"]'));
 
-        // 2. Plan a Saturday Kita Sommerfest shift (19.12.2026, dayOfWeek = 6, 09:00-14:00)
+        // 2. Plan and publish a Saturday Kita Sommerfest shift (19.12.2026, dayOfWeek = 6, 09:00-14:00)
         $snapshotWithSaturday = $baseSnapshot->withWeeks([
-            new WeekScheduleRecord(
+            (new WeekScheduleRecord(
                 weekNumber: $week51->week,
                 employeeRows: [
                     new EmployeeWeekRecord($staffId, [
@@ -461,15 +461,15 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
                         6 => new DayEntryRecord(6, block1: new ShiftBlockRecord(9, 0, 14, 0), dayNote: 'Kita Sommerfest'),
                     ]),
                 ],
-            ),
-            new WeekScheduleRecord(
+            ))->markPublished(new \DateTimeImmutable('2026-12-18 07:00:00', $utc)),
+            (new WeekScheduleRecord(
                 weekNumber: $week52->week,
                 employeeRows: [
                     new EmployeeWeekRecord($staffId, [
                         1 => new DayEntryRecord(1, block1: new ShiftBlockRecord(7, 30, 15, 30)),
                     ]),
                 ],
-            ),
+            ))->markPublished(new \DateTimeImmutable('2026-12-01 08:00:00', $utc)),
         ]);
         $workspaceRepo->save($snapshotWithSaturday);
 

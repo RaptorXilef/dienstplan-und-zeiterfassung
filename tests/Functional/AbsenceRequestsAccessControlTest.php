@@ -18,6 +18,7 @@ use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
@@ -70,7 +71,11 @@ final class AbsenceRequestsAccessControlTest extends DatabaseWebTestCase
                 new StaffMemberRecord($staff1Id, 'Eigene Kraft', 'P-11', $areaA->getId(), false, 5, 39.0, 30.0, 0.0, 0, 2.0, 2.0, 0, true),
                 new StaffMemberRecord($staff2Id, 'Geheime Kollegin', 'P-12', $areaA->getId(), false, 5, 39.0, 30.0, 0.0, 0, 2.0, 2.0, 1, true),
             ],
-            weeks: [],
+            weeks: [
+                (new WeekScheduleRecord(weekNumber: 28))->markPublished(
+                    new \DateTimeImmutable('2027-07-01 08:00:00', new \DateTimeZone('UTC')),
+                ),
+            ],
         ));
 
         $leitungA = $this->createUser(
@@ -267,7 +272,11 @@ final class AbsenceRequestsAccessControlTest extends DatabaseWebTestCase
             staffMembers: [
                 new StaffMemberRecord($staff1Id, 'Testkraft ZIP', 'Z-1', null, false, 5, 39.0, 30.0, 0.0, 0, 2.0, 2.0, 0, true),
             ],
-            weeks: [],
+            weeks: [
+                (new WeekScheduleRecord(weekNumber: 28))->markPublished(
+                    new \DateTimeImmutable('2027-07-01 08:00:00', new \DateTimeZone('UTC')),
+                ),
+            ],
         ));
         $tmpZipPath = tempnam(sys_get_temp_dir(), 'zip7a_');
         self::assertIsString($tmpZipPath);

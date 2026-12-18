@@ -70,8 +70,7 @@ final readonly class AdoptAutoScheduleDraftHandler
                 $mergedRows[$staffKey] = $draftRow;
             }
 
-            $existingWeeksByNumber[$draftWeek->weekNumber] = new WeekScheduleRecord(
-                weekNumber: $draftWeek->weekNumber,
+            $existingWeeksByNumber[$draftWeek->weekNumber] = $currentWeek->withDraftContent(
                 facilityDayNotices: $currentWeek->facilityDayNotices,
                 employeeRows: array_values($mergedRows),
             );

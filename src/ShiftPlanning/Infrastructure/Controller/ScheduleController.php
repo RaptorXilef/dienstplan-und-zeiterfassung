@@ -335,6 +335,7 @@ final class ScheduleController extends AbstractController
         }
 
         $publishNote = $request->request->getString('publish_note');
+        $forceResend = $request->request->getBoolean('force_resend', false);
 
         try {
             $result = $this->publishHandler->handle(new PublishWeekScheduleCommand(
@@ -343,9 +344,13 @@ final class ScheduleController extends AbstractController
                 weekNumber: $week,
                 actor: $actor,
                 publishNote: $publishNote !== '' ? $publishNote : null,
+                forceResend: $forceResend,
             ));
 
-            $this->addFlash('success', $result->summaryMessage());
+            $this->addFlash(
+                $result->alreadyPublishedNoChanges ? 'info' : 'success',
+                $result->summaryMessage(),
+            );
         } catch (ScheduleFacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         } catch (ScheduleAccessDeniedException $exception) {

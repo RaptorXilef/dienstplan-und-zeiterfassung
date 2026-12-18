@@ -91,15 +91,23 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
 
         $weeks = [];
         foreach ($allWeekNumbers as $weekNumber) {
-            $notices = isset($weekByNumber[$weekNumber])
-                ? $weekByNumber[$weekNumber]->getFacilityDayNotices()
+            $weekEntity = $weekByNumber[$weekNumber] ?? null;
+            $notices = $weekEntity !== null
+                ? $weekEntity->getFacilityDayNotices()
                 : [];
             $rows = $entriesByWeek[$weekNumber] ?? [];
+            $publishedSnapshotJson = $weekEntity?->getPublishedSnapshotJson();
+            $publishedSnapshot = $publishedSnapshotJson !== null
+                ? $this->serializer->publishedSnapshotFromArray($publishedSnapshotJson)
+                : null;
 
             $weeks[] = new WeekScheduleRecord(
                 weekNumber: $weekNumber,
                 facilityDayNotices: $notices,
                 employeeRows: $rows,
+                publishedAt: $weekEntity?->getPublishedAt(),
+                publishedByUserId: $weekEntity?->getPublishedByUserId(),
+                publishedSnapshot: $publishedSnapshot,
             );
         }
 
@@ -342,9 +350,17 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         foreach ($snapshot->weeks as $weekRecord) {
             $weekNumber = $weekRecord->weekNumber;
             $keptWeekNumbers[$weekNumber] = true;
+            $publishedSnapshotJson = $weekRecord->publishedSnapshot !== null
+                ? $this->serializer->publishedSnapshotToArray($weekRecord->publishedSnapshot)
+                : null;
 
             if (isset($existingWeeksByNumber[$weekNumber])) {
                 $existingWeeksByNumber[$weekNumber]->setFacilityDayNotices($weekRecord->facilityDayNotices);
+                $existingWeeksByNumber[$weekNumber]->setPublicationState(
+                    publishedAt: $weekRecord->publishedAt,
+                    publishedByUserId: $weekRecord->publishedByUserId,
+                    publishedSnapshotJson: $publishedSnapshotJson,
+                );
             } else {
                 $this->entityManager->persist(new WeekScheduleEntity(
                     id: $this->idGenerator->generateUuidV7(),
@@ -352,6 +368,9 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
                     planningYear: $planningYear,
                     weekNumber: $weekNumber,
                     facilityDayNotices: $weekRecord->facilityDayNotices,
+                    publishedAt: $weekRecord->publishedAt,
+                    publishedByUserId: $weekRecord->publishedByUserId,
+                    publishedSnapshotJson: $publishedSnapshotJson,
                 ));
             }
 

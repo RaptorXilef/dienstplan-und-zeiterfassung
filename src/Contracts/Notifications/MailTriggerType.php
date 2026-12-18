@@ -18,7 +18,7 @@ enum MailTriggerType: string
             self::Notifications => 'Benachrichtigungen (Tausch, Zeitanpassung, Vier-Augen-Korrekturen)',
             self::RequestDecisions => 'Antrags-Entscheidungen (Annahme / Ablehnung inkl. Grund)',
             self::OwnScheduleChanges => 'Eigene Dienstplanaenderungen',
-            self::SchedulePublish => 'Dienstplan "Fertigstellen & Senden"',
+            self::SchedulePublish => 'Dienstplan "Freigeben & Benachrichtigen"',
             self::PasswordReset => 'Passwort vergessen (Self-Service-Reset)',
         };
     }

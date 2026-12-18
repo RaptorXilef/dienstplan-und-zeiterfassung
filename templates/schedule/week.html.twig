@@ -38,6 +38,24 @@
                 <p class="text-muted">
                     KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }}) - {{ schedule.storageMode.label }}
                 </p>
+                {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
+                    <div class="schedule-publication-bar">
+                        <span
+                            class="schedule-publication-badge"
+                            data-week-publication-badge
+                            data-status="{{ schedule.publicationStatus.value }}"
+                        >
+                            {{ schedule.publicationStatus.label }}{% if schedule.publicationStatus.value == 'published' and schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
+                        </span>
+                        {% if schedule.unpublishedCellCount > 0 %}
+                            <span class="text-muted" data-unpublished-cell-count>
+                                {{ schedule.unpublishedCellCount }} unveroeffentlichte Zelle(n) markiert
+                            </span>
+                        {% else %}
+                            <span class="text-muted" data-unpublished-cell-count hidden></span>
+                        {% endif %}
+                    </div>
+                {% endif %}
             </div>
             {% if canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                 <div class="card-actions">
@@ -223,10 +241,10 @@
                         {% endif %}
                         <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
                         {% if not isFileZipMode %}
-                            <button type="button" class="btn btn-secondary" data-schedule-publish-open>Fertigstellen &amp; Senden</button>
+                            <button type="button" class="btn btn-secondary" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
                             <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
                         {% else %}
-                            <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Fertigstellen &amp; Senden</button>
+                            <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Freigeben &amp; Benachrichtigen</button>
                         {% endif %}
                         <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
                         <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
@@ -356,7 +374,14 @@
                 </section>
             {% endif %}
 
-            {% if schedule.rows is empty %}
+            {% if not schedule.isWeekPublishedForViewer %}
+                <section class="card empty-state" data-unpublished-week-notice>
+                    <h2>Noch kein Dienstplan freigegeben</h2>
+                    <p class="text-muted">
+                        Fuer diese Woche wurde noch kein Dienstplan freigegeben.
+                    </p>
+                </section>
+            {% elseif schedule.rows is empty %}
                 <section class="card empty-state">
                     <h2>Keine Mitarbeitenden in dieser Ansicht</h2>
                     <p class="text-muted">
@@ -410,10 +435,12 @@
                                     </th>
                                     {% for day in schedule.weekdays %}
                                         {% set noticeValue = schedule.facilityDayNotices[day.dayOfWeek] ?? '' %}
+                                        {% set isNoticeChanged = day.dayOfWeek in schedule.changedNoticeDays %}
                                         <td
-                                            class="{% if day.isWeekend %}schedule-weekend-col{% endif %}"
+                                            class="{% if day.isWeekend %}schedule-weekend-col{% endif %}{% if isNoticeChanged %} {{ schedule.publicationStatus.value == 'draft' ? 'cell-unpublished-draft' : 'cell-unpublished-change' }}{% endif %}"
                                             {% if day.isWeekend %}data-weekend-col{% endif %}
                                             {% if day.isWeekend and not schedule.showWeekend %}hidden{% endif %}
+                                            data-notice-cell-day="{{ day.dayOfWeek }}"
                                         >
                                             {% if schedule.canEditFacilityNotices %}
                                                 <label class="sr-only" for="facility-notice-{{ day.dayOfWeek }}">Einrichtungs-Info {{ day.shortLabel }}</label>
@@ -497,9 +524,10 @@
                                             {% set day = row.days[d] %}
                                             {% set badge = day.absenceBadge %}
                                             <td
-                                                class="schedule-day-cell{% if dayMeta.isWeekend %} schedule-weekend-col{% endif %}{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}"
+                                                class="schedule-day-cell{% if dayMeta.isWeekend %} schedule-weekend-col{% endif %}{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}{% if day.unpublishedDiffKind == 'draft' %} cell-unpublished-draft{% elseif day.unpublishedDiffKind == 'changed' %} cell-unpublished-change{% endif %}"
                                                 {% if dayMeta.isWeekend %}data-weekend-col{% endif %}
                                                 {% if dayMeta.isWeekend and not schedule.showWeekend %}hidden{% endif %}
+                                                {% if day.unpublishedDiffKind %}data-unpublished-diff="{{ day.unpublishedDiffKind }}" title="{{ day.unpublishedDiffTooltip }}"{% endif %}
                                                 data-day-cell
                                                 data-staff-id="{{ row.staffId }}"
                                                 data-day="{{ d }}"
@@ -544,6 +572,24 @@
                                                 {% if day.isInactiveDay %}
                                                     <div class="schedule-inactive-badge" data-inactive-badge>
                                                         {{ day.inactiveReason ?? 'Inaktiv' }}
+                                                    </div>
+                                                {% endif %}
+                                                {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
+                                                    <div
+                                                        class="schedule-unpublished-indicator"
+                                                        data-unpublished-indicator
+                                                        data-kind="{{ day.unpublishedDiffKind ?? '' }}"
+                                                        {% if day.unpublishedDiffTooltip %}title="{{ day.unpublishedDiffTooltip }}"{% endif %}
+                                                        {% if not day.unpublishedDiffKind %}hidden{% endif %}
+                                                    >
+                                                        <span class="schedule-unpublished-dot" aria-hidden="true"></span>
+                                                        <span data-unpublished-indicator-label>
+                                                            {% if day.unpublishedDiffKind == 'draft' %}
+                                                                Entwurf
+                                                            {% elseif day.unpublishedDiffKind == 'changed' %}
+                                                                Geaendert
+                                                            {% endif %}
+                                                        </span>
                                                     </div>
                                                 {% endif %}
                                                 {% if badge is not null %}
@@ -1074,15 +1120,23 @@
 
         {% if not isFileZipMode %}
             <dialog id="schedule-publish-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-publish-title">
-                <h2 id="schedule-publish-title">Dienstplan KW {{ schedule.weekNumber }}/{{ schedule.year }} fertigstellen &amp; senden</h2>
+                <h2 id="schedule-publish-title">Dienstplan KW {{ schedule.weekNumber }}/{{ schedule.year }} freigeben &amp; benachrichtigen</h2>
                 <div class="alert alert-warning" role="alert" data-publish-unsaved-warning hidden>
                     Es gibt noch ungespeicherte Aenderungen in der Tabelle. Bitte klicken Sie zuerst auf "Woche speichern", damit alle Mitarbeitenden den aktuellen Stand erhalten.
+                </div>
+                <div
+                    class="banner banner-info"
+                    role="status"
+                    data-publish-already-released-notice
+                    {% if schedule.publicationStatus.value != 'published' %}hidden{% endif %}
+                >
+                    Aktueller Stand bereits freigegeben{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}. Ohne neue Aenderungen werden keine doppelten Benachrichtigungen versendet, ausser Sie waehlen unten explizit "Erneut senden".
                 </div>
                 <p data-publish-dialog-scope-hint>
                     <span class="badge">{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
                 </p>
                 <p class="text-muted">
-                    Alle aktiven verknuepften Mitarbeitenden Ihres Planungsbereichs erhalten eine In-App-Benachrichtigung in der Glocke.
+                    Beim ersten Freigeben erhalten alle aktiven verknuepften Mitarbeitenden eine Benachrichtigung in der Glocke. Bei erneuter Freigabe nach Aenderungen werden geaenderte Dienste gezielt mit Tagesvergleich benachrichtigt.
                     {% if schedule.schedulePublishEmailScope.value == 'own_only' %}
                         Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt zusaetzlich ausschliesslich seine eigenen Dienstzeiten als 1-zu-1-Einzel-E-Mail.
                     {% elseif schedule.schedulePublishEmailScope.value == 'own_area' %}
@@ -1111,8 +1165,17 @@
                         ></textarea>
                     </div>
 
+                    <label
+                        class="checkbox-field"
+                        data-publish-force-resend-wrap
+                        {% if schedule.publicationStatus.value != 'published' %}hidden{% endif %}
+                    >
+                        <input type="checkbox" name="force_resend" value="1" data-publish-force-resend>
+                        <span>Erneut an alle senden (aktueller Stand ist bereits freigegeben)</span>
+                    </label>
+
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Jetzt veroeffentlichen &amp; senden</button>
+                        <button type="submit" class="btn btn-primary">Jetzt freigeben &amp; benachrichtigen</button>
                         <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
                     </div>
                 </form>

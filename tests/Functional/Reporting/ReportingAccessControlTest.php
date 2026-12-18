@@ -67,7 +67,7 @@ final class ReportingAccessControlTest extends DatabaseWebTestCase
         $snapshotA = $workspaceRepository->load($facilityA->getId(), 2026);
         self::assertNotNull($snapshotA);
         $workspaceRepository->save($snapshotA->withWeeks([
-            new WeekScheduleRecord(
+            (new WeekScheduleRecord(
                 weekNumber: 1,
                 employeeRows: [
                     new EmployeeWeekRecord(
@@ -84,7 +84,7 @@ final class ReportingAccessControlTest extends DatabaseWebTestCase
                         ],
                     ),
                 ],
-            ),
+            ))->markPublished(new \DateTimeImmutable('2026-01-01 08:00:00', new \DateTimeZone('UTC'))),
         ]));
 
         // 1. Cross-tenant isolation: Leitung of Facility A cannot access Facility B reports

@@ -53,6 +53,7 @@ final readonly class AnnualWorkspaceProjectionService
         WorkspaceSnapshot $snapshot,
         ?array $areasOverride = null,
         bool $useTrackedTime = false,
+        bool $publishedOnly = false,
     ): WorkspaceAnnualProjection {
         $period = AnnualCutoffDate::calendarYear()->resolvePeriodByEndYear($snapshot->planningYear);
 
@@ -62,6 +63,7 @@ final readonly class AnnualWorkspaceProjectionService
             snapshotsByYear: [$snapshot->planningYear => $snapshot],
             areasOverride: $areasOverride,
             useTrackedTime: $useTrackedTime,
+            publishedOnly: $publishedOnly,
         );
     }
 
@@ -78,6 +80,7 @@ final readonly class AnnualWorkspaceProjectionService
         array $snapshotsByYear,
         ?array $areasOverride = null,
         bool $useTrackedTime = false,
+        bool $publishedOnly = false,
     ): WorkspaceAnnualProjection {
         $periodWeeks = $period->isoWeeks();
         $breakMode = $this->resolveBreakMode($primarySnapshot->breakCalculationSetting);
@@ -102,7 +105,14 @@ final readonly class AnnualWorkspaceProjectionService
         $overtimeCreditsByStaff = [];
         foreach ($effectiveSnapshots as $yearKey => $yearSnapshot) {
             foreach ($yearSnapshot->weeks as $weekRecord) {
-                $weeksByYearAndNumber[$yearKey][$weekRecord->weekNumber] = $weekRecord;
+                $visibleWeek = $publishedOnly
+                    ? $weekRecord->publishedAsWeekRecord()
+                    : $weekRecord;
+                if ($visibleWeek === null) {
+                    continue;
+                }
+
+                $weeksByYearAndNumber[$yearKey][$visibleWeek->weekNumber] = $visibleWeek;
             }
             foreach ($yearSnapshot->overtimeCredits as $credit) {
                 if (isset($seenCreditIds[$credit->id])) {

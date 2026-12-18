@@ -405,7 +405,7 @@ final class FacilityController extends AbstractController
             if ($rawEmailScope !== '') {
                 $schedulePublishEmailScopeOverride = SchedulePublishEmailScope::tryFrom($rawEmailScope);
                 if ($schedulePublishEmailScopeOverride === null) {
-                    $this->addFlash('error', 'Ungueltiger Versandumfang fuer "Fertigstellen & Senden".');
+                    $this->addFlash('error', 'Ungueltiger Versandumfang fuer "Freigeben & Benachrichtigen".');
 
                     return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
                 }

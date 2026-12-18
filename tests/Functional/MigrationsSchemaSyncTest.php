@@ -94,6 +94,14 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('schedule_publish_email_scope_override', $facilityColumns);
         self::assertFalse($facilityColumns['schedule_publish_email_scope_override']->getNotnull());
 
+        $weekColumns = $schemaManager->listTableColumns('week_schedules');
+        self::assertArrayHasKey('published_at', $weekColumns);
+        self::assertArrayHasKey('published_by_user_id', $weekColumns);
+        self::assertArrayHasKey('published_snapshot_json', $weekColumns);
+        self::assertFalse($weekColumns['published_at']->getNotnull());
+        self::assertFalse($weekColumns['published_by_user_id']->getNotnull());
+        self::assertFalse($weekColumns['published_snapshot_json']->getNotnull());
+
         $userColumns = $schemaManager->listTableColumns('app_user');
         self::assertArrayHasKey('access_end_date', $userColumns);
         self::assertArrayHasKey('deactivated_at', $userColumns);

@@ -8,6 +8,7 @@ use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
+use App\ShiftPlanning\Domain\WeekPublicationStatus;
 
 /**
  * @phpstan-import-type KeywordColorGroup from FacilitySummary
@@ -24,6 +25,7 @@ final readonly class WeekScheduleView
      * @param list<EmployeeWeekView>                                                                               $rows
      * @param list<array<string, mixed>>                                                                           $dayEventTemplates
      * @param list<int>                                                                                            $availableYears
+     * @param list<int>                                                                                            $changedNoticeDays
      */
     public function __construct(
         public string $facilityId,
@@ -62,6 +64,11 @@ final readonly class WeekScheduleView
         public bool $hasWeekendEntries = false,
         public bool $showWeekend = false,
         public SchedulePublishEmailScope $schedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly,
+        public WeekPublicationStatus $publicationStatus = WeekPublicationStatus::Empty,
+        public ?string $publishedAtFormatted = null,
+        public array $changedNoticeDays = [],
+        public int $unpublishedCellCount = 0,
+        public bool $isWeekPublishedForViewer = true,
     ) {
     }
 
@@ -118,6 +125,13 @@ final readonly class WeekScheduleView
             'hasWeekendEntries' => $this->hasWeekendEntries,
             'showWeekend' => $this->showWeekend,
             'schedulePublishEmailScope' => $this->schedulePublishEmailScope->value,
+            'publicationStatus' => $this->publicationStatus->value,
+            'publicationStatusLabel' => $this->publicationStatus->label(),
+            'publicationStatusShortLabel' => $this->publicationStatus->shortBadgeLabel(),
+            'publishedAtFormatted' => $this->publishedAtFormatted,
+            'changedNoticeDays' => $this->changedNoticeDays,
+            'unpublishedCellCount' => $this->unpublishedCellCount,
+            'isWeekPublishedForViewer' => $this->isWeekPublishedForViewer,
         ];
     }
 }

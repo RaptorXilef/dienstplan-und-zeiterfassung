@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Reporting\Application\ReportingAccessDeniedException;
@@ -146,13 +147,68 @@ final readonly class UpdateEmployeeTimesheetRemarksHandler
                 );
             }
 
-            if ($weekRecord->facilityDayNotices === [] && $rowsByStaffId === []) {
+            $updatedPublishedSnapshot = $weekRecord->publishedSnapshot;
+            if ($weekRecord->isPublished() && $weekRecord->publishedSnapshot !== null) {
+                /** @var array<string, EmployeeWeekRecord> $pubRowsByStaffId */
+                $pubRowsByStaffId = [];
+                foreach ($weekRecord->publishedSnapshot->employeeRows as $pubRow) {
+                    $pubRowsByStaffId[$pubRow->staffId->toString()] = $pubRow;
+                }
+                $existingPubRow = $pubRowsByStaffId[$staffIdString] ?? null;
+                $pubDays = $existingPubRow !== null ? $existingPubRow->days : [];
+                $existingPubDay = $pubDays[$dayOfWeek] ?? null;
+                if ($existingPubDay !== null || $noteValue !== null) {
+                    $updatedPubDay = $existingPubDay !== null
+                        ? $existingPubDay->withEmployeeTimesheetNote($noteValue)
+                        : new DayEntryRecord(dayOfWeek: $dayOfWeek, employeeTimesheetNote: $noteValue);
+                    $isPubEmpty = $updatedPubDay->block1 === null
+                        && $updatedPubDay->block2 === null
+                        && $updatedPubDay->additionalBlocks === []
+                        && $updatedPubDay->actualBlock1 === null
+                        && $updatedPubDay->actualBlock2 === null
+                        && $updatedPubDay->actualAdditionalBlocks === []
+                        && $updatedPubDay->dayNote === null
+                        && $updatedPubDay->manualBreakCorrectionMinutes === 0
+                        && $updatedPubDay->manualOvertimeCorrectionDecimal === 0.0
+                        && $updatedPubDay->manualOvertimeCorrectionMinutes === 0
+                        && $updatedPubDay->weeklyHoursOverride === null
+                        && $updatedPubDay->timesheetRemarkOverride === null
+                        && $updatedPubDay->employeeTimesheetNote === null
+                        && $updatedPubDay->dayEvents === [];
+                    if ($isPubEmpty) {
+                        unset($pubDays[$dayOfWeek]);
+                    } else {
+                        $pubDays[$dayOfWeek] = $updatedPubDay;
+                    }
+                    $pubWorkDaysOverride = $existingPubRow?->weeklyWorkDaysOverride;
+                    $pubExtraVisible = $existingPubRow !== null && $existingPubRow->extraRowVisible;
+                    if ($pubDays === [] && $pubWorkDaysOverride === null && !$pubExtraVisible) {
+                        unset($pubRowsByStaffId[$staffIdString]);
+                    } else {
+                        $pubRowsByStaffId[$staffIdString] = new EmployeeWeekRecord(
+                            staffId: $command->staffId,
+                            days: $pubDays,
+                            weeklyWorkDaysOverride: $pubWorkDaysOverride,
+                            extraRowVisible: $pubExtraVisible,
+                        );
+                    }
+                }
+                $updatedPublishedSnapshot = new PublishedWeekSnapshot(
+                    facilityDayNotices: $weekRecord->publishedSnapshot->facilityDayNotices,
+                    employeeRows: array_values($pubRowsByStaffId),
+                );
+            }
+
+            if ($weekRecord->facilityDayNotices === [] && $rowsByStaffId === [] && !$weekRecord->isPublished()) {
                 unset($weeksByNumber[$isoWeek->week]);
             } else {
                 $weeksByNumber[$isoWeek->week] = new WeekScheduleRecord(
                     weekNumber: $isoWeek->week,
                     facilityDayNotices: $weekRecord->facilityDayNotices,
                     employeeRows: array_values($rowsByStaffId),
+                    publishedAt: $weekRecord->publishedAt,
+                    publishedByUserId: $weekRecord->publishedByUserId,
+                    publishedSnapshot: $updatedPublishedSnapshot,
                 );
             }
         }

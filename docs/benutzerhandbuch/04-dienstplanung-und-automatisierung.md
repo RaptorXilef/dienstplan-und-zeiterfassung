@@ -1,6 +1,6 @@
 # 04 - Dienstplanung, Tagesereignisse, Vorlagen & Auto-Scheduler
 
-Dieses Kapitel erklaert die taegliche Dienstplanung in der interaktiven Wochen-Planungsmatrix sowie alle Automatisierungs-Werkzeuge - von Schichttypen und Besetzungsampeln ueber den Auto-Scheduler bis zum Diensttausch und "Fertigstellen & Senden".
+Dieses Kapitel erklaert die taegliche Dienstplanung in der interaktiven Wochen-Planungsmatrix sowie alle Automatisierungs-Werkzeuge - von Schichttypen und Besetzungsampeln ueber den Auto-Scheduler und den zweistufigen Entwurf-/Freigabe-Ablauf bis zum Diensttausch und "Freigeben & Benachrichtigen".
 
 ---
 
@@ -106,7 +106,7 @@ Der Auto-Scheduler erstellt auf Knopfdruck einen vollstaendigen Dienstplan-Entwu
 3. **Explizites Einzel-Opt-In fuer Ausnahmen:** Nur wenn fuer diesen konkreten Lauf ausdruecklich die standardmaessig deaktivierte Checkbox **"Wochenende (Sa/So) ausnahmsweise automatisch mitplanen"** angehakt wird, darf der Auto-Scheduler zusaetzlich offene Samstags-/Sonntagsluecken (gemass Wochenend-Besetzungsregeln) ergaenzen - ebenfalls ohne jemals vorhandene manuelle Wochenend-Schichten zu ueberschreiben.
 4. Klicke auf **"Entwurf erzeugen"**. Der Solver beruecksichtigt Vertragsphasen, individuelle Tagesstunden, Nicht-Einrichtungstage (`Frei`/`IT-Tag`), Urlaube/Abwesenheiten, Besetzungsregeln, Qualifikationen, Fairness-Historie (inkl. Freitags-Spaetdienste), Ruhezeiten ueber Wochenendgrenzen hinweg und Monatslimits.
 5. Pruefe den Entwurf inklusive Diagnose-Hinweisen (z. B. verbleibende Besetzungsluecken oder erreichte Monatslimits).
-6. Klicke auf **"Entwurf uebernehmen"**, um die Dienste in den produktiven Plan zu schreiben, oder auf **"Verwerfen"**, um nichts zu aendern.
+6. Klicke auf **"Entwurf uebernehmen"**, um die Dienste in den Arbeitsentwurf der betroffenen Kalenderwochen zu uebernehmen (noch nicht fuer Mitarbeitende sichtbar - erst nach **"Freigeben & Benachrichtigen"**), oder auf **"Verwerfen"**, um nichts zu aendern.
 
 ### 1-Klick "Rest automatisch ergaenzen" (direkt in der Wochenmatrix)
 
@@ -115,11 +115,61 @@ Wenn du wichtige Eckpunkte (Urlaube, feste Frueh-/Spaetdienste, Termine oder ein
 - Alle bereits gesetzten Schichten (inklusive manueller Samstags- und Sonntagsschichten), Abwesenheiten und Tagesnotizen bleiben **100 % unveraendert**.
 - **Standardmaessig ausschliesslich Montag bis Freitag:** Ohne ausdrueckliches Opt-In werden auch bei eingeblendeten Wochenendspalten **keine** neuen Schichten an Samstag oder Sonntag automatisch erzeugt.
 - **Optionales Wochen-Opt-In:** Sind Samstag und Sonntag in der Matrix sichtbar, erscheint direkt neben dem Button die standardmaessig deaktivierte Checkbox **"Wochenende (Sa/So) ausnahmsweise automatisch mitplanen"**. Erst nach manuellem Anhaken plant **"Rest automatisch ergaenzen"** fuer genau diesen einen Lauf auch offene Wochenend-Bedarfe mit ein.
-- Anschliessend pruefst du das Ergebnis in der Matrix und speicherst den Plan.
+- Anschliessend pruefst du das Ergebnis in der Matrix, speicherst es als Entwurf (**"Woche speichern"**) und gibst die Woche nach Abschluss der Planung ueber **"Freigeben & Benachrichtigen"** fuer das Team frei.
 
 ---
 
-## 4. Diensttausch ("Tauschen"), "Zeit anpassen" & "Fertigstellen & Senden"
+## 4. Zweistufiger Entwurf- & Freigabe-Ablauf ("Woche speichern" vs. "Freigeben & Benachrichtigen")
+
+Damit Planerinnen und Leitungen in Ruhe mehrtaegig an neuen Wochenplaenen arbeiten, Schichten verschieben oder den Auto-Scheduler testen koennen, ohne Mitarbeitende durch halbfertige Zwischenstaende zu verunsichern oder vorzeitig E-Mails auszuloesen, trennt die Anwendung strikt zwischen **privatem Arbeitsentwurf** und **freigegebenem Dienstplan**:
+
+### Die vier Wochen-Statusstufen in der Planungsmatrix
+
+Oberhalb der Wochen-Planungsmatrix zeigt eine kompakte Statusleiste (`Freigabestatus`) fuer Planerinnen und Leitungen jederzeit eindeutig den Zustand der aktuellen Kalenderwoche an:
+
+1. **`Nicht geplant` (Leer):** Fuer diese Woche existieren noch weder Entwurfsdaten noch ein freigegebener Stand.
+2. **`Entwurf - noch nicht freigegeben`:** Die Woche wurde bereits geplant und gespeichert (oder per Vorlage / Auto-Scheduler befuellt), aber noch **nie** fuer Mitarbeitende freigegeben.
+3. **`Geaendert - Aenderungen nicht freigegeben`:** Die Woche wurde bereits frueher freigegeben, enthaelt jedoch im aktuellen Arbeitsentwurf noch nicht freigegebene Aenderungen gegenueber dem letzten freigegebenen Stand (inkl. Zeitstempel der letzten Freigabe und Anzahl der geaenderten Zellen).
+4. **`Freigegeben`:** Der aktuelle Arbeitsentwurf stimmt zu 100 % mit dem fuer Mitarbeitende freigegebenen Stand ueberein (inkl. Freigabe-Zeitstempel).
+
+### Aktion 1: "Woche speichern" (privater Arbeitsentwurf - ZERO Benachrichtigungen)
+
+- **Speichert ausschliesslich im Arbeitsentwurf:** Ein Klick auf **"Woche speichern"** (sowie Vorlagen, wiederkehrende Muster, Rotationen, Auto-Scheduler-"Entwurf uebernehmen" und "Rest automatisch ergaenzen") speichert die Planung **nur** im internen Arbeitsentwurf der Woche. Der zuletzt freigegebene Stand fuer Mitarbeitende bleibt davon vollstaendig unberuehrt.
+- **Keine Benachrichtigungen und keine E-Mails:** Beim Speichern eines Entwurfs werden **weder** In-App-Benachrichtigungen (Glocke) **noch** E-Mails an Mitarbeitende versendet. Die Bestaetigungsmeldung weist ausdruecklich darauf hin (`"Entwurf gespeichert (noch nicht fuer Mitarbeitende freigegeben)."` bzw. `"Aenderungen als Entwurf gespeichert (noch nicht freigegeben)."`).
+- **Zellen-genaue Hervorhebung unveroeffentlichter Aenderungen:** In der Wochenmatrix werden alle Zellen, die noch nicht freigegeben wurden, unmittelbar visuell hervorgehoben (dezent amberfarbene Markierung + Indikator-Punkt und zuganglicher Tooltip):
+  - In einer **`Entwurf`**-Woche markiert das System jede geplante Zelle als **`Entwurf`**.
+  - In einer **`Geaendert`**-Woche markiert das System **exakt diejenigen einzelnen Zellen** (und ggf. Einrichtungs-Tageshinweise), die vom letzten freigegebenen Stand abweichen (hinzugefuegte, geaenderte oder entfernte Schichten/Notizen/Ereignisse) als **`Geaendert`** - bereits waehrend der Live-Bearbeitung noch vor dem naechsten Speichern.
+
+### Strikte Sichtbarkeitstrennung fuer Mitarbeitende, Berichte & Kiosk
+
+- **Planerinnen, Leitung, Traeger & Administration** arbeiten stets im aktuellen **Arbeitsentwurf** und sehen sofort den Wochen-Status sowie alle unveroeffentlichten Zellen-Differenzen.
+- **Mitarbeitende (`ROLE_MITARBEITER`)** sehen im Wochenplan (`/schedule`), im Bereichs-/Etagenplan (`/reports/areas`), im persoenlichen Einsatzplan (`/reports/employee-schedule`), in der eigenen Monats-Zeiterfassung, auf dem Heute-Dashboard, in der persoenlichen Stempeluhr (`/time-tracking`) sowie am **Einrichtungs-Kiosk (`/kiosk/{facilityId}/punch` inkl. "Heute & Naechster Dienst")** ausnahmslos den **zuletzt freigegebenen Stand**:
+  - Wurde eine Woche noch nie freigegeben (`Entwurf`), sehen Mitarbeitende keinerlei Entwurfsschichten, sondern den ruhigen Hinweis: **`"Fuer diese Woche wurde noch kein Dienstplan freigegeben."`**
+  - Wurde eine bereits freigegebene Woche spaeter im Entwurf bearbeitet (`Geaendert`), sehen Mitarbeitende und Kiosk so lange weiterhin verlaesslich den **bisherigen freigegebenen Stand**, bis die Planerin die Aenderungen ueber **"Freigeben & Benachrichtigen"** offiziell freigibt.
+  - Genehmigte **Abwesenheitsantraege**, **Krankmeldungen**, freigegebene **Diensttausche / Zeitanpassungen**, **Mitarbeiter-Selbsteintragungen** (`/my-events`) sowie **Zeiterfassungs-Bemerkungen** auf bereits freigegebenen Wochen werden direkt punktgenau auch im freigegebenen Stand nachgefuehrt, sodass bestaetigte Aenderungen sofort wirksam bleiben, ohne andere unveroeffentlichte Entwurfszellen versehentlich mitzuveroeffentlichen.
+
+### Aktion 2: "Freigeben & Benachrichtigen" (Freigabe, Diff-Benachrichtigungen & 1-zu-1-E-Mails)
+
+Sobald eine Kalenderwoche vollstaendig geplant (oder nachbearbeitet) und geprueft ist, klicke in der Wochenmatrix auf **"Freigeben & Benachrichtigen"**. Direkt neben dem Button sowie prominent im Bestaetigungsdialog zeigt ein gut sichtbarer Hinweis-Badge den aktuell fuer diese Einrichtung aktiven Versandumfang (z. B. **`Versandumfang: Eigener Bereich / Etage (Kolleginnen anonymisiert, Einzel-E-Mails)`**), sodass Planerinnen vor dem Ausloesen jederzeit exakt sehen, was versendet wird:
+
+- **Einfrieren & Freischalten:** Mit der Bestaetigung wird der aktuelle Arbeitsentwurf als neuer freigegebener Stand der Woche uebernommen, der Status wechselt sofort auf **`Freigegeben`**, alle Entwurfs-/Aenderungs-Markierungen in der Matrix verschwinden und alle Mitarbeitenden sowie der Stempeluhr-Kiosk sehen ab diesem Moment sofort den neuen Stand.
+- **Erst-Freigabe vs. erneute Freigabe nach Aenderungen (Diff-aware):**
+  - **Erst-Freigabe (`Entwurf -> Freigegeben`):** Alle aktiven, verknuepften Mitarbeitenden der Einrichtung erhalten eine In-App-Benachrichtigung (`"Dienstplan KW XX/YYYY freigegeben"`) in ihrer Glocke (`/notifications`) sowie - bei aktivem Mail-Ausgang, aktiviertem Trigger `schedule_publish`, gueltiger nicht-fiktiver Adresse und persoenlichem Opt-In unter `/account/security` - ihre individuelle 1-zu-1-Dienstplan-E-Mail im konfigurierten Versandumfang.
+  - **Erneute Freigabe nach Aenderungen (`Geaendert -> Freigegeben`):** Das System ermittelt fuer jede Mitarbeiterin die exakten Tages-Differenzen gegenueber dem **vorherigen freigegebenen Stand** (z. B. `Di: 08:00-15:00 -> 10:00-17:00`). Nur Mitarbeitende, deren eigener Plan sich tatsaechlich geaendert hat, erhalten eine praezise Aenderungs-Benachrichtigung (`"Dein Dienstplan wurde geaendert"`) in der Glocke. Beim E-Mail-Versand erhalten im Standard-Umfang **`Nur eigener Dienstplan`** ausschliesslich die von Aenderungen betroffenen, berechtigten Mitarbeitenden eine Aenderungs-E-Mail mit konkreter Zusammenfassung; in den Team-Umfaengen **`Eigener Bereich`** bzw. **`Gesamte Einrichtung`** erhalten berechtigte Opt-In-Empfaengerinnen der betroffenen Bereiche bzw. Einrichtung den aktualisierten Teamplan (inkl. persoenlicher Aenderungs-Zusammenfassung, falls der eigene Plan betroffen war).
+- **Schutz vor Doppelversand (No-Op-Guard):** Befindet sich die Woche bereits im Status **`Freigegeben`** ohne unveroeffentlichte Aenderungen, verhindert das System versehentliche Doppel-Benachrichtigungen mit dem Hinweis **`"Aktueller Stand bereits freigegeben - keine unveroeffentlichten Aenderungen vorhanden."`**. Fuer Ausnahmefaelle (z. B. nach Aenderung der E-Mail-Einstellungen) steht im Dialog eine bewusst unmarkierte Checkbox **`"Aktuellen freigegebenen Stand trotzdem erneut benachrichtigen / versenden"`** bereit.
+- **Strikte 1-zu-1-Einzel-E-Mail-Privatsphaere (staerker als BCC):** Deaktivierte oder abgelaufene Konten erhalten niemals Benachrichtigungen oder E-Mails. Fuer jede empfangsberechtigte Person versendet das System **eine eigene 1-zu-1-Einzel-E-Mail** mit ausschliesslich dieser einen Adresse im `To:`-Feld (ohne `Cc:`, ohne `Bcc:`, ohne Sammelverteiler). Keine Kollegin sieht jemals die E-Mail-Adresse einer anderen Person - weder in den Mail-Headern noch im HTML- oder Textteil.
+- **Die drei konfigurierbaren Versandumfaenge** (zentral als Traeger-Standard unter `/carriers` mit optionaler Einrichtungs-Abweichung bzw. Traeger-Sperre unter `/facilities/{id}/settings`):
+  1. **`Nur eigener Dienstplan (Datenschutz-Standard)`** _(Voreinstellung)_: Die E-Mail enthaelt ausschliesslich die eigenen geplanten Schichten (alle Zeitbloecke Block 1, Block 2, Block 3+ sowie ggf. Samstag/Sonntag), eigenen Tagesnotizen, eigenen oeffentlichen Tagesereignisse und Einrichtungs-Tageshinweise. Es werden keinerlei Daten von Kolleginnen enthalten.
+  2. **`Eigener Bereich / Etage (Kolleginnen nur mit Kurznamen)`:** Oben stehen hervorgehoben die eigenen persoenlichen Dienstzeiten; darunter folgt eine kompakte Wochenuebersicht aller aktiven Mitarbeitenden desselben Stammbereichs (`Mo-Fr`, sowie `Sa/So` ausschliesslich dann, wenn die Woche Wochenend-Eintraege enthaelt). Ist einer Person kein Stammbereich zugeordnet, faellt das System datenschutzsicher automatisch auf `"Nur eigener Dienstplan"` zurueck, ohne andere Bereiche offenzulegen.
+  3. **`Gesamte Einrichtung (alle Bereiche, Kolleginnen nur mit Kurznamen)`:** Oben stehen die eigenen persoenlichen Dienstzeiten; darunter folgt eine nach Bereichen/Etagen gruppierte, kompakte Wochenuebersicht aller aktiven Mitarbeitenden der Einrichtung (inkl. Gruppe `"Ohne Bereich"`, falls vorhanden; `Mo-Fr` plus `Sa/So` nur bei vorhandenen Wochenend-Eintraegen).
+- **Harte DSGVO-Maskierungsregeln fuer alle Kolleginnen-Zeilen (in HTML- und Reintext-Teil identisch):**
+  - **Name:** Ausschliesslich der oeffentliche Kurz-/Rufname (`shortName`, Fallback `displayName`) - niemals voller Rechtsname bei gesetztem Kurznamen, niemals Personalnummer, E-Mail-Adresse, Geburtsdatum oder Vertragsstunden.
+  - **Sichtbare Inhalte:** Ausschliesslich geplante Arbeitszeitfenster (z. B. `07:30-15:30`, mehrere Bloecke sauber getrennt) sowie rein operative Bereichs-Wechsel (`Springen -> Etage 2`).
+  - **Streng entfernt / neutralisiert:** Saemtliche Krankheits- und sensiblen Abwesenheitscodes (`K`, `KK`, `KA`, `KO`, `BU`, `Krank`, `Kind krank`, `Kur`, `Beschaeftigungsverbot` usw.) **sowie** regulaere Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Frei`, `Fortbildung` usw.) erscheinen einheitlich und neutral als **`Abwesend`** (bzw. **`-`** ohne Eintrag) - niemand kann Urlaub, Krankheit, AZV oder Fortbildung einer Kollegin unterscheiden. Alle privaten Tagesnotizen, Zeiterfassungs-Bemerkungen (`timesheetRemarkOverride`), MPA-/Privatnotizen sowie saemtliche Stunden-, Ueberstunden-, Urlaubs-, AZV-, RT- und Gutschrift-Salden der Kolleginnen werden vollstaendig entfernt.
+
+---
+
+## 5. Diensttausch ("Tauschen") & "Zeit anpassen"
 
 ### Diensttausch und Zeitanpassung (`/facilities/{facilityId}/schedule/changes`)
 
@@ -129,25 +179,10 @@ Im Datenbank-Modus stehen Mitarbeitenden direkt im Wochenplan zwei Aktions-Butto
   1. Mitarbeitende waehlen den eigenen Dienst und die gewuenschte Tauschpartnerin / den Tauschpartner aus.
   2. Die angefragte Person erhaelt eine Meldung in der Benachrichtigungs-Glocke (und optional per E-Mail) und kann den Tausch unter `/facilities/{facilityId}/schedule/changes` **annehmen** oder **ablehnen**.
   3. Erst nach Partner-Zustimmung landet der Vorgang bei Einrichtungsleitung bzw. Planer zur finalen **Freigabe**. Dabei prueft das System sofort, ob durch den Tausch eine Besetzungsregel verletzt wuerde, und zeigt ggf. eine deutliche Warnung an.
-  4. Mit der Freigabe werden beide Schichten automatisch im Wochenplan aktualisiert.
+  4. Mit der Freigabe werden beide Schichten automatisch im Wochenplan (und bei bereits freigegebenen Wochen auch direkt im freigegebenen Stand) aktualisiert.
 - **"Zeit anpassen" / Krankheitsvertretung / Schichtverlaengerung:**
   - Mitarbeitende koennen eine konkrete Aenderung ihrer geplanten Dienstzeit beantragen (z. B. 30 Minuten frueher beginnen und enden).
   - Leitung oder Planer pruefen die Besetzungs-Auswirkung und genehmigen oder lehnen mit Begruendung ab.
-
-### "Fertigstellen & Senden" (konfigurierbarer Versandumfang & 1-zu-1-Datenschutz)
-
-Sobald eine Kalenderwoche vollstaendig geplant und gespeichert ist, klicke in der Wochenmatrix auf **"Fertigstellen & Senden"**. Direkt neben dem Button sowie prominent im Bestaetigungsdialog zeigt ein gut sichtbarer Hinweis-Badge den aktuell fuer diese Einrichtung aktiven Versandumfang (z. B. **`Versandumfang: Eigener Bereich / Etage (Kolleginnen anonymisiert, Einzel-E-Mails)`**), sodass Planerinnen vor dem Ausloesen jederzeit exakt sehen, was versendet wird:
-
-- **In-App-Benachrichtigung (Glocke):** Alle aktiven, verknuepften Mitarbeitenden des Planungsbereichs erhalten automatisch eine Meldung in ihrer In-App-Glocke (`/notifications`) mit direktem Link auf die freigegebene Woche. Deaktivierte oder abgelaufene Konten erhalten keine Benachrichtigungen und keine E-Mails.
-- **Strikte 1-zu-1-Einzel-E-Mail-Privatsphaere (staerker als BCC):** Bei aktivem E-Mail-Ausgang, aktiviertem Ausloeser `schedule_publish`, gueltiger nicht-fiktiver Adresse und persoenlichem Opt-In unter `/account/security` versendet das System fuer jede empfangsberechtigte Person **eine eigene 1-zu-1-Einzel-E-Mail** mit ausschliesslich dieser einen Adresse im `To:`-Feld (ohne `Cc:`, ohne `Bcc:`, ohne Sammelverteiler). Keine Kollegin sieht jemals die E-Mail-Adresse einer anderen Person - weder in den Mail-Headern noch im HTML- oder Textteil.
-- **Die drei konfigurierbaren Versandumfaenge** (zentral als Traeger-Standard unter `/carriers` mit optionaler Einrichtungs-Abweichung bzw. Traeger-Sperre unter `/facilities/{id}/settings`):
-  1. **`Nur eigener Dienstplan (Datenschutz-Standard)`** _(Voreinstellung)_: Die E-Mail enthaelt ausschliesslich die eigenen geplanten Schichten (alle Zeitbloecke Block 1, Block 2, Block 3+ sowie ggf. Samstag/Sonntag), eigenen Tagesnotizen, eigenen oeffentlichen Tagesereignisse und Einrichtungs-Tageshinweise. Es werden keinerlei Daten von Kolleginnen enthalten.
-  2. **`Eigener Bereich / Etage (Kolleginnen nur mit Kurznamen)`:** Oben stehen hervorgehoben die eigenen persoenlichen Dienstzeiten; darunter folgt eine kompakte Wochenuebersicht aller aktiven Mitarbeitenden desselben Stammbereichs (`Mo-Fr`, sowie `Sa/So` ausschliesslich dann, wenn die Woche Wochenend-Eintraege enthaelt). Ist einer Person kein Stammbereich zugeordnet, faellt das System datenschutzsicher automatisch auf `"Nur eigener Dienstplan"` zurueck, ohne andere Bereiche offenzulegen.
-  3. **`Gesamte Einrichtung (alle Bereiche, Kolleginnen nur mit Kurznamen)`:** Oben stehen die eigenen persoenlichen Dienstzeiten; darunter folgt eine nach Bereichen/Etagen gruppierte, kompakte Wochenuebersicht aller aktiven Mitarbeitenden der Einrichtung (inkl. Gruppe `"Ohne Bereich"`, falls vorhanden; `Mo-Fr` plus `Sa/So` nur bei vorhandenen Wochenend-Eintraegen).
-- **Harte DSGVO-Maskierungsregeln fuer alle Kolleginnen-Zeilen (in HTML- und Reintext-Teil identisch):**
-  - **Name:** Ausschliesslich der oeffentliche Kurz-/Rufname (`shortName`, Fallback `displayName`) - niemals voller Rechtsname bei gesetztem Kurznamen, niemals Personalnummer, E-Mail-Adresse, Geburtsdatum oder Vertragsstunden.
-  - **Sichtbare Inhalte:** Ausschliesslich geplante Arbeitszeitfenster (z. B. `07:30-15:30`, mehrere Bloecke sauber getrennt) sowie rein operative Bereichs-Wechsel (`Springen -> Etage 2`).
-  - **Streng entfernt / neutralisiert:** Saemtliche Krankheits- und sensiblen Abwesenheitscodes (`K`, `KK`, `KA`, `KO`, `BU`, `Krank`, `Kind krank`, `Kur`, `Beschaeftigungsverbot` usw.) **sowie** regulaere Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Frei`, `Fortbildung` usw.) erscheinen einheitlich und neutral als **`Abwesend`** (bzw. **`-`** ohne Eintrag) - niemand kann Urlaub, Krankheit, AZV oder Fortbildung einer Kollegin unterscheiden. Alle privaten Tagesnotizen, Zeiterfassungs-Bemerkungen (`timesheetRemarkOverride`), MPA-/Privatnotizen sowie saemtliche Stunden-, Ueberstunden-, Urlaubs-, AZV-, RT- und Gutschrift-Salden der Kolleginnen werden vollstaendig entfernt.
 
 ---
 

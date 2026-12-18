@@ -7,6 +7,7 @@ namespace App\StaffManagement\Application\DeleteStaffMember;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
@@ -54,6 +55,17 @@ final readonly class DeleteStaffMemberHandler
                     $week->employeeRows,
                     static fn (EmployeeWeekRecord $row): bool => !$row->staffId->equals($command->staffId),
                 )),
+                publishedAt: $week->publishedAt,
+                publishedByUserId: $week->publishedByUserId,
+                publishedSnapshot: $week->publishedSnapshot !== null
+                    ? new PublishedWeekSnapshot(
+                        facilityDayNotices: $week->publishedSnapshot->facilityDayNotices,
+                        employeeRows: array_values(array_filter(
+                            $week->publishedSnapshot->employeeRows,
+                            static fn (EmployeeWeekRecord $row): bool => !$row->staffId->equals($command->staffId),
+                        )),
+                    )
+                    : null,
             ),
             $snapshot->weeks,
         );

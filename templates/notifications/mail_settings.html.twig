@@ -30,7 +30,7 @@
                     text: 'Aufloesungsreihenfolge: 1. Aktiver Einrichtungs-Ausgang (ueberschreibt Traeger), 2. Aktiver Traeger-Ausgang (Standard fuer alle Einrichtungen des Traegers), 3. Globaler System-Fallback (nur wenn vom Superadmin aktiviert und freigegeben). Ist keine Stufe aktiv, bleibt der E-Mail-Versand sauber deaktiviert.'
                 } only %}
             </h2>
-            <div class="badge-group">
+            <div class="badge-group" data-mail-status-badges>
                 {% if effectiveStatus.enabled %}
                     {% if effectiveStatus.effectiveScope.value == 'facility' %}
                         <span class="badge badge-success-soft">Eigener Einrichtungs-Ausgang aktiv</span>
@@ -41,7 +41,14 @@
                             <span class="badge badge-success-soft">Eigener Traeger-Ausgang aktiv</span>
                         {% endif %}
                     {% elseif effectiveStatus.effectiveScope.value == 'global_fallback' %}
-                        <span class="badge badge-info">Nutzt globalen Fallback</span>
+                        {% if scopeType.value == 'global_fallback' %}
+                            <span class="badge badge-success-soft">Globaler E-Mail-Ausgang aktiv</span>
+                            {% if effectiveStatus.globalFallbackAllowed %}
+                                <span class="badge badge-info">Fallback fuer Traeger/Einrichtungen erlaubt</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="badge badge-info">Nutzt globalen Fallback</span>
+                        {% endif %}
                     {% endif %}
                     <span class="badge badge-muted">{{ effectiveStatus.driver.label }}</span>
                 {% else %}
@@ -60,11 +67,23 @@
                     | <strong>Absender:</strong> <code>{{ effectiveStatus.fromEmail }}</code>
                     | <strong>Treiber:</strong> {{ effectiveStatus.driver.label }}
                 </p>
+                {% if scopeType.value == 'global_fallback' and not effectiveStatus.globalFallbackAllowed %}
+                    <p class="text-muted">
+                        Der globale E-Mail-Ausgang ist konfiguriert und aktiv, der Fallback fuer Traeger und Einrichtungen ist jedoch gesperrt. Traeger und Einrichtungen ohne eigene Konfiguration versenden aktuell keine E-Mails.
+                    </p>
+                {% endif %}
             {% else %}
                 <p class="text-muted">
-                    Aktuell ist fuer diese Ebene kein aktiver E-Mail-Ausgang wirksam.
-                    {% if not effectiveStatus.globalFallbackAllowed %}
-                        Der globale System-Fallback wurde vom Superadmin deaktiviert - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
+                    {% if scopeType.value == 'global_fallback' %}
+                        Der globale E-Mail-Ausgang ist aktuell deaktiviert.
+                        {% if not effectiveStatus.globalFallbackAllowed %}
+                            Zusaetzlich ist der globale System-Fallback fuer Traeger und Einrichtungen gesperrt.
+                        {% endif %}
+                    {% else %}
+                        Aktuell ist fuer diese Ebene kein aktiver E-Mail-Ausgang wirksam.
+                        {% if not effectiveStatus.globalFallbackAllowed %}
+                            Der globale System-Fallback wurde vom Superadmin deaktiviert - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
+                        {% endif %}
                     {% endif %}
                 </p>
             {% endif %}

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\SharedKernel\Domain;
 
 /**
- * Configures the email content scope when publishing a weekly schedule via "Fertigstellen & Senden".
+ * Configures the email content scope when publishing a weekly schedule via "Freigeben & Benachrichtigen".
  *
  * Privacy-by-design defaults:
  * - OwnOnly is the default scope so employees receive strictly their own shifts unless opted-in to wider visibility.

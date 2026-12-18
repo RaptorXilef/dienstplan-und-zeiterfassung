@@ -193,7 +193,7 @@
                         </div>
 
                         <p class="text-muted">
-                            Aktiver Versandumfang bei "Fertigstellen &amp; Senden":
+                            Aktiver Versandumfang bei "Freigeben &amp; Benachrichtigen":
                             <strong>{{ effectiveEmailScope.label }}</strong>
                             {% if allowFacilityEmailScopeOverride and facilityEmailScopeOverride is not null %}
                                 <span class="badge">Einrichtungs-Abweichung</span>
@@ -208,10 +208,10 @@
                             <input type="hidden" name="schedule_publish_email_scope_present" value="1">
                             <div class="form-field">
                                 <label for="settings-schedule-publish-email-scope" class="label-with-tip">
-                                    <span>Versandumfang bei "Fertigstellen &amp; Senden"</span>
+                                    <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
                                     {% include '_partials/_info_tip.html.twig' with {
                                         id: 'settings-schedule-publish-email-scope-tip',
-                                        label: 'Versandumfang bei Fertigstellen & Senden',
+                                        label: 'Versandumfang bei Freigeben & Benachrichtigen',
                                         text: 'Steuert, ob Mitarbeitende mit aktivem E-Mail-Opt-In beim Veroeffentlichen des Wochenplans nur ihren eigenen Dienstplan, zusaetzlich ihren Bereich / ihre Etage oder die gesamte Einrichtung erhalten. Alle E-Mails werden strikt einzeln (1-zu-1) versendet; Kolleginnen erscheinen nur mit Kurznamen, ohne Salden, ohne private Notizen und bei allen Abwesenheiten neutral als "Abwesend".'
                                     } only %}
                                 </label>

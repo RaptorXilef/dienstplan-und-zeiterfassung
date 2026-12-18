@@ -39,6 +39,7 @@ final readonly class AreaScheduleView
         public array $availableYears = [],
         public bool $hasWeekendEntries = false,
         public bool $showWeekend = false,
+        public bool $isWeekPublishedForViewer = true,
     ) {
     }
 }

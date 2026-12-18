@@ -938,6 +938,34 @@ export function initScheduleMatrix(root: HTMLElement): void {
       cell.classList.toggle('schedule-cell-external', dayDto.isExternalWorkDay);
       cell.dataset.dayEvents = JSON.stringify(dayDto.dayEvents);
       renderCellDayEventPills(cell, dayDto.dayEvents);
+
+      const diffKind = dayDto.unpublishedDiffKind ?? null;
+      cell.classList.toggle('cell-unpublished-draft', diffKind === 'draft');
+      cell.classList.toggle('cell-unpublished-change', diffKind === 'changed');
+      if (diffKind) {
+        cell.dataset.unpublishedDiff = diffKind;
+        if (dayDto.unpublishedDiffTooltip) {
+          cell.title = dayDto.unpublishedDiffTooltip;
+        }
+      } else {
+        delete cell.dataset.unpublishedDiff;
+        cell.removeAttribute('title');
+      }
+
+      const indicator = cell.querySelector<HTMLElement>('[data-unpublished-indicator]');
+      const indicatorLabel = cell.querySelector<HTMLElement>('[data-unpublished-indicator-label]');
+      if (indicator) {
+        indicator.hidden = diffKind === null;
+        indicator.dataset.kind = diffKind ?? '';
+        if (dayDto.unpublishedDiffTooltip) {
+          indicator.title = dayDto.unpublishedDiffTooltip;
+        } else {
+          indicator.removeAttribute('title');
+        }
+        if (indicatorLabel) {
+          indicatorLabel.textContent = diffKind === 'draft' ? 'Entwurf' : diffKind === 'changed' ? 'Geaendert' : '';
+        }
+      }
     }
 
     // Live remaining / over-planned weekly hours badge
@@ -1265,6 +1293,52 @@ export function initScheduleMatrix(root: HTMLElement): void {
     }
   }
 
+  function syncPublicationUi(schedule: WeekScheduleDto): void {
+    const status = schedule.publicationStatus;
+    if (!status) {
+      return;
+    }
+
+    const badge = root.querySelector<HTMLElement>('[data-week-publication-badge]');
+    if (badge) {
+      badge.dataset.status = status;
+      const baseLabel = schedule.publicationStatusLabel ?? status;
+      badge.textContent =
+        status === 'published' && schedule.publishedAtFormatted
+          ? `${baseLabel} (${schedule.publishedAtFormatted})`
+          : baseLabel;
+    }
+
+    const countEl = root.querySelector<HTMLElement>('[data-unpublished-cell-count]');
+    if (countEl) {
+      const count = schedule.unpublishedCellCount ?? 0;
+      countEl.hidden = count <= 0;
+      countEl.textContent = count > 0 ? `${count} unveroeffentlichte Zelle(n) markiert` : '';
+    }
+
+    const changedNoticeSet = new Set(schedule.changedNoticeDays ?? []);
+    const noticeCells = root.querySelectorAll<HTMLElement>('[data-notice-cell-day]');
+    for (const noticeCell of noticeCells) {
+      const dayNum = Number.parseInt(noticeCell.dataset.noticeCellDay ?? '0', 10);
+      const isChanged = changedNoticeSet.has(dayNum);
+      noticeCell.classList.toggle('cell-unpublished-draft', isChanged && status === 'draft');
+      noticeCell.classList.toggle('cell-unpublished-change', isChanged && status !== 'draft');
+    }
+
+    const alreadyReleasedNotice = document.querySelector<HTMLElement>('[data-publish-already-released-notice]');
+    if (alreadyReleasedNotice) {
+      alreadyReleasedNotice.hidden = status !== 'published';
+    }
+    const forceResendWrap = document.querySelector<HTMLElement>('[data-publish-force-resend-wrap]');
+    if (forceResendWrap) {
+      forceResendWrap.hidden = status !== 'published';
+    }
+    const forceResendInput = document.querySelector<HTMLInputElement>('[data-publish-force-resend]');
+    if (forceResendInput && status !== 'published') {
+      forceResendInput.checked = false;
+    }
+  }
+
   function applyScheduleResponse(schedule: WeekScheduleDto): void {
     if (schedule.hasWeekendEntries !== undefined) {
       hasServerWeekendEntries = schedule.hasWeekendEntries;
@@ -1275,6 +1349,7 @@ export function initScheduleMatrix(root: HTMLElement): void {
     for (const rowDto of schedule.rows) {
       updateRowFromServer(rowDto);
     }
+    syncPublicationUi(schedule);
     renderCoverageReport(schedule.coverageReport);
     renderCoverageWarningBanner(schedule.coverageReport);
     syncWeekendVisibility();
@@ -1388,12 +1463,17 @@ export function initScheduleMatrix(root: HTMLElement): void {
         dirtyBanner.hidden = !typed.isDirty;
       }
 
-      showToast(
-        typed.isDirty
-          ? 'Wochenplan in der Sitzung gespeichert. Bitte .zip-Arbeitsdatei herunterladen.'
-          : 'Wochenplan wurde gespeichert.',
-        'success'
-      );
+      const pubStatus = typed.schedule.publicationStatus;
+      let saveMessage = 'Entwurf gespeichert (noch nicht fuer Mitarbeitende freigegeben).';
+      if (typed.isDirty) {
+        saveMessage = 'Entwurf in der Sitzung gespeichert. Bitte .zip-Arbeitsdatei herunterladen.';
+      } else if (pubStatus === 'modified_after_publish') {
+        saveMessage = 'Aenderungen als Entwurf gespeichert (noch nicht freigegeben).';
+      } else if (pubStatus === 'published') {
+        saveMessage = 'Wochenplan gespeichert (aktueller Stand entspricht der Freigabe).';
+      }
+
+      showToast(saveMessage, 'success');
     } catch {
       setStatus('error', 'Verbindungsfehler');
       showToast('Verbindungsfehler beim Speichern des Wochenplans.', 'error');

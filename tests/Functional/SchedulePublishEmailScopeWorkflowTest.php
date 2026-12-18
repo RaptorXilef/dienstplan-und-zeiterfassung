@@ -174,7 +174,7 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
             $weekCrawler->text(),
         );
 
-        $this->client->submit($weekCrawler->selectButton('Jetzt veroeffentlichen & senden')->form());
+        $this->client->submit($weekCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
         self::assertResponseRedirects();
 
         self::assertCount(0, $this->findNotificationsForUser($userA3Deactivated->getIdString()));
@@ -226,7 +226,11 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
             'Versandumfang: Eigener Bereich / Etage (Kolleginnen anonymisiert, Einzel-E-Mails)',
             $weekCrawler2->text(),
         );
-        $this->client->submit($weekCrawler2->selectButton('Jetzt veroeffentlichen & senden')->form());
+        $publishForm2 = $weekCrawler2->selectButton('Jetzt freigeben & benachrichtigen')->form();
+        $forceResend2 = $publishForm2->get('force_resend');
+        self::assertInstanceOf(ChoiceFormField::class, $forceResend2);
+        $forceResend2->tick();
+        $this->client->submit($publishForm2);
         self::assertResponseRedirects();
 
         $ownAreaEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());
@@ -271,7 +275,11 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
             'Versandumfang: Gesamte Einrichtung (Kolleginnen anonymisiert, Einzel-E-Mails)',
             $weekCrawler3->text(),
         );
-        $this->client->submit($weekCrawler3->selectButton('Jetzt veroeffentlichen & senden')->form());
+        $publishForm3 = $weekCrawler3->selectButton('Jetzt freigeben & benachrichtigen')->form();
+        $forceResend3 = $publishForm3->get('force_resend');
+        self::assertInstanceOf(ChoiceFormField::class, $forceResend3);
+        $forceResend3->tick();
+        $this->client->submit($publishForm3);
         self::assertResponseRedirects();
 
         $entireFacilityEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());
@@ -344,7 +352,11 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
             'Versandumfang: Nur eigener Dienstplan (Einzel-E-Mails)',
             $weekCrawler4->text(),
         );
-        $this->client->submit($weekCrawler4->selectButton('Jetzt veroeffentlichen & senden')->form());
+        $publishForm4 = $weekCrawler4->selectButton('Jetzt freigeben & benachrichtigen')->form();
+        $forceResend4 = $publishForm4->get('force_resend');
+        self::assertInstanceOf(ChoiceFormField::class, $forceResend4);
+        $forceResend4->tick();
+        $this->client->submit($publishForm4);
         self::assertResponseRedirects();
 
         $lockedEmails = $this->indexMessagesByRecipient(CapturingMailSender::capturedMessages());

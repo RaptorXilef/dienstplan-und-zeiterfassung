@@ -5,11 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\SaveWeekSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
-use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
-use App\Contracts\Notifications\NotificationDispatcherInterface;
-use App\Contracts\Notifications\NotificationDispatchItem;
-use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventTemplateRecord;
@@ -31,7 +26,6 @@ use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
 use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
 use App\ShiftPlanning\Domain\DailyShiftDraft;
-use App\ShiftPlanning\Domain\EmployeeWeekChangeDetector;
 use App\ShiftPlanning\Domain\EmployeeWeekDraft;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
 use App\ShiftPlanning\Domain\ShiftValidator;
@@ -46,9 +40,6 @@ final readonly class SaveWeekScheduleHandler
         private ?IdGeneratorInterface $idGenerator = null,
         private DayEventInputParser $dayEventParser = new DayEventInputParser(),
         private ShiftValidator $shiftValidator = new ShiftValidator(),
-        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
-        private ?NotificationDispatcherInterface $notificationDispatcher = null,
-        private EmployeeWeekChangeDetector $changeDetector = new EmployeeWeekChangeDetector(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
     ) {
@@ -171,26 +162,25 @@ final readonly class SaveWeekScheduleHandler
             }
         }
 
-        $updatedWeekRecord = new WeekScheduleRecord(
-            weekNumber: $command->weekNumber,
-            facilityDayNotices: $updatedNotices,
-            employeeRows: array_values($updatedRowsByStaffId),
-        );
+        // Strictly save into the working draft only, preserving any existing published snapshot.
+        // Never dispatches employee notifications or emails; release happens exclusively via PublishWeekScheduleHandler.
+        $updatedWeekRecord = $existingWeek !== null
+            ? $existingWeek->withDraftContent(
+                facilityDayNotices: $updatedNotices,
+                employeeRows: array_values($updatedRowsByStaffId),
+            )
+            : new WeekScheduleRecord(
+                weekNumber: $command->weekNumber,
+                facilityDayNotices: $updatedNotices,
+                employeeRows: array_values($updatedRowsByStaffId),
+            );
 
-        if ($updatedNotices !== [] || $updatedRowsByStaffId !== []) {
+        if ($updatedNotices !== [] || $updatedRowsByStaffId !== [] || $updatedWeekRecord->isPublished()) {
             $updatedWeeks[] = $updatedWeekRecord;
         }
 
         $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
         $this->workspaceRepository->save($updatedSnapshot);
-
-        if ($facility->storageMode === FacilityStorageMode::Database) {
-            $this->dispatchOwnScheduleChangeNotifications(
-                command: $command,
-                previousWeek: $existingWeek,
-                updatedWeek: $updatedWeekRecord,
-            );
-        }
 
         $isDirty = $this->workspaceRepository->isDirty($command->facilityId, $command->year);
         $snapshotsByYear = $resolved['snapshotsByYear'];
@@ -211,66 +201,6 @@ final readonly class SaveWeekScheduleHandler
         );
 
         return new SaveWeekScheduleResult($view, $isDirty);
-    }
-
-    private function dispatchOwnScheduleChangeNotifications(
-        SaveWeekScheduleCommand $command,
-        ?WeekScheduleRecord $previousWeek,
-        WeekScheduleRecord $updatedWeek,
-    ): void {
-        if ($this->recipientLookup === null || $this->notificationDispatcher === null) {
-            return;
-        }
-
-        $actorUserId = $command->actor->getActorUserId();
-        $actionUrl = sprintf(
-            '/facilities/%s/schedule/%d/%d',
-            $command->facilityId->toString(),
-            $command->year,
-            $command->weekNumber,
-        );
-
-        /** @var array<string, true> $processedStaffIds */
-        $processedStaffIds = [];
-        /** @var list<NotificationDispatchItem> $dispatchItems */
-        $dispatchItems = [];
-
-        foreach ($command->employeeRows as $rowInput) {
-            $staffIdKey = $rowInput->staffId->toString();
-            if (isset($processedStaffIds[$staffIdKey])) {
-                continue;
-            }
-            $processedStaffIds[$staffIdKey] = true;
-
-            $summary = $this->changeDetector->detectChangeSummary($previousWeek, $updatedWeek, $rowInput->staffId);
-            if ($summary === null) {
-                continue;
-            }
-
-            $recipientUserId = $this->recipientLookup->findUserIdForLinkedStaff($command->facilityId, $rowInput->staffId);
-            if ($recipientUserId === null || $recipientUserId->equals($actorUserId)) {
-                continue;
-            }
-
-            $dispatchItems[] = new NotificationDispatchItem(
-                recipientUserId: $recipientUserId,
-                facilityId: $command->facilityId,
-                type: NotificationType::OwnScheduleChanged,
-                title: sprintf('Dienstplan KW %d/%d geaendert', $command->weekNumber, $command->year),
-                body: sprintf(
-                    '%s hat Ihren Dienstplan in KW %d/%d angepasst: %s',
-                    $command->actor->getDisplayName(),
-                    $command->weekNumber,
-                    $command->year,
-                    $summary,
-                ),
-                actionUrl: $actionUrl,
-            );
-        }
-
-        if ($dispatchItems !== []) {
-            $this->notificationDispatcher->dispatch(...$dispatchItems);
-        }
     }
 
     /**

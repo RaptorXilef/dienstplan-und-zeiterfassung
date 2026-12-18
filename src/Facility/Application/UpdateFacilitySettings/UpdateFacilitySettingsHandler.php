@@ -42,7 +42,7 @@ final readonly class UpdateFacilitySettingsHandler
             && $effectiveCarrier !== null
             && !$effectiveCarrier->allowFacilityScheduleEmailScopeOverride()
         ) {
-            throw new \InvalidArgumentException(sprintf('Der Versandumfang bei "Fertigstellen & Senden" wird verbindlich durch den Traeger vorgegeben (%s) und kann fuer diese Einrichtung nicht abweichend festgelegt werden.', $effectiveCarrier->getSchedulePublishEmailScope()->label()));
+            throw new \InvalidArgumentException(sprintf('Der Versandumfang bei "Freigeben & Benachrichtigen" wird verbindlich durch den Traeger vorgegeben (%s) und kann fuer diese Einrichtung nicht abweichend festgelegt werden.', $effectiveCarrier->getSchedulePublishEmailScope()->label()));
         }
 
         $facilityType = $this->facilityTypeRepository->findByCode($command->type);

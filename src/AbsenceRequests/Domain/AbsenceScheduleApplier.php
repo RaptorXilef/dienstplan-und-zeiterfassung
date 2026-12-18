@@ -6,6 +6,7 @@ namespace App\AbsenceRequests\Domain;
 
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -239,10 +240,41 @@ final readonly class AbsenceScheduleApplier
                 extraRowVisible: $existingRow->extraRowVisible,
             );
 
+            $updatedPublishedSnapshot = $weekRecord->publishedSnapshot;
+            if ($weekRecord->isPublished() && $weekRecord->publishedSnapshot !== null) {
+                /** @var array<string, EmployeeWeekRecord> $pubRowsByStaff */
+                $pubRowsByStaff = [];
+                foreach ($weekRecord->publishedSnapshot->employeeRows as $pubRow) {
+                    $pubRowsByStaff[$pubRow->staffId->toString()] = $pubRow;
+                }
+                $existingPubRow = $pubRowsByStaff[$staffKey] ?? new EmployeeWeekRecord(
+                    staffId: $staffId,
+                    days: [],
+                );
+                $pubDays = $existingPubRow->days;
+                foreach ($weekdays as $dayOfWeek) {
+                    $pubDays[$dayOfWeek] = $mutator($dayOfWeek, $pubDays[$dayOfWeek] ?? null);
+                }
+                ksort($pubDays);
+                $pubRowsByStaff[$staffKey] = new EmployeeWeekRecord(
+                    staffId: $staffId,
+                    days: $pubDays,
+                    weeklyWorkDaysOverride: $existingPubRow->weeklyWorkDaysOverride,
+                    extraRowVisible: $existingPubRow->extraRowVisible,
+                );
+                $updatedPublishedSnapshot = new PublishedWeekSnapshot(
+                    facilityDayNotices: $weekRecord->publishedSnapshot->facilityDayNotices,
+                    employeeRows: array_values($pubRowsByStaff),
+                );
+            }
+
             $weeksByNumber[$weekNumber] = new WeekScheduleRecord(
                 weekNumber: $weekNumber,
                 facilityDayNotices: $weekRecord->facilityDayNotices,
                 employeeRows: array_values($rowsByStaff),
+                publishedAt: $weekRecord->publishedAt,
+                publishedByUserId: $weekRecord->publishedByUserId,
+                publishedSnapshot: $updatedPublishedSnapshot,
             );
         }
 

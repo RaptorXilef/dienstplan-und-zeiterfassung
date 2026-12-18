@@ -22,6 +22,7 @@ use App\Contracts\Security\UserRole;
 use App\Notifications\Application\Mail\MailConfigurationService;
 use App\Notifications\Application\Mail\SaveMailConfigurationCommand;
 use App\Notifications\Application\Port\MailConfigurationRepositoryInterface;
+use App\Notifications\Domain\Mail\MailConfigurationResolver;
 use App\Notifications\Domain\Mail\MailTransportSettings;
 use App\Notifications\Infrastructure\Persistence\Entity\MailConfigurationEntity;
 use App\SharedKernel\Domain\CarrierId;
@@ -44,6 +45,7 @@ final class MailSettingsController extends AbstractController
         private readonly OutboundMailerPortInterface $outboundMailer,
         private readonly CarrierDirectoryInterface $carrierDirectory,
         private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly MailConfigurationResolver $mailConfigResolver = new MailConfigurationResolver(),
     ) {
     }
 
@@ -56,7 +58,11 @@ final class MailSettingsController extends AbstractController
     {
         $actor = $this->requireSuperAdmin();
         $config = $this->repository->findGlobalFallback();
-        $effectiveStatus = $this->outboundMailer->resolveEffectiveStatus(null, null);
+        $globalFallbackAllowed = $config?->isGlobalFallbackAllowed() ?? true;
+        $effectiveStatus = $this->mailConfigResolver->resolveGlobalPageStatus(
+            globalConfig: $config?->toSnapshot(),
+            globalFallbackAllowed: $globalFallbackAllowed,
+        );
 
         return $this->renderSettingsPage(
             actor: $actor,

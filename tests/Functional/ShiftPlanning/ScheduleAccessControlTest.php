@@ -97,7 +97,7 @@ final class ScheduleAccessControlTest extends DatabaseWebTestCase
         self::assertNotNull($snapshot);
 
         $workspaceRepo->save($snapshot->withWeeks([
-            new WeekScheduleRecord(
+            (new WeekScheduleRecord(
                 weekNumber: 1,
                 employeeRows: [
                     new EmployeeWeekRecord($ownStaff->id, [
@@ -109,7 +109,7 @@ final class ScheduleAccessControlTest extends DatabaseWebTestCase
                         2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 0)),
                     ]),
                 ],
-            ),
+            ))->markPublished(new \DateTimeImmutable('2026-01-01 08:00:00', new \DateTimeZone('UTC'))),
         ]));
 
         $mitarbeiter = $this->createUser(

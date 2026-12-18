@@ -202,7 +202,7 @@ final class LoadWeekScheduleHandlerTest extends TestCase
             isActive: true,
         );
 
-        $kw1 = new WeekScheduleRecord(
+        $kw1 = (new WeekScheduleRecord(
             weekNumber: 1,
             employeeRows: [
                 new EmployeeWeekRecord(
@@ -222,7 +222,7 @@ final class LoadWeekScheduleHandlerTest extends TestCase
                     ],
                 ),
             ],
-        );
+        ))->markPublished(new \DateTimeImmutable('2026-01-01 08:00:00', new \DateTimeZone('UTC')));
 
         $snapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,

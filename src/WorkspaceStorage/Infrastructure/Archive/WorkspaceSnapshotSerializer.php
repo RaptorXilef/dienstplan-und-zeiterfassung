@@ -19,6 +19,7 @@ use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\FairnessPolicyRecord;
 use App\Contracts\Workspace\InvalidWorkspaceArchiveException;
 use App\Contracts\Workspace\OvertimeCreditRecord;
+use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\RecurringPatternRecord;
 use App\Contracts\Workspace\RollingRotationRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -903,6 +904,73 @@ final readonly class WorkspaceSnapshotSerializer
     /**
      * @return array<string, mixed>
      */
+    public function publishedSnapshotToArray(PublishedWeekSnapshot $snapshot): array
+    {
+        $notices = [];
+        foreach ($snapshot->facilityDayNotices as $day => $notice) {
+            $notices[(string) $day] = $notice;
+        }
+
+        return [
+            'facility_day_notices' => $notices,
+            'employee_rows' => array_map(
+                fn (EmployeeWeekRecord $row): array => [
+                    'staff_id' => $row->staffId->toString(),
+                    'weekly_work_days_override' => $row->weeklyWorkDaysOverride,
+                    'extra_row_visible' => $row->extraRowVisible,
+                    'days' => $this->daysToArray($row->days),
+                ],
+                $snapshot->employeeRows,
+            ),
+        ];
+    }
+
+    /**
+     * @param array<mixed, mixed> $raw
+     */
+    public function publishedSnapshotFromArray(array $raw): PublishedWeekSnapshot
+    {
+        if (!array_key_exists('facility_day_notices', $raw) || !is_array($raw['facility_day_notices'])) {
+            throw new InvalidWorkspaceArchiveException('Feld "published_snapshot.facility_day_notices" muss ein Objekt/Array sein.');
+        }
+
+        $notices = [];
+        foreach ($raw['facility_day_notices'] as $dayKey => $notice) {
+            if ((!is_int($dayKey) && !ctype_digit($dayKey)) || !is_string($notice)) {
+                throw new InvalidWorkspaceArchiveException('Ungueltiger Eintrag in "published_snapshot.facility_day_notices".');
+            }
+
+            $notices[(int) $dayKey] = $notice;
+        }
+
+        $rowsRaw = $this->requireList($raw, 'employee_rows');
+        $rows = [];
+        foreach ($rowsRaw as $rowRaw) {
+            if (!is_array($rowRaw)) {
+                throw new InvalidWorkspaceArchiveException('Veroeffentlichte Mitarbeiter-Wochenzeile ist ungueltig.');
+            }
+
+            if (!array_key_exists('days', $rowRaw) || !is_array($rowRaw['days'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "days" in veroeffentlichter Wochenzeile fehlt oder ist ungueltig.');
+            }
+
+            $rows[] = new EmployeeWeekRecord(
+                staffId: StaffId::fromString($this->requireString($rowRaw, 'staff_id')),
+                days: $this->daysFromArray($rowRaw['days']),
+                weeklyWorkDaysOverride: $this->optionalInt($rowRaw, 'weekly_work_days_override'),
+                extraRowVisible: $this->optionalBool($rowRaw, 'extra_row_visible', false),
+            );
+        }
+
+        return new PublishedWeekSnapshot(
+            facilityDayNotices: $notices,
+            employeeRows: $rows,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
     private function weekToArray(WeekScheduleRecord $week): array
     {
         $notices = [];
@@ -922,6 +990,11 @@ final readonly class WorkspaceSnapshotSerializer
                 ],
                 $week->employeeRows,
             ),
+            'published_at' => $week->publishedAt?->setTimezone(new \DateTimeZone('UTC'))->format(\DateTimeInterface::ATOM),
+            'published_by_user_id' => $week->publishedByUserId,
+            'published_snapshot' => $week->publishedSnapshot !== null
+                ? $this->publishedSnapshotToArray($week->publishedSnapshot)
+                : null,
         ];
     }
 
@@ -964,10 +1037,44 @@ final readonly class WorkspaceSnapshotSerializer
             );
         }
 
+        $hasPublicationFields = array_key_exists('published_at', $weekRaw) || array_key_exists('published_snapshot', $weekRaw);
+        $publishedAt = null;
+        $publishedByUserId = null;
+        $publishedSnapshot = null;
+
+        if ($hasPublicationFields) {
+            $publishedAtRaw = $this->optionalString($weekRaw, 'published_at');
+            if ($publishedAtRaw !== null) {
+                try {
+                    $publishedAt = (new \DateTimeImmutable($publishedAtRaw))->setTimezone(new \DateTimeZone('UTC'));
+                } catch (\Exception $exception) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Ungueltiger Zeitstempel published_at in KW %d.', $weekNumber), 0, $exception);
+                }
+            }
+
+            $publishedByUserId = $this->optionalString($weekRaw, 'published_by_user_id');
+            if (array_key_exists('published_snapshot', $weekRaw) && $weekRaw['published_snapshot'] !== null) {
+                if (!is_array($weekRaw['published_snapshot'])) {
+                    throw new InvalidWorkspaceArchiveException(sprintf('Feld "published_snapshot" in KW %d muss ein Objekt oder null sein.', $weekNumber));
+                }
+                $publishedSnapshot = $this->publishedSnapshotFromArray($weekRaw['published_snapshot']);
+            }
+        } elseif ($notices !== [] || $rows !== []) {
+            // Backward compatibility: legacy .zip archives created before Milestone 14A contain live schedules without publication metadata
+            $publishedAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+            $publishedSnapshot = new PublishedWeekSnapshot(
+                facilityDayNotices: $notices,
+                employeeRows: $rows,
+            );
+        }
+
         return new WeekScheduleRecord(
             weekNumber: $weekNumber,
             facilityDayNotices: $notices,
             employeeRows: $rows,
+            publishedAt: $publishedAt,
+            publishedByUserId: $publishedByUserId,
+            publishedSnapshot: $publishedSnapshot,
         );
     }
 

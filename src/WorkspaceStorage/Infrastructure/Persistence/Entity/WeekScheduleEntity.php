@@ -33,8 +33,21 @@ class WeekScheduleEntity
     #[ORM\Column(name: 'facility_day_notices', type: Types::JSON)]
     private array $facilityDayNotices;
 
+    #[ORM\Column(name: 'published_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $publishedAt = null;
+
+    #[ORM\Column(name: 'published_by_user_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $publishedByUserId = null;
+
     /**
-     * @param array<int, string> $facilityDayNotices
+     * @var array<string, mixed>|null
+     */
+    #[ORM\Column(name: 'published_snapshot_json', type: Types::JSON, nullable: true)]
+    private ?array $publishedSnapshotJson = null;
+
+    /**
+     * @param array<int, string>        $facilityDayNotices
+     * @param array<string, mixed>|null $publishedSnapshotJson
      */
     public function __construct(
         string $id,
@@ -42,12 +55,16 @@ class WeekScheduleEntity
         int $planningYear,
         int $weekNumber,
         array $facilityDayNotices = [],
+        ?\DateTimeImmutable $publishedAt = null,
+        ?string $publishedByUserId = null,
+        ?array $publishedSnapshotJson = null,
     ) {
         $this->id = $id;
         $this->facilityId = $facilityId->toString();
         $this->planningYear = $planningYear;
         $this->weekNumber = $weekNumber;
         $this->setFacilityDayNotices($facilityDayNotices);
+        $this->setPublicationState($publishedAt, $publishedByUserId, $publishedSnapshotJson);
     }
 
     public function getIdString(): string
@@ -93,5 +110,37 @@ class WeekScheduleEntity
 
         ksort($normalized);
         $this->facilityDayNotices = $normalized;
+    }
+
+    public function getPublishedAt(): ?\DateTimeImmutable
+    {
+        return $this->publishedAt;
+    }
+
+    public function getPublishedByUserId(): ?string
+    {
+        return $this->publishedByUserId;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getPublishedSnapshotJson(): ?array
+    {
+        return $this->publishedSnapshotJson;
+    }
+
+    /**
+     * @param array<string, mixed>|null $publishedSnapshotJson
+     */
+    public function setPublicationState(
+        ?\DateTimeImmutable $publishedAt,
+        ?string $publishedByUserId,
+        ?array $publishedSnapshotJson,
+    ): void {
+        $this->publishedAt = $publishedAt?->setTimezone(new \DateTimeZone('UTC'));
+        $trimmedUserId = $publishedByUserId !== null ? trim($publishedByUserId) : null;
+        $this->publishedByUserId = ($trimmedUserId !== null && $trimmedUserId !== '') ? $trimmedUserId : null;
+        $this->publishedSnapshotJson = $publishedSnapshotJson;
     }
 }

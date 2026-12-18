@@ -49,7 +49,12 @@ final readonly class WorkspacePlannedShiftLookup implements PlannedShiftLookupIn
                 continue;
             }
 
-            foreach ($week->employeeRows as $row) {
+            $publishedWeek = $week->publishedAsWeekRecord();
+            if ($publishedWeek === null) {
+                return null;
+            }
+
+            foreach ($publishedWeek->employeeRows as $row) {
                 if (!$row->staffId->equals($staffId)) {
                     continue;
                 }
@@ -121,10 +126,15 @@ final readonly class WorkspacePlannedShiftLookup implements PlannedShiftLookupIn
             }
 
             foreach ($snapshot->weeks as $week) {
-                $weeksByYearAndNumber[$isoYear][$week->weekNumber] = $week;
-                foreach ($week->employeeRows as $row) {
+                $publishedWeek = $week->publishedAsWeekRecord();
+                if ($publishedWeek === null) {
+                    continue;
+                }
+
+                $weeksByYearAndNumber[$isoYear][$publishedWeek->weekNumber] = $publishedWeek;
+                foreach ($publishedWeek->employeeRows as $row) {
                     if ($row->staffId->equals($staffId)) {
-                        $rowsByYearAndWeek[$isoYear][$week->weekNumber] = $row;
+                        $rowsByYearAndWeek[$isoYear][$publishedWeek->weekNumber] = $row;
                         break;
                     }
                 }

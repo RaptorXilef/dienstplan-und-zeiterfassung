@@ -212,7 +212,7 @@ final class CarrierController extends AbstractController
 
         $parsed = SchedulePublishEmailScope::tryFrom($raw);
         if ($parsed === null) {
-            throw new \InvalidArgumentException('Ungueltiger Versandumfang fuer "Fertigstellen & Senden".');
+            throw new \InvalidArgumentException('Ungueltiger Versandumfang fuer "Freigeben & Benachrichtigen".');
         }
 
         return $parsed;

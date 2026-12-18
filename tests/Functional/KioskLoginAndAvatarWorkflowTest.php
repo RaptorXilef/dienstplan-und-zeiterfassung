@@ -648,7 +648,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
                 ),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: $isoWeek->week,
                     facilityDayNotices: [],
                     employeeRows: [
@@ -667,7 +667,7 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2027-01-01 08:00:00', new \DateTimeZone('UTC'))),
             ],
         ));
     }

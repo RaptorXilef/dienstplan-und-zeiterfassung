@@ -1182,7 +1182,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
                 ),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: $isoWeek->week,
                     employeeRows: [
                         new EmployeeWeekRecord(
@@ -1195,7 +1195,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2027-01-01 08:00:00', new \DateTimeZone('UTC'))),
             ],
         );
 

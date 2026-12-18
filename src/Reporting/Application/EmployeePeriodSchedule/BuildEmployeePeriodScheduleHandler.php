@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\EmployeePeriodSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -118,6 +119,8 @@ final readonly class BuildEmployeePeriodScheduleHandler
             $primaryYear,
         ]));
 
+        $publishedOnly = $query->actor->highestRole() === UserRole::Mitarbeiter;
+
         foreach ($isoYears as $isoYear) {
             $yearSnapshot = $isoYear === $primaryYear
                 ? $snapshot
@@ -127,7 +130,7 @@ final readonly class BuildEmployeePeriodScheduleHandler
                 continue;
             }
 
-            $projection = $this->projectionService->project($yearSnapshot, $areas);
+            $projection = $this->projectionService->project($yearSnapshot, $areas, publishedOnly: $publishedOnly);
             $employeeProjection = $projection->findEmployee($query->staffId);
             if ($employeeProjection === null) {
                 continue;

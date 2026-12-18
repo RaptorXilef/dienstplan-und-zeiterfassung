@@ -114,7 +114,9 @@
                     </div>
                 {% endif %}
 
-                {% if report.areaGroups is empty %}
+                {% if not report.isWeekPublishedForViewer %}
+                    <p class="text-muted">Fuer diese Woche wurde noch kein Dienstplan freigegeben.</p>
+                {% elseif report.areaGroups is empty %}
                     <p class="text-muted">Fuer die aktuelle Auswahl sind keine Bereiche oder Mitarbeitenden vorhanden.</p>
                 {% else %}
                     <div class="report-area-groups">

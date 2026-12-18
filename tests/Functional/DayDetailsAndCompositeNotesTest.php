@@ -208,6 +208,12 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         self::assertStringContainsString('W1 | Urlaub', $timesheetHtml);
         self::assertStringContainsString('Springer Mitte | Krank', $timesheetHtml);
 
+        // Release KW 10 so employees can view the published schedule and area report
+        $publishCrawler = $this->client->request('GET', $weekUrl);
+        self::assertResponseIsSuccessful();
+        $this->client->submit($publishCrawler->selectButton('Jetzt freigeben & benachrichtigen')->form());
+        self::assertResponseRedirects();
+
         // Uninvolved ROLE_MITARBEITER sees "Springer Mitte | Krank" masked completely to "Abwesend" (no context leak!)
         $this->loginUserWithMfa($colleague);
         $this->client->request('GET', $weekUrl);

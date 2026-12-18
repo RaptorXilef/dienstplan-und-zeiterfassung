@@ -418,4 +418,85 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $serializedAudit = json_encode($auditLogs[0]->getMetadata(), JSON_THROW_ON_ERROR);
         self::assertStringNotContainsString($secretPassword, $serializedAudit);
     }
+
+    public function testGlobalMailSettingsStatusCardAccuratelyReflectsActiveLockedAndDisabledStates(): void
+    {
+        $carrier = $this->createCarrier('Traeger Status Card');
+        $facility = $this->createFacility('Kita Status Card', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $superAdmin = $this->createUser('superadmin-status@example.test', 'Superadmin Status', 'Password12345!', UserRole::SuperAdmin);
+        $this->loginUserWithMfa($superAdmin);
+
+        // 1. Initially disabled -> displays "E-Mail-Versand deaktiviert"
+        $crawlerInitial = $this->client->request('GET', '/admin/mail-settings');
+        self::assertResponseIsSuccessful();
+        $initialCardText = $crawlerInitial->filter('.mail-status-card')->text();
+        self::assertStringContainsString('Aktiver Versandstatus (3-Stufen-Hierarchie)', $initialCardText);
+        self::assertStringContainsString('E-Mail-Versand deaktiviert', $initialCardText);
+        self::assertStringNotContainsString('Globaler E-Mail-Ausgang aktiv', $initialCardText);
+
+        // 2. Enable global mail (Brevo API) -> immediately flips to active showing driver & sender
+        $this->client->submit($crawlerInitial->selectButton('E-Mail-Konfiguration speichern')->form([
+            'is_active' => '1',
+            'driver' => MailDriverType::BrevoApi->value,
+            'from_email' => 'noreply@kita-verbund.org',
+            'from_name' => 'Kita Verbund',
+            'api_key' => 'xkeysib-status-test-key',
+            'trigger_notifications' => '1',
+        ]));
+        self::assertResponseRedirects('/admin/mail-settings');
+
+        $crawlerActive = $this->client->request('GET', '/admin/mail-settings');
+        self::assertResponseIsSuccessful();
+        $activeCardText = $crawlerActive->filter('.mail-status-card')->text();
+        self::assertStringContainsString('Globaler E-Mail-Ausgang aktiv', $activeCardText);
+        self::assertStringContainsString('Fallback fuer Traeger/Einrichtungen erlaubt', $activeCardText);
+        self::assertStringContainsString(MailDriverType::BrevoApi->label(), $activeCardText);
+        self::assertStringContainsString('noreply@kita-verbund.org', $activeCardText);
+        self::assertStringNotContainsString('E-Mail-Versand deaktiviert', $activeCardText);
+
+        // Carrier & Facility views inherit global fallback cleanly
+        $crawlerCarrierInherited = $this->client->request('GET', sprintf('/carriers/%s/mail-settings', $carrier->getIdString()));
+        self::assertResponseIsSuccessful();
+        $carrierInheritedText = $crawlerCarrierInherited->filter('.mail-status-card')->text();
+        self::assertStringContainsString('Nutzt globalen Fallback', $carrierInheritedText);
+        self::assertStringNotContainsString('E-Mail-Versand deaktiviert', $carrierInheritedText);
+
+        // 3. Lock global fallback for carriers/facilities -> /admin/mail-settings STILL shows active global config + locked badge,
+        //    while carrier/facility views accurately show "E-Mail-Versand deaktiviert" + locked badge!
+        $toggleForm = $crawlerActive->selectButton('Fallback-Richtlinie speichern')->form();
+        $toggleField = $toggleForm->get('global_fallback_allowed');
+        self::assertInstanceOf(ChoiceFormField::class, $toggleField);
+        $toggleField->untick();
+        $this->client->submit($toggleForm);
+        self::assertResponseRedirects('/admin/mail-settings');
+
+        $crawlerActiveLocked = $this->client->request('GET', '/admin/mail-settings');
+        self::assertResponseIsSuccessful();
+        $activeLockedText = $crawlerActiveLocked->filter('.mail-status-card')->text();
+        self::assertStringContainsString('Globaler E-Mail-Ausgang aktiv', $activeLockedText);
+        self::assertStringContainsString('Globaler Fallback durch Superadmin gesperrt', $activeLockedText);
+        self::assertStringContainsString(MailDriverType::BrevoApi->label(), $activeLockedText);
+        self::assertStringContainsString('noreply@kita-verbund.org', $activeLockedText);
+        self::assertStringNotContainsString('E-Mail-Versand deaktiviert', $activeLockedText);
+
+        $crawlerFacilityLocked = $this->client->request('GET', sprintf('/facilities/%s/mail-settings', $facility->getIdString()));
+        self::assertResponseIsSuccessful();
+        $facilityLockedText = $crawlerFacilityLocked->filter('.mail-status-card')->text();
+        self::assertStringContainsString('E-Mail-Versand deaktiviert', $facilityLockedText);
+        self::assertStringContainsString('Globaler Fallback durch Superadmin gesperrt', $facilityLockedText);
+
+        // 4. Disable global mail (untick is_active) -> /admin/mail-settings flips back to "E-Mail-Versand deaktiviert"
+        $disableForm = $crawlerActiveLocked->selectButton('E-Mail-Konfiguration speichern')->form();
+        $isActiveField = $disableForm->get('is_active');
+        self::assertInstanceOf(ChoiceFormField::class, $isActiveField);
+        $isActiveField->untick();
+        $this->client->submit($disableForm);
+        self::assertResponseRedirects('/admin/mail-settings');
+
+        $crawlerDisabled = $this->client->request('GET', '/admin/mail-settings');
+        self::assertResponseIsSuccessful();
+        $disabledCardText = $crawlerDisabled->filter('.mail-status-card')->text();
+        self::assertStringContainsString('E-Mail-Versand deaktiviert', $disabledCardText);
+        self::assertStringNotContainsString('Globaler E-Mail-Ausgang aktiv', $disabledCardText);
+    }
 }

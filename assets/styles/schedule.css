@@ -1174,4 +1174,90 @@
       }
     }
   }
+
+  .schedule-publication-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.35rem;
+  }
+
+  .schedule-publication-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border: 1px solid var(--color-border);
+    background-color: color-mix(in srgb, var(--color-muted) 12%, var(--color-surface));
+    color: var(--color-muted);
+
+    &[data-status="draft"] {
+      border-color: color-mix(in srgb, #2563eb 45%, var(--color-border));
+      background-color: color-mix(in srgb, #3b82f6 14%, var(--color-surface));
+      color: #1d4ed8;
+    }
+
+    &[data-status="modified_after_publish"] {
+      border-color: color-mix(in srgb, #d97706 50%, var(--color-border));
+      background-color: color-mix(in srgb, #f59e0b 16%, var(--color-surface));
+      color: #92400e;
+    }
+
+    &[data-status="published"] {
+      border-color: color-mix(in srgb, #15803d 42%, var(--color-border));
+      background-color: color-mix(in srgb, #22c55e 14%, var(--color-surface));
+      color: #166534;
+    }
+  }
+
+  .cell-unpublished-draft {
+    background-color: color-mix(in srgb, #3b82f6 8%, var(--color-surface));
+    box-shadow: inset 3px 0 0 0 color-mix(in srgb, #2563eb 70%, transparent);
+  }
+
+  .cell-unpublished-change {
+    background-color: color-mix(in srgb, #f59e0b 12%, var(--color-surface));
+    box-shadow: inset 3px 0 0 0 color-mix(in srgb, #d97706 82%, transparent);
+  }
+
+  .schedule-unpublished-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 0.28rem;
+    padding: 0.08rem 0.42rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.25;
+    border: 1px solid var(--color-border);
+
+    &[hidden] {
+      display: none;
+    }
+
+    &[data-kind="draft"] {
+      border-color: color-mix(in srgb, #2563eb 40%, var(--color-border));
+      background-color: color-mix(in srgb, #3b82f6 14%, var(--color-surface));
+      color: #1d4ed8;
+    }
+
+    &[data-kind="changed"] {
+      border-color: color-mix(in srgb, #d97706 48%, var(--color-border));
+      background-color: color-mix(in srgb, #f59e0b 18%, var(--color-surface));
+      color: #92400e;
+    }
+  }
+
+  .schedule-unpublished-dot {
+    width: 0.42rem;
+    height: 0.42rem;
+    border-radius: 999px;
+    background-color: currentColor;
+    flex-shrink: 0;
+  }
 }

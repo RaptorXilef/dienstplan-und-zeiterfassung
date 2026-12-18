@@ -45,6 +45,8 @@ final readonly class DayScheduleView
         public array $additionalBlocks = [],
         public array $actualAdditionalBlocks = [],
         public ?string $timesheetRemarkOverride = null,
+        public ?string $unpublishedDiffKind = null,
+        public ?string $unpublishedDiffTooltip = null,
     ) {
     }
 
@@ -176,6 +178,8 @@ final readonly class DayScheduleView
      *         hourlyWindow: ?string,
      *         source: string,
      *     },
+     *     unpublishedDiffKind: ?string,
+     *     unpublishedDiffTooltip: ?string,
      * }
      */
     public function toArray(): array
@@ -224,6 +228,8 @@ final readonly class DayScheduleView
                 $this->dayEvents,
             ),
             'absenceBadge' => $this->absenceBadge?->toArray(),
+            'unpublishedDiffKind' => $this->unpublishedDiffKind,
+            'unpublishedDiffTooltip' => $this->unpublishedDiffTooltip,
         ];
     }
 }

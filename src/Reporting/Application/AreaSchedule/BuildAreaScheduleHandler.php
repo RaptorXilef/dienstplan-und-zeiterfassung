@@ -133,7 +133,13 @@ final readonly class BuildAreaScheduleHandler
             );
         }
 
-        $weekRecord = $this->findWeekRecord($snapshot->weeks, $isoWeek->week);
+        $isEmployeeViewer = $query->actor->highestRole() === UserRole::Mitarbeiter;
+        $rawWeekRecord = $this->findWeekRecord($snapshot->weeks, $isoWeek->week);
+        $weekRecord = $isEmployeeViewer
+            ? $rawWeekRecord?->publishedAsWeekRecord()
+            : $rawWeekRecord;
+        $isWeekPublishedForViewer = !$isEmployeeViewer || $weekRecord !== null;
+
         $facilityNotices = $weekRecord->facilityDayNotices ?? [];
         $hasWeekendEntries = $weekRecord !== null && $weekRecord->hasWeekendEntries();
         $showWeekend = $hasWeekendEntries || $query->showWeekend;
@@ -144,6 +150,35 @@ final readonly class BuildAreaScheduleHandler
             $isoWeek->monday()->format('d.m.Y'),
             $showWeekend ? $isoWeek->sunday()->format('d.m.Y') : $isoWeek->friday()->format('d.m.Y'),
         );
+
+        if ($isEmployeeViewer && !$isWeekPublishedForViewer) {
+            return new AreaScheduleView(
+                facilityId: $facility->id->toString(),
+                facilityName: $facility->name,
+                storageMode: $facility->storageMode,
+                workspaceLoaded: true,
+                isDirty: $isDirty,
+                year: $isoWeek->year,
+                weekNumber: $isoWeek->week,
+                weeksInYear: IsoWeek::weeksInYear($isoWeek->year),
+                weekRangeLabel: $weekRangeLabel,
+                previousYear: $previous->year,
+                previousWeek: $previous->week,
+                nextYear: $next->year,
+                nextWeek: $next->week,
+                weekdays: $weekdays,
+                facilityDayNotices: [],
+                availableAreas: $availableAreas,
+                selectedAreaId: $query->selectedAreaId?->toString(),
+                isPublicMaskedView: $isPublicMaskedView,
+                areaGroups: [],
+                useShortNames: $query->useShortNames,
+                availableYears: $availableYears,
+                hasWeekendEntries: false,
+                showWeekend: $showWeekend,
+                isWeekPublishedForViewer: false,
+            );
+        }
 
         /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
         $rowsByStaffId = [];
@@ -171,7 +206,6 @@ final readonly class BuildAreaScheduleHandler
             $staffByAreaKey[$area->id->toString()] = [];
         }
 
-        $isEmployeeViewer = $query->actor->highestRole() === UserRole::Mitarbeiter;
         $restrictToOwnStaffOnly = $isEmployeeViewer && !$facility->employeesCanViewTeamSchedule;
 
         $visibleStaffMembers = $restrictToOwnStaffOnly
@@ -271,6 +305,7 @@ final readonly class BuildAreaScheduleHandler
             availableYears: $availableYears,
             hasWeekendEntries: $hasWeekendEntries,
             showWeekend: $showWeekend,
+            isWeekPublishedForViewer: $isWeekPublishedForViewer,
         );
     }
 

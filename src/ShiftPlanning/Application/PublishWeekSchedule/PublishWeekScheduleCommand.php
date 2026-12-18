@@ -15,6 +15,7 @@ final readonly class PublishWeekScheduleCommand
         public int $weekNumber,
         public AuthenticatedActorInterface $actor,
         public ?string $publishNote = null,
+        public bool $forceResend = false,
     ) {
     }
 }
