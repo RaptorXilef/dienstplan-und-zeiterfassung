@@ -21,7 +21,8 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: ctype, iconv, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, xml, zip
+          extensions: ctype, gd, iconv, intl, mbstring, openssl, pdo, pdo_mysql, pdo_sqlite, xml, zip
+          ini-values: upload_max_filesize=16M, post_max_size=16M
           tools: composer:v2
 
       - name: Node.js einrichten

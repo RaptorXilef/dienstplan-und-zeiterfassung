@@ -1,0 +1,455 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\ShiftPlanning\Application\PublishMultipleWeeks;
+
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilityStorageMode;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Notifications\ReportingNotificationDispatcherInterface;
+use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WeekScheduleRecord;
+use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\SchedulePublishEmailScope;
+use App\SharedKernel\Domain\UserId;
+use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
+use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
+use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Application\ScheduleViewPolicy;
+use App\ShiftPlanning\Domain\PublishedScheduleEmailContentBuilder;
+use App\ShiftPlanning\Domain\PublishedWeekEmailSection;
+use App\ShiftPlanning\Domain\WeekDraftDiffEvaluator;
+
+final readonly class PublishMultipleWeeksHandler
+{
+    private const int MAX_NOTE_LENGTH = 300;
+    private const int MAX_TITLE_WEEKS = 5;
+
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private FacilityNotificationRecipientLookupInterface $recipientLookup,
+        private ReportingNotificationDispatcherInterface $notificationDispatcher,
+        private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
+        private PublishedScheduleEmailContentBuilder $emailContentBuilder = new PublishedScheduleEmailContentBuilder(),
+        private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
+        private ?ClockInterface $clock = null,
+    ) {
+    }
+
+    public function handle(PublishMultipleWeeksCommand $command): PublishMultipleWeeksResult
+    {
+        if (!$this->policy->canEditAny($command->actor)) {
+            throw new ScheduleAccessDeniedException('Keine Berechtigung zum Freigeben von Wochenplaenen.');
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw ScheduleFacilityNotFoundException::forId($command->facilityId);
+        }
+
+        $publishNote = $command->publishNote !== null ? trim($command->publishNote) : null;
+        if ($publishNote === '') {
+            $publishNote = null;
+        }
+        if ($publishNote !== null && mb_strlen($publishNote) > self::MAX_NOTE_LENGTH) {
+            throw new ScheduleInputValidationException(sprintf('Die Nachricht darf maximal %d Zeichen lang sein.', self::MAX_NOTE_LENGTH));
+        }
+
+        $requestedWeeks = $this->parseAndSortWeekKeys($command->weekKeys);
+
+        /** @var array<int, list<IsoWeek>> $weeksByYear */
+        $weeksByYear = [];
+        foreach ($requestedWeeks as $isoWeek) {
+            $weeksByYear[$isoWeek->year][] = $isoWeek;
+        }
+
+        $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $publisherUserId = $command->actor->getActorUserId()->toString();
+
+        /** @var list<IsoWeek> $publishedWeeks */
+        $publishedWeeks = [];
+        /** @var list<IsoWeek> $skippedWeeks */
+        $skippedWeeks = [];
+
+        /**
+         * @var list<array{
+         *     isoWeek: IsoWeek,
+         *     snapshot: WorkspaceSnapshot,
+         *     publishedWeek: WeekScheduleRecord,
+         *     rowsByStaffId: array<string, EmployeeWeekRecord>,
+         *     isDiffRepublish: bool,
+         *     changeSummariesByStaffId: array<string, string>,
+         *     changedNoticeDays: array<int, true>,
+         *     changedAreaIds: array<string, true>,
+         * }> $publishedPayloads
+         */
+        $publishedPayloads = [];
+
+        foreach ($weeksByYear as $year => $yearWeeks) {
+            $snapshot = $this->workspaceRepository->load($command->facilityId, $year);
+            if ($snapshot === null) {
+                throw WorkspaceNotLoadedException::forFacilityYear($command->facilityId, $year);
+            }
+
+            /** @var array<int, WeekScheduleRecord> $weeksMap */
+            $weeksMap = [];
+            foreach ($snapshot->weeks as $existing) {
+                $weeksMap[$existing->weekNumber] = $existing;
+            }
+
+            $yearModified = false;
+
+            foreach ($yearWeeks as $isoWeek) {
+                $weekRecord = $weeksMap[$isoWeek->week] ?? new WeekScheduleRecord($isoWeek->week);
+                $diff = $this->diffEvaluator->evaluate($weekRecord);
+
+                if (!$diff->status->hasUnpublishedChanges()) {
+                    $skippedWeeks[] = $isoWeek;
+                    continue;
+                }
+
+                $wasPreviouslyPublished = $weekRecord->isPublished();
+                $previousPublishedSnapshot = $weekRecord->publishedSnapshot;
+
+                $publishedWeek = $weekRecord->markPublished(
+                    publishedAt: $now,
+                    publishedByUserId: $publisherUserId,
+                );
+
+                $weeksMap[$isoWeek->week] = $publishedWeek;
+                $yearModified = true;
+                $publishedWeeks[] = $isoWeek;
+
+                $isDiffRepublish = $wasPreviouslyPublished && $previousPublishedSnapshot !== null;
+                $changeSummariesByStaffId = $isDiffRepublish
+                    ? $this->diffEvaluator->detectPerEmployeeChangeSummaries($previousPublishedSnapshot, $publishedWeek)
+                    : [];
+                $changedNoticeDays = $isDiffRepublish ? $diff->changedNoticeDays : [];
+
+                /** @var array<string, true> $changedAreaIds */
+                $changedAreaIds = [];
+                if ($isDiffRepublish) {
+                    foreach ($snapshot->staffMembers as $member) {
+                        if (isset($changeSummariesByStaffId[$member->id->toString()]) && $member->areaId !== null) {
+                            $changedAreaIds[$member->areaId->toString()] = true;
+                        }
+                    }
+                }
+
+                /** @var array<string, EmployeeWeekRecord> $rowsByStaffId */
+                $rowsByStaffId = [];
+                foreach ($publishedWeek->employeeRows as $row) {
+                    $rowsByStaffId[$row->staffId->toString()] = $row;
+                }
+
+                $publishedPayloads[] = [
+                    'isoWeek' => $isoWeek,
+                    'snapshot' => $snapshot,
+                    'publishedWeek' => $publishedWeek,
+                    'rowsByStaffId' => $rowsByStaffId,
+                    'isDiffRepublish' => $isDiffRepublish,
+                    'changeSummariesByStaffId' => $changeSummariesByStaffId,
+                    'changedNoticeDays' => $changedNoticeDays,
+                    'changedAreaIds' => $changedAreaIds,
+                ];
+            }
+
+            if ($yearModified) {
+                ksort($weeksMap);
+                $this->workspaceRepository->save($snapshot->withWeeks(array_values($weeksMap)));
+            }
+        }
+
+        if ($publishedWeeks === []) {
+            return new PublishMultipleWeeksResult(
+                publishedWeeks: [],
+                skippedWeeks: $skippedWeeks,
+                notificationsCreated: 0,
+                emailsDelivered: 0,
+                recipientCount: 0,
+                isFileZipMode: $facility->storageMode === FacilityStorageMode::FileZip,
+            );
+        }
+
+        if ($facility->storageMode === FacilityStorageMode::FileZip) {
+            return new PublishMultipleWeeksResult(
+                publishedWeeks: $publishedWeeks,
+                skippedWeeks: $skippedWeeks,
+                notificationsCreated: 0,
+                emailsDelivered: 0,
+                recipientCount: 0,
+                isFileZipMode: true,
+            );
+        }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($command->facilityId);
+        $effectiveEmailScope = $facility->effectiveSchedulePublishEmailScope;
+
+        // Collect ONE bundled payload per unique linked active user across all released weeks
+        /**
+         * @var array<string, array{
+         *     userId: UserId,
+         *     recipientStaff: StaffMemberRecord,
+         *     allStaffMembers: list<StaffMemberRecord>,
+         *     sections: list<PublishedWeekEmailSection>,
+         * }> $recipientBundles
+         */
+        $recipientBundles = [];
+
+        foreach ($publishedPayloads as $payload) {
+            $snapshot = $payload['snapshot'];
+            $publishedWeek = $payload['publishedWeek'];
+            $isDiffRepublish = $payload['isDiffRepublish'];
+            $changeSummariesByStaffId = $payload['changeSummariesByStaffId'];
+            $changedNoticeDays = $payload['changedNoticeDays'];
+            $changedAreaIds = $payload['changedAreaIds'];
+
+            /** @var array<string, true> $seenUsersThisWeek */
+            $seenUsersThisWeek = [];
+
+            foreach ($snapshot->staffMembers as $staff) {
+                if (!$staff->isActive) {
+                    continue;
+                }
+
+                if (!$this->policy->canEditStaffRow($command->actor, $staff)) {
+                    continue;
+                }
+
+                $staffIdString = $staff->id->toString();
+                $ownChangeSummary = $changeSummariesByStaffId[$staffIdString] ?? null;
+
+                if ($isDiffRepublish && $ownChangeSummary === null) {
+                    $shouldNotifyUntouchedColleague = $changedNoticeDays !== []
+                        || ($effectiveEmailScope === SchedulePublishEmailScope::EntireFacility && $changeSummariesByStaffId !== [])
+                        || (
+                            $effectiveEmailScope === SchedulePublishEmailScope::OwnArea
+                            && $staff->areaId !== null
+                            && isset($changedAreaIds[$staff->areaId->toString()])
+                        );
+
+                    if (!$shouldNotifyUntouchedColleague) {
+                        continue;
+                    }
+                }
+
+                $recipientUserId = $this->recipientLookup->findUserIdForLinkedStaff($command->facilityId, $staff->id);
+                if ($recipientUserId === null) {
+                    continue;
+                }
+
+                $recipientKey = $recipientUserId->toString();
+                if (isset($seenUsersThisWeek[$recipientKey])) {
+                    continue;
+                }
+                $seenUsersThisWeek[$recipientKey] = true;
+
+                $section = new PublishedWeekEmailSection(
+                    isoWeek: $payload['isoWeek'],
+                    rowsByStaffId: $payload['rowsByStaffId'],
+                    facilityDayNotices: $publishedWeek->facilityDayNotices,
+                    changeSummary: $ownChangeSummary,
+                    wasRepublish: $isDiffRepublish,
+                );
+
+                if (!isset($recipientBundles[$recipientKey])) {
+                    $recipientBundles[$recipientKey] = [
+                        'userId' => $recipientUserId,
+                        'recipientStaff' => $staff,
+                        'allStaffMembers' => $snapshot->staffMembers,
+                        'sections' => [$section],
+                    ];
+                } else {
+                    $recipientBundles[$recipientKey]['sections'][] = $section;
+                }
+            }
+        }
+
+        if ($recipientBundles === []) {
+            return new PublishMultipleWeeksResult(
+                publishedWeeks: $publishedWeeks,
+                skippedWeeks: $skippedWeeks,
+                notificationsCreated: 0,
+                emailsDelivered: 0,
+                recipientCount: 0,
+            );
+        }
+
+        /** @var list<NotificationDispatchItem> $dispatchItems */
+        $dispatchItems = [];
+
+        foreach ($recipientBundles as $bundle) {
+            $sections = $bundle['sections'];
+            $firstWeek = $sections[0]->isoWeek;
+            $actionUrl = sprintf(
+                '/facilities/%s/schedule/%d/%d',
+                $command->facilityId->toString(),
+                $firstWeek->year,
+                $firstWeek->week,
+            );
+
+            $emailContent = $this->emailContentBuilder->buildBundled(
+                scope: $effectiveEmailScope,
+                facilityName: $facility->name,
+                weekSections: $sections,
+                recipient: $bundle['recipientStaff'],
+                allStaffMembers: $bundle['allStaffMembers'],
+                areas: $areas,
+                publishNote: $publishNote,
+                publisherName: $command->actor->getDisplayName(),
+            );
+
+            if (count($sections) === 1) {
+                $only = $sections[0];
+                if ($only->wasRepublish && $only->changeSummary !== null) {
+                    $bellBody = sprintf(
+                        '%s hat Ihren Dienstplan in KW %d/%d angepasst und freigegeben: %s',
+                        $command->actor->getDisplayName(),
+                        $only->isoWeek->week,
+                        $only->isoWeek->year,
+                        $only->changeSummary,
+                    );
+                    if ($publishNote !== null) {
+                        $bellBody .= ' Hinweis: '.$publishNote;
+                    }
+
+                    $dispatchItems[] = new NotificationDispatchItem(
+                        recipientUserId: $bundle['userId'],
+                        facilityId: $command->facilityId,
+                        type: NotificationType::OwnScheduleChanged,
+                        title: sprintf('Dienstplan KW %d/%d geaendert', $only->isoWeek->week, $only->isoWeek->year),
+                        body: $bellBody,
+                        actionUrl: $actionUrl,
+                        emailHtmlBody: $emailContent->htmlBody,
+                        emailTextBody: $emailContent->textBody,
+                    );
+                } else {
+                    $bellBody = $only->wasRepublish
+                        ? sprintf(
+                            '%s hat aktualisierte Aenderungen fuer den Dienstplan KW %d/%d (%s) freigegeben.',
+                            $command->actor->getDisplayName(),
+                            $only->isoWeek->week,
+                            $only->isoWeek->year,
+                            $facility->name,
+                        )
+                        : sprintf(
+                            '%s hat den Dienstplan fuer KW %d/%d (%s) freigegeben.',
+                            $command->actor->getDisplayName(),
+                            $only->isoWeek->week,
+                            $only->isoWeek->year,
+                            $facility->name,
+                        );
+                    if ($publishNote !== null) {
+                        $bellBody .= ' Hinweis: '.$publishNote;
+                    }
+
+                    $dispatchItems[] = new NotificationDispatchItem(
+                        recipientUserId: $bundle['userId'],
+                        facilityId: $command->facilityId,
+                        type: NotificationType::SchedulePublished,
+                        title: sprintf('Dienstplan KW %d/%d freigegeben', $only->isoWeek->week, $only->isoWeek->year),
+                        body: $bellBody,
+                        actionUrl: $actionUrl,
+                        emailHtmlBody: $emailContent->htmlBody,
+                        emailTextBody: $emailContent->textBody,
+                    );
+                }
+
+                continue;
+            }
+
+            $weekLabels = array_map(
+                static fn (PublishedWeekEmailSection $s): string => sprintf('KW %02d/%d', $s->isoWeek->week, $s->isoWeek->year),
+                $sections,
+            );
+            $titleWeekList = count($weekLabels) <= self::MAX_TITLE_WEEKS
+                ? implode(', ', $weekLabels)
+                : sprintf(
+                    '%s (+%d weitere)',
+                    implode(', ', array_slice($weekLabels, 0, self::MAX_TITLE_WEEKS)),
+                    count($weekLabels) - self::MAX_TITLE_WEEKS,
+                );
+
+            $bellBody = sprintf(
+                '%s hat %d Dienstplaene (%s) fuer %s freigegeben.',
+                $command->actor->getDisplayName(),
+                count($sections),
+                implode(', ', $weekLabels),
+                $facility->name,
+            );
+            if ($publishNote !== null) {
+                $bellBody .= ' Hinweis: '.$publishNote;
+            }
+
+            $dispatchItems[] = new NotificationDispatchItem(
+                recipientUserId: $bundle['userId'],
+                facilityId: $command->facilityId,
+                type: NotificationType::SchedulePublished,
+                title: sprintf('Dienstplaene freigegeben: %s', $titleWeekList),
+                body: $bellBody,
+                actionUrl: $actionUrl,
+                emailHtmlBody: $emailContent->htmlBody,
+                emailTextBody: $emailContent->textBody,
+            );
+        }
+
+        $report = $this->notificationDispatcher->dispatchWithReport(...$dispatchItems);
+
+        return new PublishMultipleWeeksResult(
+            publishedWeeks: $publishedWeeks,
+            skippedWeeks: $skippedWeeks,
+            notificationsCreated: $report->notificationsCreated,
+            emailsDelivered: $report->emailsDelivered,
+            recipientCount: count($dispatchItems),
+        );
+    }
+
+    /**
+     * @param list<string> $rawWeekKeys
+     *
+     * @return list<IsoWeek>
+     */
+    private function parseAndSortWeekKeys(array $rawWeekKeys): array
+    {
+        if ($rawWeekKeys === []) {
+            throw new ScheduleInputValidationException('Bitte waehlen Sie mindestens eine Kalenderwoche zum Freigeben aus.');
+        }
+
+        /** @var array<string, IsoWeek> $parsed */
+        $parsed = [];
+        foreach ($rawWeekKeys as $rawKey) {
+            $trimmed = trim($rawKey);
+            if (preg_match('/^(\d{4})-W(\d{2})$/', $trimmed, $matches) !== 1) {
+                throw new ScheduleInputValidationException(sprintf('Ungueltige Kalenderwoche "%s". Erwartetes Format: JJJJ-Www.', $trimmed));
+            }
+
+            $year = (int) $matches[1];
+            $week = (int) $matches[2];
+
+            try {
+                $isoWeek = new IsoWeek($year, $week);
+            } catch (\InvalidArgumentException $exception) {
+                throw new ScheduleInputValidationException(sprintf('Ungueltige Kalenderwoche "%s".', $trimmed), previous: $exception);
+            }
+
+            $parsed[$isoWeek->format()] = $isoWeek;
+        }
+
+        $uniqueWeeks = array_values($parsed);
+        usort(
+            $uniqueWeeks,
+            static fn (IsoWeek $left, IsoWeek $right): int => [$left->year, $left->week] <=> [$right->year, $right->week],
+        );
+
+        return $uniqueWeeks;
+    }
+}

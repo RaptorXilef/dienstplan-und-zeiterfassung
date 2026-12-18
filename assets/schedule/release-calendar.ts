@@ -1,0 +1,189 @@
+type ReleaseFilterKey = 'all' | 'open' | 'draft' | 'modified_after_publish' | 'published';
+
+function isReleaseFilterKey(value: string): value is ReleaseFilterKey {
+  return (
+    value === 'all' ||
+    value === 'open' ||
+    value === 'draft' ||
+    value === 'modified_after_publish' ||
+    value === 'published'
+  );
+}
+
+export function initReleaseCalendar(root: HTMLElement): void {
+  const yearSelect = root.querySelector<HTMLSelectElement>('[data-release-year-select]');
+  const filterLinks = Array.from(root.querySelectorAll<HTMLAnchorElement>('[data-release-filter]'));
+  const monthSections = Array.from(root.querySelectorAll<HTMLElement>('[data-release-month-section]'));
+  const weekCards = Array.from(root.querySelectorAll<HTMLElement>('[data-release-week-card]'));
+  const checkboxes = Array.from(root.querySelectorAll<HTMLInputElement>('[data-release-week-checkbox]'));
+  const selectOpenBtn = root.querySelector<HTMLButtonElement>('[data-release-select-open]');
+  const clearSelectionBtn = root.querySelector<HTMLButtonElement>('[data-release-clear-selection]');
+  const selectedCountBadge = root.querySelector<HTMLElement>('[data-release-selected-count]');
+  const bulkOpenBtn = root.querySelector<HTMLButtonElement>('[data-release-bulk-open]');
+  const emptyFilterNotice = root.querySelector<HTMLElement>('[data-release-filter-empty]');
+  const confirmDialogElement = root.querySelector<HTMLElement>('[data-release-confirm-dialog]');
+  const confirmDialog = confirmDialogElement instanceof HTMLDialogElement ? confirmDialogElement : null;
+  const dialogWeeksContainer = confirmDialog?.querySelector<HTMLElement>('[data-release-dialog-weeks]') ?? null;
+
+  let activeFilter: ReleaseFilterKey = isReleaseFilterKey(root.dataset.activeFilter ?? '')
+    ? (root.dataset.activeFilter as ReleaseFilterKey)
+    : 'all';
+
+  if (yearSelect) {
+    yearSelect.addEventListener('change', () => {
+      const selectedOption = yearSelect.selectedOptions[0];
+      const targetUrl = selectedOption?.dataset.yearUrl;
+      if (targetUrl) {
+        window.location.assign(targetUrl);
+      }
+    });
+  }
+
+  function cardMatchesFilter(card: HTMLElement, filter: ReleaseFilterKey): boolean {
+    if (filter === 'all') {
+      return true;
+    }
+    const status = card.dataset.status ?? '';
+    if (filter === 'open') {
+      return card.dataset.releasable === '1';
+    }
+    return status === filter;
+  }
+
+  function applyFilter(filter: ReleaseFilterKey, updateUrl: boolean): void {
+    activeFilter = filter;
+    root.dataset.activeFilter = filter;
+
+    for (const link of filterLinks) {
+      const isMatch = link.dataset.releaseFilter === filter;
+      link.classList.toggle('is-active', isMatch);
+      link.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    }
+
+    let visibleCardCount = 0;
+    for (const section of monthSections) {
+      const sectionCards = Array.from(section.querySelectorAll<HTMLElement>('[data-release-week-card]'));
+      let visibleInMonth = 0;
+      for (const card of sectionCards) {
+        const visible = cardMatchesFilter(card, filter);
+        card.hidden = !visible;
+        if (visible) {
+          visibleInMonth += 1;
+          visibleCardCount += 1;
+        }
+      }
+      section.hidden = visibleInMonth === 0;
+    }
+
+    if (emptyFilterNotice) {
+      emptyFilterNotice.hidden = visibleCardCount > 0;
+    }
+
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (filter === 'all') {
+        url.searchParams.delete('filter');
+      } else {
+        url.searchParams.set('filter', filter);
+      }
+      window.history.replaceState(null, '', url.toString());
+    }
+  }
+
+  function syncSelectionState(): void {
+    const checkedBoxes = checkboxes.filter((cb) => cb.checked);
+    const count = checkedBoxes.length;
+
+    if (selectedCountBadge) {
+      selectedCountBadge.textContent = count === 1 ? '1 Woche ausgewaehlt' : `${count} Wochen ausgewaehlt`;
+    }
+
+    if (bulkOpenBtn) {
+      bulkOpenBtn.disabled = count === 0;
+    }
+
+    if (clearSelectionBtn) {
+      clearSelectionBtn.disabled = count === 0;
+    }
+
+    for (const card of weekCards) {
+      const cb = card.querySelector<HTMLInputElement>('[data-release-week-checkbox]');
+      card.classList.toggle('is-selected', Boolean(cb?.checked));
+    }
+  }
+
+  for (const link of filterLinks) {
+    link.addEventListener('click', (event: MouseEvent) => {
+      const rawKey = link.dataset.releaseFilter ?? '';
+      if (!isReleaseFilterKey(rawKey)) {
+        return;
+      }
+      event.preventDefault();
+      applyFilter(rawKey, true);
+    });
+  }
+
+  for (const cb of checkboxes) {
+    cb.addEventListener('change', () => {
+      syncSelectionState();
+    });
+  }
+
+  if (selectOpenBtn) {
+    selectOpenBtn.addEventListener('click', () => {
+      const visibleCheckboxes = checkboxes.filter((cb) => {
+        const card = cb.closest<HTMLElement>('[data-release-week-card]');
+        return card !== null && !card.hidden;
+      });
+      const targetBoxes = visibleCheckboxes.length > 0 ? visibleCheckboxes : checkboxes;
+      for (const cb of targetBoxes) {
+        cb.checked = true;
+      }
+      syncSelectionState();
+    });
+  }
+
+  if (clearSelectionBtn) {
+    clearSelectionBtn.addEventListener('click', () => {
+      for (const cb of checkboxes) {
+        cb.checked = false;
+      }
+      syncSelectionState();
+    });
+  }
+
+  if (bulkOpenBtn && confirmDialog) {
+    bulkOpenBtn.addEventListener('click', () => {
+      const selectedLabels: string[] = [];
+      for (const cb of checkboxes) {
+        if (!cb.checked) {
+          continue;
+        }
+        const card = cb.closest<HTMLElement>('[data-release-week-card]');
+        const label = card?.dataset.weekLabel ?? cb.value;
+        selectedLabels.push(label);
+      }
+
+      if (selectedLabels.length === 0) {
+        return;
+      }
+
+      if (dialogWeeksContainer) {
+        const badges = selectedLabels.map((label) => {
+          const span = document.createElement('span');
+          span.className = 'badge';
+          span.textContent = label;
+          return span;
+        });
+        dialogWeeksContainer.replaceChildren(...badges);
+      }
+
+      if (!confirmDialog.open) {
+        confirmDialog.showModal();
+      }
+    });
+  }
+
+  applyFilter(activeFilter, false);
+  syncSelectionState();
+}

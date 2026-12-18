@@ -10,6 +10,7 @@ final readonly class FacilitySubnavContext
         public string $facilityId,
         public bool $dashboard = false,
         public bool $schedule = false,
+        public bool $scheduleReleases = false,
         public bool $changes = false,
         public bool $myEvents = false,
         public bool $timeTracking = false,

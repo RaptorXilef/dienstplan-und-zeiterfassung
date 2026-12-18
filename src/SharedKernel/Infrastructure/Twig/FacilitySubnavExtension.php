@@ -78,6 +78,7 @@ final class FacilitySubnavExtension extends AbstractExtension
             facilityId: $facility->id->toString(),
             dashboard: $canViewFacility,
             schedule: $canViewFacility,
+            scheduleReleases: $canViewFacility && $canEditSchedule,
             changes: $canViewFacility && $isDatabaseMode,
             myEvents: $isDatabaseMode
                 && $this->authorizationChecker->isGranted(Permission::DayEventSubmitOwn->value, $subject),

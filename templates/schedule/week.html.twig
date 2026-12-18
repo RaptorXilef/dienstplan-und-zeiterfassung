@@ -57,8 +57,11 @@
                     </div>
                 {% endif %}
             </div>
-            {% if canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% if schedule.canEditAny or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                 <div class="card-actions">
+                    {% if schedule.canEditAny %}
+                        <a class="btn btn-secondary" href="{{ path('app_schedule_releases', {facilityId: schedule.facilityId, year: schedule.year}) }}">Freigabe-Uebersicht</a>
+                    {% endif %}
                     {% if canSubmitOwnDayEvents %}
                         <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}">Meine Ereignisse</a>
                     {% endif %}
@@ -108,7 +111,8 @@
             </section>
         {% else %}
             <section class="schedule-toolbar" aria-label="Wochenplan-Steuerung">
-                <div class="schedule-toolbar-group">
+                <div class="schedule-toolbar-nav-row">
+                    <div class="schedule-toolbar-group">
                     <a
                         class="btn btn-secondary"
                         data-nav-link
@@ -224,9 +228,21 @@
                         {% endif %}
                     </button>
                 </form>
+                </div>
 
                 {% if schedule.canEditAny %}
-                    <div class="schedule-save-bar">
+                    <div class="schedule-toolbar-row schedule-save-release-row" data-toolbar-save-release-row role="group" aria-label="Speichern und Freigeben">
+                        <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
+                        {% if not isFileZipMode %}
+                            <button type="button" class="btn btn-secondary" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
+                            <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
+                        {% else %}
+                            <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Freigeben &amp; Benachrichtigen</button>
+                        {% endif %}
+                        <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
+                    </div>
+
+                    <div class="schedule-toolbar-row schedule-automation-row" data-toolbar-automation-row role="group" aria-label="Automatisierung">
                         {% if schedule.rows is not empty %}
                             <button type="button" class="btn btn-secondary" data-schedule-fill-remaining>Rest automatisch ergaenzen</button>
                             <label
@@ -240,14 +256,6 @@
                             </label>
                         {% endif %}
                         <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
-                        {% if not isFileZipMode %}
-                            <button type="button" class="btn btn-secondary" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
-                            <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
-                        {% else %}
-                            <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Freigeben &amp; Benachrichtigen</button>
-                        {% endif %}
-                        <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
-                        <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
                     </div>
                 {% endif %}
             </section>
@@ -852,18 +860,89 @@
                     </div>
                 </section>
 
-                {% if schedule.keywordColorGroups is not empty %}
-                    <section class="schedule-legend" aria-label="Farblegende fuer Tagesnotizen">
-                        <span>Farbcodes:</span>
-                        {% for group in schedule.keywordColorGroups %}
-                            <span
-                                class="schedule-legend-chip"
-                                data-note-group="{{ group.key }}"
-                                data-note-color="{{ group.color }}"
-                            >{{ group.label }} ({{ group.keywords|join(', ') }})</span>
-                        {% endfor %}
-                    </section>
-                {% endif %}
+                <details class="card schedule-legend-card no-print" open data-schedule-legend>
+                    <summary class="schedule-legend-summary">
+                        <strong>Legende: Abkuerzungen, Status- &amp; Zellfarben</strong>
+                        <span class="text-muted">Ein-/ausklappbare Uebersicht fuer den Wochenplan</span>
+                    </summary>
+                    <div class="schedule-legend-body">
+                        <div class="schedule-legend-grid">
+                            <section class="schedule-legend-section" aria-label="Abkuerzungen im Wochenplan">
+                                <h3 class="schedule-legend-heading">Abkuerzungen (Tabelle &amp; Summen)</h3>
+                                <dl class="schedule-abbr-list">
+                                    <div><dt>P:</dt><dd>Pause (automatisch oder manuell korrigiert)</dd></div>
+                                    <div><dt>Netto</dt><dd>Geplante/erfasste Arbeitszeit abzueglich Pause</dd></div>
+                                    <div><dt>Soll</dt><dd>Vertragliche Soll-Arbeitszeit der Woche</dd></div>
+                                    <div><dt>Ist</dt><dd>Geplante bzw. erfasste Netto-Arbeitszeit</dd></div>
+                                    <div><dt>+/-</dt><dd>Wochen- und Gesamtsaldo (Mehr-/Minderzeit)</dd></div>
+                                    <div><dt>U</dt><dd>Urlaub</dd></div>
+                                    {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
+                                        <div><dt>K / KA / KO</dt><dd>Krank / Krank mit Attest / Karenztag (ohne Attest)</dd></div>
+                                    {% else %}
+                                        <div><dt>K</dt><dd>Krankheit (bei Kolleginnen neutral als "Abwesend" maskiert)</dd></div>
+                                    {% endif %}
+                                    <div><dt>KK</dt><dd>Kind krank</dd></div>
+                                    <div><dt>AZV</dt><dd>Arbeitszeitverkuerzung</dd></div>
+                                    <div><dt>RT</dt><dd>Regenerationstag</dd></div>
+                                    <div><dt>BU</dt><dd>Bildungsurlaub</dd></div>
+                                    <div><dt>oP / ohnePause</dt><dd>Dienst ohne Pausenabzug</dd></div>
+                                    <div><dt>MPA</dt><dd>Mittelbare paedagogische Arbeitszeit</dd></div>
+                                    <div><dt>DB</dt><dd>Dienstberatung</dd></div>
+                                    <div><dt>B2 / +1 / +2</dt><dd>Zweiter bzw. zusaetzliche Arbeitsbloecke am selben Tag</dd></div>
+                                </dl>
+                            </section>
+
+                            <section class="schedule-legend-section" aria-label="Status- und Zellfarben">
+                                <h3 class="schedule-legend-heading">Status- &amp; Zellmarkierungen</h3>
+                                <ul class="schedule-swatch-list">
+                                    {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
+                                        <li class="schedule-swatch-item">
+                                            <span class="schedule-legend-swatch schedule-legend-swatch-draft" aria-hidden="true"></span>
+                                            <span><strong>Entwurf (noch nicht freigegeben):</strong> Geplante Zellen einer noch nicht freigegebenen Woche</span>
+                                        </li>
+                                        <li class="schedule-swatch-item">
+                                            <span class="schedule-legend-swatch schedule-legend-swatch-changed" aria-hidden="true"></span>
+                                            <span><strong>Unveroeffentlichte Aenderung:</strong> Geaenderte Zelle gegenueber dem zuletzt freigegebenen Stand</span>
+                                        </li>
+                                    {% endif %}
+                                    <li class="schedule-swatch-item">
+                                        <span class="schedule-legend-swatch schedule-legend-swatch-weekend" aria-hidden="true"></span>
+                                        <span><strong>Wochenende (Sa/So manuell):</strong> Optionale Wochenend-Spalten fuer Sonderdienste/Veranstaltungen</span>
+                                    </li>
+                                    {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
+                                        <li class="schedule-swatch-item">
+                                            <span class="schedule-legend-swatch schedule-legend-swatch-warning" aria-hidden="true"></span>
+                                            <span><strong>Konflikt / Regelhinweis:</strong> Arbeitszeit-, Ruhezeit- oder Besetzungshinweis in der Zeile</span>
+                                        </li>
+                                    {% endif %}
+                                    <li class="schedule-swatch-item">
+                                        <span class="schedule-legend-swatch schedule-legend-swatch-actual" aria-hidden="true"></span>
+                                        <span><strong>Ist-Abweichung:</strong> Tatsaechliche Zeit weicht vom urspruenglichen Plan ab</span>
+                                    </li>
+                                    <li class="schedule-swatch-item">
+                                        <span class="schedule-legend-swatch schedule-legend-swatch-transfer" aria-hidden="true"></span>
+                                        <span><strong>Springen / Ereignis:</strong> Bereichswechsel oder strukturiertes Tagesereignis</span>
+                                    </li>
+                                </ul>
+
+                                {% if schedule.keywordColorGroups is not empty %}
+                                    <div class="schedule-legend-subblock" aria-label="Farbcodes fuer Tagesnotizen">
+                                        <h4 class="schedule-legend-subheading">Farbcodes fuer Tagesnotizen &amp; Abwesenheiten</h4>
+                                        <div class="schedule-legend">
+                                            {% for group in schedule.keywordColorGroups %}
+                                                <span
+                                                    class="schedule-legend-chip"
+                                                    data-note-group="{{ group.key }}"
+                                                    data-note-color="{{ group.color }}"
+                                                >{{ group.label }} ({{ group.keywords|join(', ') }})</span>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                {% endif %}
+                            </section>
+                        </div>
+                    </div>
+                </details>
             {% endif %}
         {% endif %}
     </div>

@@ -12,6 +12,7 @@ import { initPermissionGroupForm } from './identity/permission-group-form.ts';
 import { initMailSettingsForm } from './notifications/mail-settings.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
+import { initReleaseCalendar } from './schedule/release-calendar.ts';
 import { initScheduleActions } from './schedule/schedule-actions.ts';
 import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
@@ -91,6 +92,11 @@ function initWorkspace(): void {
   if (scheduleRoot) {
     initScheduleMatrix(scheduleRoot);
     initScheduleActions(scheduleRoot);
+  }
+
+  const releaseCalendarRoot = document.querySelector<HTMLElement>('[data-release-calendar]');
+  if (releaseCalendarRoot) {
+    initReleaseCalendar(releaseCalendarRoot);
   }
 
   const staffFormRoot = document.querySelector<HTMLElement>('[data-staff-form]');

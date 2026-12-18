@@ -26,7 +26,12 @@ final readonly class AvatarStorageService
     {
         $uploadError = $file->getError();
         if ($uploadError === \UPLOAD_ERR_INI_SIZE || $uploadError === \UPLOAD_ERR_FORM_SIZE) {
-            throw new \InvalidArgumentException('Die hochgeladene Bilddatei ueberschreitet das Upload-Limit (maximal 12 MB vor automatischer Optimierung).');
+            $serverLimitBytes = UploadedFile::getMaxFilesize();
+            $serverLimitLabel = $serverLimitBytes > 0
+                ? sprintf('%.1f MB', $serverLimitBytes / 1_048_576)
+                : 'unbekannt';
+
+            throw new \InvalidArgumentException(sprintf('Die hochgeladene Bilddatei ueberschreitet das Upload-Limit (Server-Limit: %s; Anwendung: maximal 12 MB vor automatischer Optimierung).', $serverLimitLabel));
         }
 
         if (!$file->isValid()) {

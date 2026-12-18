@@ -1,0 +1,388 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Freigabe-Uebersicht {{ overview.year }}: {{ overview.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <div
+        class="release-calendar-page"
+        data-release-calendar
+        data-active-filter="{{ activeFilter }}"
+        data-year="{{ overview.year }}"
+        data-storage-mode="{{ overview.storageMode.value }}"
+    >
+        <section class="page-header">
+            <div>
+                <h1>Freigabe-Uebersicht: {{ overview.facilityName }}</h1>
+                <p class="text-muted">
+                    Kalenderjahr {{ overview.year }} ({{ overview.weeksInYear }} Kalenderwochen) - {{ overview.storageMode.label }}
+                </p>
+            </div>
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: overview.facilityId, year: overview.year}) }}">Zum Wochenplan</a>
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                {% endif %}
+            </div>
+        </section>
+
+        {% include '_partials/_facility_subnav.html.twig' with {
+            facility_id: overview.facilityId,
+            active_tab: 'schedule_releases',
+        } only %}
+
+        {% if isFileZipMode and overview.workspaceLoaded %}
+            <div class="banner banner-warning" role="status" {% if not overview.isDirty %}hidden{% endif %}>
+                <div>
+                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
+                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um freigegebene Wochen lokal zu sichern.
+                </div>
+                <div class="inline-form">
+                    <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: overview.facilityId, year: overview.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
+                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: overview.facilityId, year: overview.year}) }}">Zum Arbeitsbereich</a>
+                </div>
+            </div>
+        {% endif %}
+
+        {% if not overview.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ overview.year }} ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+                </p>
+                {% if canAccessWorkspace %}
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: overview.facilityId, year: overview.year}) }}">Zur Arbeitsbereich-Verwaltung</a>
+                    </div>
+                {% endif %}
+            </section>
+        {% else %}
+            <section class="card release-controls-card" aria-label="Jahr und Statusfilter">
+                <div class="release-controls-top">
+                    <form
+                        method="get"
+                        action="{{ path('app_schedule_releases', {facilityId: overview.facilityId}) }}"
+                        class="release-year-nav"
+                        data-release-year-form
+                    >
+                        <a
+                            class="btn btn-secondary"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year - 1, filter: activeFilter}) }}"
+                            aria-label="Vorheriges Jahr {{ overview.year - 1 }}"
+                        >&larr; {{ overview.year - 1 }}</a>
+
+                        <div class="schedule-filter-field">
+                            <label for="release-year-select">Planungsjahr</label>
+                            <select id="release-year-select" name="year" data-release-year-select>
+                                {% for y in overview.availableYears %}
+                                    <option
+                                        value="{{ y }}"
+                                        data-year-url="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: y, filter: activeFilter}) }}"
+                                        {% if y == overview.year %}selected{% endif %}
+                                    >{{ y }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <input type="hidden" name="filter" value="{{ activeFilter }}">
+                        <button type="submit" class="btn btn-secondary">Jahr laden</button>
+
+                        <a
+                            class="btn btn-secondary"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year + 1, filter: activeFilter}) }}"
+                            aria-label="Naechstes Jahr {{ overview.year + 1 }}"
+                        >{{ overview.year + 1 }} &rarr;</a>
+                    </form>
+
+                    <div class="release-filter-bar" role="group" aria-label="Wochen nach Status filtern">
+                        <a
+                            class="release-filter-pill{% if activeFilter == 'all' %} is-active{% endif %}"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year, filter: 'all'}) }}"
+                            data-release-filter="all"
+                            aria-pressed="{{ activeFilter == 'all' ? 'true' : 'false' }}"
+                        >Alle Wochen ({{ overview.totalWeeks }})</a>
+                        <a
+                            class="release-filter-pill{% if activeFilter == 'open' %} is-active{% endif %}"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year, filter: 'open'}) }}"
+                            data-release-filter="open"
+                            aria-pressed="{{ activeFilter == 'open' ? 'true' : 'false' }}"
+                        >Offen (Entwurf &amp; Geaendert) ({{ overview.openCount }})</a>
+                        <a
+                            class="release-filter-pill{% if activeFilter == 'draft' %} is-active{% endif %}"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year, filter: 'draft'}) }}"
+                            data-release-filter="draft"
+                            aria-pressed="{{ activeFilter == 'draft' ? 'true' : 'false' }}"
+                        >Nur Entwuerfe ({{ overview.draftCount }})</a>
+                        <a
+                            class="release-filter-pill{% if activeFilter == 'modified_after_publish' %} is-active{% endif %}"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year, filter: 'modified_after_publish'}) }}"
+                            data-release-filter="modified_after_publish"
+                            aria-pressed="{{ activeFilter == 'modified_after_publish' ? 'true' : 'false' }}"
+                        >Nur Geaenderte ({{ overview.modifiedCount }})</a>
+                        <a
+                            class="release-filter-pill{% if activeFilter == 'published' %} is-active{% endif %}"
+                            href="{{ path('app_schedule_releases', {facilityId: overview.facilityId, year: overview.year, filter: 'published'}) }}"
+                            data-release-filter="published"
+                            aria-pressed="{{ activeFilter == 'published' ? 'true' : 'false' }}"
+                        >Freigegeben ({{ overview.publishedCount }})</a>
+                    </div>
+                </div>
+            </section>
+
+            <form
+                method="post"
+                action="{{ path('app_schedule_releases_publish', {facilityId: overview.facilityId}) }}"
+                class="release-bulk-form"
+                data-release-bulk-form
+            >
+                <input type="hidden" name="_token" value="{{ csrf_token(bulkPublishCsrfTokenId) }}">
+                <input type="hidden" name="year" value="{{ overview.year }}">
+
+                <section class="card release-bulk-bar" aria-label="Sammel-Freigabe">
+                    <div class="release-bulk-bar-left">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-release-select-open
+                            {% if overview.openCount == 0 %}disabled{% endif %}
+                        >Alle offenen auswaehlen</button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-release-clear-selection
+                            disabled
+                        >Auswahl aufheben</button>
+                        <span class="badge" data-release-selected-count>0 Wochen ausgewaehlt</span>
+                    </div>
+                    <div class="release-bulk-bar-right">
+                        {% if not isFileZipMode %}
+                            <span class="badge badge-muted">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
+                        {% else %}
+                            <span class="badge badge-muted">Datei-/ZIP-Modus: Freigabe ohne E-Mail-Versand</span>
+                        {% endif %}
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            data-release-bulk-open
+                            disabled
+                        >Ausgewaehlte Wochen freigeben &amp; benachrichtigen</button>
+                    </div>
+                </section>
+
+                <div class="card empty-state" data-release-filter-empty hidden>
+                    <h2>Keine Wochen fuer diesen Filter</h2>
+                    <p class="text-muted">Fuer die aktuelle Filterauswahl liegen im Jahr {{ overview.year }} keine Kalenderwochen vor.</p>
+                </div>
+
+                <div class="release-months-stack">
+                    {% for monthGroup in overview.months %}
+                        {% set monthHasVisible = false %}
+                        {% for item in monthGroup.weeks %}
+                            {% set matchesInitialFilter = activeFilter == 'all'
+                                or (activeFilter == 'open' and item.isReleasable)
+                                or (activeFilter == item.status.value) %}
+                            {% if matchesInitialFilter %}
+                                {% set monthHasVisible = true %}
+                            {% endif %}
+                        {% endfor %}
+                        <section
+                            class="card release-month-section"
+                            data-release-month-section
+                            {% if not monthHasVisible %}hidden{% endif %}
+                        >
+                            <header class="release-month-header">
+                                <h2>{{ monthGroup.monthName }} {{ overview.year }}</h2>
+                                <span class="text-muted">{{ monthGroup.weeks|length }} KW</span>
+                            </header>
+                            <div class="release-weeks-grid">
+                                {% for item in monthGroup.weeks %}
+                                    {% set matchesInitialFilter = activeFilter == 'all'
+                                        or (activeFilter == 'open' and item.isReleasable)
+                                        or (activeFilter == item.status.value) %}
+                                    {% set kwPadded = '%02d'|format(item.weekNumber) %}
+                                    <article
+                                        class="release-week-card release-week-status-{{ item.status.value }}{% if item.isCurrentWeek %} is-current-week{% endif %}"
+                                        data-release-week-card
+                                        data-status="{{ item.status.value }}"
+                                        data-releasable="{{ item.isReleasable ? '1' : '0' }}"
+                                        data-week-key="{{ item.weekKey }}"
+                                        data-week-label="KW {{ kwPadded }}/{{ item.year }}"
+                                        {% if not matchesInitialFilter %}hidden{% endif %}
+                                    >
+                                        <div class="release-week-card-top">
+                                            <div class="release-week-title-group">
+                                                {% if item.isReleasable %}
+                                                    <label class="release-week-checkbox-label">
+                                                        <input
+                                                            type="checkbox"
+                                                            class="release-week-checkbox"
+                                                            name="weeks[]"
+                                                            value="{{ item.weekKey }}"
+                                                            data-release-week-checkbox
+                                                            aria-label="KW {{ kwPadded }}/{{ item.year }} fuer Sammel-Freigabe auswaehlen"
+                                                        >
+                                                        <span class="release-week-kw">KW {{ kwPadded }}</span>
+                                                    </label>
+                                                {% else %}
+                                                    <span class="release-week-kw">KW {{ kwPadded }}</span>
+                                                {% endif %}
+                                                {% if item.isCurrentWeek %}
+                                                    <span class="badge">Aktuell</span>
+                                                {% endif %}
+                                                {% if item.hasWeekendEntries %}
+                                                    <span class="badge badge-muted" title="Wochenend-Eintraege vorhanden">Sa/So</span>
+                                                {% endif %}
+                                            </div>
+
+                                            <a
+                                                class="release-week-edit-link"
+                                                href="{{ path('app_schedule_index', {facilityId: overview.facilityId, year: item.year, week: item.weekNumber}) }}"
+                                                aria-label="KW {{ kwPadded }}/{{ item.year }} im Wochenplan bearbeiten"
+                                                title="Im Wochenplan bearbeiten"
+                                                data-release-edit-link
+                                            >
+                                                <svg
+                                                    class="release-week-edit-icon"
+                                                    viewBox="0 0 20 20"
+                                                    width="16"
+                                                    height="16"
+                                                    fill="none"
+                                                    stroke="currentColor"
+                                                    stroke-width="1.8"
+                                                    stroke-linecap="round"
+                                                    stroke-linejoin="round"
+                                                    aria-hidden="true"
+                                                >
+                                                    <path d="M13.8 3.2a1.8 1.8 0 0 1 2.5 2.5L7.1 14.9 3.5 16l1.1-3.6 9.2-9.2Z" />
+                                                </svg>
+                                            </a>
+                                        </div>
+
+                                        <div class="release-week-dates">{{ item.dateRangeLabel }}</div>
+
+                                        <div class="release-week-metrics">
+                                            {% if item.plannedShiftCount > 0 %}
+                                                <span>{{ item.plannedShiftCount }} geplante Eintraege</span>
+                                            {% else %}
+                                                <span class="text-muted">Noch keine Eintraege</span>
+                                            {% endif %}
+                                            {% if item.status.value == 'modified_after_publish' and item.changedCellCount > 0 %}
+                                                <span class="release-week-changes-pill">
+                                                    {{ item.changedCellCount }} {{ item.changedCellCount == 1 ? 'Aenderung' : 'Aenderungen' }}
+                                                </span>
+                                            {% endif %}
+                                        </div>
+
+                                        <div class="release-week-footer">
+                                            <span class="release-status-badge release-status-badge-{{ item.status.value }}">
+                                                {% if item.status.value == 'published' %}
+                                                    <span aria-hidden="true">&#10003;</span>
+                                                {% endif %}
+                                                {{ item.status.label }}
+                                            </span>
+                                            {% if item.publishedAtFormatted is not null %}
+                                                <span class="release-week-timestamp">Stand: {{ item.publishedAtFormatted }}</span>
+                                            {% endif %}
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            </div>
+                        </section>
+                    {% endfor %}
+                </div>
+
+                <dialog
+                    id="release-bulk-confirm-dialog"
+                    class="app-dialog schedule-dialog"
+                    aria-labelledby="release-bulk-confirm-title"
+                    data-release-confirm-dialog
+                >
+                    <h2 id="release-bulk-confirm-title">Ausgewaehlte Wochen freigeben &amp; benachrichtigen</h2>
+                    <p class="text-muted">
+                        Die folgenden Kalenderwochen werden freigegeben:
+                    </p>
+                    <div class="release-dialog-weeks-list" data-release-dialog-weeks></div>
+
+                    {% if not isFileZipMode %}
+                        <p>
+                            <span class="badge">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
+                        </p>
+                        <p class="text-muted">
+                            Anti-Spam-Buendelung: Jede berechtigte aktive Mitarbeiterin und jeder Mitarbeiter erhaelt genau <strong>eine gebuendelte Benachrichtigung</strong> in der Glocke sowie (bei aktiviertem E-Mail-Opt-in) genau <strong>eine gebuendelte 1-zu-1-Einzel-E-Mail</strong> mit allen ausgewaehlten Wochen in chronologischer Reihenfolge.
+                        </p>
+                        <div class="form-field">
+                            <label for="release-bulk-note">Optionale Nachricht an das Team (max. 300 Zeichen)</label>
+                            <textarea
+                                id="release-bulk-note"
+                                name="publish_note"
+                                rows="2"
+                                maxlength="300"
+                                placeholder="z. B. Die Dienstplaene fuer Januar stehen bereit."
+                            ></textarea>
+                        </div>
+                    {% else %}
+                        <p class="text-muted">
+                            Im Datei-/ZIP-Modus werden die ausgewaehlten Wochen als freigegeben markiert. Es werden keine E-Mails versendet. Denken Sie anschliessend an den Download der aktualisierten .zip-Arbeitsdatei.
+                        </p>
+                    {% endif %}
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-primary" data-release-bulk-submit>Jetzt verbindlich freigeben</button>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                </dialog>
+            </form>
+
+            <section class="card release-legend-card" aria-label="Legende fuer die Freigabe-Uebersicht" data-release-legend>
+                <h2>Legende: Statusfarben, Symbole &amp; Abkuerzungen</h2>
+                <div class="release-legend-grid">
+                    <div>
+                        <h3 class="schedule-legend-heading">Wochenstatus (Kartenfarben)</h3>
+                        <ul class="schedule-swatch-list">
+                            <li class="schedule-swatch-item">
+                                <span class="schedule-legend-swatch release-swatch-published" aria-hidden="true"></span>
+                                <span><strong>Freigegeben:</strong> Aktueller Planungsstand stimmt mit der Freigabe ueberein.</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="schedule-legend-swatch release-swatch-draft" aria-hidden="true"></span>
+                                <span><strong>Entwurf - noch nicht freigegeben:</strong> Planung begonnen/gespeichert, fuer Mitarbeitende noch nicht sichtbar.</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="schedule-legend-swatch release-swatch-modified" aria-hidden="true"></span>
+                                <span><strong>Geaendert - Aenderungen nicht freigegeben:</strong> Bereits freigegeben, aber der Arbeitsentwurf enthaelt neuere Aenderungen.</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="schedule-legend-swatch release-swatch-empty" aria-hidden="true"></span>
+                                <span><strong>Nicht geplant:</strong> Fuer diese Kalenderwoche wurden noch keine Dienste hinterlegt.</span>
+                            </li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h3 class="schedule-legend-heading">Symbole &amp; Abkuerzungen</h3>
+                        <ul class="schedule-swatch-list">
+                            <li class="schedule-swatch-item">
+                                <span class="release-legend-icon-box" aria-hidden="true">
+                                    <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M13.8 3.2a1.8 1.8 0 0 1 2.5 2.5L7.1 14.9 3.5 16l1.1-3.6 9.2-9.2Z" />
+                                    </svg>
+                                </span>
+                                <span><strong>Stift-Symbol:</strong> Direkt zur jeweiligen Woche im Wochenplan (Bearbeitungsmodus) springen.</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="release-legend-icon-box" aria-hidden="true">&#9745;</span>
+                                <span><strong>Auswahlkaestchen:</strong> Offene Woche (Entwurf oder Geaendert) fuer die Sammel-Freigabe markieren.</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="badge badge-muted">KW</span>
+                                <span><strong>Kalenderwoche</strong> nach ISO-8601 (52 bzw. 53 Wochen pro Jahr).</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="badge badge-muted">Sa/So</span>
+                                <span><strong>Wochenend-Event eingeplant:</strong> In dieser Woche bestehen Eintraege fuer Samstag oder Sonntag.</span>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+        {% endif %}
+    </div>
+{% endblock %}

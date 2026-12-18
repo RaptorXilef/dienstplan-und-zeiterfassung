@@ -72,6 +72,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
         $expectedLinks = [
             'Dashboard',
             'Wochenplan',
+            'Freigabe-Uebersicht',
             'Tausch & Vertretung',
             'Berichte',
             'Stempeluhr',
@@ -86,6 +87,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
         $pages = [
             sprintf('/facilities/%s/dashboard', $id),
             sprintf('/facilities/%s/schedule/2026/10', $id),
+            sprintf('/facilities/%s/schedule/releases', $id),
             sprintf('/facilities/%s/schedule/changes', $id),
             sprintf('/facilities/%s/reports', $id),
             sprintf('/facilities/%s/reports/areas/2026/10', $id),
@@ -200,6 +202,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
                 static fn ($node): string => trim($node->text()),
             );
             self::assertSame($expectedLinks, $actualLinks, sprintf('Employee subnav mismatch on %s', $url));
+            self::assertNotContains('Freigabe-Uebersicht', $actualLinks);
             self::assertNotContains('Automatisierung', $actualLinks);
             self::assertNotContains('Mehrzeit-Gutschriften', $actualLinks);
             self::assertNotContains('Mitarbeitende', $actualLinks);

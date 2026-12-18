@@ -159,6 +159,111 @@ final readonly class PublishedScheduleEmailContentBuilder
     }
 
     /**
+     * Builds ONE bundled multi-week publication email (plain text + HTML) for a single recipient,
+     * combining all released ISO weeks chronologically while preserving strict 13C DSGVO colleague masking
+     * and zero colleague email exposure.
+     *
+     * When $weekSections contains exactly 1 week, delegates cleanly to build() so single-week output
+     * remains identical to single-week release.
+     *
+     * @param list<PublishedWeekEmailSection> $weekSections
+     * @param list<StaffMemberRecord>         $allStaffMembers
+     * @param list<FacilityAreaSummary>       $areas
+     */
+    public function buildBundled(
+        SchedulePublishEmailScope $scope,
+        string $facilityName,
+        array $weekSections,
+        StaffMemberRecord $recipient,
+        array $allStaffMembers,
+        array $areas,
+        ?string $publishNote,
+        string $publisherName,
+    ): PublishedScheduleEmailContent {
+        if ($weekSections === []) {
+            throw new \InvalidArgumentException('At least one week section is required to build a bundled schedule email.');
+        }
+
+        $sortedSections = $weekSections;
+        usort(
+            $sortedSections,
+            static fn (PublishedWeekEmailSection $left, PublishedWeekEmailSection $right): int => [$left->isoWeek->year, $left->isoWeek->week]
+                <=> [$right->isoWeek->year, $right->isoWeek->week],
+        );
+
+        if (count($sortedSections) === 1) {
+            $only = $sortedSections[0];
+
+            return $this->build(
+                scope: $scope,
+                facilityName: $facilityName,
+                isoWeek: $only->isoWeek,
+                recipient: $recipient,
+                allStaffMembers: $allStaffMembers,
+                areas: $areas,
+                rowsByStaffId: $only->rowsByStaffId,
+                facilityDayNotices: $only->facilityDayNotices,
+                publishNote: $publishNote,
+                publisherName: $publisherName,
+                changeSummary: $only->changeSummary,
+            );
+        }
+
+        $appliedScope = $scope;
+        if ($scope === SchedulePublishEmailScope::OwnArea && $recipient->areaId === null) {
+            $appliedScope = SchedulePublishEmailScope::OwnOnly;
+        }
+
+        $sortedAreas = $areas;
+        usort(
+            $sortedAreas,
+            static fn (FacilityAreaSummary $left, FacilityAreaSummary $right): int => [$left->sortOrder, $left->name] <=> [$right->sortOrder, $right->name],
+        );
+
+        /** @var array<string, string> $areaNamesById */
+        $areaNamesById = [];
+        foreach ($sortedAreas as $area) {
+            $areaNamesById[$area->id->toString()] = $area->name;
+        }
+
+        $overviewGroups = $this->buildOverviewGroups(
+            appliedScope: $appliedScope,
+            recipient: $recipient,
+            allStaffMembers: $allStaffMembers,
+            sortedAreas: $sortedAreas,
+            areaNamesById: $areaNamesById,
+        );
+
+        $textBody = $this->renderBundledText(
+            appliedScope: $appliedScope,
+            recipient: $recipient,
+            facilityName: $facilityName,
+            weekSections: $sortedSections,
+            publishNote: $publishNote,
+            publisherName: $publisherName,
+            overviewGroups: $overviewGroups,
+            areaNamesById: $areaNamesById,
+        );
+
+        $htmlBody = $this->renderBundledHtml(
+            appliedScope: $appliedScope,
+            recipient: $recipient,
+            facilityName: $facilityName,
+            weekSections: $sortedSections,
+            publishNote: $publishNote,
+            publisherName: $publisherName,
+            overviewGroups: $overviewGroups,
+            areaNamesById: $areaNamesById,
+        );
+
+        return new PublishedScheduleEmailContent(
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            appliedScope: $appliedScope,
+        );
+    }
+
+    /**
      * @param list<StaffMemberRecord>   $allStaffMembers
      * @param list<FacilityAreaSummary> $sortedAreas
      * @param array<string, string>     $areaNamesById
@@ -515,6 +620,273 @@ final readonly class PublishedScheduleEmailContentBuilder
                 $html .= '</tbody></table>';
             }
 
+            $html .= '<p>Datenschutz-Hinweis: Kolleginnen und Kollegen werden ausschliesslich mit Kurznamen angezeigt; alle Abwesenheiten erscheinen neutral als "Abwesend" ohne Gruende, private Notizen oder Salden. Diese E-Mail wurde als persoenliche 1-zu-1-Einzel-E-Mail nur an Sie versendet. Ihre E-Mail-Einstellungen koennen Sie jederzeit unter Mein Konto &gt; Sicherheit anpassen.</p>';
+        } else {
+            $html .= '<p>Diese E-Mail enthaelt ausschliesslich Ihre eigenen Dienstzeiten und Termine und wurde als persoenliche 1-zu-1-Einzel-E-Mail nur an Sie versendet. Ihre E-Mail-Einstellungen koennen Sie jederzeit unter Mein Konto &gt; Sicherheit anpassen.</p>';
+        }
+
+        return $html;
+    }
+
+    /**
+     * @param list<PublishedWeekEmailSection>                                 $weekSections
+     * @param list<array{areaName: string, members: list<StaffMemberRecord>}> $overviewGroups
+     * @param array<string, string>                                           $areaNamesById
+     */
+    private function renderBundledText(
+        SchedulePublishEmailScope $appliedScope,
+        StaffMemberRecord $recipient,
+        string $facilityName,
+        array $weekSections,
+        ?string $publishNote,
+        string $publisherName,
+        array $overviewGroups,
+        array $areaNamesById,
+    ): string {
+        $weekLabels = array_map(
+            static fn (PublishedWeekEmailSection $section): string => sprintf('KW %02d/%d', $section->isoWeek->week, $section->isoWeek->year),
+            $weekSections,
+        );
+
+        $lines = [
+            sprintf('Hallo %s,', $recipient->displayName),
+            '',
+            sprintf(
+                'fuer %s wurden mehrere Dienstplaene von %s freigegeben: %s.',
+                $facilityName,
+                $publisherName,
+                implode(', ', $weekLabels),
+            ),
+        ];
+
+        if ($publishNote !== null) {
+            $lines[] = '';
+            $lines[] = 'Nachricht der Planung:';
+            $lines[] = $publishNote;
+        }
+
+        foreach ($weekSections as $section) {
+            $isoWeek = $section->isoWeek;
+            $ownRow = $section->rowsByStaffId[$recipient->id->toString()] ?? null;
+            $overviewDays = $this->resolveOverviewDays($overviewGroups, $section->rowsByStaffId, $section->facilityDayNotices);
+            $rangeEndDay = in_array(6, $overviewDays, true) || in_array(7, $overviewDays, true) ? 7 : 5;
+            $dateRange = sprintf(
+                '%s - %s',
+                $isoWeek->monday()->format('d.m.'),
+                $isoWeek->weekday($rangeEndDay)->format('d.m.Y'),
+            );
+
+            $lines[] = '';
+            $heading = sprintf('=== KW %02d/%d (%s) ===', $isoWeek->week, $isoWeek->year, $dateRange);
+            if ($section->wasRepublish) {
+                $heading .= ' [aktualisiert]';
+            }
+            $lines[] = $heading;
+
+            if ($section->changeSummary !== null) {
+                $lines[] = 'Geaenderte Tage: '.$section->changeSummary;
+            }
+
+            $lines[] = 'Ihre persoenlichen Dienstzeiten:';
+            $lines[] = '----------------------------------------';
+
+            for ($day = 1; $day <= 7; ++$day) {
+                $dayEntry = $ownRow?->days[$day] ?? null;
+                $notice = $section->facilityDayNotices[$day] ?? null;
+                if ($day >= 6 && !$this->hasVisibleDayContent($dayEntry) && ($notice === null || trim($notice) === '')) {
+                    continue;
+                }
+                $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
+                $shiftSummary = $this->formatOwnDaySummary($dayEntry);
+
+                $line = sprintf('%s (%s): %s', self::DAY_LABELS[$day], $dateLabel, $shiftSummary);
+                if ($notice !== null && trim($notice) !== '') {
+                    $line .= sprintf(' [Einrichtung: %s]', trim($notice));
+                }
+                $lines[] = $line;
+            }
+
+            $lines[] = '----------------------------------------';
+
+            if ($appliedScope !== SchedulePublishEmailScope::OwnOnly && $overviewGroups !== []) {
+                if ($appliedScope === SchedulePublishEmailScope::OwnArea) {
+                    $lines[] = sprintf('Wochenuebersicht Bereich "%s" (Kolleginnen nur mit Kurznamen):', $overviewGroups[0]['areaName']);
+                } else {
+                    $lines[] = 'Wochenuebersicht gesamte Einrichtung (nach Bereichen, Kolleginnen nur mit Kurznamen):';
+                }
+
+                foreach ($overviewGroups as $group) {
+                    if ($appliedScope === SchedulePublishEmailScope::EntireFacility) {
+                        $lines[] = sprintf('[%s]', $group['areaName']);
+                    }
+
+                    foreach ($group['members'] as $member) {
+                        $memberRow = $section->rowsByStaffId[$member->id->toString()] ?? null;
+                        $memberLabel = $member->publicScheduleName();
+                        if ($member->id->equals($recipient->id)) {
+                            $memberLabel .= ' (Sie)';
+                        }
+
+                        $dayCells = [];
+                        foreach ($overviewDays as $day) {
+                            $dayShort = self::SHORT_DAY_LABELS[$day];
+                            $dateShort = $isoWeek->weekday($day)->format('d.m.');
+                            $cell = $this->formatColleagueDayCell($memberRow?->days[$day] ?? null, $areaNamesById);
+                            $dayCells[] = sprintf('%s %s: %s', $dayShort, $dateShort, $cell);
+                        }
+
+                        $lines[] = sprintf('%s: %s', $memberLabel, implode(' | ', $dayCells));
+                    }
+                }
+            }
+        }
+
+        $lines[] = '';
+        if ($appliedScope !== SchedulePublishEmailScope::OwnOnly && $overviewGroups !== []) {
+            $lines[] = 'Datenschutz-Hinweis: Kolleginnen und Kollegen werden ausschliesslich mit Kurznamen angezeigt; alle Abwesenheiten erscheinen neutral als "Abwesend" ohne Gruende, private Notizen oder Salden.';
+            $lines[] = 'Diese E-Mail wurde als persoenliche 1-zu-1-Einzel-E-Mail nur an Sie versendet.';
+        } else {
+            $lines[] = 'Diese E-Mail enthaelt ausschliesslich Ihre eigenen Dienstzeiten und Termine.';
+            $lines[] = 'Sie wurde als persoenliche 1-zu-1-Einzel-E-Mail nur an Sie versendet.';
+        }
+
+        $lines[] = 'Sie koennen den E-Mail-Versand fuer fertige Dienstplaene jederzeit unter Mein Konto > Sicherheit wieder deaktivieren.';
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param list<PublishedWeekEmailSection>                                 $weekSections
+     * @param list<array{areaName: string, members: list<StaffMemberRecord>}> $overviewGroups
+     * @param array<string, string>                                           $areaNamesById
+     */
+    private function renderBundledHtml(
+        SchedulePublishEmailScope $appliedScope,
+        StaffMemberRecord $recipient,
+        string $facilityName,
+        array $weekSections,
+        ?string $publishNote,
+        string $publisherName,
+        array $overviewGroups,
+        array $areaNamesById,
+    ): string {
+        $weekLabels = array_map(
+            static fn (PublishedWeekEmailSection $section): string => sprintf('KW %02d/%d', $section->isoWeek->week, $section->isoWeek->year),
+            $weekSections,
+        );
+
+        $escapedEmployee = $this->escapeHtml($recipient->displayName);
+        $escapedFacility = $this->escapeHtml($facilityName);
+        $escapedPublisher = $this->escapeHtml($publisherName);
+        $escapedWeeks = $this->escapeHtml(implode(', ', $weekLabels));
+
+        $html = sprintf(
+            '<h2>Dienstplaene freigegeben (%s) - %s</h2><p>Hallo %s,</p><p>fuer %s wurden mehrere Dienstplaene von %s freigegeben: %s.</p>',
+            $escapedWeeks,
+            $escapedFacility,
+            $escapedEmployee,
+            $escapedFacility,
+            $escapedPublisher,
+            $escapedWeeks,
+        );
+
+        if ($publishNote !== null) {
+            $html .= sprintf('<p><strong>Nachricht der Planung:</strong> %s</p>', nl2br($this->escapeHtml($publishNote), false));
+        }
+
+        foreach ($weekSections as $section) {
+            $isoWeek = $section->isoWeek;
+            $ownRow = $section->rowsByStaffId[$recipient->id->toString()] ?? null;
+            $overviewDays = $this->resolveOverviewDays($overviewGroups, $section->rowsByStaffId, $section->facilityDayNotices);
+            $rangeEndDay = in_array(6, $overviewDays, true) || in_array(7, $overviewDays, true) ? 7 : 5;
+            $dateRange = sprintf(
+                '%s - %s',
+                $isoWeek->monday()->format('d.m.'),
+                $isoWeek->weekday($rangeEndDay)->format('d.m.Y'),
+            );
+
+            $weekHeading = sprintf('KW %02d/%d (%s)', $isoWeek->week, $isoWeek->year, $dateRange);
+            if ($section->wasRepublish) {
+                $weekHeading .= ' - aktualisiert';
+            }
+
+            $html .= sprintf('<h3>%s</h3>', $this->escapeHtml($weekHeading));
+
+            if ($section->changeSummary !== null) {
+                $html .= sprintf('<p><strong>Geaenderte Tage:</strong> %s</p>', $this->escapeHtml($section->changeSummary));
+            }
+
+            $html .= '<h4>Ihre persoenlichen Dienstzeiten</h4>';
+            $html .= '<table><thead><tr><th>Tag</th><th>Datum</th><th>Ihre Dienstzeiten / Hinweise</th></tr></thead><tbody>';
+
+            for ($day = 1; $day <= 7; ++$day) {
+                $dayEntry = $ownRow?->days[$day] ?? null;
+                $notice = $section->facilityDayNotices[$day] ?? null;
+                if ($day >= 6 && !$this->hasVisibleDayContent($dayEntry) && ($notice === null || trim($notice) === '')) {
+                    continue;
+                }
+                $dateLabel = $isoWeek->weekday($day)->format('d.m.Y');
+                $shiftSummary = $this->formatOwnDaySummary($dayEntry);
+
+                $cellContent = $this->escapeHtml($shiftSummary);
+                if ($notice !== null && trim($notice) !== '') {
+                    $cellContent .= sprintf('<br><em>Einrichtung: %s</em>', $this->escapeHtml(trim($notice)));
+                }
+
+                $html .= sprintf(
+                    '<tr><td>%s</td><td>%s</td><td>%s</td></tr>',
+                    $this->escapeHtml(self::DAY_LABELS[$day]),
+                    $this->escapeHtml($dateLabel),
+                    $cellContent,
+                );
+            }
+
+            $html .= '</tbody></table>';
+
+            if ($appliedScope !== SchedulePublishEmailScope::OwnOnly && $overviewGroups !== []) {
+                if ($appliedScope === SchedulePublishEmailScope::OwnArea) {
+                    $html .= sprintf(
+                        '<h4>Wochenuebersicht Bereich: %s</h4>',
+                        $this->escapeHtml($overviewGroups[0]['areaName']),
+                    );
+                } else {
+                    $html .= '<h4>Wochenuebersicht gesamte Einrichtung</h4>';
+                }
+
+                foreach ($overviewGroups as $group) {
+                    if ($appliedScope === SchedulePublishEmailScope::EntireFacility) {
+                        $html .= sprintf('<h5>%s</h5>', $this->escapeHtml($group['areaName']));
+                    }
+
+                    $html .= '<table><thead><tr><th>Mitarbeitende</th>';
+                    foreach ($overviewDays as $day) {
+                        $headerLabel = sprintf('%s %s', self::SHORT_DAY_LABELS[$day], $isoWeek->weekday($day)->format('d.m.'));
+                        $html .= sprintf('<th>%s</th>', $this->escapeHtml($headerLabel));
+                    }
+                    $html .= '</tr></thead><tbody>';
+
+                    foreach ($group['members'] as $member) {
+                        $memberRow = $section->rowsByStaffId[$member->id->toString()] ?? null;
+                        $isRecipient = $member->id->equals($recipient->id);
+                        $escapedLabel = $this->escapeHtml($member->publicScheduleName());
+                        $nameCell = $isRecipient
+                            ? sprintf('<strong>%s (Sie)</strong>', $escapedLabel)
+                            : $escapedLabel;
+
+                        $html .= sprintf('<tr><td>%s</td>', $nameCell);
+                        foreach ($overviewDays as $day) {
+                            $cellText = $this->formatColleagueDayCell($memberRow?->days[$day] ?? null, $areaNamesById);
+                            $html .= sprintf('<td>%s</td>', $this->escapeHtml($cellText));
+                        }
+                        $html .= '</tr>';
+                    }
+
+                    $html .= '</tbody></table>';
+                }
+            }
+        }
+
+        if ($appliedScope !== SchedulePublishEmailScope::OwnOnly && $overviewGroups !== []) {
             $html .= '<p>Datenschutz-Hinweis: Kolleginnen und Kollegen werden ausschliesslich mit Kurznamen angezeigt; alle Abwesenheiten erscheinen neutral als "Abwesend" ohne Gruende, private Notizen oder Salden. Diese E-Mail wurde als persoenliche 1-zu-1-Einzel-E-Mail nur an Sie versendet. Ihre E-Mail-Einstellungen koennen Sie jederzeit unter Mein Konto &gt; Sicherheit anpassen.</p>';
         } else {
             $html .= '<p>Diese E-Mail enthaelt ausschliesslich Ihre eigenen Dienstzeiten und Termine und wurde als persoenliche 1-zu-1-Einzel-E-Mail nur an Sie versendet. Ihre E-Mail-Einstellungen koennen Sie jederzeit unter Mein Konto &gt; Sicherheit anpassen.</p>';

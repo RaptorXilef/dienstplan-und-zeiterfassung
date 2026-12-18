@@ -17,6 +17,7 @@ use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\PublishedScheduleEmailContentBuilder;
+use App\ShiftPlanning\Domain\PublishedWeekEmailSection;
 use PHPUnit\Framework\TestCase;
 
 final class PublishedScheduleEmailContentBuilderTest extends TestCase
@@ -405,6 +406,136 @@ final class PublishedScheduleEmailContentBuilderTest extends TestCase
         // HTML escaping verification (zero raw script injection)
         self::assertStringNotContainsString('<script>', $content->htmlBody);
         self::assertStringContainsString('&lt;script&gt;', $content->htmlBody);
+    }
+
+    public function testBundledEmailCombinesMultipleWeeksChronologicallyWithStrictDsgvoMasking(): void
+    {
+        $anna = $this->makeStaff('019b1000-0000-7000-8000-000000000101', 'Anna Empfaengerin', 'A.E.', $this->areaAId, 1);
+        $berta = $this->makeStaff('019b1000-0000-7000-8000-000000000102', 'Berta Geheimname', 'B.G.', $this->areaAId, 2);
+
+        $kw02 = new IsoWeek(2027, 2);
+        $kw03 = new IsoWeek(2027, 3);
+
+        $rowsKw02 = [
+            $anna->id->toString() => new EmployeeWeekRecord($anna->id, [
+                1 => new DayEntryRecord(1, new ShiftBlockRecord(7, 30, 14, 0), dayNote: 'Eigene Notiz KW02'),
+            ]),
+            $berta->id->toString() => new EmployeeWeekRecord($berta->id, [
+                1 => new DayEntryRecord(1, null, dayNote: 'Kind krank'),
+                2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 15, 0)),
+            ]),
+        ];
+
+        $rowsKw03 = [
+            $anna->id->toString() => new EmployeeWeekRecord($anna->id, [
+                3 => new DayEntryRecord(3, new ShiftBlockRecord(9, 0, 16, 30), dayNote: 'Eigene Notiz KW03'),
+            ]),
+            $berta->id->toString() => new EmployeeWeekRecord($berta->id, [
+                3 => new DayEntryRecord(3, null, dayNote: 'Beschaeftigungsverbot', timesheetRemarkOverride: 'Geheim-Override'),
+                4 => new DayEntryRecord(4, new ShiftBlockRecord(10, 0, 17, 0)),
+            ]),
+        ];
+
+        // Pass KW 03 before KW 02 intentionally to assert chronological sorting
+        $content = $this->builder->buildBundled(
+            scope: SchedulePublishEmailScope::OwnArea,
+            facilityName: 'Kita Nordlicht',
+            weekSections: [
+                new PublishedWeekEmailSection(
+                    isoWeek: $kw03,
+                    rowsByStaffId: $rowsKw03,
+                    facilityDayNotices: [5 => 'Elterncafe'],
+                    changeSummary: 'Mi: 09:00-16:30 statt 08:00-15:00',
+                    wasRepublish: true,
+                ),
+                new PublishedWeekEmailSection(
+                    isoWeek: $kw02,
+                    rowsByStaffId: $rowsKw02,
+                    facilityDayNotices: [1 => 'Jahresstart'],
+                    changeSummary: null,
+                    wasRepublish: false,
+                ),
+            ],
+            recipient: $anna,
+            allStaffMembers: [$anna, $berta],
+            areas: [new FacilityAreaSummary($this->areaAId, $this->facilityId, 'Sonnengruppe', 1)],
+            publishNote: 'Bitte beide Wochen beachten.',
+            publisherName: 'Leitung Nord',
+        );
+
+        self::assertSame(SchedulePublishEmailScope::OwnArea, $content->appliedScope);
+
+        foreach ([$content->textBody, $content->htmlBody] as $body) {
+            $posKw02 = strpos($body, 'KW 02/2027');
+            $posKw03 = strpos($body, 'KW 03/2027');
+            self::assertIsInt($posKw02);
+            self::assertIsInt($posKw03);
+            self::assertLessThan($posKw03, $posKw02, 'Bundled email must render weeks in chronological order.');
+
+            self::assertStringContainsString('07:30-14:00', $body);
+            self::assertStringContainsString('09:00-16:30', $body);
+            self::assertStringContainsString('Eigene Notiz KW02', $body);
+            self::assertStringContainsString('Eigene Notiz KW03', $body);
+            self::assertStringContainsString('Jahresstart', $body);
+            self::assertStringContainsString('Elterncafe', $body);
+            self::assertStringContainsString('Bitte beide Wochen beachten.', $body);
+            self::assertStringContainsString('Mi: 09:00-16:30 statt 08:00-15:00', $body);
+            self::assertStringContainsString('B.G.', $body);
+            self::assertStringContainsString('Abwesend', $body);
+            self::assertStringContainsString('08:00-15:00', $body);
+            self::assertStringContainsString('10:00-17:00', $body);
+
+            foreach (['Berta Geheimname', 'Kind krank', 'Beschaeftigungsverbot', 'Geheim-Override', '@'] as $forbidden) {
+                self::assertStringNotContainsString(
+                    $forbidden,
+                    $body,
+                    sprintf('DSGVO leak in bundled email: "%s" must NEVER appear.', $forbidden),
+                );
+            }
+        }
+    }
+
+    public function testBundledEmailWithSingleWeekDelegatesCleanlyToSingleWeekLayout(): void
+    {
+        $anna = $this->makeStaff('019b1000-0000-7000-8000-000000000101', 'Anna Muster', 'A.M.', $this->areaAId, 1);
+        $rows = [
+            $anna->id->toString() => new EmployeeWeekRecord($anna->id, [
+                1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 14, 0)),
+            ]),
+        ];
+
+        $single = $this->builder->build(
+            scope: SchedulePublishEmailScope::OwnOnly,
+            facilityName: 'Kita Test',
+            isoWeek: $this->isoWeek,
+            recipient: $anna,
+            allStaffMembers: [$anna],
+            areas: [],
+            rowsByStaffId: $rows,
+            facilityDayNotices: [],
+            publishNote: null,
+            publisherName: 'Planer',
+        );
+
+        $bundled = $this->builder->buildBundled(
+            scope: SchedulePublishEmailScope::OwnOnly,
+            facilityName: 'Kita Test',
+            weekSections: [
+                new PublishedWeekEmailSection(
+                    isoWeek: $this->isoWeek,
+                    rowsByStaffId: $rows,
+                ),
+            ],
+            recipient: $anna,
+            allStaffMembers: [$anna],
+            areas: [],
+            publishNote: null,
+            publisherName: 'Planer',
+        );
+
+        self::assertSame($single->textBody, $bundled->textBody);
+        self::assertSame($single->htmlBody, $bundled->htmlBody);
+        self::assertSame($single->appliedScope, $bundled->appliedScope);
     }
 
     private function makeStaff(

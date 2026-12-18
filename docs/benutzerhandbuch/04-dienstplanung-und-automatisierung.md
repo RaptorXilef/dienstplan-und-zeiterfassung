@@ -70,12 +70,17 @@ Ein Klick auf die **Tagesdetails** einer Zelle oeffnet einen uebersichtlichen `<
   - `MPA` (Mittelbare paedagogische Arbeit), `Homeoffice`, `Elterngespraech`, `Fortbildung`, `Dienstberatung`.
 - **Selbst-Eintragung fuer Mitarbeitende (`/facilities/{facilityId}/schedule/my-events`):** Fuer Tagesereignis-Vorlagen, die die Leitung unter `/facilities/{facilityId}/automation` zur Selbst-Eintragung freigibt (z. B. `Elterngespraech` oder spontanes `Aushelfen / Springen`), koennen Mitarbeitende ihre eigenen Termine direkt eintragen.
 
-### Live-Restzeit & Live-Besetzungsampel
+### Live-Restzeit, Live-Besetzungsampel, aufgeraeumte Werkzeugleiste & Legende
 
 Waehrend du Zeiten oder Notizen in der Matrix bearbeitest, aktualisiert das System die Zahlen **live** (ohne die Seite neu zu laden):
 
 - **Live-Restzeit je Mitarbeiter:** Zeigt sofort das aktuelle Wochen-Ist, das Wochen-Soll, die noch offenen bzw. ueberzaehligen Minuten sowie die Auswirkungen auf Urlaubs-, AZV- und RT-Konten.
 - **Live-Besetzungsampel je Tag:** Prueft alle aktiven Besetzungsregeln (Zeitfenster, Bereich, Mindestanzahl Personen, Mindestanzahl Fachkraefte) und zeigt pro Tag einen klaren Ampelstatus (**Gruen** = voll besetzt, **Gelb** = Warnung/Knapp, **Rot** = Unterdeckung inkl. exaktem fehlendem Zeitfenster).
+- **Klar gegliederte Werkzeugleiste (3 logische Zeilen):**
+  1. **Navigations- & Filterzeile:** Vorherige/naechste Woche, Jahres- und KW-Auswahl, Bereichs-/Etagenfilter, Detailgrad (Stufen 1-6) sowie der Wochenend-Schalter (`Sa/So`).
+  2. **Speichern- & Freigabe-Zeile:** Direkt nebeneinander in eindeutiger Arbeitsreihenfolge: zuerst der primaere Button **"Woche speichern"** (Entwurf), direkt dahinter **"Freigeben & Benachrichtigen"** (Freigabe fuer Mitarbeitende & Kiosk), gefolgt vom Hinweis-Badge zum aktiven E-Mail-Versandumfang und der Live-Statusanzeige (`Bereit`, `Ungespeichert`, `Gespeichert`).
+  3. **Automatisierungs-Zeile:** Klar getrennt von manuellem Speichern/Freigeben liegen **"Rest automatisch ergaenzen"** (inkl. optionaler Wochenend-Checkbox bei eingeblendetem `Sa/So`) und der Direktlink zum **"Auto-Planer"**.
+- **Ein-/ausklappbare Legende direkt unter der Wochenmatrix:** Erklaert kompakt alle in Tabelle und Summenspalten verwendeten Abkuerzungen (`P:` = Pause, `Netto`, `Soll`, `Ist`, `+/-` = Wochen-/Gesamtsaldo, `U` = Urlaub, `K` / `KA` / `KO` = Krank / Krank mit Attest / Karenztag, `KK` = Kind krank, `AZV`, `RT` = Regenerationstag, `BU` = Bildungsurlaub, `oP` / `ohnePause`, `MPA`, `DB` = Dienstberatung, `B2` / `+1` / `+2` = weitere Zeitbloecke) sowie alle Zell- und Statusmarkierungen (`Entwurf (noch nicht freigegeben)`, `Unveroeffentlichte Aenderung`, `Wochenende (Sa/So manuell)`, `Konflikt / Regelhinweis`, `Ist-Abweichung`, `Springen / Ereignis` und die konfigurierten Tagesnotiz-Farbcodes). Im Druck (`@media print`) wird die Planer-Legende automatisch ausgeblendet.
 
 ---
 
@@ -166,6 +171,24 @@ Sobald eine Kalenderwoche vollstaendig geplant (oder nachbearbeitet) und gepruef
   - **Name:** Ausschliesslich der oeffentliche Kurz-/Rufname (`shortName`, Fallback `displayName`) - niemals voller Rechtsname bei gesetztem Kurznamen, niemals Personalnummer, E-Mail-Adresse, Geburtsdatum oder Vertragsstunden.
   - **Sichtbare Inhalte:** Ausschliesslich geplante Arbeitszeitfenster (z. B. `07:30-15:30`, mehrere Bloecke sauber getrennt) sowie rein operative Bereichs-Wechsel (`Springen -> Etage 2`).
   - **Streng entfernt / neutralisiert:** Saemtliche Krankheits- und sensiblen Abwesenheitscodes (`K`, `KK`, `KA`, `KO`, `BU`, `Krank`, `Kind krank`, `Kur`, `Beschaeftigungsverbot` usw.) **sowie** regulaere Abwesenheiten (`Urlaub`, `AZV`, `RT`, `Frei`, `Fortbildung` usw.) erscheinen einheitlich und neutral als **`Abwesend`** (bzw. **`-`** ohne Eintrag) - niemand kann Urlaub, Krankheit, AZV oder Fortbildung einer Kollegin unterscheiden. Alle privaten Tagesnotizen, Zeiterfassungs-Bemerkungen (`timesheetRemarkOverride`), MPA-/Privatnotizen sowie saemtliche Stunden-, Ueberstunden-, Urlaubs-, AZV-, RT- und Gutschrift-Salden der Kolleginnen werden vollstaendig entfernt.
+
+### Kalender-Freigabe-Uebersicht & Sammel-Freigabe (`/facilities/{facilityId}/schedule/releases`)
+
+Ueber den Button **"Freigabe-Uebersicht"** im Kopf des Wochenplans sowie ueber den eigenen Reiter in der Einrichtungs-Navigation erreichen Planerinnen, Leitungen, Traeger (mit Planungsrecht) und Administration eine vollstaendige Jahresuebersicht aller **52 bzw. 53 ISO-Kalenderwochen** eines frei waehlbaren Jahres (Mitarbeitende ohne Planungsrecht erhalten `403 Forbidden`):
+
+- **Monatsweise Kalenderkarten mit eindeutiger Farbcodierung:** Alle Kalenderwochen des gewaehlten Jahres werden nach Monaten (`Januar` bis `Dezember`) gruppiert und zeigen Zeitraum (`TT.MM. - TT.MM.`), Anzahl geplanter Eintraege, ggf. Wochenend-Badge (`Sa/So`) sowie ihren aktuellen Status:
+  1. **Freigegeben (`Published`):** Ruhige weisse/neutrale Karte mit gruenem Haekchen-Badge und Zeitstempel - der Arbeitsentwurf entspricht exakt dem freigegebenen Stand.
+  2. **Entwurf - noch nicht freigegeben (`Draft`):** Warm bernsteinfarbene Karte - Planung wurde begonnen/gespeichert, ist fuer Mitarbeitende aber noch nicht freigegeben.
+  3. **Geaendert - Aenderungen nicht freigegeben (`ModifiedAfterPublish`):** Deutliche orange/korallfarbene Karte mit Aenderungszaehler (z. B. `3 Aenderungen`) - bereits frueher freigegeben, enthaelt jedoch neuere unveroeffentlichte Aenderungen.
+  4. **Nicht geplant (`Empty`):** Dezent hellgraue, gestrichelte Karte - noch keine Dienste hinterlegt.
+- **Schnellfilter-Pills:** Mit einem Klick filterst du die Jahresuebersicht auf **"Alle Wochen"**, **"Offen (Entwurf & Geaendert)"** (zeigt gezielt nur freigabebeduerftige Wochen), **"Nur Entwuerfe"**, **"Nur Geaenderte"** oder **"Freigegeben"** (funktioniert sowohl clientseitig ohne Neuladen als auch per URL-Parameter `?filter=`).
+- **Direkt-Sprung per Stift-Symbol:** Jede Wochenkarte besitzt rechts oben ein barrierefreies Stift-Symbol (`"Im Wochenplan bearbeiten"`), das mit einem Klick direkt in den Bearbeitungsmodus der jeweiligen Woche (`/facilities/{facilityId}/schedule?year=JJJJ&week=KW`) fuehrt.
+- **Mehrfachauswahl & Sammel-Freigabe ("Ausgewaehlte Wochen freigeben & benachrichtigen"):**
+  - Alle offenen Wochen (`Entwurf` oder `Geaendert`) tragen ein Auswahlkaestchen (`weeks[]`); ueber **"Alle offenen auswaehlen"** und **"Auswahl aufheben"** lassen sich ganze Planungsbloecke in Sekunden markieren.
+  - Ein Klick auf **"Ausgewaehlte Wochen freigeben & benachrichtigen"** oeffnet einen Bestaetigungsdialog mit der exakten Liste der markierten Kalenderwochen, dem aktiven E-Mail-Versandumfang und einem optionalen Hinweistext.
+  - **Anti-Spam-Buendelung im Datenbank-Modus:** Werden mehrere Wochen gemeinsam freigegeben (z. B. KW 01 bis KW 04), erhaelt jede berechtigte aktive Mitarbeiterin genau **eine gebuendelte In-App-Benachrichtigung** (z. B. `"Dienstplaene freigegeben: KW 01/2027, KW 02/2027, KW 03/2027"`) sowie bei aktivem E-Mail-Opt-In genau **eine gebuendelte 1-zu-1-Einzel-E-Mail** mit allen freigegebenen Wochen in chronologischer Reihenfolge - unter strikter Einhaltung der 13A-Aktivkonto-Pruefung und 13C-DSGVO-Kollegenmaskierung (keine Einzel-Spam-Flut, keine fremden E-Mail-Adressen). Ist nur eine einzelne Woche markiert, verhaelt sich der Versand identisch zur Einzelfreigabe.
+  - **Volle Dual-Storage-Unterstuetzung (Datei-/ZIP-Modus):** Auch im Datei-/ZIP-Modus koennen mehrere Wochen gesammelt als freigegeben markiert werden (ohne E-Mail-Versand; der aktualisierte Stand wird in der Sitzung markiert und steht sofort zum `.zip`-Download bereit).
+- **Legende unterhalb der Kalenderuebersicht:** Erklaert alle vier Wochenstatus-Farben, das Stift-Symbol, das Auswahlkaestchen sowie die Abkuerzungen `KW` (Kalenderwoche) und `Sa/So` (Wochenend-Event eingeplant).
 
 ---
 

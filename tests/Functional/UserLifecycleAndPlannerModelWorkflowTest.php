@@ -695,7 +695,8 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         $cliCommand = $application->find('app:identity:process-retention');
         $dryRunTester = new CommandTester($cliCommand);
         self::assertSame(Command::SUCCESS, $dryRunTester->execute(['--dry-run' => true]));
-        self::assertStringContainsString('Dry-Run abgeschlossen', $dryRunTester->getDisplay());
+        $normalizedDryRunOutput = preg_replace('/\s+/', ' ', $dryRunTester->getDisplay()) ?? $dryRunTester->getDisplay();
+        self::assertStringContainsString('Dry-Run abgeschlossen', $normalizedDryRunOutput);
 
         // 7d. Live POST /cron/account-retention with X-Cron-Token anonymizes user cleanly!
         $this->client->request('POST', '/cron/account-retention', [], [], [
@@ -737,7 +738,8 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         // 7e. Live CLI command runs idempotently (exit 0, alreadyProcessedCount = 1)
         $liveTester = new CommandTester($cliCommand);
         self::assertSame(Command::SUCCESS, $liveTester->execute([]));
-        self::assertStringContainsString('0 Konto/Konten gesperrt, 0 anonymisiert', $liveTester->getDisplay());
+        $normalizedLiveOutput = preg_replace('/\s+/', ' ', $liveTester->getDisplay()) ?? $liveTester->getDisplay();
+        self::assertStringContainsString('0 Konto/Konten gesperrt, 0 anonymisiert', $normalizedLiveOutput);
 
         // Suppress unused cookie jar notice
         self::assertNotEmpty($kioskCookieJar);

@@ -20,6 +20,13 @@
                 {% if active == 'schedule' %}aria-current="page"{% endif %}
             >Wochenplan</a>
         {% endif %}
+        {% if subnav.scheduleReleases %}
+            <a
+                class="facility-subnav-link"
+                href="{{ path('app_schedule_releases', {facilityId: subnav.facilityId}) }}"
+                {% if active == 'schedule_releases' %}aria-current="page"{% endif %}
+            >Freigabe-Uebersicht</a>
+        {% endif %}
         {% if subnav.changes %}
             <a
                 class="facility-subnav-link"

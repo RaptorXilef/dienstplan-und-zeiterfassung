@@ -21,10 +21,14 @@ use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Application\FillRemainingWeekSchedule\FillRemainingWeekScheduleHandler;
 use App\ShiftPlanning\Application\FillRemainingWeekSchedule\FillRemainingWeekScheduleQuery;
+use App\ShiftPlanning\Application\LoadReleaseCalendar\LoadReleaseCalendarHandler;
+use App\ShiftPlanning\Application\LoadReleaseCalendar\LoadReleaseCalendarQuery;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleHandler;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleQuery;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleQuery;
+use App\ShiftPlanning\Application\PublishMultipleWeeks\PublishMultipleWeeksCommand;
+use App\ShiftPlanning\Application\PublishMultipleWeeks\PublishMultipleWeeksHandler;
 use App\ShiftPlanning\Application\PublishWeekSchedule\PublishWeekScheduleCommand;
 use App\ShiftPlanning\Application\PublishWeekSchedule\PublishWeekScheduleHandler;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayEventInput;
@@ -52,6 +56,8 @@ final class ScheduleController extends AbstractController
         private readonly SaveWeekScheduleHandler $saveHandler,
         private readonly FillRemainingWeekScheduleHandler $fillRemainingHandler,
         private readonly PublishWeekScheduleHandler $publishHandler,
+        private readonly LoadReleaseCalendarHandler $releaseCalendarHandler,
+        private readonly PublishMultipleWeeksHandler $publishMultipleHandler,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -89,6 +95,114 @@ final class ScheduleController extends AbstractController
             'facilityId' => $facility->id->toString(),
             'year' => $targetYear,
             'week' => $targetWeek,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/releases', name: 'app_schedule_releases', methods: ['GET'])]
+    public function releases(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->denyUnlessCanEditAnyScope($parsedFacilityId, $actor);
+
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $todayWeek = IsoWeek::fromDate($this->clock->now());
+        $rawYear = $request->query->get('year');
+        $targetYear = (is_numeric($rawYear) && (int) $rawYear >= 2000 && (int) $rawYear <= 2100)
+            ? (int) $rawYear
+            : $todayWeek->year;
+
+        $allowedFilters = ['all', 'open', 'draft', 'modified_after_publish', 'published'];
+        $rawFilter = trim($request->query->getString('filter', 'all'));
+        $activeFilter = in_array($rawFilter, $allowedFilters, true) ? $rawFilter : 'all';
+
+        try {
+            $overview = $this->releaseCalendarHandler->handle(new LoadReleaseCalendarQuery(
+                facilityId: $parsedFacilityId,
+                year: $targetYear,
+                actor: $actor,
+            ));
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        }
+
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility->carrierId);
+        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
+            || $this->isGranted(Permission::StaffCreate->value, $subject)
+            || $this->isGranted(Permission::StaffEdit->value, $subject)
+            || $this->hasAnyEditGrant($parsedFacilityId, $actor, $facility->carrierId);
+
+        return $this->render('schedule/releases.html.twig', [
+            'overview' => $overview,
+            'activeFilter' => $activeFilter,
+            'isFileZipMode' => $overview->storageMode === FacilityStorageMode::FileZip,
+            'bulkPublishCsrfTokenId' => $this->bulkPublishCsrfTokenId($parsedFacilityId),
+            'canAccessWorkspace' => $canAccessWorkspace,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/releases/publish', name: 'app_schedule_releases_publish', methods: ['POST'])]
+    public function publishMultiple(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->denyUnlessCanEditAnyScope($parsedFacilityId, $actor);
+
+        $rawYear = $request->request->get('year');
+        $todayWeek = IsoWeek::fromDate($this->clock->now());
+        $redirectYear = (is_numeric($rawYear) && (int) $rawYear >= 2000 && (int) $rawYear <= 2100)
+            ? (int) $rawYear
+            : $todayWeek->year;
+
+        if (!$this->isCsrfTokenValid($this->bulkPublishCsrfTokenId($parsedFacilityId), $request->request->getString('_token'))) {
+            $this->addFlash('error', 'Ungueltiges Sicherheits-Token. Bitte versuchen Sie es erneut.');
+
+            return $this->redirectToRoute('app_schedule_releases', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'year' => $redirectYear,
+            ]);
+        }
+
+        $rawWeeks = $request->request->all('weeks');
+        /** @var list<string> $weekKeys */
+        $weekKeys = [];
+        foreach ($rawWeeks as $rawWeekKey) {
+            if (is_string($rawWeekKey) && trim($rawWeekKey) !== '') {
+                $weekKeys[] = trim($rawWeekKey);
+            }
+        }
+
+        $publishNote = $request->request->getString('publish_note');
+
+        try {
+            $result = $this->publishMultipleHandler->handle(new PublishMultipleWeeksCommand(
+                facilityId: $parsedFacilityId,
+                weekKeys: $weekKeys,
+                actor: $actor,
+                publishNote: $publishNote !== '' ? $publishNote : null,
+            ));
+
+            $this->addFlash(
+                $result->publishedCount() > 0 ? 'success' : 'info',
+                $result->summaryMessage(),
+            );
+        } catch (ScheduleFacilityNotFoundException) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (ScheduleAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage());
+        } catch (ScheduleInputValidationException|WorkspaceNotLoadedException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_schedule_releases', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'year' => $redirectYear,
         ]);
     }
 
@@ -699,6 +813,11 @@ final class ScheduleController extends AbstractController
     private function publishCsrfTokenId(FacilityId $facilityId, int $year, int $week): string
     {
         return sprintf('schedule_publish_%s_%d_%d', $facilityId->toString(), $year, $week);
+    }
+
+    private function bulkPublishCsrfTokenId(FacilityId $facilityId): string
+    {
+        return sprintf('schedule_bulk_publish_%s', $facilityId->toString());
     }
 
     private function redirectToWeekWithFilters(FacilityId $facilityId, int $year, int $week, Request $request): Response

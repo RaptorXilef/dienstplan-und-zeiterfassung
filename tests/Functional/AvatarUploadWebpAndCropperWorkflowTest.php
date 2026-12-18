@@ -103,9 +103,16 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
         self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
         self::assertSame('nosniff', $this->client->getResponse()->headers->get('X-Content-Type-Options'));
 
-        // 3. Upload a > 2 MB non-square BMP (2000 x 1500) -> auto-crops to 512x512 WebP <= 2 MB and deletes legacy files!
-        $largeBmpPath = $this->createTempLargeBmpFile(2000, 1500);
-        self::assertGreaterThan(2_100_000, filesize($largeBmpPath));
+        // 3. Upload a > 2 MB non-square BMP (1200 x 900, ~3.24 MB) -> auto-crops to 512x512 WebP <= 2 MB and deletes legacy files!
+        $largeBmpPath = $this->createTempLargeBmpFile(1200, 900);
+        $largeBmpSize = filesize($largeBmpPath);
+        self::assertIsInt($largeBmpSize);
+        self::assertGreaterThan(2_100_000, $largeBmpSize);
+        self::assertGreaterThanOrEqual(
+            $largeBmpSize,
+            UploadedFile::getMaxFilesize(),
+            'PHP upload_max_filesize/post_max_size must be >= 4M (recommended 16M) for > 2 MB avatar upload tests.',
+        );
         $largeUpload = new UploadedFile($largeBmpPath, 'smartphone-photo.bmp', 'image/bmp', null, true);
 
         $uploadForm = $crawler->selectButton('Profilbild speichern')->form();
@@ -239,7 +246,15 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
         $reloadedTarget->setAvatarFilename($legacyJpgFilename);
         $userRepo->save($reloadedTarget);
 
-        $largeBmpPath = $this->createTempLargeBmpFile(2000, 1500);
+        $largeBmpPath = $this->createTempLargeBmpFile(1200, 900);
+        $largeBmpSize = filesize($largeBmpPath);
+        self::assertIsInt($largeBmpSize);
+        self::assertGreaterThan(2_100_000, $largeBmpSize);
+        self::assertGreaterThanOrEqual(
+            $largeBmpSize,
+            UploadedFile::getMaxFilesize(),
+            'PHP upload_max_filesize/post_max_size must be >= 4M (recommended 16M) for > 2 MB avatar upload tests.',
+        );
         $largeUpload = new UploadedFile($largeBmpPath, 'team-photo.bmp', 'image/bmp', null, true);
 
         $crawler2 = $this->client->request('GET', $editUrl);

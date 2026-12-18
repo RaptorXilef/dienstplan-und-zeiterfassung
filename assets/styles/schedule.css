@@ -5,15 +5,20 @@
   }
 
   .schedule-toolbar {
+    display: grid;
+    gap: 0.75rem;
+    padding: 1rem 1.15rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  .schedule-toolbar-nav-row {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     justify-content: space-between;
     gap: 0.85rem;
-    padding: 1rem 1.15rem;
-    background-color: var(--color-surface);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
   }
 
   .schedule-toolbar-group {
@@ -21,6 +26,23 @@
     flex-wrap: wrap;
     align-items: end;
     gap: 0.65rem;
+  }
+
+  .schedule-toolbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  }
+
+  .schedule-save-release-row {
+    justify-content: flex-start;
+  }
+
+  .schedule-automation-row {
+    justify-content: flex-start;
   }
 
   .schedule-filter-field {
@@ -849,6 +871,498 @@
       margin: 0;
       accent-color: var(--color-primary);
     }
+  }
+
+  .schedule-legend-card {
+    padding: 0.9rem 1.15rem;
+  }
+
+  .schedule-legend-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    cursor: pointer;
+    list-style: none;
+
+    &::marker,
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  .schedule-legend-body {
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  }
+
+  .schedule-legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  .schedule-legend-section {
+    display: grid;
+    gap: 0.6rem;
+    align-content: start;
+  }
+
+  .schedule-legend-heading {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--color-text);
+  }
+
+  .schedule-legend-subheading {
+    margin: 0.5rem 0 0.35rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--color-muted);
+  }
+
+  .schedule-legend-subblock {
+    padding-top: 0.35rem;
+    border-top: 1px dashed color-mix(in srgb, var(--color-border) 75%, transparent);
+  }
+
+  .schedule-abbr-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+    gap: 0.35rem 0.9rem;
+    margin: 0;
+    font-size: 0.82rem;
+
+    & > div {
+      display: flex;
+      align-items: baseline;
+      gap: 0.4rem;
+    }
+
+    & dt {
+      font-weight: 700;
+      color: var(--color-text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    & dd {
+      margin: 0;
+      color: var(--color-muted);
+    }
+  }
+
+  .schedule-swatch-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.45rem;
+    font-size: 0.83rem;
+    color: var(--color-muted);
+  }
+
+  .schedule-swatch-item {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+
+    & strong {
+      color: var(--color-text);
+    }
+  }
+
+  .schedule-legend-swatch {
+    width: 1.35rem;
+    height: 1.1rem;
+    border-radius: 0.28rem;
+    border: 1px solid var(--color-border);
+    flex-shrink: 0;
+  }
+
+  .schedule-legend-swatch-draft {
+    background-color: color-mix(in srgb, #3b82f6 12%, var(--color-surface));
+    border-color: color-mix(in srgb, #2563eb 45%, var(--color-border));
+    box-shadow: inset 3px 0 0 0 color-mix(in srgb, #2563eb 75%, transparent);
+  }
+
+  .schedule-legend-swatch-changed {
+    background-color: color-mix(in srgb, #f59e0b 16%, var(--color-surface));
+    border-color: color-mix(in srgb, #d97706 50%, var(--color-border));
+    box-shadow: inset 3px 0 0 0 color-mix(in srgb, #d97706 85%, transparent);
+  }
+
+  .schedule-legend-swatch-weekend {
+    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border));
+  }
+
+  .schedule-legend-swatch-warning {
+    background-color: var(--color-error-bg);
+    border-color: var(--color-error-border);
+    box-shadow: inset 3px 0 0 0 var(--color-danger);
+  }
+
+  .schedule-legend-swatch-actual {
+    background-color: color-mix(in srgb, var(--color-warning) 16%, var(--color-surface));
+    border-color: var(--color-warning-border);
+  }
+
+  .schedule-legend-swatch-transfer {
+    background-color: color-mix(in srgb, #3b82f6 14%, var(--color-surface));
+    border-color: color-mix(in srgb, #2563eb 48%, var(--color-border));
+  }
+
+  .release-calendar-page {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .release-controls-card {
+    padding: 1rem 1.15rem;
+  }
+
+  .release-controls-top {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .release-year-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.65rem;
+  }
+
+  .release-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    padding-top: 0.7rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
+  }
+
+  .release-filter-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.34rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-muted);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    &:hover {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+
+    &.is-active {
+      background-color: var(--color-primary);
+      border-color: var(--color-primary);
+      color: #ffffff;
+    }
+  }
+
+  .release-bulk-form {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .release-bulk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.85rem 1.1rem;
+  }
+
+  .release-bulk-bar-left,
+  .release-bulk-bar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+
+  .release-months-stack {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .release-month-section {
+    display: grid;
+    gap: 0.8rem;
+    padding: 1rem 1.15rem;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .release-month-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
+
+    & h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+  }
+
+  .release-weeks-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(15.5rem, 100%), 1fr));
+    gap: 0.75rem;
+  }
+
+  .release-week-card {
+    display: grid;
+    gap: 0.5rem;
+    align-content: space-between;
+    padding: 0.8rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+
+    &[hidden] {
+      display: none;
+    }
+
+    &.is-current-week {
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 35%, transparent);
+    }
+
+    &.is-selected {
+      box-shadow: 0 0 0 2px var(--color-primary);
+      border-color: var(--color-primary);
+    }
+  }
+
+  .release-week-status-published {
+    background-color: var(--color-surface);
+    border-color: color-mix(in srgb, var(--color-success) 38%, var(--color-border));
+  }
+
+  .release-week-status-draft {
+    background-color: color-mix(in srgb, #f59e0b 14%, var(--color-surface));
+    border-color: color-mix(in srgb, #d97706 50%, var(--color-border));
+  }
+
+  .release-week-status-modified_after_publish {
+    background-color: color-mix(in srgb, #ea580c 15%, var(--color-surface));
+    border-color: color-mix(in srgb, #ea580c 58%, var(--color-border));
+  }
+
+  .release-week-status-empty {
+    background-color: color-mix(in srgb, var(--color-muted) 6%, var(--color-surface));
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--color-muted) 42%, var(--color-border));
+  }
+
+  .release-week-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .release-week-title-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .release-week-checkbox-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+  }
+
+  .release-week-checkbox {
+    width: 1.05rem;
+    height: 1.05rem;
+    margin: 0;
+    accent-color: var(--color-primary);
+  }
+
+  .release-week-kw {
+    font-size: 0.98rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-text);
+  }
+
+  .release-week-edit-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius-md);
+    border: 1px solid color-mix(in srgb, var(--color-border) 90%, transparent);
+    background-color: var(--color-surface);
+    color: var(--color-muted);
+    text-decoration: none;
+    flex-shrink: 0;
+
+    &:hover {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+      background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    }
+  }
+
+  .release-week-edit-icon {
+    display: block;
+  }
+
+  .release-week-dates {
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-muted);
+  }
+
+  .release-week-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--color-text);
+  }
+
+  .release-week-changes-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background-color: color-mix(in srgb, #ea580c 20%, var(--color-surface));
+    border: 1px solid color-mix(in srgb, #ea580c 52%, var(--color-border));
+    color: #9a3412;
+  }
+
+  .release-week-footer {
+    display: grid;
+    gap: 0.25rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid color-mix(in srgb, var(--color-border) 55%, transparent);
+  }
+
+  .release-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.16rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .release-status-badge-published {
+    background-color: var(--color-success-bg);
+    color: var(--color-success);
+  }
+
+  .release-status-badge-draft {
+    background-color: color-mix(in srgb, #f59e0b 24%, var(--color-surface));
+    color: #92400e;
+  }
+
+  .release-status-badge-modified_after_publish {
+    background-color: color-mix(in srgb, #ea580c 22%, var(--color-surface));
+    color: #9a3412;
+  }
+
+  .release-status-badge-empty {
+    background-color: color-mix(in srgb, var(--color-muted) 14%, var(--color-surface));
+    color: var(--color-muted);
+  }
+
+  .release-week-timestamp {
+    font-size: 0.73rem;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .release-dialog-weeks-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .release-legend-card {
+    display: grid;
+    gap: 0.8rem;
+
+    & h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+  }
+
+  .release-legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+    gap: 1.25rem;
+  }
+
+  .release-swatch-published {
+    background-color: var(--color-surface);
+    border-color: color-mix(in srgb, var(--color-success) 48%, var(--color-border));
+  }
+
+  .release-swatch-draft {
+    background-color: color-mix(in srgb, #f59e0b 18%, var(--color-surface));
+    border-color: color-mix(in srgb, #d97706 55%, var(--color-border));
+  }
+
+  .release-swatch-modified {
+    background-color: color-mix(in srgb, #ea580c 18%, var(--color-surface));
+    border-color: color-mix(in srgb, #ea580c 60%, var(--color-border));
+  }
+
+  .release-swatch-empty {
+    background-color: color-mix(in srgb, var(--color-muted) 8%, var(--color-surface));
+    border-style: dashed;
+    border-color: color-mix(in srgb, var(--color-muted) 48%, var(--color-border));
+  }
+
+  .release-legend-icon-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.45rem;
+    height: 1.45rem;
+    border-radius: 0.3rem;
+    border: 1px solid var(--color-border);
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    flex-shrink: 0;
   }
 }
 
