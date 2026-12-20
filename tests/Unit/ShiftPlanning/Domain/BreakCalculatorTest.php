@@ -85,6 +85,7 @@ final class BreakCalculatorTest extends TestCase
 
     public function testExplicitGapSecondsThreshold870(): void
     {
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame(870, BreakCalculator::MIN_CREDITED_GAP_SECONDS);
         self::assertFalse($this->calculator->isGapCredited(869));
         self::assertTrue($this->calculator->isGapCredited(870));

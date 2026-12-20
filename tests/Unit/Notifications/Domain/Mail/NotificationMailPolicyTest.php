@@ -36,6 +36,7 @@ final class NotificationMailPolicyTest extends TestCase
             NotificationType::SchedulePublished->value => MailTriggerType::SchedulePublish,
         ];
 
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertCount(count(NotificationType::cases()), $expectedMapping);
 
         foreach (NotificationType::cases() as $type) {

@@ -342,7 +342,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects();
 
         $this->entityManager->clear();
-        $revisionsAfterSecond = $revisionRepo->findByTimeRecordIds([$record->getId()])[$record->getId()] ?? [];
+        $revisionsAfterSecond = $revisionRepo->findByTimeRecordIds([$record->getId()])[$record->getId()];
         self::assertCount(2, $revisionsAfterSecond); // Append-only: 2 immutable revisions exist!
         self::assertSame('Nach Rueckfrage auf 17:15 korrigiert', $revisionsAfterSecond[0]->getReason());
         self::assertSame(TimeRecordRevisionEntity::DECISION_DISPUTED, $revisionsAfterSecond[1]->getEmployeeDecision());
@@ -366,7 +366,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($confirmedRecord->getConfirmedAt());
         self::assertSame(510, $confirmedRecord->getNetMinutes());
 
-        $finalRevisions = $revisionRepo->findByTimeRecordIds([$record->getId()])[$record->getId()] ?? [];
+        $finalRevisions = $revisionRepo->findByTimeRecordIds([$record->getId()])[$record->getId()];
         self::assertCount(2, $finalRevisions);
         self::assertSame(TimeRecordRevisionEntity::DECISION_CONFIRMED, $finalRevisions[0]->getEmployeeDecision());
     }

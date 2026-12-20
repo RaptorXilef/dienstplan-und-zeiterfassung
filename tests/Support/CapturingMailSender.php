@@ -45,6 +45,8 @@ final class CapturingMailSender implements MailDriverSenderInterface
     }
 
     /**
+     * @phpstan-impure
+     *
      * @return list<array{config: MailConfigurationSnapshot, message: OutboundEmailMessage}>
      */
     public static function captured(): array
@@ -53,6 +55,8 @@ final class CapturingMailSender implements MailDriverSenderInterface
     }
 
     /**
+     * @phpstan-impure
+     *
      * @return list<OutboundEmailMessage>
      */
     public static function capturedMessages(): array

@@ -12,8 +12,11 @@ final class SchedulePublishEmailScopeTest extends TestCase
     public function testDefaultScopeAndLabels(): void
     {
         self::assertSame(SchedulePublishEmailScope::OwnOnly, SchedulePublishEmailScope::defaultScope());
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame('own_only', SchedulePublishEmailScope::OwnOnly->value);
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame('own_area', SchedulePublishEmailScope::OwnArea->value);
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame('entire_facility', SchedulePublishEmailScope::EntireFacility->value);
 
         self::assertSame(

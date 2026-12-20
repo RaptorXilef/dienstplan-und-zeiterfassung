@@ -442,6 +442,7 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
 
     public function testReasonPresetCatalogContainsExpectedKitaReasons(): void
     {
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame([
             'Spontane Vertretung',
             'Vorbereitung / Dienstuebergabe',
@@ -463,8 +464,11 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
             'Sonstiges',
         ];
 
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame($expectedCheckoutAndAdjustmentPresets, TimeTrackingReasonPresets::LATE_CHECK_OUT);
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame($expectedCheckoutAndAdjustmentPresets, TimeTrackingReasonPresets::SPONTANEOUS_NO_BREAK);
+        // @phpstan-ignore staticMethod.alreadyNarrowedType
         self::assertSame($expectedCheckoutAndAdjustmentPresets, TimeTrackingReasonPresets::SAME_DAY_ADJUSTMENT);
         self::assertContains('Kind akut betreut / Uebergabe', TimeTrackingReasonPresets::LATE_CHECK_OUT);
         self::assertContains('Elterngespraech ging laenger', TimeTrackingReasonPresets::LATE_CHECK_OUT);

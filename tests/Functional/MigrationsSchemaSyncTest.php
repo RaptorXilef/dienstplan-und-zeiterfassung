@@ -47,7 +47,11 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         // 1. Validate ORM mappings
         $validator = new SchemaValidator($entityManager);
         $mappingErrors = $validator->validateMapping();
-        self::assertSame([], $mappingErrors, "ORM mapping validation errors:\n".print_r($mappingErrors, true));
+        self::assertSame(
+            [],
+            $mappingErrors,
+            "ORM mapping validation errors:\n".json_encode($mappingErrors, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+        );
 
         // 2. Compare migrated DB schema against ORM metadata via SchemaTool::getUpdateSchemaSql()
         //    (ignoring Doctrine Migrations' own tracking table `doctrine_migration_versions`).
