@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 $root = dirname(__DIR__);
 $strict = in_array('--strict', array_slice($argv, 1), true);
-$skipDirs = ['vendor', 'node_modules', 'var', '.git', 'build'];
+$skipDirs = ['vendor', 'node_modules', 'var', '.git', 'build', '.cache'];
 
 $dirIterator = new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS);
 $filter = new RecursiveCallbackFilterIterator(
@@ -104,21 +104,21 @@ foreach ($files as $filePath) {
             continue;
         }
 
-        // Schließendes Block-Tag: </IfModule>
+        // Schliessendes Block-Tag: </IfModule>
         if (preg_match('/^<\/([A-Za-z][A-Za-z0-9]*)\s*>$/', $trimmed, $m)) {
             $closeTag = strtolower($m[1]);
             if ($stack === []) {
-                $report('ERROR', $relPath, $lineNo, "Unerwartetes schließendes Tag </{$m[1]}>.");
+                $report('ERROR', $relPath, $lineNo, "Unerwartetes schliessendes Tag </{$m[1]}>.");
                 continue;
             }
             $open = array_pop($stack);
             if ($open['tag'] !== $closeTag) {
-                $report('ERROR', $relPath, $lineNo, "Tag-Konflikt: </{$m[1]}> schließt <{$open['tag']}> aus Zeile {$open['line']}.");
+                $report('ERROR', $relPath, $lineNo, "Tag-Konflikt: </{$m[1]}> schliesst <{$open['tag']}> aus Zeile {$open['line']}.");
             }
             continue;
         }
 
-        // Öffnendes Block-Tag: <IfModule mod_rewrite.c>
+        // Oeffnendes Block-Tag: <IfModule mod_rewrite.c>
         if (preg_match('/^<([A-Za-z][A-Za-z0-9]*)(?:\s+([^>]*))?>$/', $trimmed, $m)) {
             $tag = strtolower($m[1]);
             $tagArgs = trim($m[2] ?? '');
@@ -129,7 +129,7 @@ foreach ($files as $filePath) {
                 $pattern = ltrim($tagArgs, '!');
                 $regexErr = $checkRegex(trim($pattern));
                 if ($regexErr !== null) {
-                    $report('ERROR', $relPath, $lineNo, "Ungültiges Regex in <{$m[1]}>: {$regexErr}");
+                    $report('ERROR', $relPath, $lineNo, "Ungueltiges Regex in <{$m[1]}>: {$regexErr}");
                 }
             }
             continue;
@@ -141,10 +141,10 @@ foreach ($files as $filePath) {
             continue;
         }
 
-        // Offene doppelte Anführungszeichen prüfen
+        // Offene doppelte Anfuehrungszeichen pruefen
         $withoutQuoted = preg_replace('/"[^"\\\\]*(?:\\\\.[^"\\\\]*)*"/', '', $trimmed) ?? $trimmed;
         if (str_contains($withoutQuoted, '"')) {
-            $report('ERROR', $relPath, $lineNo, 'Nicht geschlossenes Anführungszeichen (").');
+            $report('ERROR', $relPath, $lineNo, 'Nicht geschlossenes Anfuehrungszeichen (").');
             continue;
         }
 
@@ -165,7 +165,7 @@ foreach ($files as $filePath) {
                 }
             }
             if (!$inModPhp) {
-                $report('WARN', $relPath, $lineNo, "{$tokens[0]} außerhalb von <IfModule mod_php...> verursacht HTTP 500 unter PHP-FPM/CGI.");
+                $report('WARN', $relPath, $lineNo, "{$tokens[0]} ausserhalb von <IfModule mod_php...> verursacht HTTP 500 unter PHP-FPM/CGI.");
             }
             continue;
         }
@@ -176,12 +176,12 @@ foreach ($files as $filePath) {
                 continue;
             }
             if (isset($tokens[3]) && preg_match('/^\[[^\]]+\]$/', $tokens[3]) !== 1) {
-                $report('ERROR', $relPath, $lineNo, "Ungültige RewriteRule-Flags: {$tokens[3]}");
+                $report('ERROR', $relPath, $lineNo, "Ungueltige RewriteRule-Flags: {$tokens[3]}");
             }
             $pattern = ltrim($tokens[1], '!');
             $regexErr = $checkRegex($pattern);
             if ($regexErr !== null) {
-                $report('ERROR', $relPath, $lineNo, "Ungültiges RewriteRule-Regex '{$tokens[1]}': {$regexErr}");
+                $report('ERROR', $relPath, $lineNo, "Ungueltiges RewriteRule-Regex '{$tokens[1]}': {$regexErr}");
             }
             continue;
         }
@@ -192,7 +192,7 @@ foreach ($files as $filePath) {
                 continue;
             }
             if (isset($tokens[3]) && preg_match('/^\[[^\]]+\]$/', $tokens[3]) !== 1) {
-                $report('ERROR', $relPath, $lineNo, "Ungültige RewriteCond-Flags: {$tokens[3]}");
+                $report('ERROR', $relPath, $lineNo, "Ungueltige RewriteCond-Flags: {$tokens[3]}");
             }
             $cond = $tokens[2];
             $unquoted = (strlen($cond) >= 2 && $cond[0] === '"') ? substr($cond, 1, -1) : $cond;
@@ -201,7 +201,7 @@ foreach ($files as $filePath) {
             if (!$isOperator) {
                 $regexErr = $checkRegex($withoutNeg);
                 if ($regexErr !== null) {
-                    $report('ERROR', $relPath, $lineNo, "Ungültiges RewriteCond-Regex '{$tokens[2]}': {$regexErr}");
+                    $report('ERROR', $relPath, $lineNo, "Ungueltiges RewriteCond-Regex '{$tokens[2]}': {$regexErr}");
                 }
             }
             continue;
@@ -218,7 +218,7 @@ foreach ($files as $filePath) {
             }
             $regexErr = $checkRegex($tokens[$regexIdx]);
             if ($regexErr !== null) {
-                $report('ERROR', $relPath, $lineNo, "Ungültiges RedirectMatch-Regex '{$tokens[$regexIdx]}': {$regexErr}");
+                $report('ERROR', $relPath, $lineNo, "Ungueltiges RedirectMatch-Regex '{$tokens[$regexIdx]}': {$regexErr}");
             }
         }
     }
@@ -228,5 +228,5 @@ foreach ($files as $filePath) {
     }
 }
 
-echo sprintf("Geprüfte Dateien: %d | Fehler: %d | Warnungen: %d\n", count($files), $errors, $warnings);
+echo sprintf("Gepruefte Dateien: %d | Fehler: %d | Warnungen: %d\n", count($files), $errors, $warnings);
 exit(($errors > 0 || ($strict && $warnings > 0)) ? 1 : 0);

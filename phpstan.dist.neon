@@ -1,8 +1,25 @@
+includes:
+    - vendor/phpstan/phpstan-doctrine/extension.neon
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+    - vendor/phpstan/phpstan-symfony/extension.neon
+    - vendor/spaze/phpstan-disallowed-calls/extension.neon
+    # - phpstan-baseline.neon
+
 parameters:
     level: 6
     paths:
-        - bin/
-        - config/
-        - public/
+        # - bin/
+        # - config/
+        # - public/
         - src/
         - tests/
+    tmpDir: .cache/phpstan
+    disallowedFunctionCalls:
+        -
+            function:
+                - 'var_dump()'
+                - 'print_r()'
+                - 'dump()'
+                - 'dd()'
+                - 'eval()'
+            message: 'Debug- oder unsichere Funktionsaufrufe sind im Projekt nicht erlaubt.'

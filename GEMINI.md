@@ -25,29 +25,22 @@
 - Vite-Assets (`public/build/`) und Production-Vendor (`composer install --no-dev --optimize-autoloader`) werden vollstaendig in GitHub Actions gebaut und per FTPS/SFTP ausgerollt.
 - Der Document Root zeigt auf `public/`. Bestehende `.env.prod.local` auf dem Server darf durch Deployments niemals ueberschrieben oder geloescht werden.
 
-## Qualitaetssicherung nach jeder Aufgabe
+## Qualitaetssicherung nach jeder Aufgabe (limit-optimiert fuer Antigravity)
 
-- Nach jeder Codeaenderung zwingend **einzeln nacheinander** ausfuehren und alle Fehler/Warnungen beheben:
-  1. `composer rector-check` (bei Funden vorsichtig `composer rector-fix` ausfuehren und pruefen, dass alles PHP-8.3-kompatibel bleibt)
-  2. `composer cs-fix`
-  3. `composer cs-check`
-  4. `composer analyse`
-  5. `composer deptrac`
-  6. `composer lint-twig`
-  7. `composer lint-yaml`
-  8. `composer test-8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; fuer gezielte Einzeldateien `composer test-single`, fuer Step-Debugging `composer test-debug`; `composer test-coverage` nur ausfuehren, wenn Coverage-Daten gezielt benoetigt werden)
-  9. `npm run fix:biome`
-  10. `npm run chk:biome`
-  11. `npm run typecheck`
-  12. `npm run chk:unused`
-  13. `npm run build`
+- Nach Codeaenderungen standardmaessig **nur einen einzelnen Sammelbefehl** ausfuehren, damit alle Fehler ohne Frueh-Abbruch gebuendelt in einer Antwort landen:
+  1. `composer check-all` (fuehrt `scripts/check-all.php` aus: Biome, TypeScript `--pretty false`, Knip, optional Stylelint/Vitest, Vite-Build, Composer validate, optional Parallel-Lint, `.htaccess`-Check, `lint:yaml`, `lint:twig --show-deprecations`, optional `lint:xliff`, `lint:container`, `doctrine:schema:validate --skip-sync`, PHPStan auf `src/` und `tests/` inkl. Extensions, Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run` und ParaTest `--processes=8` ohne Xdebug/Coverage; Voll-Log in `var/log/check-all.log`).
+- Fuer schnelle Zwischenpruefungen ohne Vite-Build und ParaTest:
+  - `composer check-fast`
+- Fuer gezielte Teil-Laeufe bei Bedarf:
+  - `composer check-backend`, `composer check-htaccess` bzw. `npm run chk:frontend`
+  - `composer test-single` (einzelne PHPUnit-Datei), `composer test-debug` (Xdebug), `composer test-coverage` (nur wenn Coverage-Daten gezielt benoetigt werden)
+- Fuer bewusstes Auto-Formatting / Refactoring **vor** einem Check (niemals stillschweigend innerhalb von `check-all`):
+  - `composer fix-all` (fuehrt `rector-fix`, `cs-fix` und `npm run fix:biome` aus; danach PHP-8.3-Kompatibilitaet pruefen!)
 - Wenn alle Pruefungen fehlerfrei sind, zum Abschluss des Updates einzeln ausfuehren:
-  14. `composer db-migrate`
-  15. `composer cache-clear`
+  - `composer db-migrate`
+  - `composer cache-clear`
 - Vor einem Release oder nach `composer update` zusaetzlich pruefen:
-  - `composer validate --strict`
-  - `composer audit`
-  - `composer lint-container`
+  - `composer check-all -- --audit` (inkl. `composer audit` & `npm audit`)
 - Neue Domaenenlogik (insbesondere Zeit-, Pausen-, Ueberstunden- und Schichtregeln) sowie Export-/Import-Roundtrips immer mit PHPUnit-Tests in `tests/` absichern.
 - Am Ende jeder Aufgabe eine Git-Commit-Message im Format `feat/fix/refactor(scope): ...` mit `[EN]`- und `[DE]`-Erklaerung vorschlagen.
 - Verwende in Code, Kommentaren, UI-Texten und Commit-Messages ausschliesslich ASCII-Bindestriche (`-`) statt typografischer Gedankenstriche.

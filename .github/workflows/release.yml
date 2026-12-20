@@ -31,19 +31,27 @@ jobs:
           node-version: "26"
           cache: "npm"
 
-      - name: Quality Checks (Tests & Analyse)
+      - name: Abhaengigkeiten installieren & Vite Production Assets bauen
         run: |
           composer install --prefer-dist --no-progress --no-interaction
-          composer cs-check
-          composer analyse
-          composer test
           npm ci
           npm run chk:biome
           npm run typecheck
           npm run chk:unused
+          npm run build
 
-      - name: Vite Production Assets bauen
-        run: npm run build
+      - name: Quality Checks (Backend, Architektur & Tests)
+        run: |
+          composer validate --strict --no-interaction
+          composer check-htaccess
+          composer lint-yaml
+          composer lint-twig
+          composer lint-container
+          composer cs-check
+          composer rector-check
+          composer analyse
+          composer deptrac
+          composer test
 
       - name: Production Vendor bauen (ohne Dev-Pakete)
         env:
@@ -70,8 +78,12 @@ jobs:
             **/.github/**
             **/.husky/**
             **/.vscode/**
+            **/.cache/**
+            **/.antigravityignore
             **/node_modules/**
             **/tests/**
+            **/scripts/**
+            **/docs/**
             **/var/**
             **/data/**
             **/.env.local
@@ -81,8 +93,12 @@ jobs:
             **/.env.test
             **/.phpunit.cache/**
             **/.php-cs-fixer.cache
+            **/.php-cs-fixer.dist.php
             **/phpstan.dist.neon
+            **/phpstan-baseline.neon
             **/phpunit.dist.xml
+            **/deptrac.yaml
+            **/rector.php
             **/tsconfig.json
             **/biome.json
             **/knip.json
@@ -92,6 +108,7 @@ jobs:
             **/package-lock.json
             **/vite.config.ts
             **/_*
+            **/GEMINI.md
             **/SECURITY.md
             **/CLA.md
             **/CONTRIBUTING.md

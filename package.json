@@ -2,7 +2,7 @@
   "name": "dienstplan-und-zeiterfassung",
   "version": "0.3.0",
   "private": true,
-  "description": "Dienstplanung und Zeiterfassung mit Symfony, Vite, VSA und DDD (DB- und Session-Datei-Modus)",
+  "description": "Dienstplanung und Zeiterfassung mit Symfony 7.4 LTS, Vite 8, VSA und DDD (Datenbank-Modus & AES-256-Export)",
   "type": "module",
   "scripts": {
     "//install": "npm install --include=optional",
@@ -11,8 +11,9 @@
     "preview": "vite preview",
     "chk:biome": "biome check .",
     "fix:biome": "biome check --write .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit --pretty false",
     "chk:unused": "knip",
+    "chk:frontend": "php scripts/check-all.php --only=frontend",
     "prepare": "husky",
     "release": "release-it"
   },

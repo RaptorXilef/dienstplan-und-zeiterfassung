@@ -159,21 +159,12 @@
 
 1. **Kontext klein halten:** Pro Aufgabe immer einen frischen Chat fuer genau einen Meilenstein / einen Vertical Slice starten und nur die relevanten `docs/todo/*.md` einbinden.
 2. **Kein Over-Engineering:** Erst wenn Fachlogik stabil und getestet ist, UI und Komfortfunktionen ausbauen.
-3. **Alle Qualitaetschecks nach jeder Aufgabe (einzeln nacheinander, niemals verkettet):**
-   1. `composer rector-check` (bei Funden vorsichtig `composer rector-fix` und PHP-8.3-Kompatibilitaet pruefen)
-   2. `composer cs-fix`
-   3. `composer cs-check`
-   4. `composer analyse`
-   5. `composer deptrac`
-   6. `composer lint-twig`
-   7. `composer lint-yaml`
-   8. `composer test-8` (paralleler ParaTest-Lauf ohne Xdebug/Coverage; `composer test-single` fuer Einzelfiles, `composer test-debug` fuer Xdebug, `composer test-coverage` nur bei Bedarf)
-   9. `npm run fix:biome`
-   10. `npm run chk:biome`
-   11. `npm run typecheck`
-   12. `npm run chk:unused`
-   13. `npm run build`
-   14. Zum Abschluss: `composer db-migrate` und `composer cache-clear`
+3. **Qualitaetschecks nach jeder Aufgabe (limit-optimiert fuer Antigravity, ein Sammelbefehl ohne Verkettung):**
+   1. Optional vorab bei Formatierungs-/Refactoring-Bedarf: `composer fix-all` (`rector-fix`, `cs-fix`, `npm run fix:biome`; danach PHP-8.3-Kompatibilitaet pruefen)
+   2. Vollstaendiges Quality Gate: `composer check-all` (fuehrt `scripts/check-all.php` ohne Frueh-Abbruch aus: Biome, TypeScript `--pretty false`, Knip, Vite-Build, Composer validate, `.htaccess`-Check, `lint:yaml`, `lint:twig --show-deprecations`, `lint:container`, `doctrine:schema:validate --skip-sync`, PHPStan auf `src/` & `tests/`, Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run` und ParaTest `--processes=8` ohne Xdebug/Coverage; Voll-Log in `var/log/check-all.log`)
+   3. Schnelle Zwischenpruefung ohne Vite-Build & ParaTest: `composer check-fast` (fuer gezielte Teil-Laeufe: `composer check-backend`, `composer check-htaccess`, `npm run chk:frontend`, `composer test-single`, `composer test-debug`, `composer test-coverage`)
+   4. Zum Abschluss bei lokalen DB-/Code-Updates einzeln: `composer db-migrate` und `composer cache-clear`
+   5. Vor Releases oder nach `composer update`: `composer check-all -- --audit`
 4. **Commit-Format:** Conventional Commits (`feat(shift-planning): ...`, `fix(...)`, `refactor(...)`) mit `[EN]` und `[DE]` Erklaerung, ausschliesslich ASCII-`-` und gerade Anfuehrungszeichen.
 
 ### Phase 12A [Umgesetzt]: Fortlaufende Mehrjahresplanung ohne Einzeljahr-Lock & konfigurierbarer Jahresabschluss-Stichtag (`31.12.` / `31.07.` Kita-Jahr)

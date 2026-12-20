@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 set_time_limit(0);
+ob_implicit_flush(true);
 
 $root = dirname(__DIR__);
 chdir($root);
@@ -12,16 +13,26 @@ $onlyFrontend = in_array('--only=frontend', $args, true);
 $onlyBackend = in_array('--only=backend', $args, true);
 $fast = in_array('--fast', $args, true);
 $withAudit = in_array('--audit', $args, true);
+$ciMode = in_array('--ci', $args, true);
 
 if (in_array('--help', $args, true)) {
-    echo "Verwendung: php scripts/check-all.php [--only=frontend|backend] [--fast] [--audit]\n";
+    echo "Verwendung: php scripts/check-all.php [--only=frontend|backend] [--fast] [--audit] [--ci]\n";
     exit(0);
 }
 
 $runFrontend = !$onlyBackend;
 $runBackend = !$onlyFrontend;
+$paratestProcesses = $ciMode ? 4 : 8;
 
 $php = escapeshellarg(PHP_BINARY);
+
+$emitLine = static function (string $line): void {
+    echo $line."\n";
+    if (ob_get_level() > 0) {
+        @ob_flush();
+    }
+    flush();
+};
 
 /**
  * @var list<array{name: string, cmd: string}> $steps
@@ -29,7 +40,7 @@ $php = escapeshellarg(PHP_BINARY);
 $steps = [];
 
 // -------------------------------------------------------------------------
-// 1. FRONTEND (JS, TS, CSS, JSON, Vite-Build vor ParaTest für manifest.json)
+// 1. FRONTEND (JS, TS, CSS, JSON, Vite-Build vor ParaTest fuer manifest.json)
 // -------------------------------------------------------------------------
 if ($runFrontend) {
     $steps[] = [
@@ -131,7 +142,7 @@ if ($runBackend) {
     }
     $steps[] = [
         'name' => 'PHPStan',
-        'cmd' => $php.' vendor/bin/phpstan analyse src tests --no-progress --no-interaction --error-format=raw --memory-limit=1G',
+        'cmd' => $php.' vendor/bin/phpstan analyse --no-progress --no-interaction --error-format=raw --memory-limit=1G',
     ];
     if (is_file($root.'/deptrac.yaml')) {
         $steps[] = [
@@ -149,8 +160,8 @@ if ($runBackend) {
     ];
     if (!$fast) {
         $steps[] = [
-            'name' => 'ParaTest (PHPUnit)',
-            'cmd' => $php.' bin/paratest --processes=4 --no-coverage --colors=never',
+            'name' => sprintf('ParaTest (PHPUnit, %d Prozesse)', $paratestProcesses),
+            'cmd' => sprintf('%s bin/paratest --processes=%d --no-coverage --colors=never --no-progress', $php, $paratestProcesses),
         ];
     }
     if ($withAudit) {
@@ -171,27 +182,41 @@ $env = array_merge($baseEnv, [
     'FORCE_COLOR' => '0',
     'CI' => 'true',
     'COMPOSER_NO_INTERACTION' => '1',
+    'COMPOSER_PROCESS_TIMEOUT' => '0',
 ]);
 
 $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
 $maxLinesPerFailure = 200;
+$totalSteps = count($steps);
 
 /** @var list<array{name: string, cmd: string, exitCode: int, duration: float, output: string}> $results */
 $results = [];
 $totalStart = microtime(true);
 
-foreach ($steps as $step) {
+$emitLine(sprintf('=== CHECK RUN (%d Schritte) ===', $totalSteps));
+
+foreach ($steps as $index => $step) {
+    $stepNo = $index + 1;
     $outFile = tempnam(sys_get_temp_dir(), 'chk_out_');
     $errFile = tempnam(sys_get_temp_dir(), 'chk_err_');
 
     if ($outFile === false || $errFile === false) {
-        $results[] = [
+        if ($outFile !== false) {
+            @unlink($outFile);
+        }
+        if ($errFile !== false) {
+            @unlink($errFile);
+        }
+
+        $result = [
             'name' => $step['name'],
             'cmd' => $step['cmd'],
             'exitCode' => 1,
             'duration' => 0.0,
-            'output' => 'Konnte keine temporäre Ausgabedatei erstellen.',
+            'output' => 'Konnte keine temporaere Ausgabedatei erstellen.',
         ];
+        $results[] = $result;
+        $emitLine(sprintf('[%2d/%2d] %-9s %5.1fs  %s', $stepNo, $totalSteps, '[FAIL:1]', 0.0, $step['name']));
         continue;
     }
 
@@ -206,7 +231,7 @@ foreach ($steps as $step) {
         $proc = proc_open($step['cmd'], $descriptors, $pipes, $root, $env);
         if (!is_resource($proc)) {
             $exitCode = 127;
-            $raw = 'proc_open fehlgeschlagen für: '.$step['cmd'];
+            $raw = 'proc_open fehlgeschlagen fuer: '.$step['cmd'];
         } else {
             $exitCode = proc_close($proc);
             $stdout = (string) (@file_get_contents($outFile) ?: '');
@@ -218,64 +243,63 @@ foreach ($steps as $step) {
         @unlink($errFile);
     }
 
+    $duration = microtime(true) - $start;
     $clean = preg_replace('/\x1B\[[0-9;?]*[ -\/]*[@-~]/', '', $raw) ?? $raw;
+
     $results[] = [
         'name' => $step['name'],
         'cmd' => $step['cmd'],
         'exitCode' => $exitCode,
-        'duration' => microtime(true) - $start,
+        'duration' => $duration,
         'output' => trim($clean),
     ];
+
+    $status = $exitCode === 0 ? '[OK]  ' : sprintf('[FAIL:%d]', $exitCode);
+    $emitLine(sprintf('[%2d/%2d] %-9s %5.1fs  %s', $stepNo, $totalSteps, $status, $duration, $step['name']));
 }
 
 $totalDuration = microtime(true) - $totalStart;
 $failed = array_values(array_filter($results, static fn (array $r): bool => $r['exitCode'] !== 0));
 
-// Vollständiges Log wegschreiben (für riesige Ausgaben)
+// Vollstaendiges Log wegschreiben (fuer grosse Ausgaben)
 $logDir = $root.'/var/log';
 $logFile = $logDir.'/check-all.log';
 if (is_dir($logDir) || @mkdir($logDir, 0775, true)) {
     $logLines = ['Check-Lauf: '.date('c').' ('.sprintf('%.1fs', $totalDuration).")\n"];
     foreach ($results as $r) {
         $status = $r['exitCode'] === 0 ? 'OK' : 'FAIL('.$r['exitCode'].')';
-        $logLines[] = "=== [{$status}] {$r['name']} ({$r['cmd']}) ===\n".($r['output'] ?: '(keine Ausgabe)')."\n";
+        $logLines[] = "=== [{$status}] {$r['name']} ({$r['cmd']}) ===\n".($r['output'] !== '' ? $r['output'] : '(keine Ausgabe)')."\n";
     }
     @file_put_contents($logFile, implode("\n", $logLines));
 }
 
-// Kompakte Übersicht für Antigravity
-echo sprintf(
-    "=== CHECK SUMMARY (%d/%d OK, %d fehlgeschlagen, %.1fs) ===\n",
+$emitLine(sprintf(
+    "\n=== CHECK SUMMARY (%d/%d OK, %d fehlgeschlagen, %.1fs) ===",
     count($results) - count($failed),
     count($results),
     count($failed),
     $totalDuration,
-);
-
-foreach ($results as $r) {
-    $status = $r['exitCode'] === 0 ? '[OK]  ' : sprintf('[FAIL:%d]', $r['exitCode']);
-    echo sprintf("%-9s %5.1fs  %s\n", $status, $r['duration'], $r['name']);
-}
+));
 
 if ($failed === []) {
-    echo "\nAlle Prüfungen erfolgreich.\n";
+    $emitLine('Alle Pruefungen erfolgreich.');
     exit(0);
 }
 
-echo "\n=== FEHLERDETAILS ===\n";
+$emitLine("\n=== FEHLERDETAILS ===");
 foreach ($failed as $r) {
-    echo "\n--- {$r['name']} (Exit {$r['exitCode']}) | {$r['cmd']} ---\n";
+    $emitLine("\n--- {$r['name']} (Exit {$r['exitCode']}) | {$r['cmd']} ---");
     if ($r['output'] === '') {
-        echo "(keine Ausgabe)\n";
+        $emitLine('(keine Ausgabe)');
         continue;
     }
     $lines = preg_split('/\R/', $r['output']) ?: [$r['output']];
     if (count($lines) > $maxLinesPerFailure) {
         $omitted = count($lines) - $maxLinesPerFailure;
-        echo implode("\n", array_slice($lines, 0, $maxLinesPerFailure))."\n";
-        echo "... ({$omitted} weitere Zeilen gekürzt - komplettes Log in var/log/check-all.log)\n";
+        $emitLine(implode("\n", array_slice($lines, 0, $maxLinesPerFailure)));
+        $emitLine("... ({$omitted} weitere Zeilen gekuerzt - komplettes Log in var/log/check-all.log)");
     } else {
-        echo $r['output']."\n";
+        $emitLine($r['output']);
     }
 }
 

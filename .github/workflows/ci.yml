@@ -37,18 +37,6 @@ jobs:
       - name: Composer-Abhaengigkeiten installieren
         run: composer install --prefer-dist --no-progress --no-interaction
 
-      - name: PHP-CS-Fixer pruefen
-        run: composer cs-check
-
-      - name: PHPStan Analyse
-        run: composer analyse
-
-      - name: Deptrac Architektur-Guard
-        run: composer deptrac
-
-      - name: PHPUnit Tests
-        run: composer test
-
       - name: Node.js einrichten
         uses: actions/setup-node@v7
         with:
@@ -69,3 +57,30 @@ jobs:
 
       - name: Vite Production Build testen
         run: npm run build
+
+      - name: Composer validate
+        run: composer validate --strict --no-interaction
+
+      - name: Apache .htaccess pruefen
+        run: composer check-htaccess
+
+      - name: Symfony YAML, Twig & Container pruefen
+        run: |
+          composer lint-yaml
+          composer lint-twig
+          composer lint-container
+
+      - name: PHP-CS-Fixer pruefen
+        run: composer cs-check
+
+      - name: Rector pruefen
+        run: composer rector-check
+
+      - name: PHPStan Analyse
+        run: composer analyse
+
+      - name: Deptrac Architektur-Guard
+        run: composer deptrac
+
+      - name: PHPUnit Tests
+        run: composer test

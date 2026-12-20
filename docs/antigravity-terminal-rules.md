@@ -5,8 +5,8 @@ Diese Datei dokumentiert die konfigurierten Terminal-Berechtigungen in Antigravi
 ## Setup-Hinweis
 
 - **Modus:** `Request Review` (oder `Default`) verwenden - niemals `Auto / Turbo`.
-- **Doppelpunkt-Workaround:** Antigravity nutzt `regex:` selbst als Trennzeichen. Zusätzliche Doppelpunkte innerhalb einer `regex:`-Regel werden durch einen Punkt `.` ersetzt (z. B. `fix.biome` statt `fix:biome`), damit der Parser zuverlässig matcht.
-- Nach Änderungen in den Settings einmal `Strg + Shift + P` -> **Developer: Reload Window** ausführen.
+- **Doppelpunkt-Workaround:** Antigravity nutzt `regex:` selbst als Trennzeichen. Zusaetzliche Doppelpunkte innerhalb einer `regex:`-Regel werden durch einen Punkt `.` ersetzt (z. B. `fix.biome` statt `fix:biome`), damit der Parser zuverlaessig matcht.
+- Nach Aenderungen in den Settings einmal `Strg + Shift + P` -> **Developer: Reload Window** ausfuehren.
 
 ---
 
@@ -19,12 +19,12 @@ node -v
 npm run dev
 regex:composer cache-clear(\s+.*)?
 regex:composer db-migrate(\s+.*)?
-regex:composer (analyse|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|test|test-8|test-single|test-debug|test-coverage|validate|update --lock --no-interaction)(\s+.*)?
+regex:composer (analyse|audit|check-all|check-backend|check-fast|check-htaccess|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|fix-all|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|test|test-8|test-single|test-debug|test-coverage|validate|update --lock --no-interaction)(\s+.*)?
 regex:(php\s+)?bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?vendor[/\\]bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?bin[/\\]console (about|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?
 regex:php -(m|v|i)
-regex:npm (test|run (build|build.dir|build.vite|chk.biome|chk.unused|fix.biome|typecheck|typecheck.strict))(\s+.*)?
+regex:npm (test|run (build|build.dir|build.vite|chk.biome|chk.frontend|chk.unused|fix.biome|typecheck|typecheck.strict))(\s+.*)?
 regex:node(\s+--throw-deprecation)?\s+--test(\s+.*)?
 regex:npx tsc(\s+--ignoreConfig)?(\s+--noEmit|\s+-p\s+tsconfig\.(strict|renderer)\.json)(\s+.*)?
 regex:npx biome check(\s+--write|\s+--apply)?(\s+.*)?
@@ -32,7 +32,7 @@ regex:git (diff|grep|log|ls-files|show|status)(\s+.*)?
 regex:(rg|Get-ChildItem|Get-Content|Select-Object|Select-String|Test-Path)(\s+.*)?
 ```
 
-### Temporäre Regeln (bei Bedarf wieder entfernen)
+### Temporaere Regeln (bei Bedarf wieder entfernen)
 
 ```text
 `npm run dev` (blockierender Dev-Server)
@@ -44,7 +44,7 @@ regex:(rg|Get-ChildItem|Get-Content|Select-Object|Select-String|Test-Path)(\s+.*
 
 ## DENY specific terminal commands
 
-Diese Befehle bleiben dauerhaft gesperrt bzw. erzwingen immer eine manuelle Bestätigung:
+Diese Befehle bleiben dauerhaft gesperrt bzw. erzwingen immer eine manuelle Bestaetigung:
 
 ```text
 choco

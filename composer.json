@@ -81,6 +81,25 @@
     "post-update-cmd": [
       "@auto-scripts"
     ],
+    "check-all": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-all.php"
+    ],
+    "check-fast": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-all.php --fast"
+    ],
+    "check-backend": [
+      "Composer\\Config::disableProcessTimeout",
+      "@php scripts/check-all.php --only=backend"
+    ],
+    "check-htaccess": "@php scripts/check-htaccess.php",
+    "fix-all": [
+      "Composer\\Config::disableProcessTimeout",
+      "@rector-fix",
+      "@cs-fix",
+      "npm run fix:biome"
+    ],
     "test": [
       "Composer\\Config::disableProcessTimeout",
       "@putenv XDEBUG_MODE=off",
@@ -106,7 +125,7 @@
       "@putenv XDEBUG_MODE=coverage",
       "@php bin/paratest --processes=12"
     ],
-    "analyse": "phpstan analyse src tests",
+    "analyse": "phpstan analyse --memory-limit=1G",
     "deptrac": "deptrac analyse --config-file=deptrac.yaml",
     "cs-check": "php-cs-fixer fix --dry-run --diff",
     "cs-fix": "php-cs-fixer fix",
@@ -118,8 +137,8 @@
       "Composer\\Config::disableProcessTimeout",
       "rector process"
     ],
-    "lint-twig": "php bin/console lint:twig templates",
-    "lint-yaml": "php bin/console lint:yaml config --parse-tags",
+    "lint-twig": "php bin/console lint:twig templates --show-deprecations",
+    "lint-yaml": "php bin/console lint:yaml config deptrac.yaml --parse-tags",
     "lint-container": "php bin/console lint:container",
     "db-migrate": "php bin/console doctrine:migrations:migrate --no-interaction",
     "db-migrate-dry-run": "php bin/console doctrine:migrations:migrate --dry-run --no-interaction",
