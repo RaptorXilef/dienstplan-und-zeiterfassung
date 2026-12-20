@@ -6,7 +6,6 @@ namespace App\Tests\Unit\ShiftPlanning;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -274,7 +273,6 @@ final class WeekScheduleCalculatorServiceTest extends TestCase
             name: 'Kita Test',
             type: FacilityType::Kita,
             planningYear: $planningYear,
-            storageMode: FacilityStorageMode::Database,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
             defaultViewDetailLevel: 3,
             keywordColorGroups: [],

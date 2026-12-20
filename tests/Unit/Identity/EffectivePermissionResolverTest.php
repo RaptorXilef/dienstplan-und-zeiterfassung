@@ -30,6 +30,7 @@ final class EffectivePermissionResolverTest extends TestCase
         $defaultCarrier = EffectivePermissionResolver::resolve(UserRole::Carrier);
 
         self::assertContains(Permission::FacilityView, $defaultCarrier);
+        self::assertContains(Permission::FacilityExportData, $defaultCarrier);
         self::assertContains(Permission::StaffViewSensitiveData, $defaultCarrier);
         self::assertContains(Permission::ScheduleViewSensitive, $defaultCarrier);
         self::assertContains(Permission::ReportViewAnnual, $defaultCarrier);
@@ -40,7 +41,6 @@ final class EffectivePermissionResolverTest extends TestCase
 
         // Write permissions MUST NOT be active by default
         self::assertNotContains(Permission::FacilityManageSettings, $defaultCarrier);
-        self::assertNotContains(Permission::FacilitySwitchStorageMode, $defaultCarrier);
         self::assertNotContains(Permission::StaffEdit, $defaultCarrier);
         self::assertNotContains(Permission::StaffDelete, $defaultCarrier);
         self::assertNotContains(Permission::ScheduleEdit, $defaultCarrier);

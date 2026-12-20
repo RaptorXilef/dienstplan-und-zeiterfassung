@@ -19,7 +19,6 @@ use App\Automation\Application\AutoSchedule\SaveFairnessPolicyCommand;
 use App\Automation\Application\AutoSchedule\SaveFairnessPolicyHandler;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
@@ -165,7 +164,7 @@ final class AutoScheduleController extends AbstractController
     #[Route('/facilities/{facilityId}/automation/auto-schedule', name: 'app_automation_auto_schedule', methods: ['GET'])]
     public function index(string $facilityId, Request $request): Response
     {
-        [$facility, $actor, $subject] = $this->resolveFacilityAndRequireApplyWriteWithSubject($facilityId);
+        [$facility, $actor] = $this->resolveFacilityAndRequireApplyWrite($facilityId);
 
         $rawWeek = trim($request->query->getString('week'));
         $requestedWeek = ($rawWeek !== '' && ctype_digit($rawWeek)) ? (int) $rawWeek : null;
@@ -178,18 +177,11 @@ final class AutoScheduleController extends AbstractController
             requestedDraftId: $rawDraftId !== '' ? $rawDraftId : null,
         );
 
-        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-            || $this->isGranted(Permission::StaffCreate->value, $subject)
-            || $this->isGranted(Permission::StaffEdit->value, $subject)
-            || $this->accessPolicy->canApplyAutomation($actor);
-
         return $this->render('automation/auto_schedule.html.twig', [
             'view' => $pageView,
-            'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'weekdayLabels' => self::WEEKDAY_LABELS,
             'allWeekdayLabels' => self::ALL_WEEKDAY_LABELS,
             'conflictModes' => ApplyConflictMode::cases(),
-            'canAccessWorkspace' => $canAccessWorkspace,
         ]);
     }
 
@@ -387,16 +379,6 @@ final class AutoScheduleController extends AbstractController
      */
     private function resolveFacilityAndRequireApplyWrite(string $rawFacilityId): array
     {
-        [$facility, $actor] = $this->resolveFacilityAndRequireApplyWriteWithSubject($rawFacilityId);
-
-        return [$facility, $actor];
-    }
-
-    /**
-     * @return array{0: FacilitySummary, 1: AuthenticatedActorInterface, 2: FacilityAccessSubject}
-     */
-    private function resolveFacilityAndRequireApplyWriteWithSubject(string $rawFacilityId): array
-    {
         [$facility, $actor, $subject] = $this->resolveFacilityAndRequireView($rawFacilityId);
 
         if (!$this->accessPolicy->canApplyAutomation($actor)) {
@@ -417,7 +399,7 @@ final class AutoScheduleController extends AbstractController
             throw $this->createAccessDeniedException('Keine Bearbeitungsberechtigung fuer diese Einrichtung.');
         }
 
-        return [$facility, $actor, $subject];
+        return [$facility, $actor];
     }
 
     /**

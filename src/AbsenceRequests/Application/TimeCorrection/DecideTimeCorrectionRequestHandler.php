@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Application\TimeCorrection;
 
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
-use App\AbsenceRequests\Application\AbsenceRequestsDatabaseRequiredException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\TimeCorrectionRequestRepositoryInterface;
@@ -13,7 +12,6 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
@@ -45,10 +43,6 @@ final readonly class DecideTimeCorrectionRequestHandler
 
         if (!$this->accessPolicy->canDecideAnyTimeCorrection($command->actor, $facility)) {
             throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Entscheiden ueber Arbeitszeitkorrektur-Antraege.');
-        }
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new AbsenceRequestsDatabaseRequiredException('Arbeitszeitkorrektur-Antraege erfordern den Datenbank-Modus.');
         }
 
         if (!$facility->timeTrackingEnabled) {

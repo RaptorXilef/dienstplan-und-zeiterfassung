@@ -12,9 +12,9 @@
                 - Angemeldet als {{ dashboard.actorDisplayName }} ({{ dashboard.actorRoleLabel }})
             </p>
         </div>
-        {% if (not dashboard.isFileZipMode and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if dashboard.timeTrackingEnabled or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
             <div class="card-actions">
-                {% if not dashboard.isFileZipMode and dashboard.timeTrackingEnabled %}
+                {% if dashboard.timeTrackingEnabled %}
                     <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}">Stempeluhr-Kiosk oeffnen</a>
                 {% endif %}
                 {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
@@ -28,40 +28,6 @@
         facility_id: dashboard.facilityId,
         active_tab: 'dashboard',
     } only %}
-
-    {% if dashboard.isFileZipMode %}
-        {% if not dashboard.workspaceLoaded %}
-            <section class="banner banner-warning dashboard-banner" aria-label="Arbeitsdatei nicht geladen">
-                <div>
-                    <strong>Datei-/ZIP-Modus aktiv: Noch keine Arbeitsdatei geladen.</strong>
-                    <p class="text-muted">Bitte laden Sie Ihre .zip-Arbeitsdatei hoch oder legen Sie einen neuen Arbeitsbereich an, um Planungsdaten anzuzeigen.</p>
-                </div>
-                {% if canAccessWorkspace %}
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: dashboard.facilityId}) }}">Arbeitsbereich / ZIP oeffnen</a>
-                {% endif %}
-            </section>
-        {% elseif dashboard.isDirty %}
-            <section class="banner banner-warning dashboard-banner" aria-label="Ungespeicherte Aenderungen">
-                <div>
-                    <strong>Ungespeicherte Aenderungen im Sitzungs-Arbeitsbereich.</strong>
-                    <p class="text-muted">Exportieren Sie Ihre Arbeitsdatei regelmaessig als .zip, damit keine Aenderungen verloren gehen.</p>
-                </div>
-                {% if canAccessWorkspace %}
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: dashboard.facilityId}) }}">Als .zip speichern</a>
-                {% endif %}
-            </section>
-        {% else %}
-            <section class="banner dashboard-banner" aria-label="ZIP-Arbeitsbereich geladen">
-                <div>
-                    <strong>Datei-/ZIP-Modus: Arbeitsbereich geladen.</strong>
-                    <span class="text-muted">Alle Aenderungen sind aktuell gespeichert.</span>
-                </div>
-                {% if canAccessWorkspace %}
-                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: dashboard.facilityId}) }}">Arbeitsbereich / ZIP</a>
-                {% endif %}
-            </section>
-        {% endif %}
-    {% endif %}
 
     {% if dashboard.employeeSection is not null %}
         {% set emp = dashboard.employeeSection %}
@@ -238,7 +204,7 @@
                         {% if emp.canSubmitRequests %}
                             <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Antraege</a>
                         {% endif %}
-                        {% if canViewSchedule and not dashboard.isFileZipMode %}
+                        {% if canViewSchedule %}
                             <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Diensttausch</a>
                         {% endif %}
                     </div>

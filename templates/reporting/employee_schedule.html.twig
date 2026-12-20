@@ -8,7 +8,7 @@
             <div>
                 <h1>Einzel-Dienstplan: {{ report.staffDisplayName ?: report.facilityName }}</h1>
                 <p class="text-muted">
-                    {{ report.facilityName }} - Zeitraum {{ report.periodRangeLabel }} - {{ report.storageMode.label }}
+                    {{ report.facilityName }} - Zeitraum {{ report.periodRangeLabel }}
                 </p>
             </div>
             <div class="card-actions">
@@ -24,27 +24,12 @@
             active_tab: 'reports',
         } only %}
 
-        {% if isFileZipMode and report.workspaceLoaded and report.isDirty %}
-            <div class="banner banner-warning no-print" role="status">
-                <div>
-                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter.
-                </div>
-                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: report.facilityId, year: report.planningYear}) }}">Arbeitsdatei (.zip) herunterladen</a>
-            </div>
-        {% endif %}
-
         {% if not report.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>
                 <p class="text-muted">
-                    Fuer das Planungsjahr {{ report.planningYear }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                    Fuer das Planungsjahr {{ report.planningYear }} liegen aktuell noch keine Daten vor.
                 </p>
-                {% if canAccessWorkspace %}
-                    <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: report.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                    </div>
-                {% endif %}
             </section>
         {% else %}
             <section class="card report-toolbar no-print" aria-label="Zeitraum Steuerung">

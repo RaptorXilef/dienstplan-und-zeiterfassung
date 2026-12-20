@@ -7,7 +7,6 @@ namespace App\ShiftPlanning\Application\SelfDayEvents;
 use App\Contracts\Automation\CoverageStatus;
 use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -73,28 +72,6 @@ final readonly class EmployeeDayEventsService
         $previous = $isoWeek->previous();
         $next = $isoWeek->next();
         $weekRangeLabel = sprintf('Mo %s - Fr %s', $isoWeek->monday()->format('d.m.'), $isoWeek->friday()->format('d.m.Y'));
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            return new EmployeeDayEventsView(
-                facility: $facility,
-                year: $year,
-                weekNumber: $weekNumber,
-                weeksInYear: $weeksInYear,
-                previousYear: $previous->year,
-                previousWeek: $previous->week,
-                nextYear: $next->year,
-                nextWeek: $next->week,
-                weekRangeLabel: $weekRangeLabel,
-                databaseModeRequired: true,
-                workspaceLoaded: false,
-                staffDisplayName: null,
-                primaryAreaId: null,
-                primaryAreaName: null,
-                days: [],
-                selfEntryTemplates: [],
-                targetAreas: [],
-            );
-        }
 
         $snapshot = $this->workspaceRepository->load($facility->id, $year);
         if ($snapshot === null) {
@@ -245,10 +222,6 @@ final readonly class EmployeeDayEventsService
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
             throw ScheduleFacilityNotFoundException::forId($facilityId);
-        }
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new ScheduleInputValidationException('Die Selbst-Eintragung von Tagesereignissen erfordert den Datenbank-Modus.');
         }
 
         $linkedStaffId = $actor->getLinkedStaffId();
@@ -424,10 +397,6 @@ final readonly class EmployeeDayEventsService
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
             throw ScheduleFacilityNotFoundException::forId($facilityId);
-        }
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new ScheduleInputValidationException('Die Selbst-Eintragung von Tagesereignissen erfordert den Datenbank-Modus.');
         }
 
         $linkedStaffId = $actor->getLinkedStaffId();

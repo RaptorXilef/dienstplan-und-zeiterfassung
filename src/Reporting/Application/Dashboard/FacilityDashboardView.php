@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\Dashboard;
 
-use App\Contracts\Facility\FacilityStorageMode;
-
 final readonly class FacilityDashboardView
 {
     public function __construct(
@@ -13,8 +11,6 @@ final readonly class FacilityDashboardView
         public string $facilityName,
         public string $facilityTypeLabel,
         public int $planningYear,
-        public FacilityStorageMode $storageMode,
-        public bool $isFileZipMode,
         public bool $workspaceLoaded,
         public bool $isDirty,
         public bool $timeTrackingEnabled,

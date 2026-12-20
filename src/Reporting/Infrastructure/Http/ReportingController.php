@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Reporting\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -84,14 +83,7 @@ final class ReportingController extends AbstractController
         $actor = $this->actorProvider->requireCurrentActor();
         $today = $this->clock->today();
         $currentYear = (int) $today->format('Y');
-        $defaultYear = $currentYear;
-        if ($facility->storageMode === FacilityStorageMode::FileZip && $this->workspaceCatalog !== null) {
-            $loadedYears = $this->workspaceCatalog->listAvailableYears($parsedFacilityId);
-            if ($loadedYears !== [] && !in_array($defaultYear, $loadedYears, true)) {
-                $defaultYear = $loadedYears[count($loadedYears) - 1];
-            }
-        }
-        $year = $this->resolveYearParam($request, $defaultYear);
+        $year = $this->resolveYearParam($request, $currentYear);
         $defaultMonth = (int) $today->format('Y') === $year ? (int) $today->format('n') : 1;
         $defaultWeek = (int) $today->format('o') === $year ? (int) $today->format('W') : 1;
 
@@ -142,7 +134,6 @@ final class ReportingController extends AbstractController
             'defaultWeek' => $defaultWeek,
             'workspaceLoaded' => $snapshot !== null,
             'isDirty' => $isDirty,
-            'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'canViewSensitive' => $canViewSensitive,
             'canViewAnnual' => $canViewAnnual,
             'canRunYearRollover' => $canRunYearRollover,
@@ -258,7 +249,6 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/timesheet.html.twig', [
             'timesheet' => $view,
-            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             'employeeRemarksCsrfTokenId' => sprintf('timesheet_employee_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
@@ -436,7 +426,6 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/area_schedule.html.twig', [
             'report' => $view,
-            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
@@ -483,7 +472,6 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/employee_schedule.html.twig', [
             'report' => $view,
-            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
@@ -539,7 +527,6 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/annual_summary.html.twig', [
             'summary' => $view,
-            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
     }
@@ -575,7 +562,6 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/year_rollover.html.twig', [
             'preview' => $view,
-            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
             'rolloverCsrfTokenId' => sprintf('year_rollover_%s_%d', $view->facilityId, $view->sourceYear),
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
@@ -631,20 +617,6 @@ final class ReportingController extends AbstractController
         $sourceLabel = $result->sourcePeriodKey !== '' ? $result->sourcePeriodKey : (string) $result->sourceYear;
         $targetLabel = $result->targetPeriodKey !== '' ? $result->targetPeriodKey : (string) $result->targetYear;
 
-        if ($result->storageMode === FacilityStorageMode::FileZip) {
-            $this->addFlash('success', sprintf(
-                'Jahreswechsel %s -> %s in der Sitzung erstellt (%d Mitarbeitende uebernommen). Das bisherige Jahr bleibt unveraendert einsehbar. Bitte laden Sie jetzt die neue .zip-Arbeitsdatei herunter.',
-                $sourceLabel,
-                $targetLabel,
-                $result->transferredStaffCount,
-            ));
-
-            return $this->redirectToRoute('app_workspace_index', [
-                'id' => $parsedFacilityId->toString(),
-                'year' => $result->targetYear,
-            ]);
-        }
-
         $this->addFlash('success', sprintf(
             'Jahreswechsel %s -> %s erfolgreich in der Datenbank gespeichert (%d Mitarbeitende uebernommen). Das bisherige Jahr bleibt dauerhaft einsehbar.',
             $sourceLabel,
@@ -679,10 +651,6 @@ final class ReportingController extends AbstractController
                 $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject)
                 || $this->isGranted(Permission::TimeTrackingViewAll->value, $subject)
             ),
-            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                || $this->isGranted(Permission::StaffCreate->value, $subject)
-                || $this->isGranted(Permission::StaffEdit->value, $subject)
-                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
         ];
     }
 

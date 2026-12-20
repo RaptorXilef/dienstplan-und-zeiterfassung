@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Notifications\NotificationType;
@@ -18,7 +17,6 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
@@ -35,7 +33,6 @@ use App\Reporting\Application\YearRollover\YearRolloverOptions;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 final class OvertimeCreditWorkflowTest extends DatabaseWebTestCase
@@ -60,7 +57,7 @@ final class OvertimeCreditWorkflowTest extends DatabaseWebTestCase
         $clock = static::getContainer()->get(MutableClock::class);
         $clock->setNow(new \DateTimeImmutable('2026-06-20 09:00:00', $utc));
 
-        $facility = $this->createFacility('Kita Mehrzeit Gutschrift', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Mehrzeit Gutschrift', FacilityType::Kita, 2026);
         /** @var UpdateFacilitySettingsHandler $settingsHandler */
         $settingsHandler = static::getContainer()->get(UpdateFacilitySettingsHandler::class);
         $settingsHandler->handle(new UpdateFacilitySettingsCommand(
@@ -323,7 +320,7 @@ final class OvertimeCreditWorkflowTest extends DatabaseWebTestCase
         $clock = static::getContainer()->get(MutableClock::class);
         $clock->setNow(new \DateTimeImmutable('2026-06-16 09:00:00', $utc));
 
-        $facility = $this->createFacility('Kita RBAC DSGVO', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita RBAC DSGVO', FacilityType::Kita, 2026);
         /** @var UpdateFacilitySettingsHandler $settingsHandler */
         $settingsHandler = static::getContainer()->get(UpdateFacilitySettingsHandler::class);
         $settingsHandler->handle(new UpdateFacilitySettingsCommand(
@@ -478,7 +475,7 @@ final class OvertimeCreditWorkflowTest extends DatabaseWebTestCase
 
     public function testKitaYearCutoffDateSeparatesOvertimeCreditsByPeriod(): void
     {
-        $facility = $this->createFacility('Kita Stichtag 31.07.', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Stichtag 31.07.', FacilityType::Kita, 2026);
         /** @var UpdateFacilitySettingsHandler $settingsHandler */
         $settingsHandler = static::getContainer()->get(UpdateFacilitySettingsHandler::class);
         $settingsHandler->handle(new UpdateFacilitySettingsCommand(
@@ -565,149 +562,5 @@ final class OvertimeCreditWorkflowTest extends DatabaseWebTestCase
         self::assertSame('2026/2027', $summary2027->periodKey);
         self::assertSame(120, $summary2027->rows[0]->totalOvertimeCreditMinutes);
         self::assertSame(120, $summary2027->rows[0]->endOvertimeMinutes);
-    }
-
-    public function testFileZipModeRoundtripAndLegacyZipImportWithoutOvertimeCreditsKey(): void
-    {
-        $this->client->disableReboot();
-
-        $facility = $this->createFacility('Kita FileZip Gutschrift', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-        $leitung = $this->createUser('leitung-zip-oc@example.test', 'Leitung Zip', 'Password12345!', UserRole::Leitung, $facility->getId());
-        $this->loginUserWithMfa($leitung);
-
-        // Initialize FileZip workspace via UI and add a staff member via HTTP form
-        $wsCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $this->client->submit($wsCrawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        $staffNewCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $staffForm = $staffNewCrawler->selectButton('Mitarbeiter speichern')->form([
-            'display_name' => 'Maren Datei',
-            'personnel_number' => 'MD-01',
-            'weekly_work_days' => '5',
-            'weekly_hours' => '40',
-            'annual_leave_days' => '30',
-        ]);
-        $this->client->submit($staffForm);
-        self::assertResponseRedirects();
-
-        // Grant +01:30 credit in FileZip mode
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/overtime-credits', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $token = (string) $crawler->filter('[data-overtime-credit-form] input[name="_token"]')->attr('value');
-        $staffIdValue = (string) $crawler->filter('#oc-staff-id option[value!=""]')->first()->attr('value');
-        self::assertNotSame('', $staffIdValue);
-
-        $this->client->request('POST', sprintf('/facilities/%s/overtime-credits/grant', $facility->getIdString()), [
-            '_token' => $token,
-            'staff_id' => $staffIdValue,
-            'credit_date' => '2026-06-16',
-            'hours' => '1',
-            'minutes' => '30',
-            'reason_preset' => 'Sonderarbeit ausserhalb der Dienstzeit',
-        ]);
-        self::assertResponseRedirects();
-        $this->client->followRedirect();
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Sonderarbeit ausserhalb der Dienstzeit');
-        self::assertSelectorTextContains('.banner-warning', 'Ungespeicherte Sitzungsdaten');
-
-        // Export .zip, clear session via UI, re-import .zip via UI upload, and verify credit + balance survive intact!
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download?year=2026', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $exportedZip = (string) $this->client->getResponse()->getContent();
-        self::assertNotSame('', $exportedZip);
-
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
-        $decodedExport = $codec->decode($exportedZip, $facility->getId());
-        self::assertCount(1, $decodedExport->overtimeCredits);
-        self::assertSame(90, $decodedExport->overtimeCredits[0]->effectiveMinutes());
-        self::assertSame('Sonderarbeit ausserhalb der Dienstzeit', $decodedExport->overtimeCredits[0]->reason);
-
-        // Clear FileZip session via UI
-        $wsLoadedCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $this->client->submit($wsLoadedCrawler->selectButton('Sitzung schliessen')->form());
-        self::assertResponseRedirects();
-
-        // Upload exported .zip back into session
-        $wsEmptyCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $uploadToken = (string) $wsEmptyCrawler->filter('form[action$="/workspace/upload"] input[name="_token"]')->attr('value');
-        $tmpUpload = tempnam(sys_get_temp_dir(), 'dpz_oc_upload_');
-        self::assertIsString($tmpUpload);
-        file_put_contents($tmpUpload, $exportedZip);
-        try {
-            $uploadedFile = new UploadedFile($tmpUpload, 'workspace-2026.zip', 'application/zip', null, true);
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facility->getIdString()),
-                ['_token' => $uploadToken],
-                ['workspace_archive' => $uploadedFile],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            @unlink($tmpUpload);
-        }
-
-        // Verify credit & annual summary reflect +01:30 after re-import
-        $this->client->request('GET', sprintf('/facilities/%s/overtime-credits?year=2026', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Sonderarbeit ausserhalb der Dienstzeit');
-        self::assertSelectorTextContains('body', '+01:30 h');
-
-        $this->client->request('GET', sprintf('/facilities/%s/reports/annual/2026', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.annual-summary-table', '+01:30');
-
-        // Verify legacy .zip archive WITHOUT "overtime_credits" key imports cleanly with []
-        $legacyZip = $this->buildLegacyZipWithoutOvertimeCredits($exportedZip);
-        $decodedLegacy = $codec->decode($legacyZip, $facility->getId());
-        self::assertSame([], $decodedLegacy->overtimeCredits);
-        self::assertCount(1, $decodedLegacy->staffMembers);
-    }
-
-    private function buildLegacyZipWithoutOvertimeCredits(string $validZipBinary): string
-    {
-        $srcTmp = tempnam(sys_get_temp_dir(), 'dpz_leg_src_');
-        $dstTmp = tempnam(sys_get_temp_dir(), 'dpz_leg_dst_');
-        self::assertIsString($srcTmp);
-        self::assertIsString($dstTmp);
-
-        try {
-            file_put_contents($srcTmp, $validZipBinary);
-            $srcZip = new \ZipArchive();
-            self::assertTrue($srcZip->open($srcTmp, \ZipArchive::RDONLY));
-            $manifestRaw = (string) $srcZip->getFromName('manifest.json');
-            $workspaceRaw = (string) $srcZip->getFromName('workspace.json');
-            $srcZip->close();
-
-            /** @var array<string, mixed> $manifest */
-            $manifest = json_decode($manifestRaw, true, 64, JSON_THROW_ON_ERROR);
-            /** @var array<string, mixed> $workspace */
-            $workspace = json_decode($workspaceRaw, true, 64, JSON_THROW_ON_ERROR);
-            unset($workspace['overtime_credits']);
-
-            $newWorkspaceJson = json_encode($workspace, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-            $manifest['checksum_sha256'] = hash('sha256', $newWorkspaceJson);
-            $newManifestJson = json_encode($manifest, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
-
-            $dstZip = new \ZipArchive();
-            self::assertTrue($dstZip->open($dstTmp, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
-            $dstZip->addFromString('manifest.json', $newManifestJson);
-            $dstZip->addFromString('workspace.json', $newWorkspaceJson);
-            $dstZip->close();
-
-            $binary = file_get_contents($dstTmp);
-            self::assertIsString($binary);
-
-            return $binary;
-        } finally {
-            @unlink($srcTmp);
-            @unlink($dstTmp);
-        }
     }
 }

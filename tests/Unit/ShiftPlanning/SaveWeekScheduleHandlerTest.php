@@ -7,7 +7,6 @@ namespace App\Tests\Unit\ShiftPlanning;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -47,7 +46,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
         $staffAId = StaffId::fromString('01955c60-0000-7000-8000-000000000501');
         $staffBId = StaffId::fromString('01955c60-0000-7000-8000-000000000502');
 
-        $facility = new FacilitySummary($facilityId, 'Kita Speichern', FacilityType::Kita, 2026, FacilityStorageMode::Database, BreakCalculationSetting::MinuteExact);
+        $facility = new FacilitySummary($facilityId, 'Kita Speichern', FacilityType::Kita, 2026, BreakCalculationSetting::MinuteExact);
         $areas = [
             new FacilityAreaSummary($areaA, $facilityId, 'Krippe', 0),
             new FacilityAreaSummary($areaB, $facilityId, 'Elementar', 1),
@@ -146,7 +145,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
         $areaB = AreaId::fromString('01955c60-0000-7000-8000-000000000062');
         $staffBId = StaffId::fromString('01955c60-0000-7000-8000-000000000602');
 
-        $facility = new FacilitySummary($facilityId, 'Kita Scope', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = new FacilitySummary($facilityId, 'Kita Scope', FacilityType::Kita, 2026);
         $areas = [
             new FacilityAreaSummary($areaA, $facilityId, 'Bereich A', 0),
             new FacilityAreaSummary($areaB, $facilityId, 'Bereich B', 1),
@@ -192,7 +191,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
         $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000007');
         $areaA = AreaId::fromString('01955c60-0000-7000-8000-000000000071');
 
-        $facility = new FacilitySummary($facilityId, 'Kita Notices', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = new FacilitySummary($facilityId, 'Kita Notices', FacilityType::Kita, 2026);
         $areas = [new FacilityAreaSummary($areaA, $facilityId, 'Bereich A', 0)];
 
         $snapshot = new WorkspaceSnapshot(
@@ -224,7 +223,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
         $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000008');
         $staffId = StaffId::fromString('01955c60-0000-7000-8000-000000000801');
 
-        $facility = new FacilitySummary($facilityId, 'Kita Preview', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = new FacilitySummary($facilityId, 'Kita Preview', FacilityType::Kita, 2026);
         $snapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,
             planningYear: 2026,

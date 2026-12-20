@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
@@ -31,8 +30,8 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
     {
         $carrierA = $this->createCarrier('Traeger Alpha');
         $carrierB = $this->createCarrier('Traeger Beta');
-        $facilityA = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrierA->getId());
-        $facilityB = $this->createFacility('Kita Beta', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrierB->getId());
+        $facilityA = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026, $carrierA->getId());
+        $facilityB = $this->createFacility('Kita Beta', FacilityType::Kita, 2026, $carrierB->getId());
 
         $superAdmin = $this->createUser('superadmin-mail@example.test', 'Superadmin Mail', 'Password12345!', UserRole::SuperAdmin);
         $admin = $this->createUser('admin-mail@example.test', 'Admin Mail', 'Password12345!', UserRole::Admin);
@@ -188,7 +187,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
     public function testThreeTierHierarchyResolutionAndSuperAdminFallbackDisable(): void
     {
         $carrier = $this->createCarrier('Traeger Hierarchie');
-        $facility = $this->createFacility('Kita Hierarchie', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Hierarchie', FacilityType::Kita, 2026, $carrier->getId());
 
         $superAdmin = $this->createUser('superadmin-hier@example.test', 'Superadmin Hier', 'Password12345!', UserRole::SuperAdmin);
         $this->loginUserWithMfa($superAdmin);
@@ -422,7 +421,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
     public function testGlobalMailSettingsStatusCardAccuratelyReflectsActiveLockedAndDisabledStates(): void
     {
         $carrier = $this->createCarrier('Traeger Status Card');
-        $facility = $this->createFacility('Kita Status Card', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Status Card', FacilityType::Kita, 2026, $carrier->getId());
         $superAdmin = $this->createUser('superadmin-status@example.test', 'Superadmin Status', 'Password12345!', UserRole::SuperAdmin);
         $this->loginUserWithMfa($superAdmin);
 

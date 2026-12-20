@@ -14,7 +14,6 @@ use App\Automation\Domain\AutoSchedule\AutoScheduleRequest;
 use App\Automation\Domain\AutoSchedule\AutoScheduleSolver;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -58,7 +57,6 @@ final class AbsenceRequestsWorkflowTest extends DatabaseWebTestCase
         $facility = $this->createFacility(
             name: 'Kita Sonnenblume 7A',
             planningYear: 2027,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var CreateAreaHandler $createAreaHandler */

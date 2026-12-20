@@ -59,22 +59,6 @@
 
             <div class="form-row">
                 <div class="form-field">
-                    <label for="facility-storage-mode" class="label-with-tip">
-                        <span>Speichermodus</span>
-                        {% include '_partials/_info_tip.html.twig' with {
-                            id: 'create-storage-mode',
-                            label: 'Speichermodus',
-                            text: 'Datenbank-Modus speichert Dienstplaene, Personaldaten, Live-Stempeluhr, Antraege und Diensttausch dauerhaft auf dem Server. Datei-/ZIP-Modus speichert keine operativen Personaldaten auf dem Server - Daten werden per lokaler .zip-Arbeitsdatei geladen und heruntergeladen (ohne Live-Stempeluhr, Self-Service-Antraege und Diensttausch).'
-                        } only %}
-                    </label>
-                    <select id="facility-storage-mode" name="storage_mode">
-                        {% for mode in storageModes %}
-                            <option value="{{ mode.value }}" {% if formValues.storage_mode == mode.value %}selected{% endif %}>{{ mode.label }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="form-field">
                     <label for="facility-break-mode" class="label-with-tip">
                         <span>Pausenberechnung</span>
                         {% include '_partials/_info_tip.html.twig' with {
@@ -89,18 +73,18 @@
                         {% endfor %}
                     </select>
                 </div>
-            </div>
 
-            <div class="form-field">
-                <label for="facility-detail-level" class="label-with-tip">
-                    <span>Standard-Detailgrad (1 bis 6)</span>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'create-detail-level',
-                        label: 'Standard-Detailgrad (1 bis 6)',
-                        text: 'Legt die Standard-Spaltenansicht im Wochenplan fest: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Sensible Stufen werden serverseitig automatisch durch die Benutzerrolle begrenzt.'
-                    } only %}
-                </label>
-                <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+                <div class="form-field">
+                    <label for="facility-detail-level" class="label-with-tip">
+                        <span>Standard-Detailgrad (1 bis 6)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'create-detail-level',
+                            label: 'Standard-Detailgrad (1 bis 6)',
+                            text: 'Legt die Standard-Spaltenansicht im Wochenplan fest: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Sensible Stufen werden serverseitig automatisch durch die Benutzerrolle begrenzt.'
+                        } only %}
+                    </label>
+                    <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+                </div>
             </div>
 
             <div class="form-actions">

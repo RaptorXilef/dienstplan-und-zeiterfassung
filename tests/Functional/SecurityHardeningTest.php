@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\SharedKernel\Domain\Security\FacilityExportMode;
 use App\Tests\Support\MutableClock;
 
 final class SecurityHardeningTest extends DatabaseWebTestCase
@@ -54,13 +55,14 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
 
     public function testAuthenticatedResponseSetsNoStorePrivateCacheWhileZipDownloadRemainsIntact(): void
     {
-        $facility = $this->createFacility('Kita Cache Test', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
+        $facility = $this->createFacility('Kita Cache Test', FacilityType::Kita, 2026);
         $leitung = $this->createUser(
             email: 'leitung-cache@example.test',
             displayName: 'Leitung Cache',
             plainPassword: 'Password12345!',
             role: UserRole::Leitung,
             facilityId: $facility->getId(),
+            delegatedPermissions: [Permission::FacilityExportData],
         );
 
         $this->loginUserWithMfa($leitung);
@@ -75,20 +77,27 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
         self::assertStringContainsString('private', $cacheControl);
         self::assertSame('no-cache', $dashboardHeaders->get('Pragma'));
 
-        // Initialize FileZip workspace and verify attachment download works cleanly
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
+        // Verify encrypted AES-256 ZIP export download carries strict no-store, private + nosniff + attachment headers
+        $crawler = $this->client->request('GET', sprintf('/facilities/%s/export', $facility->getIdString()));
         self::assertResponseIsSuccessful();
-        $initForm = $crawler->selectButton('Neuen leeren Arbeitsbereich starten')->form();
-        $this->client->submit($initForm);
-        self::assertResponseRedirects(sprintf('/facilities/%s/workspace', $facility->getIdString()));
+        $token = (string) $crawler->filter('form[data-facility-export-form] input[name="_token"]')->attr('value');
 
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download', $facility->getIdString()));
+        $this->client->request('POST', sprintf('/facilities/%s/export/download', $facility->getIdString()), [
+            '_token' => $token,
+            'export_mode' => FacilityExportMode::FullFacility->value,
+            'year_scope' => 'all',
+            'one_time_password' => 'CacheHeaderTestPass2026!',
+            'one_time_password_confirm' => 'CacheHeaderTestPass2026!',
+        ]);
         self::assertResponseIsSuccessful();
         self::assertResponseHeaderSame('Content-Type', 'application/zip');
 
         $downloadHeaders = $this->client->getResponse()->headers;
         $disposition = strtolower((string) $downloadHeaders->get('Content-Disposition', ''));
         self::assertStringContainsString('attachment', $disposition);
+        $downloadCacheControl = strtolower((string) $downloadHeaders->get('Cache-Control', ''));
+        self::assertStringContainsString('no-store', $downloadCacheControl);
+        self::assertStringContainsString('private', $downloadCacheControl);
         self::assertNotSame('', (string) $this->client->getResponse()->getContent());
         self::assertSame('nosniff', $downloadHeaders->get('X-Content-Type-Options'));
     }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\PublishMultipleWeeks;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
@@ -176,18 +175,6 @@ final readonly class PublishMultipleWeeksHandler
                 notificationsCreated: 0,
                 emailsDelivered: 0,
                 recipientCount: 0,
-                isFileZipMode: $facility->storageMode === FacilityStorageMode::FileZip,
-            );
-        }
-
-        if ($facility->storageMode === FacilityStorageMode::FileZip) {
-            return new PublishMultipleWeeksResult(
-                publishedWeeks: $publishedWeeks,
-                skippedWeeks: $skippedWeeks,
-                notificationsCreated: 0,
-                emailsDelivered: 0,
-                recipientCount: 0,
-                isFileZipMode: true,
             );
         }
 

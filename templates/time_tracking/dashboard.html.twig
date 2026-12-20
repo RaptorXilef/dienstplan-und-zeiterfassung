@@ -7,7 +7,7 @@
         <div>
             <h1>Stempeluhr: {{ dashboard.facilityName }}</h1>
             <p class="text-muted">
-                {{ dashboard.todayLabel }} - {{ dashboard.storageMode.label }}
+                {{ dashboard.todayLabel }}
                 {% if dashboard.timeTrackingEnabled %}
                     <span class="badge">{{ dashboard.overtimeCalculationSource.label }}</span>
                 {% else %}
@@ -40,11 +40,7 @@
             <h2>Live-Stempeluhr ist nicht aktiviert</h2>
             <p class="text-muted">
                 Die optionale Live-Stempeluhr ist fuer diese Einrichtung aktuell ausgeschaltet.
-                {% if dashboard.storageMode.value == 'file_zip' %}
-                    Hinweis: Im Datei-/ZIP-Modus steht die Stempeluhr nicht zur Verfuegung, da gestempelte Zeiten und die unveraenderliche Revisionshistorie eine dauerhafte Server-Datenbank erfordern.
-                {% else %}
-                    Die Einrichtungsleitung kann die Stempeluhr jederzeit in den Einrichtungseinstellungen aktivieren.
-                {% endif %}
+                Die Einrichtungsleitung kann die Stempeluhr jederzeit in den Einrichtungseinstellungen aktivieren.
             </p>
             {% if canManageSettings %}
                 <div class="card-actions">

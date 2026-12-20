@@ -37,7 +37,6 @@ final readonly class CreateFacilityHandler
             name: $command->name,
             type: $facilityType->getCode(),
             planningYear: $command->planningYear,
-            storageMode: $command->storageMode,
             breakCalculationMode: $command->breakCalculationMode,
             defaultViewDetailLevel: $command->defaultViewDetailLevel,
             carrierId: $command->carrierId,

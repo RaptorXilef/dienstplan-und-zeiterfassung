@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Notifications\MailDriverType;
@@ -69,7 +68,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
     public function testScenario1SwapAndRequestDecisionsSkipFictionalEmailsAndRespectUserPreferences(): void
     {
         $carrier = $this->createCarrierWithShortCode('Jugend & Soziales', 'jus', 'de');
-        $facility = $this->createFacility('Kita Tausch-Mail', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Tausch-Mail', FacilityType::Kita, 2026, $carrier->getId());
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
         $facility->addArea($areaId, 'Gruppe Blau', 1);
         $this->entityManager->flush();
@@ -230,7 +229,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
     public function testScenario2RetroactiveTimeRecordEditSendsFourEyesBellAndEmail(): void
     {
         $carrier = $this->createCarrierWithShortCode('Traeger Zeit', 'tz', 'de');
-        $facility = $this->createFacility('Kita Stempelmail', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Stempelmail', FacilityType::Kita, 2026, $carrier->getId());
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
         $facility->addArea($areaId, 'Gruppe Gelb', 1);
         $facility->updateSettings(
@@ -312,7 +311,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
     public function testScenario3OwnScheduleChangedNotifiesOnlyAffectedEmployee(): void
     {
         $carrier = $this->createCarrierWithShortCode('Traeger Plan', 'tp', 'de');
-        $facility = $this->createFacility('Kita Planaenderung', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Planaenderung', FacilityType::Kita, 2026, $carrier->getId());
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
         $facility->addArea($areaId, 'Gruppe Rot', 1);
         $this->entityManager->flush();
@@ -455,7 +454,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
     public function testScenario4PublishScheduleSendsEmailOnlyToOptedInEmployeeWithStrictOwnDataIsolation(): void
     {
         $carrier = $this->createCarrierWithShortCode('Traeger Publish', 'pub', 'de');
-        $facility = $this->createFacility('Kita Veroeffentlichung', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Veroeffentlichung', FacilityType::Kita, 2026, $carrier->getId());
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
         $facility->addArea($areaId, 'Gruppe Sonne', 1);
         $this->entityManager->flush();
@@ -581,7 +580,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
     public function testScenario5FailSafeDeliveryDoesNotCrashWorkflowOrRollBackBellNotifications(): void
     {
         $carrier = $this->createCarrierWithShortCode('Traeger FailSafe', 'fs', 'de');
-        $facility = $this->createFacility('Kita FailSafe', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita FailSafe', FacilityType::Kita, 2026, $carrier->getId());
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
         $facility->addArea($areaId, 'Gruppe Gruen', 1);
         $this->entityManager->flush();
@@ -685,7 +684,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $clock->setNow(new \DateTimeImmutable('2026-12-16 10:00:00', $utc));
 
         $carrier = $this->createCarrierWithShortCode('Traeger Reset', 'jus', 'de');
-        $facility = $this->createFacility('Kita Reset', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Reset', FacilityType::Kita, 2026, $carrier->getId());
 
         // Start with PasswordReset DISABLED on carrier config
         $configEntity = $this->seedActiveCarrierMailConfig(

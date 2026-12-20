@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\Dashboard;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\TimeTracking\EmployeeUpcomingScheduleSummary;
 use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
@@ -29,7 +28,6 @@ final readonly class EmployeeClockDashboardView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
         public bool $timeTrackingEnabled,
         public OvertimeCalculationSource $overtimeCalculationSource,
         public bool $canClockOwn,

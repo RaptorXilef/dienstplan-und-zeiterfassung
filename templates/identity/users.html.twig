@@ -215,6 +215,34 @@
                 </fieldset>
             {% endif %}
 
+            {% if leitungDelegatablePermissions is not empty %}
+                <fieldset class="form-field" data-role-section="leitung-delegations">
+                    <legend class="label-with-tip">
+                        <span>Optionale delegierbare Rechte fuer Einrichtungsleitung</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-create-leitung-delegations',
+                            label: 'Delegierbare Rechte fuer Einrichtungsleitung',
+                            text: 'Erweitert diese Einrichtungsleitung gezielt um optionale Zusatzrechte wie den AES-256-verschluesselten Datenexport, die standardmaessig Traegern und Admins vorbehalten sind.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid">
+                        {% for perm in leitungDelegatablePermissions %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">
+                                    {{ perm.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'create-leitung-perm-' ~ perm.value|replace({'.': '-'}),
+                                    label: perm.label,
+                                    text: perm.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+            {% endif %}
+
             {% if planerDelegatablePermissions is not empty %}
                 <fieldset class="form-field" data-role-section="planer-delegations">
                     <legend class="label-with-tip">

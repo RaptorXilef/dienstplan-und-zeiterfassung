@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -84,8 +83,13 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertArrayHasKey('allow_facility_schedule_email_scope_override', $carrierColumns);
         self::assertTrue($carrierColumns['schedule_publish_email_scope']->getNotnull());
         self::assertTrue($carrierColumns['allow_facility_schedule_email_scope_override']->getNotnull());
+        self::assertArrayHasKey('export_zip_password_encrypted', $carrierColumns);
+        self::assertFalse($carrierColumns['export_zip_password_encrypted']->getNotnull());
 
         $facilityColumns = $schemaManager->listTableColumns('facility');
+        self::assertArrayNotHasKey('storage_mode', $facilityColumns);
+        self::assertArrayHasKey('export_zip_password_encrypted', $facilityColumns);
+        self::assertFalse($facilityColumns['export_zip_password_encrypted']->getNotnull());
         self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
         self::assertArrayHasKey('annual_summary_cutoff_month', $facilityColumns);
         self::assertArrayHasKey('annual_summary_cutoff_day', $facilityColumns);
@@ -185,7 +189,6 @@ final class MigrationsSchemaSyncTest extends WebTestCase
             name: 'Kita Migration Sync',
             type: 'kita',
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
         $entityManager->persist($facility);
         $entityManager->flush();

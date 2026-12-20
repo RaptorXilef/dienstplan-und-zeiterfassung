@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Infrastructure\Controller;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
-use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -64,7 +62,6 @@ final class ScheduleController extends AbstractController
         private readonly LoadReleaseCalendarHandler $releaseCalendarHandler,
         private readonly PublishMultipleWeeksHandler $publishMultipleHandler,
         private readonly ClockInterface $clock,
-        private readonly ?PlanningWorkspaceRepositoryInterface $workspaceRepository = null,
         private readonly ScheduleCodeStylesheetBuilder $codeStylesheetBuilder = new ScheduleCodeStylesheetBuilder(),
     ) {
     }
@@ -119,15 +116,7 @@ final class ScheduleController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $snapshotCodes = [];
-        if ($facility->storageMode === FacilityStorageMode::FileZip && $this->workspaceRepository !== null) {
-            $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
-            if ($snapshot !== null) {
-                $snapshotCodes = $snapshot->scheduleCodeTemplates;
-            }
-        }
-
-        $catalog = $facility->effectiveScheduleCodeCatalog($snapshotCodes);
+        $catalog = $facility->effectiveScheduleCodeCatalog();
 
         return new Response(
             $this->codeStylesheetBuilder->buildCss($catalog),
@@ -173,18 +162,10 @@ final class ScheduleController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage());
         }
 
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility->carrierId);
-        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-            || $this->isGranted(Permission::StaffCreate->value, $subject)
-            || $this->isGranted(Permission::StaffEdit->value, $subject)
-            || $this->hasAnyEditGrant($parsedFacilityId, $actor, $facility->carrierId);
-
         return $this->render('schedule/releases.html.twig', [
             'overview' => $overview,
             'activeFilter' => $activeFilter,
-            'isFileZipMode' => $overview->storageMode === FacilityStorageMode::FileZip,
             'bulkPublishCsrfTokenId' => $this->bulkPublishCsrfTokenId($parsedFacilityId),
-            'canAccessWorkspace' => $canAccessWorkspace,
         ]);
     }
 
@@ -285,11 +266,6 @@ final class ScheduleController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-            || $this->isGranted(Permission::StaffCreate->value, $subject)
-            || $this->isGranted(Permission::StaffEdit->value, $subject)
-            || $this->hasAnyEditGrant($parsedFacilityId, $actor, $facility?->carrierId);
-
         $canViewAutomation = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
             || $actor->hasEffectivePermission(Permission::ScheduleEdit);
 
@@ -298,14 +274,12 @@ final class ScheduleController extends AbstractController
             || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject);
 
         $linkedStaffId = $actor->getLinkedStaffId();
-        $canUseDirectShiftActions = $schedule->storageMode === FacilityStorageMode::Database
-            && $schedule->workspaceLoaded
+        $canUseDirectShiftActions = $schedule->workspaceLoaded
             && $linkedStaffId !== null
             && in_array($actor->highestRole(), [UserRole::Mitarbeiter, UserRole::Planer, UserRole::Leitung], true);
 
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
-            'isFileZipMode' => $schedule->storageMode === FacilityStorageMode::FileZip,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
             'publishCsrfTokenId' => $this->publishCsrfTokenId($parsedFacilityId, $year, $week),
             'shiftChangeCsrfTokenId' => 'shift_change_submit_'.$parsedFacilityId->toString(),
@@ -316,7 +290,6 @@ final class ScheduleController extends AbstractController
             'canViewRequests' => $canViewRequests,
             'canSubmitOwnDayEvents' => $this->isGranted(Permission::DayEventSubmitOwn->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
-            'canAccessWorkspace' => $canAccessWorkspace,
         ]);
     }
 

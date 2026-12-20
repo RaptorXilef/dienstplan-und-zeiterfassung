@@ -47,6 +47,9 @@ class CarrierEntity
     #[ORM\Column(name: 'allow_facility_schedule_email_scope_override', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $allowFacilityScheduleEmailScopeOverride = true;
 
+    #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
+    private ?string $exportZipPasswordEncrypted = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -145,6 +148,23 @@ class CarrierEntity
     public function allowFacilityScheduleEmailScopeOverride(): bool
     {
         return $this->allowFacilityScheduleEmailScopeOverride;
+    }
+
+    public function getExportZipPasswordEncrypted(): ?string
+    {
+        return $this->exportZipPasswordEncrypted;
+    }
+
+    public function hasExportZipPassword(): bool
+    {
+        return $this->exportZipPasswordEncrypted !== null && $this->exportZipPasswordEncrypted !== '';
+    }
+
+    public function setExportZipPasswordEncrypted(?string $encryptedPassword, ?\DateTimeImmutable $now = null): void
+    {
+        $normalized = $encryptedPassword !== null ? trim($encryptedPassword) : null;
+        $this->exportZipPasswordEncrypted = $normalized === '' ? null : $normalized;
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     public function getCreatedAt(): \DateTimeImmutable

@@ -6,7 +6,6 @@ namespace App\Identity\Infrastructure\Http;
 
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\Permission;
@@ -82,7 +81,7 @@ final class KioskController extends AbstractController
             $enteredCode = strtolower(trim($request->request->getString('kiosk_code')));
             if ($enteredCode !== '') {
                 $matched = $this->facilityDirectory->findByKioskCode($enteredCode);
-                if ($matched !== null && $matched->storageMode === FacilityStorageMode::Database && $matched->timeTrackingEnabled) {
+                if ($matched !== null && $matched->timeTrackingEnabled) {
                     return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $matched->id->toString()]);
                 }
             }
@@ -102,7 +101,7 @@ final class KioskController extends AbstractController
             $user = $this->getUser();
             if ($user instanceof UserEntity && $user->getFacilityId() !== null) {
                 $userFacility = $this->facilityDirectory->findSummaryById($user->getFacilityId());
-                if ($userFacility !== null && $userFacility->storageMode === FacilityStorageMode::Database && $userFacility->timeTrackingEnabled) {
+                if ($userFacility !== null && $userFacility->timeTrackingEnabled) {
                     return $this->redirectToRoute('app_kiosk_login', ['facilityId' => $userFacility->id->toString()]);
                 }
             }
@@ -119,7 +118,7 @@ final class KioskController extends AbstractController
     public function manifest(string $facilityId): Response
     {
         $facility = $this->requireExistingFacility($facilityId);
-        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+        if (!$facility->timeTrackingEnabled) {
             throw new NotFoundHttpException('Kiosk-Manifest nicht verfuegbar.');
         }
 
@@ -162,7 +161,7 @@ final class KioskController extends AbstractController
     public function serviceWorker(string $facilityId): Response
     {
         $facility = $this->requireExistingFacility($facilityId);
-        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+        if (!$facility->timeTrackingEnabled) {
             throw new NotFoundHttpException('Kiosk Service Worker nicht verfuegbar.');
         }
 
@@ -638,7 +637,7 @@ JS;
     public function avatar(string $facilityId, string $userId, Request $request): Response
     {
         $facility = $this->requireExistingFacility($facilityId);
-        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+        if (!$facility->timeTrackingEnabled) {
             throw new NotFoundHttpException('Avatar nicht verfuegbar.');
         }
 
@@ -691,7 +690,7 @@ JS;
         $facilities = [];
         foreach ($facilityIds as $facilityId) {
             $summary = $this->facilityDirectory->findSummaryById($facilityId);
-            if ($summary !== null && $summary->storageMode === FacilityStorageMode::Database && $summary->timeTrackingEnabled) {
+            if ($summary !== null && $summary->timeTrackingEnabled) {
                 $facilities[] = $summary;
             }
         }
@@ -772,7 +771,7 @@ JS;
 
     private function renderDisabledIfUnavailable(FacilitySummary $facility): ?Response
     {
-        if ($facility->storageMode === FacilityStorageMode::Database && $facility->timeTrackingEnabled) {
+        if ($facility->timeTrackingEnabled) {
             return null;
         }
 

@@ -7,7 +7,6 @@ namespace App\Facility\Infrastructure\Persistence\Entity;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\CustomKitaRoleDefinition;
 use App\Contracts\Facility\CustomQualificationDefinition;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\EducationStatus;
@@ -76,9 +75,6 @@ class FacilityEntity
     #[ORM\Column(name: 'planning_year', type: Types::SMALLINT)]
     private int $planningYear;
 
-    #[ORM\Column(name: 'storage_mode', type: Types::STRING, length: 32, enumType: FacilityStorageMode::class)]
-    private FacilityStorageMode $storageMode;
-
     #[ORM\Column(name: 'break_calculation_mode', type: Types::STRING, length: 32)]
     private string $breakCalculationMode;
 
@@ -145,6 +141,9 @@ class FacilityEntity
     #[ORM\Column(name: 'schedule_publish_email_scope_override', type: Types::STRING, length: 32, nullable: true, enumType: SchedulePublishEmailScope::class)]
     private ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null;
 
+    #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
+    private ?string $exportZipPasswordEncrypted = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -165,7 +164,6 @@ class FacilityEntity
         string $name,
         FacilityType|string $type,
         int $planningYear,
-        FacilityStorageMode $storageMode = FacilityStorageMode::Database,
         string $breakCalculationMode = BreakCalculationSetting::MinuteExact->value,
         int $defaultViewDetailLevel = 3,
         ?array $keywordColorGroups = null,
@@ -179,7 +177,6 @@ class FacilityEntity
         $this->createdAt = $timestamp;
         $this->updatedAt = $timestamp;
 
-        $this->storageMode = $storageMode;
         $this->updateSettings(
             name: $name,
             type: $type,
@@ -241,11 +238,6 @@ class FacilityEntity
     public function getPlanningYear(): int
     {
         return $this->planningYear;
-    }
-
-    public function getStorageMode(): FacilityStorageMode
-    {
-        return $this->storageMode;
     }
 
     public function getBreakCalculationMode(): string
@@ -555,6 +547,23 @@ class FacilityEntity
         );
     }
 
+    public function getExportZipPasswordEncrypted(): ?string
+    {
+        return $this->exportZipPasswordEncrypted;
+    }
+
+    public function hasExportZipPassword(): bool
+    {
+        return $this->exportZipPasswordEncrypted !== null && $this->exportZipPasswordEncrypted !== '';
+    }
+
+    public function setExportZipPasswordEncrypted(?string $encryptedPassword, ?\DateTimeImmutable $now = null): void
+    {
+        $normalized = $encryptedPassword !== null ? trim($encryptedPassword) : null;
+        $this->exportZipPasswordEncrypted = $normalized === '' ? null : $normalized;
+        $this->touch($now);
+    }
+
     public static function normalizeKioskCode(?string $rawCode): ?string
     {
         if ($rawCode === null) {
@@ -641,14 +650,6 @@ class FacilityEntity
             throw new \InvalidArgumentException(sprintf('Default view detail level must be between %d and %d, got %d.', self::MIN_DETAIL_LEVEL, self::MAX_DETAIL_LEVEL, $defaultViewDetailLevel));
         }
 
-        if ($timeTrackingEnabled && $this->storageMode === FacilityStorageMode::FileZip) {
-            throw new \InvalidArgumentException('Die Live-Stempeluhr erfordert den Datenbank-Modus und kann im Datei-/ZIP-Modus nicht aktiviert werden.');
-        }
-
-        if ($autoApproveHourlyOvertimeReduction && $this->storageMode === FacilityStorageMode::FileZip) {
-            throw new \InvalidArgumentException('Die automatische Genehmigung fuer stundenweisen Mehrzeitabbau erfordert den Datenbank-Modus.');
-        }
-
         if ($punchDeviationPromptThresholdMinutes < self::MIN_PUNCH_DEVIATION_THRESHOLD || $punchDeviationPromptThresholdMinutes > self::MAX_PUNCH_DEVIATION_THRESHOLD) {
             throw new \InvalidArgumentException(sprintf('Die Rueckfrage-Schwelle bei Stempelabweichung muss zwischen %d und %d Minuten liegen.', self::MIN_PUNCH_DEVIATION_THRESHOLD, self::MAX_PUNCH_DEVIATION_THRESHOLD));
         }
@@ -723,17 +724,6 @@ class FacilityEntity
             $this->keywordColorGroups = KeywordColorDefaults::normalize($keywordColorGroups);
         }
 
-        $this->touch($now);
-    }
-
-    public function switchStorageMode(FacilityStorageMode $storageMode, ?\DateTimeImmutable $now = null): void
-    {
-        $this->storageMode = $storageMode;
-        if ($storageMode === FacilityStorageMode::FileZip) {
-            $this->timeTrackingEnabled = false;
-            $this->overtimeCalculationSource = OvertimeCalculationSource::Schedule;
-            $this->autoApproveHourlyOvertimeReduction = false;
-        }
         $this->touch($now);
     }
 

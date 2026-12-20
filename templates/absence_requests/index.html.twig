@@ -7,7 +7,7 @@
         <div>
             <h1>Antraege &amp; Abwesenheiten: {{ hub.facilityName }}</h1>
             <p class="text-muted">
-                Planungsjahr {{ hub.planningYear }} - {{ hub.storageMode.label }}
+                Planungsjahr {{ hub.planningYear }}
                 {% if hub.autoApproveHourlyOvertimeReduction %}
                     <span class="badge badge-success-soft">Auto-Genehmigung: stdw. Mehrzeitabbau aktiv</span>
                 {% endif %}
@@ -63,16 +63,7 @@
     </nav>
 
     {% if hub.activeTab == 'requests' and hub.canSubmitOwn %}
-        {% if not hub.isDatabaseMode %}
-            <section class="card empty-state">
-                <h2>Datenbank-Modus erforderlich</h2>
-                <p class="text-muted">
-                    Self-Service-Antraege (Urlaub, AZV, RT, Mehrzeitabbau und Arbeitszeitkorrekturen) sowie die Kapazitaetsuebersicht erfordern den Datenbank-Modus.
-                    Diese Einrichtung arbeitet aktuell im Datei-/ZIP-Modus.
-                </p>
-            </section>
-        {% else %}
-            {% if hub.ownSummary is not null %}
+        {% if hub.ownSummary is not null %}
                 <section class="card" aria-labelledby="ar-own-balances-title">
                     <div class="card-header">
                         <h2 id="ar-own-balances-title">Ihre aktuellen Konten ({{ hub.ownSummary.staffDisplayName }})</h2>
@@ -372,19 +363,10 @@
                     {% endif %}
                 </section>
             {% endif %}
-        {% endif %}
     {% endif %}
 
     {% if hub.activeTab == 'approvals' and (hub.canManageRequests or hub.canDecideTimeCorrections) %}
-        {% if not hub.isDatabaseMode %}
-            <section class="card empty-state">
-                <h2>Datenbank-Modus erforderlich</h2>
-                <p class="text-muted">
-                    Die Antrags-Genehmigungswarteschlange erfordert den Datenbank-Modus. Im Datei-/ZIP-Modus nutzen Sie bitte den Tab "Krankmeldung (Zeitraum)" oder den Wochenplan direkt.
-                </p>
-            </section>
-        {% else %}
-            {% if hub.canManageRequests %}
+        {% if hub.canManageRequests %}
                 <section class="card" aria-labelledby="ar-pending-absence-title">
                     <div class="card-header">
                         <h2 id="ar-pending-absence-title">Offene Abwesenheitsantraege</h2>
@@ -538,19 +520,10 @@
                     </div>
                 </section>
             {% endif %}
-        {% endif %}
     {% endif %}
 
     {% if hub.activeTab == 'quotas' and hub.canManageRequests %}
-        {% if not hub.isDatabaseMode %}
-            <section class="card empty-state">
-                <h2>Datenbank-Modus erforderlich</h2>
-                <p class="text-muted">
-                    Abwesenheits-Kontingente (z. B. Ferien-Zeitraeume) erfordern den Datenbank-Modus.
-                </p>
-            </section>
-        {% else %}
-            <div class="ar-two-col">
+        <div class="ar-two-col">
                 <section class="card" aria-labelledby="ar-quota-create-title">
                     <h2 id="ar-quota-create-title">Neue Kontingent-Regel anlegen</h2>
                     <p class="text-muted">
@@ -644,7 +617,6 @@
                     {% endif %}
                 </section>
             </div>
-        {% endif %}
     {% endif %}
 
     {% if hub.activeTab == 'sick_leave' and hub.canManageRequests %}
@@ -653,9 +625,6 @@
                 <h2 id="ar-sick-wizard-title">Krankmeldungs-Assistent (Zeitraum von - bis)</h2>
                 <p class="text-muted">
                     Traegt die gewaehlte Krankmeldungs-Art automatisch fuer alle betroffenen Werktage (Mo-Fr ausserhalb von Feiertagen) direkt in den Dienstplan ein.
-                    {% if not hub.isDatabaseMode %}
-                        Hinweis: Im Datei-/ZIP-Modus werden die Eintraege direkt in den geladenen Sitzungs-Arbeitsbereich geschrieben. Vergessen Sie danach nicht den ZIP-Download.
-                    {% endif %}
                 </p>
 
                 {% if not hub.workspaceLoaded %}
@@ -714,37 +683,35 @@
                 {% endif %}
             </section>
 
-            {% if hub.isDatabaseMode %}
-                <section class="card" aria-labelledby="ar-recent-sick-title">
-                    <h2 id="ar-recent-sick-title">Zuletzt erfasste Krankmeldungen</h2>
-                    {% if hub.recentSickLeaves is empty %}
-                        <p class="text-muted">Noch keine Krankmeldungen ueber den Assistenten erfasst.</p>
-                    {% else %}
-                        <div class="table-wrap">
-                            <table class="data-table">
-                                <thead>
+            <section class="card" aria-labelledby="ar-recent-sick-title">
+                <h2 id="ar-recent-sick-title">Zuletzt erfasste Krankmeldungen</h2>
+                {% if hub.recentSickLeaves is empty %}
+                    <p class="text-muted">Noch keine Krankmeldungen ueber den Assistenten erfasst.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Mitarbeiter/in</th>
+                                    <th scope="col">Art</th>
+                                    <th scope="col">Zeitraum</th>
+                                    <th scope="col">Notiz</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sick in hub.recentSickLeaves %}
                                     <tr>
-                                        <th scope="col">Mitarbeiter/in</th>
-                                        <th scope="col">Art</th>
-                                        <th scope="col">Zeitraum</th>
-                                        <th scope="col">Notiz</th>
+                                        <td>{{ sick.staffDisplayName }}</td>
+                                        <td><span class="badge badge-danger-soft">{{ sick.sickLeaveType.label }}</span></td>
+                                        <td>{{ sick.dateRangeLabel }}</td>
+                                        <td>{{ sick.note ?? '-' }}</td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    {% for sick in hub.recentSickLeaves %}
-                                        <tr>
-                                            <td>{{ sick.staffDisplayName }}</td>
-                                            <td><span class="badge badge-danger-soft">{{ sick.sickLeaveType.label }}</span></td>
-                                            <td>{{ sick.dateRangeLabel }}</td>
-                                            <td>{{ sick.note ?? '-' }}</td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% endif %}
-                </section>
-            {% endif %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </section>
         </div>
     {% endif %}
 

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Facility;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -22,10 +21,10 @@ final class CarrierAccessControlTest extends DatabaseWebTestCase
         $carrierA = $this->createCarrier('Traeger Nord');
         $carrierB = $this->createCarrier('Traeger Sued');
 
-        $facilityA1 = $this->createFacility('Kita Nord 1', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrierA->getId());
-        $this->createFacility('Hort Nord 2 ZIP', FacilityType::Hort, 2026, FacilityStorageMode::FileZip, $carrierA->getId());
-        $facilityB = $this->createFacility('Kita Sued 1', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrierB->getId());
-        $facilityStandalone = $this->createFacility('Kita Eigenstaendig', FacilityType::Kita, 2026, FacilityStorageMode::Database, null);
+        $facilityA1 = $this->createFacility('Kita Nord 1', FacilityType::Kita, 2026, $carrierA->getId());
+        $this->createFacility('Hort Nord 2', FacilityType::Hort, 2026, $carrierA->getId());
+        $facilityB = $this->createFacility('Kita Sued 1', FacilityType::Kita, 2026, $carrierB->getId());
+        $facilityStandalone = $this->createFacility('Kita Eigenstaendig', FacilityType::Kita, 2026, null);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -55,13 +54,12 @@ final class CarrierAccessControlTest extends DatabaseWebTestCase
 
         $this->client->loginUser($carrierUserA);
 
-        // 1. /facilities shows ONLY Carrier A facilities (and shows ZIP storage hint)
+        // 1. /facilities shows ONLY Carrier A facilities
         $this->client->request('GET', '/facilities');
         self::assertResponseIsSuccessful();
         $indexHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('Kita Nord 1', $indexHtml);
-        self::assertStringContainsString('Hort Nord 2 ZIP', $indexHtml);
-        self::assertStringContainsString('Datei-/ZIP-Modus', $indexHtml);
+        self::assertStringContainsString('Hort Nord 2', $indexHtml);
         self::assertStringNotContainsString('Kita Sued 1', $indexHtml);
         self::assertStringNotContainsString('Kita Eigenstaendig', $indexHtml);
 

@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -19,11 +18,11 @@ use App\Contracts\Workspace\StaffingRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\StaffId;
+use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
 use Symfony\Component\Uid\Uuid;
 
 final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
@@ -234,7 +233,7 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
 
     public function testThreeActualCorrectionBlocksAndSpaciousDialogEndToEndWithDbAndZipRoundtrip(): void
     {
-        $facility = $this->createFacility('Hort Ist-3Bloecke 10B2', FacilityType::Hort, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Hort Ist-3Bloecke 10B2', FacilityType::Hort, 2026);
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
         $facility->addArea($areaId, 'Hort Sued', 1);
         $this->entityManager->flush();
@@ -389,17 +388,16 @@ final class DayDetailsAndCompositeNotesTest extends DatabaseWebTestCase
         self::assertStringContainsString('17:30', $reloadedHtml);
         self::assertStringContainsString('Sonderdienst bestaetigt', $reloadedHtml);
 
-        // 6) Verify DB persistence AND FileZip roundtrip preserve all 3 actual blocks & original plan
+        // 6) Verify DB persistence AND snapshot serializer roundtrip preserve all 3 actual blocks & original plan
         $this->entityManager->clear();
         /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
         $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
         $savedSnapshot = $workspaceRepo->load($facility->getId(), 2026);
         self::assertNotNull($savedSnapshot);
 
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
-        $zipBinary = $codec->encode($savedSnapshot);
-        $decodedSnapshot = $codec->decode($zipBinary, $facility->getId());
+        /** @var WorkspaceSnapshotSerializer $serializer */
+        $serializer = static::getContainer()->get(WorkspaceSnapshotSerializer::class);
+        $decodedSnapshot = $serializer->fromArray($serializer->toArray($savedSnapshot));
 
         $decodedMonday = $decodedSnapshot->weeks[0]->employeeRows[0]->days[1];
         self::assertNotNull($decodedMonday->block1);

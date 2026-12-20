@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Reporting;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -23,8 +22,8 @@ final class ReportingAccessControlTest extends DatabaseWebTestCase
 {
     public function testCrossTenantMitarbeiterAndPlanerAccessBoundaries(): void
     {
-        $facilityA = $this->createFacility('Kita A Isolation', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita B Isolation', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita A Isolation', FacilityType::Kita, 2026);
+        $facilityB = $this->createFacility('Kita B Isolation', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createAreaHandler */
         $createAreaHandler = static::getContainer()->get(CreateAreaHandler::class);

@@ -579,7 +579,6 @@ final readonly class WeekScheduleCalculatorService
         return new WeekScheduleView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             planningYear: $facility->planningYear,
             year: $isoWeek->year,
             weekNumber: $isoWeek->week,

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -18,7 +17,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
 {
     public function testLeitungSeesIdenticalCompleteSubnavAcrossAllFacilityPages(): void
     {
-        $facility = $this->createFacility('Kita Subnav Konsistenz', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Subnav Konsistenz', FacilityType::Kita, 2026);
         $facility->addArea(AreaId::fromString('019b2000-0000-7000-8000-000000000011'), 'Krippe');
         $facility->updateSettings(
             name: $facility->getName(),
@@ -98,7 +97,6 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/automation/auto-schedule', $id),
             sprintf('/facilities/%s/staff', $id),
             sprintf('/facilities/%s/staff/new', $id),
-            sprintf('/facilities/%s/workspace', $id),
             sprintf('/facilities/%s/time-tracking', $id),
             sprintf('/facilities/%s/time-tracking/overview', $id),
             sprintf('/facilities/%s/overtime-credits', $id),
@@ -115,13 +113,14 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
                 static fn ($node): string => trim($node->text()),
             );
             self::assertSame($expectedLinks, $actualLinks, sprintf('Subnav mismatch on %s', $url));
+            self::assertNotContains('Datenexport', $actualLinks);
             self::assertSame(1, $crawler->filter('nav.facility-subnav a[aria-current="page"]')->count(), sprintf('Expected active aria-current tab on %s', $url));
         }
     }
 
     public function testMitarbeiterSeesIdenticalRoleAccurateSubnavAcrossAllAccessibleFacilityPages(): void
     {
-        $facility = $this->createFacility('Kita Subnav MA', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Subnav MA', FacilityType::Kita, 2026);
         $facility->addArea(AreaId::fromString('019b2000-0000-7000-8000-000000000031'), 'Elementar');
         $facility->updateSettings(
             name: $facility->getName(),
@@ -208,6 +207,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             self::assertNotContains('Mitarbeitende', $actualLinks);
             self::assertNotContains('Benutzerkonten', $actualLinks);
             self::assertNotContains('Einstellungen', $actualLinks);
+            self::assertNotContains('Datenexport', $actualLinks);
         }
     }
 }

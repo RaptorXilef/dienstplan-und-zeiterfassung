@@ -22,20 +22,7 @@
         active_tab: 'changes',
     } only %}
 
-    {% if not hub.isDatabaseMode %}
-        <section class="card">
-            <h2>Datenbank-Modus erforderlich</h2>
-            <p>
-                Asynchrone Diensttausch- und Vertretungsvorschlaege zwischen Mitarbeitenden und Leitung stehen im <strong>Datenbank-Modus</strong> zur Verfuegung.
-            </p>
-            <p class="text-muted">
-                Im Datei-/ZIP-Modus koennen Dienstplaner und Leitung alle Aenderungen direkt im Wochenplan vornehmen und erhalten dabei sofort die nicht-blockierende Besetzungswarnung.
-            </p>
-            <div class="card-actions">
-                <a class="btn btn-primary" href="{{ path('app_schedule_week', {facilityId: facilityId, year: hub.defaultIsoYear, week: hub.defaultIsoWeek}) }}">Direkt zum Wochenplan</a>
-            </div>
-        </section>
-    {% elseif not hub.workspaceLoaded %}
+    {% if not hub.workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Arbeitsbereich geladen</h2>
             <p class="text-muted">Fuer das Planungsjahr {{ hub.facility.planningYear }} liegen noch keine Dienstplandaten vor.</p>

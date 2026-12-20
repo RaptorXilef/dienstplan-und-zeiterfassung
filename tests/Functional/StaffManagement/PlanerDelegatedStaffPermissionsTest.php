@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\StaffManagement;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -18,7 +17,7 @@ final class PlanerDelegatedStaffPermissionsTest extends DatabaseWebTestCase
 {
     public function testPlanerGetsCreateAndEditOnlyWhenDelegatedByLeitungAndNeverGetsDelete(): void
     {
-        $facility = $this->createFacility('Kita Delegation', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Delegation', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);

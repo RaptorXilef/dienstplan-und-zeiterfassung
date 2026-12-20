@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\ShiftPlanning;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -19,11 +18,6 @@ use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Session;
@@ -34,7 +28,7 @@ final class DayEventsWorkflowTest extends DatabaseWebTestCase
 {
     public function testTemplatesPlannerPreviewSaveEmployeeSelfEntryAndPrivacyMasking(): void
     {
-        $facility = $this->createFacility('Kita Ereignisse', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Ereignisse', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -337,142 +331,15 @@ final class DayEventsWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Familie M.', (string) $this->client->getResponse()->getContent());
     }
 
-    public function testFileZipModeRoundtripZeroOperationalDbRowsAndCrossTenantIsolation(): void
+    public function testCrossTenantIsolationBlocksForeignDayEventsAndTemplates(): void
     {
-        $facilityZip = $this->createFacility('Kita ZIP Events', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-        $otherFacility = $this->createFacility('Kita Fremd', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita Events A', FacilityType::Kita, 2026);
+        $otherFacility = $this->createFacility('Kita Fremd', FacilityType::Kita, 2026);
 
-        /** @var CreateAreaHandler $createArea */
-        $createArea = static::getContainer()->get(CreateAreaHandler::class);
-        $area1 = $createArea->handle(new CreateAreaCommand($facilityZip->getId(), 'Gruppe A', 1));
-        $area2 = $createArea->handle(new CreateAreaCommand($facilityZip->getId(), 'Gruppe B', 2));
+        $leitungA = $this->createUser('leitung-ev-a@example.test', 'Leitung A', 'PasswordEvA1!', UserRole::Leitung, $facilityA->getId());
+        $this->client->loginUser($leitungA);
 
-        $leitungZip = $this->createUser('leitung-zip-ev@example.test', 'Leitung ZIP', 'PasswordZip1!', UserRole::Leitung, $facilityZip->getId());
-        $this->client->loginUser($leitungZip);
-
-        // Start empty FileZip workspace
-        $wsCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityZip->getIdString()));
-        self::assertResponseIsSuccessful();
-        $this->client->submit($wsCrawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-        $this->client->followRedirect();
-
-        // Add staff in FileZip mode
-        $newStaffCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facilityZip->getIdString()));
-        self::assertResponseIsSuccessful();
-        $this->client->submit($newStaffCrawler->selectButton('Mitarbeiter speichern')->form([
-            'display_name' => 'ZIP Kraft',
-            'area_id' => $area1->getIdString(),
-            'weekly_work_days' => '5',
-            'weekly_hours' => '39',
-            'annual_leave_days' => '30',
-        ]));
-        self::assertResponseRedirects();
-        $this->client->followRedirect();
-
-        // Open KW 5 and save a Springen event via JSON /save
-        $weekUrl = sprintf('/facilities/%s/schedule/2026/5', $facilityZip->getIdString());
-        $weekCrawler = $this->client->request('GET', $weekUrl);
-        self::assertResponseIsSuccessful();
-        $csrfToken = $weekCrawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
-        $staffId = $weekCrawler->filter('[data-employee-row]')->attr('data-staff-id');
-        self::assertIsString($csrfToken);
-        self::assertIsString($staffId);
-
-        $savePayload = [
-            'selectedAreaId' => null,
-            'detailLevel' => 3,
-            'rows' => [
-                [
-                    'staffId' => $staffId,
-                    'weeklyWorkDaysOverride' => null,
-                    'extraRowVisible' => false,
-                    'days' => [
-                        '1' => [
-                            'dayOfWeek' => 1,
-                            'block1Start' => '08:00',
-                            'block1End' => '16:00',
-                            'dayNote' => null,
-                            'manualBreakCorrectionMinutes' => 0,
-                            'manualOvertimeCorrectionDecimal' => 0,
-                            'manualOvertimeCorrectionMinutes' => 0,
-                            'weeklyHoursOverride' => null,
-                            'dayEvents' => [
-                                [
-                                    'id' => null,
-                                    'templateId' => '01950000-0000-7000-8100-000000000001',
-                                    'code' => 'springen',
-                                    'title' => 'Aushelfen / Springen',
-                                    'start' => '10:00',
-                                    'end' => '12:00',
-                                    'countsInGroupCoverage' => true,
-                                    'targetAreaId' => $area2->getIdString(),
-                                    'note' => null,
-                                    'privateNote' => null,
-                                    'enteredByEmployee' => false,
-                                ],
-                            ],
-                        ],
-                    ],
-                ],
-            ],
-        ];
-
-        $this->client->request(
-            'POST',
-            sprintf('/facilities/%s/schedule/2026/5/save', $facilityZip->getIdString()),
-            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrfToken],
-            content: json_encode($savePayload, \JSON_THROW_ON_ERROR),
-        );
-        self::assertResponseIsSuccessful();
-
-        // Zero rows in operational DB tables!
-        $this->entityManager->clear();
-        self::assertSame(0, $this->entityManager->getRepository(StaffMemberEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(WeekScheduleEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count([]));
-
-        // Download .zip, clear session workspace, re-upload .zip, verify event survives roundtrip
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download?year=2026', $facilityZip->getIdString()));
-        self::assertResponseIsSuccessful();
-        $zipBinary = (string) $this->client->getResponse()->getContent();
-        self::assertNotSame('', $zipBinary);
-
-        $wsCrawler2 = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityZip->getIdString()));
-        $clearToken = (string) $wsCrawler2->filter(sprintf('form[action="/facilities/%s/workspace/clear"] input[name="_token"]', $facilityZip->getIdString()))->attr('value');
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/clear', $facilityZip->getIdString()), ['_token' => $clearToken]);
-        self::assertResponseRedirects();
-        $wsCrawler3 = $this->client->followRedirect();
-
-        $tmpZip = tempnam(sys_get_temp_dir(), 'dpz_ev_zip_');
-        self::assertIsString($tmpZip);
-        file_put_contents($tmpZip, $zipBinary);
-        try {
-            $uploadCsrf = $wsCrawler3->filter('form[action$="/upload"] input[name="_token"]')->attr('value');
-            self::assertIsString($uploadCsrf);
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facilityZip->getIdString()),
-                ['_token' => $uploadCsrf],
-                ['workspace_archive' => new UploadedFile($tmpZip, 'workspace.zip', 'application/zip', null, true)],
-            );
-            self::assertResponseRedirects();
-            $this->client->followRedirect();
-        } finally {
-            @unlink($tmpZip);
-        }
-
-        $this->client->request('GET', $weekUrl);
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('Springen -&gt; Gruppe B 10:00-12:00', (string) $this->client->getResponse()->getContent());
-
-        // Still 0 operational DB rows
-        $this->entityManager->clear();
-        self::assertSame(0, $this->entityManager->getRepository(StaffMemberEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-
-        // Cross-tenant isolation: Leitung of facilityZip gets 403 on otherFacility event-templates & my-events
+        // Cross-tenant isolation: Leitung of facilityA gets 403 on otherFacility event-templates & my-events
         $this->client->request('GET', sprintf('/facilities/%s/schedule/my-events', $otherFacility->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 

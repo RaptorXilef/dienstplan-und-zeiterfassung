@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\UserRole;
@@ -520,7 +519,6 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $facility = $this->createFacility(
             name: 'Kita Milestone 10C3',
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var UpdateFacilitySettingsHandler $settingsHandler */

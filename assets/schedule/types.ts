@@ -228,7 +228,6 @@ export interface WeekCoverageReportDto {
 export interface WeekScheduleDto {
   facilityId: string;
   facilityName: string;
-  storageMode: string;
   planningYear: number;
   year: number;
   weekNumber: number;

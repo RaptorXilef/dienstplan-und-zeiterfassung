@@ -8,7 +8,6 @@ use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardProviderInterface;
 use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardSummary;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -94,8 +93,7 @@ final readonly class BuildFacilityDashboardHandler
         $todayIsoWeek = IsoWeek::fromDate($today);
         $todayWeekday = (int) $today->format('N');
         $isWeekend = $todayWeekday > 5;
-        $isFileZipMode = $facility->storageMode === FacilityStorageMode::FileZip;
-        $timeTrackingEnabled = $facility->timeTrackingEnabled && !$isFileZipMode;
+        $timeTrackingEnabled = $facility->timeTrackingEnabled;
 
         $primarySnapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $facility->planningYear);
@@ -171,7 +169,6 @@ final readonly class BuildFacilityDashboardHandler
                 ? null
                 : $this->buildEmployeeDayShift(
                     facilityId: $facility->id,
-                    storageMode: $facility->storageMode,
                     snapshotsByYear: $snapshotsByYear,
                     staffId: $matchedStaff->id,
                     date: $today,
@@ -185,7 +182,6 @@ final readonly class BuildFacilityDashboardHandler
                 if ((int) $cursor->format('N') <= 5) {
                     $upcomingShifts[] = $this->buildEmployeeDayShift(
                         facilityId: $facility->id,
-                        storageMode: $facility->storageMode,
                         snapshotsByYear: $snapshotsByYear,
                         staffId: $matchedStaff->id,
                         date: $cursor,
@@ -209,12 +205,12 @@ final readonly class BuildFacilityDashboardHandler
                 todayPunchStatus: $timeTrackingEnabled ? $timeTrackingSummary->employeeTodayStatus : null,
                 pendingEditConfirmationsCount: $timeTrackingEnabled ? $timeTrackingSummary->employeePendingEditConfirmationsCount : 0,
                 disputedEditsCount: $timeTrackingEnabled ? $timeTrackingSummary->employeeDisputedEditsCount : 0,
-                incomingSwapsAwaitingConsentCount: !$isFileZipMode ? $shiftChangeSummary->employeeIncomingSwapsAwaitingConsentCount : 0,
-                openOwnSwapProposalsCount: !$isFileZipMode ? $shiftChangeSummary->employeeOpenOwnProposalsCount : 0,
-                pendingAbsenceRequestsCount: !$isFileZipMode ? $absenceRequestsSummary->employeePendingAbsenceRequestsCount : 0,
-                pendingTimeCorrectionRequestsCount: !$isFileZipMode ? $absenceRequestsSummary->employeePendingTimeCorrectionRequestsCount : 0,
+                incomingSwapsAwaitingConsentCount: $shiftChangeSummary->employeeIncomingSwapsAwaitingConsentCount,
+                openOwnSwapProposalsCount: $shiftChangeSummary->employeeOpenOwnProposalsCount,
+                pendingAbsenceRequestsCount: $absenceRequestsSummary->employeePendingAbsenceRequestsCount,
+                pendingTimeCorrectionRequestsCount: $absenceRequestsSummary->employeePendingTimeCorrectionRequestsCount,
                 canClockOwn: $timeTrackingEnabled && $actor->hasEffectivePermission(Permission::TimeTrackingClockOwn),
-                canSubmitRequests: !$isFileZipMode && $actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn),
+                canSubmitRequests: $actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn),
                 canSubmitDayEvents: $actor->hasEffectivePermission(Permission::DayEventSubmitOwn),
                 canViewOwnTimesheet: $this->accessPolicy->canViewTimesheet($actor, $facility->id, $matchedStaff->id, $facility->carrierId),
             );
@@ -234,7 +230,6 @@ final readonly class BuildFacilityDashboardHandler
             if (!$isWeekend) {
                 $todaySnapshot = $this->resolveSnapshotForYear(
                     facilityId: $facility->id,
-                    storageMode: $facility->storageMode,
                     snapshotsByYear: $snapshotsByYear,
                     year: $todayIsoWeek->year,
                 );
@@ -271,8 +266,6 @@ final readonly class BuildFacilityDashboardHandler
             facilityName: $facility->name,
             facilityTypeLabel: $facility->typeLabel,
             planningYear: $facility->planningYear,
-            storageMode: $facility->storageMode,
-            isFileZipMode: $isFileZipMode,
             workspaceLoaded: $workspaceLoaded,
             isDirty: $isDirty,
             timeTrackingEnabled: $timeTrackingEnabled,
@@ -294,7 +287,6 @@ final readonly class BuildFacilityDashboardHandler
      */
     private function buildEmployeeDayShift(
         FacilityId $facilityId,
-        FacilityStorageMode $storageMode,
         array &$snapshotsByYear,
         StaffId $staffId,
         \DateTimeImmutable $date,
@@ -303,7 +295,7 @@ final readonly class BuildFacilityDashboardHandler
     ): DashboardDayShiftView {
         $isoWeek = IsoWeek::fromDate($date);
         $weekday = (int) $date->format('N');
-        $snapshot = $this->resolveSnapshotForYear($facilityId, $storageMode, $snapshotsByYear, $isoWeek->year);
+        $snapshot = $this->resolveSnapshotForYear($facilityId, $snapshotsByYear, $isoWeek->year);
 
         $rawWeekRecord = $snapshot !== null ? $this->findWeekRecord($snapshot, $isoWeek->week) : null;
         $weekRecord = $publishedOnly ? $rawWeekRecord?->publishedAsWeekRecord() : $rawWeekRecord;
@@ -597,18 +589,11 @@ final readonly class BuildFacilityDashboardHandler
      */
     private function resolveSnapshotForYear(
         FacilityId $facilityId,
-        FacilityStorageMode $storageMode,
         array &$snapshotsByYear,
         int $year,
     ): ?WorkspaceSnapshot {
         if (array_key_exists($year, $snapshotsByYear)) {
             return $snapshotsByYear[$year];
-        }
-
-        if ($storageMode === FacilityStorageMode::FileZip) {
-            $snapshotsByYear[$year] = null;
-
-            return null;
         }
 
         $snapshotsByYear[$year] = $this->workspaceRepository->load($facilityId, $year);

@@ -71,7 +71,6 @@ final readonly class LoadReleaseCalendarHandler
             return new ReleaseCalendarView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 year: $query->year,
                 weeksInYear: $weeksInYear,
                 availableYears: $this->multiYearResolver->buildAvailableYears([], $query->year, $currentCalendarYear, $facility->planningYear),
@@ -170,7 +169,6 @@ final readonly class LoadReleaseCalendarHandler
         return new ReleaseCalendarView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             year: $query->year,
             weeksInYear: $weeksInYear,
             availableYears: $resolved['availableYears'],

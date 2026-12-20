@@ -128,7 +128,6 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             name: $facility->getName(),
             type: $facility->getType(),
             planningYear: $facility->getPlanningYear(),
-            storageMode: $facility->getStorageMode(),
             breakCalculationSetting: BreakCalculationSetting::tryFrom($facility->getBreakCalculationMode())
                 ?? BreakCalculationSetting::MinuteExact,
             defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
@@ -158,6 +157,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             isSchedulePublishEmailScopeOverridden: $isEmailScopeOverridden,
             carrierScheduleCodes: $carrierScheduleCodes,
             facilityScheduleCodes: $facilityScheduleCodes,
+            hasFacilityExportPassword: $facility->hasExportZipPassword(),
+            hasCarrierExportPassword: $carrier?->hasExportZipPassword() ?? false,
         );
     }
 }

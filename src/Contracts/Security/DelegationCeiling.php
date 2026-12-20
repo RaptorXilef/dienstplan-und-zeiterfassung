@@ -18,10 +18,13 @@ final readonly class DelegationCeiling
                 Permission::StaffCreate,
                 Permission::StaffEdit,
                 Permission::TimeTrackingEditRetroactive,
+                Permission::FacilityExportData,
+            ],
+            UserRole::Leitung => [
+                Permission::FacilityExportData,
             ],
             UserRole::Carrier => [
                 Permission::FacilityManageSettings,
-                Permission::FacilitySwitchStorageMode,
                 Permission::StaffEdit,
                 Permission::StaffDelete,
                 Permission::ScheduleEdit,
@@ -32,7 +35,6 @@ final readonly class DelegationCeiling
             ],
             UserRole::SuperAdmin,
             UserRole::Admin,
-            UserRole::Leitung,
             UserRole::Mitarbeiter => [],
         };
     }
@@ -51,7 +53,10 @@ final readonly class DelegationCeiling
                 RoleDefaultPermissions::forRole(UserRole::Carrier),
                 self::delegatablePermissionsForRole(UserRole::Carrier),
             ),
-            UserRole::Leitung => RoleDefaultPermissions::forRole(UserRole::Leitung),
+            UserRole::Leitung => self::mergeUnique(
+                RoleDefaultPermissions::forRole(UserRole::Leitung),
+                self::delegatablePermissionsForRole(UserRole::Leitung),
+            ),
             UserRole::Planer => self::mergeUnique(
                 RoleDefaultPermissions::forRole(UserRole::Planer),
                 self::delegatablePermissionsForRole(UserRole::Planer),

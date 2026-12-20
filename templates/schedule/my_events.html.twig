@@ -26,15 +26,7 @@
         active_tab: 'my_events',
     } only %}
 
-    {% if view.databaseModeRequired %}
-        <section class="card empty-state">
-            <h2>Datenbank-Modus erforderlich</h2>
-            <p class="text-muted">
-                Die Selbst-Eintragung von Tagesereignissen (z. B. Elterngespraeche oder spontanes Aushelfen/Springen) erfordert den Datenbank-Modus.
-                Im Datei-/ZIP-Modus koennen Tagesereignisse direkt durch die Leitung bzw. Planung im Wochenplan gepflegt werden.
-            </p>
-        </section>
-    {% elseif not view.workspaceLoaded %}
+    {% if not view.workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Arbeitsbereich fuer {{ view.year }} geladen</h2>
             <p class="text-muted">

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Application\TimeCorrection;
 
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
-use App\AbsenceRequests\Application\AbsenceRequestsDatabaseRequiredException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\TimeCorrectionRequestRepositoryInterface;
@@ -13,7 +12,6 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\TimeOfDay;
@@ -38,10 +36,6 @@ final readonly class SubmitTimeCorrectionRequestHandler
 
         if (!$this->accessPolicy->canSubmitOwn($command->actor, $facility)) {
             throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Stellen eigener Arbeitszeitkorrektur-Antraege.');
-        }
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new AbsenceRequestsDatabaseRequiredException('Arbeitszeitkorrektur-Antraege erfordern den Datenbank-Modus.');
         }
 
         if (!$facility->timeTrackingEnabled) {

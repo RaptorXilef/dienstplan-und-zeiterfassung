@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\EmployeePeriodSchedule;
 
-use App\Contracts\Facility\FacilityStorageMode;
-
 final readonly class EmployeePeriodScheduleView
 {
     /**
@@ -15,7 +13,6 @@ final readonly class EmployeePeriodScheduleView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
         public bool $workspaceLoaded,
         public bool $isDirty,
         public string $staffId,

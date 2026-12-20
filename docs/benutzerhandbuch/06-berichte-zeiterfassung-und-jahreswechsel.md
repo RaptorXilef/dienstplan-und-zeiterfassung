@@ -1,6 +1,6 @@
-# 06 - Berichte, Zeiterfassung, Druckansicht, Jahreswechsel & ZIP-Modus
+# 06 - Berichte, Zeiterfassung, Druckansicht, Jahreswechsel & Datenexport
 
-Dieses Kapitel behandelt alle Auswertungen und Druckansichten unter `/facilities/{facilityId}/reports`, den jaehrlichen Saldenuebertrag sowie das sichere Arbeiten mit `.zip`-Arbeitsdateien im Datei-/Session-Modus.
+Dieses Kapitel behandelt alle Auswertungen und Druckansichten unter `/facilities/{facilityId}/reports`, den jaehrlichen Saldenuebertrag sowie den modularen, AES-256-passwortgeschuetzten ZIP-Datenexport unter `/facilities/{facilityId}/export`.
 
 ---
 
@@ -98,18 +98,47 @@ Zum konfigurierten **Jahresabschluss-Stichtag** (z. B. `31.12.` oder `31.07.`) u
 
 ---
 
-## 7. Arbeiten im Datei-/ZIP-Modus (`/facilities/{id}/workspace`)
+## 7. Verschluesselter Datenexport (AES-256 ZIP, `/facilities/{facilityId}/export`)
 
-Wenn eine Einrichtung im **Datei-/Session-Modus (`file_zip`)** betrieben wird, liegen operative Personal- und Plandaten bewusst **nicht** dauerhaft in der Server-Datenbank, sondern in einer lokalen, versionierten `.zip`-Arbeitsdatei (Schema-Version `1.0` mit `manifest.json`, `workspace.json` und SHA-256-Integritaetspruefung). Mehrjahres-Sitzungen (z. B. `2026` und `2027` parallel geplant) werden beim Export automatisch gemeinsam in einer `.zip`-Datei gebuendelt (`additional_years`), waehrend bestehende Einzeljahr-`.zip`-Dateien vollstaendig abwaertskompatibel importiert werden koennen.
+Fuer Traeger-Archive, Pruefungen, Jahresablagen und rechtssichere Mitarbeiter-Auskuenfte nach DSGVO Art. 15/20 bietet die Anwendung unter `/facilities/{facilityId}/export` einen modularen, **stets AES-256-passwortgeschuetzten ZIP-Datenexport**.
 
-### Typischer Arbeitsablauf im `file_zip`-Modus
+### Zugriffsrechte
 
-1. **Arbeitsdatei laden:** Oeffne `/facilities/{id}/workspace` und lade deine letzte `.zip`-Datei hoch (oder starte beim allerersten Mal ueber **"Leeren Arbeitsbereich initialisieren"**).
-2. **Planen & Drucken:** Bearbeite Stammdaten, Wochenplaene, Automatisierung und drucke Berichte wie gewohnt - alle Aenderungen liegen waehrend der Arbeit in deiner privaten Browser-Sitzung.
-3. **Exportieren vor dem Abmelden (wichtig!):** Klicke am Ende deiner Sitzung unter `/facilities/{id}/workspace` auf **"Arbeitsdatei herunterladen (.zip)"** und speichere die Datei lokal bzw. im verschluesselten Einrichtungs-Ordner.
-4. **Sitzung leeren:** Auf gemeinsam genutzten PCs kannst du danach **"Sitzung leeren"** klicken und dich abmelden, sodass keine Daten im Sitzungsspeicher verbleiben.
+- Standardmaessig steht der Reiter **"Datenexport"** nur fuer **Superadmin**, **System-Admin** und **Traeger** zur Verfuegung.
+- **Einrichtungsleitung**, **Dienstplaner** und **Mitarbeitende** erhalten standardmaessig `HTTP 403 Forbidden`. Ein Traeger (oder Admin/Superadmin) kann das Recht `facility.export_data` gezielt fuer einzelne Leitungen (oder ueber eine Berechtigungsgruppe) freischalten und jederzeit wieder entziehen.
 
-**Backup-Tipp:** Ueberschreibe nicht jedes Mal dieselbe Datei, sondern bewahre mindestens die letzten 3 bis 4 Staende mit Datum im Dateinamen auf (z. B. `kita-sonnenblume-2026-kw12.zip`, `kita-sonnenblume-2026-kw13.zip`).
+### Die drei Export-Modi
+
+1. **Gesamtpaket Einrichtung (`full_facility`):**
+   - Wahlweise fuer **alle verfuegbaren Jahre** oder gezielt fuer **ausgewaehlte Jahre/Perioden**.
+   - Inhalt (lesbares UTF-8-JSON):
+     - `manifest.json` (Schema-Version `2.0`, `encryption: "AES-256"`, Zeitstempel, Export-Modus, Einrichtung, eingeschlossene Jahre sowie SHA-256-Pruefsumme und Bytegroesse jeder einzelnen Datei)
+     - `facility.json` (Einrichtungsstammdaten, Bereiche, Einstellungen, Stichtag, Versandumfang, eigene Qualifikationen, Kita-Zusatzfunktionen, Traeger-/Einrichtungs-Notiz-Codes, Automatisierungsregeln pro Jahr)
+     - `staff.json` (alle Mitarbeitenden der gewaehlten Jahre inkl. Vertragsphasen, Qualifikationen, ruhender Phasen)
+     - `schedules/JJJJ.json` (Wochenplaene, Schichten, Tagesnotizen, Tagesereignisse, Freigabe-Metadaten pro Jahr)
+     - `overtime_credits.json` (alle manuellen Leitungs-Mehrzeit-Gutschriften inkl. Stornierungshistorie)
+     - `time_tracking.json` (Stempelzeiten, 3-Ebenen-Daten, Revisionshistorie und monatliche Bestaetigungs-Uebersichten)
+     - `absence_requests.json` (Abwesenheitsantraege, Kontingentregeln, Krankmeldungen, Zeitkorrektur-Antraege und Diensttausche/Vertretungen)
+2. **Einzelner Mitarbeiter - Zeitraum von-bis (DSGVO Art. 15/20, `single_employee`):**
+   - Exportiert **ausschliesslich** die personenbezogenen Daten genau einer ausgewaehlten Person im angegebenen Datumsbereich (`von` bis `bis`, Format `JJJJ-MM-TT`):
+     - `manifest.json` (mit SHA-256-Pruefsummen)
+     - `employee.json` (Stammdaten und Jahres-Snapshots dieser Person)
+     - `schedule.json` (eigene geplante und korrigierte Dienste innerhalb des Zeitraums)
+     - `time_tracking.json` (eigene Stempelzeiten und Revisionen im Zeitraum)
+     - `overtime_credits.json` (eigene Mehrzeit-Gutschriften im Zeitraum)
+     - `absence_requests.json` (eigene Abwesenheits-, Zeitkorrektur- und Tauschanfragen im Zeitraum)
+   - **Strikte Datenschutz-Isolation:** Null Daten von Kolleginnen, anderen Bereichen oder fremden Einrichtungen.
+   - **Zwingendes Einmal-Passwort:** Fuer diesen Modus muss immer ein frisches Einmal-Passwort (mindestens 12 Zeichen + Bestaetigung) vergeben werden. Hinterlegte Traeger- oder Einrichtungs-Passwoerter werden dafuer systemseitig niemals verwendet.
+3. **Jahreszusammenfassungen (`annual_summaries`):**
+   - Wahlweise fuer alle verfuegbaren Perioden oder gezielt ausgewaehlte Perioden gemaess dem wirksamen **Jahresabschluss-Stichtag** (z. B. `2026` fuer Kalenderjahr `31.12.` oder `2025-2026` fuer Kita-Jahr `31.07.`).
+   - Inhalt: `manifest.json` plus `annual_summaries/<periode>.json` mit vollstaendigen Soll-/Ist-Summen, Mehrzeit-Gutschriften, Start-/Endsalden (Ueberstunden, Urlaub, AZV, RT) und allen 5 Ausfallzaehlern je Mitarbeiter.
+
+### Verschluesselung, Integritaet & Sicherheitsgarantien
+
+- **AES-256 fuer jede Datei (`ZipArchive::EM_AES_256`):** Jede einzelne Datei im Archiv - einschliesslich `manifest.json` - wird mit AES-256 verschluesselt (entpackbar z. B. mit 7-Zip, macOS Archive Utility oder WinRAR). Unverschluesselte ZIP-Downloads sind ausgeschlossen (Fail-Closed).
+- **Passwort-Hierarchie (`full_facility` & `annual_summaries`):** Optionales Einmal-Passwort -> Einrichtungs-Passwort (Override unter `/facilities/{id}/settings`) -> Traeger-Standard-Passwort (`/carriers/{id}/export-password`) -> sonst Abbruch mit Fehlermeldung.
+- **Keine Authentifizierungs-Secrets:** Passwort-Hashes, TOTP-Geheimnisse, Recovery-Codes, WebAuthn-Passkeys, Kiosk-PIN-Hashes, Mail-Zugangsdaten/API-Keys, gespeicherte Export-Passwoerter und Daten anderer Einrichtungen werden niemals exportiert.
+- **SHA-256-Pruefsummen & Audit-Log:** `manifest.json` dokumentiert fuer jede Datei `sha256` und `bytes` zur unverfaelschten Integritaetspruefung. Jeder Export wird im unveraenderlichen Sicherheits-Audit-Log (`facility.data_exported`) protokolliert (Modus, Zeitraum, Passwortquelle, ohne Passwort).
 
 ---
 

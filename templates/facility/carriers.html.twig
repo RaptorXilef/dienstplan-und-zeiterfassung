@@ -210,18 +210,30 @@
                                             <span class="badge">Verbindlich (Abweichung deaktiviert)</span>
                                         {% endif %}
                                     </div>
+                                    <div class="text-muted">
+                                        Export-ZIP-Passwort:
+                                        {% if carrier.hasExportZipPassword %}
+                                            <span class="badge">Passwort hinterlegt</span>
+                                        {% else %}
+                                            <span class="badge badge-muted">Nicht gesetzt</span>
+                                        {% endif %}
+                                    </div>
                                 </td>
                                 <td>
                                     {% if assigned is empty %}
                                         <span class="text-muted">Keine Einrichtungen zugeordnet</span>
                                     {% else %}
                                         {% for facility in assigned %}
-                                            <span class="badge">{{ facility.name }} ({{ facility.storageMode.label }})</span>
+                                            <span class="badge">{{ facility.name }}</span>
                                         {% endfor %}
                                     {% endif %}
                                 </td>
                                 <td>
                                     <div class="card-actions">
+                                        <a
+                                            class="btn btn-secondary"
+                                            href="{{ path('app_carrier_export_password_index', {id: carrier.idString}) }}"
+                                        >Export-Passwort</a>
                                         <a
                                             class="btn btn-secondary"
                                             href="{{ path('app_carrier_schedule_codes_index', {carrierId: carrier.idString}) }}"

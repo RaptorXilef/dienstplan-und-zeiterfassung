@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
@@ -33,7 +32,7 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
 {
     public function testPublicLegalPagesAndFooterLinksAreAccessibleAnonymouslyWithMandatorySections(): void
     {
-        $facility = $this->createFacility('Kita Sonnenschein', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Sonnenschein', FacilityType::Kita, 2026);
         $this->enableTimeTracking($facility);
 
         // Login page has legal footer links
@@ -70,15 +69,15 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
         self::assertStringContainsString('Art. 28 DSGVO', $privacyHtml);
         self::assertStringContainsString('PHPSESSID', $privacyHtml);
         self::assertStringContainsString('kiosk_device_id', $privacyHtml);
-        self::assertStringContainsString('Datenbank-Modus', $privacyHtml);
-        self::assertStringContainsString('Datei-/ZIP-Modus', $privacyHtml);
+        self::assertStringContainsString('Datenbank-Speicherung', $privacyHtml);
+        self::assertStringContainsString('AES-256 ZIP', $privacyHtml);
         self::assertStringContainsString('Sec. 16 Abs. 2 ArbZG', $privacyHtml);
         self::assertStringContainsString('Art. 15 DSGVO', $privacyHtml);
     }
 
     public function testKioskPinSessionCanAccessLegalPagesWhileAppRoutesRemainForbidden(): void
     {
-        $facility = $this->createFacility('Hort Nord', FacilityType::Hort, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Hort Nord', FacilityType::Hort, 2026);
         $this->enableTimeTracking($facility);
 
         $staffId = StaffId::fromString('01950000-0000-7000-8000-000000000099');
@@ -141,7 +140,7 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
     public function testAdminLegalRouteIsRestrictedToSuperAdminOnly(): void
     {
         $carrier = $this->createCarrier('Traeger Test');
-        $facility = $this->createFacility('Kita Test', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Test', FacilityType::Kita, 2026, $carrier->getId());
 
         $nonSuperAdmins = [
             $this->createUser('admin-legal@example.test', 'Admin', 'Password123!', UserRole::Admin),
@@ -275,7 +274,7 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
         $baseTime = new \DateTimeImmutable('2026-12-16 09:30:00', new \DateTimeZone('Europe/Berlin'));
         $clock->setNow($baseTime);
 
-        $facility = $this->createFacility('Kita Kiosk Throttle', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Kiosk Throttle', FacilityType::Kita, 2026);
         $this->enableTimeTracking($facility);
 
         $this->createUser(

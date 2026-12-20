@@ -59,7 +59,6 @@ final class NavigationAndAccountUxTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/settings', $facility->getIdString()),
             sprintf('/facilities/%s/staff', $facility->getIdString()),
             sprintf('/facilities/%s/reports', $facility->getIdString()),
-            sprintf('/facilities/%s/workspace', $facility->getIdString()),
             sprintf('/facilities/%s/requests', $facility->getIdString()),
         ];
 

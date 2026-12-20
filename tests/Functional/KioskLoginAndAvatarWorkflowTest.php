@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
@@ -62,24 +61,12 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
         parent::tearDown();
     }
 
-    public function testKioskIsDisabledInFileZipModeAndWhenTimeTrackingIsDisabled(): void
+    public function testKioskIsDisabledWhenTimeTrackingIsDisabled(): void
     {
-        $fileZipFacility = $this->createFacility(
-            name: 'Kita Datei Kiosk Guard',
-            type: FacilityType::Kita,
-            planningYear: 2027,
-            storageMode: FacilityStorageMode::FileZip,
-        );
-
-        $this->client->request('GET', sprintf('/kiosk/%s', $fileZipFacility->getIdString()));
-        self::assertResponseStatusCodeSame(403);
-        self::assertSelectorTextContains('h1', 'Kiosk-Login nicht verfuegbar');
-
         $dbDisabledFacility = $this->createFacility(
             name: 'Kita DB Ohne Stempeluhr',
             type: FacilityType::Kita,
             planningYear: 2027,
-            storageMode: FacilityStorageMode::Database,
         );
 
         $this->client->request('GET', sprintf('/kiosk/%s', $dbDisabledFacility->getIdString()));
@@ -566,7 +553,6 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             name: $name,
             type: FacilityType::Kita,
             planningYear: 2027,
-            storageMode: FacilityStorageMode::Database,
             carrierId: $carrier?->getId(),
         );
 

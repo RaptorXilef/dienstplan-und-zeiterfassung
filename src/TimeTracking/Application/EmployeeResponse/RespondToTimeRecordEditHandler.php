@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\EmployeeResponse;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\SharedKernel\Domain\ClockInterface;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
@@ -39,7 +38,7 @@ final readonly class RespondToTimeRecordEditHandler
             throw new TimeTrackingAccessDeniedException('Kein Zugriff auf diese Einrichtung.');
         }
 
-        if (!$facility->timeTrackingEnabled || $facility->storageMode !== FacilityStorageMode::Database) {
+        if (!$facility->timeTrackingEnabled) {
             throw new TimeTrackingDisabledException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }
 

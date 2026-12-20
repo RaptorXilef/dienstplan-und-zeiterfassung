@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Reporting;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityPlanningYearUpdaterInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -187,7 +186,7 @@ final class ExecuteYearRolloverHandlerTest extends TestCase
 
     private function createDirectory(FacilityId $facilityId): FacilityDirectoryInterface
     {
-        $summary = new FacilitySummary($facilityId, 'Kita Jahreswechsel', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $summary = new FacilitySummary($facilityId, 'Kita Jahreswechsel', FacilityType::Kita, 2026);
 
         return new readonly class($summary) implements FacilityDirectoryInterface {
             public function __construct(private FacilitySummary $summary)

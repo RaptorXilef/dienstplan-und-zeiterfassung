@@ -133,9 +133,9 @@
             <ul class="legal-list">
                 <li>
                     <strong><code>PHPSESSID</code> (Sitzungs-Cookie):</strong>
-                    Speichert die angemeldete Benutzersitzung, CSRF-Schutz-Token sowie im Datei-Modus die temporaere
-                    Arbeitssitzung. Das Cookie ist als <code>HttpOnly</code>, <code>SameSite=Lax</code> und bei
-                    HTTPS-Verbindung als <code>Secure</code> geschuetzt.
+                    Speichert die angemeldete Benutzersitzung und CSRF-Schutz-Token. Das Cookie ist als
+                    <code>HttpOnly</code>, <code>SameSite=Lax</code> und bei HTTPS-Verbindung als <code>Secure</code>
+                    geschuetzt.
                 </li>
                 <li>
                     <strong><code>kiosk_device_id</code> (optionales Geraete-Cookie im Einrichtungs-Kiosk):</strong>
@@ -169,21 +169,25 @@
         </section>
 
         <section class="card legal-document">
-            <h2>5. Speichermodi (Datenbank-Modus vs. Datei-/ZIP-Modus)</h2>
+            <h2>5. Datenspeicherung und verschluesselter Datenexport</h2>
             <p>
-                Einrichtungen koennen je nach Konfiguration in zwei unterschiedlichen Speichermodi betrieben werden:
+                Alle operativen Mitarbeiter-, Dienstplan-, Abwesenheits- und optionalen Stempeluhrdaten werden
+                dauerhaft in der gesicherten Anwendungsdatenbank beim Hosting-Anbieter gespeichert.
             </p>
             <ul class="legal-list">
                 <li>
-                    <strong>Datenbank-Modus (<code>database</code>):</strong>
-                    Mitarbeiter-, Dienstplan-, Abwesenheits- und optionale Stempeluhrdaten werden dauerhaft in der
-                    gesicherten Anwendungsdatenbank beim Hosting-Anbieter gespeichert.
+                    <strong>Datenbank-Speicherung:</strong>
+                    Die Datenverarbeitung erfolgt mandantengenau und rollenbasiert innerhalb der gesicherten
+                    Anwendungsdatenbank. Zugriffe und sicherheitsrelevante Aenderungen werden im Sicherheits-Audit-Log
+                    nachvollziehbar protokolliert.
                 </li>
                 <li>
-                    <strong>Datei-/ZIP-Modus (<code>file_zip</code>):</strong>
-                    Operative Mitarbeiter- und Dienstplandaten werden bewusst <strong>nicht</strong> dauerhaft in der
-                    Server-Datenbank gespeichert, sondern nur waehrend der aktiven Benutzersitzung verarbeitet und beim
-                    Speichern als versionierte <code>.zip</code>-Arbeitsdatei lokal bei der Einrichtung abgelegt.
+                    <strong>Optionaler verschluesselter Datenexport (AES-256 ZIP):</strong>
+                    Berechtigte Rollen (standardmaessig Traeger und Administration sowie gezielt freigeschaltete
+                    Einrichtungsleitungen oder Dienstplaner) koennen bei Bedarf einen AES-256-passwortgeschuetzten
+                    <code>.zip</code>-Datenexport (z. B. Gesamtpaket, DSGVO-Einzelauskunft nach Art. 15/20 DSGVO oder
+                    Jahreszusammenfassungen) erzeugen und lokal herunterladen. Jeder Exportvorgang wird im
+                    Sicherheits-Audit-Log protokolliert.
                 </li>
             </ul>
         </section>

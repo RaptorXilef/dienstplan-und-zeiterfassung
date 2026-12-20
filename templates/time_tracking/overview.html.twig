@@ -47,34 +47,32 @@
         <section class="card empty-state">
             <h2>Live-Stempeluhr ist derzeit deaktiviert</h2>
             <p class="text-muted">
-                Aktivieren Sie die Live-Stempeluhr in den Einrichtungseinstellungen (nur im Datenbank-Modus verfuegbar), um Stempelzeiten des Teams zu verwalten.
+                Aktivieren Sie die Live-Stempeluhr in den Einrichtungseinstellungen, um Stempelzeiten des Teams zu verwalten.
             </p>
         </section>
     {% else %}
-        {% if overview.storageMode.value == 'database' %}
-            {% set kioskUrl = url('app_kiosk_login', {facilityId: overview.facilityId}) %}
-            <section class="card kiosk-info-box">
-                <div class="kiosk-info-box-content">
-                    <h2>Kiosk- / Karten-Login fuer gemeinsames Geraet</h2>
-                    <p class="text-muted">
-                        Direktlink fuer das gemeinsame Einrichtungs-Tablet oder den Gruppen-PC (nur Ein-/Auschecken per PIN-Karte oder normaler Login):
-                    </p>
-                    <code class="kiosk-url-code">{{ kioskUrl }}</code>
-                </div>
-                <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_kiosk_login', {facilityId: overview.facilityId}) }}">
-                        Kiosk-Login oeffnen
-                    </a>
-                    <button
-                        type="button"
-                        class="btn btn-secondary"
-                        data-copy-kiosk-url="{{ kioskUrl }}"
-                    >
-                        Link kopieren
-                    </button>
-                </div>
-            </section>
-        {% endif %}
+        {% set kioskUrl = url('app_kiosk_login', {facilityId: overview.facilityId}) %}
+        <section class="card kiosk-info-box">
+            <div class="kiosk-info-box-content">
+                <h2>Kiosk- / Karten-Login fuer gemeinsames Geraet</h2>
+                <p class="text-muted">
+                    Direktlink fuer das gemeinsame Einrichtungs-Tablet oder den Gruppen-PC (nur Ein-/Auschecken per PIN-Karte oder normaler Login):
+                </p>
+                <code class="kiosk-url-code">{{ kioskUrl }}</code>
+            </div>
+            <div class="card-actions">
+                <a class="btn btn-primary" href="{{ path('app_kiosk_login', {facilityId: overview.facilityId}) }}">
+                    Kiosk-Login oeffnen
+                </a>
+                <button
+                    type="button"
+                    class="btn btn-secondary"
+                    data-copy-kiosk-url="{{ kioskUrl }}"
+                >
+                    Link kopieren
+                </button>
+            </div>
+        </section>
 
         {% if overview.managementAlerts is not empty %}
             <section class="card tt-alerts-section" aria-labelledby="tt-alerts-heading" data-management-alerts>

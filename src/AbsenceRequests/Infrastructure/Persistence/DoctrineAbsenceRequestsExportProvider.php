@@ -1,0 +1,180 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Infrastructure\Persistence;
+
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
+use App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use Doctrine\ORM\EntityManagerInterface;
+
+final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceRequestsExportProviderInterface
+{
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+    ) {
+    }
+
+    public function exportForFacility(
+        FacilityId $facilityId,
+        ?StaffId $staffId = null,
+        ?string $fromDateIso = null,
+        ?string $toDateIso = null,
+    ): array {
+        $facilityIdString = $facilityId->toString();
+        $utc = new \DateTimeZone('UTC');
+        $fromDate = $fromDateIso !== null ? new \DateTimeImmutable($fromDateIso.' 00:00:00', $utc) : null;
+        $toDate = $toDateIso !== null ? new \DateTimeImmutable($toDateIso.' 00:00:00', $utc) : null;
+
+        $absenceQb = $this->entityManager->createQueryBuilder()
+            ->select('a')
+            ->from(AbsenceRequestEntity::class, 'a')
+            ->where('a.facilityId = :facilityId')
+            ->setParameter('facilityId', $facilityIdString)
+            ->orderBy('a.startDate', 'ASC')
+            ->addOrderBy('a.createdAt', 'ASC');
+
+        if ($staffId !== null) {
+            $absenceQb->andWhere('a.staffId = :staffId')->setParameter('staffId', $staffId->toString());
+        }
+        if ($fromDate !== null) {
+            $absenceQb->andWhere('a.endDate >= :fromDate')->setParameter('fromDate', $fromDate);
+        }
+        if ($toDate !== null) {
+            $absenceQb->andWhere('a.startDate <= :toDate')->setParameter('toDate', $toDate);
+        }
+
+        /** @var list<AbsenceRequestEntity> $absenceEntities */
+        $absenceEntities = $absenceQb->getQuery()->getResult();
+
+        $absenceRequests = [];
+        foreach ($absenceEntities as $entity) {
+            $absenceRequests[] = [
+                'id' => $entity->getId(),
+                'staff_id' => $entity->getStaffIdString(),
+                'type' => $entity->getType()->value,
+                'start_date' => $entity->getStartDateIso(),
+                'end_date' => $entity->getEndDateIso(),
+                'hourly_window' => $entity->getHourlyWindowFormatted(),
+                'employee_note' => $entity->getEmployeeNote(),
+                'status' => $entity->getStatus()->value,
+                'quota_exceeded_at_submission' => $entity->isQuotaExceededAtSubmission(),
+                'quota_warning_summary' => $entity->getQuotaWarningSummary(),
+                'decided_by_display_name' => $entity->getDecidedByDisplayName(),
+                'decision_reason' => $entity->getDecisionReason(),
+                'decided_at' => $entity->getDecidedAt()?->format(\DateTimeInterface::ATOM),
+                'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            ];
+        }
+
+        $sickQb = $this->entityManager->createQueryBuilder()
+            ->select('s')
+            ->from(SickLeaveRecordEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->setParameter('facilityId', $facilityIdString)
+            ->orderBy('s.startDate', 'ASC')
+            ->addOrderBy('s.createdAt', 'ASC');
+
+        if ($staffId !== null) {
+            $sickQb->andWhere('s.staffId = :staffId')->setParameter('staffId', $staffId->toString());
+        }
+        if ($fromDate !== null) {
+            $sickQb->andWhere('s.endDate >= :fromDate')->setParameter('fromDate', $fromDate);
+        }
+        if ($toDate !== null) {
+            $sickQb->andWhere('s.startDate <= :toDate')->setParameter('toDate', $toDate);
+        }
+
+        /** @var list<SickLeaveRecordEntity> $sickEntities */
+        $sickEntities = $sickQb->getQuery()->getResult();
+
+        $sickLeaves = [];
+        foreach ($sickEntities as $entity) {
+            $sickLeaves[] = [
+                'id' => $entity->getId(),
+                'staff_id' => $entity->getStaffIdString(),
+                'sick_leave_type' => $entity->getSickLeaveType()->value,
+                'start_date' => $entity->getStartDateIso(),
+                'end_date' => $entity->getEndDateIso(),
+                'note' => $entity->getNote(),
+                'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            ];
+        }
+
+        $correctionQb = $this->entityManager->createQueryBuilder()
+            ->select('c')
+            ->from(TimeCorrectionRequestEntity::class, 'c')
+            ->where('c.facilityId = :facilityId')
+            ->setParameter('facilityId', $facilityIdString)
+            ->orderBy('c.workDate', 'ASC')
+            ->addOrderBy('c.createdAt', 'ASC');
+
+        if ($staffId !== null) {
+            $correctionQb->andWhere('c.staffId = :staffId')->setParameter('staffId', $staffId->toString());
+        }
+        if ($fromDate !== null) {
+            $correctionQb->andWhere('c.workDate >= :fromDate')->setParameter('fromDate', $fromDate);
+        }
+        if ($toDate !== null) {
+            $correctionQb->andWhere('c.workDate <= :toDate')->setParameter('toDate', $toDate);
+        }
+
+        /** @var list<TimeCorrectionRequestEntity> $correctionEntities */
+        $correctionEntities = $correctionQb->getQuery()->getResult();
+
+        $timeCorrectionRequests = [];
+        foreach ($correctionEntities as $entity) {
+            $timeCorrectionRequests[] = [
+                'id' => $entity->getId(),
+                'staff_id' => $entity->getStaffIdString(),
+                'work_date' => $entity->getWorkDateIso(),
+                'proposed_time_range' => $entity->getProposedTimeRangeFormatted(),
+                'proposed_break_minutes' => $entity->getProposedBreakMinutes(),
+                'reason' => $entity->getReason(),
+                'status' => $entity->getStatus()->value,
+                'decided_by_display_name' => $entity->getDecidedByDisplayName(),
+                'decision_reason' => $entity->getDecisionReason(),
+                'decided_at' => $entity->getDecidedAt()?->format(\DateTimeInterface::ATOM),
+                'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            ];
+        }
+
+        $result = [
+            'absence_requests' => $absenceRequests,
+            'sick_leaves' => $sickLeaves,
+            'time_correction_requests' => $timeCorrectionRequests,
+        ];
+
+        if ($staffId === null) {
+            /** @var list<AbsenceQuotaRuleEntity> $quotaEntities */
+            $quotaEntities = $this->entityManager->getRepository(AbsenceQuotaRuleEntity::class)->findBy(
+                ['facilityId' => $facilityIdString],
+                ['name' => 'ASC'],
+            );
+
+            $quotaRules = [];
+            foreach ($quotaEntities as $rule) {
+                $quotaRules[] = [
+                    'id' => $rule->getId(),
+                    'name' => $rule->getName(),
+                    'start_date' => $rule->getStartDateIso(),
+                    'end_date' => $rule->getEndDateIso(),
+                    'is_default_rule' => $rule->isDefaultRule(),
+                    'max_per_area' => $rule->getMaxPerArea(),
+                    'max_per_facility' => $rule->getMaxPerFacility(),
+                    'is_active' => $rule->isActive(),
+                    'created_at' => $rule->getCreatedAt()->format(\DateTimeInterface::ATOM),
+                ];
+            }
+
+            $result['quota_rules'] = $quotaRules;
+        }
+
+        return $result;
+    }
+}

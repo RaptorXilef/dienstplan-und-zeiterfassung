@@ -8,7 +8,7 @@ use App\SharedKernel\Domain\FacilityId;
 
 /**
  * Companion read-only port for discovering all planning years that have stored
- * operational data for a facility across Database or FileZip session storage.
+ * operational data for a facility in the database.
  */
 interface MultiYearWorkspaceCatalogInterface
 {

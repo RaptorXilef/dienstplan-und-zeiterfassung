@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Reporting;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -360,7 +359,7 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
      */
     private function createDirectory(FacilityId $facilityId, string $name, int $year, array $areas = []): FacilityDirectoryInterface
     {
-        $summary = new FacilitySummary($facilityId, $name, FacilityType::Kita, $year, FacilityStorageMode::Database);
+        $summary = new FacilitySummary($facilityId, $name, FacilityType::Kita, $year);
 
         return new readonly class($summary, $areas) implements FacilityDirectoryInterface {
             /** @param list<FacilityAreaSummary> $areas */

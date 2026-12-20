@@ -8,16 +8,14 @@
 - Architekturprinzipien: KISS-Prinzip, Vertical Slice Architecture (VSA) und gezieltes Domain-Driven Design (DDD).
 - Vertical Slices unter `src/` nach Fachbereich gliedern (z. B. `src/StaffManagement/`, `src/ShiftPlanning/`, `src/TimeTracking/`, `src/Reporting/`, `src/WorkspaceStorage/`). Jeder Slice buendelt seine Use-Cases, DTOs, Controller und Validierung nah beieinander.
 - DDD nur dort einsetzen, wo echte Geschaeftsregeln stecken (z. B. Vertragsstunden, Schichten, Pausen, Ruhezeiten, Abwesenheiten, Soll-/Ist-Abgleich). Kein Over-Engineering fuer einfache CRUD-Masken.
-- Dual-Storage-Prinzip: Geschaeftslogik bleibt strikt von der Persistenz entkoppelt (Ports/Interfaces). Beide Modi muessen unterstuetzt werden:
-  1. Datenbank-Modus (Doctrine ORM / MariaDB oder MySQL auf IONOS, SQLite/PostgreSQL optional lokal).
-  2. Sitzungs- und Datei-Modus (arbeiten ohne dauerhafte Server-DB; Export einer versionierten Arbeitsdatei beim Speichern und erneuter Upload zum Weiterarbeiten).
+- Datenbank-Persistenz & modularer Datenexport: Geschaeftslogik bleibt strikt von der Persistenz entkoppelt (Ports/Interfaces). Der produktive Betrieb laeuft einheitlich im Datenbank-Modus (Doctrine ORM / MariaDB oder MySQL auf IONOS, SQLite/PostgreSQL lokal fuer Entwicklung und Tests). Zusaetzlich bietet `WorkspaceStorage` einen modularen, strikt AES-256-passwortgeschuetzten ZIP-Datenexport (Gesamtpaket Einrichtung, Einzelmitarbeiter-DSGVO-Auskunft Art. 15/20 mit Einmal-Passwort-Zwang, Jahreszusammenfassungen inkl. SHA-256-`manifest.json`, ohne Zugangsdaten/Secrets).
 
 ## Sicherheit, Datenschutz & UX
 
 - Strikte CSP: Niemals Inline-Event-Handler (`onclick=`, `oninput=`) in Twig-Templates oder dynamischem HTML verwenden.
 - Ausgabe in Twig immer ueber Standard-Auto-Escaping laufen lassen (`|raw` vermeiden).
 - Keine blockierenden `alert()`, `confirm()` oder `prompt()` verwenden - stattdessen zugangliche In-App-Dialoge (`<dialog>`) oder Toast-Meldungen einsetzen.
-- Datenschutz by Design: Keine echten personenbezogenen Mitarbeiterdaten in Tests, Fixtures, Logs oder im Repository speichern. Im Datei-Modus keine unnoetigen Daten serverseitig persistieren.
+- Datenschutz by Design: Keine echten personenbezogenen Mitarbeiterdaten in Tests, Fixtures, Logs oder im Repository speichern. Datenexporte sind immer AES-256-passwortgeschuetzt (Fail-Closed) und enthalten niemals Authentifizierungs-Secrets.
 - Keine Secrets, Passwoerter oder Server-Zugangsdaten in `.env`, `.env.dev` oder `.env.test` ablegen. Produktionswerte liegen ausschliesslich in `.env.prod.local` auf dem Server oder in GitHub Secrets.
 - Intuitive Nutzbarkeit fuer Kita, Hort und Schule: Klare Tastatur- und Mausbedienung, eindeutige Status- und Konflikthinweise, druck- und exportfreundliche Mitarbeiter-Zeiterfassung.
 

@@ -11,7 +11,6 @@ use App\AbsenceRequests\Domain\TimeCorrectionRequestStatus;
 use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardProviderInterface;
 use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 
@@ -30,7 +29,7 @@ final readonly class DoctrineAbsenceRequestsDashboardProvider implements Absence
         bool $includeManagementMetrics,
     ): AbsenceRequestsDashboardSummary {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
-        if ($facility === null || $facility->storageMode !== FacilityStorageMode::Database) {
+        if ($facility === null) {
             return AbsenceRequestsDashboardSummary::empty();
         }
 

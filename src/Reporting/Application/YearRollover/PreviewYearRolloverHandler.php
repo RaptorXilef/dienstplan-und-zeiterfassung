@@ -61,7 +61,6 @@ final readonly class PreviewYearRolloverHandler
             return new YearRolloverPreviewView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 workspaceLoaded: false,
                 sourceYear: $query->sourceYear,
                 targetYear: $targetYear,
@@ -145,7 +144,6 @@ final readonly class PreviewYearRolloverHandler
         return new YearRolloverPreviewView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             workspaceLoaded: true,
             sourceYear: $query->sourceYear,
             targetYear: $targetYear,

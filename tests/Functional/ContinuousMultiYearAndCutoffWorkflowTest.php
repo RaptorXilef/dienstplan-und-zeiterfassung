@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -13,23 +12,18 @@ use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Support\MutableClock;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class ContinuousMultiYearAndCutoffWorkflowTest extends DatabaseWebTestCase
 {
     public function testContinuousMultiYearShiftPlanningAcross2026And2027WithoutSettingChange(): void
     {
-        $facility = $this->createFacility('Kita Fortlaufend DB', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Fortlaufend DB', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaffHandler */
         $createStaffHandler = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -205,8 +199,8 @@ final class ContinuousMultiYearAndCutoffWorkflowTest extends DatabaseWebTestCase
         self::assertTrue($carrier->getAnnualSummaryCutoffDate()->equals(AnnualCutoffDate::kitaYear()));
 
         // 2. Create two sibling facilities under this Carrier
-        $kitaA = $this->createFacility('Kita A Stichtag', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
-        $kitaB = $this->createFacility('Kita B Geschwister', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $kitaA = $this->createFacility('Kita A Stichtag', FacilityType::Kita, 2026, $carrier->getId());
+        $kitaB = $this->createFacility('Kita B Geschwister', FacilityType::Kita, 2026, $carrier->getId());
 
         /** @var FacilityDirectoryInterface $facilityDirectory */
         $facilityDirectory = static::getContainer()->get(FacilityDirectoryInterface::class);
@@ -328,182 +322,5 @@ final class ContinuousMultiYearAndCutoffWorkflowTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         self::assertSelectorTextContains('body', '2026 (01.01.2026 - 31.12.2026)');
         self::assertSelectorTextContains('body', '+01:30');
-    }
-
-    public function testFileZipMultiYearRoundtripAndLegacySingleYearCompatibility(): void
-    {
-        $facility = $this->createFacility('Kita MultiYear ZIP', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-        $leitung = $this->createUser(
-            email: 'leitung-multiyear-zip@example.test',
-            displayName: 'Leitung ZIP Multi',
-            plainPassword: 'PasswordZipMulti123!',
-            role: UserRole::Leitung,
-            facilityId: $facility->getId(),
-        );
-        $this->client->loginUser($leitung);
-
-        // 1. Initialize empty 2026 session workspace and add a staff member
-        $wsCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        $this->client->submit($wsCrawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        $staffCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facility->getIdString()));
-        $this->client->submit($staffCrawler->selectButton('Mitarbeiter speichern')->form([
-            'display_name' => 'Zoe ZipMehrjahr',
-            'weekly_work_days' => '5',
-            'weekly_hours' => '40.0',
-            'annual_leave_days' => '30.0',
-        ]));
-        self::assertResponseRedirects();
-
-        // 2. Plan & save shift in KW 52/2026
-        $sched2026 = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/52?detail=6', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $staffId = (string) $sched2026->filter('[data-employee-row]')->attr('data-staff-id');
-        $csrf2026 = (string) $sched2026->filter('[data-schedule-matrix]')->attr('data-csrf-token');
-
-        $this->client->request(
-            'POST',
-            sprintf('/facilities/%s/schedule/2026/52/save', $facility->getIdString()),
-            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrf2026],
-            content: json_encode([
-                'detailLevel' => 6,
-                'facilityDayNotices' => [],
-                'rows' => [
-                    [
-                        'staffId' => $staffId,
-                        'days' => [
-                            '1' => ['dayOfWeek' => 1, 'block1Start' => '08:00', 'block1End' => '16:30', 'dayNote' => 'ZIP-2026-Shift'],
-                        ],
-                    ],
-                ],
-            ], \JSON_THROW_ON_ERROR),
-        );
-        self::assertResponseIsSuccessful();
-
-        // 3. Navigate into KW 01/2027 in FileZip session and save shift for 2027
-        $sched2027 = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?detail=6', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Zoe ZipMehrjahr');
-        $csrf2027 = (string) $sched2027->filter('[data-schedule-matrix]')->attr('data-csrf-token');
-
-        $this->client->request(
-            'POST',
-            sprintf('/facilities/%s/schedule/2027/1/save', $facility->getIdString()),
-            server: ['CONTENT_TYPE' => 'application/json', 'HTTP_X_CSRF_TOKEN' => $csrf2027],
-            content: json_encode([
-                'detailLevel' => 6,
-                'facilityDayNotices' => [],
-                'rows' => [
-                    [
-                        'staffId' => $staffId,
-                        'days' => [
-                            '1' => ['dayOfWeek' => 1, 'block1Start' => '07:00', 'block1End' => '15:30', 'dayNote' => 'ZIP-2027-Shift'],
-                        ],
-                    ],
-                ],
-            ], \JSON_THROW_ON_ERROR),
-        );
-        self::assertResponseIsSuccessful();
-
-        // 4. Download bundled multi-year .zip archive
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download?year=2026', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $multiYearZip = (string) $this->client->getResponse()->getContent();
-        self::assertNotSame('', $multiYearZip);
-
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
-        $decodedBundle = $codec->decode($multiYearZip, expectedFacilityId: $facility->getId());
-        self::assertSame([2026, 2027], $decodedBundle->includedYears());
-        self::assertCount(1, $decodedBundle->weeks);
-        self::assertArrayHasKey(2027, $decodedBundle->additionalYears);
-        self::assertCount(1, $decodedBundle->additionalYears[2027]->weeks);
-
-        // 5. Clear both years from session, then re-upload the multi-year ZIP -> BOTH years restored!
-        $wsPage2026 = $this->client->request('GET', sprintf('/facilities/%s/workspace?year=2026', $facility->getIdString()));
-        $this->client->submit($wsPage2026->selectButton('Sitzung schliessen')->form());
-        $wsPage2027 = $this->client->request('GET', sprintf('/facilities/%s/workspace?year=2027', $facility->getIdString()));
-        $this->client->submit($wsPage2027->selectButton('Sitzung schliessen')->form());
-
-        $tmpZipPath = tempnam(sys_get_temp_dir(), 'dpz_multiyear_');
-        self::assertIsString($tmpZipPath);
-        file_put_contents($tmpZipPath, $multiYearZip);
-
-        try {
-            $uploadPage = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-            $uploadForm = $uploadPage->selectButton('ZIP-Datei hochladen & weiterarbeiten')->form();
-            $this->client->request(
-                'POST',
-                $uploadForm->getUri(),
-                $uploadForm->getPhpValues(),
-                ['workspace_archive' => new UploadedFile($tmpZipPath, 'multiyear.zip', 'application/zip', null, true)],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            if (is_file($tmpZipPath)) {
-                @unlink($tmpZipPath);
-            }
-        }
-
-        $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/52?detail=6', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('ZIP-2026-Shift', (string) $this->client->getResponse()->getContent());
-
-        $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/1?detail=6', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('ZIP-2027-Shift', (string) $this->client->getResponse()->getContent());
-
-        // 6. Legacy single-year ZIP payload (without additional_years or included_years) decodes cleanly!
-        $legacySingleYearZip = $this->stripMultiYearKeys($multiYearZip);
-        $decodedLegacy = $codec->decode($legacySingleYearZip, expectedFacilityId: $facility->getId());
-        self::assertSame([2026], $decodedLegacy->includedYears());
-        self::assertSame([], $decodedLegacy->additionalYears);
-        self::assertCount(1, $decodedLegacy->weeks);
-
-        // Strict FileZip privacy guarantee: ZERO rows persisted in operational DB tables
-        $this->entityManager->clear();
-        self::assertSame(0, $this->entityManager->getRepository(StaffMemberEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(WeekScheduleEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-    }
-
-    private function stripMultiYearKeys(string $zipBinary): string
-    {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'dpz_legacy_');
-        self::assertIsString($tmpFile);
-        file_put_contents($tmpFile, $zipBinary);
-
-        try {
-            $zip = new \ZipArchive();
-            self::assertTrue($zip->open($tmpFile));
-            $workspaceRaw = $zip->getFromName('workspace.json');
-            $manifestRaw = $zip->getFromName('manifest.json');
-            self::assertIsString($workspaceRaw);
-            self::assertIsString($manifestRaw);
-
-            /** @var array<string, mixed> $workspace */
-            $workspace = json_decode($workspaceRaw, true, 64, \JSON_THROW_ON_ERROR);
-            unset($workspace['additional_years']);
-            $updatedWorkspace = json_encode($workspace, \JSON_THROW_ON_ERROR);
-
-            /** @var array<string, mixed> $manifest */
-            $manifest = json_decode($manifestRaw, true, 16, \JSON_THROW_ON_ERROR);
-            unset($manifest['included_years']);
-            $manifest['checksum_sha256'] = hash('sha256', $updatedWorkspace);
-
-            $zip->addFromString('workspace.json', $updatedWorkspace);
-            $zip->addFromString('manifest.json', json_encode($manifest, \JSON_THROW_ON_ERROR));
-            $zip->close();
-
-            $result = file_get_contents($tmpFile);
-            self::assertIsString($result);
-
-            return $result;
-        } finally {
-            if (is_file($tmpFile)) {
-                @unlink($tmpFile);
-            }
-        }
     }
 }

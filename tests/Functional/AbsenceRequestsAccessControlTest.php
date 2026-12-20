@@ -14,18 +14,15 @@ use App\AbsenceRequests\Domain\SickLeaveType;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class AbsenceRequestsAccessControlTest extends DatabaseWebTestCase
 {
@@ -48,8 +45,8 @@ final class AbsenceRequestsAccessControlTest extends DatabaseWebTestCase
         $clock = static::getContainer()->get(MutableClock::class);
         $clock->setNow(new \DateTimeImmutable('2027-07-05 09:00:00', new \DateTimeZone('Europe/Berlin')));
 
-        $facilityA = $this->createFacility('Kita Alpha', planningYear: 2027, storageMode: FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita Beta', planningYear: 2027, storageMode: FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita Alpha', planningYear: 2027);
+        $facilityB = $this->createFacility('Kita Beta', planningYear: 2027);
 
         /** @var CreateAreaHandler $createAreaHandler */
         $createAreaHandler = static::getContainer()->get(CreateAreaHandler::class);
@@ -232,90 +229,5 @@ final class AbsenceRequestsAccessControlTest extends DatabaseWebTestCase
             'end_date' => '2027-07-12',
         ]);
         self::assertResponseStatusCodeSame(403);
-    }
-
-    public function testDualStorageGuardrailAllowsSickLeaveWizardInFileZipModeWhileBlockingDbWorkflows(): void
-    {
-        $this->client->disableReboot();
-
-        $zipFacility = $this->createFacility(
-            name: 'Kita ZIP 7A',
-            planningYear: 2027,
-            storageMode: FacilityStorageMode::FileZip,
-        );
-
-        $staff1Id = StaffId::fromString('01950000-0000-7000-8000-000000000899');
-
-        $leitungZip = $this->createUser(
-            email: 'leitung-zip-7a@example.test',
-            displayName: 'Leitung ZIP',
-            plainPassword: 'Password12345!',
-            role: UserRole::Leitung,
-            facilityId: $zipFacility->getId(),
-        );
-        $this->loginUserWithMfa($leitungZip);
-
-        // Hit hub first so session is initialized in FileZip mode
-        $this->client->request('GET', '/facilities/'.$zipFacility->getIdString().'/requests?tab=approvals');
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('Datenbank-Modus erforderlich', (string) $this->client->getResponse()->getContent());
-
-        // Upload a FileZip workspace archive via HTTP so the session workspace is populated cleanly
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
-        $zipBinary = $codec->encode(new WorkspaceSnapshot(
-            facilityId: $zipFacility->getId(),
-            planningYear: 2027,
-            facilityName: $zipFacility->getName(),
-            facilityType: $zipFacility->getType(),
-            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
-            staffMembers: [
-                new StaffMemberRecord($staff1Id, 'Testkraft ZIP', 'Z-1', null, false, 5, 39.0, 30.0, 0.0, 0, 2.0, 2.0, 0, true),
-            ],
-            weeks: [
-                (new WeekScheduleRecord(weekNumber: 28))->markPublished(
-                    new \DateTimeImmutable('2027-07-01 08:00:00', new \DateTimeZone('UTC')),
-                ),
-            ],
-        ));
-        $tmpZipPath = tempnam(sys_get_temp_dir(), 'zip7a_');
-        self::assertIsString($tmpZipPath);
-        file_put_contents($tmpZipPath, $zipBinary);
-
-        try {
-            $wsCrawler = $this->client->request('GET', '/facilities/'.$zipFacility->getIdString().'/workspace');
-            self::assertResponseIsSuccessful();
-            $uploadToken = $wsCrawler->filter('form[action$="/workspace/upload"] input[name="_token"]')->attr('value');
-
-            $uploadedFile = new UploadedFile($tmpZipPath, 'workspace.zip', 'application/zip', null, true);
-            $this->client->request('POST', '/facilities/'.$zipFacility->getIdString().'/workspace/upload', [
-                '_token' => $uploadToken,
-            ], [
-                'workspace_archive' => $uploadedFile,
-            ]);
-            self::assertResponseRedirects();
-        } finally {
-            @unlink($tmpZipPath);
-        }
-
-        // Use Sick-Leave Range Wizard directly in FileZip mode
-        $crawler = $this->client->request('GET', '/facilities/'.$zipFacility->getIdString().'/requests?tab=sick_leave');
-        self::assertResponseIsSuccessful();
-        $sickToken = $crawler->filter('form[action$="/requests/sick-leave"] input[name="_token"]')->attr('value');
-
-        $this->client->request('POST', '/facilities/'.$zipFacility->getIdString().'/requests/sick-leave', [
-            '_token' => $sickToken,
-            'staff_id' => $staff1Id->toString(),
-            'sick_leave_type' => SickLeaveType::Kindkrank->value,
-            'start_date' => '2027-07-12',
-            'end_date' => '2027-07-13',
-        ]);
-        self::assertResponseRedirects();
-
-        // Verify schedule KW 28 in FileZip session contains Kindkrank on Mon & Tue
-        $this->client->request('GET', '/facilities/'.$zipFacility->getIdString().'/schedule/2027/28');
-        self::assertResponseIsSuccessful();
-        $scheduleHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Kindkrank', $scheduleHtml);
     }
 }

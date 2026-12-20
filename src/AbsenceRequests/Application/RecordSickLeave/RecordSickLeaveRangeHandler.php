@@ -14,7 +14,6 @@ use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -75,7 +74,6 @@ final readonly class RecordSickLeaveRangeHandler
             throw new AbsenceRequestsValidationException('Der gewaehlte Zeitraum enthaelt keine Werktage (Mo-Fr ausserhalb von Feiertagen).');
         }
 
-        // Works in BOTH Database and FileZip modes against PlanningWorkspaceRepositoryInterface!
         foreach ($snapshotsByYear as $snapshot) {
             $updated = $this->scheduleApplier->applyFullDayAbsence(
                 snapshot: $snapshot,
@@ -89,27 +87,22 @@ final readonly class RecordSickLeaveRangeHandler
             }
         }
 
-        $savedRecordId = null;
-        if ($facility->storageMode === FacilityStorageMode::Database) {
-            $record = new SickLeaveRecordEntity(
-                id: $this->idGenerator->generateUuidV7(),
-                facilityId: $command->facilityId,
-                staffId: $command->staffId,
-                sickLeaveType: $command->sickLeaveType,
-                startDate: $startDate,
-                endDate: $endDate,
-                recordedByUserId: $command->actor->getActorUserId(),
-                note: $command->note,
-                createdAt: $this->clock->now(),
-            );
-            $this->sickLeaveRepository->save($record);
-            $savedRecordId = $record->getId();
-        }
+        $record = new SickLeaveRecordEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            facilityId: $command->facilityId,
+            staffId: $command->staffId,
+            sickLeaveType: $command->sickLeaveType,
+            startDate: $startDate,
+            endDate: $endDate,
+            recordedByUserId: $command->actor->getActorUserId(),
+            note: $command->note,
+            createdAt: $this->clock->now(),
+        );
+        $this->sickLeaveRepository->save($record);
 
         return new RecordSickLeaveResult(
             affectedWorkdaysCount: count($workdays),
-            savedRecordId: $savedRecordId,
-            storageMode: $facility->storageMode,
+            savedRecordId: $record->getId(),
         );
     }
 }

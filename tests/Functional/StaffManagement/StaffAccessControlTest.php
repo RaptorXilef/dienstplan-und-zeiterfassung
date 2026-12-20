@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\StaffManagement;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
@@ -14,9 +13,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class StaffAccessControlTest extends DatabaseWebTestCase
 {
-    public function testMitarbeiterGets403OnStaffAndWorkspaceRoutes(): void
+    public function testMitarbeiterGets403OnStaffAndExportRoutes(): void
     {
-        $facility = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026);
         $mitarbeiter = $this->createUser(
             email: 'ma-access@example.test',
             displayName: 'Mitarbeiter Alpha',
@@ -33,19 +32,13 @@ final class StaffAccessControlTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facility->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/switch-to-file-zip', $facility->getIdString()));
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/switch-to-database', $facility->getIdString()));
+        $this->client->request('GET', sprintf('/facilities/%s/export', $facility->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
 
-    public function testPlanerSeesPlanningStaffWithoutSensitiveBalancesAndCannotMutateOrSwitchMode(): void
+    public function testPlanerSeesPlanningStaffWithoutSensitiveBalancesAndCannotMutateOrExport(): void
     {
-        $facility = $this->createFacility('Kita Planer', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Planer', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaffHandler */
         $createStaffHandler = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -98,17 +91,14 @@ final class StaffAccessControlTest extends DatabaseWebTestCase
         $this->client->request('POST', sprintf('/facilities/%s/staff/%s/delete', $facility->getIdString(), $staff->id->toString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/switch-to-file-zip', $facility->getIdString()));
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/switch-to-database', $facility->getIdString()));
+        $this->client->request('GET', sprintf('/facilities/%s/export', $facility->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
 
     public function testLeitungIsStrictlyIsolatedBetweenFacilities(): void
     {
-        $facilityA = $this->createFacility('Kita A', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita B', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita A', FacilityType::Kita, 2026);
+        $facilityB = $this->createFacility('Kita B', FacilityType::Kita, 2026);
 
         $leitungA = $this->createUser(
             email: 'leitung-iso-a@example.test',
@@ -124,9 +114,6 @@ final class StaffAccessControlTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/staff', $facilityA->getIdString()));
         self::assertResponseIsSuccessful();
 
-        $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityA->getIdString()));
-        self::assertResponseIsSuccessful();
-
         // Denied (403) on Facility B
         $this->client->request('GET', sprintf('/facilities/%s/staff', $facilityB->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
@@ -134,10 +121,7 @@ final class StaffAccessControlTest extends DatabaseWebTestCase
         $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facilityB->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityB->getIdString()));
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/switch-to-file-zip', $facilityB->getIdString()));
+        $this->client->request('GET', sprintf('/facilities/%s/export', $facilityB->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
 }

@@ -106,6 +106,7 @@ export function initAccountForm(form: HTMLFormElement): void {
   const linkedStaffSection = form.querySelector<HTMLElement>('[data-role-section="linked-staff"]');
   const areasSection = form.querySelector<HTMLElement>('[data-role-section="areas"]');
   const permissionGroupSection = form.querySelector<HTMLElement>('[data-role-section="permission-group"]');
+  const leitungDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="leitung-delegations"]');
   const planerDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="planer-delegations"]');
   const carrierDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="carrier-delegations"]');
   const fictionalEmailSection = form.querySelector<HTMLElement>('[data-role-section="fictional-email"]');
@@ -248,13 +249,15 @@ export function initAccountForm(form: HTMLFormElement): void {
   const syncByRole = (): void => {
     const role = roleSelect.value;
     const isCarrier = role === 'ROLE_CARRIER';
-    const isFacilityRole = role === 'ROLE_LEITUNG' || role === 'ROLE_PLANER' || role === 'ROLE_MITARBEITER';
+    const isLeitung = role === 'ROLE_LEITUNG';
+    const isFacilityRole = isLeitung || role === 'ROLE_PLANER' || role === 'ROLE_MITARBEITER';
     const isPlaner = role === 'ROLE_PLANER';
 
     setSectionVisible(carrierSection, isCarrier);
     setSectionVisible(facilitySection, isFacilityRole);
     setSectionVisible(linkedStaffSection, isFacilityRole);
     setSectionVisible(areasSection, isPlaner);
+    setSectionVisible(leitungDelegationsSection, isLeitung);
     setSectionVisible(planerDelegationsSection, isPlaner);
     setSectionVisible(carrierDelegationsSection, isCarrier);
 

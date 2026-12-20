@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\View;
 
 use App\Contracts\Automation\WeekCoverageReport;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\ShiftPlanning\Domain\WeekPublicationStatus;
@@ -32,7 +31,6 @@ final readonly class WeekScheduleView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
         public int $planningYear,
         public int $year,
         public int $weekNumber,
@@ -102,7 +100,6 @@ final readonly class WeekScheduleView
         return [
             'facilityId' => $this->facilityId,
             'facilityName' => $this->facilityName,
-            'storageMode' => $this->storageMode->value,
             'planningYear' => $this->planningYear,
             'year' => $this->year,
             'weekNumber' => $this->weekNumber,

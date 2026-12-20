@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -15,7 +14,6 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
@@ -54,7 +52,6 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         $facility = $this->createFacility(
             name: 'Kita Drei-Ebenen Planmodus',
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var CreateAreaHandler $areaHandler */
@@ -220,15 +217,13 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Plan: 08:00-14:00 (Ist-Korrektur)', $timesheetHtml);
         self::assertStringContainsString('Kind verspaetet abgeholt', $timesheetHtml);
 
-        // Verify FileZip archive codec roundtrip preserves Tier 2 fields AND legacy schema 1.0 JSON decodes cleanly
+        // Verify WorkspaceSnapshotSerializer roundtrip preserves Tier 2 fields AND legacy schema 1.0 JSON decodes cleanly
         $this->entityManager->clear();
         $savedSnapshot = $workspaceRepo->load($facility->getId(), 2026);
         self::assertNotNull($savedSnapshot);
 
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
-        $zipBinary = $codec->encode($savedSnapshot);
-        $decodedSnapshot = $codec->decode($zipBinary, $facility->getId());
+        $serializer = new WorkspaceSnapshotSerializer();
+        $decodedSnapshot = $serializer->fromArray($serializer->toArray($savedSnapshot));
 
         $decodedMonday = $decodedSnapshot->weeks[0]->employeeRows[0]->days[1];
         self::assertNotNull($decodedMonday->block1);
@@ -242,7 +237,6 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertSame('Leitung Planmodus', $decodedMonday->actualRecordedByDisplayName);
 
         // Legacy schema 1.0 payload without any actual_* fields must still deserialize cleanly
-        $serializer = new WorkspaceSnapshotSerializer();
         $rawArray = $serializer->toArray($savedSnapshot);
         unset(
             $rawArray['weeks'][0]['employee_rows'][0]['days'][1]['actual_block1'],
@@ -519,7 +513,6 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         $facility = $this->createFacility(
             name: 'Kita Stempeluhr 7C',
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var UpdateFacilitySettingsHandler $settingsHandler */

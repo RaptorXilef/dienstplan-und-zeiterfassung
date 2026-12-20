@@ -31,7 +31,6 @@ final readonly class FacilitySummary
         public string $name,
         FacilityType|string $type,
         public int $planningYear,
-        public FacilityStorageMode $storageMode,
         public BreakCalculationSetting $breakCalculationSetting = BreakCalculationSetting::MinuteExact,
         public int $defaultViewDetailLevel = 3,
         public array $keywordColorGroups = [],
@@ -60,6 +59,8 @@ final readonly class FacilitySummary
         public bool $isSchedulePublishEmailScopeOverridden = false,
         public array $carrierScheduleCodes = [],
         public array $facilityScheduleCodes = [],
+        public bool $hasFacilityExportPassword = false,
+        public bool $hasCarrierExportPassword = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

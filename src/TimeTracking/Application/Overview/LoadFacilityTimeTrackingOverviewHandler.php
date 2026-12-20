@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\Overview;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
@@ -70,7 +69,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             ? $todayIso
             : $monthStart->format('Y-m-d');
 
-        $isEnabled = $facility->timeTrackingEnabled && $facility->storageMode === FacilityStorageMode::Database;
+        $isEnabled = $facility->timeTrackingEnabled;
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
         $areaNamesById = [];
@@ -237,7 +236,6 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
         return new FacilityTimeTrackingOverviewView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             timeTrackingEnabled: $isEnabled,
             overtimeCalculationSource: $facility->overtimeCalculationSource,
             year: $year,

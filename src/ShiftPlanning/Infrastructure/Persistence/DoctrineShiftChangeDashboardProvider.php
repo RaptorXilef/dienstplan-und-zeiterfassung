@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Infrastructure\Persistence;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\ShiftPlanning\ShiftChangeDashboardProviderInterface;
 use App\Contracts\ShiftPlanning\ShiftChangeDashboardSummary;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -32,7 +31,7 @@ final readonly class DoctrineShiftChangeDashboardProvider implements ShiftChange
         bool $includeManagementMetrics,
     ): ShiftChangeDashboardSummary {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
-        if ($facility === null || $facility->storageMode !== FacilityStorageMode::Database) {
+        if ($facility === null) {
             return ShiftChangeDashboardSummary::empty();
         }
 

@@ -7,7 +7,7 @@
         <div>
             <h1>Mitarbeitende: {{ facility.name }}</h1>
             <p class="text-muted">
-                Planungsjahr {{ facility.planningYear }} - {{ facility.storageMode.label }}
+                Planungsjahr {{ facility.planningYear }}
             </p>
         </div>
         {% if (canCreateStaff and listResult.workspaceLoaded) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
@@ -27,27 +27,12 @@
         active_tab: 'staff',
     } only %}
 
-    {% if isFileZipMode and listResult.workspaceLoaded and listResult.isDirty %}
-        <div class="banner banner-warning" role="status">
-            <div>
-                <strong>Ungespeicherte Aenderungen:</strong>
-                Ihre Aenderungen an den Mitarbeiterdaten sind aktuell nur in Ihrer Sitzung gespeichert.
-            </div>
-            <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facility.id.toString}) }}">Arbeitsdatei (.zip) herunterladen</a>
-        </div>
-    {% endif %}
-
     {% if not listResult.workspaceLoaded %}
         <section class="card empty-state">
-            <h2>Kein Arbeitsbereich geladen</h2>
+            <h2>Kein Planungsstand verfuegbar</h2>
             <p class="text-muted">
-                Diese Einrichtung arbeitet im Datei-/ZIP-Modus. Laden Sie zuerst Ihre .zip-Arbeitsdatei hoch oder starten Sie einen neuen leeren Arbeitsbereich.
+                Fuer das Planungsjahr {{ facility.planningYear }} konnte aktuell kein Planungsstand geladen werden.
             </p>
-            {% if canAccessWorkspace %}
-                <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                </div>
-            {% endif %}
         </section>
     {% elseif listResult.includesSensitiveBalances %}
         {% if listResult.detailMembers is empty %}

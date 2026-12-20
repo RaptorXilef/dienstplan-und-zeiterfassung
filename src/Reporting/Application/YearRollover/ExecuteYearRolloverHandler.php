@@ -145,7 +145,6 @@ final readonly class ExecuteYearRolloverHandler
         return new ExecuteYearRolloverResult(
             sourceYear: $command->sourceYear,
             targetYear: $targetYear,
-            storageMode: $facility->storageMode,
             transferredStaffCount: count($nextYearStaff),
             skippedInactiveCount: $skippedInactiveCount,
             planningYearUpdated: $planningYearUpdated,

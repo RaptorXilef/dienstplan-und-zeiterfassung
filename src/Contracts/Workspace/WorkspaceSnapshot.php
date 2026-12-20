@@ -37,7 +37,7 @@ final readonly class WorkspaceSnapshot
     public array $weeks;
 
     /**
-     * Additional planning years bundled alongside the primary planningYear (multi-year FileZip support).
+     * Additional planning years bundled alongside the primary planningYear (multi-year workspace support).
      *
      * @var array<int, WorkspaceYearData>
      */

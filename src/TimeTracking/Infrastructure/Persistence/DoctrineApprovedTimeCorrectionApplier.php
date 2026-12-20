@@ -6,7 +6,6 @@ namespace App\TimeTracking\Infrastructure\Persistence;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface;
 use App\Contracts\TimeTracking\ApprovedTimeCorrectionInput;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -47,7 +46,7 @@ final readonly class DoctrineApprovedTimeCorrectionApplier implements ApplyAppro
             throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$facility->timeTrackingEnabled || $facility->storageMode !== FacilityStorageMode::Database) {
+        if (!$facility->timeTrackingEnabled) {
             throw new TimeTrackingDisabledException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }
 

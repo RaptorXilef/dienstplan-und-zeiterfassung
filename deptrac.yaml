@@ -237,7 +237,7 @@ deptrac:
       - FrameworkAndOrm
       - Vendor
 
-    # Dual-Storage adapter orchestrates persistence across slices via Contracts + Domain
+    # Database persistence adapter and encrypted AES-256 ZIP data exporter across slices via Contracts + Domain
     WorkspaceStorage:
       - SharedKernelDomain
       - SharedKernel

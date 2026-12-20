@@ -22,7 +22,6 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 
@@ -53,14 +52,12 @@ final readonly class LoadAbsenceRequestsHubHandler
             throw new AbsenceRequestsAccessDeniedException('Kein Zugriff auf Antraege dieser Einrichtung.');
         }
 
-        $isDatabaseMode = $facility->storageMode === FacilityStorageMode::Database;
         $canSubmitOwn = $this->accessPolicy->canSubmitOwn($query->actor, $facility);
         $canManageRequests = $this->accessPolicy->canManageRequests($query->actor, $facility);
         $canDecideTimeCorrections = $this->accessPolicy->canDecideAnyTimeCorrection($query->actor, $facility);
 
         $activeTab = $this->resolveActiveTab(
             requestedTab: $query->requestedTab,
-            isDatabaseMode: $isDatabaseMode,
             canSubmitOwn: $canSubmitOwn,
             canManageRequests: $canManageRequests,
             canDecideTimeCorrections: $canDecideTimeCorrections,
@@ -122,40 +119,38 @@ final readonly class LoadAbsenceRequestsHubHandler
                 );
             }
 
-            if ($isDatabaseMode) {
-                $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
-                $occupied = $this->workspaceSupport->collectOccupiedAbsences(
-                    facilityId: $query->facilityId,
-                    fromDateIso: $capacityFrom,
-                    toDateIso: $capacityTo,
-                    snapshotsByYear: $snapshotsByYear,
-                    facilityDayNoticesByYearWeek: $notices,
-                );
-                $ruleDefinitions = array_map(
-                    static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
-                    $this->quotaRuleRepository->findByFacility($query->facilityId),
-                );
+            $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+            $occupied = $this->workspaceSupport->collectOccupiedAbsences(
+                facilityId: $query->facilityId,
+                fromDateIso: $capacityFrom,
+                toDateIso: $capacityTo,
+                snapshotsByYear: $snapshotsByYear,
+                facilityDayNoticesByYearWeek: $notices,
+            );
+            $ruleDefinitions = array_map(
+                static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleDefinition => $rule->toDefinition(),
+                $this->quotaRuleRepository->findByFacility($query->facilityId),
+            );
 
-                $capacityCalendar = $this->quotaEvaluator->buildCapacityCalendar(
-                    fromDateIso: $capacityFrom,
-                    toDateIso: $capacityTo,
-                    viewerAreaId: $ownStaff?->areaId,
-                    existingAbsences: $occupied,
-                    rules: $ruleDefinitions,
-                    facilityDayNoticesByYearWeek: $notices,
-                );
+            $capacityCalendar = $this->quotaEvaluator->buildCapacityCalendar(
+                fromDateIso: $capacityFrom,
+                toDateIso: $capacityTo,
+                viewerAreaId: $ownStaff?->areaId,
+                existingAbsences: $occupied,
+                rules: $ruleDefinitions,
+                facilityDayNoticesByYearWeek: $notices,
+            );
 
-                $ownAbsenceRequests = array_map(
-                    fn (AbsenceRequestEntity $entity): AbsenceRequestItemView => $this->mapAbsenceRequest($entity, $staffById, $areaNamesById),
-                    $this->absenceRequestRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId),
-                );
+            $ownAbsenceRequests = array_map(
+                fn (AbsenceRequestEntity $entity): AbsenceRequestItemView => $this->mapAbsenceRequest($entity, $staffById, $areaNamesById),
+                $this->absenceRequestRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId),
+            );
 
-                if ($facility->timeTrackingEnabled) {
-                    $ownTimeCorrectionRequests = array_map(
-                        fn (TimeCorrectionRequestEntity $entity): TimeCorrectionItemView => $this->mapTimeCorrection($entity, $staffById, $areaNamesById),
-                        $this->timeCorrectionRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId),
-                    );
-                }
+            if ($facility->timeTrackingEnabled) {
+                $ownTimeCorrectionRequests = array_map(
+                    fn (TimeCorrectionRequestEntity $entity): TimeCorrectionItemView => $this->mapTimeCorrection($entity, $staffById, $areaNamesById),
+                    $this->timeCorrectionRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId),
+                );
             }
         }
 
@@ -181,45 +176,43 @@ final readonly class LoadAbsenceRequestsHubHandler
                 }
             }
 
-            if ($isDatabaseMode) {
-                foreach ($this->absenceRequestRepository->findByFacility($query->facilityId) as $entity) {
-                    $item = $this->mapAbsenceRequest($entity, $staffById, $areaNamesById);
-                    if ($entity->getStatus() === AbsenceRequestStatus::Pending) {
-                        $pendingAbsenceRequests[] = $item;
-                    } else {
-                        $decidedAbsenceRequests[] = $item;
-                    }
+            foreach ($this->absenceRequestRepository->findByFacility($query->facilityId) as $entity) {
+                $item = $this->mapAbsenceRequest($entity, $staffById, $areaNamesById);
+                if ($entity->getStatus() === AbsenceRequestStatus::Pending) {
+                    $pendingAbsenceRequests[] = $item;
+                } else {
+                    $decidedAbsenceRequests[] = $item;
                 }
-
-                $quotaRules = array_map(
-                    static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleItemView => new QuotaRuleItemView(
-                        id: $rule->getId(),
-                        name: $rule->getName(),
-                        startDateIso: $rule->getStartDateIso(),
-                        endDateIso: $rule->getEndDateIso(),
-                        periodLabel: $rule->isDefaultRule()
-                            ? 'Standard (alle Tage ohne Sonderzeitraum)'
-                            : sprintf(
-                                '%s - %s',
-                                $rule->getStartDate()?->format('d.m.Y') ?? '',
-                                $rule->getEndDate()?->format('d.m.Y') ?? '',
-                            ),
-                        isDefaultRule: $rule->isDefaultRule(),
-                        maxPerArea: $rule->getMaxPerArea(),
-                        maxPerFacility: $rule->getMaxPerFacility(),
-                        isActive: $rule->isActive(),
-                    ),
-                    $this->quotaRuleRepository->findByFacility($query->facilityId),
-                );
-
-                $recentSickLeaves = array_map(
-                    fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
-                    $this->sickLeaveRepository->findRecentByFacility($query->facilityId),
-                );
             }
+
+            $quotaRules = array_map(
+                static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleItemView => new QuotaRuleItemView(
+                    id: $rule->getId(),
+                    name: $rule->getName(),
+                    startDateIso: $rule->getStartDateIso(),
+                    endDateIso: $rule->getEndDateIso(),
+                    periodLabel: $rule->isDefaultRule()
+                        ? 'Standard (alle Tage ohne Sonderzeitraum)'
+                        : sprintf(
+                            '%s - %s',
+                            $rule->getStartDate()?->format('d.m.Y') ?? '',
+                            $rule->getEndDate()?->format('d.m.Y') ?? '',
+                        ),
+                    isDefaultRule: $rule->isDefaultRule(),
+                    maxPerArea: $rule->getMaxPerArea(),
+                    maxPerFacility: $rule->getMaxPerFacility(),
+                    isActive: $rule->isActive(),
+                ),
+                $this->quotaRuleRepository->findByFacility($query->facilityId),
+            );
+
+            $recentSickLeaves = array_map(
+                fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
+                $this->sickLeaveRepository->findRecentByFacility($query->facilityId),
+            );
         }
 
-        if ($canDecideTimeCorrections && $isDatabaseMode && $facility->timeTrackingEnabled) {
+        if ($canDecideTimeCorrections && $facility->timeTrackingEnabled) {
             foreach ($this->timeCorrectionRepository->findByFacility($query->facilityId) as $entity) {
                 $staff = $staffById[$entity->getStaffIdString()] ?? null;
                 if (!$this->accessPolicy->canDecideTimeCorrectionForStaff($query->actor, $facility, $staff?->areaId)) {
@@ -239,8 +232,6 @@ final readonly class LoadAbsenceRequestsHubHandler
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
             planningYear: $facility->planningYear,
-            storageMode: $facility->storageMode,
-            isDatabaseMode: $isDatabaseMode,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             autoApproveHourlyOvertimeReduction: $facility->autoApproveHourlyOvertimeReduction,
             canSubmitOwn: $canSubmitOwn,
@@ -267,7 +258,6 @@ final readonly class LoadAbsenceRequestsHubHandler
 
     private function resolveActiveTab(
         ?string $requestedTab,
-        bool $isDatabaseMode,
         bool $canSubmitOwn,
         bool $canManageRequests,
         bool $canDecideTimeCorrections,
@@ -286,10 +276,6 @@ final readonly class LoadAbsenceRequestsHubHandler
 
         if ($requestedTab !== null && in_array($requestedTab, $allowed, true)) {
             return $requestedTab;
-        }
-
-        if (!$isDatabaseMode && $canManageRequests) {
-            return LoadAbsenceRequestsHubQuery::TAB_SICK_LEAVE;
         }
 
         if ($canManageRequests) {

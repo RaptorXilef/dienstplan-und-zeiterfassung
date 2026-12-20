@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Http\PasskeyLoginController;
@@ -17,7 +16,6 @@ final class PasskeyCsrfRefreshWorkflowTest extends DatabaseWebTestCase
             name: 'Kita Passkey CSRF',
             type: FacilityType::Kita,
             planningYear: 2027,
-            storageMode: FacilityStorageMode::Database,
         );
 
         $user = $this->createUser(

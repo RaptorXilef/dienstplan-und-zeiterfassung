@@ -9,7 +9,7 @@ Die Anwendung verarbeitet sensible Personal- und Arbeitszeitdaten in gemeinsam g
 ### Rollen, Berechtigungen & Effektive Rechteaufloesung
 
 - **Basis-Rollen (`App\Contracts\Security\UserRole`):** `ROLE_SUPER_ADMIN`, `ROLE_ADMIN`, `ROLE_CARRIER`, `ROLE_LEITUNG`, `ROLE_PLANER`, `ROLE_MITARBEITER`.
-- **Granulare Berechtigungen (`App\Contracts\Security\Permission`):** 27 typisierte Rechte, klar getrennt in **globale Rechte** (z. B. `system.manage_super_admins`, `system.manage_permission_groups`, `system.view_audit_log`, `facility.create`, `carrier.manage`) und **einrichtungsbezogene Rechte** (z. B. `staff.view_sensitive_data`, `staff.delete`, `schedule.edit`, `time_tracking.edit_retroactive`, `absence_request.manage`).
+- **Granulare Berechtigungen (`App\Contracts\Security\Permission`):** 27 typisierte Rechte, klar getrennt in **globale Rechte** (z. B. `system.manage_super_admins`, `system.manage_permission_groups`, `system.view_audit_log`, `facility.create`, `carrier.manage`) und **einrichtungsbezogene Rechte** (z. B. `facility.export_data`, `staff.view_sensitive_data`, `staff.delete`, `schedule.edit`, `time_tracking.edit_retroactive`, `absence_request.manage`). `Permission::FacilityExportData` (`facility.export_data`) ersetzt das entfernte `FacilitySwitchStorageMode`, ist standardmaessig nur fuer `SuperAdmin`, `Admin` und `Carrier` aktiv und fuer `Leitung` sowie `Planer` explizit ueber `DelegationCeiling` delegierbar (z. B. durch den Traeger per `/accounts/{id}/edit` oder Berechtigungsgruppe).
 - **3-Schichten-Aufloesung (`EffectivePermissionResolver`):**
   1. Basis-Rechte aus `RoleDefaultPermissions::forRole(...)`
   2. Optional Rechte aus zugewiesener `PermissionGroupEntity` (sofern Zielrolle passt)
@@ -114,15 +114,32 @@ Jede HTTP-Antwort erhaelt automatische Schutz-Header:
 
 ---
 
-## 5. AES-256-GCM Verschluesselung & Schluesselrotation
+## 5. AES-256-GCM Verschluesselung, Schluesselrotation & AES-256 ZIP-Datenexport
 
-Sensible Geheimnisse in der Datenbank (TOTP-Secrets in `app_user` und Mail-Zugangsdaten in `mail_configurations`) werden symmetrisch mit **AES-256-GCM** ueber `OpenSslSecretCipher` (`SecretEncryptorInterface`) verschluesselt:
+Sensible Geheimnisse in der Datenbank (TOTP-Secrets in `app_user`, Mail-Zugangsdaten in `mail_configurations` sowie gespeicherte Traeger-/Einrichtungs-Export-ZIP-Passwoerter in `carriers.export_zip_password_encrypted` und `facility.export_zip_password_encrypted`) werden symmetrisch mit **AES-256-GCM** (`v2:`-Format) ueber `OpenSslSecretCipher` (`SecretEncryptorInterface`) verschluesselt:
 
 - **Schluesselkonfiguration:** `APP_ENCRYPTION_KEY` (64-Zeichen-Hex = 32 Byte) in `.env.prod.local` bzw. `.env.local`; optional `APP_ENCRYPTION_KEY_PREVIOUS` fuer unterbrechungsfreie Rotation.
 - **Transparenter Fallback beim Lesen:** Ist `APP_ENCRYPTION_KEY_PREVIOUS` gesetzt, kann `OpenSslSecretCipher` Alt-Ciphertexte lesen und bei der Rotation sauber neu verschluesseln.
 - **Slice-uebergreifende Rotation (`SecretRotationParticipantInterface`):**
-  - `RotateEncryptionKeyHandler` (erreichbar per CLI `app:security:rotate-encryption-key` und per Browser unter `/admin/system`) ruft neben den TOTP-Secrets automatisch alle registrierten Teilnehmer ueber das Contract-Interface auf - darunter `MailSecretRotationParticipant` aus dem `Notifications`-Slice.
-  - Unterstuetzt einen gefahrlosen **Dry-Run** vor der eigentlichen Transaktion.
+  - `RotateEncryptionKeyHandler` (erreichbar per CLI `app:security:rotate-encryption-key` und per Browser unter `/admin/system`) ruft neben den TOTP-Secrets automatisch alle ueber das Tag `app.secret_rotation_participant` registrierten Teilnehmer auf - darunter `MailSecretRotationParticipant` aus `Notifications` sowie `ExportPasswordSecretRotationParticipant` aus `Facility` (fuer `carriers.export_zip_password_encrypted` und `facility.export_zip_password_encrypted`).
+  - Unterstuetzt einen gefahrlosen **Dry-Run** vor der eigentlichen Transaktion; schlaegt eine Entschluesselung fehl, wird die gesamte Transaktion ohne Datenbankaenderung abgebrochen.
+
+### Modularer, strikt AES-256-verschluesselter ZIP-Datenexport (`WorkspaceStorage` & `SharedKernel\Domain\Security`)
+
+- **Passwort-Policy & Fail-Closed (`ExportPasswordPolicy`, `FacilityExportMode`, `ExportPasswordSource`):**
+  - Erzwingt eine Mindestlaenge von **`12` Zeichen** (`ExportPasswordPolicy::MIN_LENGTH`) und Bestaetigungs-Abgleich bei jeder Passwortvergabe.
+  - Fuer `FacilityExportMode::FullFacility` und `FacilityExportMode::AnnualSummaries` gilt: explizites Einmal-Passwort > Einrichtungs-Override (`facility.export_zip_password_encrypted`) > Traeger-Standard (`carriers.export_zip_password_encrypted`) > harter **Fail-Closed-Abbruch** mit Fehlermeldung.
+  - Fuer `FacilityExportMode::SingleEmployee` (DSGVO Art. 15/20) erzwingt `mode->requiresOneTimePassword()` ausnahmslos ein frisches **Einmal-Passwort**; gespeicherte Traeger- oder Einrichtungs-Passwoerter werden dafuer niemals herangezogen.
+- **Strikte Archiv-Verschluesselung & Integritaet (`EncryptedZipArchiveBuilder`):**
+  - Verschluesselt **jede einzelne Datei** im ZIP-Archiv (inklusive `manifest.json`) mit `ZipArchive::EM_AES_256`. Unverschluesselte Eintraege oder ZIP-Archive sind technisch unmoeglich.
+  - Validiert alle relativen Archivpfade gegen Path Traversal (`..`, fuehrendes `/`, Null-Bytes), schreibt in `manifest.json` (`schema_version: "2.0"`, `encryption: "AES-256"`) SHA-256-Pruefsumme und Bytegroesse je Datei und loescht temporaere Dateien in einem `finally`-Block zuverlaessig.
+  - `FacilityExportController::download()` setzt zwingend `Content-Type: application/zip`, `Content-Disposition: attachment`, `Cache-Control: no-store, private` und `X-Content-Type-Options: nosniff`.
+- **Harte Ausschlussliste (Zero Auth Secrets & strikte Mandantentrennung):**
+  - `FacilityDataExporter` und die Slice-Export-Provider (`DoctrineTimeTrackingExportProvider`, `DoctrineAbsenceRequestsExportProvider`, `DoctrineShiftChangeExportProvider`, `AnnualSummaryExportProvider`) exportieren ausschliesslich fachliche Daten der ausgewaehlten Einrichtung (bzw. bei `SingleEmployee` ausschliesslich der einen ausgewaehlten `StaffId` im Zeitraum `fromDate..toDate`).
+  - Passwort-Hashes, TOTP-Secrets, Recovery-Codes, WebAuthn-Passkeys, Kiosk-PIN-Hashes, Mail-Secrets/API-Keys, gespeicherte Export-Passwoerter und Daten fremder Einrichtungen/Kolleginnen verlassen niemals die Datenbank ueber einen Export.
+- **Revisionssicheres Audit-Log (`SecurityAuditAction`):**
+  - Jeder Download protokolliert `SecurityAuditAction::FacilityDataExported` (`facility.data_exported`) mit Modus, Zeitraum/Staff-ID, Passwortquelle und Dateiname (niemals das Passwort).
+  - Jedes Setzen oder Loeschen eines Traeger- bzw. Einrichtungs-Export-Passworts (`UpdateCarrierExportPasswordHandler`, `UpdateFacilityExportPasswordHandler`) protokolliert `SecurityAuditAction::ExportPasswordUpdated` (`facility.export_password_updated`, Scope + Aktion, niemals das Passwort).
 
 ---
 

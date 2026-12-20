@@ -9,7 +9,6 @@ use App\Contracts\AbsenceRequests\AbsenceRequestsDashboardSummary;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -336,13 +335,12 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         self::assertFalse($mgmt->teamToday->isAreaScoped);
     }
 
-    public function testLeitungUnloadedFileZipModeHandledCleanly(): void
+    public function testLeitungUnloadedWorkspaceHandledCleanly(): void
     {
         $facilityId = FacilityId::fromString('01950000-0000-7000-8000-000000000103');
         $today = new \DateTimeImmutable('2026-06-15 09:00:00');
         $facility = $this->createFacilitySummary(
             $facilityId,
-            storageMode: FacilityStorageMode::FileZip,
             timeTrackingEnabled: false,
         );
         $actor = $this->createActor(UserRole::Leitung, $facilityId, null);
@@ -358,7 +356,6 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
 
         $view = $handler->handle(new BuildFacilityDashboardQuery($facilityId, $actor));
 
-        self::assertTrue($view->isFileZipMode);
         self::assertFalse($view->workspaceLoaded);
         self::assertFalse($view->isDirty);
         self::assertNull($view->employeeSection);
@@ -454,7 +451,6 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
 
     private function createFacilitySummary(
         FacilityId $facilityId,
-        FacilityStorageMode $storageMode = FacilityStorageMode::Database,
         bool $timeTrackingEnabled = false,
     ): FacilitySummary {
         return new FacilitySummary(
@@ -462,7 +458,6 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
             name: 'Kita Musterhaus',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: $storageMode,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
             defaultViewDetailLevel: 3,
             keywordColorGroups: [],

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\StaffManagement;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -17,13 +16,12 @@ use App\Contracts\Workspace\NonFacilityDayMode;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Tests\Functional\DatabaseWebTestCase;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class ExtendedStaffMasterDataWorkflowTest extends DatabaseWebTestCase
 {
     public function testExtendedStaffWorkflowPrivacySchedulePreviewAndDbPersistence(): void
     {
-        $facility = $this->createFacility('Kita Phase 8A', FacilityType::Kita, 2027, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Phase 8A', FacilityType::Kita, 2027);
 
         $leitung = $this->createUser(
             email: 'leitung-8a@example.test',
@@ -279,109 +277,5 @@ final class ExtendedStaffMasterDataWorkflowTest extends DatabaseWebTestCase
         self::assertStringNotContainsString('Mutterschutz', $maHtml);
         self::assertStringNotContainsString('data-metric="remainingPlannable"', $maHtml);
         self::assertStringNotContainsString('2009-05-12', $maHtml);
-    }
-
-    public function testFileZipExportClearAndReimportPreservesAllExtendedStaffMasterData(): void
-    {
-        $facility = $this->createFacility('Kita 8A FileZip', FacilityType::Kita, 2027, FacilityStorageMode::FileZip);
-        $leitung = $this->createUser(
-            email: 'leitung-8a-zip@example.test',
-            displayName: 'Leitung 8A ZIP',
-            plainPassword: 'LeitungPassword123!',
-            role: UserRole::Leitung,
-            facilityId: $facility->getId(),
-        );
-        $this->client->loginUser($leitung);
-
-        // Initialize empty workspace
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        $this->client->submit($crawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        // Create staff with extended data in FileZip session mode
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facility->getIdString()));
-        $csrfToken = (string) $crawler->filter('input[name="_token"]')->first()->attr('value');
-
-        $this->client->request('POST', sprintf('/facilities/%s/staff/new', $facility->getIdString()), [
-            '_token' => $csrfToken,
-            'display_name' => 'Tara Zipkraft',
-            'short_name' => 'TZ',
-            'education_status' => EducationStatus::SozialKindheitspaedagoge->value,
-            'counts_as_qualified_specialist_present' => '1',
-            'counts_as_qualified_specialist' => '1',
-            'is_active' => '1',
-            'weekly_work_days' => '4',
-            'weekly_hours' => '32.0',
-            'entry_date' => '2027-03-01',
-            'annual_leave_days' => '25.0',
-            'additional_leave_days' => '3.0',
-            'carryover_leave_days' => '0.0',
-            'overtime_carryover_minutes' => '0',
-            'azv_days' => '0.0',
-            'regeneration_days' => '0.0',
-            'birth_date' => '1994-07-19',
-            'contract_phases' => [
-                [
-                    'valid_from' => '2027-01-01',
-                    'valid_to' => '2027-12-31',
-                    'weekly_hours' => '32.0',
-                    'weekly_work_days' => '5',
-                    'distribution_mode' => DailyDistributionMode::CustomFixed->value,
-                    'fixed_weekday_hours' => [1 => '6', 2 => '6', 3 => '6', 4 => '6', 5 => '8'],
-                ],
-            ],
-            'non_facility_enabled' => '1',
-            'non_facility_mode' => NonFacilityDayMode::Fixed->value,
-            'non_facility_kind' => NonFacilityDayKind::ExternalWorkDay->value,
-            'non_facility_label' => 'IT-Tag',
-            'non_facility_external_hours' => '6.0',
-            'non_facility_days_per_week' => '1',
-            'non_facility_fixed_weekdays' => ['3'],
-            'kita_roles' => [
-                KitaAdditionalRole::Brandschutzhelfer->value => ['enabled' => '1', 'valid_until' => '2028-12-31'],
-            ],
-        ]);
-        self::assertResponseRedirects();
-
-        // Download ZIP
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $zipBinary = (string) $this->client->getResponse()->getContent();
-        self::assertNotEmpty($zipBinary);
-
-        // Clear session workspace
-        $crawlerWs = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        $this->client->submit($crawlerWs->selectButton('Sitzung schliessen')->form());
-        self::assertResponseRedirects();
-
-        // Re-import ZIP
-        $tmpFile = tempnam(sys_get_temp_dir(), 'dpz_8a_');
-        self::assertIsString($tmpFile);
-        file_put_contents($tmpFile, $zipBinary);
-
-        try {
-            $crawlerWs = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-            $uploadToken = (string) $crawlerWs->filter('form[action$="/workspace/upload"] input[name="_token"]')->attr('value');
-            $uploadedFile = new UploadedFile($tmpFile, 'kita-8a.zip', 'application/zip', null, true);
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facility->getIdString()),
-                ['_token' => $uploadToken],
-                ['workspace_archive' => $uploadedFile],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            @unlink($tmpFile);
-        }
-
-        // Verify staff index reflects restored extended fields!
-        $this->client->request('GET', sprintf('/facilities/%s/staff', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $html = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Tara Zipkraft', $html);
-        self::assertStringContainsString('TZ', $html);
-        self::assertStringContainsString('Brandschutzhelfer', $html);
-        self::assertStringContainsString('IT-Tag', $html);
-        self::assertStringContainsString('davon 3,00 T Zusatzurlaub', $html);
     }
 }

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\ChangeProposal;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
@@ -71,26 +70,6 @@ final readonly class ShiftChangeProposalService
         $defaultWeek = IsoWeek::fromDate($defaultDate);
         $isPlannerOrManager = $this->policy->canEditAny($actor);
         $linkedStaffId = $actor->getLinkedStaffId();
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            return new ShiftChangeHubView(
-                facility: $facility,
-                isDatabaseMode: false,
-                workspaceLoaded: false,
-                isPlannerOrManager: $isPlannerOrManager,
-                hasLinkedStaff: $linkedStaffId !== null,
-                linkedStaffId: $linkedStaffId?->toString(),
-                linkedStaffName: null,
-                defaultDateIso: $defaultDate->format('Y-m-d'),
-                defaultIsoYear: $defaultWeek->year,
-                defaultIsoWeek: $defaultWeek->week,
-                staffOptions: [],
-                incomingForPartner: [],
-                plannerQueue: [],
-                ownProposals: [],
-                historyProposals: [],
-            );
-        }
 
         $snapshot = $this->resolveSnapshotForYear($facility, $defaultWeek->year);
         if ($snapshot === null) {
@@ -230,7 +209,7 @@ final readonly class ShiftChangeProposalService
 
     public function submitProposal(SubmitShiftChangeProposalCommand $command): ShiftChangeProposalEntity
     {
-        $facility = $this->requireDatabaseFacility($command->facilityId);
+        $facility = $this->requireFacility($command->facilityId);
         $workDate = $this->parseWorkDate($command->workDateIso);
         $snapshot = $this->requireSnapshot($facility, IsoWeek::fromDate($workDate)->year);
 
@@ -393,7 +372,7 @@ final readonly class ShiftChangeProposalService
         string $proposalId,
         AuthenticatedActorInterface $actor,
     ): ShiftChangeProposalEntity {
-        $facility = $this->requireDatabaseFacility($facilityId);
+        $facility = $this->requireFacility($facilityId);
         $proposal = $this->requireProposal($facility->id, $proposalId);
 
         if ($proposal->getType() !== ShiftChangeProposalType::ShiftSwap) {
@@ -445,7 +424,7 @@ final readonly class ShiftChangeProposalService
         AuthenticatedActorInterface $actor,
         ?string $decisionReason = null,
     ): ShiftChangeProposalEntity {
-        $facility = $this->requireDatabaseFacility($facilityId);
+        $facility = $this->requireFacility($facilityId);
         $proposal = $this->requireProposal($facility->id, $proposalId);
 
         if (!$proposal->getStatus()->isOpen()) {
@@ -497,7 +476,7 @@ final readonly class ShiftChangeProposalService
         AuthenticatedActorInterface $actor,
         ?string $decisionReason = null,
     ): ShiftChangeProposalEntity {
-        $facility = $this->requireDatabaseFacility($facilityId);
+        $facility = $this->requireFacility($facilityId);
         $proposal = $this->requireProposal($facility->id, $proposalId);
 
         if (!$proposal->getStatus()->isOpen()) {
@@ -539,7 +518,7 @@ final readonly class ShiftChangeProposalService
         string $proposalId,
         AuthenticatedActorInterface $actor,
     ): ShiftChangeProposalEntity {
-        $facility = $this->requireDatabaseFacility($facilityId);
+        $facility = $this->requireFacility($facilityId);
         $proposal = $this->requireProposal($facility->id, $proposalId);
 
         if (!$proposal->getStatus()->isOpen()) {
@@ -835,16 +814,6 @@ final readonly class ShiftChangeProposalService
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
         if ($facility === null) {
             throw ScheduleFacilityNotFoundException::forId($facilityId);
-        }
-
-        return $facility;
-    }
-
-    private function requireDatabaseFacility(FacilityId $facilityId): FacilitySummary
-    {
-        $facility = $this->requireFacility($facilityId);
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new ShiftChangeDatabaseRequiredException('Diensttausch- und Vertretungsvorschlaege sind nur im Datenbank-Modus verfuegbar.');
         }
 
         return $facility;

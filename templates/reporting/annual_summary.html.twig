@@ -11,7 +11,7 @@
             <div>
                 <h1>Jahreszusammenfassung {{ summary.periodKey ?: summary.year }}: {{ summary.facilityName }}</h1>
                 <p class="text-muted">
-                    Zeitraum: {{ summary.periodDisplayLabel ?: summary.year }} (Stichtag {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %}, Einrichtung{% endif %}) - {{ summary.storageMode.label }}
+                    Zeitraum: {{ summary.periodDisplayLabel ?: summary.year }} (Stichtag {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %}, Einrichtung{% endif %})
                 </p>
             </div>
             <div class="card-actions">
@@ -43,27 +43,12 @@
             active_tab: 'reports',
         } only %}
 
-        {% if isFileZipMode and summary.workspaceLoaded and summary.isDirty %}
-            <div class="banner banner-warning no-print" role="status">
-                <div>
-                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter.
-                </div>
-                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: summary.facilityId, year: summary.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
-            </div>
-        {% endif %}
-
         {% if not summary.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>
                 <p class="text-muted">
-                    Fuer das Planungsjahr {{ summary.year }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                    Fuer das Planungsjahr {{ summary.year }} liegen aktuell noch keine Daten vor.
                 </p>
-                {% if canAccessWorkspace %}
-                    <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: summary.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                    </div>
-                {% endif %}
             </section>
         {% else %}
             <article class="card report-sheet">

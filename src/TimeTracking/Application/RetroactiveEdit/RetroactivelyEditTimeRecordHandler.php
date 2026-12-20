@@ -6,7 +6,6 @@ namespace App\TimeTracking\Application\RetroactiveEdit;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
@@ -61,7 +60,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
             throw new TimeTrackingAccessDeniedException('Keine Berechtigung fuer nachtraegliche Korrekturen von Stempelzeiten.');
         }
 
-        if (!$facility->timeTrackingEnabled || $facility->storageMode !== FacilityStorageMode::Database) {
+        if (!$facility->timeTrackingEnabled) {
             throw new TimeTrackingDisabledException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }
 

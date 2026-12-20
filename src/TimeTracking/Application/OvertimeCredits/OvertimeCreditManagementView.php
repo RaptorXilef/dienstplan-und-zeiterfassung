@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\OvertimeCredits;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\TimeTracking\Domain\OvertimeCreditReasonPresets;
 
 final readonly class OvertimeCreditManagementView
@@ -18,9 +17,6 @@ final readonly class OvertimeCreditManagementView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
-        public bool $workspaceLoaded,
-        public bool $isDirty,
         public int $selectedEndYear,
         public string $periodKey,
         public string $periodDisplayLabel,

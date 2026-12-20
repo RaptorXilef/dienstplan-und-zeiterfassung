@@ -79,7 +79,6 @@ final readonly class BuildEmployeePeriodScheduleHandler
             return new EmployeePeriodScheduleView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 workspaceLoaded: false,
                 isDirty: false,
                 staffId: $query->staffId->toString(),
@@ -226,7 +225,6 @@ final readonly class BuildEmployeePeriodScheduleHandler
         return new EmployeePeriodScheduleView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             workspaceLoaded: true,
             isDirty: $isDirty,
             staffId: $staff->id->toString(),

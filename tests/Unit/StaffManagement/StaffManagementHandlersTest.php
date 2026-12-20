@@ -7,7 +7,6 @@ namespace App\Tests\Unit\StaffManagement;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
@@ -54,7 +53,6 @@ final class StaffManagementHandlersTest extends TestCase
             name: 'Kita Muster',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
         );
         $area = new FacilityAreaSummary($this->validAreaId, $this->facilityId, 'EG / Krippe', 0);

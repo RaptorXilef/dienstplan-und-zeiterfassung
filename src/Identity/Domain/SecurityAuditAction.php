@@ -62,6 +62,8 @@ enum SecurityAuditAction: string
     case CronTokenRejected = 'cron.token_rejected';
     case OvertimeCreditGranted = 'overtime_credit.granted';
     case OvertimeCreditRevoked = 'overtime_credit.revoked';
+    case FacilityDataExported = 'facility.data_exported';
+    case ExportPasswordUpdated = 'facility.export_password_updated';
 
     public function label(): string
     {
@@ -122,6 +124,8 @@ enum SecurityAuditAction: string
             self::CronTokenRejected => 'Cron-Token abgelehnt',
             self::OvertimeCreditGranted => 'Manuelle Mehrzeit-Gutschrift durch Leitung vergeben',
             self::OvertimeCreditRevoked => 'Manuelle Mehrzeit-Gutschrift durch Leitung storniert',
+            self::FacilityDataExported => 'AES-256-Datenexport heruntergeladen',
+            self::ExportPasswordUpdated => 'Export-ZIP-Passwort geaendert oder entfernt',
         };
     }
 }

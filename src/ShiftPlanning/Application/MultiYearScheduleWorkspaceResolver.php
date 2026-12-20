@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application;
 
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -16,12 +15,9 @@ use App\SharedKernel\Domain\IsoWeek;
 /**
  * Resolves multi-year workspace snapshots for continuous shift planning without single-year lock.
  *
- * - In Database mode, navigating into a new year (e.g. KW 01/2027) before running Annual Rollover
- *   transparently carries forward the staff roster and automation config from the nearest existing
- *   year so planners can plan immediately without modifying facility settings.
- * - In FileZip mode, if at least one year is loaded in the session, navigating into an adjacent
- *   year transparently carries forward the roster in memory and persists it into the session upon save
- *   while preserving an unloaded empty state when zero years are loaded.
+ * - Navigating into a new year (e.g. KW 01/2027) before running Annual Rollover transparently
+ *   carries forward the staff roster and automation config from the nearest existing year so
+ *   planners can plan immediately without modifying facility settings.
  * - Loads all snapshots touched by the active AnnualSummaryPeriod so rolling balances carry across
  *   December -> January inside non-calendar periods such as a 31.07. Kita-Jahr.
  */
@@ -63,7 +59,7 @@ final readonly class MultiYearScheduleWorkspaceResolver
 
         if ($targetSnapshot === null) {
             if ($fallbackSnapshot === null) {
-                // FileZip mode with zero loaded years in session
+                // No planning year data exists yet for this facility
                 return null;
             }
 
@@ -117,14 +113,6 @@ final readonly class MultiYearScheduleWorkspaceResolver
         }
 
         $isDirty = $this->workspaceRepository->isDirty($facility->id, $targetYear);
-        if (!$isDirty && $facility->storageMode === FacilityStorageMode::FileZip) {
-            foreach ($persistedYears as $loadedYear) {
-                if ($this->workspaceRepository->isDirty($facility->id, $loadedYear)) {
-                    $isDirty = true;
-                    break;
-                }
-            }
-        }
 
         return [
             'snapshot' => $targetSnapshot,

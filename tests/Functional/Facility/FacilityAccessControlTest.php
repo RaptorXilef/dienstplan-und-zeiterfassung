@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Facility;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
@@ -25,7 +24,7 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/login');
     }
 
-    public function testMitarbeiterCannotAccessSettingsStorageModeOrAccounts(): void
+    public function testMitarbeiterCannotAccessSettingsOrAccounts(): void
     {
         $facilityA = $this->createFacility('Kita Alpha');
         $facilityB = $this->createFacility('Kita Beta');
@@ -59,11 +58,6 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
         ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        $this->client->request('POST', sprintf('/facilities/%s/storage-mode', $facilityA->getIdString()), [
-            'storage_mode' => FacilityStorageMode::FileZip->value,
-        ]);
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-
         $this->client->request('GET', '/facilities/new');
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
@@ -75,7 +69,7 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
     }
 
-    public function testLeitungIsStrictlyIsolatedToOwnFacilityAndCanUpdateSettingsAndStorageMode(): void
+    public function testLeitungIsStrictlyIsolatedToOwnFacilityAndCanUpdateSettings(): void
     {
         $facilityA = $this->createFacility('Kita Alpha');
         $facilityB = $this->createFacility('Kita Beta');
@@ -109,11 +103,6 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
         ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
-        $this->client->request('POST', sprintf('/facilities/%s/storage-mode', $facilityB->getIdString()), [
-            'storage_mode' => FacilityStorageMode::FileZip->value,
-        ]);
-        self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-
         $this->client->request('GET', sprintf('/accounts?facility=%s', $facilityB->getIdString()));
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
@@ -135,18 +124,9 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
         $this->client->submit($settingsForm);
         self::assertResponseRedirects(sprintf('/facilities/%s/settings', $facilityA->getIdString()));
 
-        // Leitung CAN switch Facility A storage mode to file_zip
-        $crawler = $this->client->followRedirect();
-        self::assertResponseIsSuccessful();
-
-        $storageForm = $crawler->selectButton('Speichermodus uebernehmen')->form([
-            'storage_mode' => FacilityStorageMode::FileZip->value,
-        ]);
-        $this->client->submit($storageForm);
-        self::assertResponseRedirects(sprintf('/facilities/%s/settings', $facilityA->getIdString()));
-
         // Leitung CAN add an area on Facility A
         $crawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
         $areaForm = $crawler->selectButton('Bereich hinzufuegen')->form([
             'name' => 'EG / Krippe',
         ]);
@@ -166,14 +146,12 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
         self::assertSame(2027, $reloadedA->getPlanningYear());
         self::assertSame(BreakCalculationSetting::FullDeduction->value, $reloadedA->getBreakCalculationMode());
         self::assertSame(5, $reloadedA->getDefaultViewDetailLevel());
-        self::assertSame(FacilityStorageMode::FileZip, $reloadedA->getStorageMode());
         self::assertCount(1, $reloadedA->getAreas());
         self::assertSame('EG / Krippe', $reloadedA->getAreas()[0]->getName());
 
         // Facility B remains completely untouched
         self::assertNotNull($reloadedB);
         self::assertSame('Kita Beta', $reloadedB->getName());
-        self::assertSame(FacilityStorageMode::Database, $reloadedB->getStorageMode());
     }
 
     public function testAdminCanSeeAllFacilitiesAndCreateNewFacility(): void
@@ -202,7 +180,6 @@ final class FacilityAccessControlTest extends DatabaseWebTestCase
             'name' => 'Schule Gamma',
             'type' => 'schule',
             'planning_year' => '2027',
-            'storage_mode' => FacilityStorageMode::FileZip->value,
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '4',
         ]);

@@ -7,7 +7,7 @@
         <div>
             <h1>Mehrzeit-Gutschriften: {{ view.facilityName }}</h1>
             <p class="text-muted">
-                Zeitraum: {{ view.periodDisplayLabel }} (Stichtag {{ view.cutoffDateLabel }}) - {{ view.storageMode.label }}
+                Zeitraum: {{ view.periodDisplayLabel }} (Stichtag {{ view.cutoffDateLabel }})
             </p>
         </div>
         <div class="card-actions">
@@ -26,30 +26,7 @@
         active_tab: 'overtime_credits',
     } only %}
 
-    {% if isFileZipMode and view.workspaceLoaded and view.isDirty %}
-        <div class="banner banner-warning" role="status">
-            <div>
-                <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um die neuen Mehrzeit-Gutschriften lokal zu sichern.
-            </div>
-            <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: view.facilityId, year: view.selectedEndYear}) }}">Arbeitsdatei (.zip) herunterladen</a>
-        </div>
-    {% endif %}
-
-    {% if not view.workspaceLoaded %}
-        <section class="card empty-state">
-            <h2>Kein Arbeitsbereich geladen</h2>
-            <p class="text-muted">
-                Diese Einrichtung arbeitet im Datei-/ZIP-Modus und es ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
-            </p>
-            {% if canAccessWorkspace %}
-                <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: view.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                </div>
-            {% endif %}
-        </section>
-    {% else %}
-        <section class="card" aria-labelledby="oc-grant-heading">
+    <section class="card" aria-labelledby="oc-grant-heading">
             <h2 id="oc-grant-heading">Mehrzeit gutschreiben</h2>
             <p class="text-muted">
                 Fuer vereinbarte Zeiten ausserhalb regulaerer Dienste (z. B. nachgearbeitete MPA fuer Entwicklungsgespraeche, Heimvorbereitung oder Sonderaufgaben).
@@ -304,5 +281,4 @@
                 </div>
             </form>
         </dialog>
-    {% endif %}
 {% endblock %}

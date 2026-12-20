@@ -6,7 +6,6 @@ namespace App\TimeTracking\Application\Dashboard;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -64,7 +63,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         $todayIso = $today->format('Y-m-d');
         $todayLabel = $today->format('d.m.Y');
 
-        $isEnabled = $facility->timeTrackingEnabled && $facility->storageMode === FacilityStorageMode::Database;
+        $isEnabled = $facility->timeTrackingEnabled;
         $canClockOwn = $isEnabled && $this->accessPolicy->canClockOwn($query->actor, $facility);
         $canViewOverview = $this->accessPolicy->canViewAll($query->actor, $facility);
 
@@ -103,7 +102,6 @@ final readonly class LoadEmployeeClockDashboardHandler
             return new EmployeeClockDashboardView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 timeTrackingEnabled: $isEnabled,
                 overtimeCalculationSource: $facility->overtimeCalculationSource,
                 canClockOwn: $canClockOwn,
@@ -308,7 +306,6 @@ final readonly class LoadEmployeeClockDashboardHandler
         return new EmployeeClockDashboardView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             timeTrackingEnabled: $isEnabled,
             overtimeCalculationSource: $facility->overtimeCalculationSource,
             canClockOwn: $canClockOwn,

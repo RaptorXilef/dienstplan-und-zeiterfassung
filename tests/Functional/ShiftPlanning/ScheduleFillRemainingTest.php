@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\ShiftPlanning;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -15,16 +14,13 @@ use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class ScheduleFillRemainingTest extends DatabaseWebTestCase
 {
     public function testDatabaseModeFillRemainingPreservesUnsavedManualShiftsAndAbsencesWithoutPersisting(): void
     {
-        $facility = $this->createFacility('Kita Fill DB', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Fill DB', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -126,155 +122,9 @@ final class ScheduleFillRemainingTest extends DatabaseWebTestCase
         self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
     }
 
-    public function testFileZipModeFillRemainingSaveAndMonthlyLimitsZipRoundTripWithZeroDbRows(): void
+    public function testLegacySchemaSnapshotWithoutMonthlyLimitsDecodesCleanly(): void
     {
-        $facility = $this->createFacility('Kita Fill FileZip', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-        $leitung = $this->createUser('leitung-fill-zip@example.test', 'Leitung Fill ZIP', 'PasswordFillZip1!', UserRole::Leitung, $facility->getId());
-        $this->client->loginUser($leitung);
-
-        // Initialize empty FileZip workspace
-        $wsCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        $this->client->submit($wsCrawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        // Add 2 employees via HTTP
-        foreach (['Anna Zip', 'Ben Zip'] as $name) {
-            $staffCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facility->getIdString()));
-            $this->client->submit($staffCrawler->selectButton('Mitarbeiter speichern')->form([
-                'display_name' => $name,
-                'weekly_work_days' => '5',
-                'weekly_hours' => '40.0',
-                'annual_leave_days' => '30.0',
-            ]));
-            self::assertResponseRedirects();
-        }
-
-        // Configure monthly & weekday-monthly limits in Fairness Policy + Employee Profile via Automation UI
-        $autoCrawler = $this->client->request('GET', sprintf('/facilities/%s/automation', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-
-        $fpForm = $autoCrawler->selectButton('Fairness-Regeln speichern')->form([
-            'default_target_late_shifts_per_week' => '1',
-            'default_max_late_shifts_per_week' => '2',
-            'max_friday_late_shifts_per_rolling_weeks' => '1',
-            'friday_late_shift_rolling_window_weeks' => '4',
-            'default_max_late_shifts_per_month' => '5',
-            'default_max_late_shifts_per_weekday[1]' => '3',
-        ]);
-        $this->client->submit($fpForm);
-        self::assertResponseRedirects();
-
-        // Load schedule KW 5 and run /fill-remaining + /save
-        $schedCrawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/5?detail=6', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $csrfToken = (string) $schedCrawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
-        $staffIds = $schedCrawler->filter('[data-employee-row]')->each(static fn ($node): string => (string) $node->attr('data-staff-id'));
-        self::assertCount(2, $staffIds);
-
-        $fillPayload = [
-            'detailLevel' => 6,
-            'rows' => [
-                [
-                    'staffId' => $staffIds[0],
-                    'days' => [
-                        '1' => ['dayOfWeek' => 1, 'block1Start' => '08:00', 'block1End' => '16:30'],
-                    ],
-                ],
-                [
-                    'staffId' => $staffIds[1],
-                    'days' => [],
-                ],
-            ],
-        ];
-
-        $this->client->request(
-            'POST',
-            sprintf('/facilities/%s/schedule/2026/5/fill-remaining', $facility->getIdString()),
-            server: [
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_X_CSRF_TOKEN' => $csrfToken,
-            ],
-            content: json_encode($fillPayload, JSON_THROW_ON_ERROR),
-        );
-        self::assertResponseIsSuccessful();
-        /** @var array{ok: bool, assignedShiftsCount: int, preservedManualShiftsCount: int, schedule: array<string, mixed>} $fillData */
-        $fillData = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        self::assertTrue($fillData['ok']);
-        self::assertSame(1, $fillData['preservedManualShiftsCount']);
-        self::assertGreaterThan(0, $fillData['assignedShiftsCount']);
-
-        // Save filled draft into session workspace
-        $saveRows = [];
-        foreach ($fillData['schedule']['rows'] as $row) {
-            $daysOut = [];
-            foreach ($row['days'] as $dayKey => $dayDto) {
-                $daysOut[$dayKey] = [
-                    'dayOfWeek' => (int) $dayKey,
-                    'block1Start' => $dayDto['block1']['start'] ?? null,
-                    'block1End' => $dayDto['block1']['end'] ?? null,
-                    'dayNote' => $dayDto['dayNote'] ?? null,
-                ];
-            }
-            $saveRows[] = [
-                'staffId' => $row['staffId'],
-                'days' => $daysOut,
-            ];
-        }
-
-        $this->client->request(
-            'POST',
-            sprintf('/facilities/%s/schedule/2026/5/save', $facility->getIdString()),
-            server: [
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_X_CSRF_TOKEN' => $csrfToken,
-            ],
-            content: json_encode(['detailLevel' => 6, 'rows' => $saveRows], JSON_THROW_ON_ERROR),
-        );
-        self::assertResponseIsSuccessful();
-
-        // Zero rows in operational DB tables!
-        $this->entityManager->clear();
-        self::assertSame(0, $this->entityManager->getRepository(StaffMemberEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(WeekScheduleEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count([]));
-
-        // Download .zip, clear session, re-import .zip, and verify monthly limits round-tripped!
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $zipBinary = (string) $this->client->getResponse()->getContent();
-        self::assertNotSame('', $zipBinary);
-
-        $wsCrawler2 = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        $clearToken = (string) $wsCrawler2->filter(sprintf('form[action="/facilities/%s/workspace/clear"] input[name="_token"]', $facility->getIdString()))->attr('value');
-        $this->client->request('POST', sprintf('/facilities/%s/workspace/clear', $facility->getIdString()), ['_token' => $clearToken]);
-        self::assertResponseRedirects();
-
-        $tmpZip = tempnam(sys_get_temp_dir(), 'dpz_7b_');
-        self::assertIsString($tmpZip);
-        file_put_contents($tmpZip, $zipBinary);
-        try {
-            $wsCrawler3 = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-            $uploadToken = (string) $wsCrawler3->filter(sprintf('form[action="/facilities/%s/workspace/upload"] input[name="_token"]', $facility->getIdString()))->attr('value');
-            $uploaded = new UploadedFile($tmpZip, 'workspace.zip', 'application/zip', null, true);
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facility->getIdString()),
-                ['_token' => $uploadToken],
-                ['workspace_archive' => $uploaded],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            if (is_file($tmpZip)) {
-                unlink($tmpZip);
-            }
-        }
-
-        // Verify monthly & weekday-monthly limits survived the ZIP round-trip
-        $autoReload = $this->client->request('GET', sprintf('/facilities/%s/automation', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertSame('5', (string) $autoReload->filter('#fp-max-late-month')->attr('value'));
-        self::assertSame('3', (string) $autoReload->filter('#fp-max-late-wd-1')->attr('value'));
+        $facility = $this->createFacility('Kita Fill Legacy', FacilityType::Kita, 2026);
 
         // Verify legacy schema 1.0 snapshot WITHOUT monthly limit fields decodes cleanly
         $serializer = new WorkspaceSnapshotSerializer();

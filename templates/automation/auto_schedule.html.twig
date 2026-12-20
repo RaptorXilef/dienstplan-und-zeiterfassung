@@ -9,7 +9,7 @@
         <div>
             <h1>Auto-Planer (Entwurfs-Generator): {{ view.facility.name }}</h1>
             <p class="text-muted">
-                Planungsjahr {{ view.facility.planningYear }} - {{ view.facility.storageMode.label }}
+                Planungsjahr {{ view.facility.planningYear }}
             </p>
         </div>
         <div class="card-actions">
@@ -25,30 +25,12 @@
         active_tab: 'automation',
     } only %}
 
-    {% if isFileZipMode and view.workspaceLoaded and view.isDirty %}
-        <div class="banner banner-warning" role="status">
-            <div>
-                <strong>Ungespeicherte Aenderungen im Datei-/ZIP-Modus:</strong>
-                Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um den aktuellen Stand lokal zu sichern.
-            </div>
-            <div class="inline-form">
-                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facilityId}) }}">Arbeitsdatei (.zip) herunterladen</a>
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facilityId}) }}">Zum Arbeitsbereich</a>
-            </div>
-        </div>
-    {% endif %}
-
     {% if not view.workspaceLoaded %}
         <section class="card empty-state">
-            <h2>Kein Arbeitsbereich geladen</h2>
+            <h2>Kein Planungsstand verfuegbar</h2>
             <p class="text-muted">
-                Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ view.facility.planningYear }} ist aktuell kein Arbeitsbereich geladen.
+                Fuer das Planungsjahr {{ view.facility.planningYear }} konnte aktuell kein Planungsstand geladen werden.
             </p>
-            {% if canAccessWorkspace %}
-                <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                </div>
-            {% endif %}
         </section>
     {% else %}
         <section class="card">

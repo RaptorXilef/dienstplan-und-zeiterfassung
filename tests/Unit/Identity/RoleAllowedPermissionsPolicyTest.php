@@ -57,7 +57,7 @@ final class RoleAllowedPermissionsPolicyTest extends TestCase
         self::assertFalse($policy->isAllowedForRole(UserRole::Leitung, Permission::FacilityCreate));
     }
 
-    public function testPlanerNeverAllowsStaffDeleteOrStorageSwitchOrSystemAdminPermissions(): void
+    public function testPlanerNeverAllowsStaffDeleteOrSettingsOrSystemAdminPermissions(): void
     {
         $policy = new RoleAllowedPermissionsPolicy();
 
@@ -65,9 +65,9 @@ final class RoleAllowedPermissionsPolicyTest extends TestCase
         self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::StaffCreate));
         self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::StaffEdit));
         self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::TimeTrackingEditRetroactive));
+        self::assertTrue($policy->isAllowedForRole(UserRole::Planer, Permission::FacilityExportData));
 
         self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::StaffDelete));
-        self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::FacilitySwitchStorageMode));
         self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::FacilityManageSettings));
         self::assertFalse($policy->isAllowedForRole(UserRole::Planer, Permission::SystemManageSuperAdmins));
 

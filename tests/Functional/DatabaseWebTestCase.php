@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -72,7 +71,6 @@ abstract class DatabaseWebTestCase extends WebTestCase
         string $name,
         FacilityType|string $type = FacilityType::Kita,
         int $planningYear = 2026,
-        FacilityStorageMode $storageMode = FacilityStorageMode::Database,
         ?CarrierId $carrierId = null,
     ): FacilityEntity {
         /** @var CreateFacilityHandler $handler */
@@ -82,7 +80,6 @@ abstract class DatabaseWebTestCase extends WebTestCase
             name: $name,
             type: $type,
             planningYear: $planningYear,
-            storageMode: $storageMode,
             carrierId: $carrierId,
         ));
     }

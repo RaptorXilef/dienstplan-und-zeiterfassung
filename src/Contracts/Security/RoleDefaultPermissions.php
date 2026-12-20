@@ -21,7 +21,7 @@ final readonly class RoleDefaultPermissions
                 Permission::CarrierManage,
                 Permission::FacilityView,
                 Permission::FacilityManageSettings,
-                Permission::FacilitySwitchStorageMode,
+                Permission::FacilityExportData,
                 Permission::AccountManageLeitung,
                 Permission::AccountManageFacilityUsers,
                 Permission::StaffViewPlanningData,
@@ -46,6 +46,7 @@ final readonly class RoleDefaultPermissions
 
             UserRole::Carrier => [
                 Permission::FacilityView,
+                Permission::FacilityExportData,
                 Permission::AccountManageLeitung,
                 Permission::AccountManageFacilityUsers,
                 Permission::StaffViewPlanningData,
@@ -60,7 +61,6 @@ final readonly class RoleDefaultPermissions
             UserRole::Leitung => [
                 Permission::FacilityView,
                 Permission::FacilityManageSettings,
-                Permission::FacilitySwitchStorageMode,
                 Permission::AccountManageFacilityUsers,
                 Permission::StaffViewPlanningData,
                 Permission::StaffViewSensitiveData,

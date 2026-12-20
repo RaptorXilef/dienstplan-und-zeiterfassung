@@ -16,7 +16,7 @@ enum Permission: string
     // Facility & Accounts (facility-scoped)
     case FacilityView = 'facility.view';
     case FacilityManageSettings = 'facility.manage_settings';
-    case FacilitySwitchStorageMode = 'facility.switch_storage_mode';
+    case FacilityExportData = 'facility.export_data';
     case AccountManageLeitung = 'account.manage_leitung';
     case AccountManageFacilityUsers = 'account.manage_facility_users';
 
@@ -58,7 +58,7 @@ enum Permission: string
             self::CarrierManage => 'Traeger verwalten',
             self::FacilityView => 'Einrichtung anzeigen',
             self::FacilityManageSettings => 'Einrichtungseinstellungen bearbeiten',
-            self::FacilitySwitchStorageMode => 'Speichermodus (DB / ZIP) wechseln',
+            self::FacilityExportData => 'Verschluesselten Datenexport erstellen',
             self::AccountManageLeitung => 'Leitungs-Konten verwalten',
             self::AccountManageFacilityUsers => 'Einrichtungs-Konten (Planer / MA) verwalten',
             self::StaffViewPlanningData => 'Mitarbeitende (Planungsdaten) einsehen',
@@ -88,11 +88,11 @@ enum Permission: string
             self::SystemManageSuperAdmins => 'Erlaubt das Anlegen, Bearbeiten, Loeschen und MFA-Zuruecksetzen von Superadmin-Konten sowie Systemwartung unter /admin/system.',
             self::SystemManagePermissionGroups => 'Erlaubt das Erstellen, Bearbeiten und Loeschen von wiederverwendbaren Berechtigungsgruppen fuer alle Rollen.',
             self::SystemViewAuditLog => 'Erlaubt die Einsicht in das unveraenderliche Sicherheits-Audit-Log (Login-/Konten-/MFA-/Wartungsereignisse).',
-            self::FacilityCreate => 'Erlaubt das Anlegen neuer Einrichtungen (Mandanten) inkl. Wahl von Typ, Traeger und Speichermodus.',
+            self::FacilityCreate => 'Erlaubt das Anlegen neuer Einrichtungen (Mandanten) inkl. Wahl von Typ und Traeger.',
             self::CarrierManage => 'Erlaubt das Verwalten von Traegern, Traegerkuerzeln, Zuordnungen und dynamischen Einrichtungstypen.',
             self::FacilityView => 'Grundrecht zum Oeffnen des Dashboards und der Basis-Ansicht einer zugewiesenen Einrichtung.',
             self::FacilityManageSettings => 'Erlaubt Aenderungen an Einrichtungsname, Typ, Planungsjahr, Pausenberechnung, Bereichen, Stempeluhr- und Antrags-Optionen.',
-            self::FacilitySwitchStorageMode => 'Erlaubt den Wechsel zwischen Datenbank-Modus und Datei-/ZIP-Modus inklusive Export/Import.',
+            self::FacilityExportData => 'Erlaubt den Download AES-256-passwortgeschuetzter ZIP-Datenexporte (Gesamtpaket, DSGVO-Einzelauskunft Art. 15/20, Jahreszusammenfassungen). Standardmaessig nur fuer Traeger/Administration aktiviert.',
             self::AccountManageLeitung => 'Erlaubt das Anlegen und Verwalten von Einrichtungsleitungs-Konten im jeweiligen Zustaendigkeitsbereich.',
             self::AccountManageFacilityUsers => 'Erlaubt das Anlegen, Bearbeiten, Deaktivieren und Loeschen von Dienstplaner- und Mitarbeiter-Konten der Einrichtung.',
             self::StaffViewPlanningData => 'Erlaubt die Einsicht in planungsrelevante Mitarbeiterdaten (Name, Bereich, Sollstunden, Qualifikation, Jugendlich).',

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Identity\UserAvatarLookupInterface;
@@ -200,7 +199,7 @@ final class KioskPunchController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
-        if ($facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+        if (!$facility->timeTrackingEnabled) {
             throw $this->createAccessDeniedException('Der Kiosk-Modus ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }
 

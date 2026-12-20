@@ -508,7 +508,7 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
     }
 
     /**
-     * Audit-safe upsert of overtime credits carried by a WorkspaceSnapshot (e.g. during DB <-> FileZip switches).
+     * Audit-safe upsert of overtime credits carried by a WorkspaceSnapshot.
      * Never silently hard-deletes existing overtime credit rows.
      */
     private function syncOvertimeCredits(string $facilityIdString, WorkspaceSnapshot $snapshot): void

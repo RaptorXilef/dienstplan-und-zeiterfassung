@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\SharedKernel\Infrastructure\Twig;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -58,8 +57,6 @@ final class FacilitySubnavExtension extends AbstractExtension
         }
 
         $subject = FacilityAccessSubject::fromSummary($facility);
-        $isDatabaseMode = $facility->storageMode === FacilityStorageMode::Database;
-        $isFileZipMode = $facility->storageMode === FacilityStorageMode::FileZip;
 
         $canViewFacility = $this->authorizationChecker->isGranted(Permission::FacilityView->value, $subject);
         $canEditSchedule = $this->authorizationChecker->isGranted(Permission::ScheduleEdit->value, $subject)
@@ -72,16 +69,15 @@ final class FacilitySubnavExtension extends AbstractExtension
                 $actor->highestRole() !== UserRole::Planer
                 || $this->authorizationChecker->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject)
             );
-        $timeTrackingAvailable = $facility->timeTrackingEnabled && $isDatabaseMode;
+        $timeTrackingAvailable = $facility->timeTrackingEnabled;
 
         return new FacilitySubnavContext(
             facilityId: $facility->id->toString(),
             dashboard: $canViewFacility,
             schedule: $canViewFacility,
             scheduleReleases: $canViewFacility && $canEditSchedule,
-            changes: $canViewFacility && $isDatabaseMode,
-            myEvents: $isDatabaseMode
-                && $this->authorizationChecker->isGranted(Permission::DayEventSubmitOwn->value, $subject),
+            changes: $canViewFacility,
+            myEvents: $this->authorizationChecker->isGranted(Permission::DayEventSubmitOwn->value, $subject),
             timeTracking: $timeTrackingAvailable && ($canClockOwn || $showTimeTrackingOverviewOnly),
             timeTrackingOverviewOnly: $timeTrackingAvailable && $showTimeTrackingOverviewOnly,
             overtimeCredits: $this->authorizationChecker->isGranted(Permission::OvertimeCreditManage->value, $subject),
@@ -95,11 +91,7 @@ final class FacilitySubnavExtension extends AbstractExtension
                 ),
             staff: $this->authorizationChecker->isGranted(Permission::StaffViewPlanningData->value, $subject)
                 || $this->authorizationChecker->isGranted(Permission::StaffViewSensitiveData->value, $subject),
-            workspace: $isFileZipMode
-                && (
-                    $this->authorizationChecker->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                    || $canEditSchedule
-                ),
+            export: $this->authorizationChecker->isGranted(Permission::FacilityExportData->value, $subject),
             accounts: $this->authorizationChecker->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
                 || $this->authorizationChecker->isGranted(Permission::AccountManageLeitung->value, $subject),
             settings: $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject),

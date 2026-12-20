@@ -6,7 +6,7 @@
     <section class="page-header">
         <div>
             <h1>{{ facility.name }}</h1>
-            <p class="text-muted">Einrichtungseinstellungen, Speichermodus und Bereiche</p>
+            <p class="text-muted">Einrichtungseinstellungen, Datenexport-Passwort und Bereiche</p>
         </div>
         {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
             <div class="card-actions">
@@ -244,11 +244,6 @@
                 <fieldset class="automation-fieldset">
                     <legend>Optionale Live-Stempeluhr &amp; Ist-Zeiterfassung</legend>
                     <div class="form-stack">
-                        {% if facility.storageMode.value == 'file_zip' %}
-                            <p class="text-muted">
-                                Hinweis: Im Datei-/ZIP-Modus ist die Live-Stempeluhr nicht verfuegbar, da gestempelte Zeiten und die unveraenderliche Revisionshistorie eine dauerhafte Server-Datenbank erfordern. Wechseln Sie zuerst in den Datenbank-Modus.
-                            </p>
-                        {% endif %}
                         <div class="label-with-tip">
                             <label class="checkbox-field">
                                 <input
@@ -257,14 +252,13 @@
                                     name="time_tracking_enabled"
                                     value="1"
                                     {% if facility.timeTrackingEnabled %}checked{% endif %}
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                                 Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)
                             </label>
                             {% include '_partials/_info_tip.html.twig' with {
                                 id: 'settings-tt-enabled',
                                 label: 'Live-Stempeluhr und Kiosk aktivieren',
-                                text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC). Nur im Datenbank-Modus moeglich.'
+                                text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC).'
                             } only %}
                         </div>
 
@@ -274,13 +268,12 @@
                                 {% include '_partials/_info_tip.html.twig' with {
                                     id: 'settings-overtime-source',
                                     label: 'Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
-                                    text: 'Standard bei aktiver Stempeluhr: "Gestempelte Ist-Zeiten (Stempeluhr)" nutzt reale Stempelzeiten fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden. "Geplante Dienstzeiten (Dienstplan)" rechnet weiter rein auf Basis des Dienstplans (inkl. Ist-Korrekturen). Bei deaktivierter Stempeluhr oder im Datei-/ZIP-Modus gilt immer der Dienstplan.'
+                                    text: 'Standard bei aktiver Stempeluhr: "Gestempelte Ist-Zeiten (Stempeluhr)" nutzt reale Stempelzeiten fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden. "Geplante Dienstzeiten (Dienstplan)" rechnet weiter rein auf Basis des Dienstplans (inkl. Ist-Korrekturen). Bei deaktivierter Stempeluhr gilt immer der Dienstplan.'
                                 } only %}
                             </label>
                             <select
                                 id="settings-overtime-source"
                                 name="overtime_calculation_source"
-                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                             >
                                 {% for source in overtimeCalculationSources %}
                                     <option value="{{ source.value }}" {% if facility.overtimeCalculationSource == source %}selected{% endif %}>
@@ -308,7 +301,6 @@
                                     max="60"
                                     required
                                     value="{{ facility.punchDeviationPromptThresholdMinutes }}"
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                             </div>
 
@@ -329,7 +321,6 @@
                                     max="30"
                                     required
                                     value="{{ facility.breakGracePeriodMinutes }}"
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                             </div>
                         </div>
@@ -352,7 +343,6 @@
                                     max="365"
                                     required
                                     value="{{ facility.alertWindowDays }}"
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                             </div>
 
@@ -373,7 +363,6 @@
                                     max="50"
                                     required
                                     value="{{ facility.breakWarningAlertThresholdCount }}"
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                             </div>
                         </div>
@@ -395,7 +384,6 @@
                                 max="1200"
                                 required
                                 value="{{ facility.spontaneousOvertimeAlertThresholdMinutes }}"
-                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                             >
                         </div>
 
@@ -412,7 +400,6 @@
                                 <select
                                     id="settings-kiosk-sort-order"
                                     name="kiosk_card_sort_order"
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                                     <option value="alphabetical" {% if facility.kioskCardSortOrder == 'alphabetical' %}selected{% endif %}>
                                         Alphabetisch nach Anzeigename (A-Z)
@@ -460,7 +447,6 @@
                                         min="1"
                                         max="3650"
                                         value="{{ facility.kioskPinRetentionDays ?? 30 }}"
-                                        {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                     >
                                     <label class="checkbox-field">
                                         <input
@@ -469,7 +455,6 @@
                                             type="checkbox"
                                             value="1"
                                             {% if facility.kioskPinRetentionDays is null %}checked{% endif %}
-                                            {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                         >
                                         Unbegrenzt speichern
                                     </label>
@@ -495,11 +480,10 @@
                                 pattern="[a-z0-9-]+"
                                 placeholder="z. B. kita-sonne oder 1042"
                                 value="{{ facility.kioskCode ?? '' }}"
-                                {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                             >
                         </div>
 
-                        {% if facility.storageMode.value == 'database' and facility.timeTrackingEnabled %}
+                        {% if facility.timeTrackingEnabled %}
                             {% set kioskUrl = url('app_kiosk_login', {facilityId: facility.idString}) %}
                             {% set kioskEntryUrl = url('app_kiosk_entry') %}
                             <div class="kiosk-info-box">
@@ -535,11 +519,6 @@
                 <fieldset class="automation-fieldset">
                     <legend>Antraege &amp; Mehrzeitabbau</legend>
                     <div class="form-stack">
-                        {% if facility.storageMode.value == 'file_zip' %}
-                            <p class="text-muted">
-                                Hinweis: Im Datei-/ZIP-Modus sind Self-Service-Antraege und automatische Genehmigungen nicht verfuegbar (erfordern den Datenbank-Modus). Der Krankmeldungs-Assistent bleibt nutzbar.
-                            </p>
-                        {% endif %}
                         <div class="label-with-tip">
                             <label class="checkbox-field">
                                 <input
@@ -548,7 +527,6 @@
                                     name="auto_approve_hourly_overtime_reduction"
                                     value="1"
                                     {% if facility.autoApproveHourlyOvertimeReduction %}checked{% endif %}
-                                    {% if facility.storageMode.value == 'file_zip' %}disabled{% endif %}
                                 >
                                 Stundenweisen Mehrzeitabbau automatisch genehmigen (solange kein Kontingent-Konflikt vorliegt)
                             </label>
@@ -567,39 +545,83 @@
             </form>
         </section>
 
-        {% if canSwitchStorageMode %}
-            <section class="card">
-                <h2 class="label-with-tip">
-                    <span>Speichermodus</span>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'settings-storage-mode',
-                        label: 'Speichermodus',
-                        text: 'Datenbank-Modus speichert alle operativen Daten auf dem Server und erlaubt Live-Stempeluhr, Antraege und Diensttausch. Datei-/ZIP-Modus speichert keine Personal- oder Plandaten dauerhaft auf dem Server; die Leitung arbeitet mit einer lokalen .zip-Arbeitsdatei. Beim Wechsel in den Datei-/ZIP-Modus werden DB-only-Funktionen automatisch deaktiviert.'
-                    } only %}
-                </h2>
-                <p class="text-muted">
-                    Aktiver Modus: <strong>{{ facility.storageMode.label }}</strong>.
-                    Fuer einen sicheren Moduswechsel inklusive ZIP-Export, Import oder optionalem Loeschen der DB-Daten nutzen Sie:
-                    <a href="{{ path('app_workspace_index', {id: facility.idString}) }}">Speichermodus wechseln / ZIP-Backup erstellen</a>.
-                </p>
-                <form method="post" action="{{ path('app_facility_switch_storage_mode', {id: facility.idString}) }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('facility_storage_mode_' ~ facility.idString) }}">
+        <section class="card">
+            <h2 class="label-with-tip">
+                <span>Export-ZIP-Passwort (AES-256)</span>
+                {% include '_partials/_info_tip.html.twig' with {
+                    id: 'settings-export-zip-password',
+                    label: 'Export-ZIP-Passwort',
+                    text: 'Schuetzt alle heruntergeladenen ZIP-Datenexporte dieser Einrichtung (Gesamtpaket & Jahreszusammenfassungen) mit AES-256-Verschluesselung. Ein hier hinterlegtes Einrichtungs-Passwort ueberschreibt das Traeger-Standard-Passwort. Fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20) wird aus Sicherheitsgruenden immer ein frisches Einmal-Passwort verlangt.'
+                } only %}
+            </h2>
+            <p class="text-muted">
+                Status:
+                <span class="badge {{ hasFacilityExportPassword or hasCarrierExportPassword ? '' : 'badge-muted' }}">
+                    {{ exportPasswordStatusLabel }}
+                </span>
+            </p>
+            <p class="text-muted">
+                {% if hasFacilityExportPassword %}
+                    Fuer diese Einrichtung ist ein eigenes Export-Passwort AES-256-GCM-verschluesselt hinterlegt. Das Passwort wird aus Sicherheitsgruenden niemals im Klartext angezeigt.
+                {% elseif hasCarrierExportPassword %}
+                    Es gilt aktuell das Standard-Export-Passwort des Traegers. Optional koennen Sie hier ein abweichendes Einrichtungs-Passwort festlegen.
+                {% else %}
+                    Es ist weder fuer diese Einrichtung noch fuer den Traeger ein Standard-Export-Passwort hinterlegt. Exporte sind ohne Passwort gesperrt (oder erfordern ein Einmal-Passwort beim Download).
+                {% endif %}
+            </p>
 
-                    <div class="form-field">
-                        <label for="settings-storage-mode">Ziel-Speichermodus</label>
-                        <select id="settings-storage-mode" name="storage_mode">
-                            {% for mode in storageModes %}
-                                <option value="{{ mode.value }}" {% if facility.storageMode == mode %}selected{% endif %}>{{ mode.label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
+            <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
+                <input type="hidden" name="action" value="set">
+                <input type="hidden" name="redirect_to" value="settings">
 
+                <div class="form-field">
+                    <label for="facility-export-password">
+                        {{ hasFacilityExportPassword ? 'Neues Einrichtungs-Export-Passwort' : 'Einrichtungs-Export-Passwort festlegen' }} (mind. {{ minExportPasswordLength }} Zeichen)
+                    </label>
+                    <input
+                        id="facility-export-password"
+                        name="export_password"
+                        type="password"
+                        required
+                        minlength="{{ minExportPasswordLength }}"
+                        autocomplete="new-password"
+                    >
+                </div>
+
+                <div class="form-field">
+                    <label for="facility-export-password-confirm">Passwort bestaetigen</label>
+                    <input
+                        id="facility-export-password-confirm"
+                        name="export_password_confirm"
+                        type="password"
+                        required
+                        minlength="{{ minExportPasswordLength }}"
+                        autocomplete="new-password"
+                    >
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">
+                        {{ hasFacilityExportPassword ? 'Passwort aendern' : 'Passwort speichern' }}
+                    </button>
+                    {% if canExportData %}
+                        <a class="btn btn-secondary" href="{{ path('app_facility_export_index', {facilityId: facility.idString}) }}">Zum Datenexport</a>
+                    {% endif %}
+                </div>
+            </form>
+
+            {% if hasFacilityExportPassword %}
+                <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
+                    <input type="hidden" name="action" value="clear">
+                    <input type="hidden" name="redirect_to" value="settings">
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Speichermodus uebernehmen</button>
+                        <button type="submit" class="btn btn-secondary">Einrichtungs-Passwort entfernen</button>
                     </div>
                 </form>
-            </section>
-        {% endif %}
+            {% endif %}
+        </section>
     </div>
 
     <section class="card">

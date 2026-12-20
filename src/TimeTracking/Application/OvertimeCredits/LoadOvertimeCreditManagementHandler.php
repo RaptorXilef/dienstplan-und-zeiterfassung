@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\OvertimeCredits;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -86,18 +85,6 @@ final readonly class LoadOvertimeCreditManagementHandler
             $areaNamesById[$area->id->toString()] = $area->name;
         }
 
-        $isFileZip = $facility->storageMode === FacilityStorageMode::FileZip;
-        $workspaceLoaded = !$isFileZip || $availableYears !== [];
-        $isDirty = false;
-        if ($isFileZip) {
-            foreach ($availableYears as $loadedYear) {
-                if ($this->workspaceRepository->isDirty($facility->id, $loadedYear)) {
-                    $isDirty = true;
-                    break;
-                }
-            }
-        }
-
         /** @var array<string, StaffMemberRecord> $staffById */
         $staffById = [];
         $yearsToInspect = array_values(array_unique([
@@ -110,7 +97,6 @@ final readonly class LoadOvertimeCreditManagementHandler
             if ($snapshot === null) {
                 continue;
             }
-            $workspaceLoaded = true;
             foreach ($snapshot->staffMembers as $member) {
                 $memberId = $member->id->toString();
                 $staffById[$memberId] ??= $member;
@@ -167,9 +153,6 @@ final readonly class LoadOvertimeCreditManagementHandler
         return new OvertimeCreditManagementView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
-            workspaceLoaded: $workspaceLoaded,
-            isDirty: $isDirty,
             selectedEndYear: $period->endYear,
             periodKey: $period->periodKey,
             periodDisplayLabel: $period->displayLabel,
@@ -186,7 +169,7 @@ final readonly class LoadOvertimeCreditManagementHandler
             activeTotalMinutes: $activeTotal->toInt(),
             activeTotalFormatted: $activeTotal->formatSigned(),
             activeTotalDecimal: $activeTotal->toDecimalHours(2),
-            timeTrackingEnabled: $facility->timeTrackingEnabled && $facility->storageMode === FacilityStorageMode::Database,
+            timeTrackingEnabled: $facility->timeTrackingEnabled,
         );
     }
 }

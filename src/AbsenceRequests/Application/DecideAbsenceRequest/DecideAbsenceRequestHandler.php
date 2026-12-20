@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Application\DecideAbsenceRequest;
 
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
-use App\AbsenceRequests\Application\AbsenceRequestsDatabaseRequiredException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
@@ -13,7 +12,6 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
@@ -42,10 +40,6 @@ final readonly class DecideAbsenceRequestHandler
 
         if (!$this->accessPolicy->canManageRequests($command->actor, $facility)) {
             throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Genehmigen oder Ablehnen von Antraegen.');
-        }
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new AbsenceRequestsDatabaseRequiredException('Die Antragsverwaltung erfordert den Datenbank-Modus dieser Einrichtung.');
         }
 
         $request = $this->absenceRequestRepository->findById($command->requestId);

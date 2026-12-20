@@ -8,7 +8,7 @@
             <div>
                 <h1>{{ timesheet.documentTitle }}: {{ timesheet.monthName }} {{ timesheet.year }}</h1>
                 <p class="text-muted">
-                    {{ timesheet.facilityName }} - {{ timesheet.storageMode.label }}
+                    {{ timesheet.facilityName }}
                     {% if timesheet.isCompletedMonth %}
                         <span class="badge">Abgeschlossener Monat</span>
                     {% else %}
@@ -34,27 +34,12 @@
             active_tab: 'reports',
         } only %}
 
-        {% if isFileZipMode and timesheet.workspaceLoaded and timesheet.isDirty %}
-            <div class="banner banner-warning no-print" role="status">
-                <div>
-                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um Aenderungen lokal zu sichern.
-                </div>
-                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: timesheet.facilityId, year: timesheet.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
-            </div>
-        {% endif %}
-
         {% if not timesheet.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>
                 <p class="text-muted">
-                    Fuer das Planungsjahr {{ timesheet.year }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                    Fuer das Planungsjahr {{ timesheet.year }} liegen aktuell noch keine Daten vor.
                 </p>
-                {% if canAccessWorkspace %}
-                    <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: timesheet.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                    </div>
-                {% endif %}
             </section>
         {% else %}
             <section class="card report-toolbar no-print" aria-label="Zeiterfassung Steuerung">

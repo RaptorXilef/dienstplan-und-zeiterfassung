@@ -227,6 +227,34 @@
             {% endif %}
 
             {% set currentDelegated = targetUser.delegatedPermissionValues %}
+            {% if leitungDelegatablePermissions is not empty %}
+                <fieldset class="form-field" data-role-section="leitung-delegations">
+                    <legend class="label-with-tip">
+                        <span>Delegierte Rechte fuer Einrichtungsleitung</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'account-edit-leitung-delegations',
+                            label: 'Delegierte Rechte fuer Einrichtungsleitung',
+                            text: 'Optionale Zusatzrechte fuer diese Einrichtungsleitung (z. B. AES-256-verschluesselter Datenexport), die standardmaessig Traegern und Admins vorbehalten sind.'
+                        } only %}
+                    </legend>
+                    <div class="checkbox-grid">
+                        {% for perm in leitungDelegatablePermissions %}
+                            <div class="label-with-tip">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                                    {{ perm.label }}
+                                </label>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'edit-leitung-perm-' ~ perm.value|replace({'.': '-'}),
+                                    label: perm.label,
+                                    text: perm.description
+                                } only %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+            {% endif %}
+
             {% if planerDelegatablePermissions is not empty %}
                 <fieldset class="form-field" data-role-section="planer-delegations">
                     <legend class="label-with-tip">

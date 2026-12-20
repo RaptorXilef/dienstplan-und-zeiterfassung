@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\ShiftPlanning;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -23,7 +22,7 @@ final class ScheduleAccessControlTest extends DatabaseWebTestCase
 {
     public function testAnonymousUserIsRedirectedToLogin(): void
     {
-        $facility = $this->createFacility('Kita Anon', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Anon', FacilityType::Kita, 2026);
 
         $this->client->request('GET', sprintf('/facilities/%s/schedule', $facility->getIdString()));
         self::assertResponseRedirects('/login');
@@ -37,8 +36,8 @@ final class ScheduleAccessControlTest extends DatabaseWebTestCase
 
     public function testCrossTenantUserGets403OnSchedulePreviewAndSave(): void
     {
-        $facilityA = $this->createFacility('Kita Mandant A', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita Mandant B', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita Mandant A', FacilityType::Kita, 2026);
+        $facilityB = $this->createFacility('Kita Mandant B', FacilityType::Kita, 2026);
 
         $leitungA = $this->createUser(
             email: 'leitung-tenant-a@example.test',
@@ -64,7 +63,7 @@ final class ScheduleAccessControlTest extends DatabaseWebTestCase
 
     public function testMitarbeiterGetsServerSidePrivacyFilteringAnd403OnEditEndpoints(): void
     {
-        $facility = $this->createFacility('Kita Datenschutz', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Datenschutz', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -150,7 +149,7 @@ final class ScheduleAccessControlTest extends DatabaseWebTestCase
 
     public function testAreaRestrictedPlanerGets403WhenSavingForbiddenAreaEmployee(): void
     {
-        $facility = $this->createFacility('Kita Planer Scope', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Planer Scope', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);

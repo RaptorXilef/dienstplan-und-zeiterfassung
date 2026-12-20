@@ -23,6 +23,7 @@ import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
 import { initMobileNav } from './ui/mobile-nav.ts';
+import { initFacilityExportForm } from './workspace/facility-export.ts';
 
 function initDialogs(): void {
   const openTriggers = document.querySelectorAll<HTMLElement>('[data-dialog-open]');
@@ -113,6 +114,10 @@ function initWorkspace(): void {
 
   for (const mailSettingsForm of document.querySelectorAll<HTMLFormElement>('[data-mail-settings-form]')) {
     initMailSettingsForm(mailSettingsForm);
+  }
+
+  for (const exportForm of document.querySelectorAll<HTMLFormElement>('[data-facility-export-form]')) {
+    initFacilityExportForm(exportForm);
   }
 }
 

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Automation;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -26,7 +25,7 @@ final class AutomationAccessControlTest extends DatabaseWebTestCase
 {
     public function testMitarbeiterGets403OnAutomationAndSeesNoCoveragePanelInSchedule(): void
     {
-        $facility = $this->createFacility('Kita MA Block', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita MA Block', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -80,8 +79,8 @@ final class AutomationAccessControlTest extends DatabaseWebTestCase
 
     public function testCrossTenantUserGets403OnOtherFacilityAutomation(): void
     {
-        $facilityA = $this->createFacility('Kita Tenant A', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita Tenant B', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita Tenant A', FacilityType::Kita, 2026);
+        $facilityB = $this->createFacility('Kita Tenant B', FacilityType::Kita, 2026);
 
         $leitungA = $this->createUser(
             email: 'leitung-auto-a@example.test',
@@ -101,7 +100,7 @@ final class AutomationAccessControlTest extends DatabaseWebTestCase
 
     public function testAreaRestrictedPlanerCannotModifyFacilityRulesAndTemplateApplyIsAreaScoped(): void
     {
-        $facility = $this->createFacility('Kita Planer Auto', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Planer Auto', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -184,7 +183,7 @@ final class AutomationAccessControlTest extends DatabaseWebTestCase
     public function testCarrierReadOnlyGets403OnWritesWhileAuthorizedCarrierSucceeds(): void
     {
         $carrier = $this->createCarrier('Traeger Automation');
-        $facility = $this->createFacility('Kita Traeger Auto', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
+        $facility = $this->createFacility('Kita Traeger Auto', FacilityType::Kita, 2026, $carrier->getId());
 
         $readOnlyCarrier = $this->createUser(
             email: 'carrier-ro-auto@example.test',

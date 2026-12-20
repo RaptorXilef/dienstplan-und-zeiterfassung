@@ -10,7 +10,7 @@
             <div>
                 <h1>Jahreswechsel-Assistent: {{ srcLabel }} -&gt; {{ tgtLabel }}</h1>
                 <p class="text-muted">
-                    {{ preview.facilityName }} - Stichtag {{ preview.cutoffDateLabel }} ({{ preview.sourcePeriodDisplayLabel ?: preview.sourceYear }} -&gt; {{ preview.targetPeriodDisplayLabel ?: preview.targetYear }}) - {{ preview.storageMode.label }}
+                    {{ preview.facilityName }} - Stichtag {{ preview.cutoffDateLabel }} ({{ preview.sourcePeriodDisplayLabel ?: preview.sourceYear }} -&gt; {{ preview.targetPeriodDisplayLabel ?: preview.targetYear }})
                 </p>
             </div>
             <div class="card-actions">
@@ -28,13 +28,8 @@
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>
                 <p class="text-muted">
-                    Fuer das Quelljahr {{ preview.sourceYear }} ist im Datei-/ZIP-Modus aktuell kein Arbeitsbereich geladen.
+                    Fuer das Quelljahr {{ preview.sourceYear }} liegen aktuell noch keine Daten vor.
                 </p>
-                {% if canAccessWorkspace %}
-                    <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: preview.facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                    </div>
-                {% endif %}
             </section>
         {% else %}
             <div class="banner" role="status">

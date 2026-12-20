@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -28,8 +27,8 @@ final class TimeTrackingAccessControlTest extends DatabaseWebTestCase
 {
     public function testMitarbeiterPlanerDelegationAndCrossTenantIsolation(): void
     {
-        $facilityA = $this->createFacility('Kita Alpha', planningYear: 2026, storageMode: FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita Beta', planningYear: 2026, storageMode: FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita Alpha', planningYear: 2026);
+        $facilityB = $this->createFacility('Kita Beta', planningYear: 2026);
 
         /** @var UpdateFacilitySettingsHandler $settingsHandler */
         $settingsHandler = static::getContainer()->get(UpdateFacilitySettingsHandler::class);

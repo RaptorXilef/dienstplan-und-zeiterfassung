@@ -64,7 +64,7 @@ Wichtige Hinweise zu den Variablen:
 - **`APP_TIMEZONE=Europe/Berlin`:** Setzt beim Booten des Symfony-Kernels verbindlich `date_default_timezone_set()` sowie `SystemClock` auf `Europe/Berlin`, sodass Dienstplaene, Live-Stempeluhr, Kiosk und Audit-Log auch dann exakt in deutscher Ortszeit arbeiten, wenn die IONOS-Standard-`php.ini` auf `UTC` steht.
 - **`TRUSTED_PROXIES=REMOTE_ADDR`:** Ermoeglicht korrekte HTTPS-Erkennung hinter dem IONOS-Reverse-Proxy, sodass `Strict-Transport-Security`, `cookie_secure: auto` und WebAuthn-Passkey-Origins (`https://...`) zuverlaessig funktionieren.
 - **`WEBAUTHN_RP_ID`:** Muss exakt zur produktiven Domain ohne Protokoll passen (z. B. `deine-domain.de`).
-- **`APP_ENCRYPTION_KEY`:** Verschluesselt TOTP-Secrets in der Datenbank. Schluessel sicher im Passwortmanager der Organisation ablegen; Aenderungen im laufenden Betrieb nur ueber `/admin/system` (Schluesselrotation mit `APP_ENCRYPTION_KEY_PREVIOUS`).
+- **`APP_ENCRYPTION_KEY`:** Verschluesselt TOTP-Secrets, Mail-Zugangsdaten und gespeicherte Traeger-/Einrichtungs-Export-ZIP-Passwoerter in der Datenbank (AES-256-GCM). Schluessel sicher im Passwortmanager der Organisation ablegen; Aenderungen im laufenden Betrieb nur ueber `/admin/system` (Schluesselrotation mit `APP_ENCRYPTION_KEY_PREVIOUS`).
 
 ---
 
@@ -127,15 +127,17 @@ Pruefe unmittelbar nach der Inbetriebnahme folgende Punkte:
 
 Ein verlaesslicher Betrieb mit realen Personal- und Arbeitszeitdaten erfordert klare Backup-Routinen:
 
-1. **Regelmaessige MariaDB-Backups (Datenbank-Modus `database`):**
-   - Im IONOS-Kundenpanel automatische taegliche Datenbanksicherungen pruefen und zusaetzlich vor jedem groesseren Release einen manuellen SQL-Dump (z. B. ueber phpMyAdmin / IONOS Backup) verschluesselt ablegen.
+1. **Regelmaessige Server-/Hoster-Datenbank-Backups (Primaere Wiederherstellungssicherung):**
+   - **IONOS Shared Hosting:** Im IONOS-Kundenpanel die automatischen taeglichen Datenbanksicherungen (MariaDB-Snapshots) pruefen und zusaetzlich vor jedem groesseren Release einen manuellen SQL-Dump (z. B. ueber phpMyAdmin / IONOS Backup) verschluesselt ausserhalb des Webservers ablegen.
+   - **VPS / Managed Server (mit SSH-Zugang):** Automatisierten taeglichen `mysqldump --single-transaction --routines --triggers` per Cron-Job einrichten, den Dump unmittelbar vor der Ablage symmetrisch/asymmetrisch verschluesseln (z. B. `age` oder `gpg`) und nach dem 3-2-1-Prinzip als verschluesseltes Offsite-Backup (z. B. S3/Object Storage oder zweiter Backup-Server mit Aufbewahrungsrotation) sichern.
    - Einmal pro Quartal eine Test-Wiederherstellung in einer separaten Testdatenbank verifizieren.
 2. **Sichere Aufbewahrung von `APP_ENCRYPTION_KEY` & `.env.prod.local`:**
    - Bewahre `APP_ENCRYPTION_KEY` und `APP_SECRET` getrennt vom Datenbank-Backup in einem gesicherten Passwortmanager auf.
-   - Ohne `APP_ENCRYPTION_KEY` koennen verschluesselte TOTP-Secrets nach einer Wiederherstellung nicht entschluesselt werden (in diesem Fall waere ein Reset ueber `/admin/system` bzw. CLI notwendig).
-3. **Lokale `.zip`-Sicherungen fuer `file_zip`-Einrichtungen:**
-   - Einrichtungen im Datei-/Session-Modus (`file_zip`) speichern bewusst keine operativen Mitarbeiter- oder Plandaten in der Server-Datenbank.
-   - Die Einrichtungsleitung exportiert am Ende jeder Bearbeitungssitzung die versionierte `.zip`-Arbeitsdatei und sichert diese lokal bzw. im verschluesselten Kita-Ordner (inkl. Generationen-Sicherung, z. B. pro Woche/Monat).
+   - Ohne `APP_ENCRYPTION_KEY` koennen verschluesselte TOTP-Secrets, Mail-Zugangsdaten und hinterlegte Export-ZIP-Passwoerter nach einer Wiederherstellung nicht entschluesselt werden (in diesem Fall waere ein Reset ueber `/admin/system` bzw. eine Neukonfiguration notwendig).
+3. **Ergaenzende AES-256-ZIP-Datenexporte auf Einrichtungsebene (`/facilities/{facilityId}/export`):**
+   - Zusaetzlich zum vollstaendigen Datenbank-Backup koennen berechtigte Rollen (standardmaessig Superadmin, Admin und Traeger; optional delegierte Leitungen mit `facility.export_data`) jederzeit passwortgeschuetzte **AES-256-ZIP-Exporte** (Gesamtpaket Einrichtung, Einzelmitarbeiter-DSGVO-Auskunft Art. 15/20 mit Einmal-Passwort-Zwang, Jahreszusammenfassungen) herunterladen.
+   - Traeger koennen unter `/carriers/{id}/export-password` ein zentrales Standard-Export-Passwort (mind. 12 Zeichen) hinterlegen; einzelne Einrichtungen koennen dieses unter `/facilities/{id}/settings` optional ueberschreiben. Ohne hinterlegtes Passwort erzwingt die Anwendung Fail-Closed ein Einmal-Passwort.
+   - Wichtig: Diese ZIP-Exporte dienen der fachlichen Archivierung, Pruefung und DSGVO-Auskunft und enthalten bewusst **keine** Zugangsdaten/Secrets (Passwort-Hashes, MFA, Passkeys, Mail-Keys) - fuer ein vollstaendiges Disaster-Recovery bleibt das regelmaessige MariaDB-Backup (Punkt 1) massgeblich.
 4. **Wiederherstellung im Notfall:**
    - Code-Stand ueber das letzte bekannte GitHub-Release neu ausrollen (`workflow_dispatch` in `release.yml`).
    - MariaDB-Backup einspielen und `.env.prod.local` (inkl. passendem `APP_ENCRYPTION_KEY`) pruefen.

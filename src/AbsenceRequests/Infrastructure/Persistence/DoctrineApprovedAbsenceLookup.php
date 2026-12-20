@@ -11,7 +11,6 @@ use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\Contracts\AbsenceRequests\ApprovedAbsenceBadge;
 use App\Contracts\AbsenceRequests\ApprovedAbsenceLookupInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLookupInterface
@@ -26,7 +25,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
     public function findForWeek(FacilityId $facilityId, string $mondayIso, string $fridayIso): array
     {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
-        if ($facility === null || $facility->storageMode !== FacilityStorageMode::Database) {
+        if ($facility === null) {
             return [];
         }
 

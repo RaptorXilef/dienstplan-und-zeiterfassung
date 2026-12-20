@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
@@ -68,7 +67,6 @@ final class SchedulePublishEmailScopeWorkflowTest extends DatabaseWebTestCase
             name: 'Kita Scope Test',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
             carrierId: $carrier->getId(),
         );
         $areaAId = AreaId::fromString(Uuid::v7()->toRfc4122());

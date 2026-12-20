@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
@@ -1118,7 +1117,6 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             name: $name,
             type: FacilityType::Kita,
             planningYear: 2027,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var UpdateFacilitySettingsHandler $updateHandler */

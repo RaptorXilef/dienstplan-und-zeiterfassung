@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Facility\Infrastructure\Http;
 
+use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Facility\Application\FacilityNotFoundException;
 use App\Facility\Application\ManageCarriers\AssignFacilityCarrierCommand;
 use App\Facility\Application\ManageCarriers\AssignFacilityCarrierHandler;
@@ -13,15 +15,18 @@ use App\Facility\Application\ManageCarriers\CreateCarrierCommand;
 use App\Facility\Application\ManageCarriers\CreateCarrierHandler;
 use App\Facility\Application\ManageCarriers\RenameCarrierCommand;
 use App\Facility\Application\ManageCarriers\RenameCarrierHandler;
+use App\Facility\Application\ManageExportPassword\UpdateCarrierExportPasswordHandler;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
+use App\SharedKernel\Domain\Security\ExportPasswordPolicy;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
@@ -29,11 +34,13 @@ use Symfony\Component\Routing\Attribute\Route;
 final class CarrierController extends AbstractController
 {
     public function __construct(
+        private readonly CurrentActorProviderInterface $actorProvider,
         private readonly CarrierRepositoryInterface $carrierRepository,
         private readonly FacilityRepositoryInterface $facilityRepository,
         private readonly CreateCarrierHandler $createCarrierHandler,
         private readonly RenameCarrierHandler $renameCarrierHandler,
         private readonly AssignFacilityCarrierHandler $assignFacilityCarrierHandler,
+        private readonly UpdateCarrierExportPasswordHandler $updateCarrierExportPasswordHandler,
     ) {
     }
 
@@ -183,6 +190,75 @@ final class CarrierController extends AbstractController
         }
 
         return $this->redirectToRoute('app_carrier_index');
+    }
+
+    #[Route('/carriers/{id}/export-password', name: 'app_carrier_export_password_index', methods: ['GET'])]
+    public function exportPasswordIndex(string $id): Response
+    {
+        $carrierId = $this->parseCarrierId($id);
+        $this->assertCanManageCarrierExportPassword($carrierId);
+
+        $carrier = $this->carrierRepository->findById($carrierId);
+        if ($carrier === null) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        }
+
+        return $this->render('facility/carrier_export_password.html.twig', [
+            'carrier' => $carrier,
+            'minPasswordLength' => ExportPasswordPolicy::MIN_LENGTH,
+            'canManageCarriers' => $this->isGranted(Permission::CarrierManage->value),
+        ]);
+    }
+
+    #[Route('/carriers/{id}/export-password', name: 'app_carrier_export_password_update', methods: ['POST'])]
+    public function updateExportPassword(string $id, Request $request): Response
+    {
+        $carrierId = $this->parseCarrierId($id);
+        $this->assertCanManageCarrierExportPassword($carrierId);
+        $this->assertValidCsrfToken('carrier_export_password_'.$carrierId->toString(), $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $action = trim($request->request->getString('action', 'set'));
+        $redirectTo = trim($request->request->getString('redirect_to', ''));
+
+        try {
+            if ($action === 'clear') {
+                $this->updateCarrierExportPasswordHandler->clearPassword($carrierId, $actor);
+                $this->addFlash('success', 'Traeger-Export-Passwort wurde entfernt.');
+            } else {
+                $this->updateCarrierExportPasswordHandler->setPassword(
+                    carrierId: $carrierId,
+                    rawPassword: $request->request->getString('export_password'),
+                    rawConfirmation: $request->request->getString('export_password_confirm'),
+                    actor: $actor,
+                );
+                $this->addFlash('success', 'Traeger-Export-Passwort wurde verschluesselt gespeichert.');
+            }
+        } catch (CarrierNotFoundException) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        if ($redirectTo === 'carriers' && $this->isGranted(Permission::CarrierManage->value)) {
+            return $this->redirectToRoute('app_carrier_index');
+        }
+
+        return $this->redirectToRoute('app_carrier_export_password_index', ['id' => $carrierId->toString()]);
+    }
+
+    private function assertCanManageCarrierExportPassword(CarrierId $carrierId): void
+    {
+        if ($this->isGranted(Permission::CarrierManage->value)) {
+            return;
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if ($actor->highestRole() === UserRole::Carrier && $actor->carrierId()?->equals($carrierId) === true) {
+            return;
+        }
+
+        throw new AccessDeniedHttpException('Keine Berechtigung zum Verwalten des Traeger-Export-Passworts.');
     }
 
     private function parseCarrierCutoffDate(Request $request): AnnualCutoffDate

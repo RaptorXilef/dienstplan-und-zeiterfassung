@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional\WorkspaceStorage;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -24,8 +23,8 @@ final class DatabaseWorkspaceAdapterTest extends DatabaseWebTestCase
 {
     public function testSaveLoadUpdateDeleteRoundtripAndTenantIsolation(): void
     {
-        $facilityA = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Hort Beta', FacilityType::Hort, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026);
+        $facilityB = $this->createFacility('Hort Beta', FacilityType::Hort, 2026);
 
         /** @var DatabaseWorkspaceAdapter $adapter */
         $adapter = static::getContainer()->get(DatabaseWorkspaceAdapter::class);

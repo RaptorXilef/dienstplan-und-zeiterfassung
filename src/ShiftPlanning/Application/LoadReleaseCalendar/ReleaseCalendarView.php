@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application\LoadReleaseCalendar;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 
 final readonly class ReleaseCalendarView
@@ -16,7 +15,6 @@ final readonly class ReleaseCalendarView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
         public int $year,
         public int $weeksInYear,
         public array $availableYears,

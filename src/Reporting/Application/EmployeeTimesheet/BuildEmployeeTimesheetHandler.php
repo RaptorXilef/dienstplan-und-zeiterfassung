@@ -100,7 +100,6 @@ final readonly class BuildEmployeeTimesheetHandler
             return new EmployeeTimesheetView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 workspaceLoaded: false,
                 isDirty: false,
                 staffId: $query->staffId->toString(),
@@ -380,7 +379,6 @@ final readonly class BuildEmployeeTimesheetHandler
         return new EmployeeTimesheetView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             workspaceLoaded: true,
             isDirty: $isDirty,
             staffId: $employee->staff->id->toString(),

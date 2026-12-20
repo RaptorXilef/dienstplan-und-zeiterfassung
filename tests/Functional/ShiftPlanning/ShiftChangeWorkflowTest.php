@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\ShiftPlanning;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -31,7 +30,7 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
 {
     public function testShiftSwapAgreedByBothEmployeesAppliesAutomaticallyWithNonBlockingCoverageWarning(): void
     {
-        $facility = $this->createFacility('Kita Tausch Konsens', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Tausch Konsens', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -147,7 +146,7 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
 
     public function testShiftSwapConfirmedDirectlyByPlanner(): void
     {
-        $facility = $this->createFacility('Kita Tausch Planer', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Tausch Planer', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -199,7 +198,7 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
 
     public function testSickCoverageAndShiftExtensionKeepSickEntryUntouchedAndProtectPrivacy(): void
     {
-        $facility = $this->createFacility('Kita Vertretung', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Vertretung', FacilityType::Kita, 2026);
 
         /** @var CreateStaffMemberHandler $createStaff */
         $createStaff = static::getContainer()->get(CreateStaffMemberHandler::class);
@@ -286,8 +285,8 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
 
     public function testAccessControlEnforcesCrossTenantPartnerIdentityAndAreaRestrictedPlaner(): void
     {
-        $facilityA = $this->createFacility('Kita ACL A', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $facilityB = $this->createFacility('Kita ACL B', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita ACL A', FacilityType::Kita, 2026);
+        $facilityB = $this->createFacility('Kita ACL B', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -346,17 +345,6 @@ final class ShiftChangeWorkflowTest extends DatabaseWebTestCase
             '_token' => $approveToken,
         ]);
         self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
-    }
-
-    public function testFileZipModeShowsDatabaseRequiredNoticeOnChangesPage(): void
-    {
-        $facility = $this->createFacility('Kita FileZip Changes', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-        $leitung = $this->createUser('leitung-zip-chg@example.test', 'Leitung ZIP', 'PasswordZipChg1!', UserRole::Leitung, $facility->getId());
-
-        $this->client->loginUser($leitung);
-        $this->client->request('GET', sprintf('/facilities/%s/schedule/changes', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Datenbank-Modus erforderlich');
     }
 
     private function generateCsrfTokenForSession(string $tokenId): string

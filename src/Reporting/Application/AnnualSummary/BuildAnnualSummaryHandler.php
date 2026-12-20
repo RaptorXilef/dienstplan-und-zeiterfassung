@@ -76,7 +76,6 @@ final readonly class BuildAnnualSummaryHandler
             return new AnnualSummaryView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 workspaceLoaded: false,
                 isDirty: false,
                 year: $query->year,
@@ -201,7 +200,6 @@ final readonly class BuildAnnualSummaryHandler
         return new AnnualSummaryView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             workspaceLoaded: true,
             isDirty: $isDirty,
             year: $query->year,

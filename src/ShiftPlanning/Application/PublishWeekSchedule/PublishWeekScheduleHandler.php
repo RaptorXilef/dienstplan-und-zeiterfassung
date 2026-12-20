@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\PublishWeekSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
@@ -52,10 +51,6 @@ final readonly class PublishWeekScheduleHandler
         $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
         if ($facility === null) {
             throw ScheduleFacilityNotFoundException::forId($command->facilityId);
-        }
-
-        if ($facility->storageMode !== FacilityStorageMode::Database) {
-            throw new ScheduleInputValidationException('Die Funktion "Freigeben & Benachrichtigen" ist nur im Datenbank-Modus verfuegbar.');
         }
 
         $publishNote = $command->publishNote !== null ? trim($command->publishNote) : null;

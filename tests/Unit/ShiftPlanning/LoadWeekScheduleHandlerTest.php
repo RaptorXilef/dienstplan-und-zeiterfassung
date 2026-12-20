@@ -7,7 +7,6 @@ namespace App\Tests\Unit\ShiftPlanning;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -299,10 +298,10 @@ final class LoadWeekScheduleHandlerTest extends TestCase
         self::assertSame($staffOtherId->toString(), $filteredView->rows[0]->staffId);
     }
 
-    public function testUnloadedFileZipWorkspaceReturnsCleanUnloadedState(): void
+    public function testUnloadedWorkspaceReturnsCleanUnloadedState(): void
     {
         $facilityId = FacilityId::fromString('01955c60-0000-7000-8000-000000000003');
-        $facility = $this->createFacilitySummary($facilityId, FacilityStorageMode::FileZip);
+        $facility = $this->createFacilitySummary($facilityId);
 
         $handler = new LoadWeekScheduleHandler(
             $this->createFacilityDirectory($facility, []),
@@ -317,14 +316,12 @@ final class LoadWeekScheduleHandlerTest extends TestCase
 
     private function createFacilitySummary(
         FacilityId $facilityId,
-        FacilityStorageMode $storageMode = FacilityStorageMode::Database,
     ): FacilitySummary {
         return new FacilitySummary(
             id: $facilityId,
             name: 'Kita Test',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: $storageMode,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
             defaultViewDetailLevel: 3,
             keywordColorGroups: [

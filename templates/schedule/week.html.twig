@@ -21,7 +21,6 @@
         data-facility-id="{{ schedule.facilityId }}"
         data-year="{{ schedule.year }}"
         data-week="{{ schedule.weekNumber }}"
-        data-storage-mode="{{ schedule.storageMode.value }}"
         data-selected-area-id="{{ schedule.selectedAreaId ?? '' }}"
         data-detail-level="{{ schedule.detailLevel }}"
         data-show-weekend="{{ schedule.showWeekend ? '1' : '0' }}"
@@ -45,7 +44,7 @@
             <div>
                 <h1>Wochenplan: {{ schedule.facilityName }}</h1>
                 <p class="text-muted">
-                    KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }}) - {{ schedule.storageMode.label }}
+                    KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
                 </p>
                 {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
                     <div class="schedule-publication-bar">
@@ -86,37 +85,14 @@
             active_tab: 'schedule',
         } only %}
 
-        {% if isFileZipMode and schedule.workspaceLoaded %}
-            <div
-                class="banner banner-warning"
-                role="status"
-                data-dirty-banner
-                {% if not schedule.isDirty %}hidden{% endif %}
-            >
-                <div>
-                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um den Stand lokal zu sichern.
-                </div>
-                <div class="inline-form">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: schedule.facilityId, year: schedule.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
-                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: schedule.facilityId, year: schedule.year}) }}">Zum Arbeitsbereich</a>
-                </div>
-            </div>
-        {% endif %}
-
         <div class="schedule-toast-region" data-toast-region role="status" aria-live="polite"></div>
 
         {% if not schedule.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>
                 <p class="text-muted">
-                    Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ schedule.year }} ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+                    Fuer das Planungsjahr {{ schedule.year }} liegen aktuell noch keine Daten vor.
                 </p>
-                {% if canAccessWorkspace %}
-                    <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: schedule.facilityId, year: schedule.year}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                    </div>
-                {% endif %}
             </section>
         {% else %}
             <section class="schedule-toolbar" aria-label="Wochenplan-Steuerung">
@@ -242,12 +218,8 @@
                 {% if schedule.canEditAny %}
                     <div class="schedule-toolbar-row schedule-save-release-row" data-toolbar-save-release-row role="group" aria-label="Speichern und Freigeben">
                         <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
-                        {% if not isFileZipMode %}
-                            <button type="button" class="btn btn-secondary" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
-                            <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
-                        {% else %}
-                            <button type="button" class="btn btn-secondary" disabled title="Nur im Datenbank-Modus verfuegbar">Freigeben &amp; Benachrichtigen</button>
-                        {% endif %}
+                        <button type="button" class="btn btn-secondary" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
+                        <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
                         <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
                     </div>
 
@@ -1290,69 +1262,67 @@
             </div>
         </dialog>
 
-        {% if not isFileZipMode %}
-            <dialog id="schedule-publish-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-publish-title">
-                <h2 id="schedule-publish-title">Dienstplan KW {{ schedule.weekNumber }}/{{ schedule.year }} freigeben &amp; benachrichtigen</h2>
-                <div class="alert alert-warning" role="alert" data-publish-unsaved-warning hidden>
-                    Es gibt noch ungespeicherte Aenderungen in der Tabelle. Bitte klicken Sie zuerst auf "Woche speichern", damit alle Mitarbeitenden den aktuellen Stand erhalten.
+        <dialog id="schedule-publish-dialog" class="app-dialog schedule-dialog" aria-labelledby="schedule-publish-title">
+            <h2 id="schedule-publish-title">Dienstplan KW {{ schedule.weekNumber }}/{{ schedule.year }} freigeben &amp; benachrichtigen</h2>
+            <div class="alert alert-warning" role="alert" data-publish-unsaved-warning hidden>
+                Es gibt noch ungespeicherte Aenderungen in der Tabelle. Bitte klicken Sie zuerst auf "Woche speichern", damit alle Mitarbeitenden den aktuellen Stand erhalten.
+            </div>
+            <div
+                class="banner banner-info"
+                role="status"
+                data-publish-already-released-notice
+                {% if schedule.publicationStatus.value != 'published' %}hidden{% endif %}
+            >
+                Aktueller Stand bereits freigegeben{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}. Ohne neue Aenderungen werden keine doppelten Benachrichtigungen versendet, ausser Sie waehlen unten explizit "Erneut senden".
+            </div>
+            <p data-publish-dialog-scope-hint>
+                <span class="badge">{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
+            </p>
+            <p class="text-muted">
+                Beim ersten Freigeben erhalten alle aktiven verknuepften Mitarbeitenden eine Benachrichtigung in der Glocke. Bei erneuter Freigabe nach Aenderungen werden geaenderte Dienste gezielt mit Tagesvergleich benachrichtigt.
+                {% if schedule.schedulePublishEmailScope.value == 'own_only' %}
+                    Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt zusaetzlich ausschliesslich seine eigenen Dienstzeiten als 1-zu-1-Einzel-E-Mail.
+                {% elseif schedule.schedulePublishEmailScope.value == 'own_area' %}
+                    Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt seine eigenen Dienstzeiten sowie eine kompakte, DSGVO-anonymisierte Uebersicht des eigenen Bereichs / der eigenen Etage (Kolleginnen nur mit Kurznamen, alle Abwesenheiten neutral als "Abwesend", keine Salden oder privaten Notizen) als strikte 1-zu-1-Einzel-E-Mail.
+                {% else %}
+                    Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt seine eigenen Dienstzeiten sowie eine nach Bereichen gruppierte, DSGVO-anonymisierte Uebersicht der gesamten Einrichtung (Kolleginnen nur mit Kurznamen, alle Abwesenheiten neutral als "Abwesend", keine Salden oder privaten Notizen) als strikte 1-zu-1-Einzel-E-Mail.
+                {% endif %}
+            </p>
+            <form
+                method="post"
+                action="{{ path('app_schedule_publish', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+                class="form-stack"
+            >
+                <input type="hidden" name="_token" value="{{ csrf_token(publishCsrfTokenId) }}">
+                <input type="hidden" name="area" value="{{ schedule.selectedAreaId ?? '' }}">
+                <input type="hidden" name="detail" value="{{ schedule.detailLevel }}">
+
+                <div class="form-field">
+                    <label for="schedule-publish-note">Kurze Nachricht an das Team (optional, max. 300 Zeichen)</label>
+                    <textarea
+                        id="schedule-publish-note"
+                        name="publish_note"
+                        rows="3"
+                        maxlength="300"
+                        placeholder="z. B. Bitte Dienstzeiten pruefen - Teammeeting am Mittwoch um 14:00 Uhr."
+                    ></textarea>
                 </div>
-                <div
-                    class="banner banner-info"
-                    role="status"
-                    data-publish-already-released-notice
+
+                <label
+                    class="checkbox-field"
+                    data-publish-force-resend-wrap
                     {% if schedule.publicationStatus.value != 'published' %}hidden{% endif %}
                 >
-                    Aktueller Stand bereits freigegeben{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}. Ohne neue Aenderungen werden keine doppelten Benachrichtigungen versendet, ausser Sie waehlen unten explizit "Erneut senden".
+                    <input type="checkbox" name="force_resend" value="1" data-publish-force-resend>
+                    <span>Erneut an alle senden (aktueller Stand ist bereits freigegeben)</span>
+                </label>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Jetzt freigeben &amp; benachrichtigen</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
                 </div>
-                <p data-publish-dialog-scope-hint>
-                    <span class="badge">{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
-                </p>
-                <p class="text-muted">
-                    Beim ersten Freigeben erhalten alle aktiven verknuepften Mitarbeitenden eine Benachrichtigung in der Glocke. Bei erneuter Freigabe nach Aenderungen werden geaenderte Dienste gezielt mit Tagesvergleich benachrichtigt.
-                    {% if schedule.schedulePublishEmailScope.value == 'own_only' %}
-                        Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt zusaetzlich ausschliesslich seine eigenen Dienstzeiten als 1-zu-1-Einzel-E-Mail.
-                    {% elseif schedule.schedulePublishEmailScope.value == 'own_area' %}
-                        Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt seine eigenen Dienstzeiten sowie eine kompakte, DSGVO-anonymisierte Uebersicht des eigenen Bereichs / der eigenen Etage (Kolleginnen nur mit Kurznamen, alle Abwesenheiten neutral als "Abwesend", keine Salden oder privaten Notizen) als strikte 1-zu-1-Einzel-E-Mail.
-                    {% else %}
-                        Wer den persoenlichen Dienstplan-Versand unter Mein Konto &gt; Sicherheit aktiviert hat, erhaelt seine eigenen Dienstzeiten sowie eine nach Bereichen gruppierte, DSGVO-anonymisierte Uebersicht der gesamten Einrichtung (Kolleginnen nur mit Kurznamen, alle Abwesenheiten neutral als "Abwesend", keine Salden oder privaten Notizen) als strikte 1-zu-1-Einzel-E-Mail.
-                    {% endif %}
-                </p>
-                <form
-                    method="post"
-                    action="{{ path('app_schedule_publish', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
-                    class="form-stack"
-                >
-                    <input type="hidden" name="_token" value="{{ csrf_token(publishCsrfTokenId) }}">
-                    <input type="hidden" name="area" value="{{ schedule.selectedAreaId ?? '' }}">
-                    <input type="hidden" name="detail" value="{{ schedule.detailLevel }}">
-
-                    <div class="form-field">
-                        <label for="schedule-publish-note">Kurze Nachricht an das Team (optional, max. 300 Zeichen)</label>
-                        <textarea
-                            id="schedule-publish-note"
-                            name="publish_note"
-                            rows="3"
-                            maxlength="300"
-                            placeholder="z. B. Bitte Dienstzeiten pruefen - Teammeeting am Mittwoch um 14:00 Uhr."
-                        ></textarea>
-                    </div>
-
-                    <label
-                        class="checkbox-field"
-                        data-publish-force-resend-wrap
-                        {% if schedule.publicationStatus.value != 'published' %}hidden{% endif %}
-                    >
-                        <input type="checkbox" name="force_resend" value="1" data-publish-force-resend>
-                        <span>Erneut an alle senden (aktueller Stand ist bereits freigegeben)</span>
-                    </label>
-
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Jetzt freigeben &amp; benachrichtigen</button>
-                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                    </div>
-                </form>
-            </dialog>
-        {% endif %}
+            </form>
+        </dialog>
     {% endif %}
 
     {% if canUseDirectShiftActions %}

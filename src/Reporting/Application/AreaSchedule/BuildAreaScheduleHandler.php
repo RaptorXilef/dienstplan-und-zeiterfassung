@@ -109,7 +109,6 @@ final readonly class BuildAreaScheduleHandler
             return new AreaScheduleView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 workspaceLoaded: false,
                 isDirty: false,
                 year: $isoWeek->year,
@@ -155,7 +154,6 @@ final readonly class BuildAreaScheduleHandler
             return new AreaScheduleView(
                 facilityId: $facility->id->toString(),
                 facilityName: $facility->name,
-                storageMode: $facility->storageMode,
                 workspaceLoaded: true,
                 isDirty: $isDirty,
                 year: $isoWeek->year,
@@ -290,7 +288,6 @@ final readonly class BuildAreaScheduleHandler
         return new AreaScheduleView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
-            storageMode: $facility->storageMode,
             workspaceLoaded: true,
             isDirty: $isDirty,
             year: $isoWeek->year,

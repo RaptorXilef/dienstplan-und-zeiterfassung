@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Facility;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Facility\Application\KeywordColorDefaults;
 use App\Facility\Infrastructure\Persistence\Entity\FacilityAreaEntity;
@@ -28,13 +27,13 @@ final class FacilityEntityTest extends TestCase
         self::assertSame('Kita Sonnenschein', $facility->getName());
         self::assertSame('kita', $facility->getType());
         self::assertSame(2026, $facility->getPlanningYear());
-        self::assertSame(FacilityStorageMode::Database, $facility->getStorageMode());
+        self::assertNull($facility->getExportZipPasswordEncrypted());
         self::assertSame(BreakCalculationSetting::MinuteExact->value, $facility->getBreakCalculationMode());
         self::assertSame(3, $facility->getDefaultViewDetailLevel());
         self::assertCount(4, $facility->getKeywordColorGroups());
     }
 
-    public function testUpdateSettingsAndSwitchStorageMode(): void
+    public function testUpdateSettingsAndExportPassword(): void
     {
         $facility = new FacilityEntity(
             id: FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000001'),
@@ -50,14 +49,14 @@ final class FacilityEntityTest extends TestCase
             breakCalculationMode: BreakCalculationSetting::FullDeduction->value,
             defaultViewDetailLevel: 6,
         );
-        $facility->switchStorageMode(FacilityStorageMode::FileZip);
+        $facility->setExportZipPasswordEncrypted('v2:encrypted_export_pw');
 
         self::assertSame('Hort Nord', $facility->getName());
         self::assertSame('hort', $facility->getType());
         self::assertSame(2027, $facility->getPlanningYear());
         self::assertSame(BreakCalculationSetting::FullDeduction->value, $facility->getBreakCalculationMode());
         self::assertSame(6, $facility->getDefaultViewDetailLevel());
-        self::assertSame(FacilityStorageMode::FileZip, $facility->getStorageMode());
+        self::assertSame('v2:encrypted_export_pw', $facility->getExportZipPasswordEncrypted());
     }
 
     public function testAreaLifecycleAddRenameReorderDelete(): void

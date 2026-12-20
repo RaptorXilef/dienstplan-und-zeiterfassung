@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Notifications\MailRecipientLookupInterface;
@@ -182,7 +181,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
 
     public function testThreeWayPlannerModelSubnavTimesheetAndKioskAccess(): void
     {
-        $facility = $this->createFacility('Kita 3-Wege Planer', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita 3-Wege Planer', FacilityType::Kita, 2026);
         $this->enableTimeTracking($facility->getId());
 
         $linkedStaffId = StaffId::fromString('019b1000-0000-7000-8000-00000000cc01');
@@ -360,7 +359,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         $clock = static::getContainer()->get(MutableClock::class);
         $clock->setNow(new \DateTimeImmutable('2026-12-31 08:30:00', $tz));
 
-        $facility = $this->createFacility('Kita Offboarding', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Offboarding', FacilityType::Kita, 2026);
         $this->enableTimeTracking($facility->getId());
 
         $staffId = StaffId::fromString('019b1000-0000-7000-8000-00000000dd01');

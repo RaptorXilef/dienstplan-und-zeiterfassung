@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace App\TimeTracking\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Security\CurrentActorProviderInterface;
-use App\Contracts\Security\FacilityAccessSubject;
-use App\Contracts\Security\Permission;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -64,16 +61,10 @@ final class OvertimeCreditController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
-        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
-        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
-
         return $this->render('time_tracking/overtime_credits.html.twig', [
             'view' => $view,
             'grantCsrfTokenId' => 'overtime_credit_grant_'.$view->facilityId,
             'revokeCsrfTokenId' => 'overtime_credit_revoke_'.$view->facilityId,
-            'isFileZipMode' => $view->storageMode === FacilityStorageMode::FileZip,
-            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
         ]);
     }
 

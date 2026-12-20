@@ -19,7 +19,8 @@ Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach.
     - Ueber die Checkbox **"Einrichtungsleitung darf den Versandumfang pro Einrichtung optional abweichend festlegen"** (Standard: aktiviert) entscheidet der Traeger, ob einzelne Einrichtungsleitungen den Versandumfang pro Haus ueberschreiben duerfen oder ob die Traeger-Vorgabe verbindlich fuer alle zugeordneten Einrichtungen gesperrt wird.
 - **Traeger umbenennen & anpassen:** Kuerzel, Domain-Endung, Kiosk-Merkdauer, Jahresabschluss-Stichtag sowie Versandumfang und Einrichtungs-Abweichungsrecht fuer "Fertigstellen & Senden" koennen jederzeit ueber das Bearbeitungsformular aktualisiert werden.
 - **Einrichtungen zuordnen:** Bestehende Einrichtungen lassen sich ueber die Zuordnung einem Traeger anschliessen oder wieder eigenstaendig schalten.
-- **Traeger-Vorlagen fuer "Notiz / Code" & Farben (`/carriers/{carrierId}/schedule-codes`):** Ueber den Button **"Notiz- / Code-Vorlagen"** direkt an jedem Traeger koennen Traeger, System-Admins und Superadmins verbindliche Kuerzel-, Rechen- und Farbvorlagen fuer alle zugeordneten Einrichtungen definieren:
+  - **Export-ZIP-Passwort (Traeger-Standard unter `/carriers/{id}/export-password`):** Ueber den Button **"Export-Passwort"** am Traeger koennen Traeger, System-Admins und Superadmins ein zentrales Standard-Passwort (mindestens 12 Zeichen) fuer AES-256-passwortgeschuetzte ZIP-Datenexporte hinterlegen oder wieder entfernen. Das Passwort wird verschluesselt (`v2:` AES-256-GCM) in der Datenbank gespeichert, niemals im Klartext zurueckgespielt und bei jeder Aenderung revisionssicher im Sicherheits-Audit-Log protokolliert (ohne Passwort).
+  - **Traeger-Vorlagen fuer "Notiz / Code" & Farben (`/carriers/{carrierId}/schedule-codes`):** Ueber den Button **"Notiz- / Code-Vorlagen"** direkt an jedem Traeger koennen Traeger, System-Admins und Superadmins verbindliche Kuerzel-, Rechen- und Farbvorlagen fuer alle zugeordneten Einrichtungen definieren:
   - **System-Standards (Referenz):** Zeigt alle eingebauten Excel- und Kita-Standardcodes (`U`, `U0,5`, `U0,25`, `U0,75`, `AZV`, `AZV 0,5`, `RT`, `RT 0,5`, `BU`, `K`, `KK`, `KA`, `KO`, `Fortbildung`, `Homeoffice`, `Feiertag`, `Frei`, `Schule`, `ohnePause`, `DB`, `MPA`, `Elterngespraech`, `Jour-Fixe`, `Etagenbesprechung`) samt voller Bedeutung, Rechenwirkung und Sensibilitaetsstatus.
   - **Verbindliche Traeger-Vorgaben (nicht durch Einrichtungen loeschbar):** Traeger koennen eigene Vorlagen anlegen, bearbeiten, aktivieren/deaktivieren oder loeschen (z. B. `FOBI` = `"Fortbildung extern"`, `KONZ` = `"Konzeptionstag"`, `DB` mit eigenem Farbschema). Alle aktiven Traeger-Vorgaben werden automatisch an jede zugeordnete Einrichtung vererbt und sind auf Einrichtungsebene verbindlich gegen Loeschen, Deaktivieren und Ueberschreiben gesperrt.
   - **Konfigurierbare Felder pro Vorlage:**
@@ -40,7 +41,7 @@ Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach.
 - **Notiz- / Code-Vorlagen & Farben auf Einrichtungsebene (`/facilities/{facilityId}/settings/schedule-codes`):** Ueber die Karte **"Notiz- / Code-Vorlagen & Farben"** in `/facilities/{id}/settings` verwalten Einrichtungsleitungen (sowie Traeger, Admin und Superadmin; Mitarbeitende und Dienstplaner erhalten `403 Forbidden`) die 3-stufige Code-Hierarchie der Einrichtung:
   1. **System-Standards:** Schreibgeschuetzte Uebersicht der eingebauten Standardcodes (Badge `"System-Standard"`).
   2. **Traeger-Vorgaben:** Schreibgeschuetzt vererbte Vorlagen des zugeordneten Traegers (Badge `"Vom Traeger vorgegeben - nicht loeschbar"`). Weder Loeschen noch Aendern noch Anlegen eines kollidierenden Einrichtungs-Kuerzels ist erlaubt (serverseitige Ablehnung mit `403 Forbidden` bzw. eindeutiger Meldung `"Dieses Kuerzel ist bereits durch den Traeger vorgegeben."`).
-  3. **Eigene Einrichtungs-Vorlagen:** Vollstaendiges Anlegen, Bearbeiten, Aktivieren/Deaktivieren und Loeschen eigener Haus-Codes (z. B. `TEAM` = `"Team-Nachmittag"` oder `PROJEKT` = `"Projekttag"`). Im `file_zip`-Modus werden die eigenen Einrichtungs-Vorlagen zusaetzlich vollstaendig in der `.zip`-Arbeitsdatei mitgesichert und beim erneuten Hochladen wiederhergestellt.
+  3. **Eigene Einrichtungs-Vorlagen:** Vollstaendiges Anlegen, Bearbeiten, Aktivieren/Deaktivieren und Loeschen eigener Haus-Codes (z. B. `TEAM` = `"Team-Nachmittag"` oder `PROJEKT` = `"Projekttag"`). Eigene Einrichtungs-Vorlagen und vererbte Traeger-Vorlagen werden beim verschluesselten Gesamtpaket-Export vollstaendig in `facility.json` mitdokumentiert.
 - **Versandumfang bei "Fertigstellen & Senden" unter `/facilities/{id}/settings`:** Im Abschnitt **Datenschutz & Dienstplan-Sichtbarkeit** wird der aktuell wirksame Versandumfang angezeigt:
   - **Abweichung durch Traeger erlaubt (oder eigenstaendige Einrichtung):** Die Einrichtungsleitung kann im Auswahlfeld **"Versandumfang bei 'Fertigstellen & Senden'"** zwischen `"Vom Traeger uebernehmen (aktuell: ...)"` (bzw. Datenschutz-Standard) sowie den drei Stufen `"Nur eigener Dienstplan"`, `"Eigener Bereich / Etage"` und `"Gesamte Einrichtung"` waehlen.
   - **Abweichung durch Traeger deaktiviert:** Das Auswahlfeld wird durch einen eindeutigen Schreibschutz-Hinweis ersetzt (`"Festgelegt durch Traeger: <Stufe> (Abweichung durch Traeger deaktiviert)"`); manipulierte POST-Anfragen werden serverseitig abgelehnt und fruehere Einrichtungs-Abweichungen beim Versand strikt ignoriert.
@@ -57,8 +58,7 @@ Beim Anlegen einer neuen Einrichtung unter `/facilities/new` legst du fest:
 1. **Name der Einrichtung** (z. B. `Kita Sonnenblume`).
 2. **Traeger-Zuordnung:** Einem bestehenden Traeger zuordnen oder als **eigenstaendige Einrichtung** ohne Traeger fuehren (fuer Traeger-Konten ist der eigene Traeger vorbelegt).
 3. **Einrichtungstyp:** Auswahl aus den dynamisch gepflegten Einrichtungstypen (z. B. Kita, Hort, Schule).
-4. **Standard-Startjahr (optional):** Referenz- bzw. Fallback-Jahr fuer den ersten Arbeitsbereich (z. B. `2026`); die spaetere Wochenplanung und alle Berichte sind nicht auf dieses Jahr beschraenkt.
-5. **Speichermodus:** Wahl zwischen `database` (Datenbank-Modus) und `file_zip` (Datei-/ZIP-Modus).
+4. **Standard-Startjahr (optional):** Referenz- bzw. Fallback-Jahr fuer den ersten Arbeitsbereich (z. B. `2026`); die spaetere Wochenplanung und alle Berichte sind nicht auf dieses Jahr beschraenkt. Alle Einrichtungen arbeiten einheitlich im **Datenbank-Modus** (MariaDB/MySQL); fuer lokale Archive, Traeger-Sicherungen und DSGVO-Auskuenfte steht der AES-256-passwortgeschuetzte Datenexport bereit.
 
 ---
 
@@ -72,24 +72,28 @@ Superadmins und System-Admins verwalten unter `/admin/facility-types` die verfue
 
 ---
 
-## 4. Speichermodus: Datenbank (`database`) vs. Datei-/ZIP-Modus (`file_zip`)
+## 4. Datenbank-Betrieb, Export-Governance (`facility.export_data`) & Export-ZIP-Passwoerter
 
-Jede Einrichtung arbeitet in genau einem der beiden Betriebsmodi:
+Alle Einrichtungen arbeiten einheitlich im **Datenbank-Modus** (MariaDB/MySQL im Produktivbetrieb). Der fruehere Live-Datei-/Sitzungsmodus (`file_zip`) wurde vollstaendig entfernt, damit Live-Stempeluhr, Kiosk, Antraege, Diensttausch, In-App-Benachrichtigungen, Mehrbenutzer-Parallelbetrieb und Revisionssicherheit ohne Sonderfaelle und ohne Risiko ungesicherter Browser-Sitzungen fuer jede Einrichtung bereitstehen.
 
-| Eigenschaft                           | Datenbank-Modus (`database`)                     | Datei-/ZIP-Modus (`file_zip`)                                       |
-| :------------------------------------ | :----------------------------------------------- | :------------------------------------------------------------------ |
-| **Speicherort operativer Daten**      | Server-Datenbank (MariaDB/MySQL)                 | Ausschliesslich lokale `.zip`-Arbeitsdatei + aktive Browser-Sitzung |
-| **Live-Stempeluhr, Kiosk & Antraege** | Vollstaendig verfuegbar                          | Nicht verfuegbar (erfordert zentrale DB-Persistenz)                 |
-| **Diensttausch & In-App-Glocke**      | Vollstaendig verfuegbar                          | Nicht verfuegbar                                                    |
-| **Mehrbenutzer-Parallelbetrieb**      | Ja (Leitung, Planer, Mitarbeitende gleichzeitig) | Einzelnutzung pro Sitzung (Export am Ende der Bearbeitung)          |
-| **Datenschutz-Profil**                | Zentral verwaltet mit RBAC & Audit-Log           | Maximale Datenminimierung ohne dauerhafte Server-Personaldaten      |
+### Governance fuer verschluesselte Datenexporte (`facility.export_data`)
 
-### Moduswechsel durchfuehren
+- **Standard-Freischaltung (Least Privilege):** Die Berechtigung `facility.export_data` (**Verschluesselten Datenexport erstellen**) ist standardmaessig **ausschliesslich** fuer **Superadmin**, **System-Admin** und **Traeger** aktiviert.
+- **Standard-Sperre fuer Einrichtungsrollen:** **Einrichtungsleitung**, **Dienstplaner** und **Mitarbeitende** sehen den Tab **"Datenexport"** standardmaessig nicht in der Einrichtungs-Navigation und erhalten beim direkten Aufruf von `/facilities/{facilityId}/export` ein serverseitiges `HTTP 403 Forbidden`.
+- **Gezielte Delegation durch Traeger / Admin / Superadmin:** Ueber `/accounts/{id}/edit` (oder ueber eine eigene Berechtigungsgruppe unter `/admin/permission-groups`) kann ein Traeger das Recht `facility.export_data` gezielt fuer einzelne **Einrichtungsleitungen** (oder delegierte **Dienstplaner**) freischalten und jederzeit wieder entziehen.
 
-Der Wechsel zwischen beiden Modi erfolgt unter `/facilities/{id}/settings` (bzw. ueber `/facilities/{id}/workspace`) und erfordert die Berechtigung `facility.switch_storage_mode`:
+### Passwort-Hierarchie & Fail-Closed fuer AES-256-ZIP-Exporte
 
-- **Von `database` nach `file_zip`:** Das System exportiert den kompletten aktuellen Datenstand (Mitarbeitende, Wochenplaene, Automatisierung) als versionierte `.zip`-Datei zum sofortigen Download und schaltet die Einrichtung um.
-- **Von `file_zip` nach `database`:** Du laedst deine aktuelle `.zip`-Arbeitsdatei hoch (oder uebernimmst die geladene Sitzung); alle Stammdaten, Wochenplaene und Automatisierungsregeln werden transaktional in die Datenbank uebernommen.
+Fuer die beiden Einrichtungs-Exportmodi (**Gesamtpaket Einrichtung** und **Jahreszusammenfassungen**) greift eine klare Passwort-Hierarchie:
+
+1. **Optionales Einmal-Passwort im Export-Formular:** Wird beim Download explizit ein Einmal-Passwort (mind. 12 Zeichen + Bestaetigung) eingegeben, verschluesselt dieses das heruntergeladene ZIP-Archiv.
+2. **Eigenes Einrichtungs-Passwort (Override unter `/facilities/{id}/settings`):** Ueberschreibt den Traeger-Standard fuer diese konkrete Einrichtung (`POST /facilities/{id}/export-password`).
+3. **Traeger-Standard-Passwort (`/carriers/{id}/export-password`):** Gilt automatisch fuer alle zugeordneten Einrichtungen ohne eigenes Einrichtungs-Passwort.
+4. **Fail-Closed ohne Passwort:** Ist weder ein Einrichtungs- noch ein Traeger-Passwort hinterlegt und wurde kein Einmal-Passwort eingegeben, lehnt der Server den Export mit einer klaren Fehlermeldung ab - **unverschluesselte ZIP-Exporte sind technisch ausgeschlossen**.
+
+**Sonderregel fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20):** Fuer den Modus **"Einzelner Mitarbeiter (Zeitraum von-bis)"** ist **immer** ein eigenes, frisches Einmal-Passwort (mind. 12 Zeichen) Pflicht. Ein hinterlegtes Traeger- oder Einrichtungs-Masterpasswort wird fuer Einzelauskuenfte aus Sicherheitsgruenden niemals verwendet, damit bei Weitergabe der Datei an die betroffene Person kein Organisations-Passwort preisgegeben wird.
+
+Details zu den drei Export-Modi und dem Aufbau der `manifest.json` stehen in [Kapitel 06 - Berichte, Zeiterfassung, Jahreswechsel & Datenexport](06-berichte-zeiterfassung-und-jahreswechsel.md#7-verschluesselter-datenexport-aes-256-zip-facilitiesfacilityidexport).
 
 ---
 
@@ -175,7 +179,7 @@ Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` fuenf Wartun
 
 1. **Ausstehende DB-Migrationen ausfuehren:** Prueft den Migrationsstatus und fuehrt offene Migrationen direkt im Browser aus.
 2. **App-Cache leeren:** Leert den Symfony-Cache nach Code-Updates.
-3. **Schluesselrotation (`APP_ENCRYPTION_KEY`):** Verschluesselt alle gespeicherten Secrets (TOTP-Secrets und Mail-Zugangsdaten) unterbrechungsfrei mit dem neuen Schluessel neu - inklusive verpflichtender **Dry-Run-Vorschau** vor der eigentlichen Rotation. Details zum Ablauf mit `APP_ENCRYPTION_KEY_PREVIOUS` stehen in [Installation & Setup](../setup-und-installation.md#4-laufende-updates--wartung-ohne-konsole-adminsystem).
+3. **Schluesselrotation (`APP_ENCRYPTION_KEY`):** Verschluesselt alle gespeicherten Secrets (TOTP-Secrets, Mail-Zugangsdaten und gespeicherte Traeger-/Einrichtungs-Export-ZIP-Passwoerter) unterbrechungsfrei mit dem neuen Schluessel neu - inklusive verpflichtender **Dry-Run-Vorschau** vor der eigentlichen Rotation. Details zum Ablauf mit `APP_ENCRYPTION_KEY_PREVIOUS` stehen in [Installation & Setup](../setup-und-installation.md#4-laufende-updates--wartung-ohne-konsole-adminsystem).
 4. **Notfall-Breach-Reset:** Setzt bei Verdacht auf eine Serverkompromittierung alle TOTP-Secrets und Wiederherstellungscodes (optional inklusive Passkeys) zurueck.
 5. **Konten-Aufbewahrung & Cron-Status:** Zeigt Kennzahlen zu hinterlegten Austritts- und Loeschdaten, eine reine Dry-Run-Vorschau faelliger Konten, den Konfigurationsstatus von `APP_CRON_TOKEN` fuer `POST /cron/account-retention` (`cron-job.org`) sowie einen CSRF-geschuetzten Button **"Aufbewahrungspruefung jetzt manuell ausfuehren"**.
 
@@ -183,7 +187,7 @@ Speziell fuer Shared Hosting ohne SSH-Zugang bietet `/admin/system` fuenf Wartun
 
 ### Sicherheits-Audit-Log (`/admin/audit-log`)
 
-Das unveraenderliche Audit-Log protokolliert alle sicherheitsrelevanten Ereignisse mit Zeitstempel, ausloesender Person, Zielobjekt und Details - darunter erfolgreiche/fehlgeschlagene Logins, MFA-Einrichtungen und -Resets, Kontoaenderungen, Kiosk-PIN-Aktionen, Aenderungen an Mail-Konfigurationen sowie saemtliche Wartungsaktionen aus `/admin/system` und `/deploy`.
+Das unveraenderliche Audit-Log protokolliert alle sicherheitsrelevanten Ereignisse mit Zeitstempel, ausloesender Person, Zielobjekt und Details - darunter erfolgreiche/fehlgeschlagene Logins, MFA-Einrichtungen und -Resets, Kontoaenderungen, Kiosk-PIN-Aktionen, Aenderungen an Mail-Konfigurationen, saemtliche AES-256-Datenexporte (`facility.data_exported`) sowie Aenderungen an Export-ZIP-Passwoertern (`facility.export_password_updated`, jeweils ohne Passwort) und Wartungsaktionen aus `/admin/system` und `/deploy`.
 
 ---
 

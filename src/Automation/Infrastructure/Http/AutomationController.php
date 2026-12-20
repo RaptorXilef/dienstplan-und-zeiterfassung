@@ -14,7 +14,6 @@ use App\Automation\Application\StaffingRuleNotFoundException;
 use App\Automation\Domain\ApplyConflictMode;
 use App\Automation\Domain\AutomationApplySummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
@@ -66,19 +65,12 @@ final class AutomationController extends AbstractController
 
         $hub = $this->automationService->loadHubData($facility->id, $actor, $requestedWeek);
 
-        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-            || $this->isGranted(Permission::StaffCreate->value, $subject)
-            || $this->isGranted(Permission::StaffEdit->value, $subject)
-            || $hub->canApplyAutomation;
-
         return $this->render('automation/index.html.twig', [
             'hub' => $hub,
-            'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'weekdayLabels' => self::WEEKDAY_LABELS,
             'conflictModes' => ApplyConflictMode::cases(),
             'canViewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
-            'canAccessWorkspace' => $canAccessWorkspace,
         ]);
     }
 

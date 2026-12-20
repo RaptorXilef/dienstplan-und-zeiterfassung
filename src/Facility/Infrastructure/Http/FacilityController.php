@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Facility\Infrastructure\Http;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
@@ -35,10 +34,9 @@ use App\Facility\Application\ManageCustomCatalogs\RemoveCustomKitaRoleCommand;
 use App\Facility\Application\ManageCustomCatalogs\RemoveCustomKitaRoleHandler;
 use App\Facility\Application\ManageCustomCatalogs\RemoveCustomQualificationCommand;
 use App\Facility\Application\ManageCustomCatalogs\RemoveCustomQualificationHandler;
+use App\Facility\Application\ManageExportPassword\UpdateFacilityExportPasswordHandler;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
-use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeCommand;
-use App\Facility\Application\SwitchFacilityStorageMode\SwitchFacilityStorageModeHandler;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsCommand;
 use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandler;
 use App\SharedKernel\Domain\AnnualCutoffDate;
@@ -46,9 +44,11 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
+use App\SharedKernel\Domain\Security\ExportPasswordPolicy;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
@@ -63,7 +63,7 @@ final class FacilityController extends AbstractController
         private readonly ListFacilitiesForActorHandler $listFacilitiesHandler,
         private readonly CreateFacilityHandler $createFacilityHandler,
         private readonly UpdateFacilitySettingsHandler $updateFacilitySettingsHandler,
-        private readonly SwitchFacilityStorageModeHandler $switchStorageModeHandler,
+        private readonly UpdateFacilityExportPasswordHandler $updateFacilityExportPasswordHandler,
         private readonly CreateAreaHandler $createAreaHandler,
         private readonly RenameAreaHandler $renameAreaHandler,
         private readonly DeleteAreaHandler $deleteAreaHandler,
@@ -111,7 +111,7 @@ final class FacilityController extends AbstractController
                 'viewAutomation' => $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
                     || $actor->hasEffectivePermission(Permission::ScheduleEdit),
                 'manageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
-                'switchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
+                'exportData' => $this->isGranted(Permission::FacilityExportData->value, $subject),
                 'manageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
                     || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
                 'viewStaff' => $this->isGranted(Permission::StaffViewPlanningData->value, $subject),
@@ -122,10 +122,6 @@ final class FacilityController extends AbstractController
                 'viewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                     || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
                     || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
-                'accessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                    || $this->isGranted(Permission::StaffCreate->value, $subject)
-                    || $this->isGranted(Permission::StaffEdit->value, $subject)
-                    || $this->isGranted(Permission::ScheduleEdit->value, $subject),
             ];
         }
 
@@ -169,7 +165,6 @@ final class FacilityController extends AbstractController
             'name' => '',
             'type' => $defaultType->code,
             'planning_year' => (int) date('Y'),
-            'storage_mode' => FacilityStorageMode::Database->value,
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => 3,
             'carrier_id' => '',
@@ -182,17 +177,15 @@ final class FacilityController extends AbstractController
                 'name' => trim($request->request->getString('name')),
                 'type' => FacilityType::normalizeCode($request->request->getString('type')),
                 'planning_year' => $request->request->getInt('planning_year'),
-                'storage_mode' => $request->request->getString('storage_mode', FacilityStorageMode::Database->value),
                 'break_calculation_mode' => $request->request->getString('break_calculation_mode', BreakCalculationSetting::MinuteExact->value),
                 'default_view_detail_level' => $request->request->getInt('default_view_detail_level', 3),
                 'carrier_id' => trim($request->request->getString('carrier_id')),
             ];
 
             $resolvedType = $this->facilityTypeDirectory->findByCode($formValues['type']);
-            $storageMode = FacilityStorageMode::tryFrom($formValues['storage_mode']);
 
-            if ($resolvedType === null || $storageMode === null) {
-                $error = 'Bitte gueltigen Einrichtungstyp und Speichermodus waehlen.';
+            if ($resolvedType === null) {
+                $error = 'Bitte gueltigen Einrichtungstyp waehlen.';
             } else {
                 try {
                     $carrierId = $formValues['carrier_id'] !== ''
@@ -203,7 +196,6 @@ final class FacilityController extends AbstractController
                         name: $formValues['name'],
                         type: $resolvedType->code,
                         planningYear: $formValues['planning_year'],
-                        storageMode: $storageMode,
                         breakCalculationMode: $formValues['break_calculation_mode'],
                         defaultViewDetailLevel: $formValues['default_view_detail_level'],
                         carrierId: $carrierId,
@@ -222,7 +214,6 @@ final class FacilityController extends AbstractController
             'error' => $error,
             'formValues' => $formValues,
             'facilityTypes' => $facilityTypes,
-            'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
             'carriers' => $carriers,
         ]);
@@ -270,7 +261,6 @@ final class FacilityController extends AbstractController
             'effectiveEmailScope' => $effectiveEmailScope,
             'areas' => $facility->getAreas(),
             'facilityTypes' => $this->facilityTypeDirectory->listAll(),
-            'storageModes' => FacilityStorageMode::cases(),
             'breakModes' => BreakCalculationSetting::cases(),
             'overtimeCalculationSources' => OvertimeCalculationSource::cases(),
             'builtInEducationStatuses' => EducationStatus::cases(),
@@ -279,7 +269,14 @@ final class FacilityController extends AbstractController
             'customKitaRoles' => $facility->getCustomKitaRoles(),
             'carriers' => $canManageCarriers ? $this->carrierRepository->findAllOrdered() : [],
             'canManageCarriers' => $canManageCarriers,
-            'canSwitchStorageMode' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject),
+            'hasFacilityExportPassword' => $facility->hasExportZipPassword(),
+            'hasCarrierExportPassword' => $assignedCarrier?->hasExportZipPassword() ?? false,
+            'exportPasswordStatusLabel' => ExportPasswordPolicy::statusBadgeLabel(
+                $facility->hasExportZipPassword(),
+                $assignedCarrier?->hasExportZipPassword() ?? false,
+            ),
+            'minExportPasswordLength' => ExportPasswordPolicy::MIN_LENGTH,
+            'canExportData' => $this->isGranted(Permission::FacilityExportData->value, $subject),
         ]);
     }
 
@@ -298,19 +295,6 @@ final class FacilityController extends AbstractController
             $this->addFlash('error', 'Ungueltiger Einrichtungstyp.');
 
             return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
-        }
-
-        $requestedStorageModeValue = $request->request->get('storage_mode');
-        $requestedStorageMode = null;
-        if (is_string($requestedStorageModeValue) && $requestedStorageModeValue !== '') {
-            $requestedStorageMode = FacilityStorageMode::tryFrom($requestedStorageModeValue);
-            if ($requestedStorageMode === null) {
-                $this->addFlash('error', 'Ungueltiger Speichermodus.');
-
-                return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
-            }
-
-            $this->denyAccessUnlessGranted(Permission::FacilitySwitchStorageMode->value, $subject);
         }
 
         $updateCarrier = false;
@@ -441,13 +425,6 @@ final class FacilityController extends AbstractController
                 updateSchedulePublishEmailScopeOverride: $updateSchedulePublishEmailScopeOverride,
             ));
 
-            if ($requestedStorageMode !== null) {
-                $this->switchStorageModeHandler->handle(new SwitchFacilityStorageModeCommand(
-                    facilityId: $facilityId,
-                    storageMode: $requestedStorageMode,
-                ));
-            }
-
             $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');
         } catch (FacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
@@ -458,32 +435,46 @@ final class FacilityController extends AbstractController
         return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
     }
 
-    #[Route('/facilities/{id}/storage-mode', name: 'app_facility_switch_storage_mode', methods: ['POST'])]
-    public function switchStorageMode(string $id, Request $request): Response
+    #[Route('/facilities/{id}/export-password', name: 'app_facility_export_password_update', methods: ['POST'])]
+    public function updateExportPassword(string $id, Request $request): Response
     {
         $facilityId = $this->parseFacilityId($id);
         $facility = $this->facilityRepository->findById($facilityId);
         $subject = FacilityAccessSubject::forFacility($facilityId, $facility?->getCarrierId());
-        $this->denyAccessUnlessGranted(Permission::FacilitySwitchStorageMode->value, $subject);
-
-        $this->assertValidCsrfToken('facility_storage_mode_'.$facilityId->toString(), $request->request->getString('_token'));
-
-        $storageMode = FacilityStorageMode::tryFrom($request->request->getString('storage_mode'));
-        if ($storageMode === null) {
-            $this->addFlash('error', 'Ungueltiger Speichermodus.');
-
-            return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+        if (
+            !$this->isGranted(Permission::FacilityManageSettings->value, $subject)
+            && !$this->isGranted(Permission::FacilityExportData->value, $subject)
+        ) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Verwalten des Einrichtungs-Export-Passworts.');
         }
 
-        try {
-            $this->switchStorageModeHandler->handle(new SwitchFacilityStorageModeCommand(
-                facilityId: $facilityId,
-                storageMode: $storageMode,
-            ));
+        $this->assertValidCsrfToken('facility_export_password_'.$facilityId->toString(), $request->request->getString('_token'));
 
-            $this->addFlash('success', sprintf('Speichermodus auf "%s" umgestellt.', $storageMode->label()));
+        $actor = $this->actorProvider->requireCurrentActor();
+        $action = trim($request->request->getString('action', 'set'));
+        $redirectTo = trim($request->request->getString('redirect_to', 'settings'));
+
+        try {
+            if ($action === 'clear') {
+                $this->updateFacilityExportPasswordHandler->clearPassword($facilityId, $actor);
+                $this->addFlash('success', 'Einrichtungs-Export-Passwort wurde entfernt.');
+            } else {
+                $this->updateFacilityExportPasswordHandler->setPassword(
+                    facilityId: $facilityId,
+                    rawPassword: $request->request->getString('export_password'),
+                    rawConfirmation: $request->request->getString('export_password_confirm'),
+                    actor: $actor,
+                );
+                $this->addFlash('success', 'Einrichtungs-Export-Passwort wurde verschluesselt gespeichert.');
+            }
         } catch (FacilityNotFoundException) {
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        if ($redirectTo === 'export' && $this->isGranted(Permission::FacilityExportData->value, $subject)) {
+            return $this->redirectToRoute('app_facility_export_index', ['facilityId' => $facilityId->toString()]);
         }
 
         return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);

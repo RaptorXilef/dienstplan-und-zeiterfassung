@@ -20,7 +20,7 @@ final readonly class FacilitySubnavContext
         public bool $requests = false,
         public bool $automation = false,
         public bool $staff = false,
-        public bool $workspace = false,
+        public bool $export = false,
         public bool $accounts = false,
         public bool $settings = false,
     ) {

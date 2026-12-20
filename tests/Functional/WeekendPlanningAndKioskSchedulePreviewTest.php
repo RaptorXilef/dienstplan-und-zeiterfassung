@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
@@ -29,10 +28,7 @@ use App\SharedKernel\Domain\StaffId;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Support\MutableClock;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
 use Psr\Cache\CacheItemPoolInterface;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCase
 {
@@ -58,7 +54,7 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
 
     public function testWeekendPlanningSaveAutoDisplayOvertimeReportsAndAutoFillGuardrailInDatabaseMode(): void
     {
-        $facility = $this->createFacility('Kita Sommerfest DB', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Sommerfest DB', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -225,109 +221,6 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
         self::assertStringContainsString('Hannah Fest', $annualText);
         self::assertStringContainsString('45:00', $annualText);
         self::assertStringContainsString('+05:00', $annualText);
-    }
-
-    public function testFileZipModeRoundTripPreservesSaturdayAndSundayEntriesWithZeroDbRows(): void
-    {
-        $facility = $this->createFacility('Kita Weekend FileZip', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-        $leitung = $this->createUser('leitung-zip-wknd@example.test', 'Leitung Zip Weekend', 'PasswordZipWknd1!', UserRole::Leitung, $facility->getId());
-        $this->client->loginUser($leitung);
-
-        // Initialize FileZip workspace
-        $wsCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-        $this->client->submit($wsCrawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        // Add staff member
-        $staffCrawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facility->getIdString()));
-        $this->client->submit($staffCrawler->selectButton('Mitarbeiter speichern')->form([
-            'display_name' => 'Paula ZipFest',
-            'weekly_work_days' => '5',
-            'weekly_hours' => '40.0',
-            'annual_leave_days' => '30.0',
-        ]));
-        self::assertResponseRedirects();
-
-        // Save Saturday (6) & Sunday (7) event shifts in KW 12
-        $schedCrawler = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/12?detail=6', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $csrfToken = (string) $schedCrawler->filter('[data-schedule-matrix]')->attr('data-csrf-token');
-        $staffId = (string) $schedCrawler->filter('[data-employee-row]')->first()->attr('data-staff-id');
-
-        $payload = [
-            'detailLevel' => 6,
-            'showWeekend' => true,
-            'facilityDayNotices' => [
-                '6' => 'Tag der offenen Tuer',
-            ],
-            'rows' => [
-                [
-                    'staffId' => $staffId,
-                    'days' => [
-                        '6' => ['dayOfWeek' => 6, 'block1Start' => '09:00', 'block1End' => '14:00', 'dayNote' => 'Sommerfest'],
-                        '7' => ['dayOfWeek' => 7, 'block1Start' => '10:00', 'block1End' => '13:00', 'dayNote' => 'Abbau'],
-                    ],
-                ],
-            ],
-        ];
-
-        $this->client->request(
-            'POST',
-            sprintf('/facilities/%s/schedule/2026/12/save', $facility->getIdString()),
-            server: [
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_X_CSRF_TOKEN' => $csrfToken,
-            ],
-            content: json_encode($payload, JSON_THROW_ON_ERROR),
-        );
-        self::assertResponseIsSuccessful();
-
-        // Download .zip archive
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download?year=2026', $facility->getIdString()));
-        self::assertResponseIsSuccessful();
-        $zipBinary = (string) $this->client->getResponse()->getContent();
-        self::assertNotEmpty($zipBinary);
-
-        $tempZipPath = sys_get_temp_dir().'/weekend_roundtrip_'.bin2hex(random_bytes(6)).'.zip';
-        file_put_contents($tempZipPath, $zipBinary);
-
-        try {
-            // Clear session first, then re-upload .zip and verify Saturday & Sunday entries survived intact
-            $wsPage = $this->client->request('GET', sprintf('/facilities/%s/workspace?year=2026', $facility->getIdString()));
-            $this->client->submit($wsPage->selectButton('Sitzung schliessen')->form());
-
-            $uploadCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facility->getIdString()));
-            $uploadForm = $uploadCrawler->selectButton('ZIP-Datei hochladen & weiterarbeiten')->form();
-            $this->client->request(
-                'POST',
-                $uploadForm->getUri(),
-                $uploadForm->getPhpValues(),
-                ['workspace_archive' => new UploadedFile($tempZipPath, 'workspace.zip', 'application/zip', null, true)],
-            );
-            self::assertResponseRedirects();
-
-            $afterReload = $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/12?detail=6', $facility->getIdString()));
-            self::assertResponseIsSuccessful();
-            self::assertSame('1', $afterReload->filter('[data-schedule-matrix]')->attr('data-has-weekend-entries'));
-            self::assertSame('1', $afterReload->filter('[data-schedule-matrix]')->attr('data-show-weekend'));
-
-            $satCell = $afterReload->filter('[data-day-cell][data-day="6"]');
-            self::assertSame('09:00', $satCell->filter('[data-field="block1Start"]')->attr('value'));
-            self::assertSame('14:00', $satCell->filter('[data-field="block1End"]')->attr('value'));
-            self::assertSame('Sommerfest', $satCell->filter('[data-field="dayNote"]')->attr('value'));
-
-            $sunCell = $afterReload->filter('[data-day-cell][data-day="7"]');
-            self::assertSame('10:00', $sunCell->filter('[data-field="block1Start"]')->attr('value'));
-            self::assertSame('13:00', $sunCell->filter('[data-field="block1End"]')->attr('value'));
-            self::assertSame('Abbau', $sunCell->filter('[data-field="dayNote"]')->attr('value'));
-
-            // Zero server DB rows persisted in FileZip mode
-            $this->entityManager->clear();
-            self::assertSame(0, $this->entityManager->getRepository(WeekScheduleEntity::class)->count([]));
-            self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-        } finally {
-            @unlink($tempZipPath);
-        }
     }
 
     public function testKioskPunchShowsReadOnlyTodayAndNextPlannedWorkdayWeekendAwareAndPunchesOnSaturday(): void
@@ -517,7 +410,6 @@ final class WeekendPlanningAndKioskSchedulePreviewTest extends DatabaseWebTestCa
             name: $name,
             type: FacilityType::Kita,
             planningYear: $planningYear,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var UpdateFacilitySettingsHandler $updateHandler */

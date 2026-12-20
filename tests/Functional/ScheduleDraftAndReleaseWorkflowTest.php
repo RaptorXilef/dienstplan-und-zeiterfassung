@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
@@ -21,7 +20,6 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
 use App\Identity\Application\Port\UserRepositoryInterface;
@@ -86,7 +84,6 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
             name: 'Kita Entwurf & Freigabe',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
             carrierId: $carrier->getId(),
         );
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
@@ -378,10 +375,8 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('10:00 - 17:00', $empScheduleAfterRepublish->text());
     }
 
-    public function testFileZipRoundtripPreservesPublicationStateAndImportsLegacyZipAsPublished(): void
+    public function testSnapshotSerializerRoundtripPreservesPublicationStateAndImportsLegacyPayloadAsPublished(): void
     {
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
         /** @var WorkspaceSnapshotSerializer $serializer */
         $serializer = static::getContainer()->get(WorkspaceSnapshotSerializer::class);
         $evaluator = new WeekDraftDiffEvaluator();
@@ -414,15 +409,14 @@ final class ScheduleDraftAndReleaseWorkflowTest extends DatabaseWebTestCase
         $snapshot = new WorkspaceSnapshot(
             facilityId: $facilityId,
             planningYear: 2026,
-            facilityName: 'Kita ZIP Roundtrip',
+            facilityName: 'Kita Serializer Roundtrip',
             facilityType: FacilityType::Kita,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
-            staffMembers: [$this->makeStaff($staffId, 'Anna Zip', 'A.Z.', null, 1)],
+            staffMembers: [$this->makeStaff($staffId, 'Anna Ser', 'A.S.', null, 1)],
             weeks: [$weekDraft, $weekPublished, $weekModified],
         );
 
-        $zipBinary = $codec->encode($snapshot);
-        $decoded = $codec->decode($zipBinary, $facilityId);
+        $decoded = $serializer->fromArray($serializer->toArray($snapshot));
 
         self::assertCount(3, $decoded->weeks);
         self::assertSame(WeekPublicationStatus::Draft, $evaluator->evaluate($decoded->weeks[0])->status);

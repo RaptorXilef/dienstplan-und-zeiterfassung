@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Infrastructure\Persistence;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\DashboardPunchStatus;
 use App\Contracts\TimeTracking\TimeTrackingDashboardProviderInterface;
 use App\Contracts\TimeTracking\TimeTrackingDashboardSummary;
@@ -32,7 +31,7 @@ final readonly class DoctrineTimeTrackingDashboardProvider implements TimeTracki
         bool $includeManagementMetrics,
     ): TimeTrackingDashboardSummary {
         $facility = $this->facilityDirectory->findSummaryById($facilityId);
-        if ($facility === null || $facility->storageMode !== FacilityStorageMode::Database || !$facility->timeTrackingEnabled) {
+        if ($facility === null || !$facility->timeTrackingEnabled) {
             return TimeTrackingDashboardSummary::empty();
         }
 

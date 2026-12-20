@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
@@ -20,7 +19,6 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Infrastructure\Persistence\Entity\CarrierEntity;
 use App\Identity\Application\Port\UserRepositoryInterface;
@@ -39,7 +37,6 @@ use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\CapturingMailSender;
 use App\Tests\Support\MutableClock;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\Uid\Uuid;
 
 final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWebTestCase
@@ -84,7 +81,6 @@ final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWe
             name: 'Kita Freigabe Kalender',
             type: FacilityType::Kita,
             planningYear: 2027,
-            storageMode: FacilityStorageMode::Database,
             carrierId: $carrier->getId(),
         );
         $areaId = AreaId::fromString(Uuid::v7()->toRfc4122());
@@ -375,80 +371,6 @@ final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWe
         $empKw03After = $this->client->request('GET', sprintf('/facilities/%s/schedule/2027/3', $facility->getIdString()));
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('07:00 - 14:30', $empKw03After->text());
-    }
-
-    public function testBulkPublishWorksCleanlyInFileZipModeWithoutSendingEmails(): void
-    {
-        $this->client->disableReboot();
-
-        $facility = $this->createFacility(
-            name: 'Kita ZIP Bulk Release',
-            type: FacilityType::Kita,
-            planningYear: 2027,
-            storageMode: FacilityStorageMode::FileZip,
-        );
-        $leitung = $this->createUser('leitung.zipbulk@example.org', 'Leitung ZipBulk', 'Password12345!', UserRole::Leitung, $facility->getId());
-        $this->loginUserWithMfa($leitung);
-
-        // Upload a FileZip workspace containing draft week KW 05/2027 via HTTP /workspace/upload
-        $staffId = StaffId::fromString(Uuid::v7()->toRfc4122());
-        $zipSnapshot = new WorkspaceSnapshot(
-            facilityId: $facility->getId(),
-            planningYear: 2027,
-            facilityName: $facility->getName(),
-            facilityType: $facility->getType(),
-            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
-            areas: [],
-            staffMembers: [$this->makeStaff($staffId, 'Clara Zip', 'C.Z.', null, 1)],
-            weeks: [
-                new WeekScheduleRecord(5, [], [
-                    new EmployeeWeekRecord($staffId, [
-                        1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 14, 0)),
-                    ]),
-                ]),
-            ],
-        );
-
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
-        $zipPath = sys_get_temp_dir().\DIRECTORY_SEPARATOR.'dpz_zip_bulk_'.bin2hex(random_bytes(6)).'.zip';
-        file_put_contents($zipPath, $codec->encode($zipSnapshot));
-
-        try {
-            $wsCrawler = $this->client->request('GET', sprintf('/facilities/%s/workspace?year=2027', $facility->getIdString()));
-            self::assertResponseIsSuccessful();
-            $uploadForm = $wsCrawler->selectButton('ZIP-Datei hochladen & weiterarbeiten')->form();
-            $uploadFile = new UploadedFile($zipPath, 'workspace-2027.zip', 'application/zip', null, true);
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facility->getIdString()),
-                ['_token' => $uploadForm['_token']->getValue()],
-                ['workspace_archive' => $uploadFile],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            if (is_file($zipPath)) {
-                @unlink($zipPath);
-            }
-        }
-
-        $releasesUrl = sprintf('/facilities/%s/schedule/releases?year=2027', $facility->getIdString());
-        $crawler = $this->client->request('GET', $releasesUrl);
-        self::assertResponseIsSuccessful();
-        self::assertStringContainsString('release-week-status-draft', (string) $crawler->filter('[data-week-key="2027-W05"]')->attr('class'));
-
-        $token = (string) $crawler->filter('[data-release-bulk-form] input[name="_token"]')->attr('value');
-        $this->client->request('POST', sprintf('/facilities/%s/schedule/releases/publish', $facility->getIdString()), [
-            '_token' => $token,
-            'year' => '2027',
-            'weeks' => ['2027-W05'],
-        ]);
-        self::assertResponseRedirects($releasesUrl);
-        $afterCrawler = $this->client->followRedirect();
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.flash-success', '1 Woche(n) im Datei-/ZIP-Modus freigegeben (KW 05/2027)');
-        self::assertStringContainsString('release-week-status-published', (string) $afterCrawler->filter('[data-week-key="2027-W05"]')->attr('class'));
-        self::assertCount(0, CapturingMailSender::capturedMessages());
     }
 
     private function createOptedInEmployee(

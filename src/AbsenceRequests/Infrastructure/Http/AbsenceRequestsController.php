@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Infrastructure\Http;
 
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
-use App\AbsenceRequests\Application\AbsenceRequestsDatabaseRequiredException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\CancelOwnAbsenceRequest\CancelOwnAbsenceRequestCommand;
@@ -142,7 +141,7 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+        } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -177,7 +176,7 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+        } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -221,7 +220,7 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+        } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -264,7 +263,7 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+        } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -299,8 +298,6 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException $exception) {
-            $this->addFlash('error', $exception->getMessage());
         }
 
         return $this->redirectToRoute('app_absence_requests_hub', [
@@ -398,7 +395,7 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+        } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
@@ -437,7 +434,7 @@ final class AbsenceRequestsController extends AbstractController
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
             throw new NotFoundHttpException($exception->getMessage(), $exception);
-        } catch (AbsenceRequestsDatabaseRequiredException|AbsenceRequestsValidationException $exception) {
+        } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 

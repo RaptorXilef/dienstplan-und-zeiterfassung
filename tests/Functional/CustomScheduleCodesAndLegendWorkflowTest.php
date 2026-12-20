@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
-use App\Contracts\Workspace\WorkspaceArchiveCodecInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Facility\Application\Port\ScheduleCodeTemplateRepositoryInterface;
 use App\SharedKernel\Domain\ScheduleCodeCounter;
@@ -29,7 +27,6 @@ final class CustomScheduleCodesAndLegendWorkflowTest extends DatabaseWebTestCase
             name: 'Kita Regenbogen',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
             carrierId: $carrier->getId(),
         );
 
@@ -403,17 +400,14 @@ final class CustomScheduleCodesAndLegendWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Abwesend', $empHtml);
     }
 
-    public function testFileZipArchiveRoundtripPreservesCustomScheduleCodesAndSupportsLegacyZip(): void
+    public function testSnapshotSerializerRoundtripPreservesCustomScheduleCodesAndSupportsLegacyPayload(): void
     {
         $facility = $this->createFacility(
-            name: 'Kita FileZip Codes',
+            name: 'Kita Serializer Codes',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::FileZip,
         );
 
-        /** @var WorkspaceArchiveCodecInterface $codec */
-        $codec = static::getContainer()->get(WorkspaceArchiveCodecInterface::class);
         /** @var WorkspaceSnapshotSerializer $serializer */
         $serializer = static::getContainer()->get(WorkspaceSnapshotSerializer::class);
 
@@ -443,9 +437,8 @@ final class CustomScheduleCodesAndLegendWorkflowTest extends DatabaseWebTestCase
             scheduleCodeTemplates: [$customCode],
         );
 
-        // 1. Roundtrip through real ZIP archive
-        $zipBinary = $codec->encode($snapshot);
-        $decoded = $codec->decode($zipBinary, expectedFacilityId: $facility->getId());
+        // 1. Roundtrip through WorkspaceSnapshotSerializer
+        $decoded = $serializer->fromArray($serializer->toArray($snapshot));
         self::assertCount(1, $decoded->scheduleCodeTemplates);
         $restored = $decoded->scheduleCodeTemplates[0];
         self::assertSame('TEAM', $restored->code);

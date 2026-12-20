@@ -1,0 +1,190 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Datenexport (AES-256): {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+    <section class="page-header">
+        <div>
+            <h1>Datenexport (AES-256 ZIP)</h1>
+            <p class="text-muted">{{ facility.name }} - Passwortgeschuetzte Traeger-Backups, DSGVO Art. 15/20 Auskuenfte und Jahreszusammenfassungen</p>
+        </div>
+        <div class="card-actions">
+            {% if canManageSettings %}
+                <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.id.toString}) }}">Einstellungen &amp; Export-Passwort</a>
+            {% endif %}
+        </div>
+    </section>
+
+    {% include '_partials/_facility_subnav.html.twig' with {
+        facility_id: facility.id.toString,
+        active_tab: 'export',
+    } only %}
+
+    <div class="settings-grid">
+        <section class="card">
+            <h2>Export konfigurieren &amp; herunterladen</h2>
+            <p class="text-muted">
+                Jedes heruntergeladene ZIP-Archiv wird immer mit <strong>AES-256</strong> verschluesselt und enthaelt lesbare UTF-8-JSON-Dateien sowie eine <code>manifest.json</code> mit SHA-256-Pruefsummen. Unverschluesselte ZIP-Exporte sind systemseitig ausgeschlossen.
+            </p>
+            <p class="text-muted">
+                Standard-Passwortstatus:
+                <span class="badge {{ hasStoredDefaultPassword ? '' : 'badge-muted' }}">{{ exportPasswordStatusLabel }}</span>
+            </p>
+
+            <form
+                method="post"
+                action="{{ path('app_facility_export_download', {facilityId: facility.id.toString}) }}"
+                class="form-stack"
+                data-facility-export-form
+                data-has-stored-default="{{ hasStoredDefaultPassword ? '1' : '0' }}"
+            >
+                <input type="hidden" name="_token" value="{{ csrf_token('facility_export_download_' ~ facility.id.toString) }}">
+
+                <fieldset class="automation-fieldset">
+                    <legend>Export-Modus</legend>
+                    <div class="form-stack">
+                        {% for mode in exportModes %}
+                            <label class="checkbox-field">
+                                <input
+                                    type="radio"
+                                    name="export_mode"
+                                    value="{{ mode.value }}"
+                                    data-export-mode-radio
+                                    {% if loop.first %}checked{% endif %}
+                                >
+                                <span>
+                                    <strong>{{ mode.label }}</strong>
+                                </span>
+                            </label>
+                        {% endfor %}
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset" data-export-section="years">
+                    <legend>Zeitraum / Jahre (Gesamtpaket &amp; Jahreszusammenfassungen)</legend>
+                    <div class="form-stack">
+                        <div class="form-row">
+                            <label class="checkbox-field">
+                                <input type="radio" name="year_scope" value="all" data-export-year-scope checked>
+                                Alle verfuegbaren Jahre ({{ availableYears|join(', ') }})
+                            </label>
+                            <label class="checkbox-field">
+                                <input type="radio" name="year_scope" value="selected" data-export-year-scope>
+                                Bestimmte Jahre / Perioden auswaehlen
+                            </label>
+                        </div>
+                        <div class="form-stack" data-export-year-checkboxes hidden>
+                            {% for period in availablePeriods %}
+                                <label class="checkbox-field">
+                                    <input
+                                        type="checkbox"
+                                        name="selected_years[]"
+                                        value="{{ period.end_year }}"
+                                        checked
+                                    >
+                                    {{ period.label }}
+                                </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset" data-export-section="single_employee" hidden>
+                    <legend>Einzelmitarbeiter-Auswahl (DSGVO Art. 15/20)</legend>
+                    <p class="text-muted">
+                        Enthaelt ausschliesslich die Daten dieser einzelnen Person im angegebenen Zeitraum (Stammdaten, eigene Dienste, Stempelzeiten, Mehrzeit-Gutschriften, eigene Antraege) - null Daten von Kolleginnen oder anderen Einrichtungen.
+                    </p>
+                    <div class="form-field">
+                        <label for="export-staff-id">Mitarbeitende Person</label>
+                        <select id="export-staff-id" name="staff_id" data-export-single-field disabled>
+                            <option value="">Bitte Mitarbeitenden auswaehlen...</option>
+                            {% for staff in staffOptions %}
+                                <option value="{{ staff.id }}">
+                                    {{ staff.displayName }}{% if staff.personnelNumber %} ({{ staff.personnelNumber }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="export-from-date">Zeitraum von</label>
+                            <input
+                                id="export-from-date"
+                                name="from_date"
+                                type="date"
+                                value="{{ defaultFromDate }}"
+                                data-export-single-field
+                                disabled
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="export-to-date">Zeitraum bis</label>
+                            <input
+                                id="export-to-date"
+                                name="to_date"
+                                type="date"
+                                value="{{ defaultToDate }}"
+                                data-export-single-field
+                                disabled
+                            >
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
+                    <legend>ZIP-Verschluesselungspasswort (AES-256)</legend>
+                    <p class="text-muted" data-export-password-hint-default>
+                        {% if hasStoredDefaultPassword %}
+                            Optional: Lassen Sie die Felder leer, um das hinterlegte Standard-Passwort (<strong>{{ exportPasswordStatusLabel }}</strong>) zu verwenden, oder geben Sie ein einmaliges Passwort (mind. {{ minPasswordLength }} Zeichen) fuer diesen Download ein.
+                        {% else %}
+                            <strong>Hinweis (Fail-Closed):</strong> Fuer diese Einrichtung ist aktuell kein Standard-Passwort hinterlegt. Geben Sie entweder ein Einmal-Passwort (mind. {{ minPasswordLength }} Zeichen) ein oder hinterlegen Sie ein Passwort beim Traeger / in den Einrichtungseinstellungen.
+                        {% endif %}
+                    </p>
+                    <p class="text-muted" data-export-password-hint-single hidden>
+                        <strong>Pflicht fuer DSGVO-Einzelauskunft:</strong> Vergeben Sie zwingend ein frisches Einmal-Passwort (mind. {{ minPasswordLength }} Zeichen). Das Traeger- oder Einrichtungs-Passwort wird fuer Einzelmitarbeiter-Exporte niemals verwendet.
+                    </p>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="export-one-time-password">Einmal-Passwort (mind. {{ minPasswordLength }} Zeichen)</label>
+                            <input
+                                id="export-one-time-password"
+                                name="one_time_password"
+                                type="password"
+                                minlength="{{ minPasswordLength }}"
+                                autocomplete="new-password"
+                                data-export-password-input
+                                {% if not hasStoredDefaultPassword %}required{% endif %}
+                            >
+                        </div>
+                        <div class="form-field">
+                            <label for="export-one-time-password-confirm">Einmal-Passwort bestaetigen</label>
+                            <input
+                                id="export-one-time-password-confirm"
+                                name="one_time_password_confirm"
+                                type="password"
+                                minlength="{{ minPasswordLength }}"
+                                autocomplete="new-password"
+                                data-export-password-input
+                                {% if not hasStoredDefaultPassword %}required{% endif %}
+                            >
+                        </div>
+                    </div>
+                </fieldset>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Verschluesseltes ZIP herunterladen</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>Sicherheit &amp; Datenschutz-Garantien</h2>
+            <ul class="detail-list">
+                <li><strong>AES-256 ZIP-Verschluesselung:</strong> Jede Datei inkl. <code>manifest.json</code> wird mit <code>ZipArchive::EM_AES_256</code> verschluesselt (entpackbar z. B. mit 7-Zip, macOS Archive Utility oder WinRAR).</li>
+                <li><strong>Keine Zugangsdaten im Export:</strong> Passwort-Hashes, TOTP-Geheimnisse, Recovery-Codes, Passkeys, Kiosk-PIN-Hashes, Mail-API-Keys und Export-Passwoerter werden niemals exportiert.</li>
+                <li><strong>Strikte Mandantentrennung:</strong> Jeder Export enthaelt ausschliesslich Daten dieser Einrichtung; der Einzelmitarbeiter-Export enthaelt null Kolleginnen-Daten.</li>
+                <li><strong>Audit-Protokoll:</strong> Jeder Download wird revisionssicher im Sicherheits-Audit-Log protokolliert (ohne Passwoerter).</li>
+            </ul>
+        </section>
+    </div>
+{% endblock %}

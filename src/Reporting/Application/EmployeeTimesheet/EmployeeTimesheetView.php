@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\EmployeeTimesheet;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 
 final readonly class EmployeeTimesheetView
@@ -18,7 +17,6 @@ final readonly class EmployeeTimesheetView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
         public bool $workspaceLoaded,
         public bool $isDirty,
         public string $staffId,

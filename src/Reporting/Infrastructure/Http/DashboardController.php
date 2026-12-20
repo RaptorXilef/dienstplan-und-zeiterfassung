@@ -66,10 +66,6 @@ final class DashboardController extends AbstractController
             'canViewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                 || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
                 || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
-            'canAccessWorkspace' => $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-                || $this->isGranted(Permission::StaffCreate->value, $subject)
-                || $this->isGranted(Permission::StaffEdit->value, $subject)
-                || $this->isGranted(Permission::ScheduleEdit->value, $subject),
             'canManageUsers' => $this->isGranted(Permission::AccountManageFacilityUsers->value, $subject)
                 || $this->isGranted(Permission::AccountManageLeitung->value, $subject),
         ]);

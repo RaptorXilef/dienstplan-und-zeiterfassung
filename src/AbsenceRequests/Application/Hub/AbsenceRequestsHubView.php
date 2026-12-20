@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Application\Hub;
 
 use App\AbsenceRequests\Domain\CapacityCalendarDay;
-use App\Contracts\Facility\FacilityStorageMode;
 
 final readonly class AbsenceRequestsHubView
 {
@@ -25,8 +24,6 @@ final readonly class AbsenceRequestsHubView
         public string $facilityId,
         public string $facilityName,
         public int $planningYear,
-        public FacilityStorageMode $storageMode,
-        public bool $isDatabaseMode,
         public bool $timeTrackingEnabled,
         public bool $autoApproveHourlyOvertimeReduction,
         public bool $canSubmitOwn,

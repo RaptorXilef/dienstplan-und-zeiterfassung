@@ -109,7 +109,6 @@ final class FacilityAccessVoterTest extends TestCase
             carrierId: $carrierA,
             delegatedPermissions: [
                 Permission::FacilityManageSettings,
-                Permission::FacilitySwitchStorageMode,
                 Permission::StaffEdit,
                 Permission::StaffDelete,
                 Permission::ScheduleEdit,
@@ -245,9 +244,10 @@ final class FacilityAccessVoterTest extends TestCase
         }
         yield 'admin employee records without staffId denied' => [$admin, Permission::EmployeeViewOwnRecords->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
 
-        // 2. Carrier A (default read-only + account/staff create)
+        // 2. Carrier A (default read-only + export + account/staff create)
         $carrierDefaultGranted = [
             Permission::FacilityView,
+            Permission::FacilityExportData,
             Permission::AccountManageLeitung,
             Permission::AccountManageFacilityUsers,
             Permission::StaffViewPlanningData,
@@ -278,11 +278,13 @@ final class FacilityAccessVoterTest extends TestCase
             yield 'carrier RW A standalone denied: '.$perm->value => [$carrierWriteA, $perm->value, $subjectStandalone, VoterInterface::ACCESS_DENIED];
         }
 
-        // 4. Leitung A (full facility permissions except AccountManageLeitung)
+        // 4. Leitung A (full facility permissions except AccountManageLeitung and opt-in FacilityExportData)
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOtherStaffA : $subjectArea1A;
             $subjectB = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffB : $subjectArea1B;
-            $expected = $perm === Permission::AccountManageLeitung ? VoterInterface::ACCESS_DENIED : VoterInterface::ACCESS_GRANTED;
+            $expected = in_array($perm, [Permission::AccountManageLeitung, Permission::FacilityExportData], true)
+                ? VoterInterface::ACCESS_DENIED
+                : VoterInterface::ACCESS_GRANTED;
             yield 'leitung A own facility: '.$perm->value => [$leitungA, $perm->value, $subjectA, $expected];
             yield 'leitung A foreign facility B denied: '.$perm->value => [$leitungA, $perm->value, $subjectB, VoterInterface::ACCESS_DENIED];
             yield 'inactive leitung A denied: '.$perm->value => [$inactiveLeitungA, $perm->value, $subjectA, VoterInterface::ACCESS_DENIED];
@@ -292,7 +294,7 @@ final class FacilityAccessVoterTest extends TestCase
         // 5. Custom PermissionGroup override on Leitung
         yield 'restricted leitung can edit staff' => [$leitungRestrictedA, Permission::StaffEdit->value, $subjectFacilityA, VoterInterface::ACCESS_GRANTED];
         yield 'restricted leitung denied staff delete' => [$leitungRestrictedA, Permission::StaffDelete->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
-        yield 'restricted leitung denied switch storage mode' => [$leitungRestrictedA, Permission::FacilitySwitchStorageMode->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
+        yield 'restricted leitung denied export data' => [$leitungRestrictedA, Permission::FacilityExportData->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
         yield 'restricted leitung denied year rollover' => [$leitungRestrictedA, Permission::ReportRunYearRollover->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
 
         // 6. Planer A (default unrestricted areas, no linkedStaffId so TimeTrackingClockOwn denied)

@@ -18,7 +18,6 @@ final readonly class PublishMultipleWeeksResult
         public int $notificationsCreated,
         public int $emailsDelivered,
         public int $recipientCount,
-        public bool $isFileZipMode = false,
     ) {
     }
 
@@ -38,14 +37,6 @@ final readonly class PublishMultipleWeeksResult
             $this->publishedWeeks,
         );
         $formattedWeeks = implode(', ', $weekLabels);
-
-        if ($this->isFileZipMode) {
-            return sprintf(
-                '%d Woche(n) im Datei-/ZIP-Modus freigegeben (%s). Bitte laden Sie die aktualisierte .zip-Arbeitsdatei herunter.',
-                count($this->publishedWeeks),
-                $formattedWeeks,
-            );
-        }
 
         $message = sprintf(
             '%d Woche(n) freigegeben (%s): %d gebuendelte Benachrichtigung(en) (Glocke), %d gebuendelte E-Mail(s) zugestellt.',

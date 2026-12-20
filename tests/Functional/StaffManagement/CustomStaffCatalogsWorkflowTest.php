@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\StaffManagement;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\EducationStatus;
@@ -22,7 +21,7 @@ final class CustomStaffCatalogsWorkflowTest extends DatabaseWebTestCase
         $expiringIso = $expiringDate->format('Y-m-d');
         $expiringGerman = $expiringDate->format('d.m.Y');
 
-        $facility = $this->createFacility('Kita Katalog Test', FacilityType::Kita, $planningYear, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Katalog Test', FacilityType::Kita, $planningYear);
         $leitung = $this->createUser(
             email: 'leitung-catalog@example.test',
             displayName: 'Leitung Katalog',

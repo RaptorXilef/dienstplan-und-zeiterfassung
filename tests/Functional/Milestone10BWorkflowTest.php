@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
@@ -243,10 +242,9 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
         self::assertGreaterThanOrEqual(2, substr_count($timesheetHtml, '16:15-17:30'));
     }
 
-    public function testClearDatabaseVsFileZipWorkspaceUx(): void
+    public function testClearDatabaseWorkspaceUxShowsEncryptedExportAndOmitsLegacyWorkspaceTab(): void
     {
-        $dbFacility = $this->createFacility('Kita DB Modus 10B', FacilityType::Kita, 2026, FacilityStorageMode::Database);
-        $zipFacility = $this->createFacility('Kita ZIP Modus 10B', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
+        $dbFacility = $this->createFacility('Kita DB Modus 10B', FacilityType::Kita, 2026);
 
         $admin = $this->createUser(
             email: 'admin.ux10b@example.test',
@@ -257,34 +255,14 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
 
         $this->loginUserWithMfa($admin);
 
-        // DB mode: everyday subnav omits "Arbeitsbereich / ZIP", Settings links to workspace mode switch.
+        // Subnav omits legacy "Arbeitsbereich / ZIP" and includes "Datenexport" for Admin.
         $crawler = $this->client->request('GET', sprintf('/facilities/%s/settings', $dbFacility->getIdString()));
         self::assertResponseIsSuccessful();
         $subnavLinks = $crawler->filter('.facility-subnav .facility-subnav-link')->each(
             static fn ($node): string => trim($node->text()),
         );
         self::assertNotContains('Arbeitsbereich / ZIP', $subnavLinks);
-        self::assertStringContainsString('Speichermodus wechseln / ZIP-Backup erstellen', (string) $this->client->getResponse()->getContent());
-
-        // FileZip mode: subnav includes "Arbeitsbereich / ZIP".
-        $zipWorkspaceUrl = sprintf('/facilities/%s/workspace', $zipFacility->getIdString());
-        $crawler = $this->client->request('GET', $zipWorkspaceUrl);
-        self::assertResponseIsSuccessful();
-        $zipSubnavLinks = $crawler->filter('.facility-subnav .facility-subnav-link')->each(
-            static fn ($node): string => trim($node->text()),
-        );
-        self::assertContains('Arbeitsbereich / ZIP', $zipSubnavLinks);
-
-        // Initialize workspace in session and verify BOTH Upload and Download cards remain visible side by side.
-        $initForm = $crawler->selectButton('Neuen leeren Arbeitsbereich starten')->form();
-        $this->client->submit($initForm);
-        self::assertResponseRedirects($zipWorkspaceUrl);
-
-        $this->client->followRedirect();
-        self::assertResponseIsSuccessful();
-        $loadedHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('ZIP-Datei hochladen &amp; weiterarbeiten', $loadedHtml);
-        self::assertStringContainsString('Aktuellen Stand als ZIP herunterladen', $loadedHtml);
+        self::assertContains('Datenexport', $subnavLinks);
     }
 
     public function testTeamScheduleVisibilityToggleAndPublicDisplayNameMasking(): void

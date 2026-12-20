@@ -19,21 +19,18 @@ services:
             - '../src/Kernel.php'
             - '../src/SharedKernel/Domain/ScheduleCodeCatalog.php'
             - '../src/SharedKernel/Domain/ScheduleCodeDefinition.php'
+            - '../src/SharedKernel/Domain/Security/ExportPasswordResolution.php'
+            - '../src/WorkspaceStorage/Application/Export/FacilityExportRequest.php'
+            - '../src/WorkspaceStorage/Application/Export/FacilityExportResult.php'
 
-    App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository:
-        arguments:
-            $databaseAdapter: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
-            $fileSessionAdapter: '@App\WorkspaceStorage\Infrastructure\Session\FileSessionWorkspaceAdapter'
-
-    App\WorkspaceStorage\Infrastructure\DelegatingOvertimeCreditRepository:
-        arguments:
-            $databaseRepository: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineOvertimeCreditRepository'
-            $fileSessionRepository: '@App\WorkspaceStorage\Infrastructure\Session\FileSessionOvertimeCreditRepository'
-
-    App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
-    App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingWorkspaceRepository'
-    App\Contracts\Workspace\OvertimeCreditRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\DelegatingOvertimeCreditRepository'
-    App\Contracts\Workspace\WorkspaceArchiveCodecInterface: '@App\WorkspaceStorage\Infrastructure\Archive\ZipWorkspaceArchiveCodec'
+    App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
+    App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
+    App\Contracts\Workspace\OvertimeCreditRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineOvertimeCreditRepository'
+    App\Contracts\Facility\FacilityExportPasswordProviderInterface: '@App\Facility\Infrastructure\Persistence\DoctrineFacilityExportPasswordProvider'
+    App\Contracts\TimeTracking\TimeTrackingExportProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTimeTrackingExportProvider'
+    App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineAbsenceRequestsExportProvider'
+    App\Contracts\ShiftPlanning\ShiftChangeExportProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeExportProvider'
+    App\Contracts\Reporting\AnnualSummaryExportProviderInterface: '@App\Reporting\Application\Export\AnnualSummaryExportProvider'
     App\Contracts\Automation\StaffingCoverageEvaluatorInterface: '@App\Automation\Domain\StaffingCoverageEvaluator'
     App\Contracts\Automation\AutoScheduleFillPortInterface: '@App\Automation\Application\AutoSchedule\AutoScheduleFillAdapter'
     App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTrackedWorkTimeProvider'

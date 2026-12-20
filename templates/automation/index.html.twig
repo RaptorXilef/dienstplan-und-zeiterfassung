@@ -9,7 +9,7 @@
         <div>
             <h1>Automatisierung &amp; Besetzungsregeln: {{ hub.facility.name }}</h1>
             <p class="text-muted">
-                Planungsjahr {{ hub.facility.planningYear }} - {{ hub.facility.storageMode.label }}
+                Planungsjahr {{ hub.facility.planningYear }}
             </p>
         </div>
         {% if hub.canApplyAutomation or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
@@ -29,30 +29,12 @@
         active_tab: 'automation',
     } only %}
 
-    {% if isFileZipMode and hub.workspaceLoaded and hub.isDirty %}
-        <div class="banner banner-warning" role="status">
-            <div>
-                <strong>Ungespeicherte Aenderungen im Datei-/ZIP-Modus:</strong>
-                Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um Regeln, Vorlagen und Plaene lokal zu sichern.
-            </div>
-            <div class="inline-form">
-                <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facilityId}) }}">Arbeitsdatei (.zip) herunterladen</a>
-                <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: facilityId}) }}">Zum Arbeitsbereich</a>
-            </div>
-        </div>
-    {% endif %}
-
     {% if not hub.workspaceLoaded %}
         <section class="card empty-state">
-            <h2>Kein Arbeitsbereich geladen</h2>
+            <h2>Kein Planungsstand verfuegbar</h2>
             <p class="text-muted">
-                Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ hub.facility.planningYear }} ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+                Fuer das Planungsjahr {{ hub.facility.planningYear }} konnte aktuell kein Planungsstand geladen werden.
             </p>
-            {% if canAccessWorkspace %}
-                <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: facilityId}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                </div>
-            {% endif %}
         </section>
     {% else %}
         <nav class="automation-subnav" aria-label="Automatisierungs-Bereiche">

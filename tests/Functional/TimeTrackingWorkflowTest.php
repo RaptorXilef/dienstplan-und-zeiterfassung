@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -41,17 +40,11 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         parent::tearDown();
     }
 
-    public function testDualStorageGuardrailRejectsTimeTrackingInFileZipModeAndAutoDisablesOnSwitch(): void
+    public function testEnablingTimeTrackingAndOvertimeCalculationSourceInSettingsPersistsCleanly(): void
     {
-        $fileZipFacility = $this->createFacility(
-            name: 'Kita ZIP-Modus',
-            planningYear: 2026,
-            storageMode: FacilityStorageMode::FileZip,
-        );
         $dbFacility = $this->createFacility(
             name: 'Kita DB-Modus',
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
 
         $admin = $this->createUser(
@@ -62,33 +55,6 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         );
         $this->loginUserWithMfa($admin);
 
-        // 1. Attempting to enable time tracking on FileZip facility MUST be rejected
-        $crawler = $this->client->request('GET', '/facilities/'.$fileZipFacility->getIdString().'/settings');
-        self::assertResponseIsSuccessful();
-        $csrfToken = $crawler->filter('form[action$="/settings"] input[name="_token"]')->attr('value');
-
-        $this->client->request('POST', '/facilities/'.$fileZipFacility->getIdString().'/settings', [
-            '_token' => $csrfToken,
-            'name' => $fileZipFacility->getName(),
-            'type' => $fileZipFacility->getType(),
-            'planning_year' => '2026',
-            'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
-            'default_view_detail_level' => '3',
-            'time_tracking_enabled' => '1',
-            'overtime_calculation_source' => OvertimeCalculationSource::TrackedTime->value,
-        ]);
-        self::assertResponseRedirects('/facilities/'.$fileZipFacility->getIdString().'/settings');
-        $this->client->followRedirect();
-        self::assertSelectorTextContains('.flash-error', 'Datenbank-Modus');
-
-        $this->entityManager->clear();
-        /** @var FacilityRepositoryInterface $facilityRepo */
-        $facilityRepo = static::getContainer()->get(FacilityRepositoryInterface::class);
-        $reloadedZip = $facilityRepo->findById($fileZipFacility->getId());
-        self::assertNotNull($reloadedZip);
-        self::assertFalse($reloadedZip->isTimeTrackingEnabled());
-
-        // 2. Enabling on Database facility succeeds, then switching to FileZip auto-disables & resets overtime source
         $dbCrawler = $this->client->request('GET', '/facilities/'.$dbFacility->getIdString().'/settings');
         self::assertResponseIsSuccessful();
         $dbCsrf = $dbCrawler->filter('form[action$="/settings"] input[name="_token"]')->attr('value');
@@ -111,23 +77,6 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($reloadedDb);
         self::assertTrue($reloadedDb->isTimeTrackingEnabled());
         self::assertSame(OvertimeCalculationSource::TrackedTime, $reloadedDb->getOvertimeCalculationSource());
-
-        // Switch Database -> FileZip
-        $switchCrawler = $this->client->request('GET', '/facilities/'.$dbFacility->getIdString().'/settings');
-        $switchCsrf = $switchCrawler->filter('form[action$="/storage-mode"] input[name="_token"]')->attr('value');
-        $this->client->request('POST', '/facilities/'.$dbFacility->getIdString().'/storage-mode', [
-            '_token' => $switchCsrf,
-            'storage_mode' => FacilityStorageMode::FileZip->value,
-        ]);
-        self::assertResponseRedirects('/facilities/'.$dbFacility->getIdString().'/settings');
-
-        /** @var FacilityRepositoryInterface $afterSwitchRepo */
-        $afterSwitchRepo = static::getContainer()->get(FacilityRepositoryInterface::class);
-        $afterSwitch = $afterSwitchRepo->findById($dbFacility->getId());
-        self::assertNotNull($afterSwitch);
-        self::assertSame(FacilityStorageMode::FileZip, $afterSwitch->getStorageMode());
-        self::assertFalse($afterSwitch->isTimeTrackingEnabled());
-        self::assertSame(OvertimeCalculationSource::Schedule, $afterSwitch->getOvertimeCalculationSource());
     }
 
     public function testEndToEndPunchClockRetroactiveEditFourEyesAndReportingIntegration(): void
@@ -142,7 +91,6 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $facility = $this->createFacility(
             name: 'Kita Stempel-Test',
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
 
         /** @var CreateAreaHandler $areaHandler */

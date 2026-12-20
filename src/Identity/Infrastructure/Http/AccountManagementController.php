@@ -8,7 +8,6 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\CarrierSummary;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
@@ -229,6 +228,7 @@ final class AccountManagementController extends AbstractController
             'areasByFacilityId' => $areasByFacilityId,
             'staffByFacilityId' => $staffByFacilityId,
             'permissionGroups' => $permissionGroups,
+            'leitungDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Leitung),
             'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
             'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
         ]);
@@ -460,6 +460,7 @@ final class AccountManagementController extends AbstractController
             'staffByFacilityId' => $this->collectStaffByFacilityId($facilities),
             'availableRoles' => $this->userManagementPolicy->creatableRolesFor($actor),
             'permissionGroups' => $actor->isSystemAdmin() ? $this->permissionGroupRepository->findAllOrdered() : [],
+            'leitungDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Leitung),
             'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
             'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
         ]);
@@ -729,11 +730,6 @@ final class AccountManagementController extends AbstractController
     {
         $staffByFacilityId = [];
         foreach ($facilities as $facility) {
-            if ($facility->storageMode !== FacilityStorageMode::Database) {
-                $staffByFacilityId[$facility->id->toString()] = [];
-                continue;
-            }
-
             $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
             if ($snapshot === null) {
                 $staffByFacilityId[$facility->id->toString()] = [];

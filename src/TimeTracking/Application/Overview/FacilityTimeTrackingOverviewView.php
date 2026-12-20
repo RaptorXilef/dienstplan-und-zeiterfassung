@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\Overview;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\TimeTracking\Application\View\TimeRecordView;
 use App\TimeTracking\Domain\ManagementTimeTrackingAlert;
@@ -20,7 +19,6 @@ final readonly class FacilityTimeTrackingOverviewView
     public function __construct(
         public string $facilityId,
         public string $facilityName,
-        public FacilityStorageMode $storageMode,
         public bool $timeTrackingEnabled,
         public OvertimeCalculationSource $overtimeCalculationSource,
         public int $year,

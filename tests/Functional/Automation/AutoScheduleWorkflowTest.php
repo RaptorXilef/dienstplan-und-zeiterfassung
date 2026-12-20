@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Automation;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
@@ -17,17 +16,14 @@ use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AutoScheduleWorkflowTest extends DatabaseWebTestCase
 {
     public function testDatabaseModeConfigureGeneratePreviewAndAdoptDraftWorkflow(): void
     {
-        $facility = $this->createFacility('Kita Auto-Planer DB', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Auto-Planer DB', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -189,138 +185,11 @@ final class AutoScheduleWorkflowTest extends DatabaseWebTestCase
         self::assertFalse($staff1->id->equals($staff2->id));
     }
 
-    public function testFileZipModeAutoSchedulePersistsZeroDbRowsAndRoundtripsProfilesAndShifts(): void
-    {
-        $facility = $this->createFacility('Kita Auto-Planer ZIP', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-
-        $leitung = $this->createUser(
-            email: 'leitung-autosched-zip@example.test',
-            displayName: 'Leitung AutoZIP',
-            plainPassword: 'PasswordAutoZip123!',
-            role: UserRole::Leitung,
-            facilityId: $facility->getId(),
-        );
-        $this->client->loginUser($leitung);
-
-        $facilityId = $facility->getIdString();
-
-        // Initialize empty session workspace
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityId));
-        $this->client->submit($crawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        // Create two staff members in session
-        foreach (['Clara ZIP', 'David ZIP'] as $name) {
-            $crawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facilityId));
-            $token = (string) $crawler->filter('input[name="_token"]')->attr('value');
-            $this->client->request('POST', sprintf('/facilities/%s/staff/new', $facilityId), [
-                '_token' => $token,
-                'display_name' => $name,
-                'qualification' => StaffQualification::Fachkraft->value,
-                'is_key_holder' => '1',
-                'weekly_work_days' => '5',
-                'weekly_hours' => '40.0',
-                'annual_leave_days' => '30',
-                'carryover_leave_days' => '0',
-                'overtime_carryover_minutes' => '0',
-                'azv_days' => '0',
-                'regeneration_days' => '0',
-                'is_active' => '1',
-            ]);
-            self::assertResponseRedirects();
-        }
-
-        // Load default staffing rules, save fairness policy & employee profile
-        $baseUrl = sprintf('/facilities/%s/automation', $facilityId);
-        $crawler = $this->client->request('GET', $baseUrl);
-        $this->client->submit($crawler->selectButton('Kita/Hort Standard-Regelwerk laden')->form());
-        $crawler = $this->client->followRedirect();
-
-        $this->client->submit($crawler->selectButton('Fairness-Regeln speichern')->form([
-            'default_target_late_shifts_per_week' => '1',
-            'default_max_late_shifts_per_week' => '2',
-            'max_friday_late_shifts_per_rolling_weeks' => '1',
-            'friday_late_shift_rolling_window_weeks' => '4',
-            'enforce_min_rest_period' => '1',
-            'enforce_max_daily_work_time' => '1',
-        ]));
-        $crawler = $this->client->followRedirect();
-
-        $firstStaffId = (string) $crawler->filter('#prof-staff option')->first()->attr('value');
-        $profileToken = (string) $crawler->filter('form[action$="/employee-profiles/save"] input[name="_token"]')->attr('value');
-        $this->client->request('POST', $baseUrl.'/employee-profiles/save', [
-            '_token' => $profileToken,
-            'staff_id' => $firstStaffId,
-            'auto_schedule_enabled' => '1',
-            'allowed_weekdays' => ['1', '2', '3', '4', '5'],
-            'earliest_start' => '06:15',
-            'latest_end' => '17:30',
-            'preferred_start' => '07:30',
-            'allow_secondary_areas' => '1',
-        ]);
-        self::assertResponseRedirects();
-
-        // Generate & adopt draft for KW 6
-        $crawler = $this->client->request('GET', $baseUrl.'/auto-schedule?week=6');
-        $this->client->submit($crawler->selectButton('Vorschlag berechnen')->form([
-            'from_week' => '6',
-            'to_week' => '6',
-            'conflict_mode' => 'preserve_absences_and_existing',
-        ]));
-        $previewCrawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('body', 'Entwurf - noch nicht gespeichert');
-
-        $this->client->submit($previewCrawler->selectButton('Entwurf in Dienstplan uebernehmen')->form());
-        self::assertResponseRedirects(sprintf('/facilities/%s/schedule/2026/6', $facilityId));
-        $this->client->followRedirect();
-
-        // CRITICAL PRIVACY ASSERTION: 0 rows in operational DB tables!
-        $this->assertZeroOperationalRowsInDatabase();
-
-        // Download .zip, clear session, re-upload .zip
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download', $facilityId));
-        self::assertResponseIsSuccessful();
-        $zipBinary = (string) $this->client->getResponse()->getContent();
-        self::assertNotSame('', $zipBinary);
-
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityId));
-        $this->client->submit($crawler->selectButton('Sitzung schliessen')->form());
-        self::assertResponseRedirects();
-
-        $tmpZip = tempnam(sys_get_temp_dir(), 'dpz_autosched_zip_');
-        self::assertIsString($tmpZip);
-        try {
-            file_put_contents($tmpZip, $zipBinary);
-            $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityId));
-            $uploadToken = (string) $crawler->filter('form[action$="/workspace/upload"] input[name="_token"]')->attr('value');
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facilityId),
-                ['_token' => $uploadToken],
-                ['workspace_archive' => new UploadedFile($tmpZip, 'workspace.zip', 'application/zip', null, true)],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            @unlink($tmpZip);
-        }
-
-        // Verify profiles, fairness policy, and adopted shifts survived ZIP roundtrip
-        $this->client->request('GET', $baseUrl);
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Wunschstart: 07:30');
-
-        $this->client->request('GET', sprintf('/facilities/%s/schedule/2026/6', $facilityId));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Clara ZIP');
-
-        $this->assertZeroOperationalRowsInDatabase();
-    }
-
     public function testAccessControlBlocksUnauthorizedUsersAndScopesAreaPlaner(): void
     {
         $carrier = $this->createCarrier('Traeger AutoSched');
-        $facilityA = $this->createFacility('Kita AutoSched A', FacilityType::Kita, 2026, FacilityStorageMode::Database, $carrier->getId());
-        $facilityB = $this->createFacility('Kita AutoSched B', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facilityA = $this->createFacility('Kita AutoSched A', FacilityType::Kita, 2026, $carrier->getId());
+        $facilityB = $this->createFacility('Kita AutoSched B', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -422,14 +291,5 @@ final class AutoScheduleWorkflowTest extends DatabaseWebTestCase
         self::assertCount(1, $reloaded->weeks[0]->employeeRows);
         self::assertTrue($reloaded->weeks[0]->employeeRows[0]->staffId->equals($staffAllowed->id));
         self::assertFalse($reloaded->weeks[0]->employeeRows[0]->staffId->equals($staffForbidden->id));
-    }
-
-    private function assertZeroOperationalRowsInDatabase(): void
-    {
-        $this->entityManager->clear();
-        self::assertSame(0, $this->entityManager->getRepository(StaffMemberEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(WeekScheduleEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count([]));
     }
 }

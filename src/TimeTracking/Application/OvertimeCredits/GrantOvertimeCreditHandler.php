@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\OvertimeCredits;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
@@ -95,7 +94,7 @@ final readonly class GrantOvertimeCreditHandler
             facilityId: $facility->id,
             staffId: $command->staffId,
             record: $record,
-            timeTrackingAvailable: $facility->timeTrackingEnabled && $facility->storageMode === FacilityStorageMode::Database,
+            timeTrackingAvailable: $facility->timeTrackingEnabled,
         );
 
         return $record;

@@ -6,7 +6,6 @@ namespace App\TimeTracking\Application\SameDayAdjustment;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
@@ -57,7 +56,7 @@ final readonly class AdjustSameDayBillingHandler
             throw new TimeTrackingAccessDeniedException('Sie besitzen keine Berechtigung zum eigenen Stempeln oder Ihrem Konto ist kein Mitarbeiterdatensatz zugeordnet.');
         }
 
-        if (!$facility->timeTrackingEnabled || $facility->storageMode !== FacilityStorageMode::Database) {
+        if (!$facility->timeTrackingEnabled) {
             throw new TimeTrackingDisabledException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
         }
 

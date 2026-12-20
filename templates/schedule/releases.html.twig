@@ -8,13 +8,12 @@
         data-release-calendar
         data-active-filter="{{ activeFilter }}"
         data-year="{{ overview.year }}"
-        data-storage-mode="{{ overview.storageMode.value }}"
     >
         <section class="page-header">
             <div>
                 <h1>Freigabe-Uebersicht: {{ overview.facilityName }}</h1>
                 <p class="text-muted">
-                    Kalenderjahr {{ overview.year }} ({{ overview.weeksInYear }} Kalenderwochen) - {{ overview.storageMode.label }}
+                    Kalenderjahr {{ overview.year }} ({{ overview.weeksInYear }} Kalenderwochen)
                 </p>
             </div>
             <div class="card-actions">
@@ -30,30 +29,12 @@
             active_tab: 'schedule_releases',
         } only %}
 
-        {% if isFileZipMode and overview.workspaceLoaded %}
-            <div class="banner banner-warning" role="status" {% if not overview.isDirty %}hidden{% endif %}>
-                <div>
-                    <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                    Laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um freigegebene Wochen lokal zu sichern.
-                </div>
-                <div class="inline-form">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: overview.facilityId, year: overview.year}) }}">Arbeitsdatei (.zip) herunterladen</a>
-                    <a class="btn btn-secondary" href="{{ path('app_workspace_index', {id: overview.facilityId, year: overview.year}) }}">Zum Arbeitsbereich</a>
-                </div>
-            </div>
-        {% endif %}
-
         {% if not overview.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>
                 <p class="text-muted">
-                    Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ overview.year }} ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+                    Fuer das Planungsjahr {{ overview.year }} liegen aktuell noch keine Daten vor.
                 </p>
-                {% if canAccessWorkspace %}
-                    <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: overview.facilityId, year: overview.year}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                    </div>
-                {% endif %}
             </section>
         {% else %}
             <section class="card release-controls-card" aria-label="Jahr und Statusfilter">
@@ -154,11 +135,7 @@
                         <span class="badge" data-release-selected-count>0 Wochen ausgewaehlt</span>
                     </div>
                     <div class="release-bulk-bar-right">
-                        {% if not isFileZipMode %}
-                            <span class="badge badge-muted">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
-                        {% else %}
-                            <span class="badge badge-muted">Datei-/ZIP-Modus: Freigabe ohne E-Mail-Versand</span>
-                        {% endif %}
+                        <span class="badge badge-muted">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
                         <button
                             type="button"
                             class="btn btn-primary"
@@ -302,28 +279,22 @@
                     </p>
                     <div class="release-dialog-weeks-list" data-release-dialog-weeks></div>
 
-                    {% if not isFileZipMode %}
-                        <p>
-                            <span class="badge">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
-                        </p>
-                        <p class="text-muted">
-                            Anti-Spam-Buendelung: Jede berechtigte aktive Mitarbeiterin und jeder Mitarbeiter erhaelt genau <strong>eine gebuendelte Benachrichtigung</strong> in der Glocke sowie (bei aktiviertem E-Mail-Opt-in) genau <strong>eine gebuendelte 1-zu-1-Einzel-E-Mail</strong> mit allen ausgewaehlten Wochen in chronologischer Reihenfolge.
-                        </p>
-                        <div class="form-field">
-                            <label for="release-bulk-note">Optionale Nachricht an das Team (max. 300 Zeichen)</label>
-                            <textarea
-                                id="release-bulk-note"
-                                name="publish_note"
-                                rows="2"
-                                maxlength="300"
-                                placeholder="z. B. Die Dienstplaene fuer Januar stehen bereit."
-                            ></textarea>
-                        </div>
-                    {% else %}
-                        <p class="text-muted">
-                            Im Datei-/ZIP-Modus werden die ausgewaehlten Wochen als freigegeben markiert. Es werden keine E-Mails versendet. Denken Sie anschliessend an den Download der aktualisierten .zip-Arbeitsdatei.
-                        </p>
-                    {% endif %}
+                    <p>
+                        <span class="badge">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
+                    </p>
+                    <p class="text-muted">
+                        Anti-Spam-Buendelung: Jede berechtigte aktive Mitarbeiterin und jeder Mitarbeiter erhaelt genau <strong>eine gebuendelte Benachrichtigung</strong> in der Glocke sowie (bei aktiviertem E-Mail-Opt-in) genau <strong>eine gebuendelte 1-zu-1-Einzel-E-Mail</strong> mit allen ausgewaehlten Wochen in chronologischer Reihenfolge.
+                    </p>
+                    <div class="form-field">
+                        <label for="release-bulk-note">Optionale Nachricht an das Team (max. 300 Zeichen)</label>
+                        <textarea
+                            id="release-bulk-note"
+                            name="publish_note"
+                            rows="2"
+                            maxlength="300"
+                            placeholder="z. B. Die Dienstplaene fuer Januar stehen bereit."
+                        ></textarea>
+                    </div>
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary" data-release-bulk-submit>Jetzt verbindlich freigeben</button>

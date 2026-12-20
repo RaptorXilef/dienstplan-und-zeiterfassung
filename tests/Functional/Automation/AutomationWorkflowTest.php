@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Automation;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -18,17 +17,12 @@ use App\Facility\Application\ManageAreas\CreateAreaHandler;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\EmployeeWeekEntryEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\FacilityAutomationConfigEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffMemberEntity;
-use App\WorkspaceStorage\Infrastructure\Persistence\Entity\WeekScheduleEntity;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class AutomationWorkflowTest extends DatabaseWebTestCase
 {
     public function testDatabaseModeFullAutomationAndLiveScheduleCoverageWorkflow(): void
     {
-        $facility = $this->createFacility('Kita Automation DB', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = $this->createFacility('Kita Automation DB', FacilityType::Kita, 2026);
 
         /** @var CreateAreaHandler $createArea */
         $createArea = static::getContainer()->get(CreateAreaHandler::class);
@@ -248,137 +242,5 @@ final class AutomationWorkflowTest extends DatabaseWebTestCase
         self::assertTrue($previewData['ok']);
         self::assertSame('violation', $previewData['schedule']['coverageReport']['overallStatus']);
         self::assertSame(1, $previewData['schedule']['coverageReport']['violationCount']);
-    }
-
-    public function testFileZipModePersistsZeroDbRowsAndRoundtripsAutomationAndQualifications(): void
-    {
-        $facility = $this->createFacility('Kita Automation ZIP', FacilityType::Kita, 2026, FacilityStorageMode::FileZip);
-
-        /** @var CreateAreaHandler $createArea */
-        $createArea = static::getContainer()->get(CreateAreaHandler::class);
-        $areaA = $createArea->handle(new CreateAreaCommand($facility->getId(), 'EG Krippe'));
-        $areaB = $createArea->handle(new CreateAreaCommand($facility->getId(), 'OG Hort'));
-
-        $leitung = $this->createUser(
-            email: 'leitung-auto-zip@example.test',
-            displayName: 'Leitung ZIP',
-            plainPassword: 'PasswordZip123!',
-            role: UserRole::Leitung,
-            facilityId: $facility->getId(),
-        );
-        $this->client->loginUser($leitung);
-
-        $facilityIdString = $facility->getIdString();
-
-        // Empty state before workspace loaded
-        $this->client->request('GET', sprintf('/facilities/%s/automation', $facilityIdString));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Kein Arbeitsbereich geladen');
-
-        // Initialize session workspace
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityIdString));
-        $this->client->submit($crawler->selectButton('Neuen leeren Arbeitsbereich starten')->form());
-        self::assertResponseRedirects();
-
-        // Create staff member with qualification, key holder, and secondary area via HTTP
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/staff/new', $facilityIdString));
-        $staffToken = (string) $crawler->filter('input[name="_token"]')->attr('value');
-        $this->client->request('POST', sprintf('/facilities/%s/staff/new', $facilityIdString), [
-            '_token' => $staffToken,
-            'display_name' => 'Clara Springerin',
-            'personnel_number' => 'SP-1',
-            'area_id' => $areaA->getIdString(),
-            'qualification' => StaffQualification::Ergaenzungskraft->value,
-            'is_key_holder' => '1',
-            'secondary_area_ids' => [$areaB->getIdString()],
-            'weekly_work_days' => '5',
-            'weekly_hours' => '35.0',
-            'annual_leave_days' => '30',
-            'carryover_leave_days' => '0',
-            'overtime_carryover_minutes' => '0',
-            'azv_days' => '0',
-            'regeneration_days' => '0',
-            'is_active' => '1',
-        ]);
-        self::assertResponseRedirects(sprintf('/facilities/%s/staff', $facilityIdString));
-
-        // Load Kita/Hort default staffing rules & create custom shift type in session
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/automation', $facilityIdString));
-        self::assertResponseIsSuccessful();
-        $this->client->submit($crawler->selectButton('Kita/Hort Standard-Regelwerk laden')->form());
-        self::assertResponseRedirects();
-        $crawler = $this->client->followRedirect();
-        self::assertSelectorTextContains('body', 'Fruehdienst (Mindestbesetzung)');
-        self::assertSelectorTextContains('body', 'Ungespeicherte Aenderungen im Datei-/ZIP-Modus');
-
-        // Create a Week Template from KW 1 in session
-        $this->client->submit($crawler->selectButton('Als Wochenvorlage speichern')->form([
-            'source_week' => '1',
-            'name' => 'ZIP-Vorlage',
-        ]));
-        self::assertResponseRedirects();
-        $this->client->followRedirect();
-
-        // CRITICAL PRIVACY ASSERTION: 0 rows in all operational DB tables
-        $this->assertZeroOperationalRowsInDatabase();
-
-        // Download .zip archive
-        $this->client->request('GET', sprintf('/facilities/%s/workspace/download', $facilityIdString));
-        self::assertResponseIsSuccessful();
-        $zipBinary = (string) $this->client->getResponse()->getContent();
-        self::assertNotSame('', $zipBinary);
-
-        // Clear session workspace
-        $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityIdString));
-        $this->client->submit($crawler->selectButton('Sitzung schliessen')->form());
-        self::assertResponseRedirects();
-
-        // Confirm automation hub is empty after clear
-        $this->client->request('GET', sprintf('/facilities/%s/automation', $facilityIdString));
-        self::assertSelectorTextContains('body', 'Kein Arbeitsbereich geladen');
-
-        // Re-import downloaded .zip
-        $tmpZip = tempnam(sys_get_temp_dir(), 'dpz_auto_zip_');
-        self::assertIsString($tmpZip);
-        try {
-            file_put_contents($tmpZip, $zipBinary);
-            $crawler = $this->client->request('GET', sprintf('/facilities/%s/workspace', $facilityIdString));
-            $uploadToken = (string) $crawler->filter('form[action$="/workspace/upload"] input[name="_token"]')->attr('value');
-            $this->client->request(
-                'POST',
-                sprintf('/facilities/%s/workspace/upload', $facilityIdString),
-                ['_token' => $uploadToken],
-                ['workspace_archive' => new UploadedFile($tmpZip, 'workspace.zip', 'application/zip', null, true)],
-            );
-            self::assertResponseRedirects();
-        } finally {
-            @unlink($tmpZip);
-        }
-
-        // Verify staff qualifications & secondary area survived ZIP roundtrip
-        $this->client->request('GET', sprintf('/facilities/%s/staff', $facilityIdString));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Clara Springerin');
-        self::assertSelectorTextContains('body', 'Ergaenzungskraft');
-        self::assertSelectorTextContains('body', 'Schluessel');
-        self::assertSelectorTextContains('body', 'Springer: OG Hort');
-
-        // Verify rules & templates survived ZIP roundtrip
-        $this->client->request('GET', sprintf('/facilities/%s/automation', $facilityIdString));
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', 'Fruehdienst (Mindestbesetzung)');
-        self::assertSelectorTextContains('body', 'ZIP-Vorlage');
-
-        // STILL ZERO operational DB rows!
-        $this->assertZeroOperationalRowsInDatabase();
-    }
-
-    private function assertZeroOperationalRowsInDatabase(): void
-    {
-        $this->entityManager->clear();
-        self::assertSame(0, $this->entityManager->getRepository(StaffMemberEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(WeekScheduleEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count([]));
-        self::assertSame(0, $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count([]));
     }
 }

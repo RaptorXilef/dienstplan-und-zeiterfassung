@@ -6,7 +6,6 @@ namespace App\StaffManagement\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
@@ -82,17 +81,12 @@ final class StaffController extends AbstractController
         $canCreateStaff = $this->isGranted(Permission::StaffCreate->value, $subject);
         $canEditStaff = $this->isGranted(Permission::StaffEdit->value, $subject);
         $canDeleteStaff = $this->isGranted(Permission::StaffDelete->value, $subject);
-        $canAccessWorkspace = $this->isGranted(Permission::FacilitySwitchStorageMode->value, $subject)
-            || $canCreateStaff
-            || $canEditStaff
-            || $this->isGranted(Permission::ScheduleEdit->value, $subject);
 
         $canViewAutomation = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
             || $actor->hasEffectivePermission(Permission::ScheduleEdit);
 
         return $this->render('staff/index.html.twig', [
             'facility' => $facility,
-            'isFileZipMode' => $facility->storageMode === FacilityStorageMode::FileZip,
             'listResult' => $listResult,
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
             'canViewAutomation' => $canViewAutomation,
@@ -100,7 +94,6 @@ final class StaffController extends AbstractController
             'canEditStaff' => $canEditStaff,
             'canDeleteStaff' => $canDeleteStaff,
             'canManageStaff' => $canCreateStaff || $canEditStaff || $canDeleteStaff,
-            'canAccessWorkspace' => $canAccessWorkspace,
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
         ]);
     }
@@ -119,9 +112,9 @@ final class StaffController extends AbstractController
 
         $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
         if ($snapshot === null) {
-            $this->addFlash('error', 'Bitte laden oder starten Sie zuerst einen Arbeitsbereich.');
+            $this->addFlash('error', 'Der Planungsstand fuer dieses Planungsjahr konnte nicht geladen werden.');
 
-            return $this->redirectToRoute('app_workspace_index', ['id' => $facility->id->toString()]);
+            return $this->redirectToRoute('app_staff_index', ['id' => $facility->id->toString()]);
         }
 
         $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
@@ -216,9 +209,9 @@ final class StaffController extends AbstractController
 
         $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
         if ($snapshot === null) {
-            $this->addFlash('error', 'Bitte laden oder starten Sie zuerst einen Arbeitsbereich.');
+            $this->addFlash('error', 'Der Planungsstand fuer dieses Planungsjahr konnte nicht geladen werden.');
 
-            return $this->redirectToRoute('app_workspace_index', ['id' => $facility->id->toString()]);
+            return $this->redirectToRoute('app_staff_index', ['id' => $facility->id->toString()]);
         }
 
         $existing = $this->findStaffInSnapshot($snapshot->staffMembers, $parsedStaffId);

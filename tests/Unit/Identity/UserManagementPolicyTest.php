@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Identity;
 
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
@@ -113,8 +112,8 @@ final class UserManagementPolicyTest extends TestCase
     {
         $carrierA = CarrierId::fromString('01950000-0000-7000-8000-00000000c001');
         $carrierB = CarrierId::fromString('01950000-0000-7000-8000-00000000c002');
-        $facilityA = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f001'), 'Kita A', FacilityType::Kita, 2026, FacilityStorageMode::Database, carrierId: $carrierA);
-        $facilityB = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f002'), 'Kita B', FacilityType::Kita, 2026, FacilityStorageMode::Database, carrierId: $carrierB);
+        $facilityA = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f001'), 'Kita A', FacilityType::Kita, 2026, carrierId: $carrierA);
+        $facilityB = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f002'), 'Kita B', FacilityType::Kita, 2026, carrierId: $carrierB);
 
         $carrierUser = $this->makeUser('01950000-0000-7000-8000-000000000030', 'carrier-a@example.test', UserRole::Carrier, carrierId: $carrierA);
 
@@ -150,7 +149,7 @@ final class UserManagementPolicyTest extends TestCase
     public function testLeitungCanDelegateStaffCreateAndEditToPlanerButNeverStaffDelete(): void
     {
         $facilityId = FacilityId::fromString('01950000-0000-7000-8000-00000000f010');
-        $facility = new FacilitySummary($facilityId, 'Kita Leitung', FacilityType::Kita, 2026, FacilityStorageMode::Database);
+        $facility = new FacilitySummary($facilityId, 'Kita Leitung', FacilityType::Kita, 2026);
         $leitung = $this->makeUser('01950000-0000-7000-8000-000000000040', 'leitung@example.test', UserRole::Leitung, facilityId: $facilityId);
 
         // Allowed: StaffCreate + StaffEdit for Planer

@@ -7,7 +7,7 @@
         <div>
             <h1>Berichte &amp; Auswertungen: {{ facility.name }}</h1>
             <p class="text-muted">
-                Jahr {{ year }} (Jahresabschluss-Stichtag: {{ cutoffDate.formatShortDescription }}) - {{ facility.storageMode.label }}
+                Jahr {{ year }} (Jahresabschluss-Stichtag: {{ cutoffDate.formatShortDescription }})
             </p>
         </div>
         <div class="card-actions">
@@ -33,27 +33,12 @@
         active_tab: 'reports',
     } only %}
 
-    {% if isFileZipMode and workspaceLoaded and isDirty %}
-        <div class="banner banner-warning no-print" role="status">
-            <div>
-                <strong>Ungespeicherte Sitzungsdaten im Datei-/ZIP-Modus:</strong>
-                Bitte laden Sie Ihre aktualisierte .zip-Arbeitsdatei herunter, um den aktuellen Stand zu sichern.
-            </div>
-            <a class="btn btn-primary" href="{{ path('app_workspace_download', {id: facility.id.toString, year: year}) }}">Arbeitsdatei (.zip) herunterladen</a>
-        </div>
-    {% endif %}
-
     {% if not workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Arbeitsbereich geladen</h2>
             <p class="text-muted">
-                Diese Einrichtung arbeitet im Datei-/ZIP-Modus und fuer das Planungsjahr {{ year }} ist aktuell kein Arbeitsbereich in Ihrer Sitzung geladen.
+                Fuer das Planungsjahr {{ year }} liegen aktuell noch keine Daten vor.
             </p>
-            {% if canAccessWorkspace %}
-                <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_workspace_index', {id: facility.id.toString}) }}">Zur Arbeitsbereich-Verwaltung</a>
-                </div>
-            {% endif %}
         </section>
     {% else %}
         <div class="card-grid">

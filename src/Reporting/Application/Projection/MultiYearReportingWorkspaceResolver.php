@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Reporting\Application\Projection;
 
 use App\Contracts\Facility\FacilityAreaSummary;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -107,14 +106,6 @@ final readonly class MultiYearReportingWorkspaceResolver
             if ($this->workspaceRepository->isDirty($facility->id, $year)) {
                 $isDirty = true;
                 break;
-            }
-        }
-        if (!$isDirty && $facility->storageMode === FacilityStorageMode::FileZip) {
-            foreach ($persistedYears as $loadedYear) {
-                if ($this->workspaceRepository->isDirty($facility->id, $loadedYear)) {
-                    $isDirty = true;
-                    break;
-                }
             }
         }
 

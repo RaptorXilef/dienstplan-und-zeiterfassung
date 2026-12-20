@@ -582,7 +582,6 @@ export function initScheduleMatrix(root: HTMLElement): void {
   const weekendToggleButton = root.querySelector<HTMLButtonElement>('[data-weekend-toggle]');
   const weekendOptInWrap = root.querySelector<HTMLElement>('[data-weekend-optin-wrap]');
   const toastRegion = root.querySelector<HTMLElement>('[data-toast-region]');
-  const dirtyBanner = root.querySelector<HTMLElement>('[data-dirty-banner]');
   const yearSelect = root.querySelector<HTMLSelectElement>('[data-year-select]');
   const weekSelect = root.querySelector<HTMLSelectElement>('[data-week-select]');
   const filterForm = root.querySelector<HTMLFormElement>('[data-filter-form]');
@@ -1643,15 +1642,9 @@ export function initScheduleMatrix(root: HTMLElement): void {
       hasUnsavedEdits = false;
       setStatus('saved', 'Gespeichert');
 
-      if (dirtyBanner) {
-        dirtyBanner.hidden = !typed.isDirty;
-      }
-
       const pubStatus = typed.schedule.publicationStatus;
       let saveMessage = 'Entwurf gespeichert (noch nicht fuer Mitarbeitende freigegeben).';
-      if (typed.isDirty) {
-        saveMessage = 'Entwurf in der Sitzung gespeichert. Bitte .zip-Arbeitsdatei herunterladen.';
-      } else if (pubStatus === 'modified_after_publish') {
+      if (pubStatus === 'modified_after_publish') {
         saveMessage = 'Aenderungen als Entwurf gespeichert (noch nicht freigegeben).';
       } else if (pubStatus === 'published') {
         saveMessage = 'Wochenplan gespeichert (aktueller Stand entspricht der Freigabe).';
@@ -1816,9 +1809,6 @@ export function initScheduleMatrix(root: HTMLElement): void {
       }
 
       currentVariationSeed = 0;
-      if (dirtyBanner) {
-        dirtyBanner.hidden = !typed.isDirty;
-      }
 
       if (hasUnsavedEdits) {
         syncAutomationToolbar();

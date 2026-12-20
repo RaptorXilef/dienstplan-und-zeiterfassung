@@ -7,7 +7,6 @@ namespace App\Tests\Unit\ShiftPlanning;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\FacilityStorageMode;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\AuthenticatedActorInterface;
@@ -60,7 +59,6 @@ final class MultiYearRollingBalanceTest extends TestCase
             name: 'Kita Jahrgang',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
             breakCalculationSetting: BreakCalculationSetting::MinuteExact,
             annualSummaryCutoffDate: AnnualCutoffDate::kitaYear(), // 31.07. => 01.08. - 31.07.
         );
@@ -193,7 +191,6 @@ final class MultiYearRollingBalanceTest extends TestCase
             name: 'Kita Fortlaufend',
             type: FacilityType::Kita,
             planningYear: 2026,
-            storageMode: FacilityStorageMode::Database,
         );
 
         $snapshot2026 = new WorkspaceSnapshot(
