@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+### 🚀 Features
+
+* **export:** remove live file_zip mode and add modular AES-256 ZIP data export ([b5e9b10](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/b5e9b108de580597439f19c7604a0eca51b13320))
+* **security:** add selective AES-256-GCM database field encryption and legacy backfill ([90fe6d4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/90fe6d41116034cb025e26eb59cf823a15e400f6))
+
+### 🐛 Bug Fixes
+
+* **qa:** resolve remaining PHPStan findings in tests for 15/15 check-all ([90dba99](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/90dba99f3a106f454b719ff0f940ff4055c09ce0))
+
+### 📚 Dokumentation
+
+* Einige Notizen zu AVV, TOM und Datenschutz hinzugefügt ([02755d1](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/02755d1eb649f1ac9bd69dc871849eafe5bb0191))
+
+### 🧹 Chore / Maintenance
+
+* **tooling,ci:** add unified check-all quality runner, htaccess validator and PHPStan extensions ([5e8dd1a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/5e8dd1aa33f337c34151c2f6d09b209c74d9eac6))
+
 ## [0.3.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.2.0...v0.3.0) (2026-12-18)
 
 ### 🚀 Features
