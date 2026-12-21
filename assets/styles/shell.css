@@ -644,7 +644,7 @@
     position: fixed;
     inset: 0;
     z-index: var(--z-backdrop);
-    background-color: color-mix(in srgb, #0f172a 48%, transparent);
+    background-color: color-mix(in srgb, var(--text-primary) 48%, transparent);
 
     &[hidden] {
       display: none;

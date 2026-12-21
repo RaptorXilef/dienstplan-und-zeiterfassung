@@ -201,8 +201,8 @@ final class ScheduleCodeCatalogTest extends TestCase
         $css = $builder->buildCss($catalog);
         self::assertStringContainsString('@layer components {', $css);
         self::assertStringContainsString('.schedule-code-badge--'.$slug, $css);
-        self::assertStringContainsString('color: #7c2d12;', $css);
-        self::assertStringContainsString('background-color: #ffedd5;', $css);
-        self::assertStringContainsString('border-color: color-mix(in srgb, #7c2d12 35%, transparent);', $css);
+        self::assertStringContainsString('--code-fg: #7c2d12;', $css);
+        self::assertStringContainsString('--code-bg: #ffedd5;', $css);
+        self::assertStringNotContainsString('color: #7c2d12;', $css);
     }
 }

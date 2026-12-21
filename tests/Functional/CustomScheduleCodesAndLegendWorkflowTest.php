@@ -350,11 +350,11 @@ final class CustomScheduleCodesAndLegendWorkflowTest extends DatabaseWebTestCase
         $cssBody = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('@layer components', $cssBody);
         self::assertStringContainsString('.schedule-code-badge--'.$carrierFobiEntity->toDefinition()->cssSlug(), $cssBody);
-        self::assertStringContainsString('color: #1d4ed8;', $cssBody);
-        self::assertStringContainsString('background-color: #dbeafe;', $cssBody);
+        self::assertStringContainsString('--code-fg: #1d4ed8;', $cssBody);
+        self::assertStringContainsString('--code-bg: #dbeafe;', $cssBody);
         self::assertStringContainsString('.schedule-code-badge--'.$teamEntity->toDefinition()->cssSlug(), $cssBody);
-        self::assertStringContainsString('color: #7c2d12;', $cssBody);
-        self::assertStringContainsString('background-color: #ffedd5;', $cssBody);
+        self::assertStringContainsString('--code-fg: #7c2d12;', $cssBody);
+        self::assertStringContainsString('--code-bg: #ffedd5;', $cssBody);
 
         // 7. Verify week HTML has stylesheet link, zero inline style=, and dynamic Used-Badges Legend
         $crawler = $this->client->request('GET', $weekUrl);

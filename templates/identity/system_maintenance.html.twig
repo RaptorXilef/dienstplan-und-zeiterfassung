@@ -3,15 +3,77 @@
 {% block title %}Systemwartung - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set pendingMigrationCount = migrationStatus.pendingVersions|length %}
+    {% set legacyPlaintextCount = encryptionDryRun is not null ? encryptionDryRun.legacyPlaintextCount : 0 %}
+    {% set retentionDueToday = retentionPreview.lockedCount + retentionPreview.anonymizedCount %}
+
     <section class="page-header">
         <div>
             <h1>Systemwartung (Superadmin)</h1>
-            <p class="text-muted">
+            <p class="page-subtitle">
                 Shared-Hosting- und Browser-Wartung ohne SSH/CLI. Jede ausfuehrende Aktion erfordert eine frische
                 Step-Up-Bestaetigung (aktuelles Passwort + frischer TOTP-Code oder frische Passkey-Bestaetigung).
             </p>
         </div>
-        <a class="btn btn-secondary" href="{{ path('app_admin_audit_log_index') }}">Audit-Log anzeigen</a>
+        <div class="card-actions">
+            <a class="btn btn-secondary" href="{{ path('app_admin_audit_log_index') }}">Audit-Log anzeigen</a>
+        </div>
+    </section>
+
+    <section class="kpi-strip" aria-label="Systemstatus Kennzahlen">
+        <div class="kpi-tile kpi-tile-primary">
+            <div class="kpi-tile-header">
+                <span class="kpi-label">Umgebung</span>
+                <span class="badge">{{ appEnv }}</span>
+            </div>
+            <span class="kpi-value kpi-value-compact">PHP {{ phpVersion }}</span>
+            <span class="kpi-meta">DB: {{ detection.driverName }} - {{ detection.state.label }}</span>
+        </div>
+
+        <div class="kpi-tile {{ migrationStatus.hasPendingMigrations ? 'kpi-tile-warning' : 'kpi-tile-success' }}">
+            <div class="kpi-tile-header">
+                <span class="kpi-label">DB-Migrationen</span>
+                <span class="badge {{ migrationStatus.hasPendingMigrations ? 'badge-warning' : 'badge-success-soft' }}">
+                    {{ migrationStatus.hasPendingMigrations ? pendingMigrationCount ~ ' offen' : 'Aktuell' }}
+                </span>
+            </div>
+            <span class="kpi-value">{{ migrationStatus.executedCount }} / {{ migrationStatus.availableCount }}</span>
+            <span class="kpi-meta">{{ pendingMigrationCount }} ausstehend</span>
+        </div>
+
+        <div class="kpi-tile {{ (not usesDedicatedEncryptionKey or legacyPlaintextCount > 0) ? 'kpi-tile-warning' : 'kpi-tile-success' }}">
+            <div class="kpi-tile-header">
+                <span class="kpi-label">Verschluesselung</span>
+                <span class="badge {{ usesDedicatedEncryptionKey ? 'badge-success-soft' : 'badge-warning' }}">
+                    {{ usesDedicatedEncryptionKey ? 'APP_ENCRYPTION_KEY aktiv' : 'Fallback: APP_SECRET' }}
+                </span>
+            </div>
+            <span class="kpi-value">
+                {% if encryptionDryRun is not null %}
+                    {{ legacyPlaintextCount }}
+                {% else %}
+                    -
+                {% endif %}
+            </span>
+            <span class="kpi-meta">
+                {% if encryptionDryRun is not null %}
+                    Klartext-Altdaten ({{ encryptionDryRun.totalInspected }} geprueft)
+                {% else %}
+                    Dry-Run nicht verfuegbar
+                {% endif %}
+            </span>
+        </div>
+
+        <div class="kpi-tile {{ (not cronTokenConfigured or retentionDueToday > 0) ? 'kpi-tile-warning' : 'kpi-tile-success' }}">
+            <div class="kpi-tile-header">
+                <span class="kpi-label">Konten-Aufbewahrung</span>
+                <span class="badge {{ cronTokenConfigured ? 'badge-success-soft' : 'badge-warning' }}">
+                    {{ cronTokenConfigured ? 'APP_CRON_TOKEN aktiv' : 'Cron offen' }}
+                </span>
+            </div>
+            <span class="kpi-value">{{ retentionDueToday }}</span>
+            <span class="kpi-meta">Heute faellig ({{ retentionPreview.scheduledExitCount }} Austritte geplant)</span>
+        </div>
     </section>
 
     {% if setupTokenStillConfigured %}
@@ -61,7 +123,7 @@
                     <dt>Migrationen</dt>
                     <dd>
                         {{ migrationStatus.executedCount }} ausgefuehrt /
-                        {{ migrationStatus.pendingVersions|length }} offen
+                        {{ pendingMigrationCount }} offen
                         (gesamt {{ migrationStatus.availableCount }})
                     </dd>
                 </div>
@@ -71,7 +133,7 @@
         <article class="card">
             <div class="card-header">
                 <h2>Verschluesselung &amp; MFA-Status</h2>
-                <span class="badge {{ usesDedicatedEncryptionKey ? '' : 'badge-warning' }}">
+                <span class="badge {{ usesDedicatedEncryptionKey ? 'badge-success-soft' : 'badge-warning' }}">
                     {{ usesDedicatedEncryptionKey ? 'APP_ENCRYPTION_KEY aktiv' : 'Fallback: APP_SECRET' }}
                 </span>
             </div>
@@ -119,11 +181,11 @@
     </section>
 
     <section class="settings-grid">
-        <article class="card">
+        <article class="card {{ migrationStatus.hasPendingMigrations ? 'card-accent-warning' : 'card-accent-success' }}">
             <div class="card-header">
                 <h2>1. Datenbank-Migrationen</h2>
-                <span class="badge {{ migrationStatus.hasPendingMigrations ? 'badge-warning' : '' }}">
-                    {{ migrationStatus.hasPendingMigrations ? migrationStatus.pendingVersions|length ~ ' offen' : 'Aktuell' }}
+                <span class="badge {{ migrationStatus.hasPendingMigrations ? 'badge-warning' : 'badge-success-soft' }}">
+                    {{ migrationStatus.hasPendingMigrations ? pendingMigrationCount ~ ' offen' : 'Aktuell' }}
                 </span>
             </div>
             <p class="text-muted">
@@ -137,13 +199,17 @@
                 </ul>
             {% endif %}
             <div class="card-actions">
-                <button type="button" class="btn btn-primary" data-dialog-open="dialog-step-up-migrations">
+                <button
+                    type="button"
+                    class="btn {{ migrationStatus.hasPendingMigrations ? 'btn-primary' : 'btn-secondary' }}"
+                    data-dialog-open="dialog-step-up-migrations"
+                >
                     Migrationen ausfuehren...
                 </button>
             </div>
         </article>
 
-        <article class="card">
+        <article class="card card-accent-primary">
             <div class="card-header">
                 <h2>2. Anwendungs-Cache leeren</h2>
                 <span class="badge badge-muted">PSR-6 &amp; Twig</span>
@@ -159,10 +225,10 @@
             </div>
         </article>
 
-        <article class="card">
+        <article class="card {{ (encryptionDryRun is not null and (encryptionDryRun.rotatedCount > 0 or encryptionDryRun.legacyPlaintextCount > 0)) ? 'card-accent-warning' : 'card-accent-success' }}">
             <div class="card-header">
                 <h2>3. Verschluesselung &amp; Schluesselrotation</h2>
-                <span class="badge {{ encryptionDryRun is not null and encryptionDryRun.rotatedCount > 0 ? 'badge-warning' : '' }}">
+                <span class="badge {{ encryptionDryRun is not null and encryptionDryRun.rotatedCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
                     {% if encryptionDryRun is not null %}
                         {{ encryptionDryRun.rotatedCount }} offen
                     {% else %}
@@ -185,7 +251,7 @@
                 </p>
             {% endif %}
             <div class="card-actions">
-                <button type="button" class="btn btn-primary" data-dialog-open="dialog-step-up-rotate">
+                <button type="button" class="btn btn-secondary" data-dialog-open="dialog-step-up-rotate">
                     Schluesselrotation konfigurieren...
                 </button>
                 <button type="button" class="btn btn-secondary" data-dialog-open="dialog-step-up-encrypt-legacy">
@@ -194,10 +260,10 @@
             </div>
         </article>
 
-        <article class="card">
+        <article class="card card-accent-danger">
             <div class="card-header">
                 <h2>4. Notfall-MFA-Reset</h2>
-                <span class="badge badge-warning">Incident Response</span>
+                <span class="badge badge-danger-soft">Incident Response</span>
             </div>
             <p class="text-muted">
                 Loescht im Sicherheitsvorfall (z. B. kompromittierte Server-Secrets) gespeicherte TOTP-Secrets und
@@ -211,7 +277,7 @@
         </article>
     </section>
 
-    <section class="card" aria-labelledby="retention-cron-heading">
+    <section class="card {{ cronTokenConfigured ? 'card-accent-primary' : 'card-accent-warning' }}" aria-labelledby="retention-cron-heading">
         <div class="card-header">
             <h2 id="retention-cron-heading">5. Konten-Aufbewahrung &amp; Cron-Status</h2>
             <span class="badge {{ cronTokenConfigured ? 'badge-success-soft' : 'badge-warning' }}">

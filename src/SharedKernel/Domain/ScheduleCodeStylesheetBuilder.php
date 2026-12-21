@@ -32,14 +32,11 @@ final readonly class ScheduleCodeStylesheetBuilder
 
             $declarations = [];
             if ($textHex !== null) {
-                $declarations[] = sprintf('    color: %s;', $textHex);
+                $declarations[] = sprintf('    --code-fg: %s;', $textHex);
             }
             if ($bgHex !== null) {
-                $declarations[] = sprintf('    background-color: %s;', $bgHex);
+                $declarations[] = sprintf('    --code-bg: %s;', $bgHex);
             }
-
-            $borderSeed = $textHex ?? $bgHex;
-            $declarations[] = sprintf('    border-color: color-mix(in srgb, %s 35%%, transparent);', $borderSeed);
 
             $rules[] = sprintf(
                 "  .schedule-code-badge--%s {\n%s\n  }",

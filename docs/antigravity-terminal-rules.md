@@ -35,9 +35,7 @@ regex:(rg|Get-ChildItem|Get-Content|Select-Object|Select-String|Test-Path)(\s+.*
 ## Allow Dateizugriffe
 
 ```text
-.cache/antigravity/**
 .cache\antigravity\**
-C:/xampp/htdocs/dienstplan-und-zeiterfassung/.cache/antigravity/**
 C:\xampp\htdocs\dienstplan-und-zeiterfassung\.cache\antigravity\**
 
 ```

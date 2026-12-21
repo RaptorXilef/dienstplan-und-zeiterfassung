@@ -6,10 +6,10 @@
     <section class="page-header">
         <div>
             <h1>Traeger-Verwaltung</h1>
-            <p class="text-muted">Optionale uebergeordnete Traeger fuer mehrere Einrichtungen sowie Traegerkuerzel fuer fiktive Login-Adressen.</p>
+            <p class="page-subtitle">Optionale uebergeordnete Traeger fuer mehrere Einrichtungen sowie Traegerkuerzel fuer fiktive Login-Adressen.</p>
         </div>
         <div class="card-actions">
-            <a class="btn btn-primary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
+            <a class="btn btn-secondary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
             <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zu Einrichtungen</a>
         </div>
     </section>
@@ -155,7 +155,7 @@
                         </select>
                     </div>
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Zuordnung speichern</button>
+                        <button type="submit" class="btn btn-secondary">Zuordnung speichern</button>
                     </div>
                 </form>
             {% endif %}
@@ -163,136 +163,101 @@
     </div>
 
     <section class="card">
-        <h2>Vorhandene Traeger</h2>
+        <div class="card-header">
+            <h2>Vorhandene Traeger</h2>
+            <span class="badge badge-muted">{{ carriers|length }} Traeger</span>
+        </div>
         {% if carriers is empty %}
             <p class="text-muted">Noch keine Traeger angelegt. Einrichtungen koennen auch eigenstaendig ohne Traeger betrieben werden.</p>
         {% else %}
             <div class="table-wrap">
-                <table class="data-table">
+                <table class="data-table responsive-table">
                     <thead>
                         <tr>
-                            <th>Name &amp; Login-Domain</th>
-                            <th>Zugeordnete Einrichtungen</th>
-                            <th>Bearbeiten</th>
+                            <th>Traeger &amp; Login-Domain</th>
+                            <th>Einrichtungen</th>
+                            <th>Stichtag &amp; Richtlinien</th>
+                            <th>Aktionen</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for carrier in carriers %}
                             {% set assigned = facilitiesByCarrierId[carrier.idString] ?? [] %}
                             <tr>
-                                <td>
-                                    <strong>{{ carrier.name }}</strong>
-                                    {% if carrier.loginDomain %}
-                                        <div class="text-muted">Login-Domain: <code>*@{{ carrier.loginDomain }}</code></div>
-                                    {% else %}
-                                        <div class="text-muted">Kein Traegerkuerzel hinterlegt</div>
-                                    {% endif %}
-                                    <div class="text-muted">
-                                        Kiosk-PIN-Speicherdauer:
-                                        <strong>
-                                            {% if carrier.kioskPinRetentionDays is null %}
-                                                Unbegrenzt
+                                <td data-label="Traeger &amp; Login-Domain">
+                                    <div class="carrier-meta-stack">
+                                        <strong>{{ carrier.name }}</strong>
+                                        {% if carrier.loginDomain %}
+                                            <div class="text-muted">Login-Domain: <code>*@{{ carrier.loginDomain }}</code></div>
+                                        {% else %}
+                                            <div class="text-muted">Kein Traegerkuerzel hinterlegt</div>
+                                        {% endif %}
+                                        <div class="carrier-meta-pills">
+                                            {% if carrier.hasExportZipPassword %}
+                                                <span class="badge badge-success-soft">Export-Passwort gesetzt</span>
                                             {% else %}
-                                                {{ carrier.kioskPinRetentionDays }} Tage
+                                                <span class="badge badge-muted">Export-Passwort offen</span>
                                             {% endif %}
-                                        </strong>
+                                            <span class="badge badge-muted">
+                                                Kiosk-PIN:
+                                                {% if carrier.kioskPinRetentionDays is null %}
+                                                    Unbegrenzt
+                                                {% else %}
+                                                    {{ carrier.kioskPinRetentionDays }} Tage
+                                                {% endif %}
+                                            </span>
+                                        </div>
                                     </div>
-                                    <div class="text-muted">
-                                        Jahresabschluss-Stichtag:
-                                        <strong>{{ carrier.annualSummaryCutoffDate.formatShortDescription }}</strong>
-                                    </div>
-                                    <div class="text-muted">
-                                        Versandumfang "Freigeben &amp; Benachrichtigen":
-                                        <strong>{{ carrier.schedulePublishEmailScope.label }}</strong>
-                                        {% if carrier.allowFacilityScheduleEmailScopeOverride %}
-                                            <span class="badge badge-muted">Einrichtungs-Abweichung erlaubt</span>
-                                        {% else %}
-                                            <span class="badge">Verbindlich (Abweichung deaktiviert)</span>
-                                        {% endif %}
-                                    </div>
-                                    <div class="text-muted">
-                                        Export-ZIP-Passwort:
-                                        {% if carrier.hasExportZipPassword %}
-                                            <span class="badge">Passwort hinterlegt</span>
-                                        {% else %}
-                                            <span class="badge badge-muted">Nicht gesetzt</span>
+                                </td>
+                                <td data-label="Einrichtungen">
+                                    <div class="carrier-meta-stack">
+                                        <span class="badge badge-muted">{{ assigned|length }} zugeordnet</span>
+                                        {% if assigned is not empty %}
+                                            <div class="badge-group">
+                                                {% for facility in assigned %}
+                                                    <span class="badge">{{ facility.name }}</span>
+                                                {% endfor %}
+                                            </div>
                                         {% endif %}
                                     </div>
                                 </td>
-                                <td>
-                                    {% if assigned is empty %}
-                                        <span class="text-muted">Keine Einrichtungen zugeordnet</span>
-                                    {% else %}
-                                        {% for facility in assigned %}
-                                            <span class="badge">{{ facility.name }}</span>
-                                        {% endfor %}
-                                    {% endif %}
+                                <td data-label="Stichtag &amp; Richtlinien">
+                                    <div class="carrier-meta-stack">
+                                        <div>
+                                            <span class="badge">{{ carrier.annualSummaryCutoffDate.formatShortDescription }}</span>
+                                        </div>
+                                        <div class="text-muted">
+                                            E-Mail-Umfang: <strong>{{ carrier.schedulePublishEmailScope.label }}</strong>
+                                        </div>
+                                        <div>
+                                            {% if carrier.allowFacilityScheduleEmailScopeOverride %}
+                                                <span class="badge badge-muted">Einrichtungs-Abweichung erlaubt</span>
+                                            {% else %}
+                                                <span class="badge">Verbindlich (Abweichung deaktiviert)</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
                                 </td>
-                                <td>
-                                    <div class="card-actions">
+                                <td data-label="Aktionen">
+                                    <div class="carrier-table-actions">
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary"
+                                            data-dialog-open="dialog-edit-carrier-{{ carrier.idString }}"
+                                        >Bearbeiten</button>
                                         <a
                                             class="btn btn-secondary"
-                                            href="{{ path('app_carrier_export_password_index', {id: carrier.idString}) }}"
-                                        >Export-Passwort</a>
+                                            href="{{ path('app_carrier_mail_settings_index', {carrierId: carrier.idString}) }}"
+                                        >E-Mail-Ausgang</a>
                                         <a
                                             class="btn btn-secondary"
                                             href="{{ path('app_carrier_schedule_codes_index', {carrierId: carrier.idString}) }}"
                                         >Notiz- / Code-Vorlagen</a>
                                         <a
                                             class="btn btn-secondary"
-                                            href="{{ path('app_carrier_mail_settings_index', {carrierId: carrier.idString}) }}"
-                                        >E-Mail-Ausgang</a>
+                                            href="{{ path('app_carrier_export_password_index', {id: carrier.idString}) }}"
+                                        >Export-Passwort</a>
                                     </div>
-                                    <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="inline-form" data-cutoff-group>
-                                        <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
-                                        <input type="hidden" name="kiosk_pin_retention_present" value="1">
-                                        <input type="hidden" name="annual_summary_cutoff_present" value="1">
-                                        <input type="hidden" name="schedule_publish_email_policy_present" value="1">
-                                        <label class="sr-only" for="rename-carrier-{{ carrier.idString }}">Name</label>
-                                        <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
-                                        <label class="sr-only" for="short-code-carrier-{{ carrier.idString }}">Traegerkuerzel</label>
-                                        <input id="short-code-carrier-{{ carrier.idString }}" name="short_code" type="text" maxlength="20" value="{{ carrier.shortCode ?? '' }}" placeholder="Kuerzel" class="input-compact">
-                                        <label class="sr-only" for="suffix-carrier-{{ carrier.idString }}">Domain-Endung</label>
-                                        <input id="suffix-carrier-{{ carrier.idString }}" name="login_domain_suffix" type="text" maxlength="16" value="{{ carrier.loginDomainSuffix ?? '' }}" placeholder="de" class="input-compact">
-                                        <label class="sr-only" for="retention-carrier-{{ carrier.idString }}">Kiosk-PIN-Tage</label>
-                                        <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30" class="input-compact">
-                                        <label class="checkbox-field">
-                                            <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
-                                            Unbegrenzt
-                                        </label>
-                                        <label class="sr-only" for="cutoff-day-carrier-{{ carrier.idString }}">Stichtag Tag</label>
-                                        <input id="cutoff-day-carrier-{{ carrier.idString }}" name="annual_summary_cutoff_day" type="number" min="1" max="31" required value="{{ carrier.annualSummaryCutoffDay }}" class="input-compact" title="Jahresabschluss-Stichtag: Tag" data-cutoff-day>
-                                        <label class="sr-only" for="cutoff-month-carrier-{{ carrier.idString }}">Stichtag Monat</label>
-                                        <select id="cutoff-month-carrier-{{ carrier.idString }}" name="annual_summary_cutoff_month" class="input-compact" title="Jahresabschluss-Stichtag: Monat" data-cutoff-month>
-                                            {% set monthsShort = {1: '01 (Jan)', 2: '02 (Feb)', 3: '03 (Mae)', 4: '04 (Apr)', 5: '05 (Mai)', 6: '06 (Jun)', 7: '07 (Jul)', 8: '08 (Aug)', 9: '09 (Sep)', 10: '10 (Okt)', 11: '11 (Nov)', 12: '12 (Dez)'} %}
-                                            {% for m, label in monthsShort %}
-                                                <option value="{{ m }}" {% if carrier.annualSummaryCutoffMonth == m %}selected{% endif %}>{{ label }}</option>
-                                            {% endfor %}
-                                        </select>
-                                        <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12" title="Auf 31.12. (Kalenderjahr) setzen">31.12.</button>
-                                        <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7" title="Auf 31.07. (Kita-Jahr) setzen">31.07.</button>
-                                        <label class="sr-only" for="email-scope-carrier-{{ carrier.idString }}">Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</label>
-                                        <select
-                                            id="email-scope-carrier-{{ carrier.idString }}"
-                                            name="schedule_publish_email_scope"
-                                            class="input-compact"
-                                            title="Versandumfang bei Dienstplan 'Freigeben &amp; Benachrichtigen'"
-                                        >
-                                            {% for scope in schedulePublishEmailScopes %}
-                                                <option value="{{ scope.value }}" {% if carrier.schedulePublishEmailScope == scope %}selected{% endif %}>{{ scope.label }}</option>
-                                            {% endfor %}
-                                        </select>
-                                        <label class="checkbox-field">
-                                            <input
-                                                name="allow_facility_schedule_email_scope_override"
-                                                type="checkbox"
-                                                value="1"
-                                                {% if carrier.allowFacilityScheduleEmailScopeOverride %}checked{% endif %}
-                                            >
-                                            Einrichtungsleitung darf abweichend festlegen
-                                        </label>
-                                        <button type="submit" class="btn btn-secondary">Speichern</button>
-                                    </form>
                                 </td>
                             </tr>
                         {% endfor %}
@@ -301,4 +266,104 @@
             </div>
         {% endif %}
     </section>
+
+    {% for carrier in carriers %}
+        <dialog
+            id="dialog-edit-carrier-{{ carrier.idString }}"
+            class="app-dialog carrier-edit-dialog"
+            aria-labelledby="dialog-edit-carrier-title-{{ carrier.idString }}"
+        >
+            <div class="dialog-header">
+                <h2 id="dialog-edit-carrier-title-{{ carrier.idString }}">Traeger bearbeiten: {{ carrier.name }}</h2>
+                <button type="button" class="btn btn-secondary" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
+            </div>
+            <form method="post" action="{{ path('app_carrier_rename', {id: carrier.idString}) }}" class="form-stack" data-cutoff-group>
+                <input type="hidden" name="_token" value="{{ csrf_token('carrier_rename_' ~ carrier.idString) }}">
+                <input type="hidden" name="kiosk_pin_retention_present" value="1">
+                <input type="hidden" name="annual_summary_cutoff_present" value="1">
+                <input type="hidden" name="schedule_publish_email_policy_present" value="1">
+
+                <div class="form-field">
+                    <label for="rename-carrier-{{ carrier.idString }}">Name des Traegers</label>
+                    <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="short-code-carrier-{{ carrier.idString }}">Traegerkuerzel (optional)</label>
+                        <input id="short-code-carrier-{{ carrier.idString }}" name="short_code" type="text" maxlength="20" value="{{ carrier.shortCode ?? '' }}" placeholder="z. B. jus">
+                    </div>
+                    <div class="form-field">
+                        <label for="suffix-carrier-{{ carrier.idString }}">Domain-Endung (optional)</label>
+                        <input id="suffix-carrier-{{ carrier.idString }}" name="login_domain_suffix" type="text" maxlength="16" value="{{ carrier.loginDomainSuffix ?? '' }}" placeholder="de">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="retention-carrier-{{ carrier.idString }}">Kiosk-PIN-Speicherdauer (Tage)</label>
+                        <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30">
+                    </div>
+                    <div class="form-field">
+                        <label class="checkbox-field">
+                            <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
+                            Unbegrenzt (kein automatischer Ablauf)
+                        </label>
+                    </div>
+                </div>
+
+                <fieldset class="automation-fieldset">
+                    <legend>Jahresabschluss-Stichtag</legend>
+                    <div class="card-actions">
+                        <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12" title="Auf 31.12. (Kalenderjahr) setzen">31.12. (Kalenderjahr)</button>
+                        <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7" title="Auf 31.07. (Kita-Jahr) setzen">31.07. (Kita-Jahr)</button>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="cutoff-day-carrier-{{ carrier.idString }}">Tag (1-31)</label>
+                            <input id="cutoff-day-carrier-{{ carrier.idString }}" name="annual_summary_cutoff_day" type="number" min="1" max="31" required value="{{ carrier.annualSummaryCutoffDay }}" data-cutoff-day>
+                        </div>
+                        <div class="form-field">
+                            <label for="cutoff-month-carrier-{{ carrier.idString }}">Monat</label>
+                            <select id="cutoff-month-carrier-{{ carrier.idString }}" name="annual_summary_cutoff_month" data-cutoff-month>
+                                {% set monthsShort = {1: '01 (Jan)', 2: '02 (Feb)', 3: '03 (Mae)', 4: '04 (Apr)', 5: '05 (Mai)', 6: '06 (Jun)', 7: '07 (Jul)', 8: '08 (Aug)', 9: '09 (Sep)', 10: '10 (Okt)', 11: '11 (Nov)', 12: '12 (Dez)'} %}
+                                {% for m, label in monthsShort %}
+                                    <option value="{{ m }}" {% if carrier.annualSummaryCutoffMonth == m %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
+                    <legend>Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</legend>
+                    <div class="form-field">
+                        <label for="email-scope-carrier-{{ carrier.idString }}">Standard-Versandumfang</label>
+                        <select
+                            id="email-scope-carrier-{{ carrier.idString }}"
+                            name="schedule_publish_email_scope"
+                        >
+                            {% for scope in schedulePublishEmailScopes %}
+                                <option value="{{ scope.value }}" {% if carrier.schedulePublishEmailScope == scope %}selected{% endif %}>{{ scope.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <label class="checkbox-field">
+                        <input
+                            name="allow_facility_schedule_email_scope_override"
+                            type="checkbox"
+                            value="1"
+                            {% if carrier.allowFacilityScheduleEmailScopeOverride %}checked{% endif %}
+                        >
+                        Einrichtungsleitung darf abweichend festlegen
+                    </label>
+                </fieldset>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Speichern</button>
+                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+    {% endfor %}
 {% endblock %}

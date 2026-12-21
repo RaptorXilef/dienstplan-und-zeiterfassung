@@ -36,14 +36,10 @@ function updatePreviewCssRule(prefix: string, textColor: string | null, bgColor:
 
   const declarations: string[] = [];
   if (textColor && HEX_COLOR_RE.test(textColor)) {
-    declarations.push(`color: ${textColor.toLowerCase()};`);
+    declarations.push(`--code-fg: ${textColor.toLowerCase()};`);
   }
   if (bgColor && HEX_COLOR_RE.test(bgColor)) {
-    declarations.push(`background-color: ${bgColor.toLowerCase()};`);
-  }
-  const borderSeed = textColor && HEX_COLOR_RE.test(textColor) ? textColor : bgColor;
-  if (borderSeed && HEX_COLOR_RE.test(borderSeed)) {
-    declarations.push(`border-color: color-mix(in srgb, ${borderSeed.toLowerCase()} 35%, transparent);`);
+    declarations.push(`--code-bg: ${bgColor.toLowerCase()};`);
   }
 
   if (declarations.length === 0) {

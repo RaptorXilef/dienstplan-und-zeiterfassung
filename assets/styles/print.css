@@ -24,7 +24,7 @@
     justify-content: space-between;
     gap: 1rem;
     padding-bottom: 0.75rem;
-    border-bottom: 2px solid var(--color-border);
+    border-bottom: 2px solid var(--border-subtle);
   }
 
   .report-sheet-title {
@@ -34,7 +34,7 @@
 
   .report-sheet-subtitle {
     margin: 0.2rem 0 0;
-    color: var(--color-muted);
+    color: var(--text-muted);
     font-size: 0.95rem;
   }
 
@@ -46,12 +46,13 @@
 
     & dt {
       font-size: 0.78rem;
-      color: var(--color-muted);
+      color: var(--text-muted);
     }
 
     & dd {
       margin: 0;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
     }
   }
 
@@ -61,13 +62,17 @@
     & th,
     & td {
       padding: 0.45rem 0.55rem;
-      border: 1px solid var(--color-border);
+      border: 1px solid var(--border-subtle);
       vertical-align: top;
     }
 
+    & td {
+      font-variant-numeric: tabular-nums;
+    }
+
     & thead th {
-      background-color: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface));
-      color: var(--color-text);
+      background-color: var(--accent-primary-soft);
+      color: var(--text-primary);
       font-weight: 700;
     }
   }
@@ -81,11 +86,11 @@
   .report-subvalue {
     display: block;
     font-size: 0.78rem;
-    color: var(--color-muted);
+    color: var(--text-muted);
   }
 
   .report-totals-row {
-    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+    background-color: var(--accent-primary-soft);
     font-weight: 700;
   }
 
@@ -96,8 +101,8 @@
     gap: 0.5rem;
     padding: 0.6rem 0.8rem;
     border-radius: var(--radius-md);
-    background-color: var(--color-bg);
-    border: 1px solid var(--color-border);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
   }
 
   .report-area-groups {
@@ -118,7 +123,7 @@
   .report-area-heading {
     margin: 0;
     font-size: 1.05rem;
-    color: var(--color-primary);
+    color: var(--accent-primary);
   }
 
   .report-shift-time {
@@ -129,12 +134,12 @@
 
   .report-shift-note {
     font-size: 0.82rem;
-    color: var(--color-muted);
+    color: var(--text-muted);
     margin-top: 0.15rem;
   }
 
   .report-link {
-    color: var(--color-primary);
+    color: var(--accent-primary);
     text-decoration: none;
     font-weight: 600;
 
@@ -148,12 +153,12 @@
   }
 
   .timesheet-row-weekend {
-    background-color: color-mix(in srgb, var(--color-muted) 10%, var(--color-surface));
-    color: var(--color-muted);
+    background-color: var(--surface-subtle);
+    color: var(--text-muted);
   }
 
   .timesheet-row-future {
-    background-color: color-mix(in srgb, var(--color-bg) 70%, var(--color-surface));
+    background-color: color-mix(in srgb, var(--surface-canvas) 70%, var(--surface-card));
   }
 
   .timesheet-remark-print {
@@ -166,12 +171,12 @@
     min-width: 10rem;
     margin-top: 0.25rem;
     padding: 0.3rem 0.45rem;
-    border: 1px solid var(--color-border);
+    border: 1px solid var(--border-strong);
     border-radius: var(--radius-md);
     font: inherit;
     font-size: 0.82rem;
-    background-color: var(--color-surface);
-    color: var(--color-text);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
   }
 
   .report-remarks-actions {
@@ -183,7 +188,7 @@
     display: grid;
     gap: 1rem;
     padding-top: 0.85rem;
-    border-top: 2px solid var(--color-border);
+    border-top: 2px solid var(--border-subtle);
     break-inside: avoid;
   }
 
@@ -191,7 +196,7 @@
     display: grid;
     gap: 0.5rem;
     padding-top: 0.75rem;
-    border-top: 1px solid var(--color-border);
+    border-top: 1px solid var(--border-subtle);
     break-inside: avoid;
 
     & h3 {
@@ -206,7 +211,7 @@
 
   .timesheet-credit-revoked {
     opacity: 0.7;
-    background-color: color-mix(in srgb, var(--color-muted) 8%, var(--color-surface));
+    background-color: var(--surface-subtle);
   }
 
   .timesheet-carryover-summary {
@@ -216,9 +221,10 @@
     gap: 0.75rem;
     padding: 0.75rem 1rem;
     border-radius: var(--radius-md);
-    background-color: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
-    border: 1px solid color-mix(in srgb, var(--color-primary) 30%, var(--color-border));
+    background-color: var(--accent-primary-soft);
+    border: 1px solid var(--status-info-border);
     font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
   }
 
   .timesheet-verification {
@@ -238,11 +244,11 @@
     display: grid;
     gap: 0.35rem;
     font-size: 0.85rem;
-    color: var(--color-muted);
+    color: var(--text-muted);
   }
 
   .signature-line {
-    border-bottom: 1px solid var(--color-text);
+    border-bottom: 1px solid var(--text-primary);
     height: 1.5rem;
   }
 }

@@ -6,26 +6,25 @@
     <section class="page-header">
         <div>
             <h1>Einrichtungen</h1>
-            <p class="text-muted">Angemeldet als {{ actor.displayName }} ({{ actor.highestRole.label }})</p>
+            <p class="page-subtitle">Angemeldet als {{ actor.displayName }} ({{ actor.highestRole.label }})</p>
         </div>
         <div class="card-actions">
+            {% if canCreateFacility %}
+                <a class="btn btn-primary" href="{{ path('app_facility_create') }}">Neue Einrichtung anlegen</a>
+            {% endif %}
             {% if canManageCarriers %}
-                <a class="btn btn-primary" href="{{ path('app_carrier_index') }}">1. Traeger verwalten</a>
+                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+                <a class="btn btn-secondary" href="{{ path('app_admin_facility_types_index') }}">Einrichtungstypen</a>
             {% elseif actor.highestRole.value == 'ROLE_CARRIER' and actor.carrierId is not null %}
                 <a class="btn btn-secondary" href="{{ path('app_carrier_export_password_index', {id: actor.carrierId.toString}) }}">Traeger Export-Passwort</a>
                 <a class="btn btn-secondary" href="{{ path('app_carrier_mail_settings_index', {carrierId: actor.carrierId.toString}) }}">Traeger E-Mail-Ausgang</a>
-            {% endif %}
-            {% if canCreateFacility %}
-                <a class="btn {{ canManageCarriers ? 'btn-secondary' : 'btn-primary' }}" href="{{ path('app_facility_create') }}">2. Neue Einrichtung anlegen</a>
-            {% endif %}
-            {% if canManageCarriers %}
-                <a class="btn btn-secondary" href="{{ path('app_admin_facility_types_index') }}">Einrichtungstypen</a>
+                <a class="btn btn-secondary" href="{{ path('app_carrier_schedule_codes_index', {carrierId: actor.carrierId.toString}) }}">Notiz- / Code-Vorlagen</a>
             {% endif %}
         </div>
     </section>
 
     {% if canManageCarriers and canCreateFacility %}
-        <section class="card">
+        <section class="banner">
             <p class="text-muted">
                 <strong>Empfohlener Ablauf:</strong> Legen Sie zuerst bei Bedarf einen <a href="{{ path('app_carrier_index') }}">Traeger</a> an (optional inklusive Traegerkuerzel fuer fiktive Login-Adressen) und anschliessend die zugehoerigen <a href="{{ path('app_facility_create') }}">Einrichtungen</a>. Eigenstaendige Einrichtungen ohne Traeger bleiben jederzeit moeglich.
             </p>
@@ -33,29 +32,37 @@
     {% endif %}
 
     {% if facilities is empty %}
-        <div class="card">
-            <p>Aktuell sind keine Einrichtungen fuer Ihr Konto verfuegbar.</p>
+        <div class="card empty-state">
+            <p class="text-muted">Aktuell sind keine Einrichtungen fuer Ihr Konto verfuegbar.</p>
         </div>
     {% else %}
         <div class="card-grid">
             {% for facility in facilities %}
                 {% set perms = permissionsByFacility[facility.idString] %}
-                <article class="card">
+                <article class="card facility-card">
                     <div class="card-header">
                         <h2>{{ facility.name }}</h2>
                         <span class="badge">{{ facilityTypeLabels[facility.type] ?? facility.type }}</span>
                     </div>
+
+                    <div class="facility-meta-pills">
+                        <span class="badge badge-muted">
+                            {% if facility.carrierIdString and carrierNamesById[facility.carrierIdString] is defined %}
+                                Traeger: {{ carrierNamesById[facility.carrierIdString] }}
+                            {% else %}
+                                Eigenstaendig
+                            {% endif %}
+                        </span>
+                        <span class="badge badge-muted">Planjahr {{ facility.planningYear }}</span>
+                        <span class="badge badge-muted">{{ facility.areas|length }} Bereiche</span>
+                        {% if facility.timeTrackingEnabled %}
+                            <span class="badge badge-success-soft">Stempeluhr aktiv</span>
+                        {% else %}
+                            <span class="badge badge-muted">Stempeluhr aus</span>
+                        {% endif %}
+                    </div>
+
                     <dl class="meta-list">
-                        <div>
-                            <dt>Traeger</dt>
-                            <dd>
-                                {% if facility.carrierIdString and carrierNamesById[facility.carrierIdString] is defined %}
-                                    {{ carrierNamesById[facility.carrierIdString] }}
-                                {% else %}
-                                    Eigenstaendig
-                                {% endif %}
-                            </dd>
-                        </div>
                         <div>
                             <dt>Jahresabschluss-Stichtag</dt>
                             <dd>
@@ -66,38 +73,17 @@
                                 {% endif %}
                             </dd>
                         </div>
-                        <div>
-                            <dt>Bereiche / Etagen</dt>
-                            <dd>{{ facility.areas|length }}</dd>
-                        </div>
                     </dl>
+
                     <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_facility_dashboard', {facilityId: facility.idString}) }}">Dashboard</a>
+                        <a class="btn btn-secondary" href="{{ path('app_facility_dashboard', {facilityId: facility.idString}) }}">Einrichtung oeffnen</a>
                         {% if perms.viewSchedule %}
                             <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: facility.idString}) }}">Wochenplan</a>
-                            <a class="btn btn-secondary" href="{{ path('app_schedule_changes', {facilityId: facility.idString}) }}">Tausch &amp; Vertretung</a>
-                            <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: facility.idString}) }}">Berichte</a>
                         {% endif %}
-                        {% if perms.viewTimeTracking %}
-                            <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: facility.idString}) }}">Stempeluhr</a>
-                        {% endif %}
-                        {% if perms.viewRequests %}
-                            <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: facility.idString}) }}">Antraege</a>
-                        {% endif %}
-                        {% if perms.viewAutomation %}
-                            <a class="btn btn-secondary" href="{{ path('app_automation_index', {facilityId: facility.idString}) }}">Automatisierung</a>
-                        {% endif %}
-                        {% if perms.viewStaff %}
-                            <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.idString}) }}">Mitarbeitende</a>
-                        {% endif %}
-                        {% if perms.exportData %}
-                            <a class="btn btn-secondary" href="{{ path('app_facility_export_index', {facilityId: facility.idString}) }}">Datenexport</a>
-                        {% endif %}
-                        {% if perms.manageSettings %}
+                        {% if facility.timeTrackingEnabled and perms.viewTimeTracking %}
+                            <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">Kiosk</a>
+                        {% elseif perms.manageSettings %}
                             <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Einstellungen</a>
-                        {% endif %}
-                        {% if perms.manageUsers %}
-                            <a class="btn btn-secondary" href="{{ path('app_identity_users_index', {facility: facility.idString}) }}">Konten</a>
                         {% endif %}
                     </div>
                 </article>

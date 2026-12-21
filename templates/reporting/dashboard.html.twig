@@ -12,26 +12,92 @@
                 - Angemeldet als {{ dashboard.actorDisplayName }} ({{ dashboard.actorRoleLabel }})
             </p>
         </div>
-        {% if dashboard.timeTrackingEnabled or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if dashboard.timeTrackingEnabled %}
             <div class="card-actions">
-                {% if dashboard.timeTrackingEnabled %}
-                    <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}">Stempeluhr-Kiosk oeffnen</a>
-                {% endif %}
-                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
-                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
-                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}">Stempeluhr-Kiosk oeffnen</a>
             </div>
         {% endif %}
     </section>
 
     {% if dashboard.employeeSection is not null %}
         {% set emp = dashboard.employeeSection %}
+        {% set empActionCount = emp.pendingEditConfirmationsCount + emp.disputedEditsCount + emp.incomingSwapsAwaitingConsentCount %}
+        {% set empOwnRequestsCount = emp.pendingAbsenceRequestsCount + emp.pendingTimeCorrectionRequestsCount %}
         <section class="dashboard-section" aria-labelledby="dashboard-employee-heading">
             <div class="dashboard-section-header">
                 <h2 id="dashboard-employee-heading">Mein Tag ({{ emp.staffDisplayName }})</h2>
                 {% if emp.areaName %}
                     <span class="badge">{{ emp.areaName }}</span>
                 {% endif %}
+            </div>
+
+            <div class="kpi-strip" aria-label="Tagesuebersicht Kennzahlen">
+                <div class="kpi-tile kpi-tile-primary">
+                    <div class="kpi-tile-header">
+                        <span class="kpi-label">Geplanter Dienst</span>
+                        <span class="badge">{{ dashboard.todayLabel }}</span>
+                    </div>
+                    <span class="kpi-value kpi-value-compact">
+                        {% if dashboard.isWeekend %}
+                            Wochenende
+                        {% elseif emp.todayShift is not null and emp.todayShift.isFacilityHoliday %}
+                            Frei
+                        {% elseif emp.todayShift is not null and emp.todayShift.block1Formatted %}
+                            {{ emp.todayShift.block1Formatted }}
+                        {% elseif emp.todayShift is not null and emp.todayShift.dayNote %}
+                            {{ emp.todayShift.dayNote }}
+                        {% else %}
+                            Kein Dienst
+                        {% endif %}
+                    </span>
+                    <span class="kpi-meta">
+                        {% if emp.todayShift is not null and emp.todayShift.block2Formatted %}
+                            Block 2: {{ emp.todayShift.block2Formatted }}
+                        {% elseif emp.todayShift is not null and emp.todayShift.isFacilityHoliday %}
+                            {{ emp.todayShift.facilityDayNotice }}
+                        {% else %}
+                            KW {{ dashboard.currentIsoWeek }}/{{ dashboard.currentIsoYear }}
+                        {% endif %}
+                    </span>
+                </div>
+
+                {% if dashboard.timeTrackingEnabled %}
+                    {% set punchValue = emp.todayPunchStatus is not null ? emp.todayPunchStatus.value : 'idle' %}
+                    <div class="kpi-tile {{ punchValue == 'working' ? 'kpi-tile-success' : (punchValue == 'on_break' ? 'kpi-tile-warning' : '') }}">
+                        <div class="kpi-tile-header">
+                            <span class="kpi-label">Stempeluhr heute</span>
+                            {% if emp.todayPunchStatus is not null %}
+                                <span class="badge {{ punchValue == 'working' ? 'badge-success-soft' : (punchValue == 'on_break' ? 'badge-warning' : 'badge-muted') }}">
+                                    {{ emp.todayPunchStatus.label }}
+                                </span>
+                            {% endif %}
+                        </div>
+                        <span class="kpi-value kpi-value-compact">
+                            {{ emp.todayPunchStatus is not null ? emp.todayPunchStatus.label : 'Bereit' }}
+                        </span>
+                        <span class="kpi-meta">Live-Zeiterfassung aktiv</span>
+                    </div>
+                {% endif %}
+
+                <div class="kpi-tile {{ emp.disputedEditsCount > 0 ? 'kpi-tile-danger' : (empActionCount > 0 ? 'kpi-tile-warning' : 'kpi-tile-success') }}">
+                    <div class="kpi-tile-header">
+                        <span class="kpi-label">Offene Rueckmeldungen</span>
+                        <span class="badge {{ emp.disputedEditsCount > 0 ? 'badge-danger-soft' : (empActionCount > 0 ? 'badge-warning' : 'badge-success-soft') }}">
+                            {{ empActionCount > 0 ? 'Aktion noetig' : 'Erledigt' }}
+                        </span>
+                    </div>
+                    <span class="kpi-value">{{ empActionCount }}</span>
+                    <span class="kpi-meta">Zeitkorrekturen &amp; Diensttausch</span>
+                </div>
+
+                <div class="kpi-tile {{ empOwnRequestsCount > 0 ? 'kpi-tile-primary' : '' }}">
+                    <div class="kpi-tile-header">
+                        <span class="kpi-label">Eigene Antraege</span>
+                        <span class="badge badge-muted">In Pruefung</span>
+                    </div>
+                    <span class="kpi-value">{{ empOwnRequestsCount }}</span>
+                    <span class="kpi-meta">Abwesenheit &amp; Zeitkorrektur</span>
+                </div>
             </div>
 
             {% if emp.hasPersonalActionCallouts %}
@@ -60,10 +126,10 @@
                                 <strong>{{ emp.incomingSwapsAwaitingConsentCount }} Diensttausch-Anfrage(n) warten auf deine Zustimmung</strong>
                                 <p class="text-muted">Ein Teammitglied hat dir einen Diensttausch vorgeschlagen.</p>
                             </div>
-                            <a class="btn btn-primary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Anfrage pruefen</a>
+                            <a class="btn {{ emp.pendingEditConfirmationsCount > 0 ? 'btn-secondary' : 'btn-primary' }} touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Anfrage pruefen</a>
                         </div>
                     {% endif %}
-                    {% if emp.pendingAbsenceRequestsCount > 0 or emp.pendingTimeCorrectionRequestsCount > 0 %}
+                    {% if empOwnRequestsCount > 0 %}
                         <div class="banner dashboard-banner">
                             <div>
                                 <strong>Eigene offene Antraege:</strong>
@@ -86,349 +152,374 @@
                 </div>
             {% endif %}
 
-            <div class="dashboard-grid">
-                <article class="card dashboard-card">
-                    <div class="card-header">
-                        <h3>Geplanter Dienst heute</h3>
-                        <span class="badge">{{ dashboard.todayLabel }}</span>
-                    </div>
+            <div class="dashboard-workspace">
+                <div class="dashboard-workspace-primary">
+                    <article class="card dashboard-card card-accent-primary">
+                        <div class="card-header">
+                            <h3>Geplanter Dienst heute</h3>
+                            <span class="badge">{{ dashboard.todayLabel }}</span>
+                        </div>
 
-                    {% if dashboard.isWeekend %}
-                        <p class="text-muted">Heute ist Wochenende - kein regulaerer Werktagsdienst geplant.</p>
-                    {% elseif emp.todayShift is not null %}
-                        {% set todayShift = emp.todayShift %}
-                        {% if todayShift.isFacilityHoliday %}
-                            <div class="banner dashboard-inline-note">
-                                <strong>Einrichtungsfrei / Feiertag:</strong> {{ todayShift.facilityDayNotice }}
-                            </div>
-                        {% elseif todayShift.facilityDayNotice %}
-                            <p class="text-muted">Einrichtungshinweis: {{ todayShift.facilityDayNotice }}</p>
-                        {% endif %}
+                        {% if dashboard.isWeekend %}
+                            <p class="text-muted">Heute ist Wochenende - kein regulaerer Werktagsdienst geplant.</p>
+                        {% elseif emp.todayShift is not null %}
+                            {% set todayShift = emp.todayShift %}
+                            {% if todayShift.isFacilityHoliday %}
+                                <div class="banner dashboard-inline-note">
+                                    <strong>Einrichtungsfrei / Feiertag:</strong> {{ todayShift.facilityDayNotice }}
+                                </div>
+                            {% elseif todayShift.facilityDayNotice %}
+                                <p class="text-muted">Einrichtungshinweis: {{ todayShift.facilityDayNotice }}</p>
+                            {% endif %}
 
-                        {% if todayShift.hasShiftBlocks %}
-                            <dl class="meta-list dashboard-shift-meta">
-                                {% if todayShift.block1Formatted %}
-                                    <div>
-                                        <dt>Block 1</dt>
-                                        <dd><strong>{{ todayShift.block1Formatted }}</strong></dd>
-                                    </div>
-                                {% endif %}
-                                {% if todayShift.block2Formatted %}
-                                    <div>
-                                        <dt>Block 2</dt>
-                                        <dd><strong>{{ todayShift.block2Formatted }}</strong></dd>
-                                    </div>
-                                {% endif %}
-                                {% if todayShift.dayNote %}
-                                    <div>
-                                        <dt>Tagesnotiz</dt>
-                                        <dd><span class="badge">{{ todayShift.dayNote }}</span></dd>
-                                    </div>
-                                {% endif %}
-                            </dl>
-                        {% elseif todayShift.dayNote %}
-                            <p><span class="badge">{{ todayShift.dayNote }}</span></p>
+                            {% if todayShift.hasShiftBlocks %}
+                                <dl class="meta-list dashboard-shift-meta">
+                                    {% if todayShift.block1Formatted %}
+                                        <div>
+                                            <dt>Block 1</dt>
+                                            <dd><strong>{{ todayShift.block1Formatted }}</strong></dd>
+                                        </div>
+                                    {% endif %}
+                                    {% if todayShift.block2Formatted %}
+                                        <div>
+                                            <dt>Block 2</dt>
+                                            <dd><strong>{{ todayShift.block2Formatted }}</strong></dd>
+                                        </div>
+                                    {% endif %}
+                                    {% if todayShift.dayNote %}
+                                        <div>
+                                            <dt>Tagesnotiz</dt>
+                                            <dd><span class="badge">{{ todayShift.dayNote }}</span></dd>
+                                        </div>
+                                    {% endif %}
+                                </dl>
+                            {% elseif todayShift.dayNote %}
+                                <p><span class="badge">{{ todayShift.dayNote }}</span></p>
+                            {% else %}
+                                <p class="text-muted">Fuer heute ist kein Dienst eingetragen.</p>
+                            {% endif %}
+
+                            {% if todayShift.dayEvents is not empty %}
+                                <div class="dashboard-events">
+                                    <h4>Heutige Tagesereignisse</h4>
+                                    <ul class="dashboard-event-list">
+                                        {% for event in todayShift.dayEvents %}
+                                            <li class="dashboard-event-item">
+                                                <div class="dashboard-event-head">
+                                                    <span class="badge">{{ event.code }}</span>
+                                                    <strong>{{ event.title }}</strong>
+                                                    {% if event.timeRange %}
+                                                        <span class="text-muted tabular-nums">{{ event.timeRange }}</span>
+                                                    {% endif %}
+                                                    {% if event.targetAreaName %}
+                                                        <span class="badge badge-muted">Ziel: {{ event.targetAreaName }}</span>
+                                                    {% endif %}
+                                                </div>
+                                                {% if event.note %}
+                                                    <p class="text-muted">{{ event.note }}</p>
+                                                {% endif %}
+                                                {% if event.privateNote %}
+                                                    <p class="dashboard-private-note">Eigene private Notiz: {{ event.privateNote }}</p>
+                                                {% endif %}
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            {% endif %}
                         {% else %}
-                            <p class="text-muted">Fuer heute ist kein Dienst eingetragen.</p>
+                            <p class="text-muted">Keine Dienstplandaten fuer heute verfuegbar.</p>
                         {% endif %}
+                    </article>
 
-                        {% if todayShift.dayEvents is not empty %}
-                            <div class="dashboard-events">
-                                <h4>Heutige Tagesereignisse</h4>
-                                <ul class="dashboard-event-list">
-                                    {% for event in todayShift.dayEvents %}
-                                        <li class="dashboard-event-item">
-                                            <div class="dashboard-event-head">
-                                                <span class="badge">{{ event.code }}</span>
-                                                <strong>{{ event.title }}</strong>
-                                                {% if event.timeRange %}
-                                                    <span class="text-muted">{{ event.timeRange }}</span>
-                                                {% endif %}
-                                                {% if event.targetAreaName %}
-                                                    <span class="badge badge-muted">Ziel: {{ event.targetAreaName }}</span>
-                                                {% endif %}
-                                            </div>
-                                            {% if event.note %}
-                                                <p class="text-muted">{{ event.note }}</p>
-                                            {% endif %}
-                                            {% if event.privateNote %}
-                                                <p class="dashboard-private-note">Eigene private Notiz: {{ event.privateNote }}</p>
-                                            {% endif %}
-                                        </li>
-                                    {% endfor %}
-                                </ul>
+                    {% if emp.upcomingShifts is not empty %}
+                        <article class="card dashboard-upcoming-card">
+                            <div class="card-header">
+                                <h3>Naechste 5 Arbeitstage</h3>
+                                <a class="btn btn-secondary" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Vollstaendiger Einzelplan</a>
                             </div>
-                        {% endif %}
-                    {% else %}
-                        <p class="text-muted">Keine Dienstplandaten fuer heute verfuegbar.</p>
+                            <div class="table-wrap">
+                                <table class="data-table responsive-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Datum</th>
+                                            <th>Geplanter Dienst</th>
+                                            <th>Tagesnotiz / Ereignisse</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for shift in emp.upcomingShifts %}
+                                            <tr>
+                                                <td data-label="Datum">
+                                                    <strong>{{ shift.dateLabel }}</strong>
+                                                    <span class="text-muted">KW {{ shift.isoWeek }}</span>
+                                                </td>
+                                                <td data-label="Geplanter Dienst">
+                                                    {% if shift.isFacilityHoliday %}
+                                                        <span class="badge badge-muted">{{ shift.facilityDayNotice }}</span>
+                                                    {% elseif shift.hasShiftBlocks %}
+                                                        {% if shift.block1Formatted %}{{ shift.block1Formatted }}{% endif %}
+                                                        {% if shift.block2Formatted %} / {{ shift.block2Formatted }}{% endif %}
+                                                    {% else %}
+                                                        <span class="text-muted">-</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td data-label="Tagesnotiz / Ereignisse">
+                                                    {% if shift.dayNote %}
+                                                        <span class="badge">{{ shift.dayNote }}</span>
+                                                    {% endif %}
+                                                    {% for event in shift.dayEvents %}
+                                                        <span class="badge badge-muted">{{ event.code }}{% if event.timeRange %} {{ event.timeRange }}{% endif %}</span>
+                                                    {% endfor %}
+                                                    {% if not shift.dayNote and shift.dayEvents is empty %}
+                                                        <span class="text-muted">-</span>
+                                                    {% endif %}
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </article>
                     {% endif %}
-                </article>
+                </div>
 
-                {% if dashboard.timeTrackingEnabled %}
+                <div class="dashboard-workspace-secondary">
+                    {% if dashboard.timeTrackingEnabled %}
+                        <article class="card dashboard-card {{ emp.todayPunchStatus is not null and emp.todayPunchStatus.value == 'working' ? 'card-accent-success' : 'card-accent-primary' }}">
+                            <div class="card-header">
+                                <h3>Stempeluhr heute</h3>
+                                {% if emp.todayPunchStatus is not null %}
+                                    <span class="badge {{ emp.todayPunchStatus.value == 'working' ? 'badge-success-soft' : (emp.todayPunchStatus.value == 'on_break' ? 'badge-warning' : 'badge-muted') }}">
+                                        {{ emp.todayPunchStatus.label }}
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <p class="text-muted">Erfasse deinen Arbeitsbeginn, Pausen und Feierabend direkt in der Stempeluhr.</p>
+                            <div class="card-actions">
+                                <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: dashboard.facilityId}) }}">Zur Stempeluhr</a>
+                            </div>
+                        </article>
+                    {% endif %}
+
                     <article class="card dashboard-card">
                         <div class="card-header">
-                            <h3>Stempeluhr heute</h3>
-                            {% if emp.todayPunchStatus is not null %}
-                                <span class="badge {{ emp.todayPunchStatus.value == 'working' ? 'badge-success-soft' : (emp.todayPunchStatus.value == 'on_break' ? 'badge-warning' : 'badge-muted') }}">
-                                    {{ emp.todayPunchStatus.label }}
-                                </span>
+                            <h3>Schnellzugriff</h3>
+                        </div>
+                        <div class="dashboard-quick-links">
+                            {% if canViewSchedule %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_week', {facilityId: dashboard.facilityId, year: dashboard.currentIsoYear, week: dashboard.currentIsoWeek}) }}">Wochenplan</a>
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Mein Einzelplan</a>
+                            {% endif %}
+                            {% if emp.canViewOwnTimesheet %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_timesheet_default', {facilityId: dashboard.facilityId, staff: emp.staffId}) }}">Meine Zeiterfassung</a>
+                            {% endif %}
+                            {% if emp.canSubmitDayEvents %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_my_events', {facilityId: dashboard.facilityId, year: dashboard.currentIsoYear, week: dashboard.currentIsoWeek}) }}">Meine Ereignisse</a>
+                            {% endif %}
+                            {% if emp.canSubmitRequests %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Antraege</a>
+                            {% endif %}
+                            {% if canViewSchedule %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Diensttausch</a>
                             {% endif %}
                         </div>
-                        <p class="text-muted">Erfasse deinen Arbeitsbeginn, Pausen und Feierabend direkt in der Stempeluhr.</p>
-                        <div class="card-actions">
-                            <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: dashboard.facilityId}) }}">Zur Stempeluhr</a>
-                        </div>
                     </article>
-                {% endif %}
-
-                <article class="card dashboard-card">
-                    <div class="card-header">
-                        <h3>Schnellzugriff</h3>
-                    </div>
-                    <div class="dashboard-quick-links">
-                        {% if canViewSchedule %}
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_week', {facilityId: dashboard.facilityId, year: dashboard.currentIsoYear, week: dashboard.currentIsoWeek}) }}">Wochenplan</a>
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Mein Einzelplan</a>
-                        {% endif %}
-                        {% if emp.canViewOwnTimesheet %}
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_reporting_timesheet_default', {facilityId: dashboard.facilityId, staff: emp.staffId}) }}">Meine Zeiterfassung</a>
-                        {% endif %}
-                        {% if emp.canSubmitDayEvents %}
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_my_events', {facilityId: dashboard.facilityId, year: dashboard.currentIsoYear, week: dashboard.currentIsoWeek}) }}">Meine Ereignisse</a>
-                        {% endif %}
-                        {% if emp.canSubmitRequests %}
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Antraege</a>
-                        {% endif %}
-                        {% if canViewSchedule %}
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Diensttausch</a>
-                        {% endif %}
-                    </div>
-                </article>
+                </div>
             </div>
-
-            {% if emp.upcomingShifts is not empty %}
-                <article class="card dashboard-upcoming-card">
-                    <div class="card-header">
-                        <h3>Naechste 5 Arbeitstage</h3>
-                        <a class="btn btn-secondary" href="{{ path('app_reporting_employee_schedule', {facilityId: dashboard.facilityId, staffId: emp.staffId}) }}">Vollstaendiger Einzelplan</a>
-                    </div>
-                    <div class="table-wrap">
-                        <table class="data-table responsive-table">
-                            <thead>
-                                <tr>
-                                    <th>Datum</th>
-                                    <th>Geplanter Dienst</th>
-                                    <th>Tagesnotiz / Ereignisse</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for shift in emp.upcomingShifts %}
-                                    <tr>
-                                        <td data-label="Datum">
-                                            <strong>{{ shift.dateLabel }}</strong>
-                                            <span class="text-muted">KW {{ shift.isoWeek }}</span>
-                                        </td>
-                                        <td data-label="Geplanter Dienst">
-                                            {% if shift.isFacilityHoliday %}
-                                                <span class="badge badge-muted">{{ shift.facilityDayNotice }}</span>
-                                            {% elseif shift.hasShiftBlocks %}
-                                                {% if shift.block1Formatted %}{{ shift.block1Formatted }}{% endif %}
-                                                {% if shift.block2Formatted %} / {{ shift.block2Formatted }}{% endif %}
-                                            {% else %}
-                                                <span class="text-muted">-</span>
-                                            {% endif %}
-                                        </td>
-                                        <td data-label="Tagesnotiz / Ereignisse">
-                                            {% if shift.dayNote %}
-                                                <span class="badge">{{ shift.dayNote }}</span>
-                                            {% endif %}
-                                            {% for event in shift.dayEvents %}
-                                                <span class="badge badge-muted">{{ event.code }}{% if event.timeRange %} {{ event.timeRange }}{% endif %}</span>
-                                            {% endfor %}
-                                            {% if not shift.dayNote and shift.dayEvents is empty %}
-                                                <span class="text-muted">-</span>
-                                            {% endif %}
-                                        </td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </article>
-            {% endif %}
         </section>
     {% endif %}
 
     {% if dashboard.managementSection is not null %}
         {% set mgmt = dashboard.managementSection %}
+        {% set mgmtPrimaryCtaUsed = false %}
         <section class="dashboard-section" aria-labelledby="dashboard-management-heading">
             <div class="dashboard-section-header">
                 <h2 id="dashboard-management-heading">Leitungs- &amp; Planungs-Aktionszentrum</h2>
+                {% if mgmt.teamToday is not null %}
+                    {% if mgmt.teamToday.isAreaScoped %}
+                        <span class="badge badge-muted">Zugewiesene Bereiche</span>
+                    {% endif %}
+                    {% if mgmt.teamToday.isFacilityHoliday %}
+                        <span class="badge badge-warning">{{ mgmt.teamToday.facilityDayNotice }}</span>
+                    {% elseif mgmt.teamToday.facilityDayNotice %}
+                        <span class="badge">{{ mgmt.teamToday.facilityDayNotice }}</span>
+                    {% endif %}
+                {% endif %}
             </div>
 
-            {% if mgmt.quickStart is not null %}
-                <article class="card dashboard-quickstart" aria-labelledby="dashboard-quickstart-heading">
-                    <div class="card-header">
-                        <div>
-                            <h3 id="dashboard-quickstart-heading">Schnellstart-Checkliste fuer diese Einrichtung</h3>
-                            <p class="text-muted">Richten Sie die Einrichtung Schritt fuer Schritt ein, damit alle Ansichten und Pruefungen direkt greifen.</p>
-                        </div>
-                        <span class="badge">{{ mgmt.quickStart.completedCount }} / {{ mgmt.quickStart.totalCount }} erledigt</span>
-                    </div>
-                    <ol class="quickstart-list">
-                        {% for step in mgmt.quickStart.steps %}
-                            <li class="quickstart-step {{ step.completed ? 'is-completed' : 'is-pending' }}">
-                                <div class="quickstart-step-body">
-                                    <div class="quickstart-step-title">
-                                        <span class="badge {{ step.completed ? 'badge-success-soft' : 'badge-warning' }}">
-                                            {{ step.completed ? 'Erledigt' : 'Offen' }}
-                                        </span>
-                                        <strong>{{ step.title }}</strong>
-                                    </div>
-                                    <p class="text-muted">{{ step.description }}</p>
-                                </div>
-                                <a class="btn {{ step.completed ? 'btn-secondary' : 'btn-primary' }} touch-action" href="{{ path(step.routeName, step.routeParams) }}">
-                                    {{ step.ctaLabel }}
-                                </a>
-                            </li>
-                        {% endfor %}
-                    </ol>
-                </article>
-            {% endif %}
-
             {% if mgmt.teamToday is not null %}
-                <article class="card dashboard-team-card">
-                    <div class="card-header">
-                        <h3>Team-Ueberblick heute</h3>
-                        <div class="badge-group">
-                            {% if mgmt.teamToday.isAreaScoped %}
-                                <span class="badge badge-muted">Zugewiesene Bereiche</span>
-                            {% endif %}
-                            {% if mgmt.teamToday.isFacilityHoliday %}
-                                <span class="badge badge-warning">{{ mgmt.teamToday.facilityDayNotice }}</span>
-                            {% elseif mgmt.teamToday.facilityDayNotice %}
-                                <span class="badge">{{ mgmt.teamToday.facilityDayNotice }}</span>
-                            {% endif %}
-                        </div>
+                <div class="kpi-strip" aria-label="Team-Ueberblick heute">
+                    <div class="kpi-tile kpi-tile-success">
+                        <span class="kpi-label">Heute im Dienst</span>
+                        <span class="kpi-value">{{ mgmt.teamToday.scheduledOnDutyCount }}</span>
+                        <span class="kpi-meta">Eingeplante Kraefte</span>
                     </div>
-                    <div class="dashboard-kpi-grid">
-                        <div class="dashboard-kpi">
-                            <span class="dashboard-kpi-value">{{ mgmt.teamToday.scheduledOnDutyCount }}</span>
-                            <span class="dashboard-kpi-label">Heute im Dienst</span>
-                        </div>
-                        <div class="dashboard-kpi">
-                            <span class="dashboard-kpi-value">{{ mgmt.teamToday.absentCount }}</span>
-                            <span class="dashboard-kpi-label">Abwesend</span>
-                        </div>
-                        <div class="dashboard-kpi">
-                            <span class="dashboard-kpi-value">{{ mgmt.teamToday.unplannedCount }}</span>
-                            <span class="dashboard-kpi-label">Ohne Eintrag</span>
-                        </div>
-                        <div class="dashboard-kpi">
-                            <span class="dashboard-kpi-value">{{ mgmt.teamToday.totalActiveStaffCount }}</span>
-                            <span class="dashboard-kpi-label">Aktive Mitarbeitende</span>
-                        </div>
+                    <div class="kpi-tile {{ mgmt.teamToday.absentCount > 0 ? 'kpi-tile-warning' : '' }}">
+                        <span class="kpi-label">Abwesend</span>
+                        <span class="kpi-value">{{ mgmt.teamToday.absentCount }}</span>
+                        <span class="kpi-meta">Urlaub, Krankheit, AZV</span>
                     </div>
-                </article>
+                    <div class="kpi-tile">
+                        <span class="kpi-label">Ohne Eintrag</span>
+                        <span class="kpi-value">{{ mgmt.teamToday.unplannedCount }}</span>
+                        <span class="kpi-meta">Heute nicht verplant</span>
+                    </div>
+                    <div class="kpi-tile kpi-tile-primary">
+                        <span class="kpi-label">Aktive Mitarbeitende</span>
+                        <span class="kpi-value">{{ mgmt.teamToday.totalActiveStaffCount }}</span>
+                        <span class="kpi-meta">Im Einrichtungsbestand</span>
+                    </div>
+                </div>
             {% endif %}
 
-            <div class="dashboard-grid">
-                {% if mgmt.canManageRequests %}
-                    <article class="card dashboard-card">
-                        <div class="card-header">
-                            <h3>Offene Antraege</h3>
-                            <span class="badge {{ mgmt.totalPendingRequestApprovals > 0 ? 'badge-warning' : 'badge-success-soft' }}">
-                                {{ mgmt.totalPendingRequestApprovals }} offen
-                            </span>
-                        </div>
-                        <dl class="meta-list">
-                            <div>
-                                <dt>Abwesenheitsantraege</dt>
-                                <dd>{{ mgmt.pendingAbsenceRequestsCount }}</dd>
+            <div class="dashboard-workspace">
+                <div class="dashboard-workspace-primary">
+                    {% if mgmt.canManageRequests %}
+                        {% set requestsBtnClass = (mgmt.totalPendingRequestApprovals > 0 and not mgmtPrimaryCtaUsed) ? 'btn-primary' : 'btn-secondary' %}
+                        {% if mgmt.totalPendingRequestApprovals > 0 and not mgmtPrimaryCtaUsed %}
+                            {% set mgmtPrimaryCtaUsed = true %}
+                        {% endif %}
+                        <article class="card dashboard-card {{ mgmt.totalPendingRequestApprovals > 0 ? 'card-accent-warning' : '' }}">
+                            <div class="card-header">
+                                <h3>Offene Antraege</h3>
+                                <span class="badge {{ mgmt.totalPendingRequestApprovals > 0 ? 'badge-warning' : 'badge-success-soft' }}">
+                                    {{ mgmt.totalPendingRequestApprovals }} offen
+                                </span>
                             </div>
-                            <div>
-                                <dt>Zeitkorrektur-Antraege</dt>
-                                <dd>{{ mgmt.pendingTimeCorrectionRequestsCount }}</dd>
+                            <dl class="meta-list">
+                                <div>
+                                    <dt>Abwesenheitsantraege</dt>
+                                    <dd>{{ mgmt.pendingAbsenceRequestsCount }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Zeitkorrektur-Antraege</dt>
+                                    <dd>{{ mgmt.pendingTimeCorrectionRequestsCount }}</dd>
+                                </div>
+                            </dl>
+                            <div class="card-actions">
+                                <a class="btn {{ requestsBtnClass }} touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'approvals'}) }}">Genehmigungen oeffnen</a>
                             </div>
-                        </dl>
-                        <div class="card-actions">
-                            <a class="btn {{ mgmt.totalPendingRequestApprovals > 0 ? 'btn-primary' : 'btn-secondary' }} touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'approvals'}) }}">Genehmigungen oeffnen</a>
-                        </div>
-                    </article>
-                {% endif %}
+                        </article>
+                    {% endif %}
 
-                {% if mgmt.canManageShiftChanges %}
-                    <article class="card dashboard-card">
-                        <div class="card-header">
-                            <h3>Diensttausch &amp; Vertretung</h3>
-                            <span class="badge {{ mgmt.pendingShiftChangesCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
-                                {{ mgmt.pendingShiftChangesCount }} offen
-                            </span>
-                        </div>
-                        <p class="text-muted">Offene Tausch-, Vertretungs- und Verlaengerungsvorschlaege im zustaendigen Planungsbereich.</p>
-                        <div class="card-actions">
-                            <a class="btn {{ mgmt.pendingShiftChangesCount > 0 ? 'btn-primary' : 'btn-secondary' }} touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Vorschlaege pruefen</a>
-                        </div>
-                    </article>
-                {% endif %}
+                    {% if mgmt.canManageShiftChanges %}
+                        {% set swapsBtnClass = (mgmt.pendingShiftChangesCount > 0 and not mgmtPrimaryCtaUsed) ? 'btn-primary' : 'btn-secondary' %}
+                        {% if mgmt.pendingShiftChangesCount > 0 and not mgmtPrimaryCtaUsed %}
+                            {% set mgmtPrimaryCtaUsed = true %}
+                        {% endif %}
+                        <article class="card dashboard-card {{ mgmt.pendingShiftChangesCount > 0 ? 'card-accent-warning' : '' }}">
+                            <div class="card-header">
+                                <h3>Diensttausch &amp; Vertretung</h3>
+                                <span class="badge {{ mgmt.pendingShiftChangesCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
+                                    {{ mgmt.pendingShiftChangesCount }} offen
+                                </span>
+                            </div>
+                            <p class="text-muted">Offene Tausch-, Vertretungs- und Verlaengerungsvorschlaege im zustaendigen Planungsbereich.</p>
+                            <div class="card-actions">
+                                <a class="btn {{ swapsBtnClass }} touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId}) }}">Vorschlaege pruefen</a>
+                            </div>
+                        </article>
+                    {% endif %}
 
-                {% if mgmt.canViewTimeTrackingAlerts %}
-                    <article class="card dashboard-card">
-                        <div class="card-header">
-                            <h3>Stempeluhr-Alarme &amp; Pruefungen</h3>
-                            <span class="badge {{ mgmt.totalTimeTrackingAttentionCount > 0 ? 'badge-danger-soft' : 'badge-success-soft' }}">
-                                {{ mgmt.activeTimeTrackingAlertsCount }} Alarme
-                            </span>
-                        </div>
-                        <dl class="meta-list">
-                            <div>
-                                <dt>Aktive Leitungs-Alarme</dt>
-                                <dd>{{ mgmt.activeTimeTrackingAlertsCount }}</dd>
+                    {% if mgmt.canViewTimeTrackingAlerts %}
+                        {% set alertsBtnClass = (mgmt.totalTimeTrackingAttentionCount > 0 and not mgmtPrimaryCtaUsed) ? 'btn-primary' : 'btn-secondary' %}
+                        {% if mgmt.totalTimeTrackingAttentionCount > 0 and not mgmtPrimaryCtaUsed %}
+                            {% set mgmtPrimaryCtaUsed = true %}
+                        {% endif %}
+                        <article class="card dashboard-card {{ mgmt.totalTimeTrackingAttentionCount > 0 ? 'card-accent-danger' : '' }}">
+                            <div class="card-header">
+                                <h3>Stempeluhr-Alarme &amp; Pruefungen</h3>
+                                <span class="badge {{ mgmt.totalTimeTrackingAttentionCount > 0 ? 'badge-danger-soft' : 'badge-success-soft' }}">
+                                    {{ mgmt.activeTimeTrackingAlertsCount }} Alarme
+                                </span>
                             </div>
-                            <div>
-                                <dt>Offene MA-Bestaetigungen</dt>
-                                <dd>{{ mgmt.pendingTimeEditConfirmationsTotal }}</dd>
+                            <dl class="meta-list">
+                                <div>
+                                    <dt>Aktive Leitungs-Alarme</dt>
+                                    <dd>{{ mgmt.activeTimeTrackingAlertsCount }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Offene MA-Bestaetigungen</dt>
+                                    <dd>{{ mgmt.pendingTimeEditConfirmationsTotal }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Beanstandete Korrekturen</dt>
+                                    <dd>{{ mgmt.disputedTimeEditsTotal }}</dd>
+                                </div>
+                            </dl>
+                            <div class="card-actions">
+                                <a class="btn {{ alertsBtnClass }} touch-action" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht oeffnen</a>
                             </div>
-                            <div>
-                                <dt>Beanstandete Korrekturen</dt>
-                                <dd>{{ mgmt.disputedTimeEditsTotal }}</dd>
-                            </div>
-                        </dl>
-                        <div class="card-actions">
-                            <a class="btn {{ mgmt.totalTimeTrackingAttentionCount > 0 ? 'btn-primary' : 'btn-secondary' }} touch-action" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht oeffnen</a>
-                        </div>
-                    </article>
-                {% endif %}
+                        </article>
+                    {% endif %}
+                </div>
 
-                {% if mgmt.canViewExpiringCertificates %}
-                    <article class="card dashboard-card">
-                        <div class="card-header">
-                            <h3>Kita-Zusatzfunktionen &amp; Zertifikate</h3>
-                            <span class="badge {{ mgmt.expiringCertificates is not empty ? 'badge-warning' : 'badge-success-soft' }}">
-                                {{ mgmt.expiringCertificates|length }} Hinweis(e)
-                            </span>
-                        </div>
-                        {% if mgmt.expiringCertificates is empty %}
-                            <p class="text-muted">Keine abgelaufenen oder innerhalb von 60 Tagen auslaufenden Nachweise.</p>
-                        {% else %}
-                            <ul class="dashboard-cert-list">
-                                {% for cert in mgmt.expiringCertificates %}
-                                    <li class="dashboard-cert-item">
-                                        <div>
-                                            <strong>{{ cert.staffDisplayName }}</strong> - {{ cert.roleLabel }}
+                <div class="dashboard-workspace-secondary">
+                    {% if mgmt.quickStart is not null %}
+                        {% set quickstartPrimaryUsed = false %}
+                        <article class="card dashboard-quickstart" aria-labelledby="dashboard-quickstart-heading">
+                            <div class="card-header">
+                                <div>
+                                    <h3 id="dashboard-quickstart-heading">Schnellstart-Checkliste fuer diese Einrichtung</h3>
+                                    <p class="text-muted">Richten Sie die Einrichtung Schritt fuer Schritt ein, damit alle Ansichten und Pruefungen direkt greifen.</p>
+                                </div>
+                                <span class="badge">{{ mgmt.quickStart.completedCount }} / {{ mgmt.quickStart.totalCount }} erledigt</span>
+                            </div>
+                            <ol class="quickstart-list">
+                                {% for step in mgmt.quickStart.steps %}
+                                    {% set stepBtnClass = (not step.completed and not quickstartPrimaryUsed) ? 'btn-primary' : 'btn-secondary' %}
+                                    {% if not step.completed and not quickstartPrimaryUsed %}
+                                        {% set quickstartPrimaryUsed = true %}
+                                    {% endif %}
+                                    <li class="quickstart-step {{ step.completed ? 'is-completed' : 'is-pending' }}">
+                                        <div class="quickstart-step-body">
+                                            <div class="quickstart-step-title">
+                                                <span class="badge {{ step.completed ? 'badge-success-soft' : 'badge-warning' }}">
+                                                    {{ step.completed ? 'Erledigt' : 'Offen' }}
+                                                </span>
+                                                <strong>{{ step.title }}</strong>
+                                            </div>
+                                            <p class="text-muted">{{ step.description }}</p>
                                         </div>
-                                        <span class="badge {{ cert.isExpired ? 'badge-danger-soft' : 'badge-warning' }}">
-                                            {{ cert.isExpired ? 'Abgelaufen' : 'Laeuft ab' }}: {{ cert.validUntilLabel }}
-                                        </span>
+                                        <a class="btn {{ stepBtnClass }} touch-action" href="{{ path(step.routeName, step.routeParams) }}">
+                                            {{ step.ctaLabel }}
+                                        </a>
                                     </li>
                                 {% endfor %}
-                            </ul>
-                        {% endif %}
-                        <div class="card-actions">
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_staff_index', {id: dashboard.facilityId}) }}">Mitarbeitende pruefen</a>
-                        </div>
-                    </article>
-                {% endif %}
+                            </ol>
+                        </article>
+                    {% endif %}
+
+                    {% if mgmt.canViewExpiringCertificates %}
+                        <article class="card dashboard-card {{ mgmt.expiringCertificates is not empty ? 'card-accent-warning' : '' }}">
+                            <div class="card-header">
+                                <h3>Kita-Zusatzfunktionen &amp; Zertifikate</h3>
+                                <span class="badge {{ mgmt.expiringCertificates is not empty ? 'badge-warning' : 'badge-success-soft' }}">
+                                    {{ mgmt.expiringCertificates|length }} Hinweis(e)
+                                </span>
+                            </div>
+                            {% if mgmt.expiringCertificates is empty %}
+                                <p class="text-muted">Keine abgelaufenen oder innerhalb von 60 Tagen auslaufenden Nachweise.</p>
+                            {% else %}
+                                <ul class="dashboard-cert-list">
+                                    {% for cert in mgmt.expiringCertificates %}
+                                        <li class="dashboard-cert-item">
+                                            <div>
+                                                <strong>{{ cert.staffDisplayName }}</strong> - {{ cert.roleLabel }}
+                                            </div>
+                                            <span class="badge {{ cert.isExpired ? 'badge-danger-soft' : 'badge-warning' }}">
+                                                {{ cert.isExpired ? 'Abgelaufen' : 'Laeuft ab' }}: {{ cert.validUntilLabel }}
+                                            </span>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                            <div class="card-actions">
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_staff_index', {id: dashboard.facilityId}) }}">Mitarbeitende pruefen</a>
+                            </div>
+                        </article>
+                    {% endif %}
+                </div>
             </div>
         </section>
     {% endif %}
@@ -436,7 +527,7 @@
     {% if dashboard.employeeSection is null and dashboard.managementSection is null %}
         <article class="card empty-state">
             <h2>Willkommen in {{ dashboard.facilityName }}</h2>
-            <p class="text-muted">Nutzen Sie die Einrichtungsnavigation oben, um direkt in den Wochenplan oder die Berichte zu wechseln.</p>
+            <p class="text-muted">Nutzen Sie die Seitennavigation, um direkt in den Wochenplan oder die Berichte zu wechseln.</p>
         </article>
     {% endif %}
 {% endblock %}
