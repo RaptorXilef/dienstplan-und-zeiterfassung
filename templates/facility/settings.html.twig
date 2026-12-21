@@ -3,479 +3,847 @@
 {% block title %}Einstellungen: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    <section class="page-header">
-        <div>
-            <h1>{{ facility.name }}</h1>
-            <p class="text-muted">Einrichtungseinstellungen, Datenexport-Passwort und Bereiche</p>
-        </div>
-        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
-            <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+    <div class="settings-container">
+        <section class="page-header">
+            <div>
+                <h1>{{ facility.name }}</h1>
+                <p class="text-muted">Einrichtungseinstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort</p>
             </div>
-        {% endif %}
-    </section>
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                <div class="card-actions">
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                </div>
+            {% endif %}
+        </section>
 
-    <div class="settings-grid">
-        <section class="card">
-            <h2>Allgemeine Einstellungen</h2>
-            <form method="post" action="{{ path('app_facility_settings_update', {id: facility.idString}) }}" class="form-stack">
+        <div class="settings-shortcut-bar" aria-label="Weiterfuehrende Einrichtungsbereiche">
+            <span class="settings-shortcut-label">Weitere Einrichtungs-Bereiche</span>
+            <div class="settings-shortcut-links">
+                <a class="btn btn-secondary" href="{{ path('app_facility_schedule_codes_index', {facilityId: facility.idString}) }}">
+                    Notiz- &amp; Code-Vorlagen
+                </a>
+                <a class="btn btn-secondary" href="{{ path('app_facility_mail_settings_index', {facilityId: facility.idString}) }}">
+                    E-Mail-Ausgang
+                </a>
+                {% if canExportData %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_export_index', {facilityId: facility.idString}) }}">
+                        Datenexport
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="section-tabs-root" data-section-tabs="facility-settings">
+            <div class="section-tabs" role="tablist" aria-label="Einstellungsbereiche der Einrichtung">
+                <button
+                    type="button"
+                    id="facility-tab-btn-general"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="facility-tab-general"
+                    data-tab-target="facility-tab-general"
+                    data-tab-key="allgemein"
+                    tabindex="0"
+                >
+                    Allgemein &amp; Planjahr
+                </button>
+                <button
+                    type="button"
+                    id="facility-tab-btn-time-tracking"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="facility-tab-time-tracking"
+                    data-tab-target="facility-tab-time-tracking"
+                    data-tab-key="zeiterfassung"
+                    tabindex="-1"
+                >
+                    Zeiterfassung &amp; Kiosk
+                </button>
+                <button
+                    type="button"
+                    id="facility-tab-btn-areas"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="facility-tab-areas"
+                    data-tab-target="facility-tab-areas"
+                    data-tab-key="bereiche"
+                    tabindex="-1"
+                >
+                    <span>Bereiche</span>
+                    <span class="section-tab-count">{{ areas|length }}</span>
+                </button>
+                <button
+                    type="button"
+                    id="facility-tab-btn-catalogs"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="facility-tab-catalogs"
+                    data-tab-target="facility-tab-catalogs"
+                    data-tab-key="kataloge"
+                    tabindex="-1"
+                >
+                    Kataloge &amp; Export
+                </button>
+            </div>
+
+            <form
+                id="facility-settings-form"
+                method="post"
+                action="{{ path('app_facility_settings_update', {id: facility.idString}) }}"
+                class="form-stack"
+            >
                 <input type="hidden" name="_token" value="{{ csrf_token('facility_settings_' ~ facility.idString) }}">
 
-                <div class="form-field">
-                    <label for="settings-name">Name der Einrichtung</label>
-                    <input id="settings-name" name="name" type="text" required maxlength="160" value="{{ facility.name }}">
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="settings-type">Einrichtungstyp</label>
-                        <select id="settings-type" name="type">
-                            {% for type in facilityTypes %}
-                                <option value="{{ type.code }}" {% if facility.type == type.code %}selected{% endif %}>{{ type.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div class="form-field">
-                        <label for="settings-year" class="label-with-tip">
-                            <span>Standard-Startjahr (optional)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
-                                id: 'settings-planning-year',
-                                label: 'Standard-Startjahr',
-                                text: 'Dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Die Dienstplanung und alle Berichte funktionieren jederzeit fortlaufend ueber beliebige Jahre hinweg (z. B. 2025, 2026, 2027), ohne dieses Feld umstellen zu muessen.'
-                            } only %}
-                        </label>
-                        <input id="settings-year" name="planning_year" type="number" min="2000" max="2100" required value="{{ facility.planningYear }}">
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="settings-break-mode" class="label-with-tip">
-                            <span>Pausenberechnung</span>
-                            {% include '_partials/_info_tip.html.twig' with {
-                                id: 'settings-break-mode',
-                                label: 'Pausenberechnung',
-                                text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle Mindestpause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Bei Ueberschreiten der gesetzlichen Schwelle wird sofort die volle Mindestpause nach ArbZG/JArbSchG abgezogen.'
-                            } only %}
-                        </label>
-                        <select id="settings-break-mode" name="break_calculation_mode">
-                            {% for breakMode in breakModes %}
-                                <option value="{{ breakMode.value }}" {% if facility.breakCalculationMode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div class="form-field">
-                        <label for="settings-detail-level" class="label-with-tip">
-                            <span>Standard-Detailgrad (1 bis 6)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
-                                id: 'settings-detail-level',
-                                label: 'Standard-Detailgrad (1 bis 6)',
-                                text: 'Bestimmt den Standard-Detailgrad im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Hoehere Stufen werden je nach Rolle serverseitig begrenzt.'
-                            } only %}
-                        </label>
-                        <input id="settings-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ facility.defaultViewDetailLevel }}">
-                    </div>
-                </div>
-
-                {% if canManageCarriers %}
-                    <div class="form-field">
-                        <label for="settings-carrier">Traeger (optional)</label>
-                        <select id="settings-carrier" name="carrier_id">
-                            <option value="">Eigenstaendig (ohne Traeger)</option>
-                            {% for carrier in carriers %}
-                                <option value="{{ carrier.idString }}" {% if facility.carrierIdString == carrier.idString %}selected{% endif %}>
-                                    {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
-                                </option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                {% endif %}
-
-                <fieldset class="automation-fieldset" data-cutoff-group>
-                    <legend>Jahresabschluss-Stichtag (Jahreszusammenfassung &amp; Jahreswechsel)</legend>
-                    <div class="form-stack">
-                        <input type="hidden" name="annual_summary_cutoff_present" value="1">
-                        <p class="text-muted">
-                            Aktuell wirksamer Stichtag:
-                            <strong>{{ effectiveCutoff.formatShortDescription }}</strong>
-                            {% if facilityCutoffOverride is not null %}
-                                <span class="badge">Einrichtungs-Ueberschreibung</span>
-                            {% elseif assignedCarrier is not null %}
-                                <span class="badge badge-muted">Vom Traeger "{{ assignedCarrier.name }}" uebernommen</span>
-                            {% else %}
-                                <span class="badge badge-muted">Standard</span>
-                            {% endif %}
-                        </p>
-
-                        <div class="form-field">
-                            <label for="settings-cutoff-mode" class="label-with-tip">
-                                <span>Stichtag-Quelle</span>
-                                {% include '_partials/_info_tip.html.twig' with {
-                                    id: 'settings-cutoff-mode-tip',
-                                    label: 'Jahresabschluss-Stichtag',
-                                    text: 'Legt fest, an welchem Stichtag Jahreszusammenfassung, laufende Salden-Perioden und der Jahreswechsel abschliessen (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer das Kita-Jahr 01.08. - 31.07.). Die fortlaufende Wochenplanung ueber Jahresgrenzen hinweg bleibt davon jederzeit unberuehrt.'
-                                } only %}
-                            </label>
-                            <select id="settings-cutoff-mode" name="annual_summary_cutoff_mode" data-cutoff-mode-select>
-                                <option value="inherit" {% if facilityCutoffOverride is null %}selected{% endif %}>
-                                    {% if assignedCarrier is not null %}
-                                        Vom Traeger uebernehmen (aktuell {{ inheritedCutoff.formatGerman }})
-                                    {% else %}
-                                        Standard verwenden (31.12. - Kalenderjahr)
-                                    {% endif %}
-                                </option>
-                                <option value="override" {% if facilityCutoffOverride is not null %}selected{% endif %}>
-                                    Eigenen Stichtag fuer diese Einrichtung festlegen
-                                </option>
-                            </select>
+                <section
+                    id="facility-tab-general"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="facility-tab-btn-general"
+                >
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Allgemeine Einstellungen</h2>
+                                <p class="text-muted">Stammdaten, Pausenmodell und Standard-Darstellung fuer diese Einrichtung.</p>
+                            </div>
                         </div>
 
-                        <div class="form-stack" data-cutoff-override-fields{% if facilityCutoffOverride is null %} hidden{% endif %}>
-                            <div class="card-actions">
-                                <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12">31.12. (Kalenderjahr)</button>
-                                <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7">31.07. (Kita-Jahr)</button>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label for="settings-cutoff-day">Tag (1-31)</label>
-                                    <input
-                                        id="settings-cutoff-day"
-                                        name="annual_summary_cutoff_day"
-                                        type="number"
-                                        min="1"
-                                        max="31"
-                                        value="{{ (facilityCutoffOverride ?? effectiveCutoff).day }}"
-                                        data-cutoff-day
-                                    >
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-name">Name der Einrichtung</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Erscheint in Navigation, Wochenplan, PDF-Stundenzetteln, E-Mails und auf der Kiosk-Seite.
+                                    </p>
                                 </div>
-                                <div class="form-field">
-                                    <label for="settings-cutoff-month">Monat</label>
-                                    <select id="settings-cutoff-month" name="annual_summary_cutoff_month" data-cutoff-month>
-                                        {% set months = {1: '01 - Januar', 2: '02 - Februar', 3: '03 - Maerz', 4: '04 - April', 5: '05 - Mai', 6: '06 - Juni', 7: '07 - Juli', 8: '08 - August', 9: '09 - September', 10: '10 - Oktober', 11: '11 - November', 12: '12 - Dezember'} %}
-                                        {% set currentCutoffMonth = (facilityCutoffOverride ?? effectiveCutoff).month %}
-                                        {% for m, label in months %}
-                                            <option value="{{ m }}" {% if m == currentCutoffMonth %}selected{% endif %}>{{ label }}</option>
+                                <div class="setting-row-control">
+                                    <input id="settings-name" name="name" type="text" required maxlength="160" value="{{ facility.name }}">
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-type">Einrichtungstyp</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Steuert fachliche Standard-Vorlagen (z. B. Kita, Hort, Schule) fuer Berichte und Uebersichten.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-type" name="type">
+                                        {% for type in facilityTypes %}
+                                            <option value="{{ type.code }}" {% if facility.type == type.code %}selected{% endif %}>{{ type.name }}</option>
                                         {% endfor %}
                                     </select>
                                 </div>
                             </div>
-                        </div>
-                    </div>
-                </fieldset>
 
-                <fieldset class="automation-fieldset">
-                    <legend>Datenschutz &amp; Dienstplan-Sichtbarkeit</legend>
-                    <div class="form-stack">
-                        <input type="hidden" name="employees_can_view_team_schedule_present" value="1">
-                        <div class="label-with-tip">
-                            <label class="checkbox-field">
-                                <input
-                                    id="settings-employees-can-view-team-schedule"
-                                    type="checkbox"
-                                    name="employees_can_view_team_schedule"
-                                    value="1"
-                                    {% if facility.employeesCanViewTeamSchedule %}checked{% endif %}
-                                >
-                                Mitarbeitende duerfen Gesamt-Dienstplan (Einsatzzeiten der Kolleginnen und Kollegen) sehen
-                            </label>
-                            {% include '_partials/_info_tip.html.twig' with {
-                                id: 'settings-employees-team-schedule',
-                                label: 'Gesamt-Dienstplan fuer Mitarbeitende',
-                                text: 'Aktiviert (Standard): Mitarbeitende sehen im Wochen- und Bereichsplan die Dienstzeiten ihrer Kolleginnen und Kollegen - jedoch ausschliesslich unter deren oeffentlichem Anzeigenamen / Plan-Kuerzel und ohne persoenliche Daten, Personalnummer, Qualifikationen, Salden oder Krankheitsgruende. Deaktiviert: Mitarbeitende sehen im Wochen- und Bereichsplan ausschliesslich ihre eigene Zeile.'
-                            } only %}
-                        </div>
-
-                        <p class="text-muted">
-                            Aktiver Versandumfang bei "Freigeben &amp; Benachrichtigen":
-                            <strong>{{ effectiveEmailScope.label }}</strong>
-                            {% if allowFacilityEmailScopeOverride and facilityEmailScopeOverride is not null %}
-                                <span class="badge">Einrichtungs-Abweichung</span>
-                            {% elseif assignedCarrier is not null %}
-                                <span class="badge badge-muted">Vom Traeger "{{ assignedCarrier.name }}" uebernommen</span>
-                            {% else %}
-                                <span class="badge badge-muted">Datenschutz-Standard</span>
-                            {% endif %}
-                        </p>
-
-                        {% if allowFacilityEmailScopeOverride %}
-                            <input type="hidden" name="schedule_publish_email_scope_present" value="1">
-                            <div class="form-field">
-                                <label for="settings-schedule-publish-email-scope" class="label-with-tip">
-                                    <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
-                                        id: 'settings-schedule-publish-email-scope-tip',
-                                        label: 'Versandumfang bei Freigeben & Benachrichtigen',
-                                        text: 'Steuert, ob Mitarbeitende mit aktivem E-Mail-Opt-In beim Veroeffentlichen des Wochenplans nur ihren eigenen Dienstplan, zusaetzlich ihren Bereich / ihre Etage oder die gesamte Einrichtung erhalten. Alle E-Mails werden strikt einzeln (1-zu-1) versendet; Kolleginnen erscheinen nur mit Kurznamen, ohne Salden, ohne private Notizen und bei allen Abwesenheiten neutral als "Abwesend".'
-                                    } only %}
-                                </label>
-                                <select id="settings-schedule-publish-email-scope" name="schedule_publish_email_scope_override">
-                                    <option value="" {% if facilityEmailScopeOverride is null %}selected{% endif %}>
-                                        {% if assignedCarrier is not null and carrierEmailScope is not null %}
-                                            Vom Traeger uebernehmen (aktuell: {{ carrierEmailScope.shortLabel }})
-                                        {% else %}
-                                            Standard verwenden (aktuell: Nur eigener Dienstplan)
-                                        {% endif %}
-                                    </option>
-                                    {% for scope in schedulePublishEmailScopes %}
-                                        <option value="{{ scope.value }}" {% if facilityEmailScopeOverride == scope %}selected{% endif %}>
-                                            {{ scope.label }}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        {% else %}
-                            <p class="text-muted" data-email-scope-locked>
-                                <strong>Festgelegt durch Traeger: {{ effectiveEmailScope.label }} (Abweichung durch Traeger deaktiviert)</strong>
-                            </p>
-                        {% endif %}
-                        <p class="text-muted">
-                            Jede empfangsberechtigte Person erhaelt immer eine eigene 1-zu-1-Einzel-E-Mail ohne sichtbare Adressen anderer Mitarbeitender.
-                        </p>
-                    </div>
-                </fieldset>
-
-                <fieldset class="automation-fieldset">
-                    <legend>Optionale Live-Stempeluhr &amp; Ist-Zeiterfassung</legend>
-                    <div class="form-stack">
-                        <div class="label-with-tip">
-                            <label class="checkbox-field">
-                                <input
-                                    id="settings-time-tracking-enabled"
-                                    type="checkbox"
-                                    name="time_tracking_enabled"
-                                    value="1"
-                                    {% if facility.timeTrackingEnabled %}checked{% endif %}
-                                >
-                                Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)
-                            </label>
-                            {% include '_partials/_info_tip.html.twig' with {
-                                id: 'settings-tt-enabled',
-                                label: 'Live-Stempeluhr und Kiosk aktivieren',
-                                text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC).'
-                            } only %}
-                        </div>
-
-                        <div class="form-field">
-                            <label for="settings-overtime-source" class="label-with-tip">
-                                <span>Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden in Berichten</span>
-                                {% include '_partials/_info_tip.html.twig' with {
-                                    id: 'settings-overtime-source',
-                                    label: 'Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
-                                    text: 'Standard bei aktiver Stempeluhr: "Gestempelte Ist-Zeiten (Stempeluhr)" nutzt reale Stempelzeiten fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden. "Geplante Dienstzeiten (Dienstplan)" rechnet weiter rein auf Basis des Dienstplans (inkl. Ist-Korrekturen). Bei deaktivierter Stempeluhr gilt immer der Dienstplan.'
-                                } only %}
-                            </label>
-                            <select
-                                id="settings-overtime-source"
-                                name="overtime_calculation_source"
-                            >
-                                {% for source in overtimeCalculationSources %}
-                                    <option value="{{ source.value }}" {% if facility.overtimeCalculationSource == source %}selected{% endif %}>
-                                        {{ source.label }}
-                                    </option>
-                                {% endfor %}
-                            </select>
-                        </div>
-
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="settings-punch-deviation-threshold" class="label-with-tip">
-                                    <span>Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen (Minuten, 0-60)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
-                                        id: 'settings-punch-deviation',
-                                        label: 'Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen',
-                                        text: 'Weicht ein Stempelzeitpunkt um mehr als diese Minuten vom geplanten Dienstbeginn oder -ende ab, fragt die Stempeluhr nach, ob die geplante oder die tatsaechliche Zeit abgerechnet werden soll (die physische Anwesenheitszeit bleibt immer dokumentiert).'
-                                    } only %}
-                                </label>
-                                <input
-                                    id="settings-punch-deviation-threshold"
-                                    name="punch_deviation_prompt_threshold_minutes"
-                                    type="number"
-                                    min="0"
-                                    max="60"
-                                    required
-                                    value="{{ facility.punchDeviationPromptThresholdMinutes }}"
-                                >
-                            </div>
-
-                            <div class="form-field">
-                                <label for="settings-break-grace-period" class="label-with-tip">
-                                    <span>Pausen-Karenzzeit (Minuten, 0-30)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
-                                        id: 'settings-break-grace',
-                                        label: 'Pausen-Karenzzeit',
-                                        text: 'Toleranz in Minuten fuer kurze Wegezeiten bei Pausen-Stempelungen. Eine gestempelte Pause, die die Vorgabe um hoechstens diese Karenzzeit ueber- oder unterschreitet, wird kulant geglaettet.'
-                                    } only %}
-                                </label>
-                                <input
-                                    id="settings-break-grace-period"
-                                    name="break_grace_period_minutes"
-                                    type="number"
-                                    min="0"
-                                    max="30"
-                                    required
-                                    value="{{ facility.breakGracePeriodMinutes }}"
-                                >
-                            </div>
-                        </div>
-
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="settings-alert-window-days" class="label-with-tip">
-                                    <span>Alarm-Zeitfenster (Tage, 7-365)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
-                                        id: 'settings-alert-window',
-                                        label: 'Alarm-Zeitfenster in Tagen',
-                                        text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.'
-                                    } only %}
-                                </label>
-                                <input
-                                    id="settings-alert-window-days"
-                                    name="alert_window_days"
-                                    type="number"
-                                    min="7"
-                                    max="365"
-                                    required
-                                    value="{{ facility.alertWindowDays }}"
-                                >
-                            </div>
-
-                            <div class="form-field">
-                                <label for="settings-break-warning-alert-count" class="label-with-tip">
-                                    <span>Schwelle fuer Pausen-Hinweise (1-50)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
-                                        id: 'settings-break-warning-count',
-                                        label: 'Schwelle fuer Pausen-Hinweise',
-                                        text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.'
-                                    } only %}
-                                </label>
-                                <input
-                                    id="settings-break-warning-alert-count"
-                                    name="break_warning_alert_threshold_count"
-                                    type="number"
-                                    min="1"
-                                    max="50"
-                                    required
-                                    value="{{ facility.breakWarningAlertThresholdCount }}"
-                                >
-                            </div>
-                        </div>
-
-                        <div class="form-field">
-                            <label for="settings-spontaneous-overtime-alert-minutes" class="label-with-tip">
-                                <span>Schwelle fuer spontane Mehrzeit (Minuten, 15-1200)</span>
-                                {% include '_partials/_info_tip.html.twig' with {
-                                    id: 'settings-spontaneous-overtime',
-                                    label: 'Schwelle fuer spontane Mehrzeit in Minuten',
-                                    text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.'
-                                } only %}
-                            </label>
-                            <input
-                                id="settings-spontaneous-overtime-alert-minutes"
-                                name="spontaneous_overtime_alert_threshold_minutes"
-                                type="number"
-                                min="15"
-                                max="1200"
-                                required
-                                value="{{ facility.spontaneousOvertimeAlertThresholdMinutes }}"
-                            >
-                        </div>
-
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="settings-kiosk-sort-order" class="label-with-tip">
-                                    <span>Kiosk-Karten-Sortierung (Standard)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
-                                        id: 'settings-kiosk-sort',
-                                        label: 'Kiosk-Karten-Sortierung',
-                                        text: 'Legt die Standard-Sortierung gemerkter Mitarbeiter-Karten auf der Einrichtungs-Kioskseite fest ("Alphabetisch A-Z" oder "Zuletzt angemeldet zuerst"). Auf der Kioskseite selbst kann zusaetzlich direkt umgeschaltet werden.'
-                                    } only %}
-                                </label>
-                                <select
-                                    id="settings-kiosk-sort-order"
-                                    name="kiosk_card_sort_order"
-                                >
-                                    <option value="alphabetical" {% if facility.kioskCardSortOrder == 'alphabetical' %}selected{% endif %}>
-                                        Alphabetisch nach Anzeigename (A-Z)
-                                    </option>
-                                    <option value="recent" {% if facility.kioskCardSortOrder == 'recent' %}selected{% endif %}>
-                                        Zuletzt angemeldet zuerst
-                                    </option>
-                                </select>
-                            </div>
-
-                            <div class="form-field">
-                                {% if assignedCarrier is not null %}
-                                    <div class="label-with-tip">
-                                        <span>Kiosk-PIN-Speicherdauer (vom Traeger geerbt)</span>
-                                        {% include '_partials/_info_tip.html.twig' with {
-                                            id: 'settings-kiosk-retention-carrier',
-                                            label: 'Kiosk-PIN-Speicherdauer vom Traeger',
-                                            text: 'Da diese Einrichtung einem Traeger zugeordnet ist, gilt die zentral beim Traeger hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.'
-                                        } only %}
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-year" class="label-with-tip">
+                                            <span>Standard-Startjahr (optional)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-planning-year',
+                                                label: 'Standard-Startjahr',
+                                                text: 'Dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Die Dienstplanung und alle Berichte funktionieren jederzeit fortlaufend ueber beliebige Jahre hinweg (z. B. 2025, 2026, 2027), ohne dieses Feld umstellen zu muessen.'
+                                            } only %}
+                                        </label>
                                     </div>
-                                    <p class="text-muted">
-                                        Traeger <strong>{{ assignedCarrier.name }}</strong>:
-                                        <strong>
-                                            {% if assignedCarrier.kioskPinRetentionDays is null %}
-                                                Unbegrenzt
-                                            {% else %}
-                                                {{ assignedCarrier.kioskPinRetentionDays }} Tage
-                                            {% endif %}
-                                        </strong>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Referenz-Jahr fuer neue Arbeitsbereiche; die laufende Wochenplanung funktioniert darueber hinaus jahresuebergreifend.
                                     </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="settings-year" name="planning_year" type="number" min="2000" max="2100" required value="{{ facility.planningYear }}">
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-break-mode" class="label-with-tip">
+                                            <span>Pausenberechnung</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-break-mode',
+                                                label: 'Pausenberechnung',
+                                                text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle Mindestpause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Bei Ueberschreiten der gesetzlichen Schwelle wird sofort die volle Mindestpause nach ArbZG/JArbSchG abgezogen.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Bestimmt, ob gesetzliche Mindestpausen ab 6:00 / 9:00 Std. minutengenau gleitend oder als voller Stufenabzug auf die Netto-Arbeitszeit wirken.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-break-mode" name="break_calculation_mode">
+                                        {% for breakMode in breakModes %}
+                                            <option value="{{ breakMode.value }}" {% if facility.breakCalculationMode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-detail-level" class="label-with-tip">
+                                            <span>Standard-Detailgrad (1 bis 6)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-detail-level',
+                                                label: 'Standard-Detailgrad (1 bis 6)',
+                                                text: 'Bestimmt den Standard-Detailgrad im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Hoehere Stufen werden je nach Rolle serverseitig begrenzt.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Legt die voreingestellte Spalten-Tiefe im Wochenplan fest; Rollen ohne entsprechende Berechtigung werden serverseitig begrenzt.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="settings-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ facility.defaultViewDetailLevel }}">
+                                </div>
+                            </div>
+
+                            {% if canManageCarriers %}
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="settings-carrier">Traeger (optional)</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Verknuepft die Einrichtung mit einem Traeger fuer zentrale Vorgaben (Stichtag, E-Mail-Ausgang, Code-Vorlagen, Export-Passwort und Kiosk-PIN-Dauer).
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <select id="settings-carrier" name="carrier_id">
+                                            <option value="">Eigenstaendig (ohne Traeger)</option>
+                                            {% for carrier in carriers %}
+                                                <option value="{{ carrier.idString }}" {% if facility.carrierIdString == carrier.idString %}selected{% endif %}>
+                                                    {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </section>
+
+                    <section class="card" data-cutoff-group>
+                        <div class="card-header">
+                            <div>
+                                <h2>Jahresabschluss-Stichtag</h2>
+                                <p class="text-muted">
+                                    Aktuell wirksamer Stichtag: <strong>{{ effectiveCutoff.formatShortDescription }}</strong>
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                {% if facilityCutoffOverride is not null %}
+                                    <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                                {% elseif assignedCarrier is not null %}
+                                    <span class="badge-inherited">
+                                        {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                        Vom Traeger vorgegeben
+                                    </span>
                                 {% else %}
-                                    <input type="hidden" name="kiosk_pin_retention_present" value="1">
-                                    <label for="settings-kiosk-retention-days" class="label-with-tip">
-                                        <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
-                                        {% include '_partials/_info_tip.html.twig' with {
-                                            id: 'settings-kiosk-retention-facility',
-                                            label: 'Kiosk-PIN-Speicherdauer',
-                                            text: 'Legt fuer eigenstaendige Einrichtungen ohne Traeger fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).'
-                                        } only %}
-                                    </label>
-                                    <input
-                                        id="settings-kiosk-retention-days"
-                                        name="kiosk_pin_retention_days"
-                                        type="number"
-                                        min="1"
-                                        max="3650"
-                                        value="{{ facility.kioskPinRetentionDays ?? 30 }}"
-                                    >
-                                    <label class="checkbox-field">
-                                        <input
-                                            id="settings-kiosk-retention-unlimited"
-                                            name="kiosk_pin_retention_unlimited"
-                                            type="checkbox"
-                                            value="1"
-                                            {% if facility.kioskPinRetentionDays is null %}checked{% endif %}
-                                        >
-                                        Unbegrenzt speichern
-                                    </label>
+                                    <span class="badge badge-muted">Standard</span>
                                 {% endif %}
                             </div>
                         </div>
 
-                        <div class="form-field">
-                            <label for="settings-kiosk-code" class="label-with-tip">
-                                <span>Kiosk-Code (optional, fuer schnellen Einstieg ueber /kiosk)</span>
-                                {% include '_partials/_info_tip.html.twig' with {
-                                    id: 'settings-kiosk-code-tip',
-                                    label: 'Kiosk-Code fuer /kiosk',
-                                    text: 'Optionales, einrichtungsweit eindeutiges Kuerzel (3 bis 40 Zeichen, nur Kleinbuchstaben a-z, Ziffern 0-9 und Bindestrich -, z. B. kita-sonne oder 1042). Damit gelangen Mitarbeitende ueber /kiosk ohne lange Einrichtungs-UUID direkt zur Kiosk-Seite dieser Einrichtung.'
-                                } only %}
-                            </label>
-                            <input
-                                id="settings-kiosk-code"
-                                name="kiosk_code"
-                                type="text"
-                                minlength="3"
-                                maxlength="40"
-                                pattern="[a-z0-9-]+"
-                                placeholder="z. B. kita-sonne oder 1042"
-                                value="{{ facility.kioskCode ?? '' }}"
-                            >
+                        <input type="hidden" name="annual_summary_cutoff_present" value="1">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-cutoff-mode" class="label-with-tip">
+                                            <span>Stichtag-Quelle</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-cutoff-mode-tip',
+                                                label: 'Jahresabschluss-Stichtag',
+                                                text: 'Legt fest, an welchem Stichtag Jahreszusammenfassung, laufende Salden-Perioden und der Jahreswechsel abschliessen (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer das Kita-Jahr 01.08. - 31.07.). Die fortlaufende Wochenplanung ueber Jahresgrenzen hinweg bleibt davon jederzeit unberuehrt.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Steuert den Abschlusszeitraum fuer Jahreszusammenfassungen, Salden-Perioden und Uebertraege (z. B. 31.12. Kalenderjahr oder 31.07. Kita-Jahr).
+                                        {% if assignedCarrier is not null and facilityCutoffOverride is null %}
+                                            Aktuell vom Traeger "{{ assignedCarrier.name }}" uebernommen.
+                                        {% endif %}
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-cutoff-mode" name="annual_summary_cutoff_mode" data-cutoff-mode-select>
+                                        <option value="inherit" {% if facilityCutoffOverride is null %}selected{% endif %}>
+                                            {% if assignedCarrier is not null %}
+                                                Vom Traeger uebernehmen (aktuell {{ inheritedCutoff.formatGerman }})
+                                            {% else %}
+                                                Standard verwenden (31.12. - Kalenderjahr)
+                                            {% endif %}
+                                        </option>
+                                        <option value="override" {% if facilityCutoffOverride is not null %}selected{% endif %}>
+                                            Eigenen Stichtag fuer diese Einrichtung festlegen
+                                        </option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row setting-row-stacked" data-cutoff-override-fields{% if facilityCutoffOverride is null %} hidden{% endif %}>
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <span>Eigener Einrichtungs-Stichtag</span>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ueberschreibt den Traeger- bzw. Kalenderjahr-Standard gezielt fuer diese Einrichtung.
+                                    </p>
+                                </div>
+                                <div class="form-stack">
+                                    <div class="form-actions">
+                                        <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12">31.12. (Kalenderjahr)</button>
+                                        <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7">31.07. (Kita-Jahr)</button>
+                                    </div>
+                                    <div class="form-row">
+                                        <div class="form-field">
+                                            <label for="settings-cutoff-day">Tag (1-31)</label>
+                                            <input
+                                                id="settings-cutoff-day"
+                                                name="annual_summary_cutoff_day"
+                                                type="number"
+                                                min="1"
+                                                max="31"
+                                                value="{{ (facilityCutoffOverride ?? effectiveCutoff).day }}"
+                                                data-cutoff-day
+                                            >
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="settings-cutoff-month">Monat</label>
+                                            <select id="settings-cutoff-month" name="annual_summary_cutoff_month" data-cutoff-month>
+                                                {% set months = {1: '01 - Januar', 2: '02 - Februar', 3: '03 - Maerz', 4: '04 - April', 5: '05 - Mai', 6: '06 - Juni', 7: '07 - Juli', 8: '08 - August', 9: '09 - September', 10: '10 - Oktober', 11: '11 - November', 12: '12 - Dezember'} %}
+                                                {% set currentCutoffMonth = (facilityCutoffOverride ?? effectiveCutoff).month %}
+                                                {% for m, label in months %}
+                                                    <option value="{{ m }}" {% if m == currentCutoffMonth %}selected{% endif %}>{{ label }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Datenschutz &amp; Dienstplan-Sichtbarkeit</h2>
+                                <p class="text-muted">
+                                    Aktiver Versandumfang bei "Freigeben &amp; Benachrichtigen": <strong>{{ effectiveEmailScope.label }}</strong>
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                {% if allowFacilityEmailScopeOverride and facilityEmailScopeOverride is not null %}
+                                    <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                                {% elseif assignedCarrier is not null %}
+                                    <span class="badge-inherited">
+                                        {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                        Vom Traeger vorgegeben
+                                    </span>
+                                {% else %}
+                                    <span class="badge badge-muted">Datenschutz-Standard</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <input type="hidden" name="employees_can_view_team_schedule_present" value="1">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title label-with-tip">
+                                        <span>Gesamt-Dienstplan fuer Mitarbeitende</span>
+                                        {% include '_partials/_info_tip.html.twig' with {
+                                            id: 'settings-employees-team-schedule',
+                                            label: 'Gesamt-Dienstplan fuer Mitarbeitende',
+                                            text: 'Aktiviert (Standard): Mitarbeitende sehen im Wochen- und Bereichsplan die Dienstzeiten ihrer Kolleginnen und Kollegen - jedoch ausschliesslich unter deren oeffentlichem Anzeigenamen / Plan-Kuerzel und ohne persoenliche Daten, Personalnummer, Qualifikationen, Salden oder Krankheitsgruende. Deaktiviert: Mitarbeitende sehen im Wochen- und Bereichsplan ausschliesslich ihre eigene Zeile.'
+                                        } only %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Wenn deaktiviert, sehen Mitarbeitende im Wochenplan nur ihre eigene Zeile und der Bereichsplan wird fuer Mitarbeitende komplett ausgeblendet.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field">
+                                        <input
+                                            id="settings-employees-can-view-team-schedule"
+                                            type="checkbox"
+                                            name="employees_can_view_team_schedule"
+                                            value="1"
+                                            {% if facility.employeesCanViewTeamSchedule %}checked{% endif %}
+                                        >
+                                        <span>Mitarbeitende duerfen Gesamt-Dienstplan (Einsatzzeiten der Kolleginnen und Kollegen) sehen</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            {% if allowFacilityEmailScopeOverride %}
+                                <div class="setting-row">
+                                    <input type="hidden" name="schedule_publish_email_scope_present" value="1">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="settings-schedule-publish-email-scope" class="label-with-tip">
+                                                <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
+                                                {% include '_partials/_info_tip.html.twig' with {
+                                                    id: 'settings-schedule-publish-email-scope-tip',
+                                                    label: 'Versandumfang bei Freigeben & Benachrichtigen',
+                                                    text: 'Steuert, ob Mitarbeitende mit aktivem E-Mail-Opt-In beim Veroeffentlichen des Wochenplans nur ihren eigenen Dienstplan, zusaetzlich ihren Bereich / ihre Etage oder die gesamte Einrichtung erhalten. Alle E-Mails werden strikt einzeln (1-zu-1) versendet; Kolleginnen erscheinen nur mit Kurznamen, ohne Salden, ohne private Notizen und bei allen Abwesenheiten neutral als "Abwesend".'
+                                                } only %}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Jede empfangsberechtigte Person erhaelt immer eine 1-zu-1-Einzel-E-Mail ohne sichtbare Adressen anderer Mitarbeitender; Krankheiten und Urlaub erscheinen bei Dritten neutral als "Abwesend".
+                                            {% if assignedCarrier is not null and facilityEmailScopeOverride is null %}
+                                                Vom Traeger "{{ assignedCarrier.name }}" uebernommen.
+                                            {% endif %}
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <select id="settings-schedule-publish-email-scope" name="schedule_publish_email_scope_override">
+                                            <option value="" {% if facilityEmailScopeOverride is null %}selected{% endif %}>
+                                                {% if assignedCarrier is not null and carrierEmailScope is not null %}
+                                                    Vom Traeger uebernehmen (aktuell: {{ carrierEmailScope.shortLabel }})
+                                                {% else %}
+                                                    Standard verwenden (aktuell: Nur eigener Dienstplan)
+                                                {% endif %}
+                                            </option>
+                                            {% for scope in schedulePublishEmailScopes %}
+                                                <option value="{{ scope.value }}" {% if facilityEmailScopeOverride == scope %}selected{% endif %}>
+                                                    {{ scope.label }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="setting-row setting-row-locked">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
+                                            <span class="badge-inherited">
+                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                Vom Traeger vorgegeben
+                                            </span>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Diese Datenschutz-Vorgabe ist durch den Traeger verbindlich gesperrt. Jede Person erhaelt immer eine 1-zu-1-Einzel-E-Mail.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <p class="setting-row-locked-value" data-email-scope-locked>
+                                            <strong>Festgelegt durch Traeger: {{ effectiveEmailScope.label }} (Abweichung durch Traeger deaktiviert)</strong>
+                                        </p>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </section>
+                </section>
+
+                <section
+                    id="facility-tab-time-tracking"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="facility-tab-btn-time-tracking"
+                    hidden
+                >
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Optionale Live-Stempeluhr &amp; Ist-Zeiterfassung</h2>
+                                <p class="text-muted">Einstellungen fuer taegliches Ein-/Ausstempeln, Pausen-Kulanz, Alarme und Mehrzeitabbau.</p>
+                            </div>
+                            <span class="badge {{ facility.timeTrackingEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                {{ facility.timeTrackingEnabled ? 'Live-Stempeluhr aktiv' : 'Live-Stempeluhr inaktiv' }}
+                            </span>
+                        </div>
+
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title label-with-tip">
+                                        <span>Live-Stempeluhr &amp; Kiosk</span>
+                                        {% include '_partials/_info_tip.html.twig' with {
+                                            id: 'settings-tt-enabled',
+                                            label: 'Live-Stempeluhr und Kiosk aktivieren',
+                                            text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC).'
+                                        } only %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Schaltet "Meine Stempeluhr", "Team-Stempeluhr" und die Kiosk-Seite fuer gemeinsame Tablets/PCs in dieser Einrichtung frei.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field">
+                                        <input
+                                            id="settings-time-tracking-enabled"
+                                            type="checkbox"
+                                            name="time_tracking_enabled"
+                                            value="1"
+                                            {% if facility.timeTrackingEnabled %}checked{% endif %}
+                                        >
+                                        <span>Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-overtime-source" class="label-with-tip">
+                                            <span>Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-overtime-source',
+                                                label: 'Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
+                                                text: 'Standard bei aktiver Stempeluhr: "Gestempelte Ist-Zeiten (Stempeluhr)" nutzt reale Stempelzeiten fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden. "Geplante Dienstzeiten (Dienstplan)" rechnet weiter rein auf Basis des Dienstplans (inkl. Ist-Korrekturen). Bei deaktivierter Stempeluhr gilt immer der Dienstplan.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Entscheidet, ob Monats-Stundenzettel, Jahresuebersicht und Ueberstundensalden aus gestempelten Ist-Zeiten oder geplanten Dienstzeiten berechnet werden.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-overtime-source" name="overtime_calculation_source">
+                                        {% for source in overtimeCalculationSources %}
+                                            <option value="{{ source.value }}" {% if facility.overtimeCalculationSource == source %}selected{% endif %}>
+                                                {{ source.label }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title label-with-tip">
+                                        <span>Stundenweiser Mehrzeitabbau</span>
+                                        {% include '_partials/_info_tip.html.twig' with {
+                                            id: 'settings-auto-approve-overtime',
+                                            label: 'Stundenweisen Mehrzeitabbau automatisch genehmigen',
+                                            text: 'Wenn aktiv, werden Antraege auf stundenweisen Mehrzeitabbau (z. B. frueher gehen / spaeter kommen) sofort genehmigt und in den Dienstplan uebernommen, sofern keine Abwesenheits-Kontingentregel ueberschritten wird. Ganztaegige Antraege erfordern weiterhin die Freigabe durch die Leitung.'
+                                        } only %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Genehmigt stundenweise Mehrzeitabbau-Antraege ohne Kontingent-Konflikt automatisch; ganztaegige Antraege benoetigen weiterhin die Leitungs-Freigabe.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field">
+                                        <input
+                                            id="settings-auto-approve-hourly-overtime"
+                                            type="checkbox"
+                                            name="auto_approve_hourly_overtime_reduction"
+                                            value="1"
+                                            {% if facility.autoApproveHourlyOvertimeReduction %}checked{% endif %}
+                                        >
+                                        <span>Stundenweisen Mehrzeitabbau automatisch genehmigen (solange kein Kontingent-Konflikt vorliegt)</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-punch-deviation-threshold" class="label-with-tip">
+                                            <span>Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen (Minuten, 0-60)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-punch-deviation',
+                                                label: 'Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen',
+                                                text: 'Weicht ein Stempelzeitpunkt um mehr als diese Minuten vom geplanten Dienstbeginn oder -ende ab, fragt die Stempeluhr nach, ob die geplante oder die tatsaechliche Zeit abgerechnet werden soll (die physische Anwesenheitszeit bleibt immer dokumentiert).'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ab dieser Minuten-Abweichung vom Dienstplan fragt die Stempeluhr beim Stempeln nach geplanter vs. tatsaechlicher Abrechnungszeit.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-punch-deviation-threshold"
+                                        name="punch_deviation_prompt_threshold_minutes"
+                                        type="number"
+                                        min="0"
+                                        max="60"
+                                        required
+                                        value="{{ facility.punchDeviationPromptThresholdMinutes }}"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-break-grace-period" class="label-with-tip">
+                                            <span>Pausen-Karenzzeit (Minuten, 0-30)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-break-grace',
+                                                label: 'Pausen-Karenzzeit',
+                                                text: 'Toleranz in Minuten fuer kurze Wegezeiten bei Pausen-Stempelungen. Eine gestempelte Pause, die die Vorgabe um hoechstens diese Karenzzeit ueber- oder unterschreitet, wird kulant geglaettet.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Glaettet kleine Wegezeiten bei Pausen-Stempelungen kulant innerhalb der eingestellten Minuten-Toleranz.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-break-grace-period"
+                                        name="break_grace_period_minutes"
+                                        type="number"
+                                        min="0"
+                                        max="30"
+                                        required
+                                        value="{{ facility.breakGracePeriodMinutes }}"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-alert-window-days" class="label-with-tip">
+                                            <span>Alarm-Zeitfenster (Tage, 7-365)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-alert-window',
+                                                label: 'Alarm-Zeitfenster in Tagen',
+                                                text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Rollierender Betrachtungszeitraum rueckwirkend ab heute fuer Pausen- und Mehrzeit-Alarme der Leitung.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-alert-window-days"
+                                        name="alert_window_days"
+                                        type="number"
+                                        min="7"
+                                        max="365"
+                                        required
+                                        value="{{ facility.alertWindowDays }}"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-break-warning-alert-count" class="label-with-tip">
+                                            <span>Schwelle fuer Pausen-Hinweise (1-50)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-break-warning-count',
+                                                label: 'Schwelle fuer Pausen-Hinweise',
+                                                text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Loest ab dieser Anzahl an Tagen mit Pausen-Warnung im Zeitfenster einen Leitungs-Hinweis auf Dashboard und Team-Stempeluhr aus.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-break-warning-alert-count"
+                                        name="break_warning_alert_threshold_count"
+                                        type="number"
+                                        min="1"
+                                        max="50"
+                                        required
+                                        value="{{ facility.breakWarningAlertThresholdCount }}"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-spontaneous-overtime-alert-minutes" class="label-with-tip">
+                                            <span>Schwelle fuer spontane Mehrzeit (Minuten, 15-1200)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-spontaneous-overtime',
+                                                label: 'Schwelle fuer spontane Mehrzeit in Minuten',
+                                                text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Warnt die Leitung, sobald ungeplante Mehrzeit innerhalb des Alarm-Zeitfensters diese Minuten-Summe erreicht.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-spontaneous-overtime-alert-minutes"
+                                        name="spontaneous_overtime_alert_threshold_minutes"
+                                        type="number"
+                                        min="15"
+                                        max="1200"
+                                        required
+                                        value="{{ facility.spontaneousOvertimeAlertThresholdMinutes }}"
+                                    >
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Kiosk-Geraet &amp; PIN-Karten</h2>
+                                <p class="text-muted">Einstiegscode, Kartensortierung und Speicherdauer fuer gemeinsame Stempel-Tablets oder PCs.</p>
+                            </div>
+                        </div>
+
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-kiosk-sort-order" class="label-with-tip">
+                                            <span>Kiosk-Karten-Sortierung (Standard)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-kiosk-sort',
+                                                label: 'Kiosk-Karten-Sortierung',
+                                                text: 'Legt die Standard-Sortierung gemerkter Mitarbeiter-Karten auf der Einrichtungs-Kioskseite fest ("Alphabetisch A-Z" oder "Zuletzt angemeldet zuerst"). Auf der Kioskseite selbst kann zusaetzlich direkt umgeschaltet werden.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Bestimmt die voreingestellte Reihenfolge der Mitarbeiter-Karten auf der Kiosk-Anmeldeseite.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-kiosk-sort-order" name="kiosk_card_sort_order">
+                                        <option value="alphabetical" {% if facility.kioskCardSortOrder == 'alphabetical' %}selected{% endif %}>
+                                            Alphabetisch nach Anzeigename (A-Z)
+                                        </option>
+                                        <option value="recent" {% if facility.kioskCardSortOrder == 'recent' %}selected{% endif %}>
+                                            Zuletzt angemeldet zuerst
+                                        </option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {% if assignedCarrier is not null %}
+                                <div class="setting-row setting-row-locked">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <span class="label-with-tip">
+                                                <span>Kiosk-PIN-Speicherdauer</span>
+                                                {% include '_partials/_info_tip.html.twig' with {
+                                                    id: 'settings-kiosk-retention-carrier',
+                                                    label: 'Kiosk-PIN-Speicherdauer vom Traeger',
+                                                    text: 'Da diese Einrichtung einem Traeger zugeordnet ist, gilt die zentral beim Traeger hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.'
+                                                } only %}
+                                            </span>
+                                            <span class="badge-inherited">
+                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                Vom Traeger vorgegeben
+                                            </span>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Bestimmt, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser gemeinsamer Kiosk-Geraete gespeichert bleiben.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <p class="setting-row-locked-value">
+                                            Traeger <strong>{{ assignedCarrier.name }}</strong>:
+                                            <strong>
+                                                {% if assignedCarrier.kioskPinRetentionDays is null %}
+                                                    Unbegrenzt
+                                                {% else %}
+                                                    {{ assignedCarrier.kioskPinRetentionDays }} Tage
+                                                {% endif %}
+                                            </strong>
+                                        </p>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="setting-row">
+                                    <input type="hidden" name="kiosk_pin_retention_present" value="1">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="settings-kiosk-retention-days" class="label-with-tip">
+                                                <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
+                                                {% include '_partials/_info_tip.html.twig' with {
+                                                    id: 'settings-kiosk-retention-facility',
+                                                    label: 'Kiosk-PIN-Speicherdauer',
+                                                    text: 'Legt fuer eigenstaendige Einrichtungen ohne Traeger fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).'
+                                                } only %}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Nach Ablauf dieser Frist muessen sich Mitarbeitende am Kiosk einmalig erneut mit Passwort fuer ihre PIN-Karte freischalten.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="settings-kiosk-retention-days"
+                                            name="kiosk_pin_retention_days"
+                                            type="number"
+                                            min="1"
+                                            max="3650"
+                                            value="{{ facility.kioskPinRetentionDays ?? 30 }}"
+                                        >
+                                        <label class="checkbox-field">
+                                            <input
+                                                id="settings-kiosk-retention-unlimited"
+                                                name="kiosk_pin_retention_unlimited"
+                                                type="checkbox"
+                                                value="1"
+                                                {% if facility.kioskPinRetentionDays is null %}checked{% endif %}
+                                            >
+                                            <span>Unbegrenzt speichern</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-kiosk-code" class="label-with-tip">
+                                            <span>Kiosk-Code (optional, fuer schnellen Einstieg ueber /kiosk)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-kiosk-code-tip',
+                                                label: 'Kiosk-Code fuer /kiosk',
+                                                text: 'Optionales, einrichtungsweit eindeutiges Kuerzel (3 bis 40 Zeichen, nur Kleinbuchstaben a-z, Ziffern 0-9 und Bindestrich -, z. B. kita-sonne oder 1042). Damit gelangen Mitarbeitende ueber /kiosk ohne lange Einrichtungs-UUID direkt zur Kiosk-Seite dieser Einrichtung.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ermoeglicht den direkten Aufruf ueber <code>/kiosk</code> mit kurzem Code statt langer Einrichtungs-UUID.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-kiosk-code"
+                                        name="kiosk_code"
+                                        type="text"
+                                        minlength="3"
+                                        maxlength="40"
+                                        pattern="[a-z0-9-]+"
+                                        placeholder="z. B. kita-sonne oder 1042"
+                                        value="{{ facility.kioskCode ?? '' }}"
+                                    >
+                                </div>
+                            </div>
                         </div>
 
                         {% if facility.timeTrackingEnabled %}
@@ -495,7 +863,7 @@
                                     {% endif %}
                                 </div>
                                 <div class="card-actions">
-                                    <a class="btn btn-primary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">
+                                    <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">
                                         Kiosk-Login oeffnen
                                     </a>
                                     <button
@@ -508,331 +876,334 @@
                                 </div>
                             </div>
                         {% endif %}
-                    </div>
-                </fieldset>
+                    </section>
+                </section>
 
-                <fieldset class="automation-fieldset">
-                    <legend>Antraege &amp; Mehrzeitabbau</legend>
-                    <div class="form-stack">
-                        <div class="label-with-tip">
-                            <label class="checkbox-field">
-                                <input
-                                    id="settings-auto-approve-hourly-overtime"
-                                    type="checkbox"
-                                    name="auto_approve_hourly_overtime_reduction"
-                                    value="1"
-                                    {% if facility.autoApproveHourlyOvertimeReduction %}checked{% endif %}
-                                >
-                                Stundenweisen Mehrzeitabbau automatisch genehmigen (solange kein Kontingent-Konflikt vorliegt)
-                            </label>
-                            {% include '_partials/_info_tip.html.twig' with {
-                                id: 'settings-auto-approve-overtime',
-                                label: 'Stundenweisen Mehrzeitabbau automatisch genehmigen',
-                                text: 'Wenn aktiv, werden Antraege auf stundenweisen Mehrzeitabbau (z. B. frueher gehen / spaeter kommen) sofort genehmigt und in den Dienstplan uebernommen, sofern keine Abwesenheits-Kontingentregel ueberschritten wird. Ganztaegige Antraege erfordern weiterhin die Freigabe durch die Leitung.'
-                            } only %}
-                        </div>
-                    </div>
-                </fieldset>
-
-                <div class="form-actions">
+                <div class="settings-save-bar" data-tab-visible-for="allgemein,zeiterfassung">
+                    <span class="setting-effect">
+                        Speichert alle Einstellungen aus "Allgemein &amp; Planjahr" sowie "Zeiterfassung &amp; Kiosk".
+                    </span>
                     <button type="submit" class="btn btn-primary">Einstellungen speichern</button>
                 </div>
             </form>
-        </section>
 
-        <section class="card">
-            <h2 class="label-with-tip">
-                <span>Export-ZIP-Passwort (AES-256)</span>
-                {% include '_partials/_info_tip.html.twig' with {
-                    id: 'settings-export-zip-password',
-                    label: 'Export-ZIP-Passwort',
-                    text: 'Schuetzt alle heruntergeladenen ZIP-Datenexporte dieser Einrichtung (Gesamtpaket & Jahreszusammenfassungen) mit AES-256-Verschluesselung. Ein hier hinterlegtes Einrichtungs-Passwort ueberschreibt das Traeger-Standard-Passwort. Fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20) wird aus Sicherheitsgruenden immer ein frisches Einmal-Passwort verlangt.'
-                } only %}
-            </h2>
-            <p class="text-muted">
-                Status:
-                <span class="badge {{ hasFacilityExportPassword or hasCarrierExportPassword ? '' : 'badge-muted' }}">
-                    {{ exportPasswordStatusLabel }}
-                </span>
-            </p>
-            <p class="text-muted">
-                {% if hasFacilityExportPassword %}
-                    Fuer diese Einrichtung ist ein eigenes Export-Passwort AES-256-GCM-verschluesselt hinterlegt. Das Passwort wird aus Sicherheitsgruenden niemals im Klartext angezeigt.
-                {% elseif hasCarrierExportPassword %}
-                    Es gilt aktuell das Standard-Export-Passwort des Traegers. Optional koennen Sie hier ein abweichendes Einrichtungs-Passwort festlegen.
-                {% else %}
-                    Es ist weder fuer diese Einrichtung noch fuer den Traeger ein Standard-Export-Passwort hinterlegt. Exporte sind ohne Passwort gesperrt (oder erfordern ein Einmal-Passwort beim Download).
-                {% endif %}
-            </p>
+            <section
+                id="facility-tab-areas"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="facility-tab-btn-areas"
+                hidden
+            >
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Bereiche / Etagen</h2>
+                            <p class="text-muted">
+                                Gliedern Sie Ihre Einrichtung in Gruppen, Bereiche oder Etagen fuer Wochenplan, Bereichsplan und Besetzungsregeln.
+                            </p>
+                        </div>
+                    </div>
 
-            <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack">
-                <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
-                <input type="hidden" name="action" value="set">
-                <input type="hidden" name="redirect_to" value="settings">
+                    <form method="post" action="{{ path('app_facility_area_create', {id: facility.idString}) }}" class="inline-form">
+                        <input type="hidden" name="_token" value="{{ csrf_token('facility_area_create_' ~ facility.idString) }}">
+                        <label class="sr-only" for="new-area-name">Neuer Bereich</label>
+                        <input id="new-area-name" name="name" type="text" required maxlength="120" placeholder="z. B. EG / Krippe">
+                        <button type="submit" class="btn btn-primary">Bereich hinzufuegen</button>
+                    </form>
 
-                <div class="form-field">
-                    <label for="facility-export-password">
-                        {{ hasFacilityExportPassword ? 'Neues Einrichtungs-Export-Passwort' : 'Einrichtungs-Export-Passwort festlegen' }} (mind. {{ minExportPasswordLength }} Zeichen)
-                    </label>
-                    <input
-                        id="facility-export-password"
-                        name="export_password"
-                        type="password"
-                        required
-                        minlength="{{ minExportPasswordLength }}"
-                        autocomplete="new-password"
-                    >
-                </div>
-
-                <div class="form-field">
-                    <label for="facility-export-password-confirm">Passwort bestaetigen</label>
-                    <input
-                        id="facility-export-password-confirm"
-                        name="export_password_confirm"
-                        type="password"
-                        required
-                        minlength="{{ minExportPasswordLength }}"
-                        autocomplete="new-password"
-                    >
-                </div>
-
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">
-                        {{ hasFacilityExportPassword ? 'Passwort aendern' : 'Passwort speichern' }}
-                    </button>
-                    {% if canExportData %}
-                        <a class="btn btn-secondary" href="{{ path('app_facility_export_index', {facilityId: facility.idString}) }}">Zum Datenexport</a>
+                    {% if areas is empty %}
+                        <p class="text-muted">Noch keine Bereiche oder Etagen angelegt.</p>
+                    {% else %}
+                        <ul class="area-list">
+                            {% for area in areas %}
+                                <li class="area-item">
+                                    <span class="area-order">#{{ loop.index }}</span>
+                                    <form method="post" action="{{ path('app_facility_area_rename', {id: facility.idString, areaId: area.idString}) }}" class="inline-form">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('facility_area_rename_' ~ area.idString) }}">
+                                        <label class="sr-only" for="area-name-{{ area.idString }}">Bereichsname</label>
+                                        <input id="area-name-{{ area.idString }}" name="name" type="text" required maxlength="120" value="{{ area.name }}">
+                                        <button type="submit" class="btn btn-secondary">Umbenennen</button>
+                                    </form>
+                                    <form method="post" action="{{ path('app_facility_area_delete', {id: facility.idString, areaId: area.idString}) }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('facility_area_delete_' ~ area.idString) }}">
+                                        <button type="submit" class="btn btn-danger">Entfernen</button>
+                                    </form>
+                                </li>
+                            {% endfor %}
+                        </ul>
                     {% endif %}
-                </div>
-            </form>
+                </section>
+            </section>
 
-            {% if hasFacilityExportPassword %}
-                <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
-                    <input type="hidden" name="action" value="clear">
-                    <input type="hidden" name="redirect_to" value="settings">
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-secondary">Einrichtungs-Passwort entfernen</button>
+            <section
+                id="facility-tab-catalogs"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="facility-tab-btn-catalogs"
+                hidden
+            >
+                <section class="card" id="custom-staff-catalogs">
+                    <div class="card-header">
+                        <div>
+                            <h2 class="label-with-tip">
+                                <span>Eigene Qualifikationen &amp; Kita-Zusatzfunktionen</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-custom-staff-catalogs',
+                                    label: 'Eigene Qualifikationen und Kita-Zusatzfunktionen',
+                                    text: 'Erweitert die Auswahl im Mitarbeiter-Formular um einrichtungsspezifische Qualifikationen (z. B. Betriebsrat, Musikpaedagoge) und Kita-Zusatzfunktionen (z. B. Hygienebeauftragter, Datenschutzansprechpartner). Mitarbeitende koennen mehrere Qualifikationen und Fachrichtungen gleichzeitig erhalten. Beim Entfernen einer eigenen Option bleiben bestehende Eintraege bei Mitarbeitenden sicher erhalten.'
+                                } only %}
+                            </h2>
+                            <p class="text-muted">
+                                Neben den festen Standard-Optionen koennen Sie hier eigene Qualifikationen und Zusatzfunktionen fuer diese Einrichtung pflegen.
+                            </p>
+                        </div>
                     </div>
-                </form>
-            {% endif %}
-        </section>
-    </div>
 
-    <section class="card">
-        <div class="card-header">
-            <div>
-                <h2>Notiz- / Code-Vorlagen &amp; Farben</h2>
-                <p class="text-muted">
-                    Verwalten Sie eigene Kuerzel, Badges, Schrift- und Hintergrundfarben sowie Rechenwirkungen fuer das Feld "Notiz / Code" im Wochenplan (inkl. vererbter Traeger-Vorgaben und System-Standards).
-                </p>
-            </div>
-            <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_facility_schedule_codes_index', {facilityId: facility.idString}) }}">
-                    Notiz- / Code-Vorlagen verwalten
-                </a>
-            </div>
-        </div>
-    </section>
+                    <div class="settings-grid">
+                        <div class="form-stack">
+                            <h3 class="label-with-tip">
+                                <span>Qualifikationen</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-custom-qualifications',
+                                    label: 'Eigene Qualifikationen',
+                                    text: 'Die Option "Zaehlt standardmaessig als Fachkraft" legt fest, ob diese Qualifikation bei der automatischen Fachkraft-Erkennung in Besetzungsregeln positiv gezaehlt wird (z. B. Nein fuer Betriebsrat, Ja fuer Musikpaedagoge).'
+                                } only %}
+                            </h3>
 
-    <section class="card">
-        <div class="card-header">
-            <div>
-                <h2>E-Mail-Ausgang &amp; Versand-Ausloeser</h2>
-                <p class="text-muted">
-                    Optionaler eigener E-Mail-Ausgang (SMTP, OAuth2, Microsoft Graph, Brevo, Resend) fuer diese Einrichtung. Ohne eigene Konfiguration gilt automatisch der Traeger-Ausgang oder (sofern erlaubt) der globale System-Fallback.
-                </p>
-            </div>
-            <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_facility_mail_settings_index', {facilityId: facility.idString}) }}">
-                    E-Mail-Ausgang konfigurieren
-                </a>
-            </div>
-        </div>
-    </section>
+                            <div>
+                                <p class="text-muted">Standard-Qualifikationen (fest integriert):</p>
+                                <div class="badge-group">
+                                    {% for status in builtInEducationStatuses %}
+                                        <span class="badge badge-muted">
+                                            {{ status.label }}{% if status.defaultCountsAsQualifiedSpecialist %} (Fachkraft){% endif %}
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                            </div>
 
-    <section class="card">
-        <h2>Bereiche / Etagen</h2>
-        <form method="post" action="{{ path('app_facility_area_create', {id: facility.idString}) }}" class="inline-form">
-            <input type="hidden" name="_token" value="{{ csrf_token('facility_area_create_' ~ facility.idString) }}">
-            <label class="sr-only" for="new-area-name">Neuer Bereich</label>
-            <input id="new-area-name" name="name" type="text" required maxlength="120" placeholder="z. B. EG / Krippe">
-            <button type="submit" class="btn btn-primary">Bereich hinzufuegen</button>
-        </form>
+                            <form method="post" action="{{ path('app_facility_custom_qualification_add', {id: facility.idString}) }}" class="form-stack">
+                                <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_qual_add_' ~ facility.idString) }}">
+                                <div class="form-field">
+                                    <label for="new-custom-qual-name">Neue eigene Qualifikation</label>
+                                    <input id="new-custom-qual-name" name="name" type="text" required maxlength="120" placeholder="z. B. Betriebsrat">
+                                </div>
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="default_counts_as_qualified_specialist" value="1">
+                                    <span>Zaehlt standardmaessig als Fachkraft</span>
+                                </label>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Qualifikation hinzufuegen</button>
+                                </div>
+                            </form>
 
-        {% if areas is empty %}
-            <p class="text-muted">Noch keine Bereiche oder Etagen angelegt.</p>
-        {% else %}
-            <ul class="area-list">
-                {% for area in areas %}
-                    <li class="area-item">
-                        <span class="area-order">#{{ loop.index }}</span>
-                        <form method="post" action="{{ path('app_facility_area_rename', {id: facility.idString, areaId: area.idString}) }}" class="inline-form">
-                            <input type="hidden" name="_token" value="{{ csrf_token('facility_area_rename_' ~ area.idString) }}">
-                            <label class="sr-only" for="area-name-{{ area.idString }}">Bereichsname</label>
-                            <input id="area-name-{{ area.idString }}" name="name" type="text" required maxlength="120" value="{{ area.name }}">
-                            <button type="submit" class="btn btn-secondary">Umbenennen</button>
-                        </form>
-                        <form method="post" action="{{ path('app_facility_area_delete', {id: facility.idString, areaId: area.idString}) }}">
-                            <input type="hidden" name="_token" value="{{ csrf_token('facility_area_delete_' ~ area.idString) }}">
-                            <button type="submit" class="btn btn-danger">Entfernen</button>
-                        </form>
-                    </li>
-                {% endfor %}
-            </ul>
-        {% endif %}
-    </section>
+                            {% if customQualifications is empty %}
+                                <p class="text-muted">Noch keine eigenen Qualifikationen fuer diese Einrichtung angelegt.</p>
+                            {% else %}
+                                <ul class="area-list">
+                                    {% for qual in customQualifications %}
+                                        <li class="area-item">
+                                            <strong>{{ qual.name }}</strong>
+                                            <span class="badge {{ qual.defaultCountsAsQualifiedSpecialist ? 'badge-success-soft' : 'badge-muted' }}">
+                                                {{ qual.defaultCountsAsQualifiedSpecialist ? 'Zaehlt als Fachkraft' : 'Keine Fachkraft-Vorgabe' }}
+                                            </span>
+                                            <button
+                                                type="button"
+                                                class="btn btn-danger"
+                                                data-dialog-open="delete-custom-qual-{{ qual.code }}"
+                                            >Entfernen</button>
+                                            <dialog id="delete-custom-qual-{{ qual.code }}" class="app-dialog" aria-labelledby="delete-custom-qual-title-{{ qual.code }}">
+                                                <h3 id="delete-custom-qual-title-{{ qual.code }}">Eigene Qualifikation entfernen?</h3>
+                                                <p>
+                                                    Soll <strong>{{ qual.name }}</strong> aus der Auswahl fuer neue Mitarbeiter-Zuordnungen entfernt werden?
+                                                    Bereits gespeicherte Zuordnungen bei bestehenden Mitarbeitenden bleiben unveraendert erhalten.
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_facility_custom_qualification_delete', {id: facility.idString, code: qual.code}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_qual_delete_' ~ facility.idString ~ '_' ~ qual.code) }}">
+                                                        <button type="submit" class="btn btn-danger">Aus Katalog entfernen</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </div>
 
-    <section class="card" id="custom-staff-catalogs">
-        <div class="card-header">
-            <div>
-                <h2 class="label-with-tip">
-                    <span>Eigene Qualifikationen &amp; Kita-Zusatzfunktionen</span>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'settings-custom-staff-catalogs',
-                        label: 'Eigene Qualifikationen und Kita-Zusatzfunktionen',
-                        text: 'Erweitert die Auswahl im Mitarbeiter-Formular um einrichtungsspezifische Qualifikationen (z. B. Betriebsrat, Musikpaedagoge) und Kita-Zusatzfunktionen (z. B. Hygienebeauftragter, Datenschutzansprechpartner). Mitarbeitende koennen mehrere Qualifikationen und Fachrichtungen gleichzeitig erhalten. Beim Entfernen einer eigenen Option bleiben bestehende Eintraege bei Mitarbeitenden sicher erhalten.'
-                    } only %}
-                </h2>
-                <p class="text-muted">
-                    Neben den festen Standard-Optionen koennen Sie hier eigene Qualifikationen und Zusatzfunktionen fuer diese Einrichtung pflegen.
-                </p>
-            </div>
-        </div>
+                        <div class="form-stack">
+                            <h3 class="label-with-tip">
+                                <span>Kita-Zusatzfunktionen</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-custom-kita-roles',
+                                    label: 'Eigene Kita-Zusatzfunktionen',
+                                    text: 'Zusaetzliche Funktionen und Beauftragungen (mit optionalem Ablauf-/Auffrischungsdatum im Mitarbeiter-Formular). Ablaufende Nachweise eigener Funktionen erscheinen automatisch in der Dashboard-Warnung fuer die Leitung.'
+                                } only %}
+                            </h3>
 
-        <div class="settings-grid">
-            <div class="form-stack">
-                <h3 class="label-with-tip">
-                    <span>Qualifikationen</span>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'settings-custom-qualifications',
-                        label: 'Eigene Qualifikationen',
-                        text: 'Die Option "Zaehlt standardmaessig als Fachkraft" legt fest, ob diese Qualifikation bei der automatischen Fachkraft-Erkennung in Besetzungsregeln positiv gezaehlt wird (z. B. Nein fuer Betriebsrat, Ja fuer Musikpaedagoge).'
-                    } only %}
-                </h3>
+                            <div>
+                                <p class="text-muted">Standard-Zusatzfunktionen (fest integriert):</p>
+                                <div class="badge-group">
+                                    {% for role in builtInKitaRoles %}
+                                        <span class="badge badge-muted">{{ role.label }}</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
 
-                <div>
-                    <p class="text-muted">Standard-Qualifikationen (fest integriert):</p>
-                    <div class="badge-group">
-                        {% for status in builtInEducationStatuses %}
-                            <span class="badge badge-muted">
-                                {{ status.label }}{% if status.defaultCountsAsQualifiedSpecialist %} (Fachkraft){% endif %}
-                            </span>
-                        {% endfor %}
+                            <form method="post" action="{{ path('app_facility_custom_kita_role_add', {id: facility.idString}) }}" class="form-stack">
+                                <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_kita_role_add_' ~ facility.idString) }}">
+                                <div class="form-field">
+                                    <label for="new-custom-kita-role-name">Neue eigene Kita-Zusatzfunktion</label>
+                                    <input id="new-custom-kita-role-name" name="name" type="text" required maxlength="120" placeholder="z. B. Hygienebeauftragter">
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">Zusatzfunktion hinzufuegen</button>
+                                </div>
+                            </form>
+
+                            {% if customKitaRoles is empty %}
+                                <p class="text-muted">Noch keine eigenen Kita-Zusatzfunktionen fuer diese Einrichtung angelegt.</p>
+                            {% else %}
+                                <ul class="area-list">
+                                    {% for role in customKitaRoles %}
+                                        <li class="area-item">
+                                            <strong>{{ role.name }}</strong>
+                                            <button
+                                                type="button"
+                                                class="btn btn-danger"
+                                                data-dialog-open="delete-custom-role-{{ role.code }}"
+                                            >Entfernen</button>
+                                            <dialog id="delete-custom-role-{{ role.code }}" class="app-dialog" aria-labelledby="delete-custom-role-title-{{ role.code }}">
+                                                <h3 id="delete-custom-role-title-{{ role.code }}">Eigene Zusatzfunktion entfernen?</h3>
+                                                <p>
+                                                    Soll <strong>{{ role.name }}</strong> aus der Auswahl fuer neue Mitarbeiter-Zuordnungen entfernt werden?
+                                                    Bereits zugewiesene Funktionen und Ablaufdaten bei Mitarbeitenden bleiben erhalten.
+                                                </p>
+                                                <div class="form-actions">
+                                                    <form method="post" action="{{ path('app_facility_custom_kita_role_delete', {id: facility.idString, code: role.code}) }}">
+                                                        <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_kita_role_delete_' ~ facility.idString ~ '_' ~ role.code) }}">
+                                                        <button type="submit" class="btn btn-danger">Aus Katalog entfernen</button>
+                                                    </form>
+                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                </div>
+                                            </dialog>
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        </div>
                     </div>
-                </div>
+                </section>
 
-                <form method="post" action="{{ path('app_facility_custom_qualification_add', {id: facility.idString}) }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_qual_add_' ~ facility.idString) }}">
-                    <div class="form-field">
-                        <label for="new-custom-qual-name">Neue eigene Qualifikation</label>
-                        <input id="new-custom-qual-name" name="name" type="text" required maxlength="120" placeholder="z. B. Betriebsrat">
-                    </div>
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="default_counts_as_qualified_specialist" value="1">
-                        <span>Zaehlt standardmaessig als Fachkraft</span>
-                    </label>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Qualifikation hinzufuegen</button>
-                    </div>
-                </form>
-
-                {% if customQualifications is empty %}
-                    <p class="text-muted">Noch keine eigenen Qualifikationen fuer diese Einrichtung angelegt.</p>
-                {% else %}
-                    <ul class="area-list">
-                        {% for qual in customQualifications %}
-                            <li class="area-item">
-                                <strong>{{ qual.name }}</strong>
-                                <span class="badge {{ qual.defaultCountsAsQualifiedSpecialist ? 'badge-success-soft' : 'badge-muted' }}">
-                                    {{ qual.defaultCountsAsQualifiedSpecialist ? 'Zaehlt als Fachkraft' : 'Keine Fachkraft-Vorgabe' }}
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2 class="label-with-tip">
+                                <span>Export-ZIP-Passwort (AES-256)</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'settings-export-zip-password',
+                                    label: 'Export-ZIP-Passwort',
+                                    text: 'Schuetzt alle heruntergeladenen ZIP-Datenexporte dieser Einrichtung (Gesamtpaket & Jahreszusammenfassungen) mit AES-256-Verschluesselung. Ein hier hinterlegtes Einrichtungs-Passwort ueberschreibt das Traeger-Standard-Passwort. Fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20) wird aus Sicherheitsgruenden immer ein frisches Einmal-Passwort verlangt.'
+                                } only %}
+                            </h2>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong>
+                                {% if hasFacilityExportPassword %}
+                                    Fuer diese Einrichtung ist ein eigenes Export-Passwort AES-256-GCM-verschluesselt hinterlegt (Einrichtungs-Ueberschreibung). Es gilt fuer Gesamtpaket- und Jahreszusammenfassungs-ZIPs; DSGVO-Einzelauskuenfte (Art. 15/20) verlangen immer ein Einmal-Passwort.
+                                {% elseif hasCarrierExportPassword %}
+                                    Es gilt aktuell das Standard-Export-Passwort des Traegers. Optional koennen Sie hier ein abweichendes Einrichtungs-Passwort festlegen; DSGVO-Einzelauskuenfte (Art. 15/20) nutzen niemals das Standard-Passwort.
+                                {% else %}
+                                    Weder fuer diese Einrichtung noch fuer den Traeger ist ein Standard-Export-Passwort hinterlegt. Exporte sind ohne Passwort gesperrt bzw. erfordern ein Einmal-Passwort beim Download.
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="badge-group">
+                            {% if hasFacilityExportPassword %}
+                                <span class="badge-override">{{ exportPasswordStatusLabel }}</span>
+                            {% elseif hasCarrierExportPassword %}
+                                <span class="badge-inherited">
+                                    {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                    {{ exportPasswordStatusLabel }}
                                 </span>
-                                <button
-                                    type="button"
-                                    class="btn btn-danger"
-                                    data-dialog-open="delete-custom-qual-{{ qual.code }}"
-                                >Entfernen</button>
-                                <dialog id="delete-custom-qual-{{ qual.code }}" class="app-dialog" aria-labelledby="delete-custom-qual-title-{{ qual.code }}">
-                                    <h3 id="delete-custom-qual-title-{{ qual.code }}">Eigene Qualifikation entfernen?</h3>
-                                    <p>
-                                        Soll <strong>{{ qual.name }}</strong> aus der Auswahl fuer neue Mitarbeiter-Zuordnungen entfernt werden?
-                                        Bereits gespeicherte Zuordnungen bei bestehenden Mitarbeitenden bleiben unveraendert erhalten.
-                                    </p>
-                                    <div class="form-actions">
-                                        <form method="post" action="{{ path('app_facility_custom_qualification_delete', {id: facility.idString, code: qual.code}) }}">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_qual_delete_' ~ facility.idString ~ '_' ~ qual.code) }}">
-                                            <button type="submit" class="btn btn-danger">Aus Katalog entfernen</button>
-                                        </form>
-                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                            {% else %}
+                                <span class="badge badge-muted">{{ exportPasswordStatusLabel }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
+                        <input type="hidden" name="action" value="set">
+                        <input type="hidden" name="redirect_to" value="settings">
+
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="facility-export-password">
+                                            {{ hasFacilityExportPassword ? 'Neues Einrichtungs-Export-Passwort' : 'Einrichtungs-Export-Passwort festlegen' }} (mind. {{ minExportPasswordLength }} Zeichen)
+                                        </label>
                                     </div>
-                                </dialog>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% endif %}
-            </div>
-
-            <div class="form-stack">
-                <h3 class="label-with-tip">
-                    <span>Kita-Zusatzfunktionen</span>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'settings-custom-kita-roles',
-                        label: 'Eigene Kita-Zusatzfunktionen',
-                        text: 'Zusaetzliche Funktionen und Beauftragungen (mit optionalem Ablauf-/Auffrischungsdatum im Mitarbeiter-Formular). Ablaufende Nachweise eigener Funktionen erscheinen automatisch in der Dashboard-Warnung fuer die Leitung.'
-                    } only %}
-                </h3>
-
-                <div>
-                    <p class="text-muted">Standard-Zusatzfunktionen (fest integriert):</p>
-                    <div class="badge-group">
-                        {% for role in builtInKitaRoles %}
-                            <span class="badge badge-muted">{{ role.label }}</span>
-                        {% endfor %}
-                    </div>
-                </div>
-
-                <form method="post" action="{{ path('app_facility_custom_kita_role_add', {id: facility.idString}) }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_kita_role_add_' ~ facility.idString) }}">
-                    <div class="form-field">
-                        <label for="new-custom-kita-role-name">Neue eigene Kita-Zusatzfunktion</label>
-                        <input id="new-custom-kita-role-name" name="name" type="text" required maxlength="120" placeholder="z. B. Hygienebeauftragter">
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Zusatzfunktion hinzufuegen</button>
-                    </div>
-                </form>
-
-                {% if customKitaRoles is empty %}
-                    <p class="text-muted">Noch keine eigenen Kita-Zusatzfunktionen fuer diese Einrichtung angelegt.</p>
-                {% else %}
-                    <ul class="area-list">
-                        {% for role in customKitaRoles %}
-                            <li class="area-item">
-                                <strong>{{ role.name }}</strong>
-                                <button
-                                    type="button"
-                                    class="btn btn-danger"
-                                    data-dialog-open="delete-custom-role-{{ role.code }}"
-                                >Entfernen</button>
-                                <dialog id="delete-custom-role-{{ role.code }}" class="app-dialog" aria-labelledby="delete-custom-role-title-{{ role.code }}">
-                                    <h3 id="delete-custom-role-title-{{ role.code }}">Eigene Zusatzfunktion entfernen?</h3>
-                                    <p>
-                                        Soll <strong>{{ role.name }}</strong> aus der Auswahl fuer neue Mitarbeiter-Zuordnungen entfernt werden?
-                                        Bereits zugewiesene Funktionen und Ablaufdaten bei Mitarbeitenden bleiben erhalten.
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Wird AES-256-GCM-verschluesselt gespeichert und niemals im Klartext angezeigt.
                                     </p>
-                                    <div class="form-actions">
-                                        <form method="post" action="{{ path('app_facility_custom_kita_role_delete', {id: facility.idString, code: role.code}) }}">
-                                            <input type="hidden" name="_token" value="{{ csrf_token('facility_custom_kita_role_delete_' ~ facility.idString ~ '_' ~ role.code) }}">
-                                            <button type="submit" class="btn btn-danger">Aus Katalog entfernen</button>
-                                        </form>
-                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="facility-export-password"
+                                        name="export_password"
+                                        type="password"
+                                        required
+                                        minlength="{{ minExportPasswordLength }}"
+                                        autocomplete="new-password"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="facility-export-password-confirm">Passwort bestaetigen</label>
                                     </div>
-                                </dialog>
-                            </li>
-                        {% endfor %}
-                    </ul>
-                {% endif %}
-            </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Verhindert Tippfehler beim Hinterlegen des neuen Export-Passworts.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="facility-export-password-confirm"
+                                        name="export_password_confirm"
+                                        type="password"
+                                        required
+                                        minlength="{{ minExportPasswordLength }}"
+                                        autocomplete="new-password"
+                                    >
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">
+                                {{ hasFacilityExportPassword ? 'Passwort aendern' : 'Passwort speichern' }}
+                            </button>
+                            {% if canExportData %}
+                                <a class="btn btn-secondary" href="{{ path('app_facility_export_index', {facilityId: facility.idString}) }}">Zum Datenexport</a>
+                            {% endif %}
+                        </div>
+                    </form>
+
+                    {% if hasFacilityExportPassword %}
+                        <form method="post" action="{{ path('app_facility_export_password_update', {id: facility.idString}) }}" class="mfa-subaction">
+                            <input type="hidden" name="_token" value="{{ csrf_token('facility_export_password_' ~ facility.idString) }}">
+                            <input type="hidden" name="action" value="clear">
+                            <input type="hidden" name="redirect_to" value="settings">
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-secondary">Einrichtungs-Passwort entfernen</button>
+                            </div>
+                        </form>
+                    {% endif %}
+                </section>
+            </section>
         </div>
-    </section>
+    </div>
 {% endblock %}

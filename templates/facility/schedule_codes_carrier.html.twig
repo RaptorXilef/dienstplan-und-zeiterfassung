@@ -24,23 +24,40 @@
         </div>
     </section>
 
-    <section class="card">
-        <h2>Neue Traeger-Vorlage anlegen</h2>
-        <p class="text-muted">
-            Traeger-Vorlagen stehen allen zugeordneten Einrichtungen sofort im Wochenplan zur Verfuegung. Falls ein bestehendes System-Kuerzel (z. B. <code>FOBI</code>) neu definiert wird, gelten traegerweit die hier festgelegten Farben, Bedeutungen und Wirkungen.
-        </p>
-        {% include 'facility/_schedule_code_form.html.twig' with {
-            form_action: path('app_carrier_schedule_codes_create', {carrierId: carrier.idString}),
-            csrf_token_id: csrfTokenId,
-            form_prefix: 'carrier-code-create',
-            effects: effects,
-            counters: counters,
-            submit_label: 'Traeger-Code anlegen',
-        } only %}
-    </section>
+    <div class="form-readable">
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Neue Traeger-Vorlage anlegen</h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Traeger-Vorlagen stehen allen zugeordneten Einrichtungen sofort im Wochenplan zur Verfuegung und koennen dort nicht ueberschrieben oder geloescht werden. Wird ein System-Kuerzel (z. B. <code>FOBI</code>) neu definiert, gelten traegerweit die hier festgelegten Farben, Bedeutungen und Wirkungen.
+                    </p>
+                </div>
+            </div>
+            {% include 'facility/_schedule_code_form.html.twig' with {
+                form_action: path('app_carrier_schedule_codes_create', {carrierId: carrier.idString}),
+                csrf_token_id: csrfTokenId,
+                form_prefix: 'carrier-code-create',
+                effects: effects,
+                counters: counters,
+                submit_label: 'Traeger-Code anlegen',
+            } only %}
+        </section>
+    </div>
 
     <section class="card" id="carrier-custom-codes">
-        <h2>Traeger-Vorgaben (vererbt an alle Einrichtungen)</h2>
+        <div class="card-header">
+            <div>
+                <h2>Traeger-Vorgaben (vererbt an alle Einrichtungen)</h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Jede aktive Vorlage erscheint verbindlich in allen Einrichtungen dieses Traegers als schreibgeschuetzte Vorgabe.
+                </p>
+            </div>
+            <span class="badge-inherited">
+                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                Vom Traeger vorgegeben
+            </span>
+        </div>
         {% if carrierCodes is empty %}
             <p class="text-muted">Noch keine eigenen Traeger-Vorlagen angelegt.</p>
         {% else %}

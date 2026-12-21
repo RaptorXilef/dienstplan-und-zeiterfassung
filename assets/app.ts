@@ -25,6 +25,7 @@ import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
 import { initAppShell } from './ui/app-shell.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
+import { initSectionTabs } from './ui/section-tabs.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
 
 function initDialogs(): void {
@@ -69,6 +70,7 @@ function initWorkspace(): void {
   initDialogs();
   initAppShell();
   initInfoPopovers();
+  initSectionTabs();
   initCutoffControls();
   initScheduleCodeForms();
   initReportingControls();

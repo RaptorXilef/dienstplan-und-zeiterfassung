@@ -3,190 +3,242 @@
 {% block title %}{{ pageTitle }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    <section class="page-header">
-        <div>
-            <h1>{{ pageTitle }}</h1>
-            <p class="text-muted">{{ pageSubtitle }}</p>
-        </div>
-        <div class="card-actions">
-            <a class="btn btn-secondary" href="{{ backUrl }}">{{ backLabel }}</a>
-        </div>
-    </section>
-
-    <section class="card mail-status-card">
-        <div class="card-header">
-            <h2 class="label-with-tip">
-                <span>Aktiver Versandstatus (3-Stufen-Hierarchie)</span>
-                {% include '_partials/_info_tip.html.twig' with {
-                    id: 'mail-hierarchy-overview',
-                    label: '3-Stufen-Hierarchie fuer E-Mail-Ausgang',
-                    text: 'Aufloesungsreihenfolge: 1. Aktiver Einrichtungs-Ausgang (ueberschreibt Traeger), 2. Aktiver Traeger-Ausgang (Standard fuer alle Einrichtungen des Traegers), 3. Globaler System-Fallback (nur wenn vom Superadmin aktiviert und freigegeben). Ist keine Stufe aktiv, bleibt der E-Mail-Versand sauber deaktiviert.'
-                } only %}
-            </h2>
-            <div class="badge-group" data-mail-status-badges>
-                {% if effectiveStatus.enabled %}
-                    {% if effectiveStatus.effectiveScope.value == 'facility' %}
-                        <span class="badge badge-success-soft">Eigener Einrichtungs-Ausgang aktiv</span>
-                    {% elseif effectiveStatus.effectiveScope.value == 'carrier' %}
-                        {% if scopeType.value == 'facility' and carrier is not null %}
-                            <span class="badge badge-info">Erbt von Traeger {{ carrier.name }}</span>
-                        {% else %}
-                            <span class="badge badge-success-soft">Eigener Traeger-Ausgang aktiv</span>
-                        {% endif %}
-                    {% elseif effectiveStatus.effectiveScope.value == 'global_fallback' %}
-                        {% if scopeType.value == 'global_fallback' %}
-                            <span class="badge badge-success-soft">Globaler E-Mail-Ausgang aktiv</span>
-                            {% if effectiveStatus.globalFallbackAllowed %}
-                                <span class="badge badge-info">Fallback fuer Traeger/Einrichtungen erlaubt</span>
-                            {% endif %}
-                        {% else %}
-                            <span class="badge badge-info">Nutzt globalen Fallback</span>
-                        {% endif %}
-                    {% endif %}
-                    <span class="badge badge-muted">{{ effectiveStatus.driver.label }}</span>
-                {% else %}
-                    <span class="badge badge-warning">E-Mail-Versand deaktiviert</span>
-                {% endif %}
-
-                {% if not effectiveStatus.globalFallbackAllowed %}
-                    <span class="badge badge-danger-soft">Globaler Fallback durch Superadmin gesperrt</span>
-                {% endif %}
+    <div class="settings-container">
+        <section class="page-header">
+            <div>
+                <h1>{{ pageTitle }}</h1>
+                <p class="text-muted">{{ pageSubtitle }}</p>
             </div>
-        </div>
-        <div class="mail-status-summary">
-            {% if effectiveStatus.enabled %}
-                <p>
-                    <strong>Wirksame Quelle:</strong> {{ effectiveStatus.sourceLabel }}
-                    | <strong>Absender:</strong> <code>{{ effectiveStatus.fromEmail }}</code>
-                    | <strong>Treiber:</strong> {{ effectiveStatus.driver.label }}
-                </p>
-                {% if scopeType.value == 'global_fallback' and not effectiveStatus.globalFallbackAllowed %}
-                    <p class="text-muted">
-                        Der globale E-Mail-Ausgang ist konfiguriert und aktiv, der Fallback fuer Traeger und Einrichtungen ist jedoch gesperrt. Traeger und Einrichtungen ohne eigene Konfiguration versenden aktuell keine E-Mails.
-                    </p>
-                {% endif %}
-            {% else %}
-                <p class="text-muted">
-                    {% if scopeType.value == 'global_fallback' %}
-                        Der globale E-Mail-Ausgang ist aktuell deaktiviert.
-                        {% if not effectiveStatus.globalFallbackAllowed %}
-                            Zusaetzlich ist der globale System-Fallback fuer Traeger und Einrichtungen gesperrt.
-                        {% endif %}
-                    {% else %}
-                        Aktuell ist fuer diese Ebene kein aktiver E-Mail-Ausgang wirksam.
-                        {% if not effectiveStatus.globalFallbackAllowed %}
-                            Der globale System-Fallback wurde vom Superadmin deaktiviert - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
-                        {% endif %}
-                    {% endif %}
-                </p>
-            {% endif %}
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ backUrl }}">{{ backLabel }}</a>
+            </div>
+        </section>
 
-            {% if config is not null and config.lastTestAt is not null %}
-                <p class="text-muted">
-                    <strong>Letzter Verbindungstest ({{ config.lastTestAt|date('d.m.Y H:i') }} UTC):</strong>
-                    {% if config.lastTestSucceeded %}
-                        <span class="badge badge-success-soft">Erfolgreich</span>
-                    {% else %}
-                        <span class="badge badge-danger-soft">Fehlgeschlagen</span>
-                        {% if config.lastTestError %}
-                            <span>{{ config.lastTestError }}</span>
-                        {% endif %}
-                    {% endif %}
-                </p>
-            {% endif %}
-        </div>
-    </section>
-
-    {% if scopeType.value == 'global_fallback' and fallbackToggleRoute is not null %}
-        <section class="card">
+        <section class="card mail-status-card">
             <div class="card-header">
                 <h2 class="label-with-tip">
-                    <span>Master-Schalter: Globaler Fallback</span>
+                    <span>Aktiver Versandstatus (3-Stufen-Hierarchie)</span>
                     {% include '_partials/_info_tip.html.twig' with {
-                        id: 'mail-global-fallback-master',
-                        label: 'Master-Schalter Globaler Fallback',
-                        text: 'Wenn ausgeschaltet, duerfen Traeger und Einrichtungen niemals ueber den globalen System-Ausgang versenden - selbst wenn unten Zugangsdaten gespeichert sind. Ideal, wenn jeder Traeger zwingend seinen eigenen Mailserver verwenden muss.'
+                        id: 'mail-hierarchy-overview',
+                        label: '3-Stufen-Hierarchie fuer E-Mail-Ausgang',
+                        text: 'Aufloesungsreihenfolge: 1. Aktiver Einrichtungs-Ausgang (ueberschreibt Traeger), 2. Aktiver Traeger-Ausgang (Standard fuer alle Einrichtungen des Traegers), 3. Globaler System-Fallback (nur wenn vom Superadmin aktiviert und freigegeben). Ist keine Stufe aktiv, bleibt der E-Mail-Versand sauber deaktiviert.'
                     } only %}
                 </h2>
-                <span class="badge {{ effectiveStatus.globalFallbackAllowed ? 'badge-success-soft' : 'badge-danger-soft' }}">
-                    {{ effectiveStatus.globalFallbackAllowed ? 'Fallback erlaubt' : 'Fallback gesperrt' }}
-                </span>
-            </div>
-            <form method="post" action="{{ fallbackToggleRoute }}" class="form-stack">
-                <input type="hidden" name="_token" value="{{ csrf_token('mail_settings_toggle_global_fallback') }}">
-                <label class="checkbox-field">
-                    <input
-                        id="mail-global-fallback-allowed"
-                        name="global_fallback_allowed"
-                        type="checkbox"
-                        value="1"
-                        {% if effectiveStatus.globalFallbackAllowed %}checked{% endif %}
-                    >
-                    Globalen E-Mail-Fallback fuer alle Traeger und Einrichtungen erlauben
-                </label>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-secondary">Fallback-Richtlinie speichern</button>
-                </div>
-            </form>
-        </section>
-    {% endif %}
+                <div class="badge-group" data-mail-status-badges>
+                    {% if effectiveStatus.enabled %}
+                        {% if effectiveStatus.effectiveScope.value == 'facility' %}
+                            <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                            <span class="badge badge-success-soft">Eigener Einrichtungs-Ausgang aktiv</span>
+                        {% elseif effectiveStatus.effectiveScope.value == 'carrier' %}
+                            {% if scopeType.value == 'facility' and carrier is not null %}
+                                <span class="badge-inherited">
+                                    {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                    Vom Traeger vorgegeben
+                                </span>
+                                <span class="badge badge-info">Erbt von Traeger {{ carrier.name }}</span>
+                            {% else %}
+                                <span class="badge badge-success-soft">Eigener Traeger-Ausgang aktiv</span>
+                            {% endif %}
+                        {% elseif effectiveStatus.effectiveScope.value == 'global_fallback' %}
+                            {% if scopeType.value == 'global_fallback' %}
+                                <span class="badge badge-success-soft">Globaler E-Mail-Ausgang aktiv</span>
+                                {% if effectiveStatus.globalFallbackAllowed %}
+                                    <span class="badge badge-info">Fallback fuer Traeger/Einrichtungen erlaubt</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="badge badge-muted">Globaler Fallback</span>
+                                <span class="badge badge-info">Nutzt globalen Fallback</span>
+                            {% endif %}
+                        {% endif %}
+                        <span class="badge badge-muted">{{ effectiveStatus.driver.label }}</span>
+                    {% else %}
+                        <span class="badge badge-warning">E-Mail-Versand deaktiviert</span>
+                    {% endif %}
 
-    <div class="settings-grid">
+                    {% if not effectiveStatus.globalFallbackAllowed %}
+                        <span class="badge badge-danger-soft">Globaler Fallback durch Superadmin gesperrt</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="mail-status-summary">
+                {% if effectiveStatus.enabled %}
+                    <p>
+                        <strong>Wirksame Quelle:</strong> {{ effectiveStatus.sourceLabel }}
+                        | <strong>Absender:</strong> <code>{{ effectiveStatus.fromEmail }}</code>
+                        | <strong>Treiber:</strong> {{ effectiveStatus.driver.label }}
+                    </p>
+                    {% if scopeType.value == 'global_fallback' and not effectiveStatus.globalFallbackAllowed %}
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Der globale E-Mail-Ausgang ist konfiguriert und aktiv, der Fallback fuer Traeger und Einrichtungen ist jedoch gesperrt. Traeger und Einrichtungen ohne eigene Konfiguration versenden aktuell keine E-Mails.
+                        </p>
+                    {% endif %}
+                {% else %}
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong>
+                        {% if scopeType.value == 'global_fallback' %}
+                            Der globale E-Mail-Ausgang ist aktuell deaktiviert.
+                            {% if not effectiveStatus.globalFallbackAllowed %}
+                                Zusaetzlich ist der globale System-Fallback fuer Traeger und Einrichtungen gesperrt.
+                            {% endif %}
+                        {% else %}
+                            Aktuell ist fuer diese Ebene kein aktiver E-Mail-Ausgang wirksam.
+                            {% if not effectiveStatus.globalFallbackAllowed %}
+                                Der globale System-Fallback wurde vom Superadmin deaktiviert - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
+                            {% endif %}
+                        {% endif %}
+                    </p>
+                {% endif %}
+
+                {% if config is not null and config.lastTestAt is not null %}
+                    <p class="text-muted">
+                        <strong>Letzter Verbindungstest ({{ config.lastTestAt|date('d.m.Y H:i') }} UTC):</strong>
+                        {% if config.lastTestSucceeded %}
+                            <span class="badge badge-success-soft">Erfolgreich</span>
+                        {% else %}
+                            <span class="badge badge-danger-soft">Fehlgeschlagen</span>
+                            {% if config.lastTestError %}
+                                <span>{{ config.lastTestError }}</span>
+                            {% endif %}
+                        {% endif %}
+                    </p>
+                {% endif %}
+            </div>
+        </section>
+
+        {% if scopeType.value == 'global_fallback' and fallbackToggleRoute is not null %}
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="label-with-tip">
+                        <span>Master-Schalter: Globaler Fallback</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'mail-global-fallback-master',
+                            label: 'Master-Schalter Globaler Fallback',
+                            text: 'Wenn ausgeschaltet, duerfen Traeger und Einrichtungen niemals ueber den globalen System-Ausgang versenden - selbst wenn unten Zugangsdaten gespeichert sind. Ideal, wenn jeder Traeger zwingend seinen eigenen Mailserver verwenden muss.'
+                        } only %}
+                    </h2>
+                    <span class="badge {{ effectiveStatus.globalFallbackAllowed ? 'badge-success-soft' : 'badge-danger-soft' }}">
+                        {{ effectiveStatus.globalFallbackAllowed ? 'Fallback erlaubt' : 'Fallback gesperrt' }}
+                    </span>
+                </div>
+                <form method="post" action="{{ fallbackToggleRoute }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('mail_settings_toggle_global_fallback') }}">
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <span>Globaler Fallback fuer Traeger &amp; Einrichtungen</span>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Wenn deaktiviert, versenden Traeger und Einrichtungen ohne eigenen Mailserver keine E-Mails ueber den System-Ausgang.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <label class="checkbox-field">
+                                    <input
+                                        id="mail-global-fallback-allowed"
+                                        name="global_fallback_allowed"
+                                        type="checkbox"
+                                        value="1"
+                                        {% if effectiveStatus.globalFallbackAllowed %}checked{% endif %}
+                                    >
+                                    <span>Globalen E-Mail-Fallback fuer alle Traeger und Einrichtungen erlauben</span>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-secondary">Fallback-Richtlinie speichern</button>
+                    </div>
+                </form>
+            </section>
+        {% endif %}
+
         <section class="card">
-            <h2>Ausgangsserver &amp; Zugangsdaten</h2>
-            <p class="text-muted">
-                Alle Passwoerter, OAuth2-Secrets, Refresh-Tokens und API-Schluessel werden mit <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM) verschluesselt gespeichert und niemals im Klartext zurueckgegeben.
-            </p>
+            <div class="card-header">
+                <div>
+                    <h2>Ausgangsserver &amp; Zugangsdaten</h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Alle Passwoerter, OAuth2-Secrets, Refresh-Tokens und API-Schluessel werden mit <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM) verschluesselt gespeichert und niemals im Klartext ausgegeben.
+                    </p>
+                </div>
+            </div>
 
             <form method="post" action="{{ saveRoute }}" class="form-stack" data-mail-settings-form>
                 <input type="hidden" name="_token" value="{{ csrf_token(saveCsrfTokenId) }}">
 
-                <div class="label-with-tip">
-                    <label class="checkbox-field">
-                        <input
-                            id="mail-is-active"
-                            name="is_active"
-                            type="checkbox"
-                            value="1"
-                            {% if config is not null and config.active %}checked{% endif %}
-                        >
-                        {% if scopeType.value == 'global_fallback' %}
-                            Globalen E-Mail-Ausgang aktivieren
-                        {% elseif scopeType.value == 'carrier' %}
-                            Eigenen Traeger-E-Mail-Ausgang aktivieren
-                        {% else %}
-                            Eigenen Einrichtungs-E-Mail-Ausgang aktivieren (ueberschreibt Traeger/Fallback)
-                        {% endif %}
-                    </label>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'mail-is-active-tip',
-                        label: 'Ausgang aktivieren',
-                        text: 'Sie koennen Zugangsdaten zuerst inaktiv speichern, ueber "Test-Mail senden" pruefen und erst danach produktiv aktivieren.'
-                    } only %}
-                </div>
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title label-with-tip">
+                                <span>Ausgang aktivieren</span>
+                                {% include '_partials/_info_tip.html.twig' with {
+                                    id: 'mail-is-active-tip',
+                                    label: 'Ausgang aktivieren',
+                                    text: 'Sie koennen Zugangsdaten zuerst inaktiv speichern, ueber "Test-Mail senden" pruefen und erst danach produktiv aktivieren.'
+                                } only %}
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong>
+                                {% if scopeType.value == 'global_fallback' %}
+                                    Aktiviert diesen Ausgang als systemweiten Fallback (sofern oben freigegeben).
+                                {% elseif scopeType.value == 'carrier' %}
+                                    Gilt automatisch fuer alle zugeordneten Einrichtungen dieses Traegers ohne eigenen Einrichtungs-Ausgang.
+                                {% else %}
+                                    Ueberschreibt den Traeger-Ausgang und den globalen Fallback gezielt fuer diese Einrichtung.
+                                {% endif %}
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <label class="checkbox-field">
+                                <input
+                                    id="mail-is-active"
+                                    name="is_active"
+                                    type="checkbox"
+                                    value="1"
+                                    {% if config is not null and config.active %}checked{% endif %}
+                                >
+                                <span>
+                                    {% if scopeType.value == 'global_fallback' %}
+                                        Globalen E-Mail-Ausgang aktivieren
+                                    {% elseif scopeType.value == 'carrier' %}
+                                        Eigenen Traeger-E-Mail-Ausgang aktivieren
+                                    {% else %}
+                                        Eigenen Einrichtungs-E-Mail-Ausgang aktivieren (ueberschreibt Traeger/Fallback)
+                                    {% endif %}
+                                </span>
+                            </label>
+                        </div>
+                    </div>
 
-                <div class="form-field">
-                    <label for="mail-driver" class="label-with-tip">
-                        <span>Versand-Treiber (Provider)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
-                            id: 'mail-driver-tip',
-                            label: 'Versand-Treiber',
-                            text: 'Waehlen Sie die Versand-Schnittstelle Ihres Mailproviders: SMTP (klassisch), SMTP + OAuth2 (XOAUTH2), Microsoft Graph API (Microsoft 365 ohne SMTP AUTH), Brevo API, Resend API oder lokales Sendmail. IMAP/POP3 sind reine Abruf-Protokolle und werden fuer den Versand nicht benoetigt.'
-                        } only %}
-                    </label>
-                    <select id="mail-driver" name="driver" data-mail-driver-select>
-                        {% set selectedDriver = config is not null ? config.driver.value : 'smtp' %}
-                        {% for driver in drivers %}
-                            <option
-                                value="{{ driver.value }}"
-                                data-driver-description="{{ driver.shortDescription }}"
-                                {% if selectedDriver == driver.value %}selected{% endif %}
-                            >{{ driver.label }}</option>
-                        {% endfor %}
-                    </select>
-                    <p class="text-muted" data-mail-driver-description>
-                        {{ (config is not null ? config.driver : drivers[0]).shortDescription }}
-                    </p>
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="mail-driver" class="label-with-tip">
+                                    <span>Versand-Treiber (Provider)</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'mail-driver-tip',
+                                        label: 'Versand-Treiber',
+                                        text: 'Waehlen Sie die Versand-Schnittstelle Ihres Mailproviders: SMTP (klassisch), SMTP + OAuth2 (XOAUTH2), Microsoft Graph API (Microsoft 365 ohne SMTP AUTH), Brevo API, Resend API oder lokales Sendmail. IMAP/POP3 sind reine Abruf-Protokolle und werden fuer den Versand nicht benoetigt.'
+                                    } only %}
+                                </label>
+                            </div>
+                            <p class="setting-effect" data-mail-driver-description>
+                                {{ (config is not null ? config.driver : drivers[0]).shortDescription }}
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="mail-driver" name="driver" data-mail-driver-select>
+                                {% set selectedDriver = config is not null ? config.driver.value : 'smtp' %}
+                                {% for driver in drivers %}
+                                    <option
+                                        value="{{ driver.value }}"
+                                        data-driver-description="{{ driver.shortDescription }}"
+                                        {% if selectedDriver == driver.value %}selected{% endif %}
+                                    >{{ driver.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
                 </div>
 
                 <fieldset class="automation-fieldset">
@@ -519,23 +571,28 @@
                             text: 'Steuert feingranular, welche Ereignisse ueber diesen E-Mail-Ausgang versendet werden duerfen. Fiktive Login-Adressen ohne echtes Postfach (z. B. 1234@traeger.de) werden automatisch sicher uebersprungen.'
                         } only %}
                     </legend>
-                    <div class="form-stack">
+                    <div class="settings-list">
                         {% for trigger in triggers %}
-                            <div class="label-with-tip">
-                                <label class="checkbox-field">
-                                    <input
-                                        type="checkbox"
-                                        name="trigger_{{ trigger.value }}"
-                                        value="1"
-                                        {% if triggerSettings.isEnabled(trigger) %}checked{% endif %}
-                                    >
-                                    {{ trigger.label }}
-                                </label>
-                                {% include '_partials/_info_tip.html.twig' with {
-                                    id: 'mail-trigger-' ~ trigger.value,
-                                    label: trigger.label,
-                                    text: trigger.description
-                                } only %}
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <span>{{ trigger.label }}</span>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> {{ trigger.description }}
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field">
+                                        <input
+                                            type="checkbox"
+                                            name="trigger_{{ trigger.value }}"
+                                            value="1"
+                                            {% if triggerSettings.isEnabled(trigger) %}checked{% endif %}
+                                        >
+                                        <span>Ausloeser aktiv</span>
+                                    </label>
+                                </div>
                             </div>
                         {% endfor %}
                     </div>
@@ -547,25 +604,39 @@
             </form>
         </section>
 
-        <div class="form-stack">
-            <section class="card">
-                <h2 class="label-with-tip">
-                    <span>Verbindung testen (Test-Mail senden)</span>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'mail-test-send-tip',
-                        label: 'Test-Mail senden',
-                        text: 'Sendet eine echte Test-E-Mail direkt ueber die aktuell gespeicherte Konfiguration dieser Ebene (auch bevor der Ausgang produktiv aktiviert wird). Fehlermeldungen werden automatisch von Passwoertern und Tokens bereinigt.'
-                    } only %}
-                </h2>
-                {% if not hasSavedConfig %}
-                    <p class="text-muted">
-                        Speichern Sie zuerst links eine E-Mail-Konfiguration, um eine Test-Mail ueber diese Ebene zu versenden.
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="label-with-tip">
+                        <span>Verbindung testen (Test-Mail senden)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'mail-test-send-tip',
+                            label: 'Test-Mail senden',
+                            text: 'Sendet eine echte Test-E-Mail direkt ueber die aktuell gespeicherte Konfiguration dieser Ebene (auch bevor der Ausgang produktiv aktiviert wird). Fehlermeldungen werden automatisch von Passwoertern und Tokens bereinigt.'
+                        } only %}
+                    </h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Prueft den aktuell gespeicherten Versandweg mit einer Test-E-Mail, noch bevor der Ausgang produktiv geschaltet wird.
                     </p>
-                {% else %}
-                    <form method="post" action="{{ testRoute }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token(testCsrfTokenId) }}">
-                        <div class="form-field">
-                            <label for="mail-test-recipient">Empfaenger-Adresse fuer Test-Mail</label>
+                </div>
+            </div>
+            {% if not hasSavedConfig %}
+                <p class="text-muted">
+                    Speichern Sie zuerst oben eine E-Mail-Konfiguration, um eine Test-Mail ueber diese Ebene zu versenden.
+                </p>
+            {% else %}
+                <form method="post" action="{{ testRoute }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token(testCsrfTokenId) }}">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="mail-test-recipient">Empfaenger-Adresse fuer Test-Mail</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erhaelt einmalig eine technische Pruef-Nachricht ueber diese Ebene.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
                             <input
                                 id="mail-test-recipient"
                                 name="test_recipient_email"
@@ -576,53 +647,58 @@
                                 placeholder="ihre.adresse@domain.de"
                             >
                         </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Test-Mail senden</button>
-                        </div>
-                    </form>
-                {% endif %}
-            </section>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn-secondary">Test-Mail senden</button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
 
-            {% if hasSavedConfig %}
-                <section class="card">
-                    <h2>Konfiguration zuruecksetzen</h2>
-                    <p class="text-muted">
+        {% if hasSavedConfig %}
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Konfiguration zuruecksetzen</h2>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong>
+                            {% if scopeType.value == 'facility' %}
+                                Entfernt den eigenen Einrichtungs-Ausgang inkl. verschluesselter Zugangsdaten. Danach gilt automatisch wieder der Traeger-Ausgang oder (sofern erlaubt) der globale System-Fallback.
+                            {% elseif scopeType.value == 'carrier' %}
+                                Entfernt die E-Mail-Konfiguration dieses Traegers inkl. aller verschluesselten Zugangsdaten.
+                            {% else %}
+                                Entfernt alle gespeicherten Server- und Zugangsdaten des globalen System-Fallbacks.
+                            {% endif %}
+                        </p>
+                    </div>
+                </div>
+                <div class="form-actions">
+                    <button
+                        type="button"
+                        class="btn btn-danger"
+                        data-dialog-open="mail-config-reset-dialog"
+                    >
                         {% if scopeType.value == 'facility' %}
-                            Entfernt den eigenen Einrichtungs-Ausgang inkl. verschluesselter Zugangsdaten. Danach gilt automatisch wieder der Traeger-Ausgang oder (sofern erlaubt) der globale System-Fallback.
-                        {% elseif scopeType.value == 'carrier' %}
-                            Entfernt die E-Mail-Konfiguration dieses Traegers inkl. aller verschluesselten Zugangsdaten.
+                            Auf Traeger-/System-Standard zuruecksetzen
                         {% else %}
-                            Entfernt alle gespeicherten Server- und Zugangsdaten des globalen System-Fallbacks.
+                            Konfiguration zuruecksetzen
                         {% endif %}
+                    </button>
+                </div>
+                <dialog id="mail-config-reset-dialog" class="app-dialog" aria-labelledby="mail-config-reset-title">
+                    <h3 id="mail-config-reset-title">E-Mail-Konfiguration zuruecksetzen?</h3>
+                    <p>
+                        Moechten Sie die gespeicherte E-Mail-Konfiguration fuer <strong>{{ scopeDisplayLabel }}</strong> inklusive aller verschluesselten Zugangsdaten unwiderruflich entfernen?
                     </p>
                     <div class="form-actions">
-                        <button
-                            type="button"
-                            class="btn btn-danger"
-                            data-dialog-open="mail-config-reset-dialog"
-                        >
-                            {% if scopeType.value == 'facility' %}
-                                Auf Traeger-/System-Standard zuruecksetzen
-                            {% else %}
-                                Konfiguration zuruecksetzen
-                            {% endif %}
-                        </button>
+                        <form method="post" action="{{ resetRoute }}">
+                            <input type="hidden" name="_token" value="{{ csrf_token(resetCsrfTokenId) }}">
+                            <button type="submit" class="btn btn-danger">Ja, jetzt zuruecksetzen</button>
+                        </form>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
                     </div>
-                    <dialog id="mail-config-reset-dialog" class="app-dialog" aria-labelledby="mail-config-reset-title">
-                        <h3 id="mail-config-reset-title">E-Mail-Konfiguration zuruecksetzen?</h3>
-                        <p>
-                            Moechten Sie die gespeicherte E-Mail-Konfiguration fuer <strong>{{ scopeDisplayLabel }}</strong> inklusive aller verschluesselten Zugangsdaten unwiderruflich entfernen?
-                        </p>
-                        <div class="form-actions">
-                            <form method="post" action="{{ resetRoute }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token(resetCsrfTokenId) }}">
-                                <button type="submit" class="btn btn-danger">Ja, jetzt zuruecksetzen</button>
-                            </form>
-                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                        </div>
-                    </dialog>
-                </section>
-            {% endif %}
-        </div>
+                </dialog>
+            </section>
+        {% endif %}
     </div>
 {% endblock %}

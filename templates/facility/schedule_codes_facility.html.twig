@@ -20,26 +20,42 @@
         </div>
     </section>
 
-    <section class="card">
-        <h2>Neue eigene Einrichtungs-Vorlage anlegen</h2>
-        <p class="text-muted">
-            Eigene Einrichtungs-Codes erscheinen automatisch in den Vorschlaegen fuer "Notiz / Code", in den Tagesdetails sowie in der dynamischen Wochen-Legende.
-            {% if assignedCarrier is not null %}
-                Kuerzel, die bereits durch den Traeger <strong>{{ assignedCarrier.name }}</strong> vorgegeben sind, koennen hier nicht ueberschrieben werden.
-            {% endif %}
-        </p>
-        {% include 'facility/_schedule_code_form.html.twig' with {
-            form_action: path('app_facility_schedule_codes_create', {facilityId: facility.idString}),
-            csrf_token_id: csrfTokenId,
-            form_prefix: 'facility-code-create',
-            effects: effects,
-            counters: counters,
-            submit_label: 'Einrichtungs-Code anlegen',
-        } only %}
-    </section>
+    <div class="form-readable">
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Neue eigene Einrichtungs-Vorlage anlegen</h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Eigene Einrichtungs-Codes erscheinen automatisch in den Vorschlaegen fuer "Notiz / Code", in den Tagesdetails sowie in der dynamischen Wochen-Legende.
+                        {% if assignedCarrier is not null %}
+                            Kuerzel, die bereits durch den Traeger <strong>{{ assignedCarrier.name }}</strong> vorgegeben sind, koennen hier nicht ueberschrieben werden.
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+            {% include 'facility/_schedule_code_form.html.twig' with {
+                form_action: path('app_facility_schedule_codes_create', {facilityId: facility.idString}),
+                csrf_token_id: csrfTokenId,
+                form_prefix: 'facility-code-create',
+                effects: effects,
+                counters: counters,
+                submit_label: 'Einrichtungs-Code anlegen',
+            } only %}
+        </section>
+    </div>
 
     <section class="card" id="facility-custom-codes">
-        <h2>Eigene Einrichtungs-Vorlagen</h2>
+        <div class="card-header">
+            <div>
+                <h2>Eigene Einrichtungs-Vorlagen</h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Gelten ausschliesslich fuer diese Einrichtung und koennen jederzeit angepasst oder geloescht werden.
+                </p>
+            </div>
+            {% if facilityCodes is not empty %}
+                <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+            {% endif %}
+        </div>
         {% if facilityCodes is empty %}
             <p class="text-muted">Noch keine eigenen Einrichtungs-Vorlagen angelegt.</p>
         {% else %}
@@ -190,13 +206,18 @@
                                     <div class="text-muted">{{ def.effectSummaryLabel }}</div>
                                 </td>
                                 <td>
-                                    <span class="badge">Vom Traeger vorgegeben - nicht loeschbar</span>
-                                    {% if def.isSensitive %}
-                                        <span class="badge badge-warning">Sensibel (DSGVO)</span>
-                                    {% endif %}
-                                    {% if not def.isActive %}
-                                        <span class="badge badge-muted">Inaktiv</span>
-                                    {% endif %}
+                                    <div class="badge-group">
+                                        <span class="badge-inherited">
+                                            {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                            Vom Traeger vorgegeben - nicht loeschbar
+                                        </span>
+                                        {% if def.isSensitive %}
+                                            <span class="badge badge-warning">Sensibel (DSGVO)</span>
+                                        {% endif %}
+                                        {% if not def.isActive %}
+                                            <span class="badge badge-muted">Inaktiv</span>
+                                        {% endif %}
+                                    </div>
                                 </td>
                             </tr>
                         {% endfor %}

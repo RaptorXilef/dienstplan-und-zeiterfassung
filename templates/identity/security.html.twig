@@ -3,606 +3,860 @@
 {% block title %}Kontosicherheit &amp; MFA - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    <section class="page-header">
-        <div>
-            <h1>Kontosicherheit &amp; Zwei-Faktor-Authentifizierung</h1>
-            <p class="text-muted">Schuetzen Sie Ihr Konto mit einer Authenticator-App (TOTP) und/oder WebAuthn-Passkeys und verwalten Sie Ihre Zugangsdaten.</p>
-        </div>
-        {% if not setupRequired %}
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
-        {% endif %}
-    </section>
-
-    {% if setupRequired %}
-        <div class="banner banner-warning" role="alert">
+    <div class="settings-container">
+        <section class="page-header">
             <div>
-                <strong>Verpflichtende MFA-Einrichtung fuer {{ user.highestRole.label }}</strong>
-                <p class="text-muted">
-                    Fuer Ihre Rolle ist mindestens eine aktive Zwei-Faktor-Methode (Authenticator-App oder Passkey) vorgeschrieben.
-                    Bitte richten Sie jetzt eine Methode ein, um die Anwendung nutzen zu koennen.
-                </p>
+                <h1>Kontosicherheit &amp; Zwei-Faktor-Authentifizierung</h1>
+                <p class="text-muted">Schuetzen Sie Ihr Konto mit Authenticator-App (TOTP) und Passkeys und verwalten Sie Zugangsdaten, Profil und Benachrichtigungen.</p>
             </div>
-        </div>
-    {% endif %}
-
-    {% if flashedRecoveryCodes is not empty %}
-        <section class="card recovery-codes-panel" aria-labelledby="recovery-codes-heading">
-            <h2 id="recovery-codes-heading">Ihre Einmal-Wiederherstellungscodes (nur einmal sichtbar)</h2>
-            <p class="text-muted">
-                Speichern Sie diese 8 Codes sicher (z. B. im Passwortmanager oder ausgedruckt im Tresor).
-                Jeder Code kann genau einmal verwendet werden, falls Ihre Authenticator-App nicht verfuegbar ist.
-            </p>
-            <ul class="recovery-codes-grid" data-recovery-codes-list>
-                {% for code in flashedRecoveryCodes %}
-                    <li><code>{{ code }}</code></li>
-                {% endfor %}
-            </ul>
-            <div class="form-actions">
-                <button type="button" class="btn btn-secondary" data-copy-recovery-codes>Codes kopieren</button>
-                <span class="text-muted" data-copy-recovery-status role="status" aria-live="polite"></span>
-            </div>
-        </section>
-    {% endif %}
-
-    <section class="card">
-        <div class="card-header">
-            <h2>Aktueller Sicherheitsstatus</h2>
-            <div class="badge-group">
-                {% if isMfaMandatory %}
-                    <span class="badge badge-warning">MFA verpflichtend</span>
-                {% else %}
-                    <span class="badge badge-muted">MFA optional</span>
-                {% endif %}
-                {% if totpEnabled %}
-                    <span class="badge">Authenticator-App aktiv</span>
-                {% else %}
-                    <span class="badge badge-muted">Authenticator-App inaktiv</span>
-                {% endif %}
-                <span class="badge {{ passkeyCount > 0 ? '' : 'badge-muted' }}">
-                    {{ passkeyCount }} Passkey{{ passkeyCount == 1 ? '' : 's' }}
-                </span>
-            </div>
-        </div>
-        <dl class="meta-list">
-            <div>
-                <dt>Konto</dt>
-                <dd>{{ user.displayName }} ({{ user.email }})</dd>
-            </div>
-            <div>
-                <dt>Rolle</dt>
-                <dd>{{ user.highestRole.label }}</dd>
-            </div>
-            <div>
-                <dt>Verbleibende Wiederherstellungscodes</dt>
-                <dd>{{ totpEnabled ? remainingRecoveryCodes : 0 }}</dd>
-            </div>
-        </dl>
-    </section>
-
-    <div class="settings-grid">
-        <section class="card">
-            <h2>Authenticator-App (TOTP)</h2>
-
-            {% if not totpEnabled and pendingTotpSecret is null %}
-                <p class="text-muted">
-                    Nutzen Sie eine gaengige Authenticator-App (z. B. Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass, Google Authenticator, Apple Passwoerter),
-                    um zeitbasierte Einmalcodes nach RFC 6238 zu erzeugen.
-                </p>
-
-                <form method="post" action="{{ path('identity_security_totp_start') }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_start') }}">
-
-                    {% if systemSecuritySettings.allowUserTotpOverride %}
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="totp-setup-algorithm">Algorithmus</label>
-                                <select id="totp-setup-algorithm" name="totp_algorithm">
-                                    {% for algorithm in totpAlgorithms %}
-                                        <option
-                                            value="{{ algorithm.value }}"
-                                            {% if systemSecuritySettings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
-                                        >
-                                            {{ algorithm.displayLabel }}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-field">
-                                <label for="totp-setup-digits">Codelänge</label>
-                                <select id="totp-setup-digits" name="totp_digits">
-                                    {% for digits in allowedTotpDigits %}
-                                        <option
-                                            value="{{ digits }}"
-                                            {% if systemSecuritySettings.defaultTotpDigits == digits %}selected{% endif %}
-                                        >
-                                            {{ digits }} Stellen
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                        </div>
-                        <p class="mfa-compat-note">
-                            Hinweis: Einige aeltere Authenticator-Apps unterstuetzen nur <strong>SHA-1 / 6 Stellen</strong>.
-                            Moderne Apps (z. B. Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzen auch
-                            <strong>SHA-256 / SHA-512</strong> und <strong>8 Stellen</strong>.
-                            Intervall gemaess Systemrichtlinie: <strong>{{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</strong>.
-                        </p>
-                    {% else %}
-                        <div class="mfa-params-box" data-totp-policy-summary>
-                            <ul class="mfa-params-list">
-                                <li>Standard: TOTP (RFC 6238)</li>
-                                <li>Algorithmus: {{ systemSecuritySettings.defaultTotpAlgorithm.displayLabel }}</li>
-                                <li>Codelänge: {{ systemSecuritySettings.defaultTotpDigits }} Stellen</li>
-                                <li>Intervall: {{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</li>
-                            </ul>
-                        </div>
-                    {% endif %}
-
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Authenticator-App einrichten</button>
-                    </div>
-                </form>
-            {% elseif not totpEnabled and pendingTotpSecret is not null %}
-                {% set setupConfig = pendingTotpConfig ?? systemSecuritySettings.defaultTotpConfig %}
-                <p class="text-muted">
-                    1. Scannen Sie den QR-Code mit Ihrer Authenticator-App oder geben Sie den Schluessel manuell ein.<br>
-                    2. Geben Sie den angezeigten {{ setupConfig.digits }}-stelligen Code zur Bestaetigung ein.
-                </p>
-                <div class="mfa-qr-box">
-                    <img
-                        class="mfa-qr-image"
-                        src="{{ path('identity_security_totp_qr') }}"
-                        alt="TOTP QR-Code"
-                        width="220"
-                        height="220"
-                    >
-                    <div class="mfa-secret-manual">
-                        <span class="text-muted">Manueller Schluessel (Base32):</span>
-                        <code class="mfa-secret-code">{{ pendingTotpSecret }}</code>
-                        <div class="mfa-params-box" data-totp-setup-params>
-                            <ul class="mfa-params-list">
-                                <li>Standard: TOTP (RFC 6238)</li>
-                                <li>Algorithmus: {{ setupConfig.algorithm.displayLabel }}</li>
-                                <li>Codelänge: {{ setupConfig.digits }} Stellen</li>
-                                <li>Intervall: {{ setupConfig.period }} Sekunden</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-
-                <form method="post" action="{{ path('identity_security_totp_confirm') }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_confirm') }}">
-                    <div class="form-field">
-                        <label for="totp-confirm-code">{{ setupConfig.digits }}-stelliger Bestaetigungscode</label>
-                        <input
-                            id="totp-confirm-code"
-                            name="code"
-                            type="text"
-                            inputmode="numeric"
-                            autocomplete="one-time-code"
-                            pattern="[0-9\s-]{ {{- setupConfig.digits -}},{{- setupConfig.digits + 4 -}} }"
-                            maxlength="{{ setupConfig.digits + 4 }}"
-                            required
-                            placeholder="{{ setupConfig.digits == 8 ? '12345678' : '123456' }}"
-                        >
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Aktivieren &amp; Codes erzeugen</button>
-                    </div>
-                </form>
-
-                <form method="post" action="{{ path('identity_security_totp_cancel') }}" class="mfa-cancel-form">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_cancel') }}">
-                    <button type="submit" class="btn btn-secondary">Einrichtung abbrechen</button>
-                </form>
-            {% else %}
-                <p class="text-muted">
-                    Ihre Authenticator-App ist aktiv. Verbleibende Einmal-Wiederherstellungscodes:
-                    <strong>{{ remainingRecoveryCodes }}</strong>.
-                </p>
-
-                <div class="mfa-params-box" data-totp-active-params>
-                    <ul class="mfa-params-list">
-                        <li>Standard: TOTP (RFC 6238)</li>
-                        <li>Algorithmus: {{ activeTotpConfig.algorithm.displayLabel }}</li>
-                        <li>Codelänge: {{ activeTotpConfig.digits }} Stellen</li>
-                        <li>Intervall: {{ activeTotpConfig.period }} Sekunden</li>
-                    </ul>
-                </div>
-
-                <div class="mfa-subaction">
-                    <h3>Wiederherstellungscodes neu erzeugen</h3>
-                    <p class="text-muted">Alle bisherigen Wiederherstellungscodes werden dabei sofort ungueltig.</p>
-                    <form method="post" action="{{ path('identity_security_recovery_codes_regenerate') }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_recovery_codes_regenerate') }}">
-                        <div class="form-field">
-                            <label for="regen-password">Aktuelles Passwort zur Bestaetigung</label>
-                            <input id="regen-password" name="current_password" type="password" autocomplete="current-password" required>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-secondary">8 neue Codes erzeugen</button>
-                        </div>
-                    </form>
-                </div>
-
-                <div class="mfa-subaction">
-                    <h3>Authenticator-App deaktivieren</h3>
-                    {% if not canDisableTotp %}
-                        <p class="text-muted">
-                            Fuer Ihre Rolle muss mindestens eine MFA-Methode aktiv bleiben. Registrieren Sie zuerst mindestens einen Passkey,
-                            bevor Sie die Authenticator-App deaktivieren koennen.
-                        </p>
-                    {% endif %}
-                    <form method="post" action="{{ path('identity_security_totp_disable') }}" class="form-stack">
-                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_disable') }}">
-                        <div class="form-field">
-                            <label for="disable-totp-password">Aktuelles Passwort zur Bestaetigung</label>
-                            <input
-                                id="disable-totp-password"
-                                name="current_password"
-                                type="password"
-                                autocomplete="current-password"
-                                required
-                                {% if not canDisableTotp %}disabled{% endif %}
-                            >
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-danger" {% if not canDisableTotp %}disabled{% endif %}>
-                                Authenticator-App deaktivieren
-                            </button>
-                        </div>
-                    </form>
+            {% if not setupRequired %}
+                <div class="card-actions">
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                 </div>
             {% endif %}
         </section>
 
-        <section class="card" data-passkey-section>
-            <h2>WebAuthn Passkeys</h2>
-            <p class="text-muted">
-                Passkeys (z. B. Windows Hello, Touch ID, Face ID oder FIDO2-Sicherheitsschluessel) ermoeglichen
-                eine passwortlose Anmeldung sowie die Bestaetigung als zweiter Faktor.
-            </p>
-
-            <div class="form-stack" data-passkey-register-form>
-                <div class="form-field">
-                    <label for="passkey-label">Bezeichnung fuer den neuen Passkey</label>
-                    <input
-                        id="passkey-label"
-                        type="text"
-                        maxlength="100"
-                        placeholder="z. B. Windows Hello oder YubiKey"
-                        data-passkey-label-input
-                    >
+        {% if setupRequired %}
+            <div class="banner banner-warning" role="alert">
+                <div>
+                    <strong>Verpflichtende MFA-Einrichtung fuer {{ user.highestRole.label }}</strong>
+                    <p class="text-muted">
+                        Fuer Ihre Rolle ist mindestens eine aktive Zwei-Faktor-Methode (Authenticator-App oder Passkey) vorgeschrieben.
+                        Bitte richten Sie jetzt eine Methode ein, um die Anwendung nutzen zu koennen.
+                    </p>
                 </div>
+            </div>
+        {% endif %}
+
+        {% if flashedRecoveryCodes is not empty %}
+            <section class="card recovery-codes-panel" aria-labelledby="recovery-codes-heading">
+                <h2 id="recovery-codes-heading">Ihre Einmal-Wiederherstellungscodes (nur einmal sichtbar)</h2>
+                <p class="text-muted">
+                    Speichern Sie diese 8 Codes sicher (z. B. im Passwortmanager oder ausgedruckt im Tresor).
+                    Jeder Code kann genau einmal verwendet werden, falls Ihre Authenticator-App nicht verfuegbar ist.
+                </p>
+                <ul class="recovery-codes-grid" data-recovery-codes-list>
+                    {% for code in flashedRecoveryCodes %}
+                        <li><code>{{ code }}</code></li>
+                    {% endfor %}
+                </ul>
                 <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" data-copy-recovery-codes>Codes kopieren</button>
+                    <span class="text-muted" data-copy-recovery-status role="status" aria-live="polite"></span>
+                </div>
+            </section>
+        {% endif %}
+
+        <section class="card">
+            <div class="card-header">
+                <h2>Aktueller Sicherheitsstatus</h2>
+                <div class="badge-group">
+                    {% if isMfaMandatory %}
+                        <span class="badge badge-warning">MFA verpflichtend</span>
+                    {% else %}
+                        <span class="badge badge-muted">MFA optional</span>
+                    {% endif %}
+                    {% if totpEnabled %}
+                        <span class="badge badge-success-soft">Authenticator-App aktiv</span>
+                    {% else %}
+                        <span class="badge badge-muted">Authenticator-App inaktiv</span>
+                    {% endif %}
+                    <span class="badge {{ passkeyCount > 0 ? 'badge-success-soft' : 'badge-muted' }}">
+                        {{ passkeyCount }} Passkey{{ passkeyCount == 1 ? '' : 's' }}
+                    </span>
+                </div>
+            </div>
+            <dl class="meta-list">
+                <div>
+                    <dt>Konto</dt>
+                    <dd>{{ user.displayName }} ({{ user.email }})</dd>
+                </div>
+                <div>
+                    <dt>Rolle</dt>
+                    <dd>{{ user.highestRole.label }}</dd>
+                </div>
+                <div>
+                    <dt>Verbleibende Wiederherstellungscodes</dt>
+                    <dd>{{ totpEnabled ? remainingRecoveryCodes : 0 }}</dd>
+                </div>
+            </dl>
+        </section>
+
+        <div class="section-tabs-root"{% if not setupRequired %} data-section-tabs="account-security"{% endif %}>
+            {% if not setupRequired %}
+                <div class="section-tabs" role="tablist" aria-label="Konto- und Sicherheitsbereiche">
                     <button
                         type="button"
-                        class="btn btn-primary"
-                        data-passkey-register-btn
-                        data-options-url="{{ path('identity_security_passkeys_options') }}"
-                        data-verify-url="{{ path('identity_security_passkeys_verify') }}"
-                        data-csrf-token="{{ passkeyCsrfToken }}"
+                        id="security-tab-btn-mfa"
+                        class="section-tab"
+                        role="tab"
+                        aria-selected="true"
+                        aria-controls="security-tab-mfa"
+                        data-tab-target="security-tab-mfa"
+                        data-tab-key="mfa"
+                        tabindex="0"
                     >
-                        Neuen Passkey registrieren
+                        Anmeldung &amp; MFA
                     </button>
-                </div>
-                <div class="passkey-status" data-passkey-status role="status" aria-live="polite" hidden></div>
-            </div>
-
-            <div class="mfa-subaction">
-                <h3>Registrierte Passkeys</h3>
-                {% if passkeys is empty %}
-                    <p class="text-muted">Es sind noch keine Passkeys registriert.</p>
-                {% else %}
-                    {% if not canDeleteSinglePasskey %}
-                        <p class="text-muted">
-                            Der letzte Passkey kann fuer Ihre Rolle erst geloescht werden, wenn die Authenticator-App aktiv ist
-                            oder ein weiterer Passkey registriert wurde.
-                        </p>
-                    {% endif %}
-                    <div class="table-wrap">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Bezeichnung</th>
-                                    <th>Erstellt</th>
-                                    <th>Zuletzt verwendet</th>
-                                    <th>Aktion</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for passkey in passkeys %}
-                                    <tr>
-                                        <td>{{ passkey.label }}</td>
-                                        <td>{{ passkey.createdAt|date('d.m.Y H:i') }}</td>
-                                        <td>
-                                            {% if passkey.lastUsedAt %}
-                                                {{ passkey.lastUsedAt|date('d.m.Y H:i') }}
-                                            {% else %}
-                                                <span class="text-muted">Noch nicht verwendet</span>
-                                            {% endif %}
-                                        </td>
-                                        <td>
-                                            <button
-                                                type="button"
-                                                class="btn btn-danger"
-                                                data-dialog-open="delete-passkey-{{ passkey.id }}"
-                                                {% if not canDeleteSinglePasskey %}disabled{% endif %}
-                                            >
-                                                Entfernen
-                                            </button>
-                                            <dialog
-                                                id="delete-passkey-{{ passkey.id }}"
-                                                class="app-dialog"
-                                                aria-labelledby="delete-passkey-title-{{ passkey.id }}"
-                                            >
-                                                <h3 id="delete-passkey-title-{{ passkey.id }}">Passkey entfernen?</h3>
-                                                <p>
-                                                    Soll der Passkey <strong>{{ passkey.label }}</strong> dauerhaft aus Ihrem Konto entfernt werden?
-                                                </p>
-                                                <div class="form-actions">
-                                                    <form method="post" action="{{ path('identity_security_passkeys_delete', {id: passkey.id}) }}">
-                                                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_passkey_delete_' ~ passkey.id) }}">
-                                                        <button type="submit" class="btn btn-danger">Passkey entfernen</button>
-                                                    </form>
-                                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                                </div>
-                                            </dialog>
-                                        </td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                {% endif %}
-            </div>
-        </section>
-    </div>
-
-    {% if not setupRequired %}
-        <div class="settings-grid">
-            <section class="card">
-                <h2>Eigenes Passwort aendern</h2>
-                <p class="text-muted">
-                    Waehlen Sie ein sicheres Passwort mit mindestens {{ minPasswordLength }} Zeichen.
-                </p>
-                <form method="post" action="{{ path('identity_security_password_change') }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_password_change') }}">
-                    <div class="form-field">
-                        <label for="change-pw-current">Aktuelles Passwort</label>
-                        <input
-                            id="change-pw-current"
-                            name="current_password"
-                            type="password"
-                            autocomplete="current-password"
-                            required
-                        >
-                    </div>
-                    <div class="form-field">
-                        <label for="change-pw-new">Neues Passwort (mindestens {{ minPasswordLength }} Zeichen)</label>
-                        <input
-                            id="change-pw-new"
-                            name="new_password"
-                            type="password"
-                            autocomplete="new-password"
-                            minlength="{{ minPasswordLength }}"
-                            required
-                        >
-                    </div>
-                    <div class="form-field">
-                        <label for="change-pw-confirm">Neues Passwort bestaetigen</label>
-                        <input
-                            id="change-pw-confirm"
-                            name="confirm_new_password"
-                            type="password"
-                            autocomplete="new-password"
-                            minlength="{{ minPasswordLength }}"
-                            required
-                        >
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Passwort aendern</button>
-                    </div>
-                </form>
-            </section>
-
-            <section class="card">
-                <h2>Eigene E-Mail-Adresse aendern</h2>
-                <p class="text-muted">
-                    Aktuelle E-Mail-Adresse: <strong>{{ user.email }}</strong>. Ihre E-Mail-Adresse dient gleichzeitig als Anmeldename.
-                </p>
-                <form method="post" action="{{ path('identity_security_email_change') }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change') }}">
-                    <div class="form-field">
-                        <label for="change-email-current-pw">Aktuelles Passwort zur Bestaetigung</label>
-                        <input
-                            id="change-email-current-pw"
-                            name="current_password"
-                            type="password"
-                            autocomplete="current-password"
-                            required
-                        >
-                    </div>
-                    <div class="form-field">
-                        <label for="change-email-new">Neue E-Mail-Adresse</label>
-                        <input
-                            id="change-email-new"
-                            name="new_email"
-                            type="email"
-                            autocomplete="email"
-                            maxlength="180"
-                            required
-                            placeholder="name@einrichtung.de"
-                        >
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">E-Mail-Adresse aendern</button>
-                    </div>
-                </form>
-            </section>
-        </div>
-
-        <div class="settings-grid">
-            {% include 'components/_avatar_upload_card.html.twig' with {
-                title: 'Profilbild (1:1, optional)',
-                description: 'Optionales quadratisches Profilbild fuer die Einrichtungs-Kiosk-Karten und das eigene Profil (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG; interaktiver 1:1-Zuschnitt im Browser, automatische Verkleinerung ab 2 MB und Speicherung als WebP).',
-                displayName: user.displayName,
-                initials: user.initials,
-                hasAvatar: hasAvatar,
-                avatarUrl: path('app_account_avatar', {userId: user.idString}),
-                statusText: hasAvatar ? 'Aktuelles Profilbild aktiv' : 'Kein Profilbild hinterlegt (Initialen werden angezeigt)',
-                inputId: 'security-avatar-file',
-                inputLabel: 'Bilddatei auswaehlen (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO, SVG)',
-                uploadAction: path('identity_security_avatar_upload'),
-                uploadCsrfToken: csrf_token('identity_security_avatar_upload'),
-                deleteAction: path('identity_security_avatar_delete'),
-                deleteCsrfToken: csrf_token('identity_security_avatar_delete'),
-            } only %}
-
-            <section class="card">
-                <h2>Kiosk-PIN &amp; Gemerkte Geraete</h2>
-                <p class="text-muted">
-                    Mit einer optionalen Kiosk-PIN koennen Sie sich auf freigeschalteten Einrichtungs-Geraeten ausschliesslich fuer die Stempeluhr anmelden.
-                </p>
-
-                <div class="badge-group">
-                    <span class="badge {{ hasKioskPin ? 'badge-success-soft' : 'badge-muted' }}">
-                        {{ hasKioskPin ? 'Kiosk-PIN eingerichtet' : 'Keine Kiosk-PIN aktiv' }}
-                    </span>
-                    <span class="badge badge-muted">
-                        Gemerkte Kiosk-Geraete: {{ kioskEnrollmentCount }}
-                    </span>
-                </div>
-
-                {% if hasKioskPin and kioskPinUpdatedAt is not null %}
-                    <p class="text-muted">
-                        Zuletzt geaendert: {{ kioskPinUpdatedAt|date('d.m.Y H:i') }} UTC
-                    </p>
-                {% endif %}
-
-                <form method="post" action="{{ path('identity_security_kiosk_pin_save') }}" class="form-stack">
-                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_save') }}">
-                    <div class="form-field">
-                        <label for="security-kiosk-pin">{{ hasKioskPin ? 'Neue Kiosk-PIN' : 'Kiosk-PIN festlegen' }} ({{ pinMinLength }}-{{ pinMaxLength }} Ziffern)</label>
-                        <input
-                            id="security-kiosk-pin"
-                            name="kiosk_pin"
-                            type="password"
-                            inputmode="numeric"
-                            pattern="[0-9]*"
-                            minlength="{{ pinMinLength }}"
-                            maxlength="{{ pinMaxLength }}"
-                            autocomplete="new-password"
-                            required
-                        >
-                    </div>
-                    <div class="form-field">
-                        <label for="security-kiosk-pin-confirm">Kiosk-PIN bestaetigen</label>
-                        <input
-                            id="security-kiosk-pin-confirm"
-                            name="kiosk_pin_confirm"
-                            type="password"
-                            inputmode="numeric"
-                            pattern="[0-9]*"
-                            minlength="{{ pinMinLength }}"
-                            maxlength="{{ pinMaxLength }}"
-                            autocomplete="new-password"
-                            required
-                        >
-                    </div>
-                    <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">
-                            {{ hasKioskPin ? 'Kiosk-PIN aendern' : 'Kiosk-PIN speichern' }}
-                        </button>
-                    </div>
-                </form>
-
-                {% if hasKioskPin or kioskEnrollmentCount > 0 %}
-                    <form method="post" action="{{ path('identity_security_kiosk_pin_delete') }}" class="mfa-subaction">
-                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_delete') }}">
-                        <button type="submit" class="btn btn-danger">
-                            Kiosk-PIN loeschen &amp; alle Geraete widerrufen
-                        </button>
-                    </form>
-                {% endif %}
-            </section>
-        </div>
-
-        <section class="card">
-            <h2 class="label-with-tip">
-                <span>E-Mail-Benachrichtigungen</span>
-                {% include '_partials/_info_tip.html.twig' with {
-                    id: 'security-mail-preferences-overview',
-                    label: 'Persoenliche E-Mail-Benachrichtigungen',
-                    text: 'E-Mails werden nur zugestellt, wenn sowohl der E-Mail-Ausgang Ihrer Einrichtung bzw. Ihres Traegers den jeweiligen Ausloeser aktiviert hat als auch Ihre persoenliche Einstellung aktiv ist. In-App-Benachrichtigungen in der Glocke bleiben immer erhalten.'
-                } only %}
-            </h2>
-            <p class="text-muted">
-                Legen Sie fest, welche Benachrichtigungen zusaetzlich zur Glocke an Ihre E-Mail-Adresse (<code>{{ user.email }}</code>) gesendet werden duerfen.
-            </p>
-
-            {% if isFictionalLoginEmail %}
-                <div class="banner banner-warning" role="status">
-                    <div>
-                        Ihr Konto nutzt eine fiktive Traeger-Login-Adresse ohne Postfach. Benachrichtigungen erscheinen weiterhin in der Glocke.
-                    </div>
+                    <button
+                        type="button"
+                        id="security-tab-btn-credentials"
+                        class="section-tab"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="security-tab-credentials"
+                        data-tab-target="security-tab-credentials"
+                        data-tab-key="zugangsdaten"
+                        tabindex="-1"
+                    >
+                        Passwort &amp; E-Mail
+                    </button>
+                    <button
+                        type="button"
+                        id="security-tab-btn-profile"
+                        class="section-tab"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="security-tab-profile"
+                        data-tab-target="security-tab-profile"
+                        data-tab-key="profil"
+                        tabindex="-1"
+                    >
+                        Profil &amp; Kiosk-PIN
+                    </button>
+                    <button
+                        type="button"
+                        id="security-tab-btn-notifications"
+                        class="section-tab"
+                        role="tab"
+                        aria-selected="false"
+                        aria-controls="security-tab-notifications"
+                        data-tab-target="security-tab-notifications"
+                        data-tab-key="benachrichtigungen"
+                        tabindex="-1"
+                    >
+                        Benachrichtigungen
+                    </button>
                 </div>
             {% endif %}
 
-            <form method="post" action="{{ path('identity_security_mail_preferences') }}" class="form-stack">
-                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_mail_preferences') }}">
+            <section
+                id="security-tab-mfa"
+                class="section-tab-panel"
+                {% if not setupRequired %}role="tabpanel" aria-labelledby="security-tab-btn-mfa"{% endif %}
+            >
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Authenticator-App (TOTP)</h2>
+                            <p class="text-muted">Zeitbasierte Einmalcodes nach RFC 6238 ueber eine gaengige Authenticator-App.</p>
+                        </div>
+                        <span class="badge {{ totpEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                            {{ totpEnabled ? 'Aktiv' : (pendingTotpSecret is not null ? 'Einrichtung offen' : 'Inaktiv') }}
+                        </span>
+                    </div>
 
-                <label class="checkbox-field">
-                    <input
-                        type="checkbox"
-                        name="receive_notification_emails"
-                        value="1"
-                        {% if mailPreferences.receiveNotificationEmails %}checked{% endif %}
-                    >
-                    <span>Benachrichtigungen per E-Mail (Tauschanfragen, Zeitanpassung, offene Zeitkorrekturen)</span>
-                </label>
+                    {% if not totpEnabled and pendingTotpSecret is null %}
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Nach der Aktivierung wird beim Anmelden zusaetzlich zum Passwort ein zeitbasierter Einmalcode abgefragt; zudem werden 8 Einmal-Wiederherstellungscodes erzeugt.
+                        </p>
 
-                <label class="checkbox-field">
-                    <input
-                        type="checkbox"
-                        name="receive_request_decision_emails"
-                        value="1"
-                        {% if mailPreferences.receiveRequestDecisionEmails %}checked{% endif %}
-                    >
-                    <span>Entscheidungen zu Antraegen per E-Mail (Urlaub, Tausch, Zeitanpassung, Zeitkorrektur)</span>
-                </label>
+                        <form method="post" action="{{ path('identity_security_totp_start') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_start') }}">
 
-                <label class="checkbox-field">
-                    <input
-                        type="checkbox"
-                        name="receive_own_schedule_change_emails"
-                        value="1"
-                        {% if mailPreferences.receiveOwnScheduleChangeEmails %}checked{% endif %}
-                    >
-                    <span>Hinweis bei Aenderung meines Dienstplans per E-Mail</span>
-                </label>
+                            {% if systemSecuritySettings.allowUserTotpOverride %}
+                                <div class="settings-list">
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="totp-setup-algorithm">Algorithmus</label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Aeltere Apps nutzen meist SHA-1; moderne Apps (Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzen auch SHA-256 und SHA-512.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <select id="totp-setup-algorithm" name="totp_algorithm">
+                                                {% for algorithm in totpAlgorithms %}
+                                                    <option
+                                                        value="{{ algorithm.value }}"
+                                                        {% if systemSecuritySettings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
+                                                    >
+                                                        {{ algorithm.displayLabel }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="totp-setup-digits">Codelänge</label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Intervall gemaess Systemrichtlinie: <strong>{{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</strong>.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <select id="totp-setup-digits" name="totp_digits">
+                                                {% for digits in allowedTotpDigits %}
+                                                    <option
+                                                        value="{{ digits }}"
+                                                        {% if systemSecuritySettings.defaultTotpDigits == digits %}selected{% endif %}
+                                                    >
+                                                        {{ digits }} Stellen
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% else %}
+                                <div class="mfa-params-box" data-totp-policy-summary>
+                                    <ul class="mfa-params-list">
+                                        <li>Standard: TOTP (RFC 6238)</li>
+                                        <li>Algorithmus: {{ systemSecuritySettings.defaultTotpAlgorithm.displayLabel }}</li>
+                                        <li>Codelänge: {{ systemSecuritySettings.defaultTotpDigits }} Stellen</li>
+                                        <li>Intervall: {{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</li>
+                                    </ul>
+                                </div>
+                            {% endif %}
 
-                <div class="label-with-tip">
-                    <label class="checkbox-field">
-                        <input
-                            type="checkbox"
-                            name="receive_schedule_publish_email"
-                            value="1"
-                            {% if mailPreferences.receiveSchedulePublishEmail %}checked{% endif %}
-                        >
-                        <span>Freigegebenen Wochendienstplan per E-Mail erhalten ("Freigeben &amp; Benachrichtigen" - Opt-In)</span>
-                    </label>
-                    {% include '_partials/_info_tip.html.twig' with {
-                        id: 'security-mail-schedule-publish-optin',
-                        label: 'Opt-In fuer freigegebenen Wochendienstplan',
-                        text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Freigeben & Benachrichtigen" eine E-Mail mit Ihrem Dienstplan dieser Woche.'
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Authenticator-App einrichten</button>
+                            </div>
+                        </form>
+                    {% elseif not totpEnabled and pendingTotpSecret is not null %}
+                        {% set setupConfig = pendingTotpConfig ?? systemSecuritySettings.defaultTotpConfig %}
+                        <p class="text-muted">
+                            1. Scannen Sie den QR-Code mit Ihrer Authenticator-App oder geben Sie den Schluessel manuell ein.<br>
+                            2. Geben Sie den angezeigten {{ setupConfig.digits }}-stelligen Code zur Bestaetigung ein.
+                        </p>
+                        <div class="mfa-qr-box">
+                            <img
+                                class="mfa-qr-image"
+                                src="{{ path('identity_security_totp_qr') }}"
+                                alt="TOTP QR-Code"
+                                width="220"
+                                height="220"
+                            >
+                            <div class="mfa-secret-manual">
+                                <span class="text-muted">Manueller Schluessel (Base32):</span>
+                                <code class="mfa-secret-code">{{ pendingTotpSecret }}</code>
+                                <div class="mfa-params-box" data-totp-setup-params>
+                                    <ul class="mfa-params-list">
+                                        <li>Standard: TOTP (RFC 6238)</li>
+                                        <li>Algorithmus: {{ setupConfig.algorithm.displayLabel }}</li>
+                                        <li>Codelänge: {{ setupConfig.digits }} Stellen</li>
+                                        <li>Intervall: {{ setupConfig.period }} Sekunden</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <form method="post" action="{{ path('identity_security_totp_confirm') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_confirm') }}">
+                            <div class="form-field">
+                                <label for="totp-confirm-code">{{ setupConfig.digits }}-stelliger Bestaetigungscode</label>
+                                <input
+                                    id="totp-confirm-code"
+                                    name="code"
+                                    type="text"
+                                    inputmode="numeric"
+                                    autocomplete="one-time-code"
+                                    pattern="[0-9\s-]{ {{- setupConfig.digits -}},{{- setupConfig.digits + 4 -}} }"
+                                    maxlength="{{ setupConfig.digits + 4 }}"
+                                    required
+                                    placeholder="{{ setupConfig.digits == 8 ? '12345678' : '123456' }}"
+                                >
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Aktivieren &amp; Codes erzeugen</button>
+                            </div>
+                        </form>
+
+                        <form method="post" action="{{ path('identity_security_totp_cancel') }}" class="mfa-cancel-form">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_cancel') }}">
+                            <button type="submit" class="btn btn-secondary">Einrichtung abbrechen</button>
+                        </form>
+                    {% else %}
+                        <p class="text-muted">
+                            Ihre Authenticator-App ist aktiv. Verbleibende Einmal-Wiederherstellungscodes:
+                            <strong>{{ remainingRecoveryCodes }}</strong>.
+                        </p>
+
+                        <div class="mfa-params-box" data-totp-active-params>
+                            <ul class="mfa-params-list">
+                                <li>Standard: TOTP (RFC 6238)</li>
+                                <li>Algorithmus: {{ activeTotpConfig.algorithm.displayLabel }}</li>
+                                <li>Codelänge: {{ activeTotpConfig.digits }} Stellen</li>
+                                <li>Intervall: {{ activeTotpConfig.period }} Sekunden</li>
+                            </ul>
+                        </div>
+
+                        <div class="mfa-subaction">
+                            <h3>Wiederherstellungscodes neu erzeugen</h3>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Alle bisherigen Wiederherstellungscodes werden sofort ungueltig und durch 8 neue Einmal-Codes ersetzt.
+                            </p>
+                            <form method="post" action="{{ path('identity_security_recovery_codes_regenerate') }}" class="form-stack">
+                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_recovery_codes_regenerate') }}">
+                                <div class="form-field">
+                                    <label for="regen-password">Aktuelles Passwort zur Bestaetigung</label>
+                                    <input id="regen-password" name="current_password" type="password" autocomplete="current-password" required>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-secondary">8 neue Codes erzeugen</button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="mfa-subaction">
+                            <h3>Authenticator-App deaktivieren</h3>
+                            {% if not canDisableTotp %}
+                                <p class="text-muted">
+                                    Fuer Ihre Rolle muss mindestens eine MFA-Methode aktiv bleiben. Registrieren Sie zuerst mindestens einen Passkey,
+                                    bevor Sie die Authenticator-App deaktivieren koennen.
+                                </p>
+                            {% endif %}
+                            <form method="post" action="{{ path('identity_security_totp_disable') }}" class="form-stack">
+                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_disable') }}">
+                                <div class="form-field">
+                                    <label for="disable-totp-password">Aktuelles Passwort zur Bestaetigung</label>
+                                    <input
+                                        id="disable-totp-password"
+                                        name="current_password"
+                                        type="password"
+                                        autocomplete="current-password"
+                                        required
+                                        {% if not canDisableTotp %}disabled{% endif %}
+                                    >
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-danger" {% if not canDisableTotp %}disabled{% endif %}>
+                                        Authenticator-App deaktivieren
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    {% endif %}
+                </section>
+
+                <section class="card" data-passkey-section>
+                    <div class="card-header">
+                        <div>
+                            <h2>WebAuthn Passkeys</h2>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Passkeys (z. B. Windows Hello, Touch ID, Face ID oder FIDO2-Sicherheitsschluessel) ermoeglichen eine passwortlose Anmeldung sowie die Bestaetigung als zweiter Faktor.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="form-stack" data-passkey-register-form>
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="passkey-label">Bezeichnung fuer den neuen Passkey</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Hilft Ihnen spaeter, registrierte Geraete und Sicherheitsschluessel eindeutig zuzuordnen.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <input
+                                    id="passkey-label"
+                                    type="text"
+                                    maxlength="100"
+                                    placeholder="z. B. Windows Hello oder YubiKey"
+                                    data-passkey-label-input
+                                >
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button
+                                type="button"
+                                class="btn {{ totpEnabled ? 'btn-primary' : 'btn-secondary' }}"
+                                data-passkey-register-btn
+                                data-options-url="{{ path('identity_security_passkeys_options') }}"
+                                data-verify-url="{{ path('identity_security_passkeys_verify') }}"
+                                data-csrf-token="{{ passkeyCsrfToken }}"
+                            >
+                                Neuen Passkey registrieren
+                            </button>
+                        </div>
+                        <div class="passkey-status" data-passkey-status role="status" aria-live="polite" hidden></div>
+                    </div>
+
+                    <div class="mfa-subaction">
+                        <h3>Registrierte Passkeys</h3>
+                        {% if passkeys is empty %}
+                            <p class="text-muted">Es sind noch keine Passkeys registriert.</p>
+                        {% else %}
+                            {% if not canDeleteSinglePasskey %}
+                                <p class="text-muted">
+                                    Der letzte Passkey kann fuer Ihre Rolle erst geloescht werden, wenn die Authenticator-App aktiv ist
+                                    oder ein weiterer Passkey registriert wurde.
+                                </p>
+                            {% endif %}
+                            <div class="table-wrap">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Bezeichnung</th>
+                                            <th>Erstellt</th>
+                                            <th>Zuletzt verwendet</th>
+                                            <th>Aktion</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for passkey in passkeys %}
+                                            <tr>
+                                                <td>{{ passkey.label }}</td>
+                                                <td>{{ passkey.createdAt|date('d.m.Y H:i') }}</td>
+                                                <td>
+                                                    {% if passkey.lastUsedAt %}
+                                                        {{ passkey.lastUsedAt|date('d.m.Y H:i') }}
+                                                    {% else %}
+                                                        <span class="text-muted">Noch nicht verwendet</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-danger"
+                                                        data-dialog-open="delete-passkey-{{ passkey.id }}"
+                                                        {% if not canDeleteSinglePasskey %}disabled{% endif %}
+                                                    >
+                                                        Entfernen
+                                                    </button>
+                                                    <dialog
+                                                        id="delete-passkey-{{ passkey.id }}"
+                                                        class="app-dialog"
+                                                        aria-labelledby="delete-passkey-title-{{ passkey.id }}"
+                                                    >
+                                                        <h3 id="delete-passkey-title-{{ passkey.id }}">Passkey entfernen?</h3>
+                                                        <p>
+                                                            Soll der Passkey <strong>{{ passkey.label }}</strong> dauerhaft aus Ihrem Konto entfernt werden?
+                                                        </p>
+                                                        <div class="form-actions">
+                                                            <form method="post" action="{{ path('identity_security_passkeys_delete', {id: passkey.id}) }}">
+                                                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_passkey_delete_' ~ passkey.id) }}">
+                                                                <button type="submit" class="btn btn-danger">Passkey entfernen</button>
+                                                            </form>
+                                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                                        </div>
+                                                    </dialog>
+                                                </td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% endif %}
+                    </div>
+                </section>
+            </section>
+
+            {% if not setupRequired %}
+                <section
+                    id="security-tab-credentials"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="security-tab-btn-credentials"
+                    hidden
+                >
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Eigenes Passwort aendern</h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Ersetzt Ihr bisheriges Login-Passwort sofort (mindestens {{ minPasswordLength }} Zeichen).
+                                </p>
+                            </div>
+                        </div>
+
+                        <form method="post" action="{{ path('identity_security_password_change') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_password_change') }}">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="change-pw-current">Aktuelles Passwort</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Bestaetigt Ihre Identitaet vor dem Aendern des Passworts.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="change-pw-current"
+                                            name="current_password"
+                                            type="password"
+                                            autocomplete="current-password"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="change-pw-new">Neues Passwort (mindestens {{ minPasswordLength }} Zeichen)</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Verwenden Sie ein eigenes, nur fuer diese Anwendung genutztes Passwort.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="change-pw-new"
+                                            name="new_password"
+                                            type="password"
+                                            autocomplete="new-password"
+                                            minlength="{{ minPasswordLength }}"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="change-pw-confirm">Neues Passwort bestaetigen</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Muss exakt mit dem neuen Passwort uebereinstimmen.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="change-pw-confirm"
+                                            name="confirm_new_password"
+                                            type="password"
+                                            autocomplete="new-password"
+                                            minlength="{{ minPasswordLength }}"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Passwort aendern</button>
+                            </div>
+                        </form>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Eigene E-Mail-Adresse aendern</h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Aktuelle Adresse: <strong>{{ user.email }}</strong>. Die neue E-Mail-Adresse dient sofort als Anmeldename und Empfaenger fuer Benachrichtigungen.
+                                </p>
+                            </div>
+                        </div>
+
+                        <form method="post" action="{{ path('identity_security_email_change') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change') }}">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="change-email-current-pw">Aktuelles Passwort zur Bestaetigung</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Schuetzt vor unbefugtem Aendern Ihrer Anmelde-Adresse.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="change-email-current-pw"
+                                            name="current_password"
+                                            type="password"
+                                            autocomplete="current-password"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="change-email-new">Neue E-Mail-Adresse</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Wird ab sofort fuer Login, Passwort-Reset und E-Mail-Hinweise verwendet.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="change-email-new"
+                                            name="new_email"
+                                            type="email"
+                                            autocomplete="email"
+                                            maxlength="180"
+                                            required
+                                            placeholder="name@einrichtung.de"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-secondary">E-Mail-Adresse aendern</button>
+                            </div>
+                        </form>
+                    </section>
+                </section>
+
+                <section
+                    id="security-tab-profile"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="security-tab-btn-profile"
+                    hidden
+                >
+                    {% include 'components/_avatar_upload_card.html.twig' with {
+                        title: 'Profilbild (1:1, optional)',
+                        description: 'Optionales quadratisches Profilbild fuer die Einrichtungs-Kiosk-Karten und das eigene Profil (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG; interaktiver 1:1-Zuschnitt im Browser, automatische Verkleinerung ab 2 MB und Speicherung als WebP).',
+                        displayName: user.displayName,
+                        initials: user.initials,
+                        hasAvatar: hasAvatar,
+                        avatarUrl: path('app_account_avatar', {userId: user.idString}),
+                        statusText: hasAvatar ? 'Aktuelles Profilbild aktiv' : 'Kein Profilbild hinterlegt (Initialen werden angezeigt)',
+                        inputId: 'security-avatar-file',
+                        inputLabel: 'Bilddatei auswaehlen (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO, SVG)',
+                        uploadAction: path('identity_security_avatar_upload'),
+                        uploadCsrfToken: csrf_token('identity_security_avatar_upload'),
+                        deleteAction: path('identity_security_avatar_delete'),
+                        deleteCsrfToken: csrf_token('identity_security_avatar_delete'),
                     } only %}
-                </div>
 
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">E-Mail-Einstellungen speichern</button>
-                </div>
-            </form>
-        </section>
-    {% endif %}
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Kiosk-PIN &amp; Gemerkte Geraete</h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Mit einer optionalen Kiosk-PIN melden Sie sich auf freigeschalteten Einrichtungs-Geraeten ausschliesslich fuer die Stempeluhr an (kein Zugriff auf Dienstplaene oder Einstellungen).
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                <span class="badge {{ hasKioskPin ? 'badge-success-soft' : 'badge-muted' }}">
+                                    {{ hasKioskPin ? 'Kiosk-PIN eingerichtet' : 'Keine Kiosk-PIN aktiv' }}
+                                </span>
+                                <span class="badge badge-muted">
+                                    Gemerkte Kiosk-Geraete: {{ kioskEnrollmentCount }}
+                                </span>
+                            </div>
+                        </div>
+
+                        {% if hasKioskPin and kioskPinUpdatedAt is not null %}
+                            <p class="text-muted">
+                                Zuletzt geaendert: {{ kioskPinUpdatedAt|date('d.m.Y H:i') }} UTC
+                            </p>
+                        {% endif %}
+
+                        <form method="post" action="{{ path('identity_security_kiosk_pin_save') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_save') }}">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="security-kiosk-pin">{{ hasKioskPin ? 'Neue Kiosk-PIN' : 'Kiosk-PIN festlegen' }} ({{ pinMinLength }}-{{ pinMaxLength }} Ziffern)</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Wird verschluesselt gespeichert und ersetzt eine bestehende Kiosk-PIN sofort.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="security-kiosk-pin"
+                                            name="kiosk_pin"
+                                            type="password"
+                                            inputmode="numeric"
+                                            pattern="[0-9]*"
+                                            minlength="{{ pinMinLength }}"
+                                            maxlength="{{ pinMaxLength }}"
+                                            autocomplete="new-password"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="security-kiosk-pin-confirm">Kiosk-PIN bestaetigen</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Verhindert Zahlendreher beim Festlegen der PIN.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="security-kiosk-pin-confirm"
+                                            name="kiosk_pin_confirm"
+                                            type="password"
+                                            inputmode="numeric"
+                                            pattern="[0-9]*"
+                                            minlength="{{ pinMinLength }}"
+                                            maxlength="{{ pinMaxLength }}"
+                                            autocomplete="new-password"
+                                            required
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">
+                                    {{ hasKioskPin ? 'Kiosk-PIN aendern' : 'Kiosk-PIN speichern' }}
+                                </button>
+                            </div>
+                        </form>
+
+                        {% if hasKioskPin or kioskEnrollmentCount > 0 %}
+                            <form method="post" action="{{ path('identity_security_kiosk_pin_delete') }}" class="mfa-subaction">
+                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_kiosk_pin_delete') }}">
+                                <button type="submit" class="btn btn-danger">
+                                    Kiosk-PIN loeschen &amp; alle Geraete widerrufen
+                                </button>
+                            </form>
+                        {% endif %}
+                    </section>
+                </section>
+
+                <section
+                    id="security-tab-notifications"
+                    class="section-tab-panel"
+                    role="tabpanel"
+                    aria-labelledby="security-tab-btn-notifications"
+                    hidden
+                >
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2 class="label-with-tip">
+                                    <span>E-Mail-Benachrichtigungen</span>
+                                    {% include '_partials/_info_tip.html.twig' with {
+                                        id: 'security-mail-preferences-overview',
+                                        label: 'Persoenliche E-Mail-Benachrichtigungen',
+                                        text: 'E-Mails werden nur zugestellt, wenn sowohl der E-Mail-Ausgang Ihrer Einrichtung bzw. Ihres Traegers den jeweiligen Ausloeser aktiviert hat als auch Ihre persoenliche Einstellung aktiv ist. In-App-Benachrichtigungen in der Glocke bleiben immer erhalten.'
+                                    } only %}
+                                </h2>
+                                <p class="text-muted">
+                                    Legen Sie fest, welche Benachrichtigungen zusaetzlich zur Glocke an Ihre E-Mail-Adresse (<code>{{ user.email }}</code>) gesendet werden duerfen.
+                                </p>
+                            </div>
+                        </div>
+
+                        {% if isFictionalLoginEmail %}
+                            <div class="banner banner-warning" role="status">
+                                <div>
+                                    Ihr Konto nutzt eine fiktive Traeger-Login-Adresse ohne Postfach. Benachrichtigungen erscheinen weiterhin in der Glocke.
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        <form method="post" action="{{ path('identity_security_mail_preferences') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_mail_preferences') }}">
+
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <span>Allgemeine Benachrichtigungen per E-Mail</span>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Sendet zusaetzliche E-Mails bei Tauschanfragen, Zeitanpassungen und offenen Zeitkorrekturen.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <label class="checkbox-field">
+                                            <input
+                                                type="checkbox"
+                                                name="receive_notification_emails"
+                                                value="1"
+                                                {% if mailPreferences.receiveNotificationEmails %}checked{% endif %}
+                                            >
+                                            <span>Benachrichtigungen per E-Mail (Tauschanfragen, Zeitanpassung, offene Zeitkorrekturen)</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <span>Entscheidungen zu Antraegen</span>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Informiert Sie per E-Mail, sobald Urlaubs-, Tausch-, Zeitanpassungs- oder Korrekturantraege genehmigt oder abgelehnt wurden.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <label class="checkbox-field">
+                                            <input
+                                                type="checkbox"
+                                                name="receive_request_decision_emails"
+                                                value="1"
+                                                {% if mailPreferences.receiveRequestDecisionEmails %}checked{% endif %}
+                                            >
+                                            <span>Entscheidungen zu Antraegen per E-Mail (Urlaub, Tausch, Zeitanpassung, Zeitkorrektur)</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <span>Aenderungen am eigenen Dienstplan</span>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Benachrichtigt Sie per E-Mail, wenn eine bereits freigegebene Schicht in Ihrem eigenen Plan geaendert wird.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <label class="checkbox-field">
+                                            <input
+                                                type="checkbox"
+                                                name="receive_own_schedule_change_emails"
+                                                value="1"
+                                                {% if mailPreferences.receiveOwnScheduleChangeEmails %}checked{% endif %}
+                                            >
+                                            <span>Hinweis bei Aenderung meines Dienstplans per E-Mail</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title label-with-tip">
+                                            <span>Freigegebener Wochendienstplan (Opt-In)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'security-mail-schedule-publish-optin',
+                                                label: 'Opt-In fuer freigegebenen Wochendienstplan',
+                                                text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Freigeben & Benachrichtigen" eine E-Mail mit Ihrem Dienstplan dieser Woche.'
+                                            } only %}
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Standardmaessig deaktiviert. Bei aktivem Opt-In erhalten Sie beim Veroeffentlichen einer Woche Ihren Dienstplan per 1-zu-1-E-Mail.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <label class="checkbox-field">
+                                            <input
+                                                type="checkbox"
+                                                name="receive_schedule_publish_email"
+                                                value="1"
+                                                {% if mailPreferences.receiveSchedulePublishEmail %}checked{% endif %}
+                                            >
+                                            <span>Freigegebenen Wochendienstplan per E-Mail erhalten ("Freigeben &amp; Benachrichtigen" - Opt-In)</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">E-Mail-Einstellungen speichern</button>
+                            </div>
+                        </form>
+                    </section>
+                </section>
+            {% endif %}
+        </div>
+    </div>
 {% endblock %}

@@ -32,25 +32,89 @@
             </p>
         </section>
     {% else %}
-        <nav class="automation-subnav" aria-label="Automatisierungs-Bereiche">
-            <a class="btn btn-secondary" href="#live-coverage">Live-Besetzungspruefung</a>
-            <a class="btn btn-secondary" href="#shift-types">Schichttypen ({{ hub.config.shiftTypes|length }})</a>
-            <a class="btn btn-secondary" href="#event-templates">Tagesereignis-Vorlagen ({{ hub.config.effectiveDayEventTemplates|length }})</a>
-            <a class="btn btn-secondary" href="#staffing-rules">Besetzungsregeln ({{ hub.config.staffingRules|length }})</a>
-            <a class="btn btn-secondary" href="#week-templates">Wochenvorlagen ({{ hub.config.weekTemplates|length }})</a>
-            <a class="btn btn-secondary" href="#recurring-patterns">Wiederkehrende Muster ({{ hub.config.recurringPatterns|length }})</a>
-            <a class="btn btn-secondary" href="#rolling-rotations">Rollende Dienste ({{ hub.config.rollingRotations|length }})</a>
-            <a class="btn btn-secondary" href="#fairness-policy">Fairness &amp; Ruhezeit</a>
-            <a class="btn btn-secondary" href="#employee-profiles">Mitarbeiter-Profile ({{ hub.config.employeeProfiles|length }})</a>
-            {% if hub.canApplyAutomation %}
-                <a class="btn btn-primary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer Vorschau</a>
-            {% endif %}
-        </nav>
+        <div class="section-tabs-root" data-section-tabs="automation-hub">
+            <div class="section-tabs" role="tablist" aria-label="Automatisierungs-Bereiche">
+                <button
+                    type="button"
+                    id="automation-tab-btn-coverage"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="true"
+                    aria-controls="automation-tab-coverage"
+                    data-tab-target="automation-tab-coverage"
+                    data-tab-key="abdeckung"
+                    tabindex="0"
+                >
+                    Live-Abdeckung
+                </button>
+                <button
+                    type="button"
+                    id="automation-tab-btn-shifts"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="automation-tab-shifts"
+                    data-tab-target="automation-tab-shifts"
+                    data-tab-key="schichten"
+                    tabindex="-1"
+                >
+                    <span>Schichten &amp; Ereignisse</span>
+                    <span class="section-tab-count">{{ hub.config.shiftTypes|length + hub.config.effectiveDayEventTemplates|length }}</span>
+                </button>
+                <button
+                    type="button"
+                    id="automation-tab-btn-rules"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="automation-tab-rules"
+                    data-tab-target="automation-tab-rules"
+                    data-tab-key="regeln"
+                    tabindex="-1"
+                >
+                    <span>Besetzungsregeln</span>
+                    <span class="section-tab-count">{{ hub.config.staffingRules|length }}</span>
+                </button>
+                <button
+                    type="button"
+                    id="automation-tab-btn-templates"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="automation-tab-templates"
+                    data-tab-target="automation-tab-templates"
+                    data-tab-key="vorlagen"
+                    tabindex="-1"
+                >
+                    <span>Vorlagen &amp; Rotationen</span>
+                    <span class="section-tab-count">{{ hub.config.weekTemplates|length + hub.config.recurringPatterns|length + hub.config.rollingRotations|length }}</span>
+                </button>
+                <button
+                    type="button"
+                    id="automation-tab-btn-fairness"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="automation-tab-fairness"
+                    data-tab-target="automation-tab-fairness"
+                    data-tab-key="fairness"
+                    tabindex="-1"
+                >
+                    <span>Fairness &amp; Profile</span>
+                    <span class="section-tab-count">{{ hub.config.employeeProfiles|length }}</span>
+                </button>
+            </div>
 
-        {# ----------------------------------------------------------------- #}
-        {# 0. Live-Besetzungspruefung                                        #}
-        {# ----------------------------------------------------------------- #}
-        <section id="live-coverage" class="card">
+            <section
+                id="automation-tab-coverage"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="automation-tab-btn-coverage"
+            >
+                {# ----------------------------------------------------------------- #}
+                {# 0. Live-Besetzungspruefung                                        #}
+                {# ----------------------------------------------------------------- #}
+                <section id="live-coverage" class="card">
             <div class="card-header">
                 <div>
                     <h2>Live-Besetzungspruefung (KW {{ hub.previewWeek }} / {{ hub.facility.planningYear }})</h2>
@@ -120,15 +184,23 @@
                 </div>
             {% else %}
                 <p class="text-muted">
-                    Noch keine aktiven Besetzungsregeln konfiguriert. Legen Sie unten eigene Regeln an oder laden Sie das Kita/Hort Standard-Regelwerk.
+                    Noch keine aktiven Besetzungsregeln konfiguriert. Legen Sie im Reiter "Besetzungsregeln" eigene Regeln an oder laden Sie das Kita/Hort Standard-Regelwerk.
                 </p>
             {% endif %}
-        </section>
+                </section>
+            </section>
 
-        {# ----------------------------------------------------------------- #}
-        {# 1. Einrichtungs-Schichttypen                                      #}
-        {# ----------------------------------------------------------------- #}
-        <section id="shift-types" class="card">
+            <section
+                id="automation-tab-shifts"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="automation-tab-btn-shifts"
+                hidden
+            >
+                {# ----------------------------------------------------------------- #}
+                {# 1. Einrichtungs-Schichttypen                                      #}
+                {# ----------------------------------------------------------------- #}
+                <section id="shift-types" class="card">
             <div class="card-header">
                 <div>
                     <h2>1. Einrichtungs-Schichttypen</h2>
@@ -377,12 +449,20 @@
             {% else %}
                 <p class="text-muted">Nur einrichtungsweite Planer und Leitung koennen Tagesereignis-Vorlagen verwalten.</p>
             {% endif %}
-        </section>
+                </section>
+            </section>
 
-        {# ----------------------------------------------------------------- #}
-        {# 2. Besetzungsregeln                                               #}
-        {# ----------------------------------------------------------------- #}
-        <section id="staffing-rules" class="card">
+            <section
+                id="automation-tab-rules"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="automation-tab-btn-rules"
+                hidden
+            >
+                {# ----------------------------------------------------------------- #}
+                {# 2. Besetzungsregeln                                               #}
+                {# ----------------------------------------------------------------- #}
+                <section id="staffing-rules" class="card">
             <div class="card-header">
                 <div>
                     <h2>2. Besetzungsregeln (Mindest-, Ideal- und Hoechstbesetzung)</h2>
@@ -656,12 +736,20 @@
                     </form>
                 </div>
             {% endif %}
-        </section>
+                </section>
+            </section>
 
-        {# ----------------------------------------------------------------- #}
-        {# 3. Wochenvorlagen                                                 #}
-        {# ----------------------------------------------------------------- #}
-        <section id="week-templates" class="card">
+            <section
+                id="automation-tab-templates"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="automation-tab-btn-templates"
+                hidden
+            >
+                {# ----------------------------------------------------------------- #}
+                {# 3. Wochenvorlagen                                                 #}
+                {# ----------------------------------------------------------------- #}
+                <section id="week-templates" class="card">
             <div class="card-header">
                 <div>
                     <h2>3. Wochenvorlagen</h2>
@@ -1118,22 +1206,30 @@
                     </form>
                 </div>
             {% endif %}
-        </section>
+                </section>
+            </section>
 
-        {# ----------------------------------------------------------------- #}
-        {# 6. Fairness- & Ruhezeit-Regeln (Auto-Scheduler)                   #}
-        {# ----------------------------------------------------------------- #}
-        {% set policy = hub.config.effectiveFairnessPolicy %}
-        <section id="fairness-policy" class="card">
-            <div class="card-header">
-                <div>
-                    <h2>6. Fairness- &amp; Ruhezeit-Regeln (Auto-Planer)</h2>
-                    <p class="text-muted">Einrichtungsweite Vorgaben fuer gerechte Spaetdienst-Verteilung, rollierende Freitags-Fairness sowie ArbZG/JArbSchG-Schutzgrenzen.</p>
-                </div>
-                {% if hub.canApplyAutomation %}
-                    <a class="btn btn-primary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer oeffnen</a>
-                {% endif %}
-            </div>
+            <section
+                id="automation-tab-fairness"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="automation-tab-btn-fairness"
+                hidden
+            >
+                {# ----------------------------------------------------------------- #}
+                {# 6. Fairness- & Ruhezeit-Regeln (Auto-Scheduler)                   #}
+                {# ----------------------------------------------------------------- #}
+                {% set policy = hub.config.effectiveFairnessPolicy %}
+                <section id="fairness-policy" class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>6. Fairness- &amp; Ruhezeit-Regeln (Auto-Planer)</h2>
+                            <p class="text-muted">Einrichtungsweite Vorgaben fuer gerechte Spaetdienst-Verteilung, rollierende Freitags-Fairness sowie ArbZG/JArbSchG-Schutzgrenzen.</p>
+                        </div>
+                        {% if hub.canApplyAutomation %}
+                            <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: facilityId, week: hub.previewWeek}) }}">Auto-Planer oeffnen</a>
+                        {% endif %}
+                    </div>
 
             {% if hub.canManageFacilityRules %}
                 <form method="post" action="{{ path('app_automation_fairness_policy_save', {facilityId: facilityId}) }}" class="form-stack">
@@ -1445,6 +1541,8 @@
                     </form>
                 </div>
             {% endif %}
-        </section>
+                </section>
+            </section>
+        </div>
     {% endif %}
 {% endblock %}
