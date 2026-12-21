@@ -16,7 +16,7 @@
     {% set showCountersCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 6) or hasOwnRow %}
 
     <div
-        class="schedule-page"
+        class="schedule-page{% if not schedule.canEditAny %} schedule-page-readonly{% endif %}"
         data-schedule-matrix
         data-facility-id="{{ schedule.facilityId }}"
         data-year="{{ schedule.year }}"
@@ -40,12 +40,14 @@
         data-day-event-templates="{{ schedule.dayEventTemplates|json_encode }}"
         data-areas="{{ schedule.areas|json_encode }}"
     >
-        <section class="page-header">
-            <div>
-                <h1>Wochenplan: {{ schedule.facilityName }}</h1>
-                <p class="text-muted">
-                    KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
-                </p>
+        <section class="page-header schedule-page-header">
+            <div class="schedule-header-main">
+                <div class="schedule-header-title-row">
+                    <h1>Wochenplan: {{ schedule.facilityName }}</h1>
+                    <span class="schedule-header-kw tabular-nums">
+                        KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
+                    </span>
+                </div>
                 {% if schedule.canEditAny or schedule.hasSensitiveAccess %}
                     <div class="schedule-publication-bar">
                         <span
@@ -56,17 +58,17 @@
                             {{ schedule.publicationStatus.label }}{% if schedule.publicationStatus.value == 'published' and schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
                         </span>
                         {% if schedule.unpublishedCellCount > 0 %}
-                            <span class="text-muted" data-unpublished-cell-count>
+                            <span class="text-muted schedule-unpublished-summary tabular-nums" data-unpublished-cell-count>
                                 {{ schedule.unpublishedCellCount }} unveroeffentlichte Zelle(n) markiert
                             </span>
                         {% else %}
-                            <span class="text-muted" data-unpublished-cell-count hidden></span>
+                            <span class="text-muted schedule-unpublished-summary tabular-nums" data-unpublished-cell-count hidden></span>
                         {% endif %}
                     </div>
                 {% endif %}
             </div>
             {% if schedule.canEditAny or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
-                <div class="card-actions">
+                <div class="card-actions schedule-header-actions no-print">
                     {% if schedule.canEditAny %}
                         <a class="btn btn-secondary" href="{{ path('app_schedule_releases', {facilityId: schedule.facilityId, year: schedule.year}) }}">Freigabe-Uebersicht</a>
                     {% endif %}
@@ -90,7 +92,7 @@
                 </p>
             </section>
         {% else %}
-            <section class="schedule-toolbar" aria-label="Wochenplan-Steuerung">
+            <section class="schedule-toolbar no-print" aria-label="Wochenplan-Steuerung">
                 <div class="schedule-toolbar-nav-row">
                     <div class="schedule-toolbar-group">
                     <a
@@ -213,7 +215,7 @@
                 {% if schedule.canEditAny %}
                     <div class="schedule-toolbar-row schedule-save-release-row" data-toolbar-save-release-row role="group" aria-label="Speichern und Freigeben">
                         <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
-                        <button type="button" class="btn btn-secondary" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
+                        <button type="button" class="btn btn-secondary schedule-publish-btn" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
                         <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
                         <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
                     </div>

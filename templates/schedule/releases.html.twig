@@ -9,14 +9,16 @@
         data-active-filter="{{ activeFilter }}"
         data-year="{{ overview.year }}"
     >
-        <section class="page-header">
-            <div>
-                <h1>Freigabe-Uebersicht: {{ overview.facilityName }}</h1>
-                <p class="text-muted">
-                    Kalenderjahr {{ overview.year }} ({{ overview.weeksInYear }} Kalenderwochen)
-                </p>
+        <section class="page-header release-page-header">
+            <div class="release-header-main">
+                <div class="release-header-title-row">
+                    <h1>Freigabe-Uebersicht: {{ overview.facilityName }}</h1>
+                    <span class="schedule-header-kw tabular-nums">
+                        Kalenderjahr {{ overview.year }} ({{ overview.weeksInYear }} Kalenderwochen)
+                    </span>
+                </div>
             </div>
-            <div class="card-actions">
+            <div class="card-actions no-print">
                 <a class="btn btn-secondary" href="{{ path('app_schedule_index', {facilityId: overview.facilityId, year: overview.year}) }}">Zum Wochenplan</a>
                 {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                     <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
@@ -113,33 +115,6 @@
                 <input type="hidden" name="_token" value="{{ csrf_token(bulkPublishCsrfTokenId) }}">
                 <input type="hidden" name="year" value="{{ overview.year }}">
 
-                <section class="card release-bulk-bar" aria-label="Sammel-Freigabe">
-                    <div class="release-bulk-bar-left">
-                        <button
-                            type="button"
-                            class="btn btn-secondary"
-                            data-release-select-open
-                            {% if overview.openCount == 0 %}disabled{% endif %}
-                        >Alle offenen auswaehlen</button>
-                        <button
-                            type="button"
-                            class="btn btn-secondary"
-                            data-release-clear-selection
-                            disabled
-                        >Auswahl aufheben</button>
-                        <span class="badge" data-release-selected-count>0 Wochen ausgewaehlt</span>
-                    </div>
-                    <div class="release-bulk-bar-right">
-                        <span class="badge badge-muted">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
-                        <button
-                            type="button"
-                            class="btn btn-primary"
-                            data-release-bulk-open
-                            disabled
-                        >Ausgewaehlte Wochen freigeben &amp; benachrichtigen</button>
-                    </div>
-                </section>
-
                 <div class="card empty-state" data-release-filter-empty hidden>
                     <h2>Keine Wochen fuer diesen Filter</h2>
                     <p class="text-muted">Fuer die aktuelle Filterauswahl liegen im Jahr {{ overview.year }} keine Kalenderwochen vor.</p>
@@ -163,7 +138,7 @@
                         >
                             <header class="release-month-header">
                                 <h2>{{ monthGroup.monthName }} {{ overview.year }}</h2>
-                                <span class="text-muted">{{ monthGroup.weeks|length }} KW</span>
+                                <span class="release-month-count tabular-nums">{{ monthGroup.weeks|length }} KW</span>
                             </header>
                             <div class="release-weeks-grid">
                                 {% for item in monthGroup.weeks %}
@@ -261,6 +236,33 @@
                         </section>
                     {% endfor %}
                 </div>
+
+                <section class="card release-bulk-bar no-print" data-release-bulk-bar aria-label="Sammel-Freigabe">
+                    <div class="release-bulk-bar-left">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-release-select-open
+                            {% if overview.openCount == 0 %}disabled{% endif %}
+                        >Alle offenen auswaehlen</button>
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-release-clear-selection
+                            disabled
+                        >Auswahl aufheben</button>
+                        <span class="badge release-selected-count tabular-nums" data-release-selected-count>0 Wochen ausgewaehlt</span>
+                    </div>
+                    <div class="release-bulk-bar-right">
+                        <span class="badge badge-muted">{{ overview.schedulePublishEmailScope.publishBadgeHint }}</span>
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            data-release-bulk-open
+                            disabled
+                        >Ausgewaehlte Wochen freigeben &amp; benachrichtigen</button>
+                    </div>
+                </section>
 
                 <dialog
                     id="release-bulk-confirm-dialog"

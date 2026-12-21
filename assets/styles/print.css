@@ -319,8 +319,11 @@
     background-color: #ffffff;
   }
 
-  .table-wrap {
+  .table-wrap,
+  .schedule-matrix-scroll,
+  .ar-capacity-scroll {
     overflow: visible;
+    max-height: none;
   }
 
   .report-table {
@@ -360,5 +363,13 @@
   .report-link {
     color: #000000;
     text-decoration: none;
+  }
+
+  .schedule-sticky-col,
+  .schedule-table thead th,
+  .release-bulk-bar,
+  .ar-capacity-kw-col {
+    position: static;
+    box-shadow: none;
   }
 }

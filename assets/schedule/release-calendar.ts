@@ -19,6 +19,7 @@ export function initReleaseCalendar(root: HTMLElement): void {
   const selectOpenBtn = root.querySelector<HTMLButtonElement>('[data-release-select-open]');
   const clearSelectionBtn = root.querySelector<HTMLButtonElement>('[data-release-clear-selection]');
   const selectedCountBadge = root.querySelector<HTMLElement>('[data-release-selected-count]');
+  const bulkBar = root.querySelector<HTMLElement>('[data-release-bulk-bar]');
   const bulkOpenBtn = root.querySelector<HTMLButtonElement>('[data-release-bulk-open]');
   const emptyFilterNotice = root.querySelector<HTMLElement>('[data-release-filter-empty]');
   const confirmDialogElement = root.querySelector<HTMLElement>('[data-release-confirm-dialog]');
@@ -104,6 +105,10 @@ export function initReleaseCalendar(root: HTMLElement): void {
 
     if (clearSelectionBtn) {
       clearSelectionBtn.disabled = count === 0;
+    }
+
+    if (bulkBar) {
+      bulkBar.classList.toggle('has-selection', count > 0);
     }
 
     for (const card of weekCards) {

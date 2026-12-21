@@ -25,6 +25,7 @@
             <a
                 class="ar-tab{% if hub.activeTab == 'requests' %} ar-tab-active{% endif %}"
                 href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'requests'}) }}"
+                {% if hub.activeTab == 'requests' %}aria-current="page"{% endif %}
             >
                 Antraege stellen &amp; Freie Zeitraeume
             </a>
@@ -34,10 +35,11 @@
             <a
                 class="ar-tab{% if hub.activeTab == 'approvals' %} ar-tab-active{% endif %}"
                 href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'approvals'}) }}"
+                {% if hub.activeTab == 'approvals' %}aria-current="page"{% endif %}
             >
                 Genehmigungen
                 {% if pendingTotal > 0 %}
-                    <span class="badge badge-warning">{{ pendingTotal }}</span>
+                    <span class="badge badge-warning tabular-nums">{{ pendingTotal }}</span>
                 {% endif %}
             </a>
         {% endif %}
@@ -45,12 +47,14 @@
             <a
                 class="ar-tab{% if hub.activeTab == 'quotas' %} ar-tab-active{% endif %}"
                 href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'quotas'}) }}"
+                {% if hub.activeTab == 'quotas' %}aria-current="page"{% endif %}
             >
                 Kontingente &amp; Ferien
             </a>
             <a
                 class="ar-tab{% if hub.activeTab == 'sick_leave' %} ar-tab-active{% endif %}"
                 href="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId, tab: 'sick_leave'}) }}"
+                {% if hub.activeTab == 'sick_leave' %}aria-current="page"{% endif %}
             >
                 Krankmeldung (Zeitraum)
             </a>
@@ -59,7 +63,7 @@
 
     {% if hub.activeTab == 'requests' and hub.canSubmitOwn %}
         {% if hub.ownSummary is not null %}
-                <section class="card" aria-labelledby="ar-own-balances-title">
+                <section class="card ar-balances-card" aria-labelledby="ar-own-balances-title">
                     <div class="card-header">
                         <h2 id="ar-own-balances-title">Ihre aktuellen Konten ({{ hub.ownSummary.staffDisplayName }})</h2>
                         {% if hub.ownSummary.areaName %}
@@ -67,21 +71,33 @@
                         {% endif %}
                     </div>
                     <dl class="ar-balance-grid">
-                        <div class="ar-balance-tile">
+                        <div class="ar-balance-tile ar-balance-tile-leave">
                             <dt>Resturlaub</dt>
-                            <dd>{{ hub.ownSummary.remainingLeaveDays|number_format(2, ',', '.') }} Tage</dd>
+                            <dd>
+                                <span class="ar-balance-value">{{ hub.ownSummary.remainingLeaveDays|number_format(2, ',', '.') }}</span>
+                                <span class="ar-balance-unit">Tage</span>
+                            </dd>
                         </div>
-                        <div class="ar-balance-tile">
+                        <div class="ar-balance-tile ar-balance-tile-azv">
                             <dt>Rest-AZV</dt>
-                            <dd>{{ hub.ownSummary.remainingAzvDays|number_format(2, ',', '.') }} Tage</dd>
+                            <dd>
+                                <span class="ar-balance-value">{{ hub.ownSummary.remainingAzvDays|number_format(2, ',', '.') }}</span>
+                                <span class="ar-balance-unit">Tage</span>
+                            </dd>
                         </div>
-                        <div class="ar-balance-tile">
+                        <div class="ar-balance-tile ar-balance-tile-rt">
                             <dt>Rest-Regenerationstage (RT)</dt>
-                            <dd>{{ hub.ownSummary.remainingRegenerationDays|number_format(2, ',', '.') }} Tage</dd>
+                            <dd>
+                                <span class="ar-balance-value">{{ hub.ownSummary.remainingRegenerationDays|number_format(2, ',', '.') }}</span>
+                                <span class="ar-balance-unit">Tage</span>
+                            </dd>
                         </div>
-                        <div class="ar-balance-tile">
+                        <div class="ar-balance-tile ar-balance-tile-overtime">
                             <dt>Ueberstunden-Saldo</dt>
-                            <dd>{{ hub.ownSummary.overtimeBalanceFormatted }} h</dd>
+                            <dd>
+                                <span class="ar-balance-value">{{ hub.ownSummary.overtimeBalanceFormatted }}</span>
+                                <span class="ar-balance-unit">h</span>
+                            </dd>
                         </div>
                     </dl>
                 </section>
@@ -198,15 +214,15 @@
                 </section>
             </div>
 
-            <section class="card" aria-labelledby="ar-capacity-title">
-                <div class="card-header">
-                    <div>
+            <section class="card ar-capacity-card" aria-labelledby="ar-capacity-title">
+                <div class="card-header ar-capacity-header">
+                    <div class="ar-capacity-header-main">
                         <h2 id="ar-capacity-title">Freie Kapazitaeten (Datenschutzkonforme Uebersicht)</h2>
-                        <p class="text-muted">
+                        <p class="text-muted ar-capacity-subtitle tabular-nums">
                             {{ hub.capacityRangeLabel }} - Es werden ausschliesslich freie Plaetze ohne fremde Namen oder Abwesenheitsgruende angezeigt.
                         </p>
                     </div>
-                    <form method="get" action="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId}) }}" class="inline-form">
+                    <form method="get" action="{{ path('app_absence_requests_hub', {facilityId: hub.facilityId}) }}" class="inline-form ar-capacity-filter">
                         <input type="hidden" name="tab" value="requests">
                         <label class="sr-only" for="ar-capacity-month">Monat auswaehlen</label>
                         <input
@@ -222,7 +238,7 @@
                     </form>
                 </div>
 
-                <div class="ar-capacity-legend">
+                <div class="ar-capacity-legend" aria-label="Ampel-Legende">
                     <span class="ar-cap-pill ar-cap-open">Frei</span>
                     <span class="ar-cap-pill ar-cap-tight">Knapp (1 Platz frei)</span>
                     <span class="ar-cap-pill ar-cap-full">Belegt (Anfrage mit Hinweis moeglich)</span>
@@ -232,18 +248,73 @@
                 {% if hub.capacityCalendar is empty %}
                     <p class="text-muted">Keine Werktage im ausgewaehlten Zeitraum.</p>
                 {% else %}
-                    <div class="ar-capacity-grid">
-                        {% for day in hub.capacityCalendar %}
-                            <div class="ar-capacity-day ar-cap-{{ day.status }}" data-capacity-date="{{ day.date }}">
-                                <div class="ar-capacity-day-head">
-                                    <strong>{{ day.weekdayShort }} {{ day.dateLabel }}</strong>
-                                    {% if day.activeRuleName %}
-                                        <span class="ar-capacity-rule">{{ day.activeRuleName }}</span>
-                                    {% endif %}
-                                </div>
-                                <div class="ar-capacity-label">{{ day.availabilityLabel }}</div>
-                            </div>
-                        {% endfor %}
+                    {% set capacityWeeks = {} %}
+                    {% set capacityHasWeekend = false %}
+                    {% for day in hub.capacityCalendar %}
+                        {% set wkKey = 'w_' ~ day.date|date('o') ~ '_' ~ day.date|date('W') %}
+                        {% set dow = day.date|date('N') %}
+                        {% if dow > 5 %}
+                            {% set capacityHasWeekend = true %}
+                        {% endif %}
+                        {% set existingWeek = capacityWeeks[wkKey] ?? {
+                            kw: day.date|date('W'),
+                            year: day.date|date('o'),
+                            firstLabel: day.dateLabel,
+                            lastLabel: day.dateLabel,
+                            days: {}
+                        } %}
+                        {% set dayKey = 'd' ~ dow %}
+                        {% set updatedDays = existingWeek.days|merge({(dayKey): day}) %}
+                        {% set capacityWeeks = capacityWeeks|merge({
+                            (wkKey): existingWeek|merge({
+                                lastLabel: day.dateLabel,
+                                days: updatedDays
+                            })
+                        }) %}
+                    {% endfor %}
+                    {% set capacityCols = capacityHasWeekend
+                        ? [{num: 1, label: 'Mo', isWeekend: false}, {num: 2, label: 'Di', isWeekend: false}, {num: 3, label: 'Mi', isWeekend: false}, {num: 4, label: 'Do', isWeekend: false}, {num: 5, label: 'Fr', isWeekend: false}, {num: 6, label: 'Sa', isWeekend: true}, {num: 7, label: 'So', isWeekend: true}]
+                        : [{num: 1, label: 'Mo', isWeekend: false}, {num: 2, label: 'Di', isWeekend: false}, {num: 3, label: 'Mi', isWeekend: false}, {num: 4, label: 'Do', isWeekend: false}, {num: 5, label: 'Fr', isWeekend: false}]
+                    %}
+                    <div class="ar-capacity-scroll">
+                        <table class="ar-capacity-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col" class="ar-capacity-kw-col">Kalenderwoche</th>
+                                    {% for col in capacityCols %}
+                                        <th scope="col" class="{% if col.isWeekend %}ar-capacity-weekend-col{% endif %}">{{ col.label }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for week in capacityWeeks %}
+                                    <tr>
+                                        <th scope="row" class="ar-capacity-kw-col">
+                                            <span class="ar-capacity-kw-label tabular-nums">KW {{ week.kw }}</span>
+                                            <span class="ar-capacity-kw-range tabular-nums">{{ week.firstLabel }}{% if week.firstLabel != week.lastLabel %} - {{ week.lastLabel }}{% endif %}</span>
+                                        </th>
+                                        {% for col in capacityCols %}
+                                            {% set day = week.days['d' ~ col.num] ?? null %}
+                                            <td class="ar-capacity-cell{% if col.isWeekend %} ar-capacity-weekend-col{% endif %}">
+                                                {% if day is not null %}
+                                                    <div class="ar-capacity-day ar-cap-{{ day.status }}" data-capacity-date="{{ day.date }}">
+                                                        <div class="ar-capacity-day-head">
+                                                            <strong class="ar-capacity-day-date">{{ day.weekdayShort }} {{ day.dateLabel }}</strong>
+                                                            {% if day.activeRuleName %}
+                                                                <span class="ar-capacity-rule">{{ day.activeRuleName }}</span>
+                                                            {% endif %}
+                                                        </div>
+                                                        <div class="ar-capacity-label">{{ day.availabilityLabel }}</div>
+                                                    </div>
+                                                {% else %}
+                                                    <div class="ar-capacity-day-empty" aria-hidden="true">-</div>
+                                                {% endif %}
+                                            </td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                 {% endif %}
             </section>
@@ -270,10 +341,10 @@
                                         <td data-label="Art">
                                             <strong>{{ item.type.label }}</strong>
                                             {% if item.hourlyWindow %}
-                                                <div class="text-muted">{{ item.hourlyWindow }}</div>
+                                                <div class="text-muted tabular-nums">{{ item.hourlyWindow }}</div>
                                             {% endif %}
                                         </td>
-                                        <td data-label="Zeitraum">{{ item.dateRangeLabel }}</td>
+                                        <td data-label="Zeitraum" class="tabular-nums">{{ item.dateRangeLabel }}</td>
                                         <td data-label="Status">
                                             {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : (item.status.value == 'pending' ? 'badge-warning' : 'badge-muted')) %}
                                             <span class="badge {{ stClass }}">{{ item.status.label }}</span>
@@ -332,9 +403,9 @@
                                 <tbody>
                                     {% for tc in hub.ownTimeCorrectionRequests %}
                                         <tr>
-                                            <td data-label="Datum">{{ tc.workDateLabel }}</td>
-                                            <td data-label="Beantragte Zeit"><strong>{{ tc.proposedTimeRange }}</strong></td>
-                                            <td data-label="Pause">{{ tc.proposedBreakMinutes }} min</td>
+                                            <td data-label="Datum" class="tabular-nums">{{ tc.workDateLabel }}</td>
+                                            <td data-label="Beantragte Zeit" class="tabular-nums"><strong>{{ tc.proposedTimeRange }}</strong></td>
+                                            <td data-label="Pause" class="tabular-nums">{{ tc.proposedBreakMinutes }} min</td>
                                             <td data-label="Begruendung">{{ tc.reason }}</td>
                                             <td data-label="Status">
                                                 {% set tcClass = tc.status.value == 'approved' ? 'badge-success-soft' : (tc.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
@@ -374,14 +445,14 @@
                             {% for item in hub.pendingAbsenceRequests %}
                                 <article class="ar-queue-item{% if item.quotaExceededAtSubmission %} ar-queue-item-warning{% endif %}">
                                     <div class="ar-queue-head">
-                                        <div>
+                                        <div class="ar-queue-title-group">
                                             <strong>{{ item.staffDisplayName }}</strong>
                                             {% if item.areaName %}
                                                 <span class="badge">{{ item.areaName }}</span>
                                             {% endif %}
-                                            <span class="badge">{{ item.type.label }}</span>
+                                            <span class="badge badge-muted">{{ item.type.label }}</span>
                                         </div>
-                                        <span class="text-muted">Eingereicht am {{ item.createdAtLabel }}</span>
+                                        <span class="text-muted ar-queue-submitted tabular-nums">Eingereicht am {{ item.createdAtLabel }}</span>
                                     </div>
 
                                     <div class="ar-queue-meta">
@@ -392,7 +463,7 @@
                                     </div>
 
                                     {% if item.employeeNote %}
-                                        <p class="text-muted"><strong>Hinweis:</strong> {{ item.employeeNote }}</p>
+                                        <p class="text-muted ar-queue-note"><strong>Hinweis:</strong> {{ item.employeeNote }}</p>
                                     {% endif %}
 
                                     {% if item.quotaExceededAtSubmission %}
@@ -402,7 +473,7 @@
                                         </div>
                                     {% endif %}
 
-                                    <div class="form-actions">
+                                    <div class="form-actions ar-queue-actions">
                                         <form method="post" action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('absence_request_decide_' ~ item.id) }}">
                                             <input type="hidden" name="decision" value="approve">
@@ -439,14 +510,14 @@
                             {% for tc in hub.pendingTimeCorrectionRequests %}
                                 <article class="ar-queue-item">
                                     <div class="ar-queue-head">
-                                        <div>
+                                        <div class="ar-queue-title-group">
                                             <strong>{{ tc.staffDisplayName }}</strong>
                                             {% if tc.areaName %}
                                                 <span class="badge">{{ tc.areaName }}</span>
                                             {% endif %}
-                                            <span class="badge">Arbeitszeitkorrektur</span>
+                                            <span class="badge badge-muted">Arbeitszeitkorrektur</span>
                                         </div>
-                                        <span class="text-muted">Eingereicht am {{ tc.createdAtLabel }}</span>
+                                        <span class="text-muted ar-queue-submitted tabular-nums">Eingereicht am {{ tc.createdAtLabel }}</span>
                                     </div>
 
                                     <div class="ar-queue-meta">
@@ -454,9 +525,9 @@
                                         <strong>Beantragt:</strong> {{ tc.proposedTimeRange }} (Pause: {{ tc.proposedBreakMinutes }} min)
                                     </div>
 
-                                    <p class="text-muted"><strong>Begruendung:</strong> {{ tc.reason }}</p>
+                                    <p class="text-muted ar-queue-note"><strong>Begruendung:</strong> {{ tc.reason }}</p>
 
-                                    <div class="form-actions">
+                                    <div class="form-actions ar-queue-actions">
                                         <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}">
                                             <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
                                             <input type="hidden" name="decision" value="approve">
@@ -498,8 +569,8 @@
                                 {% for item in hub.decidedAbsenceRequests %}
                                     <tr>
                                         <td>{{ item.staffDisplayName }}</td>
-                                        <td>{{ item.type.label }}{% if item.hourlyWindow %} ({{ item.hourlyWindow }}){% endif %}</td>
-                                        <td>{{ item.dateRangeLabel }}</td>
+                                        <td>{{ item.type.label }}{% if item.hourlyWindow %} <span class="tabular-nums">({{ item.hourlyWindow }})</span>{% endif %}</td>
+                                        <td class="tabular-nums">{{ item.dateRangeLabel }}</td>
                                         <td>
                                             {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-muted') %}
                                             <span class="badge {{ stClass }}">{{ item.status.label }}</span>
@@ -589,8 +660,8 @@
                                     {% for rule in hub.quotaRules %}
                                         <tr>
                                             <td><strong>{{ rule.name }}</strong></td>
-                                            <td>{{ rule.periodLabel }}</td>
-                                            <td>max. {{ rule.maxPerArea }} / Bereich, max. {{ rule.maxPerFacility }} / Haus</td>
+                                            <td class="tabular-nums">{{ rule.periodLabel }}</td>
+                                            <td class="tabular-nums">max. {{ rule.maxPerArea }} / Bereich, max. {{ rule.maxPerFacility }} / Haus</td>
                                             <td>
                                                 {% if rule.isActive %}
                                                     <span class="badge badge-success-soft">Aktiv</span>
@@ -698,7 +769,7 @@
                                     <tr>
                                         <td>{{ sick.staffDisplayName }}</td>
                                         <td><span class="badge badge-danger-soft">{{ sick.sickLeaveType.label }}</span></td>
-                                        <td>{{ sick.dateRangeLabel }}</td>
+                                        <td class="tabular-nums">{{ sick.dateRangeLabel }}</td>
                                         <td>{{ sick.note ?? '-' }}</td>
                                     </tr>
                                 {% endfor %}
