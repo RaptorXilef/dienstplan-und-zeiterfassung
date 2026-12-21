@@ -21,11 +21,6 @@
         </div>
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: facilityId,
-        active_tab: 'my_events',
-    } only %}
-
     {% if not view.workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Arbeitsbereich fuer {{ view.year }} geladen</h2>

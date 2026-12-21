@@ -22,11 +22,6 @@
             </div>
         </section>
 
-        {% include '_partials/_facility_subnav.html.twig' with {
-            facility_id: report.facilityId,
-            active_tab: 'reports',
-        } only %}
-
         {% if not report.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>

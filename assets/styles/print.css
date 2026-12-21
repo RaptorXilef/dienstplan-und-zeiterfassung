@@ -273,6 +273,10 @@
   }
 
   .app-header,
+  .app-sidebar,
+  .app-topbar,
+  .app-sidebar-backdrop,
+  .app-popover,
   .app-footer,
   .no-print,
   .flash,

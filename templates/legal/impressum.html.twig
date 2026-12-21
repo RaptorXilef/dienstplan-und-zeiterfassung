@@ -2,6 +2,12 @@
 
 {% block title %}Impressum - Dienstplan &amp; Zeiterfassung{% endblock %}
 
+{% block app_chrome %}
+    {% if kioskFacilityId is null %}
+        {{ parent() }}
+    {% endif %}
+{% endblock %}
+
 {% block header %}
     {% if kioskFacilityId is not null %}
         <header class="app-header">

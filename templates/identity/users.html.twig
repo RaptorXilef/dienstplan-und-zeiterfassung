@@ -15,13 +15,6 @@
         {% endif %}
     </section>
 
-    {% if selectedFacilitySummary %}
-        {% include '_partials/_facility_subnav.html.twig' with {
-            facility_id: selectedFacilitySummary.id.toString,
-            active_tab: 'accounts',
-        } only %}
-    {% endif %}
-
     <section class="card">
         <h2>Neues Benutzerkonto anlegen</h2>
         <form method="post" action="{{ path('app_identity_users_create') }}" class="form-stack" data-account-form>

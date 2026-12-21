@@ -11,11 +11,6 @@
         <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: facility.id.toString,
-        active_tab: 'staff',
-    } only %}
-
     <section class="card" data-staff-form data-planning-year="{{ facility.planningYear }}">
         {% if error %}
             <div class="flash flash-error" role="alert">{{ error }}</div>

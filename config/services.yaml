@@ -22,6 +22,10 @@ services:
             - '../src/SharedKernel/Domain/ScheduleCodeCatalog.php'
             - '../src/SharedKernel/Domain/ScheduleCodeDefinition.php'
             - '../src/SharedKernel/Domain/Security/ExportPasswordResolution.php'
+            - '../src/SharedKernel/Infrastructure/Twig/Navigation/AppShellNavigation.php'
+            - '../src/SharedKernel/Infrastructure/Twig/Navigation/FacilitySwitcherItem.php'
+            - '../src/SharedKernel/Infrastructure/Twig/Navigation/NavGroup.php'
+            - '../src/SharedKernel/Infrastructure/Twig/Navigation/NavItem.php'
             - '../src/WorkspaceStorage/Application/Export/FacilityExportRequest.php'
             - '../src/WorkspaceStorage/Application/Export/FacilityExportResult.php'
 

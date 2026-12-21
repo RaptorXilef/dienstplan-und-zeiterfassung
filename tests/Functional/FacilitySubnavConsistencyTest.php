@@ -69,18 +69,19 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
 
         $id = $facility->getIdString();
         $expectedLinks = [
-            'Dashboard',
-            'Wochenplan',
-            'Freigabe-Uebersicht',
-            'Tausch & Vertretung',
-            'Berichte',
-            'Stempeluhr',
-            'Mehrzeit-Gutschriften',
-            'Antraege',
-            'Automatisierung',
+            'Leitungs-Cockpit',
             'Mitarbeitende',
-            'Benutzerkonten',
+            'Einrichtungs-Konten',
+            'Antraege & Kontingente',
+            'Team-Stempeluhr',
+            'Mehrzeit-Gutschriften',
+            'Berichte & Jahresabschluss',
             'Einstellungen',
+            'Wochen-Planungsmatrix',
+            'Freigabe-Uebersicht',
+            'Tausch & Freigaben',
+            'Automatisierung',
+            'Bereichs- & Etagenplan',
         ];
 
         $pages = [
@@ -107,14 +108,15 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
         foreach ($pages as $url) {
             $crawler = $this->client->request('GET', $url);
             self::assertResponseIsSuccessful(sprintf('Failed to load %s', $url));
-            self::assertSame(1, $crawler->filter('nav.facility-subnav')->count(), sprintf('Expected exactly 1 subnav on %s', $url));
+            self::assertSame(1, $crawler->filter('nav.app-sidebar-nav')->count(), sprintf('Expected exactly 1 sidebar nav on %s', $url));
 
-            $actualLinks = $crawler->filter('nav.facility-subnav a.facility-subnav-link')->each(
+            $actualLinks = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
                 static fn ($node): string => trim($node->text()),
             );
-            self::assertSame($expectedLinks, $actualLinks, sprintf('Subnav mismatch on %s', $url));
+            self::assertSame($expectedLinks, $actualLinks, sprintf('Sidebar nav mismatch on %s', $url));
             self::assertNotContains('Datenexport', $actualLinks);
-            self::assertSame(1, $crawler->filter('nav.facility-subnav a[aria-current="page"]')->count(), sprintf('Expected active aria-current tab on %s', $url));
+            self::assertSame(0, $crawler->filter('[data-nav-group="self_service"]')->count(), sprintf('Unlinked Leitung must not see Mein Bereich on %s', $url));
+            self::assertSame(1, $crawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count(), sprintf('Expected active aria-current link on %s', $url));
         }
     }
 
@@ -173,13 +175,14 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
 
         $id = $facility->getIdString();
         $expectedLinks = [
-            'Dashboard',
-            'Wochenplan',
-            'Tausch & Vertretung',
-            'Meine Ereignisse',
-            'Berichte',
-            'Stempeluhr',
-            'Antraege',
+            'Mein Tag',
+            'Meine Stempeluhr',
+            'Mein Dienstplan',
+            'Tausch & Zeit anpassen',
+            'Meine Antraege',
+            'Meine Tagesereignisse',
+            'Meine Zeiterfassung & PDF',
+            'Bereichsplan',
         ];
 
         $pages = [
@@ -195,19 +198,21 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
         foreach ($pages as $url) {
             $crawler = $this->client->request('GET', $url);
             self::assertResponseIsSuccessful(sprintf('Failed to load %s as ROLE_MITARBEITER', $url));
-            self::assertSame(1, $crawler->filter('nav.facility-subnav')->count(), sprintf('Expected 1 subnav on %s', $url));
+            self::assertSame(1, $crawler->filter('nav.app-sidebar-nav')->count(), sprintf('Expected 1 sidebar nav on %s', $url));
+            self::assertSame(1, $crawler->filter('nav.app-sidebar-nav [data-nav-group]')->count(), sprintf('Expected only Mein Bereich group on %s', $url));
 
-            $actualLinks = $crawler->filter('nav.facility-subnav a.facility-subnav-link')->each(
+            $actualLinks = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
                 static fn ($node): string => trim($node->text()),
             );
-            self::assertSame($expectedLinks, $actualLinks, sprintf('Employee subnav mismatch on %s', $url));
+            self::assertSame($expectedLinks, $actualLinks, sprintf('Employee sidebar nav mismatch on %s', $url));
             self::assertNotContains('Freigabe-Uebersicht', $actualLinks);
             self::assertNotContains('Automatisierung', $actualLinks);
             self::assertNotContains('Mehrzeit-Gutschriften', $actualLinks);
             self::assertNotContains('Mitarbeitende', $actualLinks);
-            self::assertNotContains('Benutzerkonten', $actualLinks);
+            self::assertNotContains('Einrichtungs-Konten', $actualLinks);
             self::assertNotContains('Einstellungen', $actualLinks);
             self::assertNotContains('Datenexport', $actualLinks);
+            self::assertSame(1, $crawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count(), sprintf('Expected active aria-current link on %s', $url));
         }
     }
 }

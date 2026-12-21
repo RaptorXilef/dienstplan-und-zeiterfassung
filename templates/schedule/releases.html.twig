@@ -24,11 +24,6 @@
             </div>
         </section>
 
-        {% include '_partials/_facility_subnav.html.twig' with {
-            facility_id: overview.facilityId,
-            active_tab: 'schedule_releases',
-        } only %}
-
         {% if not overview.workspaceLoaded %}
             <section class="card empty-state">
                 <h2>Kein Arbeitsbereich geladen</h2>

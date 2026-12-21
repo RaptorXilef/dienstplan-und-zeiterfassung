@@ -31,15 +31,16 @@ final class NavigationAndAccountUxTest extends DatabaseWebTestCase
         $crawler = $this->client->request('GET', '/facilities');
         self::assertResponseIsSuccessful();
 
-        $navLinks = $crawler->filter('nav.app-nav a.app-nav-link')->each(
+        $navLinks = $crawler->filter('nav.app-sidebar-nav [data-nav-group="global_admin"] a.app-sidebar-link')->each(
             static fn ($node): string => trim($node->text()),
         );
 
+        self::assertSame(0, $crawler->filter('nav.app-sidebar-nav [data-nav-group="system"]')->count());
         self::assertGreaterThanOrEqual(4, count($navLinks));
         self::assertSame('Traeger', $navLinks[0]);
         self::assertSame('Einrichtungen', $navLinks[1]);
         self::assertSame('Einrichtungstypen', $navLinks[2]);
-        self::assertSame('Benutzerkonten', $navLinks[3]);
+        self::assertSame('Globale Benutzerkonten', $navLinks[3]);
     }
 
     public function testFacilityPagesRenderSingleUnifiedSubnavWithAccountsForLeitungAndNoLegacyBar(): void
@@ -66,14 +67,14 @@ final class NavigationAndAccountUxTest extends DatabaseWebTestCase
             $crawler = $this->client->request('GET', $url);
             self::assertResponseIsSuccessful();
 
-            // Exactly ONE facility subnav bar
-            self::assertSame(1, $crawler->filter('nav.facility-subnav')->count(), sprintf('Expected 1 facility-subnav on %s', $url));
+            // Exactly ONE unified sidebar navigation
+            self::assertSame(1, $crawler->filter('nav.app-sidebar-nav')->count(), sprintf('Expected 1 app-sidebar-nav on %s', $url));
 
-            // Subnav includes Benutzerkonten for Leitung
-            $subnavTexts = $crawler->filter('nav.facility-subnav a.facility-subnav-link')->each(
+            // Sidebar includes Einrichtungs-Konten for Leitung
+            $subnavTexts = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
                 static fn ($node): string => trim($node->text()),
             );
-            self::assertContains('Benutzerkonten', $subnavTexts, sprintf('Expected Benutzerkonten in subnav on %s', $url));
+            self::assertContains('Einrichtungs-Konten', $subnavTexts, sprintf('Expected Einrichtungs-Konten in sidebar on %s', $url));
 
             // Page header must NOT duplicate main facility tabs (no legacy "Leiste 1")
             $headerActionTexts = $crawler->filter('.page-header .card-actions a')->each(

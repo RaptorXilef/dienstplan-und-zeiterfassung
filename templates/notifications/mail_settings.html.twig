@@ -13,13 +13,6 @@
         </div>
     </section>
 
-    {% if facility is not null %}
-        {% include '_partials/_facility_subnav.html.twig' with {
-            facility_id: facility.id.toString,
-            active_tab: 'settings',
-        } only %}
-    {% endif %}
-
     <section class="card mail-status-card">
         <div class="card-header">
             <h2 class="label-with-tip">

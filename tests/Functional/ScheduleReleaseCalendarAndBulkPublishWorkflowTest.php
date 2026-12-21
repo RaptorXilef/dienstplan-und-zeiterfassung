@@ -198,7 +198,7 @@ final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWe
         $empKw02Crawler = $this->client->request('GET', $kw02Url);
         self::assertResponseIsSuccessful();
         self::assertCount(1, $empKw02Crawler->filter('[data-unpublished-week-notice]'));
-        self::assertStringNotContainsString('Freigabe-Uebersicht', $empKw02Crawler->filter('.facility-subnav')->text());
+        self::assertStringNotContainsString('Freigabe-Uebersicht', $empKw02Crawler->filter('nav.app-sidebar-nav')->text());
 
         /** @var PlannedShiftLookupInterface $kioskLookup */
         $kioskLookup = static::getContainer()->get(PlannedShiftLookupInterface::class);
@@ -210,7 +210,7 @@ final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWe
         $this->loginUserWithMfa($planer);
         $releasesCrawler = $this->client->request('GET', $releasesUrl);
         self::assertResponseIsSuccessful();
-        self::assertStringContainsString('Freigabe-Uebersicht', $releasesCrawler->filter('.facility-subnav')->text());
+        self::assertStringContainsString('Freigabe-Uebersicht', $releasesCrawler->filter('nav.app-sidebar-nav')->text());
 
         // Verify all 4 week status cards accurately
         $kw01Card = $releasesCrawler->filter('[data-week-key="2027-W01"]');

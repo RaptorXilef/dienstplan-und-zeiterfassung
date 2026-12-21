@@ -24,11 +24,6 @@
         {% endif %}
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: facilityId,
-        active_tab: 'automation',
-    } only %}
-
     {% if not hub.workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Planungsstand verfuegbar</h2>

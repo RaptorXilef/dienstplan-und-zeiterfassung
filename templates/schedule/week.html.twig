@@ -80,11 +80,6 @@
             {% endif %}
         </section>
 
-        {% include '_partials/_facility_subnav.html.twig' with {
-            facility_id: schedule.facilityId,
-            active_tab: 'schedule',
-        } only %}
-
         <div class="schedule-toast-region" data-toast-region role="status" aria-live="polite"></div>
 
         {% if not schedule.workspaceLoaded %}

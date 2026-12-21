@@ -1,0 +1,181 @@
+<header class="app-topbar no-print">
+    <div class="app-topbar-left">
+        <button
+            type="button"
+            class="app-icon-btn app-desktop-collapse-btn"
+            aria-expanded="true"
+            aria-controls="app-sidebar"
+            aria-label="Seitenleiste einklappen"
+            title="Seitenleiste einklappen"
+            data-sidebar-collapse-toggle
+        >
+            {% include '_partials/_nav_icon.html.twig' with { icon: 'panel-left' } only %}
+        </button>
+
+        <button
+            type="button"
+            class="app-icon-btn app-mobile-drawer-btn"
+            aria-expanded="false"
+            aria-controls="app-sidebar"
+            aria-label="Navigation oeffnen"
+            data-mobile-drawer-toggle
+        >
+            {% include '_partials/_nav_icon.html.twig' with { icon: 'menu' } only %}
+        </button>
+
+        {% if shellNav.canSwitchFacilities %}
+            <div class="app-topbar-context app-popover-anchor">
+                <button
+                    type="button"
+                    class="app-context-switcher-btn"
+                    aria-expanded="false"
+                    aria-controls="facility-switcher-popover"
+                    data-shell-popover-trigger="facility-switcher"
+                >
+                    {% include '_partials/_nav_icon.html.twig' with { icon: 'home' } only %}
+                    <span class="app-context-name">
+                        {{ shellNav.activeFacilityName ?? 'Einrichtung waehlen' }}
+                    </span>
+                    {% include '_partials/_nav_icon.html.twig' with { icon: 'chevron-down' } only %}
+                </button>
+                <div
+                    id="facility-switcher-popover"
+                    class="app-popover"
+                    role="region"
+                    aria-label="Einrichtung wechseln"
+                    hidden
+                >
+                    <div class="app-popover-header">
+                        <span class="app-popover-title">Einrichtung wechseln</span>
+                        <span class="app-popover-subtitle">{{ shellNav.switcherItems|length }} zugaengliche Einrichtungen</span>
+                    </div>
+                    {% if shellNav.switcherItems|length >= 6 %}
+                        <div class="app-popover-search">
+                            <label class="sr-only" for="facility-switcher-filter">Einrichtung filtern</label>
+                            <input
+                                id="facility-switcher-filter"
+                                type="search"
+                                class="app-popover-search-input"
+                                placeholder="Einrichtung suchen..."
+                                autocomplete="off"
+                                data-facility-switcher-filter
+                            >
+                        </div>
+                    {% endif %}
+                    <div class="app-popover-list">
+                        {% for item in shellNav.switcherItems %}
+                            <a
+                                class="app-popover-item"
+                                href="{{ item.href }}"
+                                data-facility-switcher-item="{{ item.name }}"
+                                {% if item.isCurrent %}aria-current="true"{% endif %}
+                            >
+                                <span class="app-context-name">{{ item.name }}</span>
+                                {% if item.isCurrent %}
+                                    <span class="app-context-hint">Aktiv</span>
+                                {% endif %}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% elseif shellNav.activeFacilityName %}
+            <div class="app-topbar-context">
+                <span class="app-context-badge" title="{{ shellNav.activeFacilityName }}">
+                    {% include '_partials/_nav_icon.html.twig' with { icon: 'home' } only %}
+                    <span class="app-context-name">{{ shellNav.activeFacilityName }}</span>
+                    {% if shellNav.hasAreaRestriction %}
+                        <span class="app-context-hint">(Bereichsfokus)</span>
+                    {% endif %}
+                </span>
+            </div>
+        {% endif %}
+
+        <div class="app-topbar-breadcrumb" aria-label="Aktueller Bereich">
+            {% if shellNav.activeGroupTitle %}
+                <span class="app-topbar-breadcrumb-group">{{ shellNav.activeGroupTitle }}</span>
+                <span class="app-topbar-breadcrumb-sep" aria-hidden="true">/</span>
+            {% endif %}
+            <span class="app-topbar-breadcrumb-current">{{ shellNav.activeSectionTitle }}</span>
+        </div>
+    </div>
+
+    <div class="app-topbar-right">
+        <a
+            class="app-icon-btn notification-bell-link"
+            href="{{ path('app_notifications_index') }}"
+            aria-label="Benachrichtigungen ({{ unreadNotifications }} ungelesen)"
+            title="Benachrichtigungen"
+        >
+            {% include '_partials/_nav_icon.html.twig' with { icon: 'bell', class: 'notification-bell-icon' } only %}
+            <span class="sr-only">Benachrichtigungen</span>
+            {% if unreadNotifications > 0 %}
+                <span class="notification-bell-badge" data-unread-count>{{ unreadNotifications }}</span>
+            {% endif %}
+        </a>
+
+        <div class="app-popover-anchor">
+            <button
+                type="button"
+                class="app-profile-trigger"
+                aria-expanded="false"
+                aria-controls="profile-menu-popover"
+                aria-label="Benutzermenue: {{ app.user.displayName }}"
+                data-shell-popover-trigger="profile-menu"
+            >
+                {% if app.user.hasAvatar %}
+                    <img
+                        class="app-avatar-img"
+                        src="{{ path('app_account_avatar', { userId: app.user.idString }) }}"
+                        alt=""
+                        width="30"
+                        height="30"
+                    >
+                {% else %}
+                    <span class="app-avatar-initials" aria-hidden="true">{{ app.user.initials }}</span>
+                {% endif %}
+                <span class="app-profile-name">{{ app.user.displayName }}</span>
+                <span class="app-profile-role">{{ app.user.highestRole.label }}</span>
+                {% include '_partials/_nav_icon.html.twig' with { icon: 'chevron-down' } only %}
+            </button>
+
+            <div
+                id="profile-menu-popover"
+                class="app-popover app-popover--align-end"
+                role="region"
+                aria-label="Benutzermenue"
+                hidden
+            >
+                <div class="app-popover-header">
+                    <span class="app-popover-title">{{ app.user.displayName }}</span>
+                    <span class="app-popover-subtitle">{{ app.user.highestRole.label }}</span>
+                </div>
+                <a class="app-popover-item" href="{{ path('identity_security_index') }}">
+                    <span class="app-popover-action-inner">
+                        {% include '_partials/_nav_icon.html.twig' with { icon: 'lock' } only %}
+                        <span>Konto &amp; Sicherheit</span>
+                    </span>
+                </a>
+                <a class="app-popover-item" href="{{ path('app_notifications_index') }}">
+                    <span class="app-popover-action-inner">
+                        {% include '_partials/_nav_icon.html.twig' with { icon: 'bell' } only %}
+                        <span>Benachrichtigungen</span>
+                    </span>
+                    {% if unreadNotifications > 0 %}
+                        <span class="app-sidebar-badge">{{ unreadNotifications }}</span>
+                    {% endif %}
+                </a>
+                <div class="app-popover-divider" role="separator"></div>
+                <form method="post" action="{{ path('app_logout') }}">
+                    <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
+                    <button type="submit" class="app-popover-action app-popover-action--danger">
+                        <span class="app-popover-action-inner">
+                            {% include '_partials/_nav_icon.html.twig' with { icon: 'log-out' } only %}
+                            <span>Abmelden</span>
+                        </span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>

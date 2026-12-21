@@ -4,8 +4,9 @@ node_modules/
 var/
 public/build/
 public/bundles/
-.cache/
+!.cache/
 !.cache/antigravity/
+!.cache/antigravity/**
 .phpunit.cache/
 coverage/
 

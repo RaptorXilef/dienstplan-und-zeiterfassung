@@ -1,0 +1,696 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\SharedKernel;
+
+use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\FacilityType;
+use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\CurrentActorProviderInterface;
+use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
+use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigation;
+use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigationBuilder;
+use App\SharedKernel\Infrastructure\Twig\Navigation\NavGroup;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
+use Symfony\Component\Routing\RequestContext;
+use Symfony\Component\Security\Core\Authorization\AccessDecision;
+use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
+
+final class AppShellNavigationBuilderTest extends TestCase
+{
+    private const string CARRIER_A = '019b3000-0000-7000-8000-000000000001';
+    private const string CARRIER_B = '019b3000-0000-7000-8000-000000000002';
+    private const string FACILITY_A = '019b3000-0000-7000-8000-000000000011';
+    private const string FACILITY_B = '019b3000-0000-7000-8000-000000000012';
+    private const string STAFF_OWN = '019b3000-0000-7000-8000-000000000021';
+    private const string STAFF_OTHER = '019b3000-0000-7000-8000-000000000022';
+
+    public function testSuperAdminSeesSystemAndGlobalAdminAndSwitchesAllFacilities(): void
+    {
+        $actor = $this->makeActor(
+            role: UserRole::SuperAdmin,
+            permissions: Permission::cases(),
+        );
+        $builder = $this->createBuilder($actor, [$this->makeFacility(self::FACILITY_A, 'Kita A', self::CARRIER_A), $this->makeFacility(self::FACILITY_B, 'Kita B', self::CARRIER_B)]);
+
+        $nav = $builder->build($this->makeRequest('app_admin_system_index'));
+
+        self::assertSame(['system', 'global_admin'], $this->groupKeys($nav));
+        self::assertTrue($nav->canSwitchFacilities);
+        self::assertCount(2, $nav->switcherItems);
+        self::assertSame(['Systemwartung'], $this->activeLabels($nav));
+        self::assertNoDuplicateHrefs($nav);
+
+        // On carrier subroute, carrier context group appears and Traeger in global_admin is NOT active (still 1 active)
+        $carrierMailNav = $builder->build($this->makeRequest('app_carrier_mail_settings_index', ['carrierId' => self::CARRIER_A]));
+        self::assertSame(['system', 'global_admin', 'carrier'], $this->groupKeys($carrierMailNav));
+        self::assertSame(['Traeger-E-Mail'], $this->activeLabels($carrierMailNav));
+        self::assertNoDuplicateHrefs($carrierMailNav);
+    }
+
+    public function testAdminNeverSeesSystemkonfigurationAndNeverSeesSelfService(): void
+    {
+        $adminPermissions = [
+            Permission::CarrierManage,
+            Permission::FacilityCreate,
+            Permission::FacilityView,
+            Permission::FacilityManageSettings,
+            Permission::FacilityExportData,
+            Permission::AccountManageLeitung,
+            Permission::AccountManageFacilityUsers,
+            Permission::StaffViewPlanningData,
+            Permission::StaffViewSensitiveData,
+            Permission::ScheduleViewPublic,
+            Permission::ScheduleViewSensitive,
+            Permission::ScheduleEdit,
+            Permission::TimeTrackingViewAll,
+            Permission::AbsenceRequestManage,
+            Permission::OvertimeCreditManage,
+        ];
+        $actor = $this->makeActor(role: UserRole::Admin, permissions: $adminPermissions);
+        $builder = $this->createBuilder($actor, [$this->makeFacility(self::FACILITY_A, 'Kita A', self::CARRIER_A, timeTrackingEnabled: true)]);
+
+        $globalNav = $builder->build($this->makeRequest('app_facility_index'));
+        self::assertSame(['global_admin'], $this->groupKeys($globalNav));
+        self::assertNotContains('system', $this->groupKeys($globalNav));
+        self::assertSame(['Einrichtungen'], $this->activeLabels($globalNav));
+
+        $facilityNav = $builder->build($this->makeRequest('app_facility_settings', ['id' => self::FACILITY_A]));
+        self::assertSame(['global_admin', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
+        self::assertContains('Datenexport', $this->allLabels($facilityNav));
+        self::assertNotContains('self_service', $this->groupKeys($facilityNav));
+        self::assertSame(['Einstellungen'], $this->activeLabels($facilityNav));
+        self::assertNoDuplicateHrefs($facilityNav);
+    }
+
+    public function testCarrierSeesCarrierWorkspaceAndOnlyOwnCarrierFacilitiesInSwitcher(): void
+    {
+        $carrierPermissions = [
+            Permission::FacilityView,
+            Permission::FacilityManageSettings,
+            Permission::FacilityExportData,
+            Permission::AccountManageLeitung,
+            Permission::AccountManageFacilityUsers,
+            Permission::StaffViewPlanningData,
+            Permission::StaffViewSensitiveData,
+            Permission::ScheduleViewPublic,
+            Permission::ScheduleViewSensitive,
+            Permission::ScheduleEdit,
+        ];
+        $actor = $this->makeActor(
+            role: UserRole::Carrier,
+            permissions: $carrierPermissions,
+            carrierId: CarrierId::fromString(self::CARRIER_A),
+        );
+        $builder = $this->createBuilder($actor, [
+            $this->makeFacility(self::FACILITY_A, 'Kita Traeger A', self::CARRIER_A),
+            $this->makeFacility(self::FACILITY_B, 'Kita Traeger B', self::CARRIER_B),
+        ]);
+
+        $nav = $builder->build($this->makeRequest('app_facility_index'));
+        self::assertSame(['carrier'], $this->groupKeys($nav));
+        self::assertTrue($nav->canSwitchFacilities);
+        self::assertCount(1, $nav->switcherItems);
+        self::assertSame('Kita Traeger A', $nav->switcherItems[0]->name);
+        self::assertSame(['Meine Einrichtungen'], $this->activeLabels($nav));
+
+        $facilityNav = $builder->build($this->makeRequest('app_facility_export_index', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(['carrier', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
+        self::assertSame(['Datenexport'], $this->activeLabels($facilityNav));
+        self::assertNoDuplicateHrefs($facilityNav);
+    }
+
+    public function testLeitungExportVisibilityDependsStrictlyOnDelegationAndLinkedSelfService(): void
+    {
+        $baseLeitungPermissions = [
+            Permission::FacilityView,
+            Permission::FacilityManageSettings,
+            Permission::AccountManageFacilityUsers,
+            Permission::StaffViewPlanningData,
+            Permission::StaffViewSensitiveData,
+            Permission::ScheduleViewPublic,
+            Permission::ScheduleViewSensitive,
+            Permission::ScheduleEdit,
+            Permission::EmployeeViewOwnRecords,
+            Permission::TimeTrackingClockOwn,
+            Permission::TimeTrackingViewAll,
+            Permission::TimeTrackingEditRetroactive,
+            Permission::OvertimeCreditManage,
+            Permission::AbsenceRequestSubmitOwn,
+            Permission::AbsenceRequestManage,
+            Permission::DayEventSubmitOwn,
+        ];
+
+        $facility = $this->makeFacility(self::FACILITY_A, 'Kita Leitung', self::CARRIER_A, timeTrackingEnabled: true);
+
+        // 1. Unlinked Leitung without FacilityExportData
+        $unlinkedLeitung = $this->makeActor(
+            role: UserRole::Leitung,
+            permissions: $baseLeitungPermissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: null,
+        );
+        $unlinkedNav = $this->createBuilder($unlinkedLeitung, [$facility])->build(
+            $this->makeRequest('app_time_tracking_dashboard', ['facilityId' => self::FACILITY_A]),
+        );
+
+        self::assertSame(['facility_management', 'planning'], $this->groupKeys($unlinkedNav));
+        self::assertNotContains('Datenexport', $this->allLabels($unlinkedNav));
+        self::assertNotContains('self_service', $this->groupKeys($unlinkedNav));
+        self::assertFalse($unlinkedNav->canSwitchFacilities);
+        self::assertSame(['Team-Stempeluhr'], $this->activeLabels($unlinkedNav));
+        self::assertNoDuplicateHrefs($unlinkedNav);
+
+        // 2. Unlinked Leitung WITH delegated FacilityExportData
+        $delegatedLeitung = $this->makeActor(
+            role: UserRole::Leitung,
+            permissions: [...$baseLeitungPermissions, Permission::FacilityExportData],
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: null,
+        );
+        $delegatedNav = $this->createBuilder($delegatedLeitung, [$facility])->build(
+            $this->makeRequest('app_facility_export_index', ['facilityId' => self::FACILITY_A]),
+        );
+        self::assertContains('Datenexport', $this->allLabels($delegatedNav));
+        self::assertSame(['Datenexport'], $this->activeLabels($delegatedNav));
+
+        // 3. Linked Leitung (sees Mein Bereich, zero duplicate URLs, exact active tab resolution)
+        $linkedLeitung = $this->makeActor(
+            role: UserRole::Leitung,
+            permissions: $baseLeitungPermissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: StaffId::fromString(self::STAFF_OWN),
+        );
+        $linkedBuilder = $this->createBuilder($linkedLeitung, [$facility]);
+
+        $approvalsNav = $linkedBuilder->build($this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A], ['tab' => 'approvals']));
+        self::assertSame(['facility_management', 'planning', 'self_service'], $this->groupKeys($approvalsNav));
+        self::assertSame(['Antraege & Kontingente'], $this->activeLabels($approvalsNav));
+        self::assertNoDuplicateHrefs($approvalsNav);
+
+        $ownRequestsNav = $linkedBuilder->build($this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A], ['tab' => 'requests']));
+        self::assertSame(['Meine Antraege'], $this->activeLabels($ownRequestsNav));
+
+        $ownTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]));
+        self::assertSame(['Meine Zeiterfassung & PDF'], $this->activeLabels($ownTimesheetNav));
+
+        $otherTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OTHER]));
+        self::assertSame(['Berichte & Jahresabschluss'], $this->activeLabels($otherTimesheetNav));
+    }
+
+    public function testPlanerExternalVsLinkedAndTeamTimeTrackingDelegation(): void
+    {
+        $basePlanerPermissions = [
+            Permission::FacilityView,
+            Permission::StaffViewPlanningData,
+            Permission::ScheduleViewPublic,
+            Permission::ScheduleEdit,
+            Permission::EmployeeViewOwnRecords,
+            Permission::TimeTrackingClockOwn,
+            Permission::TimeTrackingViewAll,
+            Permission::AbsenceRequestSubmitOwn,
+            Permission::DayEventSubmitOwn,
+        ];
+        $facility = $this->makeFacility(self::FACILITY_A, 'Kita Planer', self::CARRIER_A, timeTrackingEnabled: true);
+
+        // 1. External Planer (linkedStaffId = null) without TimeTrackingEditRetroactive
+        $externalPlaner = $this->makeActor(
+            role: UserRole::Planer,
+            permissions: $basePlanerPermissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: null,
+        );
+        $externalNav = $this->createBuilder($externalPlaner, [$facility])->build(
+            $this->makeRequest('app_schedule_week', ['facilityId' => self::FACILITY_A]),
+        );
+
+        self::assertSame(['facility_management', 'planning'], $this->groupKeys($externalNav));
+        self::assertNotContains('self_service', $this->groupKeys($externalNav));
+        self::assertNotContains('Team-Stempeluhr', $this->allLabels($externalNav));
+        self::assertContains('Planungs-Cockpit', $this->allLabels($externalNav));
+        self::assertContains('Wochen-Planungsmatrix', $this->allLabels($externalNav));
+        self::assertTrue($externalNav->isScheduleRoute);
+        self::assertSame(['Wochen-Planungsmatrix'], $this->activeLabels($externalNav));
+        self::assertNoDuplicateHrefs($externalNav);
+
+        // 2. External Planer WITH delegated TimeTrackingEditRetroactive sees Team-Stempeluhr
+        $delegatedPlaner = $this->makeActor(
+            role: UserRole::Planer,
+            permissions: [...$basePlanerPermissions, Permission::TimeTrackingEditRetroactive],
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: null,
+        );
+        $delegatedNav = $this->createBuilder($delegatedPlaner, [$facility])->build(
+            $this->makeRequest('app_time_tracking_overview', ['facilityId' => self::FACILITY_A]),
+        );
+        self::assertContains('Team-Stempeluhr', $this->allLabels($delegatedNav));
+        self::assertSame(['Team-Stempeluhr'], $this->activeLabels($delegatedNav));
+
+        // 3. Linked Planer sees Mein Bereich without duplicate URLs
+        $linkedPlaner = $this->makeActor(
+            role: UserRole::Planer,
+            permissions: $basePlanerPermissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: StaffId::fromString(self::STAFF_OWN),
+        );
+        $linkedNav = $this->createBuilder($linkedPlaner, [$facility])->build(
+            $this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A]),
+        );
+        self::assertSame(['facility_management', 'planning', 'self_service'], $this->groupKeys($linkedNav));
+        self::assertContains('Meine Stempeluhr', $this->allLabels($linkedNav));
+        self::assertContains('Meine Antraege', $this->allLabels($linkedNav));
+        self::assertContains('Meine Tagesereignisse', $this->allLabels($linkedNav));
+        self::assertContains('Meine Zeiterfassung & PDF', $this->allLabels($linkedNav));
+        self::assertSame(['Meine Antraege'], $this->activeLabels($linkedNav));
+        self::assertNoDuplicateHrefs($linkedNav);
+    }
+
+    public function testMitarbeiterSeesOnlyMeinBereichTeamScheduleToggleAndUnlinkedSafetyNet(): void
+    {
+        $employeePermissions = [
+            Permission::FacilityView,
+            Permission::ScheduleViewPublic,
+            Permission::EmployeeViewOwnRecords,
+            Permission::TimeTrackingClockOwn,
+            Permission::AbsenceRequestSubmitOwn,
+            Permission::DayEventSubmitOwn,
+        ];
+
+        $facilityTeamOff = $this->makeFacility(
+            self::FACILITY_A,
+            'Kita MA Privat',
+            self::CARRIER_A,
+            timeTrackingEnabled: true,
+            employeesCanViewTeamSchedule: false,
+        );
+        $facilityTeamOn = $this->makeFacility(
+            self::FACILITY_A,
+            'Kita MA Offen',
+            self::CARRIER_A,
+            timeTrackingEnabled: true,
+            employeesCanViewTeamSchedule: true,
+        );
+
+        // 1. Linked Mitarbeiter with employeesCanViewTeamSchedule = false
+        $linkedEmployee = $this->makeActor(
+            role: UserRole::Mitarbeiter,
+            permissions: $employeePermissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: StaffId::fromString(self::STAFF_OWN),
+        );
+        $navTeamOff = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
+            $this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]),
+        );
+        self::assertSame(['self_service'], $this->groupKeys($navTeamOff));
+        self::assertSame([
+            'Mein Tag',
+            'Meine Stempeluhr',
+            'Mein Dienstplan',
+            'Tausch & Zeit anpassen',
+            'Meine Antraege',
+            'Meine Tagesereignisse',
+            'Meine Zeiterfassung & PDF',
+        ], $this->allLabels($navTeamOff));
+        self::assertNotContains('Bereichsplan', $this->allLabels($navTeamOff));
+        self::assertSame(['Mein Tag'], $this->activeLabels($navTeamOff));
+        self::assertNoDuplicateHrefs($navTeamOff);
+
+        // 2. Linked Mitarbeiter with employeesCanViewTeamSchedule = true sees Bereichsplan
+        $navTeamOn = $this->createBuilder($linkedEmployee, [$facilityTeamOn])->build(
+            $this->makeRequest('app_reporting_areas', ['facilityId' => self::FACILITY_A]),
+        );
+        self::assertSame(['self_service'], $this->groupKeys($navTeamOn));
+        self::assertContains('Bereichsplan', $this->allLabels($navTeamOn));
+        self::assertSame(['Bereichsplan'], $this->activeLabels($navTeamOn));
+
+        // 3. Unlinked Mitarbeiter safety net: Mein Bereich stays visible with Mein Tag & Mein Dienstplan only
+        $unlinkedEmployee = $this->makeActor(
+            role: UserRole::Mitarbeiter,
+            permissions: $employeePermissions,
+            facilityId: FacilityId::fromString(self::FACILITY_A),
+            linkedStaffId: null,
+        );
+        $unlinkedNav = $this->createBuilder($unlinkedEmployee, [$facilityTeamOff])->build(
+            $this->makeRequest('app_schedule_index', ['facilityId' => self::FACILITY_A]),
+        );
+        self::assertSame(['self_service'], $this->groupKeys($unlinkedNav));
+        self::assertSame(['Mein Tag', 'Mein Dienstplan'], $this->allLabels($unlinkedNav));
+        self::assertNotContains('Meine Stempeluhr', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Meine Antraege', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Meine Tagesereignisse', $this->allLabels($unlinkedNav));
+        self::assertNotContains('Meine Zeiterfassung & PDF', $this->allLabels($unlinkedNav));
+        self::assertSame(['Mein Dienstplan'], $this->activeLabels($unlinkedNav));
+    }
+
+    /**
+     * @param list<FacilitySummary> $facilities
+     */
+    private function createBuilder(AuthenticatedActorInterface $actor, array $facilities): AppShellNavigationBuilder
+    {
+        $directory = new readonly class($facilities) implements FacilityDirectoryInterface {
+            /**
+             * @param list<FacilitySummary> $facilities
+             */
+            public function __construct(private array $facilities)
+            {
+            }
+
+            public function findSummaryById(FacilityId $facilityId): ?FacilitySummary
+            {
+                foreach ($this->facilities as $facility) {
+                    if ($facility->id->equals($facilityId)) {
+                        return $facility;
+                    }
+                }
+
+                return null;
+            }
+
+            public function findByKioskCode(string $code): ?FacilitySummary
+            {
+                return null;
+            }
+
+            public function findAllSummaries(): array
+            {
+                return $this->facilities;
+            }
+
+            public function findSummariesByCarrierId(CarrierId $carrierId): array
+            {
+                return array_values(array_filter(
+                    $this->facilities,
+                    static fn (FacilitySummary $f): bool => $f->carrierId !== null && $f->carrierId->equals($carrierId),
+                ));
+            }
+
+            /**
+             * @return list<FacilityAreaSummary>
+             */
+            public function findAreasByFacilityId(FacilityId $facilityId): array
+            {
+                return [];
+            }
+        };
+
+        $actorProvider = new readonly class($actor) implements CurrentActorProviderInterface {
+            public function __construct(private AuthenticatedActorInterface $actor)
+            {
+            }
+
+            public function getCurrentActor(): AuthenticatedActorInterface
+            {
+                return $this->actor;
+            }
+
+            public function requireCurrentActor(): AuthenticatedActorInterface
+            {
+                return $this->actor;
+            }
+        };
+
+        $authChecker = new readonly class($actor) implements AuthorizationCheckerInterface {
+            public function __construct(private AuthenticatedActorInterface $actor)
+            {
+            }
+
+            public function isGranted(mixed $attribute, mixed $subject = null, ?AccessDecision $accessDecision = null): bool
+            {
+                if (!is_string($attribute)) {
+                    return false;
+                }
+
+                if ($attribute === UserRole::SuperAdmin->value) {
+                    return $this->actor->highestRole() === UserRole::SuperAdmin;
+                }
+
+                $permission = Permission::tryFrom($attribute);
+                if ($permission === null) {
+                    return false;
+                }
+
+                if (!$this->actor->hasEffectivePermission($permission)) {
+                    return false;
+                }
+
+                if (
+                    in_array($permission, [
+                        Permission::TimeTrackingClockOwn,
+                        Permission::AbsenceRequestSubmitOwn,
+                        Permission::DayEventSubmitOwn,
+                    ], true)
+                ) {
+                    return $this->actor->getLinkedStaffId() !== null;
+                }
+
+                if ($permission === Permission::EmployeeViewOwnRecords) {
+                    if (!$subject instanceof FacilityAccessSubject || $subject->staffId === null) {
+                        return false;
+                    }
+
+                    $linked = $this->actor->getLinkedStaffId();
+
+                    return $this->actor->hasEffectivePermission(Permission::ScheduleViewSensitive)
+                        || ($linked !== null && $linked->equals($subject->staffId));
+                }
+
+                return true;
+            }
+        };
+
+        $urlGenerator = new class implements UrlGeneratorInterface {
+            private RequestContext $context;
+
+            public function __construct()
+            {
+                $this->context = new RequestContext();
+            }
+
+            public function setContext(RequestContext $context): void
+            {
+                $this->context = $context;
+            }
+
+            public function getContext(): RequestContext
+            {
+                return $this->context;
+            }
+
+            /**
+             * @param array<string, mixed> $parameters
+             */
+            public function generate(string $name, array $parameters = [], int $referenceType = self::ABSOLUTE_PATH): string
+            {
+                ksort($parameters);
+                $query = http_build_query($parameters);
+
+                return '/'.$name.($query !== '' ? '?'.$query : '');
+            }
+        };
+
+        return new AppShellNavigationBuilder(
+            facilityDirectory: $directory,
+            actorProvider: $actorProvider,
+            authorizationChecker: $authChecker,
+            urlGenerator: $urlGenerator,
+            requestStack: new RequestStack(),
+        );
+    }
+
+    /**
+     * @param list<Permission> $permissions
+     * @param list<AreaId>     $allowedAreaIds
+     */
+    private function makeActor(
+        UserRole $role,
+        array $permissions,
+        ?FacilityId $facilityId = null,
+        ?CarrierId $carrierId = null,
+        ?StaffId $linkedStaffId = null,
+        array $allowedAreaIds = [],
+    ): AuthenticatedActorInterface {
+        return new readonly class($role, $permissions, $facilityId, $carrierId, $linkedStaffId, $allowedAreaIds) implements AuthenticatedActorInterface {
+            /**
+             * @param list<Permission> $permissions
+             * @param list<AreaId>     $allowedAreaIds
+             */
+            public function __construct(
+                private UserRole $role,
+                private array $permissions,
+                private ?FacilityId $facilityId,
+                private ?CarrierId $carrierId,
+                private ?StaffId $linkedStaffId,
+                private array $allowedAreaIds,
+            ) {
+            }
+
+            public function getActorUserId(): UserId
+            {
+                return UserId::fromString('019b3000-0000-7000-8000-000000000099');
+            }
+
+            public function getEmail(): string
+            {
+                return 'actor@example.test';
+            }
+
+            public function getDisplayName(): string
+            {
+                return 'Test Actor';
+            }
+
+            public function getPrimaryRole(): UserRole
+            {
+                return $this->role;
+            }
+
+            public function highestRole(): UserRole
+            {
+                return $this->role;
+            }
+
+            public function getFacilityId(): ?FacilityId
+            {
+                return $this->facilityId;
+            }
+
+            public function carrierId(): ?CarrierId
+            {
+                return $this->carrierId;
+            }
+
+            public function getLinkedStaffId(): ?StaffId
+            {
+                return $this->linkedStaffId;
+            }
+
+            public function getAllowedAreaIds(): array
+            {
+                return $this->allowedAreaIds;
+            }
+
+            public function effectivePermissions(): array
+            {
+                return $this->permissions;
+            }
+
+            public function hasEffectivePermission(Permission $permission): bool
+            {
+                return in_array($permission, $this->permissions, true);
+            }
+
+            public function isActive(): bool
+            {
+                return true;
+            }
+
+            public function isSuperAdmin(): bool
+            {
+                return $this->role === UserRole::SuperAdmin;
+            }
+
+            public function isSystemAdmin(): bool
+            {
+                return in_array($this->role, [UserRole::SuperAdmin, UserRole::Admin], true);
+            }
+        };
+    }
+
+    private function makeFacility(
+        string $id,
+        string $name,
+        string $carrierId,
+        bool $timeTrackingEnabled = false,
+        bool $employeesCanViewTeamSchedule = true,
+    ): FacilitySummary {
+        return new FacilitySummary(
+            id: FacilityId::fromString($id),
+            name: $name,
+            type: FacilityType::Kita,
+            planningYear: 2026,
+            carrierId: CarrierId::fromString($carrierId),
+            timeTrackingEnabled: $timeTrackingEnabled,
+            employeesCanViewTeamSchedule: $employeesCanViewTeamSchedule,
+        );
+    }
+
+    /**
+     * @param array<string, string> $routeParams
+     * @param array<string, string> $query
+     */
+    private function makeRequest(string $route, array $routeParams = [], array $query = []): Request
+    {
+        $request = new Request(query: $query);
+        $request->attributes->set('_route', $route);
+        foreach ($routeParams as $key => $value) {
+            $request->attributes->set($key, $value);
+        }
+
+        return $request;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function groupKeys(AppShellNavigation $nav): array
+    {
+        return array_map(static fn (NavGroup $group): string => $group->key, $nav->groups);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function allLabels(AppShellNavigation $nav): array
+    {
+        $labels = [];
+        foreach ($nav->groups as $group) {
+            foreach ($group->items as $item) {
+                $labels[] = $item->label;
+            }
+        }
+
+        return $labels;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function activeLabels(AppShellNavigation $nav): array
+    {
+        $labels = [];
+        foreach ($nav->groups as $group) {
+            foreach ($group->items as $item) {
+                if ($item->isActive) {
+                    $labels[] = $item->label;
+                }
+            }
+        }
+
+        return $labels;
+    }
+
+    private static function assertNoDuplicateHrefs(AppShellNavigation $nav): void
+    {
+        $hrefs = [];
+        foreach ($nav->groups as $group) {
+            foreach ($group->items as $item) {
+                $hrefs[] = $item->href;
+            }
+        }
+
+        self::assertSame(array_values(array_unique($hrefs)), $hrefs, 'Navigation must not contain duplicate href URLs.');
+    }
+}

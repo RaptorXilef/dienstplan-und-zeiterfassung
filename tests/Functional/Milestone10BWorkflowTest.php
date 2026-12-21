@@ -255,10 +255,10 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
 
         $this->loginUserWithMfa($admin);
 
-        // Subnav omits legacy "Arbeitsbereich / ZIP" and includes "Datenexport" for Admin.
+        // Sidebar omits legacy "Arbeitsbereich / ZIP" and includes "Datenexport" for Admin.
         $crawler = $this->client->request('GET', sprintf('/facilities/%s/settings', $dbFacility->getIdString()));
         self::assertResponseIsSuccessful();
-        $subnavLinks = $crawler->filter('.facility-subnav .facility-subnav-link')->each(
+        $subnavLinks = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
             static fn ($node): string => trim($node->text()),
         );
         self::assertNotContains('Arbeitsbereich / ZIP', $subnavLinks);

@@ -1,3 +1,5 @@
+import './styles/tokens.css';
+import './styles/shell.css';
 import './styles/app.css';
 import './styles/schedule.css';
 import './styles/absence-requests.css';
@@ -21,8 +23,8 @@ import { initStepUpControls } from './security/step-up.ts';
 import { initStaffForm } from './staff/staff-form.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
+import { initAppShell } from './ui/app-shell.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
-import { initMobileNav } from './ui/mobile-nav.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
 
 function initDialogs(): void {
@@ -65,7 +67,7 @@ function initWorkspace(): void {
   const root = document.documentElement;
   root.dataset.appReady = 'true';
   initDialogs();
-  initMobileNav();
+  initAppShell();
   initInfoPopovers();
   initCutoffControls();
   initScheduleCodeForms();

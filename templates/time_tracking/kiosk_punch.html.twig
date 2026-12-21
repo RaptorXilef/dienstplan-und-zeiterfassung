@@ -13,13 +13,14 @@
 
 {% block head_meta %}
     <link rel="manifest" href="{{ path('app_kiosk_manifest', {facilityId: dashboard.facilityId}) }}">
-    <meta name="theme-color" content="#0f4c81">
+    <meta name="theme-color" content="#2b5b84">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Stempeluhr">
 {% endblock %}
 
 {% block title %}Kiosk-Stempeluhr: {{ dashboard.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
+{% block app_chrome %}{% endblock %}
 {% block header %}{% endblock %}
 
 {% block body %}

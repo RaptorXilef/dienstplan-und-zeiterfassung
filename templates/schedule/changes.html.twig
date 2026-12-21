@@ -17,11 +17,6 @@
         {% endif %}
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: facilityId,
-        active_tab: 'changes',
-    } only %}
-
     {% if not hub.workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Arbeitsbereich geladen</h2>

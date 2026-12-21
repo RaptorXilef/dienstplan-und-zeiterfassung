@@ -22,11 +22,6 @@
         {% endif %}
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: facility.id.toString,
-        active_tab: 'staff',
-    } only %}
-
     {% if not listResult.workspaceLoaded %}
         <section class="card empty-state">
             <h2>Kein Planungsstand verfuegbar</h2>

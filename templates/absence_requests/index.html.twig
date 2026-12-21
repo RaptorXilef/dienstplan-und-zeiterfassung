@@ -20,11 +20,6 @@
         {% endif %}
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: hub.facilityId,
-        active_tab: 'requests',
-    } only %}
-
     <nav class="ar-tabs" aria-label="Antragsbereiche">
         {% if hub.canSubmitOwn %}
             <a

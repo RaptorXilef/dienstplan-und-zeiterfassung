@@ -1,0 +1,211 @@
+@layer base, layout, components, modals;
+
+@layer base {
+  :root {
+    color-scheme: light;
+
+    /* Variant A: Calm 85 / 10 / 5 Enterprise Palette */
+    /* ~85% Neutral Canvas, Surfaces, Borders & Typography */
+    --surface-canvas: #f4f6f8;
+    --surface-card: #ffffff;
+    --surface-elevated: #ffffff;
+    --surface-subtle: #f8fafc;
+    --surface-sidebar: #ffffff;
+    --border-subtle: #dce2e8;
+    --border-strong: #c5cfd9;
+    --text-primary: #1e293b;
+    --text-secondary: #334155;
+    --text-muted: #526173;
+    --text-on-accent: #ffffff;
+
+    /* ~10% Core Brand Colors: Calm Steel Blue (Structure) + Soft Sage/Forest Green (Positive Actions) */
+    --accent-primary: #2b5b84;
+    --accent-primary-hover: color-mix(in srgb, var(--accent-primary) 86%, #000000);
+    --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-card));
+    --accent-action: #2f7a5a;
+    --accent-action-hover: color-mix(in srgb, var(--accent-action) 86%, #000000);
+    --accent-action-soft: color-mix(in srgb, var(--accent-action) 11%, var(--surface-card));
+    --surface-sidebar-active: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-sidebar));
+    --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 6%, var(--surface-sidebar));
+    --focus-ring: color-mix(in srgb, var(--accent-primary) 38%, transparent);
+
+    /* ~5% Sparing Signal & Status Colors (WCAG AA Contrast >= 4.5:1) */
+    --status-success: #2f7a5a;
+    --status-success-text: #1f5c42;
+    --status-success-bg: color-mix(in srgb, var(--status-success) 11%, var(--surface-card));
+    --status-success-border: color-mix(in srgb, var(--status-success) 30%, var(--surface-card));
+
+    --status-info: #2b5b84;
+    --status-info-text: #1f4668;
+    --status-info-bg: color-mix(in srgb, var(--status-info) 10%, var(--surface-card));
+    --status-info-border: color-mix(in srgb, var(--status-info) 28%, var(--surface-card));
+
+    --status-warning: #c96f28;
+    --status-warning-text: #9a4d12;
+    --status-warning-bg: color-mix(in srgb, var(--status-warning) 12%, var(--surface-card));
+    --status-warning-border: color-mix(in srgb, var(--status-warning) 32%, var(--surface-card));
+
+    --status-danger: #c2414b;
+    --status-danger-text: #992630;
+    --status-danger-bg: color-mix(in srgb, var(--status-danger) 10%, var(--surface-card));
+    --status-danger-border: color-mix(in srgb, var(--status-danger) 30%, var(--surface-card));
+
+    --status-auto: #2b5b84;
+    --status-auto-text: #1f4668;
+    --status-auto-bg: color-mix(in srgb, var(--status-auto) 10%, var(--surface-card));
+    --status-auto-border: color-mix(in srgb, var(--status-auto) 28%, var(--surface-card));
+
+    --status-special: #5b5496;
+    --status-special-text: #433d78;
+    --status-special-bg: color-mix(in srgb, var(--status-special) 10%, var(--surface-card));
+    --status-special-border: color-mix(in srgb, var(--status-special) 28%, var(--surface-card));
+
+    --status-modified: #c96f28;
+    --status-modified-text: #9a4d12;
+    --status-modified-bg: color-mix(in srgb, var(--status-modified) 12%, var(--surface-card));
+    --status-modified-border: color-mix(in srgb, var(--status-modified) 32%, var(--surface-card));
+
+    --status-neutral: #526173;
+    --status-neutral-text: var(--text-secondary);
+    --status-neutral-bg: var(--surface-subtle);
+    --status-neutral-border: var(--border-strong);
+
+    /* Typography */
+    --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --text-xs: 0.75rem;
+    --text-sm: 0.875rem;
+    --text-base: 0.9375rem;
+    --text-lg: 1.125rem;
+    --text-xl: 1.375rem;
+    --text-2xl: 1.75rem;
+
+    /* Spacing Scale */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+
+    /* Radii */
+    --radius-sm: 0.375rem;
+    --radius-md: 0.5rem;
+    --radius-lg: 0.75rem;
+    --radius-full: 9999px;
+
+    /* Subtle Elevation Shadows */
+    --shadow-xs: 0 1px 2px color-mix(in srgb, var(--text-primary) 5%, transparent);
+    --shadow-sm: 0 2px 6px color-mix(in srgb, var(--text-primary) 7%, transparent);
+    --shadow-md: 0 8px 24px color-mix(in srgb, var(--text-primary) 12%, transparent);
+    --shadow-lg: 0 16px 40px color-mix(in srgb, var(--text-primary) 18%, transparent);
+
+    /* Z-Index Scale */
+    --z-sticky: 20;
+    --z-topbar: 40;
+    --z-sidebar: 50;
+    --z-backdrop: 55;
+    --z-drawer: 60;
+    --z-popover: 70;
+    --z-toast: 80;
+
+    /* Layout & UHD Readability Tokens */
+    --layout-sidebar-w: 16rem;
+    --layout-sidebar-rail-w: 4rem;
+    --layout-topbar-h: 3.5rem;
+    --layout-content-max: 90rem;
+    --layout-matrix-max: 100%;
+    --layout-form-max: 56rem;
+
+    /* Legacy Variable Compatibility Bridge (migrated cleanly in Phase 15B) */
+    --color-bg: var(--surface-canvas);
+    --color-surface: var(--surface-card);
+    --color-text: var(--text-primary);
+    --color-muted: var(--text-muted);
+    --color-border: var(--border-subtle);
+    --color-primary: var(--accent-primary);
+    --color-primary-hover: var(--accent-primary-hover);
+    --color-danger: var(--status-danger);
+    --color-danger-hover: color-mix(in srgb, var(--status-danger) 86%, #000000);
+    --color-success: var(--status-success);
+    --color-success-bg: var(--status-success-bg);
+    --color-success-border: var(--status-success-border);
+    --color-error-bg: var(--status-danger-bg);
+    --color-error-border: var(--status-danger-border);
+    --color-warning: var(--status-warning);
+    --color-warning-bg: var(--status-warning-bg);
+    --color-warning-border: var(--status-warning-border);
+  }
+
+  /* Dark-Mode-Ready Semantic Architecture (no UI toggle in Phase 15) */
+  [data-theme="dark"] {
+    color-scheme: dark;
+
+    --surface-canvas: #0f141b;
+    --surface-card: #161d26;
+    --surface-elevated: #1c2530;
+    --surface-subtle: #1a222d;
+    --surface-sidebar: #131a23;
+    --border-subtle: #263241;
+    --border-strong: #374659;
+    --text-primary: #e6edf5;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
+    --text-on-accent: #ffffff;
+
+    --accent-primary: #6498c8;
+    --accent-primary-hover: color-mix(in srgb, var(--accent-primary) 86%, #ffffff);
+    --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 18%, var(--surface-card));
+    --accent-action: #4ba37d;
+    --accent-action-hover: color-mix(in srgb, var(--accent-action) 86%, #ffffff);
+    --accent-action-soft: color-mix(in srgb, var(--accent-action) 18%, var(--surface-card));
+    --surface-sidebar-active: color-mix(in srgb, var(--accent-primary) 20%, var(--surface-sidebar));
+    --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-sidebar));
+    --focus-ring: color-mix(in srgb, var(--accent-primary) 52%, transparent);
+
+    --status-success: #4ba37d;
+    --status-success-text: #86d3b1;
+    --status-success-bg: color-mix(in srgb, var(--status-success) 18%, var(--surface-card));
+    --status-success-border: color-mix(in srgb, var(--status-success) 42%, var(--surface-card));
+
+    --status-info: #6498c8;
+    --status-info-text: #9ec5e8;
+    --status-info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-card));
+    --status-info-border: color-mix(in srgb, var(--status-info) 42%, var(--surface-card));
+
+    --status-warning: #e08e4b;
+    --status-warning-text: #f3ba88;
+    --status-warning-bg: color-mix(in srgb, var(--status-warning) 18%, var(--surface-card));
+    --status-warning-border: color-mix(in srgb, var(--status-warning) 44%, var(--surface-card));
+
+    --status-danger: #df6670;
+    --status-danger-text: #f4a4ab;
+    --status-danger-bg: color-mix(in srgb, var(--status-danger) 18%, var(--surface-card));
+    --status-danger-border: color-mix(in srgb, var(--status-danger) 44%, var(--surface-card));
+
+    --status-auto: #6498c8;
+    --status-auto-text: #9ec5e8;
+    --status-auto-bg: color-mix(in srgb, var(--status-auto) 18%, var(--surface-card));
+    --status-auto-border: color-mix(in srgb, var(--status-auto) 42%, var(--surface-card));
+
+    --status-special: #968fd4;
+    --status-special-text: #c2bdeb;
+    --status-special-bg: color-mix(in srgb, var(--status-special) 18%, var(--surface-card));
+    --status-special-border: color-mix(in srgb, var(--status-special) 42%, var(--surface-card));
+
+    --status-modified: #e08e4b;
+    --status-modified-text: #f3ba88;
+    --status-modified-bg: color-mix(in srgb, var(--status-modified) 18%, var(--surface-card));
+    --status-modified-border: color-mix(in srgb, var(--status-modified) 44%, var(--surface-card));
+
+    --status-neutral: #94a3b8;
+    --shadow-xs: 0 1px 2px color-mix(in srgb, #000000 28%, transparent);
+    --shadow-sm: 0 2px 6px color-mix(in srgb, #000000 34%, transparent);
+    --shadow-md: 0 8px 24px color-mix(in srgb, #000000 44%, transparent);
+    --shadow-lg: 0 16px 40px color-mix(in srgb, #000000 56%, transparent);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

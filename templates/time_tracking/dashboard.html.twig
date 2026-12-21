@@ -30,11 +30,6 @@
         {% endif %}
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: dashboard.facilityId,
-        active_tab: 'time_tracking',
-    } only %}
-
     {% if not dashboard.timeTrackingEnabled %}
         <section class="card empty-state">
             <h2>Live-Stempeluhr ist nicht aktiviert</h2>

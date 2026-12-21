@@ -24,11 +24,6 @@
         {% endif %}
     </section>
 
-    {% include '_partials/_facility_subnav.html.twig' with {
-        facility_id: dashboard.facilityId,
-        active_tab: 'dashboard',
-    } only %}
-
     {% if dashboard.employeeSection is not null %}
         {% set emp = dashboard.employeeSection %}
         <section class="dashboard-section" aria-labelledby="dashboard-employee-heading">
