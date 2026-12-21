@@ -71,6 +71,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         $staffColumns = $schemaManager->listTableColumns('staff_members');
         self::assertArrayHasKey('staff_id', $staffColumns);
         self::assertTrue($staffColumns['staff_id']->getNotnull());
+        self::assertArrayHasKey('birth_date', $staffColumns);
+        self::assertFalse($staffColumns['birth_date']->getNotnull());
+        self::assertArrayHasKey('extended_profile_json', $staffColumns);
+        self::assertFalse($staffColumns['extended_profile_json']->getNotnull());
 
         $staffIndexes = $schemaManager->listTableIndexes('staff_members');
         self::assertArrayHasKey('uniq_staff_members_facility_year_staff', $staffIndexes);

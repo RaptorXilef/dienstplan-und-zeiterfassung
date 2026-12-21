@@ -17,6 +17,7 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Kernel.php'
+            - '../src/Contracts/Security/EncryptedField.php'
             - '../src/SharedKernel/Domain/ScheduleCodeCatalog.php'
             - '../src/SharedKernel/Domain/ScheduleCodeDefinition.php'
             - '../src/SharedKernel/Domain/Security/ExportPasswordResolution.php'
@@ -45,6 +46,7 @@ services:
     App\Contracts\Identity\FacilityNotificationRecipientLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineFacilityNotificationRecipientLookup'
     App\Contracts\Identity\UserAvatarLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineUserAvatarLookup'
     App\Contracts\Security\SecretEncryptorInterface: '@App\Identity\Infrastructure\Security\OpenSslSecretCipher'
+    App\Contracts\Security\DatabaseFieldEncryptorInterface: '@App\Identity\Infrastructure\Security\DatabaseFieldEncryptor'
     App\Contracts\Security\SecurityAuditRecorderInterface: '@App\Identity\Application\Audit\SecurityAuditLogger'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\ReportingNotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'

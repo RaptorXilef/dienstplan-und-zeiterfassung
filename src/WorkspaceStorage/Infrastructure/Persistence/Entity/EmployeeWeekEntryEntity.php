@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\WorkspaceStorage\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use Doctrine\DBAL\Types\Types;
@@ -38,11 +39,9 @@ class EmployeeWeekEntryEntity
     #[ORM\Column(name: 'extra_row_visible', type: Types::BOOLEAN)]
     private bool $extraRowVisible;
 
-    /**
-     * @var array<int, array<string, mixed>>
-     */
-    #[ORM\Column(name: 'days_data', type: Types::JSON)]
-    private array $daysData;
+    #[ORM\Column(name: 'days_data', type: Types::TEXT)]
+    #[EncryptedField]
+    private string $daysData;
 
     /**
      * @param array<int, array<string, mixed>> $daysData
@@ -64,7 +63,7 @@ class EmployeeWeekEntryEntity
         $this->staffId = $staffId->toString();
         $this->weeklyWorkDaysOverride = $weeklyWorkDaysOverride;
         $this->extraRowVisible = $extraRowVisible;
-        $this->daysData = $daysData;
+        $this->daysData = json_encode($daysData, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
     public function getIdString(): string
@@ -112,7 +111,26 @@ class EmployeeWeekEntryEntity
      */
     public function getDaysData(): array
     {
-        return $this->daysData;
+        if ($this->daysData === '') {
+            return [];
+        }
+
+        $decoded = json_decode($this->daysData, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        /** @var array<int, array<string, mixed>> $result */
+        $result = [];
+        foreach ($decoded as $day => $dayData) {
+            if (is_array($dayData)) {
+                /** @var array<string, mixed> $typedDayData */
+                $typedDayData = $dayData;
+                $result[(int) $day] = $typedDayData;
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -125,6 +143,6 @@ class EmployeeWeekEntryEntity
     ): void {
         $this->weeklyWorkDaysOverride = $weeklyWorkDaysOverride;
         $this->extraRowVisible = $extraRowVisible;
-        $this->daysData = $daysData;
+        $this->daysData = json_encode($daysData, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 }

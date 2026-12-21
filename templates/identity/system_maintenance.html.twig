@@ -90,12 +90,22 @@
                 </div>
                 {% if encryptionDryRun is not null %}
                     <div>
-                        <dt>TOTP-Secrets geprueft</dt>
+                        <dt>Verschluesselte Secrets &amp; Felder geprueft</dt>
                         <dd>{{ encryptionDryRun.totalInspected }}</dd>
                     </div>
                     <div>
                         <dt>Neuverschluesselung noetig</dt>
                         <dd>{{ encryptionDryRun.rotatedCount }} (aktuell: {{ encryptionDryRun.alreadyCurrentCount }})</dd>
+                    </div>
+                    <div>
+                        <dt>Feldverschluesselung (v2 AES-256-GCM)</dt>
+                        <dd>
+                            {% if encryptionDryRun.legacyPlaintextCount == 0 %}
+                                <span class="badge badge-success-soft">Alle sensiblen Datenbankfelder vollstaendig v2-verschluesselt</span>
+                            {% else %}
+                                <span class="badge badge-warning">{{ encryptionDryRun.legacyPlaintextCount }} Alt-Felder im Klartext gefunden</span>
+                            {% endif %}
+                        </dd>
                     </div>
                 {% endif %}
             </dl>
@@ -151,7 +161,7 @@
 
         <article class="card">
             <div class="card-header">
-                <h2>3. TOTP-Schluessel rotieren</h2>
+                <h2>3. Verschluesselung &amp; Schluesselrotation</h2>
                 <span class="badge {{ encryptionDryRun is not null and encryptionDryRun.rotatedCount > 0 ? 'badge-warning' : '' }}">
                     {% if encryptionDryRun is not null %}
                         {{ encryptionDryRun.rotatedCount }} offen
@@ -161,12 +171,25 @@
                 </span>
             </div>
             <p class="text-muted">
-                Verschluesselt gespeicherte TOTP-Secrets atomar vom bisherigen Schluessel (<code>APP_ENCRYPTION_KEY_PREVIOUS</code>,
-                <code>APP_SECRET</code> oder optionaler Einmal-Eingabe) auf den aktiven <code>APP_ENCRYPTION_KEY</code> um.
+                Verschluesselt TOTP-Secrets, E-Mail-Zugangsdaten, Export-ZIP-Passwoerter sowie selektiv geschuetzte
+                Datenbankfelder atomar auf den aktiven <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM <code>v2:</code>) um
+                oder verschluesselt bestehende Klartext-Altdaten nach.
             </p>
+            {% if encryptionDryRun is not null %}
+                <p class="text-muted">
+                    {% if encryptionDryRun.legacyPlaintextCount == 0 %}
+                        <strong>Status:</strong> Alle sensiblen Datenbankfelder vollstaendig v2-verschluesselt.
+                    {% else %}
+                        <strong>Status:</strong> {{ encryptionDryRun.legacyPlaintextCount }} Alt-Felder im Klartext gefunden.
+                    {% endif %}
+                </p>
+            {% endif %}
             <div class="card-actions">
                 <button type="button" class="btn btn-primary" data-dialog-open="dialog-step-up-rotate">
                     Schluesselrotation konfigurieren...
+                </button>
+                <button type="button" class="btn btn-secondary" data-dialog-open="dialog-step-up-encrypt-legacy">
+                    Klartext-Altdaten jetzt nachverschluesseln
                 </button>
             </div>
         </article>
@@ -323,9 +346,9 @@
 
     {# Dialog 3: Rotate encryption key #}
     <dialog id="dialog-step-up-rotate" class="app-dialog" aria-labelledby="dialog-rotate-title">
-        <h2 id="dialog-rotate-title">TOTP-Verschluesselungsschluessel rotieren</h2>
+        <h2 id="dialog-rotate-title">Verschluesselungsschluessel rotieren</h2>
         <p class="text-muted">
-            Alle gespeicherten TOTP-Secrets werden zuerst vollstaendig validiert und erst anschliessend transaktional neu verschluesselt.
+            Alle gespeicherten Secrets und sensiblen Datenbankfelder werden zuerst vollstaendig validiert und erst anschliessend transaktional neu verschluesselt.
         </p>
         <form method="post" action="{{ path('app_admin_system_encryption_key_rotate') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('admin_system_encryption_key_rotate') }}">
@@ -356,6 +379,32 @@
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Schluesselrotation ausfuehren</button>
+                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+            </div>
+        </form>
+    </dialog>
+
+    {# Dialog 3b: Encrypt remaining legacy plaintext database fields #}
+    <dialog id="dialog-step-up-encrypt-legacy" class="app-dialog" aria-labelledby="dialog-encrypt-legacy-title">
+        <h2 id="dialog-encrypt-legacy-title">Klartext-Altdaten jetzt nachverschluesseln</h2>
+        <p class="text-muted">
+            Verschluesselt alle noch im Klartext gespeicherten sensiblen Datenbankfelder (vor Meilenstein 14F) atomar
+            mit dem aktiven <code>APP_ENCRYPTION_KEY</code> in das AES-256-GCM-Format (<code>v2:</code>).
+        </p>
+        <form method="post" action="{{ path('app_admin_system_encrypt_legacy_fields') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_system_encrypt_legacy_fields') }}">
+
+            {{ include('identity/_step_up_fields.html.twig', {
+                actionKey: actionEncryptLegacy,
+                idPrefix: 'step-up-encrypt-legacy',
+                actorHasTotp: actorHasTotp,
+                actorTotpDigits: actorTotpDigits,
+                actorHasPasskeys: actorHasPasskeys,
+                stepUpPasskeyCsrfToken: stepUpPasskeyCsrfToken,
+            }) }}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Klartext-Altdaten verbindlich nachverschluesseln</button>
                 <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
             </div>
         </form>

@@ -6,6 +6,7 @@ namespace App\AbsenceRequests\Infrastructure\Persistence\Entity;
 
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
@@ -56,6 +57,7 @@ class AbsenceRequestEntity
     private ?int $endMinute;
 
     #[ORM\Column(name: 'employee_note', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $employeeNote;
 
     #[ORM\Column(name: 'status', type: Types::STRING, length: 24, enumType: AbsenceRequestStatus::class)]
@@ -65,6 +67,7 @@ class AbsenceRequestEntity
     private bool $quotaExceededAtSubmission;
 
     #[ORM\Column(name: 'quota_warning_summary', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $quotaWarningSummary;
 
     #[ORM\Column(name: 'decided_by_user_id', type: Types::STRING, length: 36, nullable: true)]
@@ -74,6 +77,7 @@ class AbsenceRequestEntity
     private ?string $decidedByDisplayName = null;
 
     #[ORM\Column(name: 'decision_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $decisionReason = null;
 
     #[ORM\Column(name: 'decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]

@@ -5,6 +5,7 @@ var/
 public/build/
 public/bundles/
 .cache/
+!.cache/antigravity/
 .phpunit.cache/
 coverage/
 

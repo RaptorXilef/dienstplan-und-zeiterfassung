@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\TimeTracking\Domain\PunchSessionStatus;
@@ -99,12 +100,14 @@ class TimeRecordEntity
     private bool $spontaneousOvertimeWithoutBreak = false;
 
     #[ORM\Column(name: 'spontaneous_overtime_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $spontaneousOvertimeReason = null;
 
     #[ORM\Column(name: 'spontaneous_overtime_minutes', type: Types::INTEGER, options: ['default' => 0])]
     private int $spontaneousOvertimeMinutes = 0;
 
-    #[ORM\Column(name: 'early_start_reason', type: Types::STRING, length: 500, nullable: true)]
+    #[ORM\Column(name: 'early_start_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $earlyStartReason = null;
 
     #[ORM\Column(name: 'early_start_minutes', type: Types::INTEGER, options: ['default' => 0])]
@@ -120,6 +123,7 @@ class TimeRecordEntity
     private TimeEntryConfirmationStatus $confirmationStatus = TimeEntryConfirmationStatus::NotModified;
 
     #[ORM\Column(name: 'employee_dispute_note', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $employeeDisputeNote = null;
 
     #[ORM\Column(name: 'confirmed_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]

@@ -53,6 +53,9 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
             $this->client->request('POST', '/admin/system/encryption-key/rotate');
             self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
+            $this->client->request('POST', '/admin/system/encryption/encrypt-legacy');
+            self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
+
             $this->client->request('POST', '/admin/system/breach-reset');
             self::assertResponseStatusCodeSame(Response::HTTP_FORBIDDEN);
 
@@ -193,7 +196,7 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
         ]);
         self::assertResponseRedirects('/admin/system');
         $this->client->followRedirect();
-        self::assertSelectorTextContains('body', 'Schluesselrotation erfolgreich: 1 TOTP-Secret(s) neu verschluesselt');
+        self::assertSelectorTextContains('body', 'Schluesselrotation erfolgreich: 1 Secret(s)/Feld(er) neu verschluesselt');
 
         $this->entityManager->clear();
         $reloadedTarget = $userRepo->findById($targetAdmin->getId());

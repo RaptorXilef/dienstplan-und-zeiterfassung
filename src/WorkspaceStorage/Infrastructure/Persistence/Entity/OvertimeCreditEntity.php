@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\WorkspaceStorage\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\Contracts\Workspace\OvertimeCreditRecord;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -33,7 +34,8 @@ class OvertimeCreditEntity
     #[ORM\Column(name: 'reason_preset', type: Types::STRING, length: 120)]
     private string $reasonPreset;
 
-    #[ORM\Column(name: 'reason', type: Types::STRING, length: 500)]
+    #[ORM\Column(name: 'reason', type: Types::TEXT)]
+    #[EncryptedField]
     private string $reason;
 
     #[ORM\Column(name: 'granted_by_user_id', type: Types::STRING, length: 36)]
@@ -54,7 +56,8 @@ class OvertimeCreditEntity
     #[ORM\Column(name: 'revoked_by_name', type: Types::STRING, length: 180, nullable: true)]
     private ?string $revokedByName = null;
 
-    #[ORM\Column(name: 'revocation_reason', type: Types::STRING, length: 500, nullable: true)]
+    #[ORM\Column(name: 'revocation_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $revocationReason = null;
 
     public function __construct(OvertimeCreditRecord $record)

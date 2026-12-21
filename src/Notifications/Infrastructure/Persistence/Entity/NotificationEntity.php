@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications\Infrastructure\Persistence\Entity;
 
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\UserId;
 use Doctrine\DBAL\Types\Types;
@@ -28,10 +29,12 @@ class NotificationEntity
     #[ORM\Column(name: 'type', type: Types::STRING, length: 64, enumType: NotificationType::class)]
     private NotificationType $type;
 
-    #[ORM\Column(name: 'title', type: Types::STRING, length: 200)]
+    #[ORM\Column(name: 'title', type: Types::TEXT)]
+    #[EncryptedField]
     private string $title;
 
     #[ORM\Column(name: 'body', type: Types::TEXT)]
+    #[EncryptedField]
     private string $body;
 
     #[ORM\Column(name: 'action_url', type: Types::STRING, length: 255, nullable: true)]

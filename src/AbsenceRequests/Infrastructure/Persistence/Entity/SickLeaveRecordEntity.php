@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Infrastructure\Persistence\Entity;
 
 use App\AbsenceRequests\Domain\SickLeaveType;
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -40,6 +41,7 @@ class SickLeaveRecordEntity
     private string $recordedByUserId;
 
     #[ORM\Column(name: 'note', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $note;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]

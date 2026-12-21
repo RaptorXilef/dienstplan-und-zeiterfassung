@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\WorkspaceStorage\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
@@ -86,8 +87,9 @@ class StaffMemberEntity
     #[ORM\Column(name: 'short_name', type: Types::STRING, length: 32, nullable: true)]
     private ?string $shortName = null;
 
-    #[ORM\Column(name: 'birth_date', type: Types::DATE_IMMUTABLE, nullable: true)]
-    private ?\DateTimeImmutable $birthDate = null;
+    #[ORM\Column(name: 'birth_date', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $birthDate = null;
 
     #[ORM\Column(name: 'entry_date', type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $entryDate = null;
@@ -101,11 +103,9 @@ class StaffMemberEntity
     #[ORM\Column(name: 'additional_leave_days', type: Types::FLOAT, options: ['default' => 0])]
     private float $additionalLeaveDays = 0.0;
 
-    /**
-     * @var ?array<string, mixed>
-     */
-    #[ORM\Column(name: 'extended_profile_json', type: Types::JSON, nullable: true)]
-    private ?array $extendedProfileJson = null;
+    #[ORM\Column(name: 'extended_profile_json', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $extendedProfileJson = null;
 
     public function __construct(
         string $id,
@@ -162,13 +162,13 @@ class StaffMemberEntity
             $record->secondaryAreaIds,
         );
         $this->shortName = $record->shortName;
-        $this->birthDate = self::toDateImmutable($record->birthDate);
+        $this->birthDate = self::normalizeIsoDate($record->birthDate);
         $this->entryDate = self::toDateImmutable($record->entryDate);
         $this->exitDate = self::toDateImmutable($record->exitDate);
         $this->countsAsQualifiedSpecialist = $record->countsAsQualifiedSpecialist;
         $this->additionalLeaveDays = $record->additionalLeaveDays;
         $this->extendedProfileJson = StaffExtendedProfileCodec::hasExtendedProfileData($record)
-            ? StaffExtendedProfileCodec::encodeExtendedProfile($record)
+            ? json_encode(StaffExtendedProfileCodec::encodeExtendedProfile($record), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
             : null;
     }
 
@@ -180,8 +180,17 @@ class StaffMemberEntity
             $this->secondaryAreaIds,
         );
 
-        $extended = $this->extendedProfileJson !== null
-            ? StaffExtendedProfileCodec::decodeExtendedProfile($this->extendedProfileJson)
+        $decodedExtended = null;
+        if ($this->extendedProfileJson !== null && $this->extendedProfileJson !== '') {
+            $parsedExtended = json_decode($this->extendedProfileJson, true, 512, JSON_THROW_ON_ERROR);
+            if (is_array($parsedExtended)) {
+                /** @var array<string, mixed> $decodedExtended */
+                $decodedExtended = $parsedExtended;
+            }
+        }
+
+        $extended = $decodedExtended !== null
+            ? StaffExtendedProfileCodec::decodeExtendedProfile($decodedExtended)
             : [
                 'educationStatus' => null,
                 'educationSpecialization' => null,
@@ -193,6 +202,10 @@ class StaffMemberEntity
                 'inactivePeriods' => [],
                 'qualifications' => [],
             ];
+
+        $birthDate = ($this->birthDate !== null && trim($this->birthDate) !== '')
+            ? trim($this->birthDate)
+            : null;
 
         return new StaffMemberRecord(
             id: StaffId::fromString($this->staffId),
@@ -213,7 +226,7 @@ class StaffMemberEntity
             isKeyHolder: $this->isKeyHolder,
             secondaryAreaIds: $secondaryAreaIds,
             shortName: $this->shortName,
-            birthDate: $this->birthDate?->format('Y-m-d'),
+            birthDate: $birthDate,
             educationStatus: $extended['educationStatus'],
             educationSpecialization: $extended['educationSpecialization'],
             countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
@@ -228,6 +241,13 @@ class StaffMemberEntity
             inactivePeriods: $extended['inactivePeriods'],
             qualifications: $extended['qualifications'],
         );
+    }
+
+    private static function normalizeIsoDate(?string $isoDate): ?string
+    {
+        $parsed = self::toDateImmutable($isoDate);
+
+        return $parsed?->format('Y-m-d');
     }
 
     private static function toDateImmutable(?string $isoDate): ?\DateTimeImmutable

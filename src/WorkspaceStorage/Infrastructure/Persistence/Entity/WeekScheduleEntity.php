@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\WorkspaceStorage\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -27,11 +28,9 @@ class WeekScheduleEntity
     #[ORM\Column(name: 'week_number', type: Types::SMALLINT)]
     private int $weekNumber;
 
-    /**
-     * @var array<int, string>
-     */
-    #[ORM\Column(name: 'facility_day_notices', type: Types::JSON)]
-    private array $facilityDayNotices;
+    #[ORM\Column(name: 'facility_day_notices', type: Types::TEXT)]
+    #[EncryptedField]
+    private string $facilityDayNotices = '[]';
 
     #[ORM\Column(name: 'published_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $publishedAt = null;
@@ -39,11 +38,9 @@ class WeekScheduleEntity
     #[ORM\Column(name: 'published_by_user_id', type: Types::STRING, length: 36, nullable: true)]
     private ?string $publishedByUserId = null;
 
-    /**
-     * @var array<string, mixed>|null
-     */
-    #[ORM\Column(name: 'published_snapshot_json', type: Types::JSON, nullable: true)]
-    private ?array $publishedSnapshotJson = null;
+    #[ORM\Column(name: 'published_snapshot_json', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $publishedSnapshotJson = null;
 
     /**
      * @param array<int, string>        $facilityDayNotices
@@ -92,7 +89,23 @@ class WeekScheduleEntity
      */
     public function getFacilityDayNotices(): array
     {
-        $result = $this->facilityDayNotices;
+        if ($this->facilityDayNotices === '') {
+            return [];
+        }
+
+        $decoded = json_decode($this->facilityDayNotices, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        /** @var array<int, string> $result */
+        $result = [];
+        foreach ($decoded as $day => $notice) {
+            if (is_string($notice)) {
+                $result[(int) $day] = $notice;
+            }
+        }
+
         ksort($result);
 
         return $result;
@@ -109,7 +122,7 @@ class WeekScheduleEntity
         }
 
         ksort($normalized);
-        $this->facilityDayNotices = $normalized;
+        $this->facilityDayNotices = json_encode($normalized, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
     public function getPublishedAt(): ?\DateTimeImmutable
@@ -127,7 +140,19 @@ class WeekScheduleEntity
      */
     public function getPublishedSnapshotJson(): ?array
     {
-        return $this->publishedSnapshotJson;
+        if ($this->publishedSnapshotJson === null || $this->publishedSnapshotJson === '') {
+            return null;
+        }
+
+        $decoded = json_decode($this->publishedSnapshotJson, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        /** @var array<string, mixed> $result */
+        $result = $decoded;
+
+        return $result;
     }
 
     /**
@@ -141,6 +166,8 @@ class WeekScheduleEntity
         $this->publishedAt = $publishedAt?->setTimezone(new \DateTimeZone('UTC'));
         $trimmedUserId = $publishedByUserId !== null ? trim($publishedByUserId) : null;
         $this->publishedByUserId = ($trimmedUserId !== null && $trimmedUserId !== '') ? $trimmedUserId : null;
-        $this->publishedSnapshotJson = $publishedSnapshotJson;
+        $this->publishedSnapshotJson = $publishedSnapshotJson !== null
+            ? json_encode($publishedSnapshotJson, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
+            : null;
     }
 }

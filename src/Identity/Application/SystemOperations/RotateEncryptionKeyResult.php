@@ -12,6 +12,7 @@ final readonly class RotateEncryptionKeyResult
         public int $alreadyCurrentCount,
         public bool $dryRun,
         public bool $usesDedicatedEncryptionKey,
+        public int $legacyPlaintextCount = 0,
     ) {
     }
 }

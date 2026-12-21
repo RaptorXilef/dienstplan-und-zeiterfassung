@@ -10,6 +10,7 @@ final readonly class SecretRotationSummary
         public int $totalInspected,
         public int $rotatedCount,
         public int $alreadyCurrentCount,
+        public int $legacyPlaintextCount = 0,
     ) {
     }
 }

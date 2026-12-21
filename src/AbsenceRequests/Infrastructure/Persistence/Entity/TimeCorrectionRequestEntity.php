@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Infrastructure\Persistence\Entity;
 
 use App\AbsenceRequests\Domain\TimeCorrectionRequestStatus;
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
@@ -53,6 +54,7 @@ class TimeCorrectionRequestEntity
     private int $proposedBreakMinutes;
 
     #[ORM\Column(name: 'reason', type: Types::TEXT)]
+    #[EncryptedField]
     private string $reason;
 
     #[ORM\Column(name: 'status', type: Types::STRING, length: 24, enumType: TimeCorrectionRequestStatus::class)]
@@ -65,6 +67,7 @@ class TimeCorrectionRequestEntity
     private ?string $decidedByDisplayName = null;
 
     #[ORM\Column(name: 'decision_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $decisionReason = null;
 
     #[ORM\Column(name: 'decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]

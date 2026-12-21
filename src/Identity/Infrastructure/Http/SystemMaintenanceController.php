@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Http;
 
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\SecretEncryptionException;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\SecretCipherInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
@@ -14,6 +15,8 @@ use App\Identity\Application\Retention\ProcessAccountRetentionHandler;
 use App\Identity\Application\SystemOperations\ClearApplicationCacheHandler;
 use App\Identity\Application\SystemOperations\EmergencyBreachResetCommand;
 use App\Identity\Application\SystemOperations\EmergencyBreachResetHandler;
+use App\Identity\Application\SystemOperations\EncryptLegacyDatabaseFieldsCommand;
+use App\Identity\Application\SystemOperations\EncryptLegacyDatabaseFieldsHandler;
 use App\Identity\Application\SystemOperations\MaintenanceAction;
 use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
 use App\Identity\Application\SystemOperations\RotateEncryptionKeyCommand;
@@ -23,7 +26,6 @@ use App\Identity\Application\SystemOperations\SetupTokenPolicy;
 use App\Identity\Application\SystemOperations\StepUpAuthenticator;
 use App\Identity\Application\SystemOperations\StepUpProofStoreInterface;
 use App\Identity\Domain\Security\PasskeyVerificationException;
-use App\Identity\Domain\Security\SecretCipherException;
 use App\Identity\Domain\Security\StepUpAuthenticationException;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\SystemOperations\CronTokenPolicy;
@@ -59,6 +61,7 @@ final class SystemMaintenanceController extends AbstractController
         private readonly RunPendingMigrationsHandler $runPendingMigrationsHandler,
         private readonly ClearApplicationCacheHandler $clearApplicationCacheHandler,
         private readonly RotateEncryptionKeyHandler $rotateEncryptionKeyHandler,
+        private readonly EncryptLegacyDatabaseFieldsHandler $encryptLegacyDatabaseFieldsHandler,
         private readonly EmergencyBreachResetHandler $emergencyBreachResetHandler,
         private readonly ProcessAccountRetentionHandler $processAccountRetentionHandler,
         private readonly CronTokenPolicy $cronTokenPolicy,
@@ -88,7 +91,7 @@ final class SystemMaintenanceController extends AbstractController
                 dryRun: true,
                 source: 'browser_overview',
             ));
-        } catch (SecretCipherException $exception) {
+        } catch (SecretEncryptionException $exception) {
             $encryptionDryRunError = $exception->getMessage();
         }
 
@@ -139,6 +142,7 @@ final class SystemMaintenanceController extends AbstractController
             'actionRunMigrations' => MaintenanceAction::RunMigrations->value,
             'actionClearCache' => MaintenanceAction::ClearCache->value,
             'actionRotateKey' => MaintenanceAction::RotateEncryptionKey->value,
+            'actionEncryptLegacy' => MaintenanceAction::EncryptLegacyFields->value,
             'actionBreachReset' => MaintenanceAction::EmergencyBreachReset->value,
         ]);
     }
@@ -303,12 +307,12 @@ final class SystemMaintenanceController extends AbstractController
             ));
 
             if ($result->totalInspected === 0) {
-                $this->addFlash('success', 'Keine gespeicherten TOTP-Secrets in der Datenbank gefunden.');
+                $this->addFlash('success', 'Keine verschluesselten Geheimnisse oder sensiblen Datenbankfelder gefunden.');
             } elseif ($result->dryRun) {
                 $this->addFlash(
                     'success',
                     sprintf(
-                        'Dry-Run abgeschlossen: %d TOTP-Secret(s) wuerden neu verschluesselt, %d bereits aktuell (gesamt %d).',
+                        'Dry-Run abgeschlossen: %d Secret(s)/Feld(er) wuerden neu verschluesselt, %d bereits aktuell (gesamt %d).',
                         $result->rotatedCount,
                         $result->alreadyCurrentCount,
                         $result->totalInspected,
@@ -318,14 +322,51 @@ final class SystemMaintenanceController extends AbstractController
                 $this->addFlash(
                     'success',
                     sprintf(
-                        'Schluesselrotation erfolgreich: %d TOTP-Secret(s) neu verschluesselt, %d bereits aktuell (gesamt %d).',
+                        'Schluesselrotation erfolgreich: %d Secret(s)/Feld(er) neu verschluesselt, %d bereits aktuell (gesamt %d).',
                         $result->rotatedCount,
                         $result->alreadyCurrentCount,
                         $result->totalInspected,
                     ),
                 );
             }
-        } catch (SecretCipherException $exception) {
+        } catch (SecretEncryptionException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_admin_system_index');
+    }
+
+    #[Route('/admin/system/encryption/encrypt-legacy', name: 'app_admin_system_encrypt_legacy_fields', methods: ['POST'])]
+    public function encryptLegacyFields(Request $request): Response
+    {
+        $actor = $this->requireSuperAdmin();
+        $this->assertValidFormCsrf($request, 'admin_system_encrypt_legacy_fields');
+
+        if (!$this->verifyStepUpOrFlash($actor, MaintenanceAction::EncryptLegacyFields, $request)) {
+            return $this->redirectToRoute('app_admin_system_index');
+        }
+
+        try {
+            $result = $this->encryptLegacyDatabaseFieldsHandler->handle(new EncryptLegacyDatabaseFieldsCommand(
+                actor: $actor,
+                dryRun: false,
+                source: 'browser',
+            ));
+
+            if ($result->encryptedCount === 0) {
+                $this->addFlash('success', 'Alle sensiblen Datenbankfelder vollstaendig v2-verschluesselt.');
+            } else {
+                $this->addFlash(
+                    'success',
+                    sprintf(
+                        'Nachverschluesselung erfolgreich: %d Feld(er) in v2-Format verschluesselt (davon %d Klartext-Alt-Felder, %d bereits aktuell).',
+                        $result->encryptedCount,
+                        $result->legacyPlaintextCount,
+                        $result->alreadyEncryptedCount,
+                    ),
+                );
+            }
+        } catch (SecretEncryptionException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 

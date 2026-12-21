@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Console;
 
+use App\Contracts\Security\SecretEncryptionException;
 use App\Identity\Application\SystemOperations\RotateEncryptionKeyCommand as RotateEncryptionKeyRequest;
 use App\Identity\Application\SystemOperations\RotateEncryptionKeyHandler;
-use App\Identity\Domain\Security\SecretCipherException;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -59,7 +59,7 @@ final class RotateEncryptionKeyCommand extends Command
                 dryRun: $dryRun,
                 source: 'cli',
             ));
-        } catch (SecretCipherException $exception) {
+        } catch (SecretEncryptionException $exception) {
             $io->error($exception->getMessage());
 
             return Command::FAILURE;

@@ -3,7 +3,7 @@
 > **Status: ENTWURF ZUR JURISTISCHEN PRUEFUNG**
 > **Anwendung:** Dienstplan & Zeiterfassung (Webanwendung fuer Kita, Hort und Schule)
 > **Auftragsverarbeiter (Anbieter):** `[NAME / FIRMA, ANSCHRIFT]`
-> **Stand:** `[DATUM EINFUEGEN]` (Architekturstand nach Meilenstein 14E; geplante Ergaenzungen 14F/14H gekennzeichnet)
+> **Stand:** `[DATUM EINFUEGEN]` (Architekturstand nach Meilenstein 14F; geplante Ergaenzung 14H gekennzeichnet)
 
 Dieses Dokument beschreibt die technischen und organisatorischen Massnahmen zum Schutz personenbezogener Daten (einschliesslich besonderer Kategorien personenbezogener Daten im Sinne von Art. 9 DSGVO, insbesondere abwesenheits- und krankheitsbezogener Eintraege im Arbeitsverhaeltnis), die beim Betrieb der Anwendung **Dienstplan & Zeiterfassung** umgesetzt werden.
 
@@ -52,7 +52,7 @@ Dieses Dokument beschreibt die technischen und organisatorischen Massnahmen zum 
 - **Speicherverschluesselung (Secrets & Datenbankfelder):**
   - Authentifizierte Verschluesselung nach **AES-256-GCM** (versioniertes Format `v2:`, getrennter `APP_ENCRYPTION_KEY`) mit integrierter Schluesselrotations-Funktion (`/admin/system`).
   - Verschluesselt gespeichert werden TOTP-Secrets, E-Mail-Provider-Zugangsdaten/API-Keys sowie hinterlegte Export-ZIP-Passwoerter.
-  - `[AB MEILENSTEIN 14F AKTIV]` Zusaetzliche selektive AES-256-GCM-Feldverschluesselung besonders schuetzenswerter operativer Daten in der Datenbank (Wochenplan-Eintraege/Notizen inkl. Krankheitskuerzel, Mitarbeiter-Geburtsdaten, Abwesenheits-/Krankmeldungs-Begruendungen, Stempeluhr-/Revisions-Begruendungen, Mehrzeit-Gutschriftsgruende, persoenliche Zeiterfassungsbemerkungen, Tauschgruende und Benachrichtigungstexte).
+  - Zusaetzliche selektive AES-256-GCM-Feldverschluesselung besonders schuetzenswerter operativer Daten in der Datenbank (Wochenplan-Eintraege/Notizen inkl. Krankheitskuerzel, Einrichtungs-Tageshinweise und Freigabe-Snapshots, Mitarbeiter-Geburtsdaten und erweiterte Profildaten, Abwesenheits-/Krankmeldungs-/Zeitkorrektur-Begruendungen, Stempeluhr-/Revisions-Begruendungen und Revisions-Snapshots, Mehrzeit-Gutschrifts- und Stornogruende, persoenliche Zeiterfassungsbemerkungen, Diensttauschgruende und Benachrichtigungstitel/-texte).
 - **Export-Verschluesselung:** Herunterladbare Datenexporte werden zwingend mit **AES-256-ZIP** (`ZipArchive::EM_AES_256`) verschluesselt (Fail-Closed: kein Export ohne Passwort >= 12 Zeichen). Einzel-Mitarbeiter-Exporte (Art. 15/20 DSGVO) erzwingen stets ein Einmal-Passwort und verwenden niemals das Traeger-Master-Passwort. Authentifizierungs-Secrets werden niemals exportiert.
 
 ---

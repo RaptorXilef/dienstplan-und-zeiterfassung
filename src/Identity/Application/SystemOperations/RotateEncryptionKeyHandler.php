@@ -79,6 +79,7 @@ final readonly class RotateEncryptionKeyHandler
         $participantInspected = 0;
         $participantRotated = 0;
         $participantAlreadyCurrent = 0;
+        $participantLegacyPlaintext = 0;
 
         if ($cipher instanceof SecretEncryptorInterface) {
             // Always run dry-run inspection across all participants first so any decryption failure aborts cleanly.
@@ -87,6 +88,7 @@ final readonly class RotateEncryptionKeyHandler
                 $participantInspected += $summary->totalInspected;
                 $participantRotated += $summary->rotatedCount;
                 $participantAlreadyCurrent += $summary->alreadyCurrentCount;
+                $participantLegacyPlaintext += $summary->legacyPlaintextCount;
             }
         }
 
@@ -101,6 +103,7 @@ final readonly class RotateEncryptionKeyHandler
                 alreadyCurrentCount: 0,
                 dryRun: $command->dryRun,
                 usesDedicatedEncryptionKey: $usesDedicatedKey,
+                legacyPlaintextCount: 0,
             );
         }
 
@@ -111,6 +114,7 @@ final readonly class RotateEncryptionKeyHandler
                 alreadyCurrentCount: $combinedAlreadyCurrent,
                 dryRun: true,
                 usesDedicatedEncryptionKey: $usesDedicatedKey,
+                legacyPlaintextCount: $participantLegacyPlaintext,
             );
         }
 
@@ -121,6 +125,7 @@ final readonly class RotateEncryptionKeyHandler
             $combinedRotated,
             $combinedAlreadyCurrent,
             $combinedInspected,
+            $participantLegacyPlaintext,
             $command,
         ): void {
             foreach ($pendingUpdates as $update) {
@@ -144,6 +149,7 @@ final readonly class RotateEncryptionKeyHandler
                     'rotated_count' => $combinedRotated,
                     'already_current_count' => $combinedAlreadyCurrent,
                     'total_inspected' => $combinedInspected,
+                    'legacy_plaintext_count' => $participantLegacyPlaintext,
                     'source' => $command->source,
                 ],
             );
@@ -155,6 +161,7 @@ final readonly class RotateEncryptionKeyHandler
             alreadyCurrentCount: $combinedAlreadyCurrent,
             dryRun: false,
             usesDedicatedEncryptionKey: $usesDedicatedKey,
+            legacyPlaintextCount: $participantLegacyPlaintext,
         );
     }
 }

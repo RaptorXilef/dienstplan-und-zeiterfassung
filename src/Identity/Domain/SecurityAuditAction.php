@@ -30,6 +30,7 @@ enum SecurityAuditAction: string
     case EmailChanged = 'account.email_changed';
     case SystemSecuritySettingsUpdated = 'security.system_settings_updated';
     case EncryptionKeyRotated = 'security.encryption_key_rotated';
+    case LegacyFieldsEncrypted = 'security.legacy_fields_encrypted';
     case EmergencyBreachMfaReset = 'security.emergency_breach_mfa_reset';
     case SuperAdminCreatedViaBrowserSetup = 'setup.superadmin_created';
     case SystemMigrationsExecutedViaBrowser = 'system.migrations_executed';
@@ -92,6 +93,7 @@ enum SecurityAuditAction: string
             self::EmailChanged => 'Eigene E-Mail-Adresse geaendert',
             self::SystemSecuritySettingsUpdated => 'Globale Sicherheitsrichtlinie aktualisiert',
             self::EncryptionKeyRotated => 'Verschluesselungsschluessel rotiert',
+            self::LegacyFieldsEncrypted => 'Sensible Datenbank-Altdaten in v2-Format nachverschluesselt',
             self::EmergencyBreachMfaReset => 'Notfall-MFA-Reset ausgefuehrt',
             self::SuperAdminCreatedViaBrowserSetup => 'Superadmin per Browser-Setup angelegt',
             self::SystemMigrationsExecutedViaBrowser => 'Datenbank-Migrationen per Browser ausgefuehrt',

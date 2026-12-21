@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
@@ -50,24 +51,22 @@ class TimeRecordRevisionEntity
     private \DateTimeImmutable $editedAt;
 
     #[ORM\Column(name: 'reason', type: Types::TEXT)]
+    #[EncryptedField]
     private string $reason;
 
-    /**
-     * @var array<string, mixed>|null
-     */
-    #[ORM\Column(name: 'previous_snapshot_json', type: Types::JSON, nullable: true)]
-    private ?array $previousSnapshotJson;
+    #[ORM\Column(name: 'previous_snapshot_json', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $previousSnapshotJson;
 
-    /**
-     * @var array<string, mixed>
-     */
-    #[ORM\Column(name: 'new_snapshot_json', type: Types::JSON)]
-    private array $newSnapshotJson;
+    #[ORM\Column(name: 'new_snapshot_json', type: Types::TEXT)]
+    #[EncryptedField]
+    private string $newSnapshotJson;
 
     #[ORM\Column(name: 'employee_decision', type: Types::STRING, length: 32, nullable: true)]
     private ?string $employeeDecision = null;
 
     #[ORM\Column(name: 'employee_decision_note', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $employeeDecisionNote = null;
 
     #[ORM\Column(name: 'employee_decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -112,8 +111,10 @@ class TimeRecordRevisionEntity
         $this->editedByDisplayName = trim($editedByDisplayName);
         $this->editedAt = $editedAt;
         $this->reason = $trimmedReason;
-        $this->previousSnapshotJson = $previousSnapshotJson;
-        $this->newSnapshotJson = $newSnapshotJson;
+        $this->previousSnapshotJson = $previousSnapshotJson !== null
+            ? json_encode($previousSnapshotJson, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)
+            : null;
+        $this->newSnapshotJson = json_encode($newSnapshotJson, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
         $this->revisionType = $revisionType;
     }
 
@@ -167,7 +168,19 @@ class TimeRecordRevisionEntity
      */
     public function getPreviousSnapshotJson(): ?array
     {
-        return $this->previousSnapshotJson;
+        if ($this->previousSnapshotJson === null || $this->previousSnapshotJson === '') {
+            return null;
+        }
+
+        $decoded = json_decode($this->previousSnapshotJson, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            return null;
+        }
+
+        /** @var array<string, mixed> $result */
+        $result = $decoded;
+
+        return $result;
     }
 
     /**
@@ -175,7 +188,19 @@ class TimeRecordRevisionEntity
      */
     public function getNewSnapshotJson(): array
     {
-        return $this->newSnapshotJson;
+        if ($this->newSnapshotJson === '') {
+            return [];
+        }
+
+        $decoded = json_decode($this->newSnapshotJson, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($decoded)) {
+            return [];
+        }
+
+        /** @var array<string, mixed> $result */
+        $result = $decoded;
+
+        return $result;
     }
 
     public function getEmployeeDecision(): ?string

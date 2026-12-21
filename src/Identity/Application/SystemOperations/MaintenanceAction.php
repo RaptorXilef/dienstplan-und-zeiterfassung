@@ -9,6 +9,7 @@ enum MaintenanceAction: string
     case RunMigrations = 'migrations.run';
     case ClearCache = 'cache.clear';
     case RotateEncryptionKey = 'encryption_key.rotate';
+    case EncryptLegacyFields = 'encryption.encrypt_legacy';
     case EmergencyBreachReset = 'breach_reset';
 
     public function label(): string
@@ -16,7 +17,8 @@ enum MaintenanceAction: string
         return match ($this) {
             self::RunMigrations => 'Datenbank-Migrationen ausfuehren',
             self::ClearCache => 'Anwendungs-Cache leeren',
-            self::RotateEncryptionKey => 'TOTP-Verschluesselungsschluessel rotieren',
+            self::RotateEncryptionKey => 'Verschluesselungsschluessel rotieren',
+            self::EncryptLegacyFields => 'Klartext-Altdaten nachverschluesseln',
             self::EmergencyBreachReset => 'Notfall-MFA-Reset ausfuehren',
         };
     }

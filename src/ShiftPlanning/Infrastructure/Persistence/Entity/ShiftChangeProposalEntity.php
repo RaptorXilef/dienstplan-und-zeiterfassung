@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Security\EncryptedField;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -75,6 +76,7 @@ class ShiftChangeProposalEntity
     private ?array $partnerProposedBlock2Json;
 
     #[ORM\Column(name: 'reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $reason;
 
     #[ORM\Column(name: 'initiator_accepted_at', type: Types::DATETIME_IMMUTABLE)]
@@ -93,12 +95,14 @@ class ShiftChangeProposalEntity
     private ?string $approvedByDisplayName = null;
 
     #[ORM\Column(name: 'decision_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $decisionReason = null;
 
     #[ORM\Column(name: 'decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $decidedAt = null;
 
     #[ORM\Column(name: 'coverage_warning_summary', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
     private ?string $coverageWarningSummary;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
