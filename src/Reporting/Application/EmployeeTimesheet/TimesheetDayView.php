@@ -50,6 +50,8 @@ final readonly class TimesheetDayView
         public array $additionalBlocks = [],
         public ?string $employeeNote = null,
         public bool $canEditEmployeeRemarks = false,
+        public bool $hasRemoteWork = false,
+        public int $remoteWorkMinutes = 0,
     ) {
     }
 }

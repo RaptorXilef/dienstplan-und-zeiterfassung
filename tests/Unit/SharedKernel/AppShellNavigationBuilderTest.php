@@ -19,6 +19,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigation;
 use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigationBuilder;
 use App\SharedKernel\Infrastructure\Twig\Navigation\NavGroup;
@@ -611,6 +612,16 @@ final class AppShellNavigationBuilderTest extends TestCase
             public function getPreferredStartPage(): StartPagePreference
             {
                 return StartPagePreference::RoleDefault;
+            }
+
+            public function getPreferredWorkLocation(): WorkLocation
+            {
+                return WorkLocation::OnSite;
+            }
+
+            public function isKioskRemoteToggleAllowed(): bool
+            {
+                return false;
             }
         };
     }

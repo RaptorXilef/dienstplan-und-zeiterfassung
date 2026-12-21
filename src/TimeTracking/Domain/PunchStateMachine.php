@@ -4,20 +4,29 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Domain;
 
+use App\SharedKernel\Domain\WorkLocation;
+
 final readonly class PunchStateMachine
 {
-    public function apply(PunchState $state, PunchAction $action, \DateTimeImmutable $now): PunchState
-    {
+    public function apply(
+        PunchState $state,
+        PunchAction $action,
+        \DateTimeImmutable $now,
+        WorkLocation $workLocation = WorkLocation::OnSite,
+    ): PunchState {
         return match ($action) {
-            PunchAction::CheckIn => $this->checkIn($state, $now),
+            PunchAction::CheckIn => $this->checkIn($state, $now, $workLocation),
             PunchAction::StartBreak => $this->startBreak($state, $now),
             PunchAction::EndBreak => $this->endBreak($state, $now),
             PunchAction::CheckOut => $this->checkOut($state, $now),
         };
     }
 
-    public function checkIn(PunchState $state, \DateTimeImmutable $now): PunchState
-    {
+    public function checkIn(
+        PunchState $state,
+        \DateTimeImmutable $now,
+        WorkLocation $workLocation = WorkLocation::OnSite,
+    ): PunchState {
         if ($state->status !== PunchSessionStatus::NotStarted && $state->status !== PunchSessionStatus::CheckedOut) {
             throw new InvalidPunchTransitionException(sprintf('Einchecken ist im Status "%s" nicht moeglich.', $state->status->label()));
         }
@@ -30,7 +39,7 @@ final readonly class PunchStateMachine
             }
         }
 
-        $segments[] = new TimeInterval($now, null);
+        $segments[] = new TimeInterval($now, null, $workLocation);
 
         return new PunchState(
             status: PunchSessionStatus::Working,

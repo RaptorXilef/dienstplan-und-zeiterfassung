@@ -6,9 +6,13 @@ namespace App\TimeTracking\Application\SameDayAdjustment;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\WorkLocation;
 
 final readonly class AdjustSameDayBillingCommand
 {
+    /**
+     * @param array<int, WorkLocation> $segmentWorkLocations
+     */
     public function __construct(
         public FacilityId $facilityId,
         public AuthenticatedActorInterface $actor,
@@ -17,6 +21,7 @@ final readonly class AdjustSameDayBillingCommand
         public ?string $reasonPreset,
         public ?string $reasonNote,
         public bool $truthfulnessConfirmed,
+        public array $segmentWorkLocations = [],
     ) {
     }
 }

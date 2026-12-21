@@ -9,6 +9,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\FictionalEmailCheckerInterface;
 use App\Contracts\Notifications\UserMailPreferences;
 use App\Contracts\Security\PostLoginStartPageResolverInterface;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailCommand;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailHandler;
 use App\Identity\Application\AccountSelfService\ChangeOwnPasswordCommand;
@@ -33,6 +34,7 @@ use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\StartPagePreference;
+use App\SharedKernel\Domain\WorkLocation;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
@@ -77,6 +79,7 @@ final class AccountSecurityController extends AbstractController
         private readonly CarrierDirectoryInterface $carrierDirectory,
         private readonly FictionalEmailCheckerInterface $fictionalEmailChecker,
         private readonly PostLoginStartPageResolverInterface $startPageResolver,
+        private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
         private readonly KioskPinPolicy $kioskPinPolicy = new KioskPinPolicy(),
     ) {
@@ -95,6 +98,7 @@ final class AccountSecurityController extends AbstractController
         $flashedRecoveryCodes = $this->mfaSessionState->consumeFlashedRecoveryCodes();
         $systemSecuritySettings = $this->systemSecuritySettingsRepository->get();
         $isFictionalLoginEmail = $this->isUserEmailFictional($user);
+        $workLocationContext = $this->resolveWorkLocationContext($user);
 
         return $this->render('identity/security.html.twig', [
             'user' => $user,
@@ -131,6 +135,13 @@ final class AccountSecurityController extends AbstractController
             'availableStartPages' => $this->startPageResolver->availablePreferencesFor($user),
             'defaultStartPage' => $this->startPageResolver->resolveDefault($user)->resolvedPreference,
             'effectiveStartPage' => $this->startPageResolver->resolve($user)->resolvedPreference,
+            'workLocationFacilityId' => $workLocationContext['facilityId'],
+            'workLocationTimeTrackingEnabled' => $workLocationContext['timeTrackingEnabled'],
+            'hasLinkedStaffForWorkLocation' => $workLocationContext['hasLinkedStaff'],
+            'remoteWorkAllowed' => $workLocationContext['remoteWorkAllowed'],
+            'preferredWorkLocation' => $user->getPreferredWorkLocation(),
+            'kioskAllowRemoteToggle' => $user->isKioskRemoteToggleAllowed(),
+            'workLocationOptions' => WorkLocation::cases(),
         ]);
     }
 
@@ -653,6 +664,100 @@ final class AccountSecurityController extends AbstractController
         $this->addFlash('success', sprintf('Ihre Startseite nach dem Login wurde auf "%s" gespeichert.', $preference->label()));
 
         return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/work-location-preferences', name: 'identity_security_work_location_preferences', methods: ['POST'])]
+    public function updateWorkLocationPreferences(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_work_location_preferences', $request->request->getString('_token'));
+
+        $context = $this->resolveWorkLocationContext($user);
+        if (!$context['remoteWorkAllowed']) {
+            $this->addFlash('error', 'Homeoffice / Telearbeit ist fuer Ihr Mitarbeiterprofil noch nicht freigeschaltet.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $rawLocation = trim($request->request->getString('preferred_work_location', WorkLocation::OnSite->value));
+        $workLocation = WorkLocation::tryFrom($rawLocation);
+        if ($workLocation === null) {
+            $this->addFlash('error', 'Ungueltiger Standard-Arbeitsort.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $kioskAllowRemoteToggle = $request->request->getBoolean('kiosk_allow_remote_toggle', false);
+
+        $user->setPreferredWorkLocation($workLocation);
+        $user->setKioskAllowRemoteToggle($kioskAllowRemoteToggle);
+        $this->userRepository->save($user);
+        $this->refreshSecuritySession($user, $request);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::WorkLocationPreferencesUpdated,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'preferred_work_location' => $workLocation->value,
+                'kiosk_allow_remote_toggle' => $kioskAllowRemoteToggle,
+            ],
+        );
+
+        $this->addFlash('success', sprintf('Ihre Arbeitsort-Voreinstellung wurde auf "%s" gespeichert.', $workLocation->label()));
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    /**
+     * @return array{facilityId: ?string, timeTrackingEnabled: bool, hasLinkedStaff: bool, remoteWorkAllowed: bool}
+     */
+    private function resolveWorkLocationContext(UserEntity $user): array
+    {
+        $facilityId = $user->getFacilityId();
+        $linkedStaffId = $user->getLinkedStaffId();
+        if ($facilityId === null || $linkedStaffId === null) {
+            return [
+                'facilityId' => $facilityId?->toString(),
+                'timeTrackingEnabled' => false,
+                'hasLinkedStaff' => $linkedStaffId !== null,
+                'remoteWorkAllowed' => false,
+            ];
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        if ($facility === null) {
+            return [
+                'facilityId' => $facilityId->toString(),
+                'timeTrackingEnabled' => false,
+                'hasLinkedStaff' => true,
+                'remoteWorkAllowed' => false,
+            ];
+        }
+
+        $currentYear = (int) $this->clock->today()->format('Y');
+        $snapshot = $this->workspaceRepository->load($facility->id, $facility->planningYear);
+        if ($snapshot === null && $currentYear !== $facility->planningYear) {
+            $snapshot = $this->workspaceRepository->load($facility->id, $currentYear);
+        }
+
+        $remoteWorkAllowed = false;
+        if ($snapshot !== null) {
+            foreach ($snapshot->staffMembers as $member) {
+                if ($member->id->equals($linkedStaffId)) {
+                    $remoteWorkAllowed = $member->remoteWorkAllowed;
+                    break;
+                }
+            }
+        }
+
+        return [
+            'facilityId' => $facility->id->toString(),
+            'timeTrackingEnabled' => $facility->timeTrackingEnabled,
+            'hasLinkedStaff' => true,
+            'remoteWorkAllowed' => $remoteWorkAllowed,
+        ];
     }
 
     private function isUserEmailFictional(UserEntity $user): bool

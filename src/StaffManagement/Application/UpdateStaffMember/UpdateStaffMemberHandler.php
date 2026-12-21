@@ -83,6 +83,7 @@ final readonly class UpdateStaffMemberHandler
                     inactivePeriods: $command->preserveConfidentialFields ? $member->inactivePeriods : $command->inactivePeriods,
                     qualifications: $command->qualifications,
                     flextimeConfig: $command->flextimeConfig,
+                    remoteWorkAllowed: $command->remoteWorkAllowed,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

@@ -8,6 +8,7 @@ use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\Port\AbsenceQuotaRuleRepositoryInterface;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
+use App\AbsenceRequests\Application\Port\RemoteWorkRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Port\TimeCorrectionRequestRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
@@ -15,10 +16,12 @@ use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\QuotaRuleDefinition;
+use App\AbsenceRequests\Domain\RemoteWorkRequestStatus;
 use App\AbsenceRequests\Domain\TimeCorrectionRequestStatus;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\RemoteWorkAuthorizationRequestEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
@@ -35,6 +38,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         private TimeCorrectionRequestRepositoryInterface $timeCorrectionRepository,
         private WorkspaceAbsenceSupport $workspaceSupport,
         private ClockInterface $clock,
+        private ?RemoteWorkRequestRepositoryInterface $remoteWorkRequestRepository = null,
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
@@ -97,10 +101,14 @@ final readonly class LoadAbsenceRequestsHubHandler
         $capacityCalendar = [];
         $ownAbsenceRequests = [];
         $ownTimeCorrectionRequests = [];
+        $ownRemoteWorkAllowed = false;
+        $hasPendingOwnRemoteWorkRequest = false;
+        $ownRemoteWorkRequests = [];
 
         $linkedStaffId = $query->actor->getLinkedStaffId();
         if ($canSubmitOwn && $linkedStaffId !== null) {
             $ownStaff = $staffById[$linkedStaffId->toString()] ?? null;
+            $ownRemoteWorkAllowed = $ownStaff !== null && $ownStaff->remoteWorkAllowed;
             $ownAreaName = $ownStaff?->areaId !== null
                 ? ($areaNamesById[$ownStaff->areaId->toString()] ?? null)
                 : null;
@@ -152,12 +160,24 @@ final readonly class LoadAbsenceRequestsHubHandler
                     $this->timeCorrectionRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId),
                 );
             }
+
+            if ($this->remoteWorkRequestRepository !== null) {
+                $ownRemoteWorkEntities = $this->remoteWorkRequestRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId);
+                foreach ($ownRemoteWorkEntities as $rwEntity) {
+                    if ($rwEntity->getStatus() === RemoteWorkRequestStatus::Pending) {
+                        $hasPendingOwnRemoteWorkRequest = true;
+                    }
+                    $ownRemoteWorkRequests[] = $this->mapRemoteWorkRequest($rwEntity, $staffById, $areaNamesById);
+                }
+            }
         }
 
         $pendingAbsenceRequests = [];
         $decidedAbsenceRequests = [];
         $pendingTimeCorrectionRequests = [];
         $decidedTimeCorrectionRequests = [];
+        $pendingRemoteWorkRequests = [];
+        $decidedRemoteWorkRequests = [];
         $quotaRules = [];
         $staffOptions = [];
         $recentSickLeaves = [];
@@ -210,6 +230,17 @@ final readonly class LoadAbsenceRequestsHubHandler
                 fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
                 $this->sickLeaveRepository->findRecentByFacility($query->facilityId),
             );
+
+            if ($this->remoteWorkRequestRepository !== null) {
+                foreach ($this->remoteWorkRequestRepository->findByFacility($query->facilityId) as $rwEntity) {
+                    $item = $this->mapRemoteWorkRequest($rwEntity, $staffById, $areaNamesById);
+                    if ($rwEntity->getStatus() === RemoteWorkRequestStatus::Pending) {
+                        $pendingRemoteWorkRequests[] = $item;
+                    } else {
+                        $decidedRemoteWorkRequests[] = $item;
+                    }
+                }
+            }
         }
 
         if ($canDecideTimeCorrections && $facility->timeTrackingEnabled) {
@@ -253,6 +284,11 @@ final readonly class LoadAbsenceRequestsHubHandler
             quotaRules: $quotaRules,
             staffOptions: $staffOptions,
             recentSickLeaves: $recentSickLeaves,
+            ownRemoteWorkAllowed: $ownRemoteWorkAllowed,
+            hasPendingOwnRemoteWorkRequest: $hasPendingOwnRemoteWorkRequest,
+            ownRemoteWorkRequests: $ownRemoteWorkRequests,
+            pendingRemoteWorkRequests: $pendingRemoteWorkRequests,
+            decidedRemoteWorkRequests: array_slice($decidedRemoteWorkRequests, 0, 25),
         );
     }
 
@@ -413,6 +449,32 @@ final readonly class LoadAbsenceRequestsHubHandler
             sickLeaveType: $entity->getSickLeaveType(),
             dateRangeLabel: $dateRangeLabel,
             note: $entity->getNote(),
+            createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
+        );
+    }
+
+    /**
+     * @param array<string, StaffMemberRecord> $staffById
+     * @param array<string, string>            $areaNamesById
+     */
+    private function mapRemoteWorkRequest(
+        RemoteWorkAuthorizationRequestEntity $entity,
+        array $staffById,
+        array $areaNamesById,
+    ): RemoteWorkRequestItemView {
+        $staff = $staffById[$entity->getStaffIdString()] ?? null;
+        $areaName = $staff?->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null;
+
+        return new RemoteWorkRequestItemView(
+            id: $entity->getId(),
+            staffId: $entity->getStaffIdString(),
+            staffDisplayName: $staff !== null ? $staff->displayName : 'Unbekannter Mitarbeiter',
+            areaName: $areaName,
+            reason: $entity->getReason(),
+            status: $entity->getStatus(),
+            decidedByDisplayName: $entity->getDecidedByDisplayName(),
+            decisionReason: $entity->getDecisionReason(),
+            decidedAtLabel: $entity->getDecidedAt()?->format('d.m.Y H:i'),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
         );
     }

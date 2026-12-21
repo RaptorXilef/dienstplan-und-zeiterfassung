@@ -467,6 +467,8 @@ final readonly class AnnualWorkspaceProjectionService
                     spontaneousOvertimeReason: $appliedTracked?->spontaneousOvertimeReason,
                     additionalBlocks: $displayAdditionalBlocks[$day],
                     employeeTimesheetNote: $dayRecord?->employeeTimesheetNote,
+                    hasRemoteWork: $appliedTracked !== null && $appliedTracked->hasRemoteWork,
+                    remoteWorkMinutes: $appliedTracked !== null ? $appliedTracked->remoteWorkMinutes : 0,
                 );
             }
         }

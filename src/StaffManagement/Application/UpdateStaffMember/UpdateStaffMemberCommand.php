@@ -60,6 +60,7 @@ final readonly class UpdateStaffMemberCommand
         public bool $preserveConfidentialFields = false,
         public array $qualifications = [],
         public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
+        public bool $remoteWorkAllowed = false,
     ) {
     }
 }

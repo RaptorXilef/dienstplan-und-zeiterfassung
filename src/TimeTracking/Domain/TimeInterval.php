@@ -6,15 +6,17 @@ namespace App\TimeTracking\Domain;
 
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\SharedKernel\Domain\WorkLocation;
 
 /**
- * @phpstan-type SerializedTimeInterval array{startAt: string, endAt: ?string}
+ * @phpstan-type SerializedTimeInterval array{startAt: string, endAt: ?string, work_location?: string}
  */
 final readonly class TimeInterval
 {
     public function __construct(
         public \DateTimeImmutable $startAt,
         public ?\DateTimeImmutable $endAt = null,
+        public WorkLocation $workLocation = WorkLocation::OnSite,
     ) {
         if ($this->endAt !== null && $this->endAt < $this->startAt) {
             throw new \InvalidArgumentException('End time must not be before start time.');
@@ -32,7 +34,12 @@ final readonly class TimeInterval
             throw new \InvalidArgumentException('End time must not be before start time.');
         }
 
-        return new self($this->startAt, $endAt);
+        return new self($this->startAt, $endAt, $this->workLocation);
+    }
+
+    public function withWorkLocation(WorkLocation $workLocation): self
+    {
+        return new self($this->startAt, $this->endAt, $workLocation);
     }
 
     public function durationMinutes(): int
@@ -64,6 +71,10 @@ final readonly class TimeInterval
 
     public function equals(self $other): bool
     {
+        if ($this->workLocation !== $other->workLocation) {
+            return false;
+        }
+
         if ($this->startAt->getTimestamp() !== $other->startAt->getTimestamp()) {
             return false;
         }
@@ -87,6 +98,7 @@ final readonly class TimeInterval
         return [
             'startAt' => $this->startAt->format(\DateTimeInterface::ATOM),
             'endAt' => $this->endAt?->format(\DateTimeInterface::ATOM),
+            'work_location' => $this->workLocation->value,
         ];
     }
 
@@ -104,6 +116,11 @@ final readonly class TimeInterval
         $rawEnd = $data['endAt'] ?? null;
         $endAt = is_string($rawEnd) && $rawEnd !== '' ? new \DateTimeImmutable($rawEnd) : null;
 
-        return new self($startAt, $endAt);
+        $rawLocation = $data['work_location'] ?? $data['workLocation'] ?? null;
+        $workLocation = is_string($rawLocation)
+            ? WorkLocation::fromStringOrDefault($rawLocation, WorkLocation::OnSite)
+            : WorkLocation::OnSite;
+
+        return new self($startAt, $endAt, $workLocation);
     }
 }

@@ -10,6 +10,7 @@ use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Identity\UserAvatarLookupInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\TimeTracking\Application\ClockAction\ClockActionCommand;
 use App\TimeTracking\Application\ClockAction\ClockActionHandler;
 use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardHandler;
@@ -100,6 +101,15 @@ final class KioskPunchController extends AbstractController
             $rawReasonPreset = trim($request->request->getString('adjustment_reason_preset'));
             $rawReasonNote = trim($request->request->getString('adjustment_reason_note'));
             $truthfulnessConfirmed = $request->request->getBoolean('truthfulness_confirmed', false);
+            $segmentWorkLocations = [];
+            foreach ($request->request->all('segment_work_locations') as $idx => $val) {
+                if ((is_int($idx) || ctype_digit($idx)) && is_string($val)) {
+                    $loc = WorkLocation::tryFrom(trim($val));
+                    if ($loc !== null) {
+                        $segmentWorkLocations[(int) $idx] = $loc;
+                    }
+                }
+            }
 
             try {
                 $record = $this->sameDayAdjustmentHandler->handle(new AdjustSameDayBillingCommand(
@@ -110,6 +120,7 @@ final class KioskPunchController extends AbstractController
                     reasonPreset: $rawReasonPreset !== '' ? $rawReasonPreset : null,
                     reasonNote: $rawReasonNote !== '' ? $rawReasonNote : null,
                     truthfulnessConfirmed: $truthfulnessConfirmed,
+                    segmentWorkLocations: $segmentWorkLocations,
                 ));
 
                 $this->addFlash('success', 'Abrechnungszeit fuer heute wurde innerhalb Ihrer physischen Anwesenheit angepasst und revisionssicher protokolliert.');
@@ -158,6 +169,8 @@ final class KioskPunchController extends AbstractController
         $spontaneousOvertimeReason = $rawSpontaneousReason !== '' ? $rawSpontaneousReason : null;
         $rawEarlyPreset = trim($request->request->getString('early_start_reason_preset'));
         $rawEarlyReason = trim($request->request->getString('early_start_reason'));
+        $rawWorkLocation = trim($request->request->getString('work_location'));
+        $workLocation = $rawWorkLocation !== '' ? WorkLocation::tryFrom($rawWorkLocation) : null;
 
         try {
             $record = $this->clockActionHandler->handle(new ClockActionCommand(
@@ -171,6 +184,8 @@ final class KioskPunchController extends AbstractController
                 earlyStartReasonPreset: $rawEarlyPreset !== '' ? $rawEarlyPreset : null,
                 earlyStartReason: $rawEarlyReason !== '' ? $rawEarlyReason : null,
                 spontaneousOvertimeReasonPreset: $rawSpontaneousPreset !== '' ? $rawSpontaneousPreset : null,
+                workLocation: $workLocation,
+                isKioskRequest: true,
             ));
 
             $this->addFlash('success', sprintf('%s wurde erfolgreich erfasst.', $action->label()));

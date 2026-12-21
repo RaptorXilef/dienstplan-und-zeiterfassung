@@ -11,6 +11,7 @@ use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FlextimeConfig;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class StaffMemberDetailView
@@ -59,6 +60,8 @@ final readonly class StaffMemberDetailView
         public array $inactivePeriods = [],
         public ?string $currentInactiveReason = null,
         public array $qualifications = [],
+        public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
+        public bool $remoteWorkAllowed = false,
     ) {
     }
 

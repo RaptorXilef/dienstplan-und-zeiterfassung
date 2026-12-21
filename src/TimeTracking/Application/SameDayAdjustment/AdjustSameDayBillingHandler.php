@@ -8,10 +8,12 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
@@ -130,7 +132,16 @@ final readonly class AdjustSameDayBillingHandler
             $linkedStaffId,
             $todayIso,
         );
-        $isMinor = $this->resolveIsMinor($command->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear);
+        $staffMember = $this->findStaffMember($command->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear);
+        $isMinor = $staffMember !== null && $staffMember->isMinor;
+        $remoteWorkAllowed = $staffMember !== null && $staffMember->remoteWorkAllowed;
+
+        foreach ($command->segmentWorkLocations as $requestedLocation) {
+            if ($requestedLocation === WorkLocation::Remote && !$remoteWorkAllowed) {
+                throw new TimeTrackingAccessDeniedException('Homeoffice / Telearbeit ist fuer Ihr Mitarbeiterprofil nicht freigeschaltet.');
+            }
+        }
+
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
         $overrideBreak = $record->getRawStampedBreakMinutes() > 0
             ? $record->getRawStampedBreakMinutes()
@@ -156,6 +167,7 @@ final readonly class AdjustSameDayBillingHandler
             spontaneousOvertimeReason: $record->getSpontaneousOvertimeReason(),
             plannedGrossMinutes: $plannedShift?->plannedDurationMinutes(),
             overrideStampedBreakMinutes: $overrideBreak,
+            requestedSegmentWorkLocations: $command->segmentWorkLocations,
         );
 
         $billingStartChoice = 'adjusted';
@@ -298,28 +310,28 @@ final readonly class AdjustSameDayBillingHandler
         return $latest;
     }
 
-    private function resolveIsMinor(
+    private function findStaffMember(
         FacilityId $facilityId,
         StaffId $staffId,
         int $workYear,
         int $fallbackYear,
-    ): bool {
+    ): ?StaffMemberRecord {
         $snapshot = $this->workspaceRepository->load($facilityId, $workYear);
         if ($snapshot === null && $fallbackYear !== $workYear) {
             $snapshot = $this->workspaceRepository->load($facilityId, $fallbackYear);
         }
 
         if ($snapshot === null) {
-            return false;
+            return null;
         }
 
         foreach ($snapshot->staffMembers as $member) {
             if ($member->id->equals($staffId)) {
-                return $member->isMinor;
+                return $member;
             }
         }
 
-        return false;
+        return null;
     }
 
     private function resolveBreakMode(BreakCalculationSetting $setting): BreakCalculationMode

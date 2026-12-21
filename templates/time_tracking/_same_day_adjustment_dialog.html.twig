@@ -69,6 +69,20 @@
                 {% endif %}
             </div>
 
+            {% if dashboard.remoteWorkAllowed and dashboard.todayRecord is not null and dashboard.todayRecord.segmentsDetail is not empty %}
+                <div class="form-row">
+                    {% for seg in dashboard.todayRecord.segmentsDetail %}
+                        <div class="form-field">
+                            <label for="tt-adjust-seg-loc-{{ seg.index }}">Arbeitsort Block {{ seg.index + 1 }} ({{ seg.start }}-{{ seg.end }})</label>
+                            <select id="tt-adjust-seg-loc-{{ seg.index }}" name="segment_work_locations[{{ seg.index }}]">
+                                <option value="on_site" {% if seg.workLocation.value == 'on_site' %}selected{% endif %}>Vor Ort</option>
+                                <option value="remote" {% if seg.workLocation.value == 'remote' %}selected{% endif %}>Homeoffice / Telearbeit</option>
+                            </select>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
             <div class="form-field">
                 <span id="tt-adjust-reason-label" class="form-label">Begruendung (Pflichtfeld)</span>
                 <div class="tt-preset-buttons" role="group" aria-labelledby="tt-adjust-reason-label">

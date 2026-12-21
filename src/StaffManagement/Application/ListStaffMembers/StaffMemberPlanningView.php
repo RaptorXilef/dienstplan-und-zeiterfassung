@@ -10,6 +10,7 @@ use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FlextimeConfig;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class StaffMemberPlanningView
@@ -46,6 +47,8 @@ final readonly class StaffMemberPlanningView
         public array $kitaRoleLabels = [],
         public ?string $currentInactiveStatus = null,
         public array $qualifications = [],
+        public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
+        public bool $remoteWorkAllowed = false,
     ) {
     }
 }

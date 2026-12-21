@@ -31,6 +31,9 @@ services:
             - '../src/SharedKernel/Infrastructure/Twig/Navigation/NavItem.php'
             - '../src/WorkspaceStorage/Application/Export/FacilityExportRequest.php'
             - '../src/WorkspaceStorage/Application/Export/FacilityExportResult.php'
+            - '../src/TimeTracking/Domain/DayWorkTimelineView.php'
+            - '../src/TimeTracking/Domain/TimelineBar.php'
+            - '../src/TimeTracking/Domain/TimelineTick.php'
 
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
@@ -53,6 +56,8 @@ services:
     App\Contracts\TimeTracking\PlannedShiftLookupInterface: '@App\WorkspaceStorage\Infrastructure\WorkspacePlannedShiftLookup'
     App\Contracts\AbsenceRequests\ApprovedAbsenceLookupInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineApprovedAbsenceLookup'
     App\Contracts\AbsenceRequests\AbsenceRequestsDashboardProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineAbsenceRequestsDashboardProvider'
+    App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineRemoteWorkRequestRepository'
+    App\AbsenceRequests\Application\Port\RemoteWorkRequestRepositoryInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineRemoteWorkRequestRepository'
     App\Contracts\ShiftPlanning\ShiftChangeDashboardProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeDashboardProvider'
     App\ShiftPlanning\Application\ChangeProposal\ShiftChangeProposalRepositoryInterface: '@App\ShiftPlanning\Infrastructure\Persistence\Repository\DoctrineShiftChangeProposalRepository'
     App\Automation\Application\AutoSchedule\AutoScheduleDraftStoreInterface: '@App\Automation\Infrastructure\Session\SessionAutoScheduleDraftStore'

@@ -18,6 +18,10 @@ use App\AbsenceRequests\Application\ManageQuotaRules\ManageAbsenceQuotaRuleHandl
 use App\AbsenceRequests\Application\ManageQuotaRules\SaveQuotaRuleCommand;
 use App\AbsenceRequests\Application\RecordSickLeave\RecordSickLeaveRangeCommand;
 use App\AbsenceRequests\Application\RecordSickLeave\RecordSickLeaveRangeHandler;
+use App\AbsenceRequests\Application\RemoteWork\DecideRemoteWorkRequestCommand;
+use App\AbsenceRequests\Application\RemoteWork\DecideRemoteWorkRequestHandler;
+use App\AbsenceRequests\Application\RemoteWork\SubmitRemoteWorkRequestCommand;
+use App\AbsenceRequests\Application\RemoteWork\SubmitRemoteWorkRequestHandler;
 use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestCommand;
 use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestHandler;
 use App\AbsenceRequests\Application\TimeCorrection\DecideTimeCorrectionRequestCommand;
@@ -53,6 +57,8 @@ final class AbsenceRequestsController extends AbstractController
         private readonly RecordSickLeaveRangeHandler $sickLeaveHandler,
         private readonly SubmitTimeCorrectionRequestHandler $submitTimeCorrectionHandler,
         private readonly DecideTimeCorrectionRequestHandler $decideTimeCorrectionHandler,
+        private readonly SubmitRemoteWorkRequestHandler $submitRemoteWorkHandler,
+        private readonly DecideRemoteWorkRequestHandler $decideRemoteWorkHandler,
     ) {
     }
 
@@ -429,6 +435,93 @@ final class AbsenceRequestsController extends AbstractController
                 $this->addFlash('success', 'Arbeitszeitkorrektur wurde genehmigt, in die Stempeluhr uebernommen und mit Revisionshistorie dokumentiert.');
             } else {
                 $this->addFlash('success', 'Arbeitszeitkorrektur-Antrag wurde abgelehnt.');
+            }
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_APPROVALS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/remote-work/submit', name: 'app_absence_requests_remote_work_submit', methods: ['POST'])]
+    public function submitRemoteWorkRequest(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestSubmitOwn->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('remote_work_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $rawReason = trim($request->request->getString('reason'));
+
+        try {
+            $this->submitRemoteWorkHandler->handle(new SubmitRemoteWorkRequestCommand(
+                facilityId: $parsedFacilityId,
+                reason: $rawReason !== '' ? $rawReason : null,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Ihr Antrag auf Freischaltung fuer Homeoffice / Telearbeit wurde an die Leitung gesendet.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        if (trim($request->request->getString('return_to')) === 'time_tracking') {
+            return $this->redirectToRoute('app_time_tracking_dashboard', [
+                'facilityId' => $parsedFacilityId->toString(),
+            ]);
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/remote-work/{requestId}/decide', name: 'app_absence_requests_remote_work_decide', methods: ['POST'])]
+    public function decideRemoteWorkRequest(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('remote_work_decide_'.$requestId, $request->request->getString('_token'));
+
+        $decision = trim($request->request->getString('decision'));
+        $reason = $request->request->getString('decision_reason');
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->decideRemoteWorkHandler->handle(new DecideRemoteWorkRequestCommand(
+                facilityId: $parsedFacilityId,
+                requestId: $requestId,
+                decision: $decision,
+                decisionReason: $reason !== '' ? $reason : null,
+                actor: $actor,
+            ));
+
+            if ($decision === DecideRemoteWorkRequestCommand::DECISION_APPROVE) {
+                $this->addFlash('success', 'Homeoffice / Telearbeit wurde fuer den Mitarbeitenden per 1-Klick freigeschaltet.');
+            } else {
+                $this->addFlash('success', 'Homeoffice-Antrag wurde abgelehnt.');
             }
         } catch (AbsenceRequestsAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

@@ -91,6 +91,7 @@ final readonly class StaffMemberRecord
         array $inactivePeriods = [],
         array $qualifications = [],
         public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
+        public bool $remoteWorkAllowed = false,
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -318,6 +319,7 @@ final readonly class StaffMemberRecord
             inactivePeriods: $this->inactivePeriods,
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
+            remoteWorkAllowed: $this->remoteWorkAllowed,
         );
     }
 
@@ -357,6 +359,47 @@ final readonly class StaffMemberRecord
             inactivePeriods: $this->inactivePeriods,
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
+            remoteWorkAllowed: $this->remoteWorkAllowed,
+        );
+    }
+
+    public function withRemoteWorkAllowed(bool $remoteWorkAllowed): self
+    {
+        return new self(
+            id: $this->id,
+            displayName: $this->displayName,
+            personnelNumber: $this->personnelNumber,
+            areaId: $this->areaId,
+            isMinor: $this->isMinor,
+            weeklyWorkDays: $this->weeklyWorkDays,
+            weeklyHours: $this->weeklyHours,
+            annualLeaveDays: $this->annualLeaveDays,
+            carryoverLeaveDays: $this->carryoverLeaveDays,
+            overtimeCarryoverMinutes: $this->overtimeCarryoverMinutes,
+            azvDays: $this->azvDays,
+            regenerationDays: $this->regenerationDays,
+            sortOrder: $this->sortOrder,
+            isActive: $this->isActive,
+            qualification: $this->qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $this->secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate,
+            educationStatus: $this->educationStatus,
+            educationSpecialization: $this->educationSpecialization,
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate,
+            exitDate: $this->exitDate,
+            contractEndDate: $this->contractEndDate,
+            probationEndDate: $this->probationEndDate,
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $this->contractPhases,
+            nonFacilityDayRule: $this->nonFacilityDayRule,
+            kitaRoles: $this->kitaRoles,
+            inactivePeriods: $this->inactivePeriods,
+            qualifications: $this->qualifications,
+            flextimeConfig: $this->flextimeConfig,
+            remoteWorkAllowed: $remoteWorkAllowed,
         );
     }
 
@@ -401,6 +444,7 @@ final readonly class StaffMemberRecord
             inactivePeriods: $this->inactivePeriods,
             qualifications: $this->qualifications,
             flextimeConfig: $this->flextimeConfig,
+            remoteWorkAllowed: $this->remoteWorkAllowed,
         );
     }
 

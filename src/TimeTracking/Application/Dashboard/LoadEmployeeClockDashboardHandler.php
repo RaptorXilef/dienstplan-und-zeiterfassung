@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\Dashboard;
 
+use App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
@@ -17,6 +18,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
@@ -27,6 +29,7 @@ use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Application\View\TimeRecordViewFormatter;
 use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
+use App\TimeTracking\Domain\DayWorkTimelineBuilder;
 use App\TimeTracking\Domain\LiveDayWorkSummaryCalculator;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\PunchState;
@@ -43,11 +46,13 @@ final readonly class LoadEmployeeClockDashboardHandler
         private ClockInterface $clock,
         private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
         private ?OvertimeCreditRepositoryInterface $overtimeCreditRepository = null,
+        private ?RemoteWorkRequestStatusProviderInterface $remoteWorkStatusProvider = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
         private LiveDayWorkSummaryCalculator $liveDaySummaryCalculator = new LiveDayWorkSummaryCalculator(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private DayWorkTimelineBuilder $timelineBuilder = new DayWorkTimelineBuilder(),
     ) {
     }
 
@@ -328,6 +333,38 @@ final readonly class LoadEmployeeClockDashboardHandler
             now: $now,
         );
 
+        $remoteWorkAllowed = $linkedStaffMember !== null && $linkedStaffMember->remoteWorkAllowed;
+        $defaultWorkLocation = $remoteWorkAllowed
+            ? $query->actor->getPreferredWorkLocation()
+            : WorkLocation::OnSite;
+        $kioskAllowRemoteToggle = $remoteWorkAllowed && $query->actor->isKioskRemoteToggleAllowed();
+        $hasPendingRemoteWorkRequest = !$remoteWorkAllowed
+            && $this->remoteWorkStatusProvider !== null
+            && $this->remoteWorkStatusProvider->hasPendingRequest($query->facilityId, $linkedStaffId);
+
+        $dayTimeline = $this->timelineBuilder->build(
+            plannedShift: $plannedShift,
+            segments: $todayPunchState->segments,
+            breaks: $todayPunchState->breaks,
+            now: $now,
+            isFlextimeDay: $isFlextimeDay,
+            flextimeDailyTargetNetMinutes: $flextimeDailyTargetMinutes,
+            flextimeLabel: $flextimeLabel,
+            creditedNetMinutes: $liveDaySummary->creditedNetMinutes,
+            compact: false,
+        );
+        $compactDayTimeline = $this->timelineBuilder->build(
+            plannedShift: $plannedShift,
+            segments: $todayPunchState->segments,
+            breaks: $todayPunchState->breaks,
+            now: $now,
+            isFlextimeDay: $isFlextimeDay,
+            flextimeDailyTargetNetMinutes: $flextimeDailyTargetMinutes,
+            flextimeLabel: $flextimeLabel,
+            creditedNetMinutes: $liveDaySummary->creditedNetMinutes,
+            compact: true,
+        );
+
         return new EmployeeClockDashboardView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -364,6 +401,12 @@ final readonly class LoadEmployeeClockDashboardHandler
             ownOvertimeCreditTotalMinutes: $ownOvertimeCreditTotalMinutes,
             ownOvertimeCreditTotalFormatted: $ownOvertimeCreditTotalFormatted,
             ownOvertimeCreditPeriodLabel: $activePeriod->displayLabel,
+            remoteWorkAllowed: $remoteWorkAllowed,
+            defaultWorkLocation: $defaultWorkLocation,
+            kioskAllowRemoteToggle: $kioskAllowRemoteToggle,
+            hasPendingRemoteWorkRequest: $hasPendingRemoteWorkRequest,
+            dayTimeline: $dayTimeline,
+            compactDayTimeline: $compactDayTimeline,
         );
     }
 

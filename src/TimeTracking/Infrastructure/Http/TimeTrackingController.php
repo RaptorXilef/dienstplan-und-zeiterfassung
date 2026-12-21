@@ -12,6 +12,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\TimeTracking\Application\ClockAction\ClockActionCommand;
 use App\TimeTracking\Application\ClockAction\ClockActionHandler;
 use App\TimeTracking\Application\Dashboard\LoadEmployeeClockDashboardHandler;
@@ -115,6 +116,7 @@ final class TimeTrackingController extends AbstractController
             $rawReasonPreset = trim($request->request->getString('adjustment_reason_preset'));
             $rawReasonNote = trim($request->request->getString('adjustment_reason_note'));
             $truthfulnessConfirmed = $request->request->getBoolean('truthfulness_confirmed', false);
+            $segmentWorkLocations = $this->parseSegmentWorkLocations($request->request->all('segment_work_locations'));
 
             try {
                 $record = $this->sameDayAdjustmentHandler->handle(new AdjustSameDayBillingCommand(
@@ -125,6 +127,7 @@ final class TimeTrackingController extends AbstractController
                     reasonPreset: $rawReasonPreset !== '' ? $rawReasonPreset : null,
                     reasonNote: $rawReasonNote !== '' ? $rawReasonNote : null,
                     truthfulnessConfirmed: $truthfulnessConfirmed,
+                    segmentWorkLocations: $segmentWorkLocations,
                 ));
 
                 $this->addFlash('success', 'Abrechnungszeit fuer heute wurde innerhalb Ihrer physischen Anwesenheit angepasst und revisionssicher protokolliert.');
@@ -175,6 +178,8 @@ final class TimeTrackingController extends AbstractController
         $spontaneousOvertimeReason = $rawSpontaneousReason !== '' ? $rawSpontaneousReason : null;
         $rawEarlyPreset = trim($request->request->getString('early_start_reason_preset'));
         $rawEarlyReason = trim($request->request->getString('early_start_reason'));
+        $rawWorkLocation = trim($request->request->getString('work_location'));
+        $workLocation = $rawWorkLocation !== '' ? WorkLocation::tryFrom($rawWorkLocation) : null;
 
         try {
             $record = $this->clockActionHandler->handle(new ClockActionCommand(
@@ -188,6 +193,8 @@ final class TimeTrackingController extends AbstractController
                 earlyStartReasonPreset: $rawEarlyPreset !== '' ? $rawEarlyPreset : null,
                 earlyStartReason: $rawEarlyReason !== '' ? $rawEarlyReason : null,
                 spontaneousOvertimeReasonPreset: $rawSpontaneousPreset !== '' ? $rawSpontaneousPreset : null,
+                workLocation: $workLocation,
+                isKioskRequest: false,
             ));
 
             $this->addFlash('success', sprintf('Aktion "%s" wurde erfolgreich gespeichert.', $action->label()));
@@ -346,6 +353,8 @@ final class TimeTrackingController extends AbstractController
         $block1End = trim($request->request->getString('block1_end'));
         $block2Start = trim($request->request->getString('block2_start'));
         $block2End = trim($request->request->getString('block2_end'));
+        $block1Location = WorkLocation::tryFrom(trim($request->request->getString('block1_work_location')));
+        $block2Location = WorkLocation::tryFrom(trim($request->request->getString('block2_work_location')));
         $stampedBreakMinutes = $request->request->getInt('stamped_break_minutes', 0);
         $reason = $request->request->getString('reason');
 
@@ -361,6 +370,8 @@ final class TimeTrackingController extends AbstractController
                 stampedBreakMinutes: $stampedBreakMinutes,
                 reason: $reason,
                 actor: $actor,
+                block1WorkLocation: $block1Location,
+                block2WorkLocation: $block2Location,
             ));
 
             $this->addFlash(
@@ -435,5 +446,26 @@ final class TimeTrackingController extends AbstractController
         if (!$this->isCsrfTokenValid($tokenId, $token)) {
             throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
         }
+    }
+
+    /**
+     * @param array<mixed, mixed> $raw
+     *
+     * @return array<int, WorkLocation>
+     */
+    private function parseSegmentWorkLocations(array $raw): array
+    {
+        $parsed = [];
+        foreach ($raw as $idx => $value) {
+            if ((!is_int($idx) && !ctype_digit($idx)) || !is_string($value)) {
+                continue;
+            }
+            $location = WorkLocation::tryFrom(trim($value));
+            if ($location !== null) {
+                $parsed[(int) $idx] = $location;
+            }
+        }
+
+        return $parsed;
     }
 }

@@ -17,6 +17,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 use PHPUnit\Framework\TestCase;
 
 final class PostLoginStartPageResolverTest extends TestCase
@@ -303,6 +304,16 @@ final class PostLoginStartPageResolverTest extends TestCase
             public function getPreferredStartPage(): StartPagePreference
             {
                 return $this->preferredStartPage;
+            }
+
+            public function getPreferredWorkLocation(): WorkLocation
+            {
+                return WorkLocation::OnSite;
+            }
+
+            public function isKioskRemoteToggleAllowed(): bool
+            {
+                return false;
             }
         };
     }

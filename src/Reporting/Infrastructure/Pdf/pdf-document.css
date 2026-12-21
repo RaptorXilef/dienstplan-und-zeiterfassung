@@ -192,6 +192,12 @@ p {
   color: #166534;
 }
 
+.pdf-badge-info {
+  background-color: #ede9fe;
+  border-color: #6d28d9;
+  color: #4c1d95;
+}
+
 .pdf-row-weekend td {
   background-color: #f8fafc;
 }

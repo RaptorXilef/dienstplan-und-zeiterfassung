@@ -19,6 +19,9 @@ final readonly class AbsenceRequestsHubView
      * @param list<QuotaRuleItemView>                                         $quotaRules
      * @param list<array{id: string, displayName: string, areaName: ?string}> $staffOptions
      * @param list<SickLeaveItemView>                                         $recentSickLeaves
+     * @param list<RemoteWorkRequestItemView>                                 $ownRemoteWorkRequests
+     * @param list<RemoteWorkRequestItemView>                                 $pendingRemoteWorkRequests
+     * @param list<RemoteWorkRequestItemView>                                 $decidedRemoteWorkRequests
      */
     public function __construct(
         public string $facilityId,
@@ -45,6 +48,11 @@ final readonly class AbsenceRequestsHubView
         public array $quotaRules,
         public array $staffOptions,
         public array $recentSickLeaves,
+        public bool $ownRemoteWorkAllowed = false,
+        public bool $hasPendingOwnRemoteWorkRequest = false,
+        public array $ownRemoteWorkRequests = [],
+        public array $pendingRemoteWorkRequests = [],
+        public array $decidedRemoteWorkRequests = [],
     ) {
     }
 }

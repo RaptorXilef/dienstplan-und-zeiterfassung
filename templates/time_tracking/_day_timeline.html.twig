@@ -1,0 +1,149 @@
+{% if timeline is defined and timeline is not null and (timeline.hasPlannedContent or timeline.actualBars is not empty or timeline.breakBars is not empty) %}
+    <figure class="day-timeline{% if compact|default(false) %} day-timeline-compact{% endif %}" aria-label="{{ timeline.accessibleSummary }}" data-day-timeline>
+        <div class="day-timeline-header">
+            <div class="day-timeline-summary tabular-nums">
+                <span class="day-timeline-summary-plan">{{ timeline.plannedSummaryText }}</span>
+                <span class="day-timeline-summary-sep" aria-hidden="true">|</span>
+                <span class="day-timeline-summary-actual">{{ timeline.actualSummaryText }}</span>
+            </div>
+            <div class="day-timeline-legend" aria-hidden="true">
+                <span class="day-timeline-legend-item">
+                    <span class="day-timeline-swatch day-timeline-swatch-planned"></span>
+                    <span>{{ timeline.isFlextimeDay ? 'Gleitzeit-Soll' : 'Soll' }}</span>
+                </span>
+                <span class="day-timeline-legend-item">
+                    <span class="day-timeline-swatch day-timeline-swatch-onsite"></span>
+                    <span>Ist (Vor Ort)</span>
+                </span>
+                {% if timeline.hasRemoteSegments or showRemoteLegend|default(false) %}
+                    <span class="day-timeline-legend-item">
+                        <span class="day-timeline-swatch day-timeline-swatch-remote"></span>
+                        <span>Ist (Homeoffice)</span>
+                    </span>
+                {% endif %}
+                {% if timeline.hasBreaks %}
+                    <span class="day-timeline-legend-item">
+                        <span class="day-timeline-swatch day-timeline-swatch-break"></span>
+                        <span>Pause</span>
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+
+        <svg
+            class="day-timeline-svg"
+            viewBox="0 0 {{ timeline.viewBoxWidth }} {{ timeline.viewBoxHeight }}"
+            role="img"
+            aria-label="{{ timeline.accessibleSummary }}"
+        >
+            <title>{{ timeline.accessibleSummary }}</title>
+
+            {% for tick in timeline.ticks %}
+                <line
+                    class="tl-grid-line"
+                    x1="{{ tick.x }}"
+                    y1="{{ timeline.plannedTrackY - 2 }}"
+                    x2="{{ tick.x }}"
+                    y2="{{ timeline.actualTrackY + timeline.trackHeight + 4 }}"
+                ></line>
+                {% if tick.showLabel %}
+                    <text
+                        class="tl-axis-label"
+                        x="{{ tick.x }}"
+                        y="{{ timeline.axisY }}"
+                        text-anchor="middle"
+                    >{{ tick.label }}</text>
+                {% endif %}
+            {% endfor %}
+
+            <text
+                class="tl-track-label"
+                x="4"
+                y="{{ timeline.plannedTrackY + (timeline.trackHeight / 2) + 4 }}"
+            >Soll</text>
+            <rect
+                class="tl-track-bg"
+                x="{{ timeline.trackStartX }}"
+                y="{{ timeline.plannedTrackY }}"
+                width="{{ timeline.trackWidth }}"
+                height="{{ timeline.trackHeight }}"
+                rx="4"
+            ></rect>
+
+            {% if not timeline.hasPlannedContent %}
+                <text
+                    class="tl-track-empty-label"
+                    x="{{ timeline.trackStartX + 10 }}"
+                    y="{{ timeline.plannedTrackY + (timeline.trackHeight / 2) + 4 }}"
+                >Kein fester Plan</text>
+            {% endif %}
+
+            {% for bar in timeline.plannedBars %}
+                <rect
+                    class="{{ bar.cssClass }}"
+                    x="{{ bar.x }}"
+                    y="{{ bar.y }}"
+                    width="{{ bar.width }}"
+                    height="{{ bar.height }}"
+                    rx="4"
+                ><title>{{ bar.ariaTitle }}</title></rect>
+            {% endfor %}
+
+            <text
+                class="tl-track-label"
+                x="4"
+                y="{{ timeline.actualTrackY + (timeline.trackHeight / 2) + 4 }}"
+            >Ist</text>
+            <rect
+                class="tl-track-bg"
+                x="{{ timeline.trackStartX }}"
+                y="{{ timeline.actualTrackY }}"
+                width="{{ timeline.trackWidth }}"
+                height="{{ timeline.trackHeight }}"
+                rx="4"
+            ></rect>
+
+            {% for bar in timeline.actualBars %}
+                <rect
+                    class="{{ bar.cssClass }}"
+                    x="{{ bar.x }}"
+                    y="{{ bar.y }}"
+                    width="{{ bar.width }}"
+                    height="{{ bar.height }}"
+                    rx="4"
+                ><title>{{ bar.ariaTitle }}</title></rect>
+                {% if bar.inlineLabel is not null and bar.labelX is not null and bar.labelY is not null %}
+                    <text
+                        class="tl-bar-inline-label"
+                        x="{{ bar.labelX }}"
+                        y="{{ bar.labelY }}"
+                        text-anchor="middle"
+                    >{{ bar.inlineLabel }}</text>
+                {% endif %}
+            {% endfor %}
+
+            {% for brk in timeline.breakBars %}
+                <rect
+                    class="{{ brk.cssClass }}"
+                    x="{{ brk.x }}"
+                    y="{{ brk.y }}"
+                    width="{{ brk.width }}"
+                    height="{{ brk.height }}"
+                    rx="2"
+                ><title>{{ brk.ariaTitle }}</title></rect>
+            {% endfor %}
+
+            {% if timeline.nowLineX is not null %}
+                <line
+                    class="tl-now-line"
+                    x1="{{ timeline.nowLineX }}"
+                    y1="{{ timeline.plannedTrackY - 4 }}"
+                    x2="{{ timeline.nowLineX }}"
+                    y2="{{ timeline.actualTrackY + timeline.trackHeight + 6 }}"
+                ><title>Jetzt ({{ timeline.nowLabel }})</title></line>
+            {% endif %}
+        </svg>
+
+        <figcaption class="sr-only">{{ timeline.accessibleSummary }}</figcaption>
+    </figure>
+{% endif %}

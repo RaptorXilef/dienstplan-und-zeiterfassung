@@ -8,6 +8,7 @@ use App\Contracts\TimeTracking\TimeTrackingExportProviderInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
+use App\TimeTracking\Domain\TimeInterval;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordRevisionEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -80,15 +81,27 @@ final readonly class DoctrineTimeTrackingExportProvider implements TimeTrackingE
                 TimeEntryConfirmationStatus::NotModified => ++$monthlyBuckets[$bucketKey]['pending_days'],
             };
 
+            $segments = $entity->getSegments();
+            $hasRemoteWork = false;
+            $remoteWorkMinutes = 0;
+            foreach ($segments as $segment) {
+                if ($segment->workLocation->isRemote()) {
+                    $hasRemoteWork = true;
+                    $remoteWorkMinutes += $segment->durationMinutes();
+                }
+            }
+
             $timeRecords[] = [
                 'id' => $entity->getId(),
                 'staff_id' => $entity->getStaffIdString(),
                 'work_date' => $workDateIso,
                 'status' => $entity->getStatus()->value,
-                'segments' => $entity->getSegments(),
-                'breaks' => $entity->getBreaks(),
-                'physical_segments' => $entity->getPhysicalSegments(),
-                'physical_breaks' => $entity->getPhysicalBreaks(),
+                'segments' => array_map(static fn (TimeInterval $interval): array => $interval->toArray(), $segments),
+                'breaks' => array_map(static fn (TimeInterval $interval): array => $interval->toArray(), $entity->getBreaks()),
+                'physical_segments' => array_map(static fn (TimeInterval $interval): array => $interval->toArray(), $entity->getPhysicalSegments()),
+                'physical_breaks' => array_map(static fn (TimeInterval $interval): array => $interval->toArray(), $entity->getPhysicalBreaks()),
+                'has_remote_work' => $hasRemoteWork,
+                'remote_work_minutes' => $remoteWorkMinutes,
                 'stamped_break_minutes' => $entity->getStampedBreakMinutes(),
                 'raw_stamped_break_minutes' => $entity->getRawStampedBreakMinutes(),
                 'applied_break_grace_minutes' => $entity->getAppliedBreakGraceMinutes(),

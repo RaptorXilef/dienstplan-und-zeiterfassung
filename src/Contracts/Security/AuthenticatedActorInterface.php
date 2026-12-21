@@ -10,6 +10,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 
 interface AuthenticatedActorInterface
 {
@@ -50,4 +51,8 @@ interface AuthenticatedActorInterface
     public function isSystemAdmin(): bool;
 
     public function getPreferredStartPage(): StartPagePreference;
+
+    public function getPreferredWorkLocation(): WorkLocation;
+
+    public function isKioskRemoteToggleAllowed(): bool;
 }

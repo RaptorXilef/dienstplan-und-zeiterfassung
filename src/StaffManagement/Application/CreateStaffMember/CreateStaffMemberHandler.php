@@ -87,6 +87,7 @@ final readonly class CreateStaffMemberHandler
             inactivePeriods: $command->inactivePeriods,
             qualifications: $command->qualifications,
             flextimeConfig: $command->flextimeConfig,
+            remoteWorkAllowed: $command->remoteWorkAllowed,
         );
 
         $staffMembers = $snapshot->staffMembers;

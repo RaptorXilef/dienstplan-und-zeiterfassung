@@ -81,6 +81,7 @@ final readonly class StaffExtendedProfileCodec
             'flextime' => !$staff->flextimeConfig->isFixedSchedule()
                 ? $staff->flextimeConfig->toArray()
                 : null,
+            'remote_work_allowed' => $staff->remoteWorkAllowed,
         ];
     }
 
@@ -95,7 +96,8 @@ final readonly class StaffExtendedProfileCodec
             || $staff->kitaRoles !== []
             || $staff->inactivePeriods !== []
             || $staff->qualifications !== []
-            || !$staff->flextimeConfig->isFixedSchedule();
+            || !$staff->flextimeConfig->isFixedSchedule()
+            || $staff->remoteWorkAllowed;
     }
 
     /**
@@ -112,6 +114,7 @@ final readonly class StaffExtendedProfileCodec
      *     inactivePeriods: list<InactivePeriodRecord>,
      *     qualifications: list<StaffQualificationAssignmentRecord>,
      *     flextimeConfig: FlextimeConfig,
+     *     remoteWorkAllowed: bool,
      * }
      */
     public static function decodeExtendedProfile(array $raw): array
@@ -299,6 +302,14 @@ final readonly class StaffExtendedProfileCodec
             }
         }
 
+        $remoteWorkAllowed = false;
+        if (array_key_exists('remote_work_allowed', $raw) && $raw['remote_work_allowed'] !== null) {
+            if (!is_bool($raw['remote_work_allowed'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "remote_work_allowed" muss ein Wahrheitswert oder null sein.');
+            }
+            $remoteWorkAllowed = $raw['remote_work_allowed'];
+        }
+
         return [
             'educationStatus' => $educationStatus,
             'educationSpecialization' => $educationSpecialization,
@@ -310,6 +321,7 @@ final readonly class StaffExtendedProfileCodec
             'inactivePeriods' => $inactivePeriods,
             'qualifications' => $qualifications,
             'flextimeConfig' => $flextimeConfig,
+            'remoteWorkAllowed' => $remoteWorkAllowed,
         ];
     }
 

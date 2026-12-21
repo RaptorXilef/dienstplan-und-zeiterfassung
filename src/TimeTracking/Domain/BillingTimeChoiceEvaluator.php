@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\TimeTracking\Domain;
 
 use App\Contracts\TimeTracking\PlannedShiftForDay;
+use App\SharedKernel\Domain\WorkLocation;
 
 final readonly class BillingTimeChoiceEvaluator
 {
@@ -246,6 +247,7 @@ final readonly class BillingTimeChoiceEvaluator
         ?PlannedShiftForDay $plannedShift,
         ?BillingTimeChoice $startChoice,
         ?BillingTimeChoice $endChoice,
+        WorkLocation $workLocation = WorkLocation::OnSite,
     ): TimeInterval {
         $start = ($plannedShift !== null && $startChoice === BillingTimeChoice::Planned)
             ? $plannedShift->plannedStartDateTime($physicalStart->getTimezone())
@@ -259,7 +261,7 @@ final readonly class BillingTimeChoiceEvaluator
             throw new \InvalidArgumentException(sprintf('Die gewaehlte Abrechnungszeit (%s-%s) ist ungueltig, da das Ende nicht nach dem Beginn liegt.', $start->format('H:i'), $end->format('H:i')));
         }
 
-        return new TimeInterval($start, $end);
+        return new TimeInterval($start, $end, $workLocation);
     }
 
     private function minutesOfDay(\DateTimeImmutable $dateTime): int

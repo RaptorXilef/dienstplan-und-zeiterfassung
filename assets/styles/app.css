@@ -453,6 +453,12 @@
     color: var(--status-success-text);
   }
 
+  .badge-special {
+    background-color: var(--status-special-bg);
+    border-color: var(--status-special-border);
+    color: var(--status-special-text);
+  }
+
   .checkbox-grid {
     display: flex;
     flex-wrap: wrap;
@@ -3166,6 +3172,248 @@
     border-radius: var(--radius-md);
     border: 1px solid var(--status-special-border);
     background-color: var(--status-special-bg);
+  }
+
+  /* Phase 16B: Work-Location Segmented Switch & Self-Service Remote Request */
+  .tt-checkin-location-bar {
+    display: grid;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+  }
+
+  .tt-work-location-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+  }
+
+  .tt-work-location-switch-kiosk {
+    margin-bottom: var(--space-2);
+  }
+
+  .tt-work-location-option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: 2.75rem;
+    padding: 0.45rem 0.75rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease;
+
+    & input[type="radio"] {
+      margin: 0;
+      accent-color: var(--accent-action);
+    }
+
+    &:has(input:checked) {
+      background-color: var(--status-success-bg);
+      border-color: var(--status-success-border);
+      color: var(--status-success-text);
+    }
+  }
+
+  .tt-work-location-option-remote {
+    & input[type="radio"] {
+      accent-color: var(--status-special);
+    }
+
+    &:has(input:checked) {
+      background-color: var(--status-special-bg);
+      border-color: var(--status-special-border);
+      color: var(--status-special-text);
+    }
+  }
+
+  .tt-remote-request-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+
+  /* Phase 16B: 100% CSP-Safe 2-Track Inline SVG Day Timeline */
+  .day-timeline {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-4) 0 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+  }
+
+  .day-timeline-compact {
+    margin-top: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .day-timeline-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: var(--text-xs);
+  }
+
+  .day-timeline-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  .day-timeline-summary-sep {
+    color: var(--border-strong);
+  }
+
+  .day-timeline-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--text-muted);
+  }
+
+  .day-timeline-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .day-timeline-swatch {
+    display: inline-block;
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 0.18rem;
+    border: 1px solid transparent;
+  }
+
+  .day-timeline-swatch-planned {
+    background-color: var(--status-info-bg);
+    border-color: var(--status-info-border);
+  }
+
+  .day-timeline-swatch-onsite {
+    background-color: var(--accent-action);
+    border-color: var(--accent-action);
+  }
+
+  .day-timeline-swatch-remote {
+    background-color: var(--status-special);
+    border-color: var(--status-special);
+  }
+
+  .day-timeline-swatch-break {
+    background-color: var(--status-warning-bg);
+    border-color: var(--status-warning-border);
+  }
+
+  .day-timeline-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+  }
+
+  .tl-grid-line {
+    stroke: var(--border-subtle);
+    stroke-width: 1;
+    stroke-dasharray: 2 3;
+  }
+
+  .tl-axis-label {
+    fill: var(--text-muted);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tl-track-label {
+    fill: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .tl-track-empty-label {
+    fill: var(--text-muted);
+    font-size: 10px;
+  }
+
+  .tl-track-bg {
+    fill: var(--surface-card);
+    stroke: var(--border-subtle);
+    stroke-width: 1;
+  }
+
+  .tl-bar-planned {
+    fill: var(--status-info-bg);
+    stroke: var(--accent-primary);
+    stroke-width: 1.25;
+  }
+
+  .tl-bar-flex-target {
+    fill: var(--status-special-bg);
+    stroke: var(--status-special-border);
+    stroke-width: 1;
+  }
+
+  .tl-bar-flex-progress {
+    fill: color-mix(in srgb, var(--status-special) 38%, var(--surface-card));
+    stroke: var(--status-special);
+    stroke-width: 1;
+  }
+
+  .tl-bar-actual-onsite {
+    fill: var(--accent-action);
+    stroke: var(--accent-action);
+    stroke-width: 1;
+  }
+
+  .tl-bar-actual-remote {
+    fill: var(--status-special);
+    stroke: var(--status-special);
+    stroke-width: 1;
+  }
+
+  .tl-bar-break {
+    fill: var(--status-warning-bg);
+    stroke: var(--status-warning);
+    stroke-width: 1;
+  }
+
+  .tl-bar-inline-label {
+    fill: var(--text-on-accent);
+    font-size: 10px;
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  .tl-now-line {
+    stroke: var(--status-danger);
+    stroke-width: 2;
+  }
+
+  [hidden] {
+    display: none;
   }
 
   @media (max-width: 640px) {

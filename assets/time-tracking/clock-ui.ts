@@ -274,8 +274,10 @@ function initRetroactiveEditDialog(): void {
   const dateField = dialog.querySelector<HTMLInputElement>('[data-retro-field="workDate"]');
   const b1StartField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b1Start"]');
   const b1EndField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b1End"]');
+  const b1LocationField = dialog.querySelector<HTMLSelectElement>('[data-retro-field="b1Location"]');
   const b2StartField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b2Start"]');
   const b2EndField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b2End"]');
+  const b2LocationField = dialog.querySelector<HTMLSelectElement>('[data-retro-field="b2Location"]');
   const breakField = dialog.querySelector<HTMLInputElement>('[data-retro-field="breakMinutes"]');
   const reasonField = dialog.querySelector<HTMLTextAreaElement>('[data-retro-field="reason"]');
 
@@ -299,11 +301,17 @@ function initRetroactiveEditDialog(): void {
       if (b1EndField) {
         b1EndField.value = trigger.dataset.editB1End ?? '';
       }
+      if (b1LocationField) {
+        b1LocationField.value = trigger.dataset.editB1Location ?? 'on_site';
+      }
       if (b2StartField) {
         b2StartField.value = trigger.dataset.editB2Start ?? '';
       }
       if (b2EndField) {
         b2EndField.value = trigger.dataset.editB2End ?? '';
+      }
+      if (b2LocationField) {
+        b2LocationField.value = trigger.dataset.editB2Location ?? 'on_site';
       }
       if (breakField) {
         breakField.value = trigger.dataset.editBreak ?? '0';

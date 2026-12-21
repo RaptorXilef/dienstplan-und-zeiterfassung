@@ -17,6 +17,7 @@ interface AbsenceRequestsExportProviderInterface
      *     absence_requests: list<array<string, mixed>>,
      *     sick_leaves: list<array<string, mixed>>,
      *     time_correction_requests: list<array<string, mixed>>,
+     *     remote_work_requests: list<array<string, mixed>>,
      *     quota_rules?: list<array<string, mixed>>,
      * }
      */

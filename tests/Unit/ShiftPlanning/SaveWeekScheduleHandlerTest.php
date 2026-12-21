@@ -26,6 +26,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleHandler;
 use App\ShiftPlanning\Application\PreviewWeekSchedule\PreviewWeekScheduleQuery;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayScheduleInput;
@@ -451,6 +452,16 @@ final class SaveWeekScheduleHandlerTest extends TestCase
             public function getPreferredStartPage(): StartPagePreference
             {
                 return StartPagePreference::RoleDefault;
+            }
+
+            public function getPreferredWorkLocation(): WorkLocation
+            {
+                return WorkLocation::OnSite;
+            }
+
+            public function isKioskRemoteToggleAllowed(): bool
+            {
+                return false;
             }
         };
     }

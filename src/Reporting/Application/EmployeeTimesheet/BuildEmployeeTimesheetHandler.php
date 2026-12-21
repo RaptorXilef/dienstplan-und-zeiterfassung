@@ -358,6 +358,8 @@ final readonly class BuildEmployeeTimesheetHandler
                 additionalBlocks: $additionalBlocks,
                 employeeNote: $projected?->employeeTimesheetNote,
                 canEditEmployeeRemarks: $canEditEmployeeRemarks,
+                hasRemoteWork: $projected !== null && $projected->hasRemoteWork,
+                remoteWorkMinutes: $projected !== null ? $projected->remoteWorkMinutes : 0,
             );
         }
 

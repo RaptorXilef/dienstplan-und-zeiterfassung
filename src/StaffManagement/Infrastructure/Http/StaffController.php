@@ -175,6 +175,7 @@ final class StaffController extends AbstractController
                     inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
                     qualifications: $qualifications,
                     flextimeConfig: $this->parseFlextimeConfig($formValues),
+                    remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
                 ));
 
                 $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
@@ -280,6 +281,7 @@ final class StaffController extends AbstractController
                     preserveConfidentialFields: !$canManageSensitiveData,
                     qualifications: $qualifications,
                     flextimeConfig: $this->parseFlextimeConfig($formValues),
+                    remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -564,6 +566,7 @@ final class StaffController extends AbstractController
             'non_facility_candidate_weekdays' => [],
             'flextime_mode' => FlextimeMode::FixedSchedule->value,
             'flextime_rules' => [],
+            'remote_work_allowed' => false,
             'kita_roles' => [],
             'inactive_periods' => [],
         ];
@@ -673,6 +676,7 @@ final class StaffController extends AbstractController
             'non_facility_candidate_weekdays' => $rule->candidateWeekdays ?? [],
             'flextime_mode' => $existing->flextimeConfig->mode->value,
             'flextime_rules' => $flextimeRules,
+            'remote_work_allowed' => $existing->remoteWorkAllowed,
             'kita_roles' => $kitaRoles,
             'inactive_periods' => $inactivePeriods,
         ];
@@ -828,6 +832,9 @@ final class StaffController extends AbstractController
             $ruleType = is_string($rawFlexRule['type'] ?? null) ? trim($rawFlexRule['type']) : FlextimeDayRuleType::FixedWeekday->value;
             $ruleLabel = is_string($rawFlexRule['label'] ?? null) ? trim($rawFlexRule['label']) : '';
             $ruleId = is_string($rawFlexRule['id'] ?? null) ? trim($rawFlexRule['id']) : '';
+            if (str_contains($ruleId, '__INDEX__')) {
+                $ruleId = '';
+            }
             $fixedWeekday = is_scalar($rawFlexRule['fixed_weekday'] ?? null) ? trim((string) $rawFlexRule['fixed_weekday']) : '3';
             $daysPerWeek = is_scalar($rawFlexRule['days_per_week'] ?? null) ? trim((string) $rawFlexRule['days_per_week']) : '1';
             $allowedWeekdays = [];
@@ -838,7 +845,8 @@ final class StaffController extends AbstractController
                     }
                 }
             }
-            if ($ruleLabel === '' && $allowedWeekdays === [] && $ruleId === '') {
+            $hasRuleType = is_string($rawFlexRule['type'] ?? null) && trim($rawFlexRule['type']) !== '';
+            if (!$hasRuleType && $ruleLabel === '' && $allowedWeekdays === [] && $ruleId === '') {
                 continue;
             }
             $flextimeRules[] = [
@@ -894,6 +902,7 @@ final class StaffController extends AbstractController
             'non_facility_candidate_weekdays' => $candidateWeekdays,
             'flextime_mode' => trim($request->request->getString('flextime_mode', FlextimeMode::FixedSchedule->value)),
             'flextime_rules' => $flextimeRules,
+            'remote_work_allowed' => $request->request->getBoolean('remote_work_allowed', false),
             'kita_roles' => $kitaRoles,
             'inactive_periods' => $inactivePeriods,
         ];
@@ -1040,6 +1049,9 @@ final class StaffController extends AbstractController
             }
 
             $rawId = is_string($rawRule['id'] ?? null) ? trim($rawRule['id']) : '';
+            if (str_contains($rawId, '__INDEX__')) {
+                $rawId = '';
+            }
             $id = $rawId !== '' ? $rawId : sprintf('rule-%d', $counter);
             while (isset($seenIds[$id])) {
                 $id = sprintf('rule-%d-%d', $counter, count($seenIds) + 1);
@@ -1049,13 +1061,13 @@ final class StaffController extends AbstractController
             $label = is_string($rawRule['label'] ?? null) ? trim($rawRule['label']) : '';
 
             if ($type === FlextimeDayRuleType::FixedWeekday) {
-                $fixedWeekdayRaw = is_string($rawRule['fixed_weekday'] ?? null) ? trim($rawRule['fixed_weekday']) : '';
+                $fixedWeekdayRaw = is_scalar($rawRule['fixed_weekday'] ?? null) ? trim((string) $rawRule['fixed_weekday']) : '';
                 $fixedWeekday = $this->parseIntField($fixedWeekdayRaw, 'Fester Gleitzeit-Wochentag');
                 $rules[] = FlextimeDayRule::fixed($id, $fixedWeekday, $label);
             } else {
                 /** @var list<int> $allowedWeekdays */
                 $allowedWeekdays = is_array($rawRule['allowed_weekdays'] ?? null) ? $rawRule['allowed_weekdays'] : [];
-                $daysPerWeekRaw = is_string($rawRule['days_per_week'] ?? null) ? trim($rawRule['days_per_week']) : '1';
+                $daysPerWeekRaw = is_scalar($rawRule['days_per_week'] ?? null) ? trim((string) $rawRule['days_per_week']) : '1';
                 $daysPerWeek = $this->parseIntField($daysPerWeekRaw, 'Flexible Gleitzeittage pro Woche');
                 $rules[] = FlextimeDayRule::flexible($id, $allowedWeekdays, $daysPerWeek, $label);
             }

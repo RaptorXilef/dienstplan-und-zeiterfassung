@@ -6,6 +6,7 @@ namespace App\AbsenceRequests\Infrastructure\Persistence;
 
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\RemoteWorkAuthorizationRequestEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface;
@@ -144,10 +145,45 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
             ];
         }
 
+        $remoteWorkQb = $this->entityManager->createQueryBuilder()
+            ->select('rw')
+            ->from(RemoteWorkAuthorizationRequestEntity::class, 'rw')
+            ->where('rw.facilityId = :facilityId')
+            ->setParameter('facilityId', $facilityIdString)
+            ->orderBy('rw.createdAt', 'ASC');
+
+        if ($staffId !== null) {
+            $remoteWorkQb->andWhere('rw.staffId = :staffId')->setParameter('staffId', $staffId->toString());
+        }
+        if ($fromDate !== null) {
+            $remoteWorkQb->andWhere('rw.createdAt >= :fromDate')->setParameter('fromDate', $fromDate);
+        }
+        if ($toDate !== null) {
+            $remoteWorkQb->andWhere('rw.createdAt <= :toDate')->setParameter('toDate', $toDate->modify('+1 day'));
+        }
+
+        /** @var list<RemoteWorkAuthorizationRequestEntity> $remoteWorkEntities */
+        $remoteWorkEntities = $remoteWorkQb->getQuery()->getResult();
+
+        $remoteWorkRequests = [];
+        foreach ($remoteWorkEntities as $entity) {
+            $remoteWorkRequests[] = [
+                'id' => $entity->getId(),
+                'staff_id' => $entity->getStaffIdString(),
+                'status' => $entity->getStatus()->value,
+                'reason' => $entity->getReason(),
+                'decided_by_display_name' => $entity->getDecidedByDisplayName(),
+                'decision_reason' => $entity->getDecisionReason(),
+                'decided_at' => $entity->getDecidedAt()?->format(\DateTimeInterface::ATOM),
+                'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
+            ];
+        }
+
         $result = [
             'absence_requests' => $absenceRequests,
             'sick_leaves' => $sickLeaves,
             'time_correction_requests' => $timeCorrectionRequests,
+            'remote_work_requests' => $remoteWorkRequests,
         ];
 
         if ($staffId === null) {

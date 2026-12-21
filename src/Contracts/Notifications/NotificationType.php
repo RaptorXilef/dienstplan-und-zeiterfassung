@@ -21,6 +21,9 @@ enum NotificationType: string
     case SchedulePublished = 'schedule_published';
     case OvertimeCreditGranted = 'overtime_credit_granted';
     case OvertimeCreditRevoked = 'overtime_credit_revoked';
+    case RemoteWorkRequested = 'remote_work_requested';
+    case RemoteWorkApproved = 'remote_work_approved';
+    case RemoteWorkRejected = 'remote_work_rejected';
 
     public function label(): string
     {
@@ -40,6 +43,9 @@ enum NotificationType: string
             self::SchedulePublished => 'Dienstplan veroeffentlicht',
             self::OvertimeCreditGranted => 'Mehrzeit gutgeschrieben',
             self::OvertimeCreditRevoked => 'Mehrzeit-Gutschrift storniert',
+            self::RemoteWorkRequested => 'Homeoffice beantragt',
+            self::RemoteWorkApproved => 'Homeoffice freigeschaltet',
+            self::RemoteWorkRejected => 'Homeoffice abgelehnt',
         };
     }
 
@@ -49,18 +55,21 @@ enum NotificationType: string
             self::ShiftSwapRequested,
             self::ShiftAdjustmentRequested,
             self::TimeRecordEditConfirmationRequired,
-            self::OwnScheduleChanged => 'info',
+            self::OwnScheduleChanged,
+            self::RemoteWorkRequested => 'info',
             self::ShiftSwapApproved,
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,
             self::TimeCorrectionApproved,
             self::SchedulePublished,
-            self::OvertimeCreditGranted => 'success',
+            self::OvertimeCreditGranted,
+            self::RemoteWorkApproved => 'success',
             self::ShiftSwapRejected,
             self::ShiftAdjustmentRejected,
             self::AbsenceRequestRejected,
             self::TimeCorrectionRejected,
-            self::OvertimeCreditRevoked => 'danger',
+            self::OvertimeCreditRevoked,
+            self::RemoteWorkRejected => 'danger',
         };
     }
 }

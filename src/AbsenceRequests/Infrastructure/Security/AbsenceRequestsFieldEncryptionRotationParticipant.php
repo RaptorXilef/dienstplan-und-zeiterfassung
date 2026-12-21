@@ -23,6 +23,7 @@ final readonly class AbsenceRequestsFieldEncryptionRotationParticipant implement
                 'absence_requests' => ['employee_note', 'decision_reason', 'quota_warning_summary'],
                 'sick_leave_records' => ['note'],
                 'time_correction_requests' => ['reason', 'decision_reason'],
+                'remote_work_requests' => ['reason', 'decision_reason'],
             ],
             encryptor: $encryptor,
             dryRun: $dryRun,

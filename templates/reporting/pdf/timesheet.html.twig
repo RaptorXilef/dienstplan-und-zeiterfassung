@@ -133,6 +133,12 @@
                         {% if day.trackedTimeUsed and day.physicalPresenceLabel %}
                             <div class="pdf-sub">{{ day.physicalPresenceLabel }}</div>
                         {% endif %}
+                        {% if day.hasRemoteWork %}
+                            <div class="pdf-sub">
+                                <span class="pdf-badge pdf-badge-info">[HO]</span>
+                                Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
+                            </div>
+                        {% endif %}
                         {% if day.trackedTimeUsed and day.spontaneousOvertimeReason %}
                             <div class="pdf-sub">Grund: {{ day.spontaneousOvertimeReason }}</div>
                         {% endif %}

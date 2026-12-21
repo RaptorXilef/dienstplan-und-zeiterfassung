@@ -41,6 +41,7 @@ final readonly class FacilityTimeTrackingOverviewView
         public int $alertWindowDays = 30,
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
+        public int $pendingRemoteWorkRequestCount = 0,
     ) {
     }
 }

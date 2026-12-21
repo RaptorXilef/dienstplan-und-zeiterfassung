@@ -9,10 +9,12 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffEmploymentResolver;
+use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
@@ -89,8 +91,33 @@ final readonly class ClockActionHandler
             $todayIso,
         );
 
+        $staffMember = $this->findStaffMember($command->facilityId, $linkedStaffId, $today, $facility->planningYear);
+        $remoteWorkAllowed = $staffMember !== null && $staffMember->remoteWorkAllowed;
+
+        $effectiveWorkLocation = WorkLocation::OnSite;
+        if ($command->action === PunchAction::CheckIn) {
+            if ($command->workLocation === WorkLocation::Remote) {
+                if (!$remoteWorkAllowed) {
+                    throw new TimeTrackingAccessDeniedException('Homeoffice / Telearbeit ist fuer Ihr Mitarbeiterprofil nicht freigeschaltet.');
+                }
+                if ($command->isKioskRequest && !$command->actor->isKioskRemoteToggleAllowed()) {
+                    throw new TimeTrackingAccessDeniedException('Die manuelle Homeoffice-Umschaltung am Einrichtungs-Kiosk ist in Ihren Kontoeinstellungen nicht aktiviert.');
+                }
+                $effectiveWorkLocation = WorkLocation::Remote;
+            } elseif ($command->workLocation === WorkLocation::OnSite) {
+                $effectiveWorkLocation = WorkLocation::OnSite;
+            } elseif (!$command->isKioskRequest && $remoteWorkAllowed) {
+                $effectiveWorkLocation = $command->actor->getPreferredWorkLocation();
+            }
+        }
+
         // Tier 3: ALWAYS transition immutable physical punch state with real $now timestamp
-        $newPhysicalState = $this->stateMachine->apply($record->toPhysicalPunchState(), $command->action, $now);
+        $newPhysicalState = $this->stateMachine->apply(
+            $record->toPhysicalPunchState(),
+            $command->action,
+            $now,
+            $effectiveWorkLocation,
+        );
 
         $existingBilledSegments = $record->getSegments();
         $billedSegments = $existingBilledSegments;
@@ -113,7 +140,7 @@ final readonly class ClockActionHandler
                 $chosenStart = $command->billingStartChoice ?? BillingTimeChoice::Physical;
                 $resolvedStartChoice = $chosenStart;
                 $billedStart = $this->choiceEvaluator->resolveBilledStart($now, $plannedShift, $chosenStart);
-                $billedSegments = [new TimeInterval($billedStart, null)];
+                $billedSegments = [new TimeInterval($billedStart, null, $effectiveWorkLocation)];
 
                 $updateEarlyStartReason = true;
                 $earlyStartReason = null;
@@ -134,7 +161,7 @@ final readonly class ClockActionHandler
                     }
                 }
             } else {
-                $billedSegments[] = new TimeInterval($now, null);
+                $billedSegments[] = new TimeInterval($now, null, $effectiveWorkLocation);
             }
         } elseif ($command->action === PunchAction::CheckOut) {
             $combinedCheckoutReason = TimeTrackingReasonPresets::combinePresetAndNote(
@@ -157,6 +184,7 @@ final readonly class ClockActionHandler
 
             if (count($newPhysicalState->segments) === 1 && $plannedShift !== null) {
                 $physicalSegment = $newPhysicalState->segments[0];
+                $preservedLocation = $existingBilledSegments[0]->workLocation ?? $physicalSegment->workLocation;
                 $chosenEnd = $command->billingEndChoice ?? BillingTimeChoice::Physical;
                 $resolvedEndChoice = $chosenEnd;
 
@@ -174,7 +202,7 @@ final readonly class ClockActionHandler
                         throw new \InvalidArgumentException(sprintf('Die gewaehlte Abrechnungszeit (%s-%s) ist ungueltig, da das Ende nicht nach dem Beginn liegt.', $preservedStart->format('H:i'), $resolvedEnd->format('H:i')));
                     }
 
-                    $billedSegments = [new TimeInterval($preservedStart, $resolvedEnd)];
+                    $billedSegments = [new TimeInterval($preservedStart, $resolvedEnd, $preservedLocation)];
                 } else {
                     $chosenStart = $command->billingStartChoice ?? $resolvedStartChoice ?? BillingTimeChoice::Physical;
                     $resolvedStartChoice = $chosenStart;
@@ -186,6 +214,7 @@ final readonly class ClockActionHandler
                             plannedShift: $plannedShift,
                             startChoice: $chosenStart,
                             endChoice: $chosenEnd,
+                            workLocation: $preservedLocation,
                         ),
                     ];
                 }
@@ -215,7 +244,7 @@ final readonly class ClockActionHandler
             breaks: $newPhysicalState->breaks,
         );
 
-        $isMinor = $this->resolveIsMinor($command->facilityId, $linkedStaffId, $today, $facility->planningYear);
+        $isMinor = $staffMember !== null && (new StaffEmploymentResolver())->isMinorOnDate($staffMember, $today);
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
         $effectiveOvertimeReason = $spontaneousReason ?? $earlyStartReason;
 
@@ -249,12 +278,12 @@ final readonly class ClockActionHandler
         return $record;
     }
 
-    private function resolveIsMinor(
+    private function findStaffMember(
         FacilityId $facilityId,
         StaffId $staffId,
         \DateTimeImmutable $today,
         int $fallbackYear,
-    ): bool {
+    ): ?StaffMemberRecord {
         $workYear = (int) $today->format('Y');
         $snapshot = $this->workspaceRepository->load($facilityId, $workYear);
         if ($snapshot === null && $fallbackYear !== $workYear) {
@@ -262,17 +291,16 @@ final readonly class ClockActionHandler
         }
 
         if ($snapshot === null) {
-            return false;
+            return null;
         }
 
-        $resolver = new StaffEmploymentResolver();
         foreach ($snapshot->staffMembers as $member) {
             if ($member->id->equals($staffId)) {
-                return $resolver->isMinorOnDate($member, $today);
+                return $member;
             }
         }
 
-        return false;
+        return null;
     }
 
     private function resolveBreakMode(BreakCalculationSetting $setting): BreakCalculationMode

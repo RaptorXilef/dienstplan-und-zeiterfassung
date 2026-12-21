@@ -100,8 +100,16 @@ Fuer Mitarbeitende ohne feste Kita-Gruppenschichten oder mit einer Mischung aus 
    - Du kannst **1 bis 5 kombinierbare Gleitzeit-Bausteine** anlegen (die Summe aller konfigurierten Gleitzeittage darf die vertraglichen Wochenarbeitstage nicht ueberschreiten):
      - **Fester Wochentag** (z. B. immer `Mi` -> Bezeichnung `IT` oder `Leitungszeit`).
      - **Flexibel aus Auswahl (Auto-Planer waehlt optimal):** Lege die Anzahl Tage pro Woche (`1-4`) und die erlaubten Wochentage (`Mo-Fr`) fest (z. B. `1 Tag aus [Di, Mi, Do]` -> Bezeichnung `Homeoffice`). Der Auto-Planer waehlt pro Woche automatisch den Wochentag mit der groessten Besetzungsreserve.
-   - **Freie Bezeichnung / Taetigkeit:** Du kannst beliebige eigene Bezeichnungen (bis 60 Zeichen, ohne `|`) eintragen oder aus den Schnellvorschlaegen (`Homeoffice`, `IT`, `Buero / Verwaltung`, `MPA`, `Leitungszeit`, `Konzeption`) waehlen.
+   - **Freie Bezeichnung / Taetigkeit:** Du kannst beliebige eigene Bezeichnungen (bis 60 Zeichen, ohne `|`) eintragen oder aus den Schnellvorschlaegen (`Homeoffice`, `IT`, `Buero / Verwaltung`, `MPA`, `Leitungszeit`, `Konzeption`) waehlen. Beim Anlegen oder Wechseln des Regel-Typs blendet das Mitarbeiterformular strikt nur die zum gewaehlten Typ gehoerenden Felder ein (`Fester Wochentag` vs. `Anzahl Tage pro Woche` + `Erlaubte Wochentage`), und die Mitarbeiterliste (`/facilities/{id}/staff`) zeigt den aktiven Gleitzeit-Modus direkt als kompaktes Badge an.
    - **Wichtige Abgrenzung zu `Frei`-Tagen:** Ein **Frei-Tag** (z. B. in einer 4-Tage-Woche) hat `00:00 h` Soll und verteilt die Wochenstunden auf die uebrigen Tage. Ein **Gleitzeittag** behaelt hingegen sein **volles vertragliches Tages-Soll**, zaehlt **nicht** fuer die Kita-Gruppenbesetzung und wird automatisch ueber die Stempeluhr abgerechnet. An den uebrigen festen Schichttagen derselben Person gelten weiterhin alle normalen Schicht- und Berechnungsregeln.
+
+### Freigabe "Homeoffice / Telearbeit erlaubt" in den Stammdaten
+
+Direkt im Abschnitt **"Arbeitszeit- / Gleitzeit-Modus"** des Mitarbeiterformulars (`/facilities/{id}/staff/new` bzw. `/edit`) kann die Einrichtungsleitung oder Administration jederzeit das Haekchen **"Homeoffice / Telearbeit erlaubt"** setzen oder wieder entziehen (in der Mitarbeiterliste als Badge `Homeoffice erlaubt` sichtbar):
+
+- **Mit Freigabe:** Der Mitarbeitende darf an der persoenlichen Stempeluhr einzelne Arbeitsbloecke als `Homeoffice / Telearbeit` stempeln (auch gemischt am selben Tag, z. B. vormittags `Vor Ort`, nachmittags `Homeoffice / Telearbeit`), unter `/account/security` seinen Standard-Arbeitsort pflegen und optional die manuelle Kiosk-Umschaltung aktivieren.
+- **Ohne Freigabe:** Homeoffice-Buchungen bleiben serverseitig strikt gesperrt (Fail-Closed). Mitarbeitende koennen die Freischaltung jedoch selbststaendig an der Stempeluhr oder unter `/facilities/{id}/requests` beantragen; nach 1-Klick-Freischaltung durch die Leitung wird das Flag automatisch aktiviert.
+- **Datenschutz & Export:** Die Freigabe wird im bereits AES-256-GCM-verschluesselten erweiterten Mitarbeiterprofil (`extended_profile_json`) gespeichert und vollstaendig im AES-256-ZIP-Datenexport beruecksichtigt.
 
 ---
 

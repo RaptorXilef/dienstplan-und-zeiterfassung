@@ -203,6 +203,7 @@ class StaffMemberEntity
                 'inactivePeriods' => [],
                 'qualifications' => [],
                 'flextimeConfig' => FlextimeConfig::fixedSchedule(),
+                'remoteWorkAllowed' => false,
             ];
 
         $birthDate = ($this->birthDate !== null && trim($this->birthDate) !== '')
@@ -243,6 +244,7 @@ class StaffMemberEntity
             inactivePeriods: $extended['inactivePeriods'],
             qualifications: $extended['qualifications'],
             flextimeConfig: $extended['flextimeConfig'],
+            remoteWorkAllowed: $extended['remoteWorkAllowed'],
         );
     }
 

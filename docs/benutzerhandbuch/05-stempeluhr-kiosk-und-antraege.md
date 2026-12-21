@@ -34,7 +34,31 @@ Sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking
 4. **Arbeitszeit (Netto):** Effektive angerechnete Netto-Arbeitszeit (`Anwesenheit minus wirksame Pausen`, laeuft live mit).
 5. **Mehrzeit:** Live-Abweichung zum Tagessoll (`Netto-Arbeitszeit minus Tages-Soll`) mit eindeutigem `+`- oder `-`-Vorzeichen, dezenter farblicher Toenung (gruen bei Plus, bernstein bei offenem Tagessoll, neutral bei exaktem Ausgleich) und eindeutigem Hinweis (`+Mehrzeit bei Feierabend jetzt`, `Noch offen bis Tagessoll` bzw. `Tagessoll exakt erreicht`).
 
-Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:1-Avatar/Initialen, Mitarbeitername, Status-Badge und grosse Live-Uhr mit Datum und laufender Zeit), die vier Stempel-Buttons (`Einchecken`, `Pause starten`, `Pause beenden`, `Auschecken`), die horizontale Kennzahlenleiste und direkt darunter die reine Lese-Vorschau **"Dein Dienstplan (Heute & Naechster Dienst)"** in einer zentrierten, ruhigen Hauptkarte zusammengefasst. Darunter folgen uebersichtlich die heutigen Stempelbloecke sowie die Abmelde-Schaltflaeche **"Fertig / Abmelden (zurueck zur Auswahl)"**.
+Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:1-Avatar/Initialen, Mitarbeitername, Status-Badge und grosse Live-Uhr mit Datum und laufender Zeit), die vier Stempel-Buttons (`Einchecken`, `Pause starten`, `Pause beenden`, `Auschecken`), die horizontale Kennzahlenleiste, die kompakte **2-Spur-Tagestimeline** und direkt darunter die reine Lese-Vorschau **"Dein Dienstplan (Heute & Naechster Dienst)"** in einer zentrierten, ruhigen Hauptkarte zusammengefasst. Darunter folgen uebersichtlich die heutigen Stempelbloecke sowie die Abmelde-Schaltflaeche **"Fertig / Abmelden (zurueck zur Auswahl)"**.
+
+### Visuelle 2-Spur-Tagestimeline (Soll vs. Ist, 100 % CSP-sicher)
+
+Direkt unterhalb der Live-Kennzahlenleiste visualisiert eine ruhige, rein serverseitig gerenderte **2-Spur-SVG-Tagestimeline** den gesamten Arbeitstag auf einen Blick - sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking`), in kompakter Form am Einrichtungs-Kiosk (`/kiosk/{facilityId}/punch`) als auch fuer die Leitung ueber den **"Verlauf"**-Dialog in der Team-Uebersicht (`/facilities/{facilityId}/time-tracking/overview`):
+
+- **Dynamische Zeitachse:** Standardmaessig `06:00` bis `18:00` Uhr; beginnt eine Schicht oder Stempelung frueher oder endet spaeter, erweitert sich die Achse automatisch in vollen Stundenschritten (z. B. `05:00` bis `21:00` Uhr).
+- **Spur 1 (`Soll`):**
+  - An festen Schichttagen: zeigt jeden geplanten Schichtblock in ruhigem Stahlblau-Pastell.
+  - An **Gleitzeittagen** (Reine Gleitzeit oder Hybrid-Gleitzeittag): zeigt statt eines starren Blocks einen proportionalen **Tagessoll-Fortschrittsbalken** inklusive Klartext-Zusammenfassung (z. B. `Soll (Gleitzeit - Homeoffice): 08:00 h - 05:30 h erreicht`).
+  - An ungeplanten Tagen: ruhige neutrale Spur (`Kein fester Plan`).
+- **Spur 2 (`Ist`):**
+  - Zeigt jeden gestempelten Arbeitsblock farblich getrennt nach Arbeitsort: **Salbeigruen** fuer `Vor Ort` und **Schiefer-Violett** (mit kompaktem `HO`-Kuerzel) fuer `Homeoffice / Telearbeit`.
+  - Zeigt gestempelte Pausen als dezente Markierung innerhalb der Ist-Spur sowie bei laufender Schicht bzw. Pause eine klare rote **"Jetzt"**-Markierungslinie.
+
+### Homeoffice / Telearbeit pro Arbeitsblock, persoenliche Voreinstellung & 1-Klick-Freigabe
+
+Arbeitsorte werden **pro einzelnem Arbeitsblock (Segment)** erfasst, sodass gemischte Tage (z. B. `08:00 - 12:00 Vor Ort`, anschliessend `13:00 - 16:00 Homeoffice / Telearbeit`) lueckenlos und revisionssicher dokumentiert sind:
+
+- **Persoenliche Stempeluhr (`/facilities/{facilityId}/time-tracking`):**
+  - Sobald dein Profil fuer Homeoffice / Telearbeit freigeschaltet ist, erscheint direkt ueber **"Einchecken"** (sowie im Check-in-Abweichungsdialog) ein touch-freundlicher 2-Wege-Umschalter **`Vor Ort` | `Homeoffice / Telearbeit`**, automatisch vorausgewaehlt auf deinen unter `/account/security` hinterlegten Standard-Arbeitsort.
+  - Auch in der tagesgleichen Eigenanpassung ("Abrechnungszeit heute anpassen") sowie bei nachtraeglichen Leitungs-Korrekturen laesst sich der Arbeitsort pro Block revisionssicher anpassen.
+- **Self-Service-Antrag fuer noch nicht freigeschaltete Mitarbeitende:**
+  - Ist Homeoffice / Telearbeit noch nicht freigeschaltet, lehnt der Server jeden Homeoffice-Stempelversuch strikt ab (Fail-Closed). Direkt unter den Stempelbuttons (sowie unter `/facilities/{facilityId}/requests` und verlinkt aus `/account/security`) steht der Button **"Homeoffice / Telearbeit beantragen"** (mit optionaler Kurz-Begruendung) bereit.
+  - Waehrend der offenen Pruefung erscheint das ruhige Status-Badge `"Homeoffice-Freischaltung beantragt (wartet auf Leitung)"` (Doppelantraege werden verhindert). Die Einrichtungsleitung erhaelt eine Glocken-Benachrichtigung (und opt-in E-Mail) und kann den Antrag unter `/facilities/{facilityId}/requests?tab=approvals` mit **1 Klick ("Freischalten")** genehmigen oder mit optionaler Begruendung ablehnen. Nach der Freischaltung wird das Flag `Homeoffice / Telearbeit erlaubt` im Mitarbeiterprofil sofort aktiviert und du wirst automatisch benachrichtigt.
 
 ### Lese-Vorschau "Dein Dienstplan (Heute & Naechster Dienst)" (Kiosk & Stempeluhr)
 
@@ -122,7 +146,8 @@ Direkt auf der Anmeldeseite (`/login`) befindet sich der Link **"Zum Stempeluhr-
    - Im anschliessenden Schritt `/kiosk/{facilityId}/pin-setup` kannst du optional deine **4- bis 12-stellige Ziffern-PIN** fuer dieses Geraet aktivieren oder den Schritt ueberspringen, um normal im Dienstplan/Dashboard zu arbeiten.
 2. **Schnelles Stempeln per Karte + PIN:**
    - Beim naechsten Mal tippst du einfach auf deine Karte (mit deinem Namen und optionalem 1:1-Profilbild) und gibst deine Ziffern-PIN ein.
-   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken (inkl. Fruehbeginn-Begruendung), Pause, Auschecken, die tagesgleiche Eigenanpassung innerhalb der physischen Anwesenheit inklusive Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute) sowie die reine Lese-Vorschau **"Dein Dienstplan (Heute & Naechster Dienst)"** (ohne Links zu anderen Bereichen) moeglich sind.
+   - Du landest auf dem reduzierten Stempeluhr-Bildschirm `/kiosk/{facilityId}/punch`, auf dem **ausschliesslich** Einchecken (inkl. Fruehbeginn-Begruendung), Pause, Auschecken, die tagesgleiche Eigenanpassung innerhalb der physischen Anwesenheit inklusive Live-Tagesuebersicht (Brutto, Pausen, Netto, Mehrzeit heute), die kompakte 2-Spur-Tagestimeline sowie die reine Lese-Vorschau **"Dein Dienstplan (Heute & Naechster Dienst)"** (ohne Links zu anderen Bereichen) moeglich sind.
+   - **Sicherer Kiosk-Standard fuer Arbeitsort (`Vor Ort`):** Am gemeinsamen Einrichtungs-Kiosk ist der Arbeitsort beim Einchecken **immer sicher auf `Vor Ort` voreingestellt** - auch wenn du fuer deine persoenliche Stempeluhr `Homeoffice / Telearbeit` als Standard gewaehlt hast. Die manuelle Umschaltung **`Vor Ort` | `Homeoffice / Telearbeit`** erscheint am Kiosk ausschliesslich dann, wenn **sowohl** die Leitungs-Freigabe `Homeoffice / Telearbeit erlaubt` aktiv ist **als auch** du selbst unter `/account/security` die Option _"Manuelle Homeoffice-Umschaltung am Einrichtungs-Kiosk erlauben"_ aktiviert hast (und bleibt selbst dann auf `Vor Ort` vorausgewaehlt). Links zu Homeoffice-Antraegen erscheinen am Kiosk niemals (Kiosk-Firewall).
 3. **Strikte Kiosk-Sicherheit, isolierte Touch-Shell & automatische Rueckkehr beim Abmelden:**
    - **Vollstaendige UI-Isolation & Touch-Ergonomie (`>= 44px`):** Alle Kiosk-Ansichten (`/kiosk`, `/kiosk/{facilityId}`, `/kiosk/{facilityId}/pin-setup`, `/kiosk/{facilityId}/punch` und die Hinweis-Seite bei deaktiviertem Kiosk) laufen in einer komplett ablenkungsfreien Touch-Shell **ohne** App-Sidebar, **ohne** Topbar und mit **0 Links** zu Dienstplaenen, Antraegen oder Kontodaten. Alle Kiosk-Karten, Ziffernfeld-Tasten, Sortier-Buttons, Stempel-Schaltflaechen und Dialog-Buttons bieten mindestens `44px` Touch-Hoehe sowie ruhig gestaltete `tabular-nums`-Anzeigen in der einheitlichen Markenpalette (`#2b5b84` / `#f4f6f8`).
    - Eine PIN-Sitzung ist vollstaendig isoliert: Alle anderen Seiten (Dienstplan, Antraege, Kontoeinstellungen, Verwaltung) sind in dieser Sitzung gesperrt (`HTTP 403`).
@@ -173,12 +198,13 @@ Unter `/facilities/{facilityId}/requests` koennen Mitarbeitende:
   - Solange ein Antrag noch offen (`pending`) ist, kann er selbst wieder storniert werden.
 - **Datenschutzkonformer Kapazitaetskalender:** Zeigt vor dem Antrag farblich an, wie viele Abwesenheitsplaetze an den gewuenschten Tagen noch frei oder bereits belegt sind - vollstaendig anonymisiert ohne Namen oder Abwesenheitsgruende anderer Kolleginnen.
 - **Zeitkorrektur-Antrag stellen:** Hast du vergessen zu stempeln oder dich verdrueckt, stelle einen Zeitkorrektur-Antrag mit gewuenschter Zeit und Begruendung (mindestens 5 Zeichen). Bei Genehmigung uebernimmt das System die korrigierten Zeiten direkt in die Stempeluhr (mit Vier-Augen-Nachweis).
+- **Homeoffice- / Telearbeit-Freischaltung beantragen:** Ist Homeoffice / Telearbeit fuer dein Profil noch nicht freigeschaltet, kannst du unter `#remote-work-request-form` (oder direkt auf `/facilities/{facilityId}/time-tracking`) eine einmalige Freischaltung mit optionaler Begruendung beantragen und den Status deiner Anfragen verfolgen.
 
 ### Fuer Einrichtungsleitung (Genehmigen, Kontingente & Krankmeldungs-Assistent)
 
 Auf derselben Seite `/facilities/{facilityId}/requests` sieht die Leitung zusaetzlich die Verwaltungsbereiche:
 
-- **Antraege pruefen & entscheiden:** Genehmigen oder Ablehnen (mit optionalem/erklaerendem Ablehnungsgrund).
+- **Antraege pruefen & entscheiden:** Genehmigen oder Ablehnen (mit optionalem/erklaerendem Ablehnungsgrund) fuer Abwesenheitsantraege, Arbeitszeitkorrektur-Antraege sowie **Homeoffice- / Telearbeit-Freigabeantraege** (1-Klick-Button **"Freischalten"** aktiviert sofort `Homeoffice / Telearbeit erlaubt` im Mitarbeiterprofil und benachrichtigt den Mitarbeitenden).
   - Bei **Genehmigung eines Abwesenheitsantrags** traegt das System die Abwesenheit automatisch an allen betroffenen Arbeitstagen in die entsprechenden Wochenplaene ein und informiert den Mitarbeitenden per Glocke (und optional per E-Mail).
 - **Ferien- & Haus-Kontingente pflegen:** Definiere maximale gleichzeitige Abwesenheiten fuer das gesamte Haus oder fuer einzelne Bereiche - dauerhaft oder fuer konkrete Zeitraeume (z. B. Sommerferien, Brueckentage). Das System zeigt bereits bei der Antragspruefung sofort an, ob eine Kontingentregel eingehalten oder ueberschritten wird.
 - **Krankmeldungs-Assistent (`von - bis`):**

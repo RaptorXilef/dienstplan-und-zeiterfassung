@@ -108,6 +108,8 @@ final readonly class ListStaffMembersHandler
                     inactivePeriods: $member->inactivePeriods,
                     currentInactiveReason: $this->employmentResolver->inactiveReasonOnDate($member, $today, false),
                     qualifications: $this->employmentResolver->effectiveQualifications($member),
+                    flextimeConfig: $member->flextimeConfig,
+                    remoteWorkAllowed: $member->remoteWorkAllowed,
                 ),
                 $snapshot->staffMembers,
             );
@@ -152,6 +154,8 @@ final readonly class ListStaffMembersHandler
                 ),
                 currentInactiveStatus: $this->employmentResolver->inactiveReasonOnDate($member, $today, true),
                 qualifications: $this->employmentResolver->effectiveQualifications($member),
+                flextimeConfig: $member->flextimeConfig,
+                remoteWorkAllowed: $member->remoteWorkAllowed,
             ),
             $snapshot->staffMembers,
         );

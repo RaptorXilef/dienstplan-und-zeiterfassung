@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\View;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\WorkLocation;
+use App\TimeTracking\Domain\DayWorkTimelineView;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeInterval;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
@@ -23,6 +25,7 @@ final readonly class TimeRecordViewFormatter
         bool $canEdit,
         bool $canRespond,
         array $revisions = [],
+        ?DayWorkTimelineView $dayTimeline = null,
     ): TimeRecordView {
         $segments = $record->getSegments();
         $physicalSegments = $record->getPhysicalSegments();
@@ -70,6 +73,22 @@ final readonly class TimeRecordViewFormatter
             }
         }
 
+        $hasRemoteWork = false;
+        $remoteWorkMinutes = 0;
+        $segmentsDetail = [];
+        foreach ($segments as $segIdx => $segment) {
+            if ($segment->workLocation->isRemote()) {
+                $hasRemoteWork = true;
+                $remoteWorkMinutes += $segment->durationMinutes();
+            }
+            $segmentsDetail[] = [
+                'index' => $segIdx,
+                'start' => $segment->startAt->format('H:i'),
+                'end' => $segment->endAt !== null ? $segment->endAt->format('H:i') : 'offen',
+                'workLocation' => $segment->workLocation,
+            ];
+        }
+
         return new TimeRecordView(
             id: $record->getId(),
             staffId: $record->getStaffIdString(),
@@ -113,6 +132,12 @@ final readonly class TimeRecordViewFormatter
             earlyStartReason: $record->getEarlyStartReason(),
             earlyStartMinutes: $record->getEarlyStartMinutes(),
             hasSameDaySelfAdjustment: $hasSameDaySelfAdjustment,
+            block1WorkLocation: $firstSegment !== null ? $firstSegment->workLocation : WorkLocation::OnSite,
+            block2WorkLocation: $secondSegment?->workLocation,
+            hasRemoteWork: $hasRemoteWork,
+            remoteWorkMinutes: $remoteWorkMinutes,
+            segmentsDetail: $segmentsDetail,
+            dayTimeline: $dayTimeline,
         );
     }
 
@@ -168,6 +193,26 @@ final readonly class TimeRecordViewFormatter
     }
 
     /**
+     * @param list<TimeInterval> $segments
+     */
+    private function formatSegmentsWithLocation(array $segments): string
+    {
+        if ($segments === []) {
+            return '-';
+        }
+
+        $parts = [];
+        foreach ($segments as $segment) {
+            $start = $segment->startAt->format('H:i');
+            $end = $segment->endAt !== null ? $segment->endAt->format('H:i') : 'offen';
+            $suffix = $segment->workLocation->isRemote() ? ' [HO]' : '';
+            $parts[] = $start.'-'.$end.$suffix;
+        }
+
+        return implode(', ', $parts);
+    }
+
+    /**
      * @param array<string, mixed>|null $snapshot
      */
     private function formatSnapshot(?array $snapshot): string
@@ -190,7 +235,7 @@ final readonly class TimeRecordViewFormatter
             }
         }
 
-        $segmentsText = $this->formatSegments($intervals);
+        $segmentsText = $this->formatSegmentsWithLocation($intervals);
         $rawBreak = $snapshot['effectiveBreakMinutes'] ?? ($snapshot['stampedBreakMinutes'] ?? 0);
         $rawNet = $snapshot['netMinutes'] ?? 0;
         $breakMinutes = is_int($rawBreak) ? $rawBreak : 0;

@@ -7,10 +7,12 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\TimeTracking\EmployeeUpcomingScheduleSummary;
+use App\SharedKernel\Domain\WorkLocation;
 use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
 use App\TimeTracking\Application\View\TimeRecordView;
 use App\TimeTracking\Domain\CheckInBillingPrompt;
 use App\TimeTracking\Domain\CheckOutBillingPrompt;
+use App\TimeTracking\Domain\DayWorkTimelineView;
 use App\TimeTracking\Domain\LiveDayWorkSummary;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeTrackingReasonPresets;
@@ -64,6 +66,12 @@ final readonly class EmployeeClockDashboardView
         public int $ownOvertimeCreditTotalMinutes = 0,
         public string $ownOvertimeCreditTotalFormatted = '+00:00',
         public ?string $ownOvertimeCreditPeriodLabel = null,
+        public bool $remoteWorkAllowed = false,
+        public WorkLocation $defaultWorkLocation = WorkLocation::OnSite,
+        public bool $kioskAllowRemoteToggle = false,
+        public bool $hasPendingRemoteWorkRequest = false,
+        public ?DayWorkTimelineView $dayTimeline = null,
+        public ?DayWorkTimelineView $compactDayTimeline = null,
     ) {
     }
 }

@@ -769,6 +769,103 @@
                             </div>
                         </form>
                     </section>
+
+                    {% if hasLinkedStaffForWorkLocation and workLocationTimeTrackingEnabled and workLocationFacilityId is not null %}
+                        <section class="card" aria-labelledby="security-work-location-title">
+                            <div class="card-header">
+                                <div>
+                                    <h2 id="security-work-location-title">Arbeitsort-Voreinstellung (Stempeluhr &amp; Kiosk)</h2>
+                                    {% if remoteWorkAllowed %}
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Bestimmt Ihren vorausgewaehlten Arbeitsort beim Einchecken an der persoenlichen Stempeluhr. Sie koennen vor jedem einzelnen Arbeitsblock frei zwischen "Vor Ort" und "Homeoffice / Telearbeit" wechseln.
+                                        </p>
+                                    {% else %}
+                                        <p class="setting-effect">
+                                            Homeoffice / Telearbeit ist fuer Ihr Mitarbeiterprofil aktuell noch nicht freigeschaltet. Sie koennen die Freischaltung direkt bei Ihrer Einrichtungsleitung beantragen.
+                                        </p>
+                                    {% endif %}
+                                </div>
+                                <div class="badge-group">
+                                    {% if remoteWorkAllowed %}
+                                        <span class="badge badge-special">Homeoffice freigeschaltet</span>
+                                    {% else %}
+                                        <span class="badge badge-muted">Nur Vor Ort</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            {% if remoteWorkAllowed %}
+                                <form method="post" action="{{ path('identity_security_work_location_preferences') }}" class="form-stack">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_work_location_preferences') }}">
+                                    <div class="settings-list">
+                                        <div class="setting-row">
+                                            <div class="setting-row-meta">
+                                                <div class="setting-row-title">
+                                                    <label for="security-preferred-work-location">Standard-Arbeitsort auf eigener Stempeluhr</label>
+                                                </div>
+                                                <p class="setting-effect">
+                                                    <strong>Auswirkung:</strong> Wird beim Einchecken auf Ihrer persoenlichen Stempeluhr automatisch vorausgewaehlt.
+                                                </p>
+                                            </div>
+                                            <div class="setting-row-control">
+                                                <select id="security-preferred-work-location" name="preferred_work_location">
+                                                    {% for locOption in workLocationOptions %}
+                                                        <option
+                                                            value="{{ locOption.value }}"
+                                                            {% if preferredWorkLocation.value == locOption.value %}selected{% endif %}
+                                                        >
+                                                            {{ locOption.label }}
+                                                        </option>
+                                                    {% endfor %}
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div class="setting-row">
+                                            <div class="setting-row-meta">
+                                                <div class="setting-row-title">
+                                                    <label for="security-kiosk-allow-remote">Manuelle Homeoffice-Umschaltung am Einrichtungs-Kiosk erlauben</label>
+                                                </div>
+                                                <p class="setting-effect">
+                                                    <strong>Auswirkung:</strong> Blendet am gemeinsamen Kiosk-Geraet zusaetzlich die manuelle Umschaltung ein. Aus Sicherheitsgruenden startet der Einrichtungs-Kiosk immer fest vorausgewaehlt auf <strong>Vor Ort</strong>.
+                                                </p>
+                                            </div>
+                                            <div class="setting-row-control">
+                                                <label class="checkbox-field">
+                                                    <input
+                                                        id="security-kiosk-allow-remote"
+                                                        type="checkbox"
+                                                        name="kiosk_allow_remote_toggle"
+                                                        value="1"
+                                                        {% if kioskAllowRemoteToggle %}checked{% endif %}
+                                                    >
+                                                    <span>Am Kiosk einblenden</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-primary">Arbeitsort-Voreinstellung speichern</button>
+                                    </div>
+                                </form>
+                            {% else %}
+                                <div class="form-actions">
+                                    <a
+                                        class="btn btn-secondary"
+                                        href="{{ path('app_absence_requests_hub', {facilityId: workLocationFacilityId, tab: 'requests', _fragment: 'remote-work-request-form'}) }}"
+                                    >
+                                        Homeoffice / Telearbeit beantragen
+                                    </a>
+                                    <a
+                                        class="btn btn-secondary"
+                                        href="{{ path('app_time_tracking_dashboard', {facilityId: workLocationFacilityId}) }}"
+                                    >
+                                        Zur eigenen Stempeluhr
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </section>
+                    {% endif %}
                 </section>
 
                 <section

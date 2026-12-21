@@ -7,6 +7,7 @@ namespace App\TimeTracking\Application\RetroactiveEdit;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\WorkLocation;
 
 final readonly class RetroactivelyEditTimeRecordCommand
 {
@@ -21,6 +22,8 @@ final readonly class RetroactivelyEditTimeRecordCommand
         public int $stampedBreakMinutes,
         public string $reason,
         public AuthenticatedActorInterface $actor,
+        public ?WorkLocation $block1WorkLocation = null,
+        public ?WorkLocation $block2WorkLocation = null,
     ) {
     }
 }

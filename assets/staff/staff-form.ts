@@ -78,6 +78,10 @@ function wireDynamicList(
       if (currentName !== null) {
         el.setAttribute('name', currentName.replaceAll('__INDEX__', indexStr));
       }
+      const currentValue = el.getAttribute('value');
+      if (currentValue?.includes('__INDEX__')) {
+        el.setAttribute('value', currentValue.replaceAll('__INDEX__', indexStr));
+      }
     }
 
     list.append(fragment);
@@ -196,7 +200,16 @@ export function initStaffForm(root: HTMLElement): void {
   const flextimeRuleList = root.querySelector<HTMLElement>('[data-flextime-rule-list]');
   const flextimeAddButton = root.querySelector<HTMLButtonElement>('[data-add-flextime-rule]');
 
-  const syncFlextimeRuleRow = (row: HTMLElement): void => {
+  const setSectionDisabled = (section: HTMLElement, disabled: boolean): void => {
+    const controls = section.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+      'input, select, textarea'
+    );
+    for (const control of controls) {
+      control.disabled = disabled;
+    }
+  };
+
+  const syncFlextimeRuleRow = (row: HTMLElement, panelHidden = false): void => {
     const typeSelect = row.querySelector<HTMLSelectElement>('[data-flextime-rule-type]');
     const fixedFields = row.querySelector<HTMLElement>('[data-flextime-fixed-fields]');
     const flexibleFields = row.querySelector<HTMLElement>('[data-flextime-flexible-fields]');
@@ -206,19 +219,22 @@ export function initStaffForm(root: HTMLElement): void {
     const isFixed = typeSelect.value === 'fixed_weekday';
     fixedFields.hidden = !isFixed;
     flexibleFields.hidden = isFixed;
+    setSectionDisabled(fixedFields, panelHidden || !isFixed);
+    setSectionDisabled(flexibleFields, panelHidden || isFixed);
   };
 
   const syncFlextimePanel = (): void => {
+    const isHybrid = flextimeModeSelect ? flextimeModeSelect.value === 'hybrid_flextime' : false;
     if (flextimeModeSelect && flextimeHybridPanel) {
-      flextimeHybridPanel.hidden = flextimeModeSelect.value !== 'hybrid_flextime';
+      flextimeHybridPanel.hidden = !isHybrid;
     }
     if (flextimeRuleList) {
       const rows = flextimeRuleList.querySelectorAll<HTMLElement>('[data-flextime-rule-row]');
       for (const row of rows) {
-        syncFlextimeRuleRow(row);
+        syncFlextimeRuleRow(row, !isHybrid);
       }
       if (flextimeAddButton) {
-        flextimeAddButton.disabled = rows.length >= 5;
+        flextimeAddButton.disabled = !isHybrid || rows.length >= 5;
       }
     }
   };

@@ -33,6 +33,10 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
 
             /** @var list<ShiftBlockRecord> $allBlocks */
             $allBlocks = [];
+            /** @var list<string> $blockWorkLocations */
+            $blockWorkLocations = [];
+            $hasRemoteWork = false;
+            $remoteWorkMinutes = 0;
             foreach ($segments as $segment) {
                 if ($segment->endAt === null) {
                     continue;
@@ -43,6 +47,11 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
                     endHour: (int) $segment->endAt->format('H'),
                     endMinute: (int) $segment->endAt->format('i'),
                 );
+                $blockWorkLocations[] = $segment->workLocation->value;
+                if ($segment->workLocation->isRemote()) {
+                    $hasRemoteWork = true;
+                    $remoteWorkMinutes += $segment->durationMinutes();
+                }
             }
 
             if ($allBlocks === []) {
@@ -80,6 +89,9 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
                 statutoryBreakWarningTriggered: $record->isStatutoryBreakWarningTriggered(),
                 appliedBreakGraceMinutes: $record->getAppliedBreakGraceMinutes(),
                 allBlocks: $allBlocks,
+                hasRemoteWork: $hasRemoteWork,
+                remoteWorkMinutes: $remoteWorkMinutes,
+                blockWorkLocations: $blockWorkLocations,
             );
 
             $byStaffAndDate[$record->getStaffIdString()][$record->getWorkDateIso()] = $summary;

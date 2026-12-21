@@ -11,6 +11,7 @@ final readonly class TrackedDaySummary
 {
     /**
      * @param list<ShiftBlockRecord> $allBlocks
+     * @param list<string>           $blockWorkLocations
      */
     public function __construct(
         public string $date,
@@ -33,6 +34,9 @@ final readonly class TrackedDaySummary
         public bool $statutoryBreakWarningTriggered = false,
         public int $appliedBreakGraceMinutes = 0,
         public array $allBlocks = [],
+        public bool $hasRemoteWork = false,
+        public int $remoteWorkMinutes = 0,
+        public array $blockWorkLocations = [],
     ) {
     }
 

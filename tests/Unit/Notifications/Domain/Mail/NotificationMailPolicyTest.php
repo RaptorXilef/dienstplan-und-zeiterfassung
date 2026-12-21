@@ -24,6 +24,7 @@ final class NotificationMailPolicyTest extends TestCase
             NotificationType::TimeRecordEditConfirmationRequired->value => MailTriggerType::Notifications,
             NotificationType::OvertimeCreditGranted->value => MailTriggerType::Notifications,
             NotificationType::OvertimeCreditRevoked->value => MailTriggerType::Notifications,
+            NotificationType::RemoteWorkRequested->value => MailTriggerType::Notifications,
             NotificationType::ShiftSwapApproved->value => MailTriggerType::RequestDecisions,
             NotificationType::ShiftSwapRejected->value => MailTriggerType::RequestDecisions,
             NotificationType::ShiftAdjustmentApproved->value => MailTriggerType::RequestDecisions,
@@ -32,6 +33,8 @@ final class NotificationMailPolicyTest extends TestCase
             NotificationType::AbsenceRequestRejected->value => MailTriggerType::RequestDecisions,
             NotificationType::TimeCorrectionApproved->value => MailTriggerType::RequestDecisions,
             NotificationType::TimeCorrectionRejected->value => MailTriggerType::RequestDecisions,
+            NotificationType::RemoteWorkApproved->value => MailTriggerType::RequestDecisions,
+            NotificationType::RemoteWorkRejected->value => MailTriggerType::RequestDecisions,
             NotificationType::OwnScheduleChanged->value => MailTriggerType::OwnScheduleChanges,
             NotificationType::SchedulePublished->value => MailTriggerType::SchedulePublish,
         ];

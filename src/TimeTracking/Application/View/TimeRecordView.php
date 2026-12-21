@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\View;
 
+use App\SharedKernel\Domain\WorkLocation;
+use App\TimeTracking\Domain\DayWorkTimelineView;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 
 final readonly class TimeRecordView
 {
     /**
-     * @param list<TimeRecordRevisionView> $revisions
+     * @param list<TimeRecordRevisionView>                                                    $revisions
+     * @param list<array{index: int, start: string, end: string, workLocation: WorkLocation}> $segmentsDetail
      */
     public function __construct(
         public string $id,
@@ -55,6 +58,12 @@ final readonly class TimeRecordView
         public ?string $earlyStartReason = null,
         public int $earlyStartMinutes = 0,
         public bool $hasSameDaySelfAdjustment = false,
+        public WorkLocation $block1WorkLocation = WorkLocation::OnSite,
+        public ?WorkLocation $block2WorkLocation = null,
+        public bool $hasRemoteWork = false,
+        public int $remoteWorkMinutes = 0,
+        public array $segmentsDetail = [],
+        public ?DayWorkTimelineView $dayTimeline = null,
     ) {
     }
 }

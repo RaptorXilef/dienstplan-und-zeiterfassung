@@ -19,6 +19,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -137,6 +138,12 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     #[ORM\Column(name: 'preferred_start_page', type: Types::STRING, length: 64, nullable: true)]
     private ?string $preferredStartPage = null;
+
+    #[ORM\Column(name: 'preferred_work_location', type: Types::STRING, length: 16, nullable: true)]
+    private ?string $preferredWorkLocation = null;
+
+    #[ORM\Column(name: 'kiosk_allow_remote_toggle', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $kioskAllowRemoteToggle = false;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -830,6 +837,8 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->setAvatarFilename(null);
         $this->mailPreferencesJson = null;
         $this->preferredStartPage = null;
+        $this->preferredWorkLocation = null;
+        $this->kioskAllowRemoteToggle = false;
     }
 
     public function getPreferredStartPage(): StartPagePreference
@@ -842,6 +851,26 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->preferredStartPage = $preference === StartPagePreference::RoleDefault
             ? null
             : $preference->value;
+    }
+
+    public function getPreferredWorkLocation(): WorkLocation
+    {
+        return WorkLocation::fromStringOrDefault($this->preferredWorkLocation, WorkLocation::OnSite);
+    }
+
+    public function setPreferredWorkLocation(WorkLocation $workLocation): void
+    {
+        $this->preferredWorkLocation = $workLocation->value;
+    }
+
+    public function isKioskRemoteToggleAllowed(): bool
+    {
+        return $this->kioskAllowRemoteToggle;
+    }
+
+    public function setKioskAllowRemoteToggle(bool $allowed): void
+    {
+        $this->kioskAllowRemoteToggle = $allowed;
     }
 
     private static function normalizeDeactivationReason(?string $reason): ?string

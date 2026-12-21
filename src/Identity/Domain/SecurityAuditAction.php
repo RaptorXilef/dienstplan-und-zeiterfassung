@@ -55,6 +55,7 @@ enum SecurityAuditAction: string
     case PasswordResetCompleted = 'account.password_reset_completed';
     case MailPreferencesUpdated = 'account.mail_preferences_updated';
     case StartPagePreferenceUpdated = 'account.start_page_updated';
+    case WorkLocationPreferencesUpdated = 'account.work_location_preferences_updated';
     case LegalSettingsUpdated = 'legal.settings_updated';
     case LoginRateLimited = 'auth.login_rate_limited';
     case UserEmailChangedByAdmin = 'user.email_changed_by_admin';
@@ -119,6 +120,7 @@ enum SecurityAuditAction: string
             self::PasswordResetCompleted => 'Passwort ueber Reset-Link neu gesetzt',
             self::MailPreferencesUpdated => 'Persoenliche E-Mail-Benachrichtigungen aktualisiert',
             self::StartPagePreferenceUpdated => 'Persoenliche Startseite nach dem Login aktualisiert',
+            self::WorkLocationPreferencesUpdated => 'Arbeitsort-Voreinstellung (Stempeluhr & Kiosk) aktualisiert',
             self::LegalSettingsUpdated => 'Rechtliche Angaben (Impressum & Datenschutz) aktualisiert',
             self::LoginRateLimited => 'Anmeldung wegen zu vieler Fehlversuche voruebergehend gesperrt',
             self::UserEmailChangedByAdmin => 'E-Mail-Adresse durch Administration geaendert',

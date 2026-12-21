@@ -77,6 +77,14 @@
                                         {% if member.isKeyHolder %}
                                             <span class="badge">Schluessel</span>
                                         {% endif %}
+                                        {% if member.remoteWorkAllowed %}
+                                            <span class="badge badge-special">Homeoffice erlaubt</span>
+                                        {% endif %}
+                                        {% if member.flextimeConfig.isFullFlextime %}
+                                            <span class="badge badge-special">Reine Gleitzeit</span>
+                                        {% elseif member.flextimeConfig.isHybridFlextime %}
+                                            <span class="badge badge-special">Hybrid-Gleitzeit ({{ member.flextimeConfig.totalConfiguredFlextimeDays }} T/Wo)</span>
+                                        {% endif %}
                                         {% if member.isMinor %}
                                             <span class="badge badge-warning">Jugendlich (&lt; 18)</span>
                                         {% endif %}
@@ -211,6 +219,14 @@
                                         {% endif %}
                                         {% if member.isKeyHolder %}
                                             <span class="badge">Schluessel</span>
+                                        {% endif %}
+                                        {% if member.remoteWorkAllowed %}
+                                            <span class="badge badge-special">Homeoffice erlaubt</span>
+                                        {% endif %}
+                                        {% if member.flextimeConfig.isFullFlextime %}
+                                            <span class="badge badge-special">Reine Gleitzeit</span>
+                                        {% elseif member.flextimeConfig.isHybridFlextime %}
+                                            <span class="badge badge-special">Hybrid-Gleitzeit ({{ member.flextimeConfig.totalConfiguredFlextimeDays }} T/Wo)</span>
                                         {% endif %}
                                         {% for roleLabel in member.kitaRoleLabels %}
                                             <span class="badge badge-muted">{{ roleLabel }}</span>

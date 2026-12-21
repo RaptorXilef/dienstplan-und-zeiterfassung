@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Application\Overview;
 
+use App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
@@ -14,6 +16,7 @@ use App\TimeTracking\Application\Security\TimeTrackingAccessPolicy;
 use App\TimeTracking\Application\TimeTrackingAccessDeniedException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Application\View\TimeRecordViewFormatter;
+use App\TimeTracking\Domain\DayWorkTimelineBuilder;
 use App\TimeTracking\Domain\ManagementAlertEvaluator;
 use App\TimeTracking\Domain\ManagementAlertRecordInput;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
@@ -43,9 +46,12 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
         private TimeRecordRepositoryInterface $timeRecordRepository,
         private TimeRecordRevisionRepositoryInterface $revisionRepository,
         private ClockInterface $clock,
+        private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
+        private ?RemoteWorkRequestStatusProviderInterface $remoteWorkStatusProvider = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private ManagementAlertEvaluator $alertEvaluator = new ManagementAlertEvaluator(),
+        private DayWorkTimelineBuilder $timelineBuilder = new DayWorkTimelineBuilder(),
     ) {
     }
 
@@ -175,6 +181,20 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             $canEditRecord = $staff !== null
                 && $this->accessPolicy->canEditRetroactiveForStaff($query->actor, $facility, $staffAreaId);
 
+            $recordPlannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
+                $query->facilityId,
+                $record->getStaffId(),
+                $record->getWorkDateIso(),
+            );
+            $recordTimeline = $this->timelineBuilder->build(
+                plannedShift: $recordPlannedShift,
+                segments: $record->getSegments(),
+                breaks: $record->getBreaks(),
+                now: $record->getWorkDateIso() === $todayIso ? $this->clock->now() : null,
+                creditedNetMinutes: $record->getNetMinutes(),
+                compact: true,
+            );
+
             $filteredViews[] = $this->formatter->formatRecord(
                 record: $record,
                 staffDisplayName: $staffName,
@@ -183,6 +203,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                 canEdit: $canEditRecord,
                 canRespond: false,
                 revisions: $revisionsByRecordId[$record->getId()] ?? [],
+                dayTimeline: $recordTimeline,
             );
         }
 
@@ -233,6 +254,10 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             );
         }
 
+        $pendingRemoteWorkRequestCount = ($isEnabled && $this->remoteWorkStatusProvider !== null)
+            ? $this->remoteWorkStatusProvider->countPendingForFacility($query->facilityId)
+            : 0;
+
         return new FacilityTimeTrackingOverviewView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -258,6 +283,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             alertWindowDays: $facility->alertWindowDays,
             breakWarningAlertThresholdCount: $facility->breakWarningAlertThresholdCount,
             spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
+            pendingRemoteWorkRequestCount: $pendingRemoteWorkRequestCount,
         );
     }
 }

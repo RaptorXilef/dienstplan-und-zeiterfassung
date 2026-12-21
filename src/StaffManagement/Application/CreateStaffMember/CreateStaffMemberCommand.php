@@ -57,6 +57,7 @@ final readonly class CreateStaffMemberCommand
         public array $inactivePeriods = [],
         public array $qualifications = [],
         public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
+        public bool $remoteWorkAllowed = false,
     ) {
     }
 }

@@ -17,6 +17,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use App\TimeTracking\Application\Port\TimeRecordRevisionRepositoryInterface;
@@ -83,15 +84,6 @@ final readonly class RetroactivelyEditTimeRecordHandler
         $now = $this->clock->now();
         $timezone = $now->getTimezone();
 
-        $newSegments = $this->buildSegments(
-            $command->workDateIso,
-            $command->block1Start,
-            $command->block1End,
-            $command->block2Start,
-            $command->block2End,
-            $timezone,
-        );
-
         $existingRecord = $this->timeRecordRepository->findByFacilityStaffAndDate(
             $command->facilityId,
             $command->staffId,
@@ -102,6 +94,22 @@ final readonly class RetroactivelyEditTimeRecordHandler
         $previousBreaks = $existingRecord?->getBreaks();
         $previousStampedBreakMinutes = $existingRecord?->getStampedBreakMinutes();
         $previousSnapshot = $existingRecord?->toRevisionSnapshot();
+
+        $block1Location = $command->block1WorkLocation
+            ?? ($previousSegments[0]->workLocation ?? WorkLocation::OnSite);
+        $block2Location = $command->block2WorkLocation
+            ?? ($previousSegments[1]->workLocation ?? WorkLocation::OnSite);
+
+        $newSegments = $this->buildSegments(
+            $command->workDateIso,
+            $command->block1Start,
+            $command->block1End,
+            $command->block2Start,
+            $command->block2End,
+            $timezone,
+            $block1Location,
+            $block2Location,
+        );
 
         $newBreaks = $this->resolvePreservedBreaks(
             $previousBreaks ?? [],
@@ -235,9 +243,11 @@ final readonly class RetroactivelyEditTimeRecordHandler
         ?string $block2Start,
         ?string $block2End,
         \DateTimeZone $timezone,
+        WorkLocation $block1Location = WorkLocation::OnSite,
+        WorkLocation $block2Location = WorkLocation::OnSite,
     ): array {
         $segments = [
-            $this->parseTimeInterval($workDateIso, $block1Start, $block1End, $timezone, 'Block 1'),
+            $this->parseTimeInterval($workDateIso, $block1Start, $block1End, $timezone, 'Block 1', $block1Location),
         ];
 
         $trimmedB2Start = $block2Start !== null ? trim($block2Start) : '';
@@ -248,7 +258,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
                 throw new RetroactiveEditValidationException('Fuer Block 2 muessen sowohl Start- als auch Endzeit angegeben werden.');
             }
 
-            $segments[] = $this->parseTimeInterval($workDateIso, $trimmedB2Start, $trimmedB2End, $timezone, 'Block 2');
+            $segments[] = $this->parseTimeInterval($workDateIso, $trimmedB2Start, $trimmedB2End, $timezone, 'Block 2', $block2Location);
         }
 
         return $segments;
@@ -260,6 +270,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
         string $rawEnd,
         \DateTimeZone $timezone,
         string $label,
+        WorkLocation $workLocation = WorkLocation::OnSite,
     ): TimeInterval {
         $start = $this->parseDateTime($workDateIso, $rawStart, $timezone, $label.' Beginn');
         $end = $this->parseDateTime($workDateIso, $rawEnd, $timezone, $label.' Ende');
@@ -268,7 +279,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
             throw new RetroactiveEditValidationException(sprintf('%s: Die Endzeit muss nach der Startzeit liegen.', $label));
         }
 
-        return new TimeInterval($start, $end);
+        return new TimeInterval($start, $end, $workLocation);
     }
 
     private function parseDateTime(

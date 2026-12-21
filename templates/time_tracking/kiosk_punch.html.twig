@@ -95,6 +95,19 @@
                     <form method="post" action="{{ path('app_kiosk_punch_action', {facilityId: dashboard.facilityId}) }}">
                         <input type="hidden" name="_token" value="{{ csrf_token(punchCsrfTokenId) }}">
                         <input type="hidden" name="action" value="check_in">
+                        {% if dashboard.canCheckIn and dashboard.remoteWorkAllowed and dashboard.kioskAllowRemoteToggle %}
+                            <fieldset class="tt-work-location-switch tt-work-location-switch-kiosk" data-kiosk-work-location-switch>
+                                <legend class="sr-only">Arbeitsort fuer diesen Block</legend>
+                                <label class="tt-work-location-option">
+                                    <input type="radio" name="work_location" value="on_site" checked>
+                                    <span>Vor Ort</span>
+                                </label>
+                                <label class="tt-work-location-option tt-work-location-option-remote">
+                                    <input type="radio" name="work_location" value="remote">
+                                    <span>Homeoffice / Telearbeit</span>
+                                </label>
+                            </fieldset>
+                        {% endif %}
                         <button type="submit" class="btn btn-primary kiosk-punch-btn" {% if not dashboard.canCheckIn %}disabled{% endif %}>
                             {{ dashboard.todayStatus.value == 'checked_out' ? 'Weiteren Block einchecken' : 'Einchecken' }}
                         </button>
@@ -140,6 +153,12 @@
                 breakCalculationSetting: dashboard.breakCalculationSetting,
                 breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
                 canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
+            } only %}
+
+            {% include 'time_tracking/_day_timeline.html.twig' with {
+                timeline: dashboard.compactDayTimeline,
+                compact: true,
+                showRemoteLegend: dashboard.remoteWorkAllowed and dashboard.kioskAllowRemoteToggle,
             } only %}
 
             {% include 'time_tracking/_upcoming_schedule_strip.html.twig' with {
@@ -236,6 +255,20 @@
                             </span>
                         </label>
                     </div>
+
+                    {% if dashboard.remoteWorkAllowed and dashboard.kioskAllowRemoteToggle %}
+                        <fieldset class="tt-work-location-switch tt-work-location-switch-kiosk" data-kiosk-work-location-switch>
+                            <legend class="form-label">Arbeitsort fuer diesen Block</legend>
+                            <label class="tt-work-location-option">
+                                <input type="radio" name="work_location" value="on_site" checked>
+                                <span>Vor Ort</span>
+                            </label>
+                            <label class="tt-work-location-option tt-work-location-option-remote">
+                                <input type="radio" name="work_location" value="remote">
+                                <span>Homeoffice / Telearbeit</span>
+                            </label>
+                        </fieldset>
+                    {% endif %}
 
                     {% if ciPrompt.isEarlyCheckIn %}
                         <div class="form-field tt-early-reason-box" data-early-checkin-reason-box hidden>

@@ -378,6 +378,29 @@
                             </select>
                         </div>
                     </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="staff-remote-work-allowed">Homeoffice / Telearbeit erlaubt</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erlaubt dem Mitarbeitenden, einzelne Arbeitsbloecke an der persoenlichen Stempeluhr als "Homeoffice / Telearbeit" zu stempeln und unter Konto &amp; Sicherheit einen Standard-Arbeitsort festzulegen. Ohne Freigabe sind Homeoffice-Buchungen serverseitig gesperrt.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <label class="checkbox-field">
+                                <input
+                                    id="staff-remote-work-allowed"
+                                    type="checkbox"
+                                    name="remote_work_allowed"
+                                    value="1"
+                                    {% if formValues.remote_work_allowed %}checked{% endif %}
+                                >
+                                <span>Freigegeben</span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
 
                 <datalist id="flextime-label-suggestions">

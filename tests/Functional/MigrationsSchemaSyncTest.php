@@ -125,6 +125,31 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($userColumns['deactivation_reason']->getNotnull());
         self::assertFalse($userColumns['scheduled_deletion_at']->getNotnull());
         self::assertFalse($userColumns['anonymized_at']->getNotnull());
+        self::assertArrayHasKey('preferred_work_location', $userColumns);
+        self::assertFalse($userColumns['preferred_work_location']->getNotnull());
+        self::assertArrayHasKey('kiosk_allow_remote_toggle', $userColumns);
+        self::assertTrue($userColumns['kiosk_allow_remote_toggle']->getNotnull());
+
+        self::assertTrue($schemaManager->tablesExist(['remote_work_requests']));
+        $remoteWorkColumns = $schemaManager->listTableColumns('remote_work_requests');
+        foreach ([
+            'id',
+            'facility_id',
+            'staff_id',
+            'requested_by_user_id',
+            'status',
+            'reason',
+            'decided_by_user_id',
+            'decided_by_display_name',
+            'decision_reason',
+            'decided_at',
+            'created_at',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $remoteWorkColumns);
+        }
+        $remoteWorkIndexes = $schemaManager->listTableIndexes('remote_work_requests');
+        self::assertArrayHasKey('idx_remote_work_req_facility_status', $remoteWorkIndexes);
+        self::assertArrayHasKey('idx_remote_work_req_facility_staff', $remoteWorkIndexes);
 
         self::assertTrue($schemaManager->tablesExist(['overtime_credits']));
         $creditColumns = $schemaManager->listTableColumns('overtime_credits');

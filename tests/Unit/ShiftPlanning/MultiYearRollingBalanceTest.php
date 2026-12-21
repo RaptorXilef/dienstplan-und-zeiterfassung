@@ -28,6 +28,7 @@ use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleHandler;
 use App\ShiftPlanning\Application\LoadWeekSchedule\LoadWeekScheduleQuery;
 use PHPUnit\Framework\TestCase;
@@ -418,6 +419,16 @@ final class MultiYearRollingBalanceTest extends TestCase
             public function getPreferredStartPage(): StartPagePreference
             {
                 return StartPagePreference::RoleDefault;
+            }
+
+            public function getPreferredWorkLocation(): WorkLocation
+            {
+                return WorkLocation::OnSite;
+            }
+
+            public function isKioskRemoteToggleAllowed(): bool
+            {
+                return false;
             }
         };
     }

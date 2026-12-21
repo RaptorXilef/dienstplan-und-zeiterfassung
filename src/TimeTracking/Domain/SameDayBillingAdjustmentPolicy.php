@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Domain;
 
+use App\SharedKernel\Domain\WorkLocation;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 
 final readonly class SameDayBillingAdjustmentPolicy
@@ -19,9 +20,10 @@ final readonly class SameDayBillingAdjustmentPolicy
     /**
      * Validates and applies a same-day employee billing adjustment strictly within immutable physical presence bounds.
      *
-     * @param list<TimeInterval> $currentBilledSegments
-     * @param list<TimeInterval> $physicalSegments
-     * @param list<TimeInterval> $breaks
+     * @param list<TimeInterval>       $currentBilledSegments
+     * @param list<TimeInterval>       $physicalSegments
+     * @param list<TimeInterval>       $breaks
+     * @param array<int, WorkLocation> $requestedSegmentWorkLocations
      */
     public function adjust(
         \DateTimeImmutable $workDate,
@@ -43,6 +45,7 @@ final readonly class SameDayBillingAdjustmentPolicy
         ?string $spontaneousOvertimeReason = null,
         ?int $plannedGrossMinutes = null,
         ?int $overrideStampedBreakMinutes = null,
+        array $requestedSegmentWorkLocations = [],
     ): SameDayBillingAdjustmentResult {
         $todayIso = $today->format('Y-m-d');
         if ($workDate->format('Y-m-d') !== $todayIso) {
@@ -148,8 +151,16 @@ final readonly class SameDayBillingAdjustmentPolicy
             && $lastBilled->endAt !== null
             && $newBillingEnd->getTimestamp() !== $lastBilled->endAt->getTimestamp();
 
-        if (!$startChanged && !$endChanged) {
-            throw new SameDayBillingAdjustmentValidationException('Bitte aendern Sie mindestens den Abrechnungsbeginn oder das Abrechnungsende.');
+        $locationChanged = false;
+        foreach ($currentBilledSegments as $segIdx => $segment) {
+            if (isset($requestedSegmentWorkLocations[$segIdx]) && $requestedSegmentWorkLocations[$segIdx] !== $segment->workLocation) {
+                $locationChanged = true;
+                break;
+            }
+        }
+
+        if (!$startChanged && !$endChanged && !$locationChanged) {
+            throw new SameDayBillingAdjustmentValidationException('Bitte aendern Sie mindestens den Abrechnungsbeginn, das Abrechnungsende oder den Arbeitsort.');
         }
 
         $adjustedSegments = $currentBilledSegments;
@@ -157,11 +168,27 @@ final readonly class SameDayBillingAdjustmentPolicy
             $adjustedSegments[0] = new TimeInterval(
                 $newBillingStart,
                 $isCheckedOut ? $newBillingEnd : $firstBilled->endAt,
+                $requestedSegmentWorkLocations[0] ?? $firstBilled->workLocation,
             );
         } else {
-            $adjustedSegments[0] = new TimeInterval($newBillingStart, $firstBilled->endAt);
+            $adjustedSegments[0] = new TimeInterval(
+                $newBillingStart,
+                $firstBilled->endAt,
+                $requestedSegmentWorkLocations[0] ?? $firstBilled->workLocation,
+            );
+            for ($idx = 1; $idx < $lastBilledIndex; ++$idx) {
+                if (isset($requestedSegmentWorkLocations[$idx])) {
+                    $adjustedSegments[$idx] = $adjustedSegments[$idx]->withWorkLocation($requestedSegmentWorkLocations[$idx]);
+                }
+            }
             if ($isCheckedOut) {
-                $adjustedSegments[$lastBilledIndex] = new TimeInterval($lastBilled->startAt, $newBillingEnd);
+                $adjustedSegments[$lastBilledIndex] = new TimeInterval(
+                    $lastBilled->startAt,
+                    $newBillingEnd,
+                    $requestedSegmentWorkLocations[$lastBilledIndex] ?? $lastBilled->workLocation,
+                );
+            } elseif (isset($requestedSegmentWorkLocations[$lastBilledIndex])) {
+                $adjustedSegments[$lastBilledIndex] = $adjustedSegments[$lastBilledIndex]->withWorkLocation($requestedSegmentWorkLocations[$lastBilledIndex]);
             }
         }
 

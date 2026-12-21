@@ -45,6 +45,8 @@ final readonly class ProjectedDay
         public ?string $spontaneousOvertimeReason = null,
         public array $additionalBlocks = [],
         public ?string $employeeTimesheetNote = null,
+        public bool $hasRemoteWork = false,
+        public int $remoteWorkMinutes = 0,
     ) {
     }
 }

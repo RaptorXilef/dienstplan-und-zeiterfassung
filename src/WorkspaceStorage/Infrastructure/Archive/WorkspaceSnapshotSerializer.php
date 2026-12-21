@@ -955,6 +955,7 @@ final readonly class WorkspaceSnapshotSerializer
                 inactivePeriods: $extended['inactivePeriods'],
                 qualifications: $extended['qualifications'],
                 flextimeConfig: $extended['flextimeConfig'],
+                remoteWorkAllowed: $extended['remoteWorkAllowed'],
             );
         }
 
