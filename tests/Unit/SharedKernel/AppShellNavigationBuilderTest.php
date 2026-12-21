@@ -211,6 +211,12 @@ final class AppShellNavigationBuilderTest extends TestCase
 
         $otherTimesheetNav = $linkedBuilder->build($this->makeRequest('app_reporting_timesheet', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OTHER]));
         self::assertSame(['Berichte & Jahresabschluss'], $this->activeLabels($otherTimesheetNav));
+
+        $ownCalendarNav = $linkedBuilder->build($this->makeRequest('app_calendar_month', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]));
+        self::assertSame(['Mein Kalender'], $this->activeLabels($ownCalendarNav));
+
+        $otherCalendarNav = $linkedBuilder->build($this->makeRequest('app_calendar_month', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OTHER]));
+        self::assertSame(['Berichte & Jahresabschluss'], $this->activeLabels($otherCalendarNav));
     }
 
     public function testPlanerExternalVsLinkedAndTeamTimeTrackingDelegation(): void
@@ -272,6 +278,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             $this->makeRequest('app_absence_requests_hub', ['facilityId' => self::FACILITY_A]),
         );
         self::assertSame(['facility_management', 'planning', 'self_service'], $this->groupKeys($linkedNav));
+        self::assertContains('Mein Kalender', $this->allLabels($linkedNav));
         self::assertContains('Meine Stempeluhr', $this->allLabels($linkedNav));
         self::assertContains('Meine Antraege', $this->allLabels($linkedNav));
         self::assertContains('Meine Tagesereignisse', $this->allLabels($linkedNav));
@@ -321,6 +328,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             'Mein Tag',
             'Meine Stempeluhr',
             'Mein Dienstplan',
+            'Mein Kalender',
             'Tausch & Zeit anpassen',
             'Meine Antraege',
             'Meine Tagesereignisse',
@@ -328,6 +336,11 @@ final class AppShellNavigationBuilderTest extends TestCase
         ], $this->allLabels($navTeamOff));
         self::assertNotContains('Bereichsplan', $this->allLabels($navTeamOff));
         self::assertSame(['Mein Tag'], $this->activeLabels($navTeamOff));
+
+        $employeeCalendarNav = $this->createBuilder($linkedEmployee, [$facilityTeamOff])->build(
+            $this->makeRequest('app_calendar_year', ['facilityId' => self::FACILITY_A, 'staffId' => self::STAFF_OWN]),
+        );
+        self::assertSame(['Mein Kalender'], $this->activeLabels($employeeCalendarNav));
         self::assertNoDuplicateHrefs($navTeamOff);
 
         // 2. Linked Mitarbeiter with employeesCanViewTeamSchedule = true sees Bereichsplan

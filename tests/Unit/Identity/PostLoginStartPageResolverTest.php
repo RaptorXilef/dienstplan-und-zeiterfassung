@@ -154,11 +154,34 @@ final class PostLoginStartPageResolverTest extends TestCase
         self::assertContains(StartPagePreference::FacilityDashboard, $available);
         self::assertContains(StartPagePreference::ScheduleWeek, $available);
         self::assertContains(StartPagePreference::AbsenceRequests, $available);
+        self::assertContains(StartPagePreference::PersonalCalendar, $available);
         self::assertContains(StartPagePreference::Reports, $available);
         self::assertNotContains(StartPagePreference::Carriers, $available);
         self::assertNotContains(StartPagePreference::Facilities, $available);
         self::assertNotContains(StartPagePreference::ScheduleReleases, $available);
         self::assertNotContains(StartPagePreference::TimeTracking, $available);
+
+        // PersonalCalendar preference resolves cleanly when linked, and fails closed when unlinked
+        $linkedPref = $this->makeActor(
+            role: UserRole::Mitarbeiter,
+            facilityId: $this->facilityId,
+            linkedStaffId: $this->staffId,
+            preferredStartPage: StartPagePreference::PersonalCalendar,
+        );
+        $calendarTarget = $resolver->resolve($linkedPref);
+        self::assertSame(StartPagePreference::PersonalCalendar, $calendarTarget->resolvedPreference);
+        self::assertSame('app_calendar_default', $calendarTarget->routeName);
+        self::assertSame(['facilityId' => $this->facilityId->toString()], $calendarTarget->routeParams);
+
+        $unlinkedPref = $this->makeActor(
+            role: UserRole::Mitarbeiter,
+            facilityId: $this->facilityId,
+            linkedStaffId: null,
+            preferredStartPage: StartPagePreference::PersonalCalendar,
+        );
+        self::assertFalse($resolver->isPreferenceAllowed($unlinkedPref, StartPagePreference::PersonalCalendar));
+        $unlinkedFallback = $resolver->resolve($unlinkedPref);
+        self::assertSame(StartPagePreference::FacilityDashboard, $unlinkedFallback->resolvedPreference);
     }
 
     private function makeDirectory(bool $timeTrackingEnabled): FacilityDirectoryInterface

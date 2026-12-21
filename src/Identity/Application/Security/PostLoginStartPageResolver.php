@@ -207,6 +207,15 @@ final readonly class PostLoginStartPageResolver implements PostLoginStartPageRes
                     ['facilityId' => $facility->id->toString()],
                 )
                 : null,
+            StartPagePreference::PersonalCalendar => $facility !== null
+                && $actor->getLinkedStaffId() !== null
+                && $actor->hasEffectivePermission(Permission::ScheduleViewPublic)
+                ? new PostLoginStartPageTarget(
+                    StartPagePreference::PersonalCalendar,
+                    'app_calendar_default',
+                    ['facilityId' => $facility->id->toString()],
+                )
+                : null,
             StartPagePreference::Reports => $facility !== null && $actor->hasEffectivePermission(Permission::ScheduleViewPublic)
                 ? new PostLoginStartPageTarget(
                     StartPagePreference::Reports,

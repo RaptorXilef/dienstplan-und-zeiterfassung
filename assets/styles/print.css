@@ -291,11 +291,35 @@
   .release-bulk-bar,
   .schedule-toolbar,
   .ar-tabs,
+  .cal-view-switcher,
+  .cal-filter-bar,
+  .cal-nav-controls,
   .flash,
   .banner,
   .schedule-toast-region,
   dialog {
     display: none;
+  }
+
+  .cal-year-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.45rem;
+  }
+
+  .cal-year-month-card {
+    border: 1px solid var(--border-strong);
+    border-radius: 0.25rem;
+    padding: 0.4rem;
+    break-inside: avoid;
+  }
+
+  .cal-month-week-row {
+    break-inside: avoid;
+  }
+
+  .cal-day-tile {
+    min-height: 4.5rem;
+    border-color: var(--border-strong);
   }
 
   .app-shell {

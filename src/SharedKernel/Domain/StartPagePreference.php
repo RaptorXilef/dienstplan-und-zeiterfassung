@@ -14,6 +14,7 @@ enum StartPagePreference: string
     case ScheduleReleases = 'schedule_releases';
     case TimeTracking = 'time_tracking';
     case AbsenceRequests = 'absence_requests';
+    case PersonalCalendar = 'personal_calendar';
     case Reports = 'reports';
 
     public function label(): string
@@ -27,6 +28,7 @@ enum StartPagePreference: string
             self::ScheduleReleases => 'Freigabe-Uebersicht',
             self::TimeTracking => 'Stempeluhr',
             self::AbsenceRequests => 'Antraege & Freie Zeitraeume',
+            self::PersonalCalendar => 'Mein Kalender (Jahr / Monat)',
             self::Reports => 'Berichte & Zeiterfassung',
         };
     }
@@ -42,6 +44,7 @@ enum StartPagePreference: string
             self::ScheduleReleases => 'Oeffnet die Jahres-Freigabe-Uebersicht aller Kalenderwochen.',
             self::TimeTracking => 'Oeffnet direkt die persoenliche Live-Stempeluhr.',
             self::AbsenceRequests => 'Oeffnet direkt Antraege, Kontingente und freie Zeitraeume.',
+            self::PersonalCalendar => 'Oeffnet direkt Ihren persoenlichen Monats- und Jahreskalender.',
             self::Reports => 'Oeffnet direkt den Berichte-Hub mit Zeiterfassung und Auswertungen.',
         };
     }

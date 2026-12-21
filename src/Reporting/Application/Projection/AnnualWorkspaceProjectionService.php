@@ -432,6 +432,12 @@ final readonly class AnnualWorkspaceProjectionService
                 }
 
                 $appliedTracked = $appliedTrackedDays[$day];
+                $rawTrackedDay = $trackedDaysByDate[$isoDate] ?? null;
+                $isActiveDay = $resolvedWeek->dailyActive[$day];
+                $calendarTracked = ($isActiveDay && $rawTrackedDay !== null) ? $rawTrackedDay : null;
+                $flextimeLabel = $isFlextimeDay
+                    ? $this->employmentResolver->resolveFlextimeLabelForDay($staff, $dayRecord, $date)
+                    : null;
                 $actualCorrectionUsed = $appliedTracked === null && $dayRecord !== null && $dayRecord->actualBlock1 !== null;
                 $plannedShiftLabel = $actualCorrectionUsed ? $this->formatShiftBlocksLabel($dayRecord->allPlannedBlocks()) : null;
 
@@ -469,6 +475,18 @@ final readonly class AnnualWorkspaceProjectionService
                     employeeTimesheetNote: $dayRecord?->employeeTimesheetNote,
                     hasRemoteWork: $appliedTracked !== null && $appliedTracked->hasRemoteWork,
                     remoteWorkMinutes: $appliedTracked !== null ? $appliedTracked->remoteWorkMinutes : 0,
+                    plannedBlock1: $dayRecord?->block1,
+                    plannedBlock2: $dayRecord?->block2,
+                    plannedAdditionalBlocks: $dayRecord->additionalBlocks ?? [],
+                    trackedBlocks: $calendarTracked !== null ? $calendarTracked->allEffectiveBlocks() : [],
+                    trackedBlockWorkLocations: $calendarTracked !== null ? $calendarTracked->blockWorkLocations : [],
+                    trackedBreakBlocks: $calendarTracked !== null ? $calendarTracked->breakBlocks : [],
+                    isFlextimeDay: $isFlextimeDay,
+                    flextimeLabel: $flextimeLabel,
+                    dayEvents: $dayRecord->dayEvents ?? [],
+                    isActiveDay: $isActiveDay,
+                    inactiveReason: $resolvedWeek->dailyInactiveReason[$day],
+                    plannedDailyTargetNetMinutes: $resolvedWeek->dailyTargetNetMinutes[$day],
                 );
             }
         }

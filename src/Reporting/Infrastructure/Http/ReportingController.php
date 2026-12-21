@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Reporting\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
@@ -25,6 +27,10 @@ use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksCo
 use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksHandler;
 use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksCommand;
 use App\Reporting\Application\EmployeeTimesheet\UpdateTimesheetRemarksHandler;
+use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarMonthHandler;
+use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarMonthQuery;
+use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarYearHandler;
+use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarYearQuery;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
@@ -67,6 +73,8 @@ final class ReportingController extends AbstractController
         private readonly BuildAnnualSummaryHandler $annualSummaryHandler,
         private readonly PreviewYearRolloverHandler $previewRolloverHandler,
         private readonly ExecuteYearRolloverHandler $executeRolloverHandler,
+        private readonly BuildPersonalCalendarYearHandler $calendarYearHandler,
+        private readonly BuildPersonalCalendarMonthHandler $calendarMonthHandler,
         private readonly PdfDocumentRendererInterface $pdfRenderer,
         private readonly ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private readonly ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
@@ -111,6 +119,7 @@ final class ReportingController extends AbstractController
 
         $timesheetStaff = [];
         $periodStaff = [];
+        $calendarStaff = [];
         if ($snapshot !== null) {
             foreach ($snapshot->staffMembers as $member) {
                 if ($this->accessPolicy->canViewTimesheet($actor, $parsedFacilityId, $member->id, $facility->carrierId)) {
@@ -121,6 +130,12 @@ final class ReportingController extends AbstractController
                 }
                 if ($this->accessPolicy->canViewEmployeePeriodSchedule($actor, $parsedFacilityId, $member, $facility->carrierId)) {
                     $periodStaff[] = [
+                        'id' => $member->id->toString(),
+                        'displayName' => $member->displayName,
+                    ];
+                }
+                if ($this->accessPolicy->canViewPersonalCalendar($actor, $parsedFacilityId, $member, $facility->carrierId)) {
+                    $calendarStaff[] = [
                         'id' => $member->id->toString(),
                         'displayName' => $member->displayName,
                     ];
@@ -145,6 +160,145 @@ final class ReportingController extends AbstractController
             'canViewTimesheet' => $canViewTimesheet,
             'timesheetStaff' => $timesheetStaff,
             'periodStaff' => $periodStaff,
+            'calendarStaff' => $calendarStaff,
+            'linkedStaffId' => $actor->getLinkedStaffId()?->toString(),
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/calendar', name: 'app_calendar_default', methods: ['GET'])]
+    public function calendarDefault(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $today = $this->clock->today();
+        $year = $this->resolveYearParam($request, (int) $today->format('Y'));
+        $month = $request->query->getInt('month', (int) $today->format('Y') === $year ? (int) $today->format('n') : 1);
+        $month = max(1, min(12, $month));
+        $viewMode = strtolower(trim($request->query->getString('view')));
+
+        $targetStaffId = $this->resolveCalendarStaffId($parsedFacilityId, $facility, $actor, $year, null, $request);
+        if ($targetStaffId === null) {
+            $this->addFlash('error', 'Fuer den Kalender steht aktuell kein freigegebener Mitarbeiterdatensatz zur Verfuegung.');
+
+            return $this->redirectToRoute('app_reporting_index', ['facilityId' => $parsedFacilityId->toString()]);
+        }
+
+        if ($viewMode === 'year') {
+            return $this->redirectToRoute('app_calendar_year', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'year' => $year,
+                'staffId' => $targetStaffId->toString(),
+            ]);
+        }
+
+        return $this->redirectToRoute('app_calendar_month', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'year' => $year,
+            'month' => $month,
+            'staffId' => $targetStaffId->toString(),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/calendar/year/{year}/{staffId}',
+        name: 'app_calendar_year',
+        requirements: ['year' => '\d{4}'],
+        defaults: ['staffId' => null],
+        methods: ['GET'],
+    )]
+    public function calendarYear(string $facilityId, int $year, ?string $staffId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetStaffId = $this->resolveCalendarStaffId($parsedFacilityId, $facility, $actor, $year, $staffId, $request);
+        if ($targetStaffId === null) {
+            $this->addFlash('error', 'Fuer den Jahreskalender steht aktuell kein Mitarbeiterdatensatz zur Verfuegung.');
+
+            return $this->redirectToRoute('app_reporting_index', ['facilityId' => $parsedFacilityId->toString()]);
+        }
+
+        try {
+            $view = $this->calendarYearHandler->handle(new BuildPersonalCalendarYearQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                staffId: $targetStaffId,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/calendar_year.html.twig', [
+            'calendar' => $view,
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/calendar/month/{year}/{month}/{staffId}',
+        name: 'app_calendar_month',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        defaults: ['staffId' => null],
+        methods: ['GET'],
+    )]
+    public function calendarMonth(string $facilityId, int $year, int $month, ?string $staffId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetStaffId = $this->resolveCalendarStaffId($parsedFacilityId, $facility, $actor, $year, $staffId, $request);
+        if ($targetStaffId === null) {
+            $this->addFlash('error', 'Fuer den Monatskalender steht aktuell kein Mitarbeiterdatensatz zur Verfuegung.');
+
+            return $this->redirectToRoute('app_reporting_index', ['facilityId' => $parsedFacilityId->toString()]);
+        }
+
+        try {
+            $view = $this->calendarMonthHandler->handle(new BuildPersonalCalendarMonthQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                month: $month,
+                staffId: $targetStaffId,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        $rawFocus = trim($request->query->getString('focus'));
+        $focusDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawFocus) === 1 ? $rawFocus : null;
+
+        return $this->render('reporting/calendar_month.html.twig', [
+            'calendar' => $view,
+            'focusDate' => $focusDate,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility->carrierId, $facility->timeTrackingEnabled),
         ]);
     }
@@ -896,6 +1050,49 @@ final class ReportingController extends AbstractController
             carryOverRegeneration: $request->query->getBoolean('carry_over_regeneration', false),
             updateFacilityPlanningYear: $request->query->getBoolean('update_facility_planning_year', false),
         );
+    }
+
+    private function resolveCalendarStaffId(
+        FacilityId $facilityId,
+        FacilitySummary $facility,
+        AuthenticatedActorInterface $actor,
+        int $year,
+        ?string $pathStaffId,
+        Request $request,
+    ): ?StaffId {
+        $candidate = $pathStaffId !== null && trim($pathStaffId) !== ''
+            ? trim($pathStaffId)
+            : trim($request->query->getString('staffId'));
+        if ($candidate === '') {
+            $candidate = trim($request->query->getString('staff'));
+        }
+        if ($candidate !== '') {
+            return $this->parseStaffId($candidate);
+        }
+
+        $linkedStaffId = $actor->getLinkedStaffId();
+        if ($linkedStaffId !== null) {
+            return $linkedStaffId;
+        }
+
+        if ($actor->highestRole() === UserRole::Mitarbeiter) {
+            return null;
+        }
+
+        $areas = $this->facilityDirectory->findAreasByFacilityId($facilityId);
+        $resolver = new MultiYearReportingWorkspaceResolver($this->workspaceRepository, $this->workspaceCatalog);
+        $snapshot = $resolver->resolveForYear($facility, $areas, $year);
+        if ($snapshot === null) {
+            return null;
+        }
+
+        foreach ($snapshot->staffMembers as $member) {
+            if ($this->accessPolicy->canViewPersonalCalendar($actor, $facilityId, $member, $facility->carrierId)) {
+                return $member->id;
+            }
+        }
+
+        return null;
     }
 
     private function resolveYearParam(Request $request, int $defaultYear): int

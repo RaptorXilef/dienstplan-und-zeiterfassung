@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\TimeTracking\Application\View;
 
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\Timeline\DayWorkTimelineView;
 use App\SharedKernel\Domain\WorkLocation;
-use App\TimeTracking\Domain\DayWorkTimelineView;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeInterval;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;

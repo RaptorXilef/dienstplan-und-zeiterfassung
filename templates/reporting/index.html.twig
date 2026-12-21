@@ -37,6 +37,62 @@
         </section>
     {% else %}
         <div class="card-grid">
+            {% if calendarStaff is not empty %}
+                <article class="card">
+                    <div class="card-header">
+                        <h2>{{ calendarStaff|length > 1 ? 'Mitarbeiter-Kalender (Jahr / Monat)' : 'Mein Kalender (Jahr / Monat)' }}</h2>
+                        <span class="badge">12-Monate-Grid</span>
+                    </div>
+                    <p class="text-muted">
+                        Kompakte Jahresuebersicht und klassischer Mo-So-Monatskalender mit Soll-/Ist-Zeiten, Homeoffice, Abwesenheiten, Terminen und 2-Spur-Tagestimeline.
+                    </p>
+                    {% if calendarStaff|length == 1 %}
+                        {% set singleCalStaff = calendarStaff[0] %}
+                        <div class="card-actions">
+                            <a
+                                class="btn btn-primary"
+                                href="{{ path('app_calendar_month', {facilityId: facility.id.toString, year: year, month: defaultMonth, staffId: singleCalStaff.id}) }}"
+                            >Monatskalender</a>
+                            <a
+                                class="btn btn-secondary"
+                                href="{{ path('app_calendar_year', {facilityId: facility.id.toString, year: year, staffId: singleCalStaff.id}) }}"
+                            >Jahreskalender {{ year }}</a>
+                        </div>
+                    {% else %}
+                        <form method="get" action="{{ path('app_calendar_default', {facilityId: facility.id.toString}) }}" class="form-stack">
+                            <div class="form-field">
+                                <label for="hub-calendar-staff">Mitarbeiter/in</label>
+                                <select id="hub-calendar-staff" name="staffId">
+                                    {% for member in calendarStaff %}
+                                        <option value="{{ member.id }}" {% if linkedStaffId == member.id %}selected{% endif %}>{{ member.displayName }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="hub-calendar-year">Jahr</label>
+                                    <select id="hub-calendar-year" name="year">
+                                        {% for y in availableYears %}
+                                            <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="form-field">
+                                    <label for="hub-calendar-view">Ansicht</label>
+                                    <select id="hub-calendar-view" name="view">
+                                        <option value="month">Monatskalender</option>
+                                        <option value="year">Jahreskalender (12 Monate)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Kalender oeffnen</button>
+                            </div>
+                        </form>
+                    {% endif %}
+                </article>
+            {% endif %}
+
             {% if canViewTimesheet %}
                 <article class="card">
                     <div class="card-header">

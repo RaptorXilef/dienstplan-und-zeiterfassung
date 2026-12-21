@@ -67,8 +67,22 @@
                     </div>
                 {% endif %}
             </div>
-            {% if schedule.canEditAny or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% set canShowCalendarSwitcher = (app.user is not null and app.user.linkedStaffId is not null) or schedule.canEditAny or schedule.hasSensitiveAccess %}
+            {% if canShowCalendarSwitcher or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                 <div class="card-actions schedule-header-actions no-print">
+                    {% if canShowCalendarSwitcher %}
+                        <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
+                            <a
+                                class="cal-view-switcher-item"
+                                href="{{ path('app_calendar_year', {facilityId: schedule.facilityId, year: schedule.year}) }}"
+                            >Jahr</a>
+                            <a
+                                class="cal-view-switcher-item"
+                                href="{{ path('app_calendar_default', {facilityId: schedule.facilityId, year: schedule.year}) }}"
+                            >Monat</a>
+                            <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Woche</span>
+                        </nav>
+                    {% endif %}
                     {% if schedule.canEditAny %}
                         <a class="btn btn-secondary" href="{{ path('app_schedule_releases', {facilityId: schedule.facilityId, year: schedule.year}) }}">Freigabe-Uebersicht</a>
                     {% endif %}

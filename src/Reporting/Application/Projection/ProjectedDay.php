@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\Projection;
 
+use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\Minutes;
 use App\ShiftPlanning\Domain\AbsenceCategory;
@@ -12,6 +13,11 @@ final readonly class ProjectedDay
 {
     /**
      * @param list<ShiftBlockRecord> $additionalBlocks
+     * @param list<ShiftBlockRecord> $plannedAdditionalBlocks
+     * @param list<ShiftBlockRecord> $trackedBlocks
+     * @param list<string>           $trackedBlockWorkLocations
+     * @param list<ShiftBlockRecord> $trackedBreakBlocks
+     * @param list<DayEventRecord>   $dayEvents
      */
     public function __construct(
         public \DateTimeImmutable $date,
@@ -47,6 +53,18 @@ final readonly class ProjectedDay
         public ?string $employeeTimesheetNote = null,
         public bool $hasRemoteWork = false,
         public int $remoteWorkMinutes = 0,
+        public ?ShiftBlockRecord $plannedBlock1 = null,
+        public ?ShiftBlockRecord $plannedBlock2 = null,
+        public array $plannedAdditionalBlocks = [],
+        public array $trackedBlocks = [],
+        public array $trackedBlockWorkLocations = [],
+        public array $trackedBreakBlocks = [],
+        public bool $isFlextimeDay = false,
+        public ?string $flextimeLabel = null,
+        public array $dayEvents = [],
+        public bool $isActiveDay = true,
+        public ?string $inactiveReason = null,
+        public int $plannedDailyTargetNetMinutes = 0,
     ) {
     }
 }

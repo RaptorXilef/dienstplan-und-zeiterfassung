@@ -8,9 +8,31 @@ Dieses Kapitel behandelt alle Auswertungen und Druckansichten unter `/facilities
 
 Der Berichte-Hub buendelt alle druck- und exportfreundlichen Ansichten an einem Ort und bietet oben einen **Jahres-Wahlschalter**, um direkt zwischen beliebigen Jahren (`2025`, `2026`, `2027`, ...) zu wechseln - unabhaengig vom Startjahr in den Einrichtungs-Einstellungen. Zudem zeigt der Kopf den wirksamen **Jahresabschluss-Stichtag** der Einrichtung (z. B. `31.12. (Kalenderjahr)` oder `31.07. (Kita-Jahr)`). Welche Berichte sichtbar sind, richtet sich nach deiner Rolle:
 
-- **Mitarbeitende** sehen ihren eigenen **Einzel-Mitarbeiter-Zeitraumplan** sowie ihre eigene **monatliche Zeiterfassung**.
-- **Dienstplaner** sehen zusaetzlich den **Bereichs-/Etagenplan** und Einzelplaene ihres Zustaendigkeitsbereichs.
-- **Einrichtungsleitung, Traeger, Admin und Superadmin** haben Zugriff auf alle Berichte inklusive **Jahreszusammenfassung** und **Jahreswechsel-Assistent**.
+- **Mitarbeitende** sehen ihren persoenlichen **Jahres- & Monatskalender**, ihren eigenen **Einzel-Mitarbeiter-Zeitraumplan** sowie ihre eigene **monatliche Zeiterfassung**.
+- **Dienstplaner** sehen zusaetzlich den **Mitarbeiter-Kalender** ihres Zustaendigkeitsbereichs (plus den eigenen Kalender bei verknuepftem Konto), den **Bereichs-/Etagenplan** und Einzelplaene ihres Zustaendigkeitsbereichs.
+- **Einrichtungsleitung, Traeger, Admin und Superadmin** haben Zugriff auf alle Berichte inklusive **Mitarbeiter-Kalender (Jahr / Monat)** fuer alle Mitarbeitenden, **Jahreszusammenfassung** und **Jahreswechsel-Assistent**.
+
+---
+
+## 1a. Mein Kalender & Mitarbeiter-Kalender (LOGA-Stil: 12-Monate-Jahresgrid & Mo-So-Monatskalender)
+
+Ueber **"Mein Kalender"** in der Seitennavigation (`Mein Bereich`), ueber die Karte **"Mitarbeiter-Kalender (Jahr / Monat)"** im Berichte-Hub sowie ueber den 3-Wege-Umschalter **`Jahr | Monat | Woche`** im Wochenplan erreichst du eine ruhige, kalenderbasierte Jahres- und Monatsansicht pro Mitarbeiterin:
+
+- **Einstieg & Ansichten-Umschalter (`Jahr | Monat | Woche`):**
+  - `/facilities/{facilityId}/calendar` leitet automatisch auf den aktuellen Monatskalender deines eigenen verknuepften Kontos (bzw. bei unverknuepfter Leitung/Planung auf die erste berechtigte Person) weiter.
+  - Ueber den segmentierten Umschalter **`Jahr | Monat | Woche`** im Seitenkopf springst du direkt zwischen **12-Monate-Jahresuebersicht** (`/facilities/{facilityId}/calendar/year/{year}/{staffId}`), **klassischem Mo-So-Monatskalender** (`/facilities/{facilityId}/calendar/month/{year}/{month}/{staffId}`) und **Wochen-Planungsmatrix** (`/facilities/{facilityId}/schedule/{year}/{week}`).
+  - Zusaetzlich stehen Schnelllinks fuer **"Heute"**, **"Zeiterfassung / PDF"**, **"Urlaub / Antraege"** und **Browser-Druck (`Drucken`)** bereit. Leitung, Traeger, Admin und bereichsberechtigte Dienstplaner wechseln ueber das Auswahlfeld **"Mitarbeiter/in"** direkt zwischen allen fuer sie freigegebenen Personen.
+- **12-Monate-Jahresuebersicht (`/calendar/year/{year}/{staffId}`):**
+  - **Jahres-Kennzahlenleiste:** Zeigt kompakt in `tabular-nums` die **Arbeitstage (davon HO)**, **Urlaub (genutzt / Rest)**, **AZV / RT Rest**, **Krankheitstage**, **Gleittage** sowie den aktuellen **Ueberstunden-Saldo** (inkl. Ist/Soll).
+  - **12-Monate-Raster:** Zeigt alle 12 Monate des gewaehlten Jahres (3 Spalten x 4 Zeilen ab `1280px`, 2 x 6 auf Tablets, 1 Spalte auf Smartphones) mit klickbarem Monatskopf, Mo-So-Ausrichtung, eindeutigen Pastell-Statusfarben (_Gearbeitet_, _Homeoffice_, _Geplant_, _Gleitzeit_, _Frei / Feiertag_, _Urlaub / AZV / RT_, _Krank_, _Gleittag_), Stahlblau-Rahmen fuer **Heute**, nativem Detail-Tooltip pro Tag und einem praezisen **Termin-Punkt** (`.cal-day-event-dot`) an jedem Tag mit eingetragenen Tagesereignissen (z. B. Fortbildung, Dienstberatung, Elterngespraech, MPA). Ein Klick auf ein Datum oeffnet direkt den passenden Monatskalender und hebt den gewaehlten Tag hervor.
+- **Klassischer Mo-So-Monatskalender (`/calendar/month/{year}/{month}/{staffId}`) & Tagesdetail-Dialog:**
+  - **Monats-Kennzahlenleiste:** Monats-Soll, Monats-Ist, Monats-Saldo (+/-), Gearbeitete Tage (davon HO) sowie Abwesenheits- und Termintage.
+  - **Mo-So-Raster mit klickbarer KW-Spalte:** Links zeigt jede Wochenzeile die klickbare **Kalenderwoche (`KW`)** als Direktsprung in den Wochenplan; auf Smartphones (`< 768px`) schaltet das Raster automatisch auf eine uebersichtliche Tageskarten-Liste ohne horizontalen Ueberlauf um. Jede Tageskachel zeigt Tageszahl, Status-Badge, **`HO`**-Kennzeichnung bei Homeoffice, **Plan-Zeile** (`Plan 07:30-15:30` bzw. `Gleitzeit 08:00`), **Ist-Zeile** (`Ist 07:28-15:36`) sowie bis zu 2 kompakte **Termin-Pills** (+ Zaehler bei weiteren Terminen).
+  - **Tagesdetail-Dialog (`<dialog>`):** Ein Klick auf eine beliebige Tageskachel oeffnet den barrierefreien Tagesdetail-Dialog mit **eingebetteter 2-Spur-SVG-Tagestimeline** (Plan vs. Ist getrennt nach `Vor Ort` / `Homeoffice` inkl. Pausenbalken und Gleitzeit-Fortschritt), vollstaendigem Soll-/Ist-/Pausen-/Saldo-Vergleich, allen Einzelbloecken und Stempelsegmenten, vollstaendiger Termin- & Notizliste sowie direkten Aktions-Links (`Woche oeffnen`, `Antrag stellen`, `Zur Stempeluhr`).
+- **Strikter Datenschutz & Freigabe-Schutz (DSGVO):**
+  - **Mitarbeitende (`ROLE_MITARBEITER`)** duerfen ausschliesslich ihren eigenen verknuepften Kalender einsehen (jeder Zugriff auf fremde `staffId` wird mit `HTTP 403` abgewiesen). Unveroeffentlichte Entwurfswochen werden niemals vorzeitig angezeigt (strikte Beschraenkung auf `publishedSnapshot` fuer Dienstplan-Schichten, waehrend eigene Stempelzeiten, genehmigte Abwesenheiten und eigene eingereichte Tagesereignisse vollstaendig sichtbar bleiben).
+  - **Persoenliche Notizen (`privateNote`)** an Tagesereignissen sind ausschliesslich im eigenen Kalender der jeweiligen Mitarbeiterin sichtbar und werden fuer Einrichtungsleitung, Dienstplaner, Traeger und Administration niemals angezeigt.
+  - **Bereichsbeschraenkte Dienstplaner (`ROLE_PLANER`)** koennen ihren eigenen Kalender sowie den Kalender der Mitarbeitenden innerhalb ihrer zugewiesenen Bereiche einsehen (Mitarbeitende ausserhalb des Bereichs liefern `HTTP 403`).
 
 ---
 

@@ -61,6 +61,20 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
             $firstBlock = $allBlocks[0];
             $secondBlock = $allBlocks[1] ?? null;
 
+            /** @var list<ShiftBlockRecord> $breakBlocks */
+            $breakBlocks = [];
+            foreach ($record->getBreaks() as $breakInterval) {
+                if ($breakInterval->endAt === null) {
+                    continue;
+                }
+                $breakBlocks[] = new ShiftBlockRecord(
+                    startHour: (int) $breakInterval->startAt->format('H'),
+                    startMinute: (int) $breakInterval->startAt->format('i'),
+                    endHour: (int) $breakInterval->endAt->format('H'),
+                    endMinute: (int) $breakInterval->endAt->format('i'),
+                );
+            }
+
             $billedSummary = $this->formatIntervals($segments);
             $physicalSegments = $record->getPhysicalSegments();
             $physicalSummary = $this->formatIntervals($physicalSegments);
@@ -92,6 +106,7 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
                 hasRemoteWork: $hasRemoteWork,
                 remoteWorkMinutes: $remoteWorkMinutes,
                 blockWorkLocations: $blockWorkLocations,
+                breakBlocks: $breakBlocks,
             );
 
             $byStaffAndDate[$record->getStaffIdString()][$record->getWorkDateIso()] = $summary;

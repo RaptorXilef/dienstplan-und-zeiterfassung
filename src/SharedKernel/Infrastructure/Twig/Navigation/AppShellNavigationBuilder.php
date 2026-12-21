@@ -54,7 +54,8 @@ final readonly class AppShellNavigationBuilder
         $route = $this->extractRoute($request);
         $queryFacility = $this->extractNonEmptyQueryString($request, 'facility');
         $queryTab = $this->extractNonEmptyQueryString($request, 'tab');
-        $routeStaffId = $this->extractRouteAttributeString($request, 'staffId');
+        $routeStaffId = $this->extractRouteAttributeString($request, 'staffId')
+            ?? $this->extractNonEmptyQueryString($request, 'staffId');
 
         $role = $actor->highestRole();
         $activeFacility = $this->resolveActiveFacility($actor, $request, $route, $queryFacility);
@@ -432,7 +433,16 @@ final readonly class AppShellNavigationBuilder
             && $facility->timeTrackingEnabled
             && $canClockOwn;
         $hasOwnAbsenceItem = $isLinkedStaffManagerOrPlanner && $canSubmitOwnAbsence;
+        $hasOwnCalendarItem = $isLinkedStaffManagerOrPlanner && $canViewFacility;
         $hasOwnTimesheetItem = $isLinkedStaffManagerOrPlanner && $canViewOwnRecords;
+
+        $isOwnCalendarActiveInSelfService = $hasOwnCalendarItem && (
+            $route === 'app_calendar_default'
+            || (
+                str_starts_with($route, 'app_calendar_')
+                && ($routeStaffId === null || $routeStaffId === $linkedStaffId->toString())
+            )
+        );
 
         $isOwnTimesheetActiveInSelfService = $hasOwnTimesheetItem && (
             $route === 'app_reporting_timesheet_default'
@@ -459,6 +469,7 @@ final readonly class AppShellNavigationBuilder
             hasTopLevelAccountsItem: $hasTopLevelAccountsItem,
             hasOwnTimeTrackingItem: $hasOwnTimeTrackingItem,
             hasOwnAbsenceItem: $hasOwnAbsenceItem,
+            isOwnCalendarActiveInSelfService: $isOwnCalendarActiveInSelfService,
             isOwnTimesheetActiveInSelfService: $isOwnTimesheetActiveInSelfService,
         );
         if ($managementGroup !== null) {
@@ -486,6 +497,8 @@ final readonly class AppShellNavigationBuilder
                 hasOwnAbsenceItem: $hasOwnAbsenceItem,
                 canManageAbsence: $canManageAbsence,
                 canSubmitOwnDayEvent: $canSubmitOwnDayEvent,
+                hasOwnCalendarItem: $hasOwnCalendarItem,
+                isOwnCalendarActive: $isOwnCalendarActiveInSelfService,
                 hasOwnTimesheetItem: $hasOwnTimesheetItem,
                 isOwnTimesheetActive: $isOwnTimesheetActiveInSelfService,
             );
@@ -512,6 +525,7 @@ final readonly class AppShellNavigationBuilder
         bool $hasTopLevelAccountsItem,
         bool $hasOwnTimeTrackingItem,
         bool $hasOwnAbsenceItem,
+        bool $isOwnCalendarActiveInSelfService,
         bool $isOwnTimesheetActiveInSelfService,
     ): ?NavGroup {
         $items = [];
@@ -601,9 +615,14 @@ final readonly class AppShellNavigationBuilder
                 label: $role === UserRole::Planer ? 'Team-Berichte' : 'Berichte & Jahresabschluss',
                 href: $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $facilityId]),
                 icon: 'bar-chart',
-                isActive: str_starts_with($route, 'app_reporting_')
+                isActive: (
+                    str_starts_with($route, 'app_reporting_')
                     && !str_starts_with($route, 'app_reporting_areas')
-                    && !$isOwnTimesheetActiveInSelfService,
+                    && !$isOwnTimesheetActiveInSelfService
+                ) || (
+                    str_starts_with($route, 'app_calendar_')
+                    && !$isOwnCalendarActiveInSelfService
+                ),
             );
         }
 
@@ -763,6 +782,13 @@ final readonly class AppShellNavigationBuilder
 
         if ($hasLinkedStaff && $canViewFacility) {
             $items[] = new NavItem(
+                key: 'my_calendar',
+                label: 'Mein Kalender',
+                href: $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $facilityId]),
+                icon: 'calendar',
+                isActive: str_starts_with($route, 'app_calendar_'),
+            );
+            $items[] = new NavItem(
                 key: 'my_changes',
                 label: 'Tausch & Zeit anpassen',
                 href: $this->urlGenerator->generate('app_schedule_changes', ['facilityId' => $facilityId]),
@@ -833,10 +859,22 @@ final readonly class AppShellNavigationBuilder
         bool $hasOwnAbsenceItem,
         bool $canManageAbsence,
         bool $canSubmitOwnDayEvent,
+        bool $hasOwnCalendarItem,
+        bool $isOwnCalendarActive,
         bool $hasOwnTimesheetItem,
         bool $isOwnTimesheetActive,
     ): ?NavGroup {
         $items = [];
+
+        if ($hasOwnCalendarItem) {
+            $items[] = new NavItem(
+                key: 'my_calendar',
+                label: 'Mein Kalender',
+                href: $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $facilityId]),
+                icon: 'calendar',
+                isActive: $isOwnCalendarActive,
+            );
+        }
 
         if ($hasOwnTimeTrackingItem) {
             $items[] = new NavItem(
@@ -975,6 +1013,7 @@ final readonly class AppShellNavigationBuilder
             str_starts_with($route, 'app_schedule_') => $this->urlGenerator->generate('app_schedule_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_automation_') => $this->urlGenerator->generate('app_automation_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_reporting_areas') => $this->urlGenerator->generate('app_reporting_areas_default', ['facilityId' => $id]),
+            str_starts_with($route, 'app_calendar_') => $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $id]),
             str_starts_with($route, 'app_reporting_') => $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_staff_') => $this->urlGenerator->generate('app_staff_index', ['id' => $id]),
             str_starts_with($route, 'app_absence_requests_') => $this->urlGenerator->generate('app_absence_requests_hub', ['facilityId' => $id, 'tab' => 'approvals']),

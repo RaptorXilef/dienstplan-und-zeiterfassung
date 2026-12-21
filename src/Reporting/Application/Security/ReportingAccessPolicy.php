@@ -150,6 +150,30 @@ final readonly class ReportingAccessPolicy
         };
     }
 
+    public function canViewPersonalCalendar(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        StaffMemberRecord $staff,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
+            return true;
+        }
+
+        if ($this->isOwnStaff($actor, $staff->id)) {
+            return true;
+        }
+
+        return match ($actor->highestRole()) {
+            UserRole::Planer => $this->isAreaAllowedForPlaner($actor, $staff->areaId),
+            default => false,
+        };
+    }
+
     public function canViewAreaInAreaSchedule(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,

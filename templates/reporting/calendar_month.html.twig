@@ -1,0 +1,493 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}{{ calendar.monthName }} {{ calendar.year }} - {{ calendar.staffDisplayName ?: calendar.facilityName }} - Kalender{% endblock %}
+
+{% block body %}
+    <div
+        class="cal-page report-print-landscape"
+        data-calendar-view="month"
+        {% if focusDate %}data-calendar-focus-date="{{ focusDate }}"{% endif %}
+    >
+        <section class="page-header cal-header">
+            <div class="cal-header-main">
+                <div class="cal-title-row">
+                    <h1>
+                        {% if calendar.isOwnCalendar %}
+                            Mein Kalender: {{ calendar.monthName }} {{ calendar.year }}
+                        {% else %}
+                            Kalender {{ calendar.monthName }} {{ calendar.year }}: {{ calendar.staffDisplayName ?: calendar.facilityName }}
+                        {% endif %}
+                    </h1>
+                    {% if calendar.flextimeModeLabel %}
+                        <span class="schedule-flextime-badge">{{ calendar.flextimeModeLabel }}</span>
+                    {% endif %}
+                </div>
+                <p class="text-muted cal-subtitle">
+                    {{ calendar.facilityName }}
+                    {% if calendar.staffDisplayName %}
+                        - {{ calendar.staffDisplayName }}
+                    {% endif %}
+                    {% if calendar.areaName %}
+                        ({{ calendar.areaName }})
+                    {% endif %}
+                    {% if calendar.publishedOnly %}
+                        - Nur freigegebene Dienstplanwochen
+                    {% endif %}
+                </p>
+            </div>
+
+            <div class="cal-header-controls no-print">
+                <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
+                    <a
+                        class="cal-view-switcher-item"
+                        href="{{ path('app_calendar_year', {
+                            facilityId: calendar.facilityId,
+                            year: calendar.year,
+                            staffId: calendar.staffId
+                        }) }}"
+                    >Jahr</a>
+                    <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Monat</span>
+                    <a
+                        class="cal-view-switcher-item"
+                        href="{{ path('app_schedule_week', {
+                            facilityId: calendar.facilityId,
+                            year: calendar.jumpWeekIsoYear,
+                            week: calendar.jumpWeekNumber
+                        }) }}"
+                    >Woche</a>
+                </nav>
+
+                <div class="cal-nav-controls">
+                    <a
+                        class="btn btn-secondary btn-sm"
+                        aria-label="Vorheriger Monat"
+                        href="{{ path('app_calendar_month', {
+                            facilityId: calendar.facilityId,
+                            year: calendar.previousYear,
+                            month: calendar.previousMonth,
+                            staffId: calendar.staffId
+                        }) }}"
+                    >&larr; Zurueck</a>
+                    <a
+                        class="btn btn-secondary btn-sm"
+                        href="{{ path('app_calendar_month', {
+                            facilityId: calendar.facilityId,
+                            year: calendar.todayYear,
+                            month: calendar.todayMonth,
+                            staffId: calendar.staffId,
+                            focus: calendar.todayIso
+                        }) }}#day-{{ calendar.todayIso }}"
+                    >Heute</a>
+                    <a
+                        class="btn btn-secondary btn-sm"
+                        aria-label="Naechster Monat"
+                        href="{{ path('app_calendar_month', {
+                            facilityId: calendar.facilityId,
+                            year: calendar.nextYear,
+                            month: calendar.nextMonth,
+                            staffId: calendar.staffId
+                        }) }}"
+                    >Weiter &rarr;</a>
+                </div>
+            </div>
+        </section>
+
+        <section class="card cal-filter-bar no-print" aria-label="Kalender-Auswahl und Schnellzugriffe">
+            <div class="cal-filter-fields">
+                {% if calendar.canSwitchStaff %}
+                    <div class="inline-form">
+                        <label for="cal-month-staff-select">Mitarbeiter/in</label>
+                        <select id="cal-month-staff-select" data-report-nav-select>
+                            {% for member in calendar.selectableStaff %}
+                                <option
+                                    value="{{ path('app_calendar_month', {
+                                        facilityId: calendar.facilityId,
+                                        year: calendar.year,
+                                        month: calendar.month,
+                                        staffId: member.id
+                                    }) }}"
+                                    {% if member.id == calendar.staffId %}selected{% endif %}
+                                >{{ member.displayName }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+
+                <div class="inline-form">
+                    <label for="cal-month-year-select">Jahr</label>
+                    <select id="cal-month-year-select" data-report-nav-select>
+                        {% for y in calendar.availableYears %}
+                            <option
+                                value="{{ path('app_calendar_month', {
+                                    facilityId: calendar.facilityId,
+                                    year: y,
+                                    month: calendar.month,
+                                    staffId: calendar.staffId
+                                }) }}"
+                                {% if y == calendar.year %}selected{% endif %}
+                            >{{ y }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="cal-shortcut-links">
+                {% if calendar.canViewTimesheet %}
+                    <a
+                        class="btn btn-secondary btn-sm"
+                        href="{{ path('app_reporting_timesheet', {
+                            facilityId: calendar.facilityId,
+                            staffId: calendar.staffId,
+                            year: calendar.year,
+                            month: calendar.month
+                        }) }}"
+                    >Zeiterfassung / PDF</a>
+                {% endif %}
+                {% if calendar.canAccessAbsenceRequests %}
+                    <a
+                        class="btn btn-secondary btn-sm"
+                        href="{{ path('app_absence_requests_hub', {
+                            facilityId: calendar.facilityId,
+                            tab: calendar.isOwnCalendar ? 'requests' : 'approvals'
+                        }) }}"
+                    >Urlaub / Antraege</a>
+                {% endif %}
+                <button type="button" class="btn btn-secondary btn-sm" data-print-trigger>Drucken</button>
+            </div>
+        </section>
+
+        {% if not calendar.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Fuer {{ calendar.monthName }} {{ calendar.year }} liegen in dieser Einrichtung noch keine Planungsdaten vor.
+                </p>
+            </section>
+        {% else %}
+            <section class="cal-kpi-strip" aria-label="Monatskennzahlen {{ calendar.monthName }} {{ calendar.year }}">
+                <article class="cal-kpi-card">
+                    <span class="cal-kpi-label">Monats-Soll</span>
+                    <strong class="cal-kpi-value tabular-nums">{{ calendar.totalTargetFormatted }} h</strong>
+                    <span class="cal-kpi-meta">{{ calendar.monthName }} {{ calendar.year }}</span>
+                </article>
+                <article class="cal-kpi-card">
+                    <span class="cal-kpi-label">Monats-Ist</span>
+                    <strong class="cal-kpi-value tabular-nums">{{ calendar.totalNetFormatted }} h</strong>
+                    <span class="cal-kpi-meta">Netto-Arbeitszeit</span>
+                </article>
+                <article class="cal-kpi-card">
+                    <span class="cal-kpi-label">Monats-Saldo</span>
+                    <strong class="cal-kpi-value tabular-nums{% if calendar.deltaMinutes > 0 %} cal-kpi-positive{% elseif calendar.deltaMinutes < 0 %} cal-kpi-negative{% endif %}">
+                        {{ calendar.deltaFormatted }} h
+                    </strong>
+                    <span class="cal-kpi-meta">Ist minus Soll</span>
+                </article>
+                <article class="cal-kpi-card">
+                    <span class="cal-kpi-label">Gearbeitete Tage</span>
+                    <strong class="cal-kpi-value tabular-nums">{{ calendar.workedDays }}</strong>
+                    <span class="cal-kpi-meta tabular-nums">davon {{ calendar.remoteWorkDays }} HO</span>
+                </article>
+                <article class="cal-kpi-card">
+                    <span class="cal-kpi-label">Abwesenheitstage</span>
+                    <strong class="cal-kpi-value tabular-nums">{{ calendar.absenceDays }}</strong>
+                    <span class="cal-kpi-meta tabular-nums">{{ calendar.eventDays }} Tag(e) mit Termin</span>
+                </article>
+            </section>
+
+            <section class="cal-legend" aria-label="Legende">
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-worked-onsite" aria-hidden="true"></span>
+                    <span>Gearbeitet</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-worked-remote" aria-hidden="true"></span>
+                    <span>Homeoffice</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-shift-planned" aria-hidden="true"></span>
+                    <span>Geplant</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-flextime" aria-hidden="true"></span>
+                    <span>Gleitzeit</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-planned-free" aria-hidden="true"></span>
+                    <span>Frei / Feiertag</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-vacation" aria-hidden="true"></span>
+                    <span>Urlaub / AZV / RT</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-sick" aria-hidden="true"></span>
+                    <span>Krank</span>
+                </span>
+                <span class="cal-legend-item">
+                    <span class="cal-legend-swatch cal-status-overtime" aria-hidden="true"></span>
+                    <span>Gleittag</span>
+                </span>
+            </section>
+
+            <section class="card cal-month-card" aria-label="Monatskalender {{ calendar.monthName }} {{ calendar.year }}">
+                <div class="cal-month-grid" data-cal-month-grid>
+                    <div class="cal-month-weekdays" aria-hidden="true">
+                        <span class="cal-month-kw-head">KW</span>
+                        <span>Mo</span>
+                        <span>Di</span>
+                        <span>Mi</span>
+                        <span>Do</span>
+                        <span>Fr</span>
+                        <span>Sa</span>
+                        <span>So</span>
+                    </div>
+
+                    {% for weekRow in calendar.weeks %}
+                        <div class="cal-month-week-row">
+                            <a
+                                class="cal-month-kw-cell tabular-nums"
+                                href="{{ path('app_schedule_week', {
+                                    facilityId: calendar.facilityId,
+                                    year: weekRow.isoYear,
+                                    week: weekRow.isoWeek
+                                }) }}"
+                                title="Wochenplan KW {{ weekRow.isoWeek }}/{{ weekRow.isoYear }} oeffnen"
+                            >
+                                <span class="cal-kw-prefix">KW</span>
+                                <span>{{ weekRow.isoWeek }}</span>
+                            </a>
+
+                            {% for day in weekRow.days %}
+                                {% if day is null %}
+                                    <div class="cal-day-tile cal-day-tile-empty" aria-hidden="true"></div>
+                                {% else %}
+                                    <div
+                                        id="day-{{ day.isoDate }}"
+                                        class="cal-day-tile {{ day.statusCssClass }}{% if day.isToday %} cal-day-today{% endif %}{% if focusDate == day.isoDate %} cal-day-focused{% endif %}"
+                                        data-cal-day-tile="{{ day.isoDate }}"
+                                        data-cal-status="{{ day.status.value }}"
+                                    >
+                                        <button
+                                            type="button"
+                                            class="cal-day-trigger"
+                                            data-dialog-open="calendar-day-dialog-{{ day.isoDate }}"
+                                            aria-label="Details fuer {{ day.weekdayLong }}, {{ day.dateGerman }} oeffnen ({{ day.statusLabel }})"
+                                        >
+                                            <span class="cal-day-top">
+                                                <span class="cal-day-number-wrap">
+                                                    <span class="cal-day-weekday-mobile">{{ day.weekdayShort }}</span>
+                                                    <span class="cal-day-number tabular-nums">{{ day.dayOfMonth }}</span>
+                                                </span>
+                                                <span class="cal-day-badges">
+                                                    {% if day.hasRemoteWork %}
+                                                        <span class="cal-badge cal-badge-ho">HO</span>
+                                                    {% endif %}
+                                                    {% if day.showCompactStatusPill %}
+                                                        <span class="cal-badge cal-badge-status">{{ day.statusLabel }}</span>
+                                                    {% endif %}
+                                                </span>
+                                            </span>
+
+                                            <span class="cal-day-body">
+                                                {% if day.plannedSummary %}
+                                                    <span class="cal-day-line cal-day-line-plan tabular-nums">
+                                                        Plan {{ day.plannedSummary }}
+                                                    </span>
+                                                {% endif %}
+                                                {% if day.actualSummary %}
+                                                    <span class="cal-day-line cal-day-line-actual tabular-nums{% if day.hasRemoteWork %} cal-day-line-remote{% endif %}">
+                                                        Ist {{ day.actualSummary }}
+                                                    </span>
+                                                {% endif %}
+                                                {% if day.hasEvents %}
+                                                    <span class="cal-day-events">
+                                                        {% for ev in day.events|slice(0, 2) %}
+                                                            <span class="cal-event-pill">{{ ev.title }}</span>
+                                                        {% endfor %}
+                                                        {% if day.events|length > 2 %}
+                                                            <span class="cal-event-more">+{{ day.events|length - 2 }}</span>
+                                                        {% endif %}
+                                                    </span>
+                                                {% endif %}
+                                            </span>
+                                        </button>
+                                    </div>
+                                {% endif %}
+                            {% endfor %}
+                        </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            {% for day in calendar.days %}
+                <dialog
+                    id="calendar-day-dialog-{{ day.isoDate }}"
+                    class="app-dialog cal-day-dialog"
+                    aria-labelledby="calendar-day-title-{{ day.isoDate }}"
+                >
+                    <div class="dialog-header">
+                        <div>
+                            <h2 id="calendar-day-title-{{ day.isoDate }}">
+                                {{ day.weekdayLong }}, {{ day.dateGerman }}
+                            </h2>
+                            <div class="cal-dialog-status-row">
+                                <span class="cal-dialog-status-pill {{ day.statusCssClass }}">{{ day.statusLabel }}</span>
+                                {% if day.hasRemoteWork %}
+                                    <span class="cal-badge cal-badge-ho">Homeoffice</span>
+                                {% endif %}
+                                <span class="text-muted tabular-nums">KW {{ day.isoWeek }} / {{ day.isoYear }}</span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-secondary btn-sm" data-dialog-close aria-label="Tagesdetail schliessen">Schliessen</button>
+                    </div>
+
+                    <div class="cal-dialog-body">
+                        {% if day.timeline is not null %}
+                            <div class="cal-dialog-timeline">
+                                {% include 'time_tracking/_day_timeline.html.twig' with {
+                                    timeline: day.timeline,
+                                    compact: true,
+                                    showRemoteLegend: day.hasRemoteWork
+                                } only %}
+                            </div>
+                        {% endif %}
+
+                        <div class="cal-dialog-metrics tabular-nums">
+                            <div class="cal-dialog-metric">
+                                <span class="cal-dialog-metric-label">Tagessoll</span>
+                                <strong>{{ day.targetFormatted }} h</strong>
+                            </div>
+                            <div class="cal-dialog-metric">
+                                <span class="cal-dialog-metric-label">Netto-Ist</span>
+                                <strong>{{ day.netFormatted }} h</strong>
+                            </div>
+                            <div class="cal-dialog-metric">
+                                <span class="cal-dialog-metric-label">Pause</span>
+                                <strong>{{ day.breakMinutes }} min</strong>
+                            </div>
+                            <div class="cal-dialog-metric">
+                                <span class="cal-dialog-metric-label">Saldo</span>
+                                <strong class="{% if day.deltaMinutes > 0 %}cal-kpi-positive{% elseif day.deltaMinutes < 0 %}cal-kpi-negative{% endif %}">
+                                    {{ day.deltaFormatted }} h
+                                </strong>
+                            </div>
+                        </div>
+
+                        <div class="cal-dialog-compare">
+                            <div class="cal-dialog-compare-col">
+                                <h3>Plan</h3>
+                                {% if day.plannedBlockLabels is not empty %}
+                                    <ul class="cal-dialog-list tabular-nums">
+                                        {% for blockLabel in day.plannedBlockLabels %}
+                                            <li>{{ blockLabel }}</li>
+                                        {% endfor %}
+                                    </ul>
+                                {% elseif day.plannedSummary %}
+                                    <p class="tabular-nums">{{ day.plannedSummary }}</p>
+                                {% else %}
+                                    <p class="text-muted">Kein fester Dienst geplant.</p>
+                                {% endif %}
+                            </div>
+
+                            <div class="cal-dialog-compare-col">
+                                <h3>Ist / Stempelungen</h3>
+                                {% if day.actualSegments is not empty %}
+                                    <ul class="cal-dialog-list tabular-nums">
+                                        {% for seg in day.actualSegments %}
+                                            <li class="cal-dialog-segment-item">
+                                                <span>{{ seg.rangeLabel }}</span>
+                                                <span class="cal-badge{% if seg.isRemote %} cal-badge-ho{% else %} cal-badge-onsite{% endif %}">
+                                                    {{ seg.isRemote ? 'Homeoffice' : 'Vor Ort' }}
+                                                </span>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <p class="text-muted">Keine gestempelten oder korrigierten Ist-Zeiten.</p>
+                                {% endif %}
+                                {% if day.physicalPresenceLabel %}
+                                    <p class="text-muted cal-dialog-meta">{{ day.physicalPresenceLabel }}</p>
+                                {% endif %}
+                                {% if day.spontaneousOvertimeReason %}
+                                    <p class="text-muted cal-dialog-meta">Hinweis Mehrarbeit: {{ day.spontaneousOvertimeReason }}</p>
+                                {% endif %}
+                                {% if day.wasRetroactivelyEdited %}
+                                    <p class="text-muted cal-dialog-meta">Nachtraeglich bearbeitet</p>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        {% if day.hasEvents %}
+                            <div class="cal-dialog-section">
+                                <h3>Termine &amp; Tagesereignisse</h3>
+                                <ul class="cal-dialog-event-list">
+                                    {% for ev in day.events %}
+                                        <li class="cal-dialog-event-item">
+                                            <div class="cal-dialog-event-head">
+                                                <strong>{{ ev.title }}</strong>
+                                                {% if ev.timeRange %}
+                                                    <span class="cal-badge cal-badge-neutral tabular-nums">{{ ev.timeRange }}</span>
+                                                {% endif %}
+                                            </div>
+                                            {% if ev.note %}
+                                                <p class="cal-dialog-event-note">{{ ev.note }}</p>
+                                            {% endif %}
+                                            {% if ev.privateNote %}
+                                                <p class="cal-dialog-event-private" data-cal-private-note>
+                                                    Persoenliche Notiz: {{ ev.privateNote }}
+                                                </p>
+                                            {% endif %}
+                                        </li>
+                                    {% endfor %}
+                                </ul>
+                            </div>
+                        {% endif %}
+
+                        {% if day.scheduleNote or day.facilityNotice or day.employeeTimesheetNote %}
+                            <div class="cal-dialog-section">
+                                <h3>Hinweise &amp; Notizen</h3>
+                                {% if day.facilityNotice %}
+                                    <p class="cal-dialog-meta">Einrichtungshinweis: {{ day.facilityNotice }}</p>
+                                {% endif %}
+                                {% if day.scheduleNote %}
+                                    <p class="cal-dialog-meta">Dienstplan-Vermerk: {{ day.scheduleNote }}</p>
+                                {% endif %}
+                                {% if day.employeeTimesheetNote %}
+                                    <p class="cal-dialog-meta">Mitarbeiter-Notiz: {{ day.employeeTimesheetNote }}</p>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+
+                        <div class="cal-dialog-actions no-print">
+                            <a
+                                class="btn btn-secondary btn-sm"
+                                href="{{ path('app_schedule_week', {
+                                    facilityId: calendar.facilityId,
+                                    year: day.isoYear,
+                                    week: day.isoWeek
+                                }) }}"
+                            >Woche oeffnen (KW {{ day.isoWeek }})</a>
+                            {% if calendar.canAccessAbsenceRequests and calendar.isOwnCalendar %}
+                                <a
+                                    class="btn btn-secondary btn-sm"
+                                    href="{{ path('app_absence_requests_hub', {
+                                        facilityId: calendar.facilityId,
+                                        tab: 'requests'
+                                    }) }}"
+                                >Antrag stellen</a>
+                            {% endif %}
+                            {% if calendar.timeTrackingEnabled and calendar.isOwnCalendar %}
+                                <a
+                                    class="btn btn-secondary btn-sm"
+                                    href="{{ path('app_time_tracking_dashboard', {
+                                        facilityId: calendar.facilityId
+                                    }) }}"
+                                >Zur Stempeluhr</a>
+                            {% endif %}
+                        </div>
+                    </div>
+                </dialog>
+            {% endfor %}
+        {% endif %}
+    </div>
+{% endblock %}

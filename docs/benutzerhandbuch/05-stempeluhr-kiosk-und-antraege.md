@@ -38,7 +38,7 @@ Auf dem Kiosk-Stempelbildschirm (`/kiosk/{facilityId}/punch`) sind Kopfzeile (1:
 
 ### Visuelle 2-Spur-Tagestimeline (Soll vs. Ist, 100 % CSP-sicher)
 
-Direkt unterhalb der Live-Kennzahlenleiste visualisiert eine ruhige, rein serverseitig gerenderte **2-Spur-SVG-Tagestimeline** den gesamten Arbeitstag auf einen Blick - sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking`), in kompakter Form am Einrichtungs-Kiosk (`/kiosk/{facilityId}/punch`) als auch fuer die Leitung ueber den **"Verlauf"**-Dialog in der Team-Uebersicht (`/facilities/{facilityId}/time-tracking/overview`):
+Direkt unterhalb der Live-Kennzahlenleiste visualisiert eine ruhige, rein serverseitig gerenderte **2-Spur-SVG-Tagestimeline** den gesamten Arbeitstag auf einen Blick - sowohl auf der persoenlichen Stempeluhr (`/facilities/{facilityId}/time-tracking`), in kompakter Form am Einrichtungs-Kiosk (`/kiosk/{facilityId}/punch`), fuer die Leitung ueber den **"Verlauf"**-Dialog in der Team-Uebersicht (`/facilities/{facilityId}/time-tracking/overview`) als auch direkt im **Tagesdetail-Dialog des Monatskalenders** (`/facilities/{facilityId}/calendar/month/{year}/{month}/{staffId}` fuer alle geplanten, gestempelten und korrigierten Tage):
 
 - **Dynamische Zeitachse:** Standardmaessig `06:00` bis `18:00` Uhr; beginnt eine Schicht oder Stempelung frueher oder endet spaeter, erweitert sich die Achse automatisch in vollen Stundenschritten (z. B. `05:00` bis `21:00` Uhr).
 - **Spur 1 (`Soll`):**
