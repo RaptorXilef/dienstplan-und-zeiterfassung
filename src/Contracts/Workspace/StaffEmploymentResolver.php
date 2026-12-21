@@ -199,4 +199,57 @@ final readonly class StaffEmploymentResolver
 
         return $dailyTarget;
     }
+
+    public function isFlextimeDayForEmployee(
+        StaffMemberRecord $staff,
+        ?DayEntryRecord $dayEntry,
+        \DateTimeImmutable $date,
+    ): bool {
+        if (!$this->isEmployedAndActiveOnDate($staff, $date)) {
+            return false;
+        }
+
+        if ($staff->flextimeConfig->isFullFlextime()) {
+            return true;
+        }
+
+        if ($dayEntry !== null && $dayEntry->isFlextimeDay) {
+            return true;
+        }
+
+        if (!$staff->flextimeConfig->isHybridFlextime()) {
+            return false;
+        }
+
+        if ($dayEntry !== null && $dayEntry->block1 !== null) {
+            return false;
+        }
+
+        $isoDay = (int) $date->format('N');
+
+        // Contractual Mo-Fr workday without a fixed planned shift in HybridFlextime mode
+        return $isoDay <= 5;
+    }
+
+    public function resolveFlextimeLabelForDay(
+        StaffMemberRecord $staff,
+        ?DayEntryRecord $dayEntry,
+        \DateTimeImmutable $date,
+    ): ?string {
+        if (!$this->isFlextimeDayForEmployee($staff, $dayEntry, $date)) {
+            return null;
+        }
+
+        if ($dayEntry !== null && $dayEntry->isFlextimeDay && $dayEntry->flextimeLabel !== '') {
+            return $dayEntry->flextimeLabel;
+        }
+
+        $isoDay = (int) $date->format('N');
+        $fixedRule = $staff->flextimeConfig->fixedRuleForWeekday($isoDay);
+        if ($fixedRule !== null) {
+            return $fixedRule->label;
+        }
+
+        return 'Gleitzeit';
+    }
 }

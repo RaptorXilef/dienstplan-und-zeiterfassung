@@ -59,6 +59,20 @@ Die linke Seitennavigation gliedert die Anwendung serverseitig in bis zu **7 str
 | **Mitarbeitende & Automatisierung**                  | Ja (Planungsdaten; optional delegierbar: Anlegen/Bearbeiten) | Ja (Planungsdaten; optional delegierbar: Anlegen/Bearbeiten)         | Ja (Vollzugriff inkl. Loeschen & sensibler HR-Daten)                             | Ja (Vollzugriff inkl. Loeschen & sensibler HR-Daten)                                         |
 | **Einrichtungs-Konten, Datenexport & Einstellungen** | Nein (ausser gezielte Delegation)                            | Nein (ausser gezielte Delegation)                                    | Konten & Einstellungen: Ja; `Datenexport`: nur bei expliziter Traeger-Delegation | Konten & Einstellungen: Ja; `Datenexport`: nur bei expliziter Traeger-Delegation             |
 
+### Standard-Startseiten nach dem Login (`/`) & persoenliche Ueberschreibung
+
+Jede der 6 Rollen startet nach dem Login (sofern kein persoenlicher Override unter `/account/security` hinterlegt wurde) direkt in ihrem wichtigsten Arbeitsbereich:
+
+| Rolle                                                                 | Standard-Startseite (`Rollen-Standard`)                                                                                                 | Automatischer Fail-Closed-Fallback                                                                       |
+| :-------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------- |
+| **Superadmin** (`ROLE_SUPER_ADMIN`) & **System-Admin** (`ROLE_ADMIN`) | Traeger-Verwaltung (`/carriers`)                                                                                                        | Einrichtungsuebersicht (`/facilities`), falls `carrier.manage` fehlt                                     |
+| **Traeger** (`ROLE_CARRIER`)                                          | Einrichtungen (`/facilities`)                                                                                                           | -                                                                                                        |
+| **Einrichtungsleitung** (`ROLE_LEITUNG`)                              | Einrichtungs-Dashboard (`/facilities/{id}/dashboard`)                                                                                   | `/facilities`, falls keine Einrichtung zugeordnet ist                                                    |
+| **Dienstplaner** (`ROLE_PLANER`)                                      | Freigabe-Uebersicht (`/facilities/{id}/schedule/releases`)                                                                              | `/facilities/{id}/dashboard`, falls `schedule.edit` fehlt                                                |
+| **Mitarbeiter** (`ROLE_MITARBEITER`)                                  | Persoenliche Stempeluhr (`/facilities/{id}/time-tracking`), wenn Stempeluhr aktiv + `linkedStaffId` gesetzt + `time_tracking.clock_own` | `/facilities/{id}/dashboard` (**"Mein Tag"**), sobald Stempeluhr deaktiviert oder Konto unverknuepft ist |
+
+Unter `/account/security` (`Profil & Kiosk-PIN -> Startseite nach dem Login`) kann jedes Konto optional eine eigene Startseite aus seinen aktuell erlaubten Zielen waehlen. Bei jedem Login prueft `PostLoginStartPageResolver` live alle Berechtigungen und Einrichtungsfunktionen und faellt bei fehlender Berechtigung lautlos auf den Rollen-Standard zurueck (Zero-403-Garantie).
+
 ---
 
 ## 3. E-Mail-Adresse eines Kontos aendern (Admin & Superadmin)

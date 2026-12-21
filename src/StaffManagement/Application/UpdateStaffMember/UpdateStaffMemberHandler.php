@@ -82,6 +82,7 @@ final readonly class UpdateStaffMemberHandler
                     kitaRoles: $command->kitaRoles,
                     inactivePeriods: $command->preserveConfidentialFields ? $member->inactivePeriods : $command->inactivePeriods,
                     qualifications: $command->qualifications,
+                    flextimeConfig: $command->flextimeConfig,
                 );
                 $updatedStaff[] = $updatedRecord;
             } else {

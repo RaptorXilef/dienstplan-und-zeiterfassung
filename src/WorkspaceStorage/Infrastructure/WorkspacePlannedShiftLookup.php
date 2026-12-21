@@ -11,6 +11,7 @@ use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
@@ -23,6 +24,7 @@ final readonly class WorkspacePlannedShiftLookup implements PlannedShiftLookupIn
     public function __construct(
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private NextPlannedShiftResolver $upcomingResolver = new NextPlannedShiftResolver(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -44,6 +46,18 @@ final readonly class WorkspacePlannedShiftLookup implements PlannedShiftLookupIn
             return null;
         }
 
+        $staffMember = null;
+        foreach ($snapshot->staffMembers as $member) {
+            if ($member->id->equals($staffId)) {
+                $staffMember = $member;
+                break;
+            }
+        }
+
+        if ($staffMember !== null && $staffMember->flextimeConfig->isFullFlextime()) {
+            return null;
+        }
+
         foreach ($snapshot->weeks as $week) {
             if ($week->weekNumber !== $isoWeek->week) {
                 continue;
@@ -60,7 +74,11 @@ final readonly class WorkspacePlannedShiftLookup implements PlannedShiftLookupIn
                 }
 
                 $day = $row->days[$dayOfWeek] ?? null;
-                if ($day === null || $day->block1 === null) {
+                if ($day === null || $day->block1 === null || $day->isFlextimeDay) {
+                    return null;
+                }
+
+                if ($staffMember !== null && $this->employmentResolver->isFlextimeDayForEmployee($staffMember, $day, $date)) {
                     return null;
                 }
 

@@ -8,6 +8,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
 
 interface AuthenticatedActorInterface
@@ -47,4 +48,6 @@ interface AuthenticatedActorInterface
     public function isSuperAdmin(): bool;
 
     public function isSystemAdmin(): bool;
+
+    public function getPreferredStartPage(): StartPagePreference;
 }

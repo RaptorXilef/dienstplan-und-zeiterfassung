@@ -13,6 +13,7 @@ use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\FlextimeConfig;
 
 final readonly class CreateStaffMemberCommand
 {
@@ -55,6 +56,7 @@ final readonly class CreateStaffMemberCommand
         public array $kitaRoles = [],
         public array $inactivePeriods = [],
         public array $qualifications = [],
+        public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
     ) {
     }
 }

@@ -86,6 +86,23 @@ Bei weniger als 5 Tagen Praesenz in der Einrichtung unterscheidet das System sau
    - Hinterlege eine **Nicht-Einrichtungstag-Regel** mit Art (`Frei` vs. `Externer Arbeitstag` mit Bezeichnung wie `IT-Tag` oder `Schule`), festem Wochentag oder flexibler Wahl sowie optionalem Stundenwert.
    - Der Auto-Scheduler und die Besetzungsampel wissen dadurch sofort, dass die Person an diesem Tag **nicht** fuer die Gruppenbesetzung zur Verfuegung steht, waehrend die vertragliche Soll-/Ist-Rechnung korrekt bleibt.
 
+### 3-Stufen-Gleitzeitmodell (Fest / Reine Gleitzeit / Hybrid mit Gleitzeit-Bausteinen)
+
+Fuer Mitarbeitende ohne feste Kita-Gruppenschichten oder mit einer Mischung aus Gruppendienst und flexiblen Verwaltungs-/Homeoffice-/IT-Tagen steht im Mitarbeiterformular unter **"Arbeitszeit- / Gleitzeit-Modus (3-Stufen-Modell)"** ein klar abgestuftes Modell bereit. Das vertragliche Tages- und Wochen-Soll kommt dabei **immer** aus den normalen Vertragsstunden bzw. aktiven Vertragsphasen:
+
+1. **Fester Dienstplan (Standard):** Alle Arbeitstage werden regulaer ueber feste Schichtzeiten im Wochenplan geplant (100 % unveraendertes Standardverhalten).
+2. **Reine Gleitzeit (ohne festen Dienstplan):** Ideal fuer Einrichtungsleitung, Traeger-Mitarbeitende, Buero, Verwaltung oder IT.
+   - Die Person wird vom Auto-Scheduler **niemals** in feste Kita-Gruppenschichten verplant.
+   - An jedem Arbeitstag gilt das vertragliche Tages-Soll (z. B. `40 h / 5 Tage = 08:00 h`).
+   - Ist die Live-Stempeluhr fuer die Einrichtung aktiv, werden die gestempelten Netto-Arbeitszeiten (inkl. ArbZG-/JArbSchG-Mindestpausen) **automatisch** gegen das vertragliche Tages-Soll abgerechnet - selbst wenn die Einrichtung fuer feste Gruppendienste global im Modus "Dienstplan" abrechnet.
+   - Bezahlte Abwesenheiten (`U`, `K`/`KK`/`KA`/`KO`, `AZV`, `RT`, `BU`, Feiertage) sowie `Gleittage` / Mehrzeitabbau (`Mehrzeit`, `UeS` -> `-Tages-Soll`) funktionieren ohne feste Schichtzeiten exakt wie bei regulaeren Mitarbeitenden.
+3. **Hybrid / Teil-Gleitzeit (feste Schichten + 1-5 konfigurierbare Gleitzeit-Bausteine):** Ideal fuer Fachkraefte oder stellvertretende Leitungen mit festen Gruppendiensten plus regelmaessigen Gleitzeittagen.
+   - Du kannst **1 bis 5 kombinierbare Gleitzeit-Bausteine** anlegen (die Summe aller konfigurierten Gleitzeittage darf die vertraglichen Wochenarbeitstage nicht ueberschreiten):
+     - **Fester Wochentag** (z. B. immer `Mi` -> Bezeichnung `IT` oder `Leitungszeit`).
+     - **Flexibel aus Auswahl (Auto-Planer waehlt optimal):** Lege die Anzahl Tage pro Woche (`1-4`) und die erlaubten Wochentage (`Mo-Fr`) fest (z. B. `1 Tag aus [Di, Mi, Do]` -> Bezeichnung `Homeoffice`). Der Auto-Planer waehlt pro Woche automatisch den Wochentag mit der groessten Besetzungsreserve.
+   - **Freie Bezeichnung / Taetigkeit:** Du kannst beliebige eigene Bezeichnungen (bis 60 Zeichen, ohne `|`) eintragen oder aus den Schnellvorschlaegen (`Homeoffice`, `IT`, `Buero / Verwaltung`, `MPA`, `Leitungszeit`, `Konzeption`) waehlen.
+   - **Wichtige Abgrenzung zu `Frei`-Tagen:** Ein **Frei-Tag** (z. B. in einer 4-Tage-Woche) hat `00:00 h` Soll und verteilt die Wochenstunden auf die uebrigen Tage. Ein **Gleitzeittag** behaelt hingegen sein **volles vertragliches Tages-Soll**, zaehlt **nicht** fuer die Kita-Gruppenbesetzung und wird automatisch ueber die Stempeluhr abgerechnet. An den uebrigen festen Schichttagen derselben Person gelten weiterhin alle normalen Schicht- und Berechnungsregeln.
+
 ---
 
 ## 6. Geburtsdatum & automatischer Jugendschutz (ArbZG vs. JArbSchG)

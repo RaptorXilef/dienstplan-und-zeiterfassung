@@ -28,6 +28,10 @@ use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\FlextimeConfig;
+use App\SharedKernel\Domain\FlextimeDayRule;
+use App\SharedKernel\Domain\FlextimeDayRuleType;
+use App\SharedKernel\Domain\FlextimeMode;
 use App\SharedKernel\Domain\StaffId;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
@@ -170,6 +174,7 @@ final class StaffController extends AbstractController
                     kitaRoles: $this->parseKitaRoles($formValues['kita_roles'], $kitaRoleOptions),
                     inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
                     qualifications: $qualifications,
+                    flextimeConfig: $this->parseFlextimeConfig($formValues),
                 ));
 
                 $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
@@ -274,6 +279,7 @@ final class StaffController extends AbstractController
                     inactivePeriods: $canManageSensitiveData ? $this->parseInactivePeriods($formValues['inactive_periods']) : [],
                     preserveConfidentialFields: !$canManageSensitiveData,
                     qualifications: $qualifications,
+                    flextimeConfig: $this->parseFlextimeConfig($formValues),
                 ));
 
                 $this->addFlash('success', 'Mitarbeiterdaten wurden gespeichert.');
@@ -416,6 +422,9 @@ final class StaffController extends AbstractController
             'distributionModes' => DailyDistributionMode::cases(),
             'nonFacilityModes' => NonFacilityDayMode::cases(),
             'nonFacilityKinds' => NonFacilityDayKind::cases(),
+            'flextimeModes' => FlextimeMode::cases(),
+            'flextimeRuleTypes' => FlextimeDayRuleType::cases(),
+            'flextimeLabelSuggestions' => ['Homeoffice', 'IT', 'Buero / Verwaltung', 'MPA', 'Leitungszeit', 'Konzeption'],
             'kitaRoles' => KitaAdditionalRole::cases(),
             'inactivePeriodTypes' => InactivePeriodType::cases(),
             'weekdays' => [1 => 'Mo', 2 => 'Di', 3 => 'Mi', 4 => 'Do', 5 => 'Fr'],
@@ -553,6 +562,8 @@ final class StaffController extends AbstractController
             'non_facility_days_per_week' => '1',
             'non_facility_fixed_weekdays' => [],
             'non_facility_candidate_weekdays' => [],
+            'flextime_mode' => FlextimeMode::FixedSchedule->value,
+            'flextime_rules' => [],
             'kita_roles' => [],
             'inactive_periods' => [],
         ];
@@ -609,6 +620,17 @@ final class StaffController extends AbstractController
         }
 
         $rule = $existing->nonFacilityDayRule;
+        $flextimeRules = array_map(
+            static fn (FlextimeDayRule $flexRule): array => [
+                'id' => $flexRule->id,
+                'type' => $flexRule->type->value,
+                'label' => $flexRule->label,
+                'fixed_weekday' => $flexRule->fixedWeekday !== null ? (string) $flexRule->fixedWeekday : '3',
+                'allowed_weekdays' => $flexRule->allowedWeekdays,
+                'days_per_week' => (string) $flexRule->daysPerWeek,
+            ],
+            $existing->flextimeConfig->rules,
+        );
 
         return [
             'display_name' => $existing->displayName,
@@ -649,6 +671,8 @@ final class StaffController extends AbstractController
             'non_facility_days_per_week' => $rule !== null ? (string) $rule->daysPerWeek : '1',
             'non_facility_fixed_weekdays' => $rule->fixedWeekdays ?? [],
             'non_facility_candidate_weekdays' => $rule->candidateWeekdays ?? [],
+            'flextime_mode' => $existing->flextimeConfig->mode->value,
+            'flextime_rules' => $flextimeRules,
             'kita_roles' => $kitaRoles,
             'inactive_periods' => $inactivePeriods,
         ];
@@ -795,6 +819,38 @@ final class StaffController extends AbstractController
             }
         }
 
+        $flextimeRules = [];
+        $rawFlexRules = $request->request->all('flextime_rules');
+        foreach ($rawFlexRules as $ruleIdx => $rawFlexRule) {
+            if (!is_array($rawFlexRule)) {
+                continue;
+            }
+            $ruleType = is_string($rawFlexRule['type'] ?? null) ? trim($rawFlexRule['type']) : FlextimeDayRuleType::FixedWeekday->value;
+            $ruleLabel = is_string($rawFlexRule['label'] ?? null) ? trim($rawFlexRule['label']) : '';
+            $ruleId = is_string($rawFlexRule['id'] ?? null) ? trim($rawFlexRule['id']) : '';
+            $fixedWeekday = is_scalar($rawFlexRule['fixed_weekday'] ?? null) ? trim((string) $rawFlexRule['fixed_weekday']) : '3';
+            $daysPerWeek = is_scalar($rawFlexRule['days_per_week'] ?? null) ? trim((string) $rawFlexRule['days_per_week']) : '1';
+            $allowedWeekdays = [];
+            if (is_array($rawFlexRule['allowed_weekdays'] ?? null)) {
+                foreach ($rawFlexRule['allowed_weekdays'] as $rawDay) {
+                    if (is_scalar($rawDay) && preg_match('/^[1-5]$/', (string) $rawDay)) {
+                        $allowedWeekdays[] = (int) $rawDay;
+                    }
+                }
+            }
+            if ($ruleLabel === '' && $allowedWeekdays === [] && $ruleId === '') {
+                continue;
+            }
+            $flextimeRules[] = [
+                'id' => $ruleId !== '' ? $ruleId : sprintf('rule-%d', is_int($ruleIdx) ? $ruleIdx + 1 : count($flextimeRules) + 1),
+                'type' => $ruleType,
+                'label' => $ruleLabel,
+                'fixed_weekday' => $fixedWeekday,
+                'allowed_weekdays' => $allowedWeekdays,
+                'days_per_week' => $daysPerWeek,
+            ];
+        }
+
         $hasSpecialistFlagSubmitted = $request->request->has('counts_as_qualified_specialist_present');
         $countsAsQualified = $hasSpecialistFlagSubmitted
             ? $request->request->getBoolean('counts_as_qualified_specialist', false)
@@ -836,6 +892,8 @@ final class StaffController extends AbstractController
             'non_facility_days_per_week' => trim($request->request->getString('non_facility_days_per_week', '1')),
             'non_facility_fixed_weekdays' => $fixedWeekdays,
             'non_facility_candidate_weekdays' => $candidateWeekdays,
+            'flextime_mode' => trim($request->request->getString('flextime_mode', FlextimeMode::FixedSchedule->value)),
+            'flextime_rules' => $flextimeRules,
             'kita_roles' => $kitaRoles,
             'inactive_periods' => $inactivePeriods,
         ];
@@ -948,6 +1006,62 @@ final class StaffController extends AbstractController
             candidateWeekdays: $candidateWeekdays,
             daysPerWeek: $this->parseIntField(is_string($formValues['non_facility_days_per_week'] ?? null) ? $formValues['non_facility_days_per_week'] : '1', 'Nicht-Einrichtungstage pro Woche'),
         );
+    }
+
+    /**
+     * @param array<string, mixed> $formValues
+     */
+    private function parseFlextimeConfig(array $formValues): FlextimeConfig
+    {
+        $rawMode = is_string($formValues['flextime_mode'] ?? null) ? trim($formValues['flextime_mode']) : FlextimeMode::FixedSchedule->value;
+        $mode = FlextimeMode::tryFrom($rawMode);
+        if ($mode === null) {
+            throw new \InvalidArgumentException(sprintf('Ungueltiger Arbeitszeit- / Gleitzeit-Modus "%s".', $rawMode));
+        }
+
+        if ($mode !== FlextimeMode::HybridFlextime) {
+            return new FlextimeConfig($mode, []);
+        }
+
+        $rawRules = is_array($formValues['flextime_rules'] ?? null) ? $formValues['flextime_rules'] : [];
+        $rules = [];
+        $seenIds = [];
+        $counter = 0;
+
+        foreach ($rawRules as $rawRule) {
+            if (!is_array($rawRule)) {
+                continue;
+            }
+            ++$counter;
+            $rawType = is_string($rawRule['type'] ?? null) ? trim($rawRule['type']) : FlextimeDayRuleType::FixedWeekday->value;
+            $type = FlextimeDayRuleType::tryFrom($rawType);
+            if ($type === null) {
+                throw new \InvalidArgumentException(sprintf('Ungueltiger Gleitzeit-Baustein-Typ "%s".', $rawType));
+            }
+
+            $rawId = is_string($rawRule['id'] ?? null) ? trim($rawRule['id']) : '';
+            $id = $rawId !== '' ? $rawId : sprintf('rule-%d', $counter);
+            while (isset($seenIds[$id])) {
+                $id = sprintf('rule-%d-%d', $counter, count($seenIds) + 1);
+            }
+            $seenIds[$id] = true;
+
+            $label = is_string($rawRule['label'] ?? null) ? trim($rawRule['label']) : '';
+
+            if ($type === FlextimeDayRuleType::FixedWeekday) {
+                $fixedWeekdayRaw = is_string($rawRule['fixed_weekday'] ?? null) ? trim($rawRule['fixed_weekday']) : '';
+                $fixedWeekday = $this->parseIntField($fixedWeekdayRaw, 'Fester Gleitzeit-Wochentag');
+                $rules[] = FlextimeDayRule::fixed($id, $fixedWeekday, $label);
+            } else {
+                /** @var list<int> $allowedWeekdays */
+                $allowedWeekdays = is_array($rawRule['allowed_weekdays'] ?? null) ? $rawRule['allowed_weekdays'] : [];
+                $daysPerWeekRaw = is_string($rawRule['days_per_week'] ?? null) ? trim($rawRule['days_per_week']) : '1';
+                $daysPerWeek = $this->parseIntField($daysPerWeekRaw, 'Flexible Gleitzeittage pro Woche');
+                $rules[] = FlextimeDayRule::flexible($id, $allowedWeekdays, $daysPerWeek, $label);
+            }
+        }
+
+        return FlextimeConfig::hybrid($rules);
     }
 
     /**

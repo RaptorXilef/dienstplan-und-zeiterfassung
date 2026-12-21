@@ -66,6 +66,10 @@ final readonly class CoverageIntervalSplitter
             return new DayCoverageIntervals();
         }
 
+        if ($dayEntry->isFlextimeDay) {
+            return new DayCoverageIntervals();
+        }
+
         $hasTimedEvent = false;
         foreach ($dayEntry->dayEvents as $event) {
             if ($event->isTimed()) {

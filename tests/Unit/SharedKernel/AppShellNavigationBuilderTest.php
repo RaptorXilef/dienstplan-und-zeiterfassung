@@ -17,6 +17,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
 use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigation;
 use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigationBuilder;
@@ -605,6 +606,11 @@ final class AppShellNavigationBuilderTest extends TestCase
             public function isSystemAdmin(): bool
             {
                 return in_array($this->role, [UserRole::SuperAdmin, UserRole::Admin], true);
+            }
+
+            public function getPreferredStartPage(): StartPagePreference
+            {
+                return StartPagePreference::RoleDefault;
             }
         };
     }

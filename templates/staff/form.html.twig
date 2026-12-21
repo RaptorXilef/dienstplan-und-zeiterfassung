@@ -353,6 +353,206 @@
             </fieldset>
 
             <fieldset class="automation-fieldset">
+                <legend>Arbeitszeit- / Gleitzeit-Modus (3-Stufen-Modell)</legend>
+
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="staff-flextime-mode">Gleitzeit-Modell</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Das Tages-Soll kommt immer aus den oben hinterlegten Vertragsstunden bzw. Vertragsphasen.
+                                <strong>Reine Gleitzeit</strong> plant keine festen Kita-Schichten und rechnet Stempelzeiten automatisch gegen das Tages-Soll ab (z. B. Leitung, Traeger, Buero, IT).
+                                <strong>Hybrid / Teil-Gleitzeit</strong> kombiniert feste Schichten mit 1-5 Gleitzeittagen (feste Wochentage oder optimal durch den Auto-Planer platziert).
+                                <em>Abgrenzung:</em> Ein <strong>Frei-Tag</strong> hat 00:00 h Soll, ein <strong>Gleitzeittag</strong> behaelt das volle Tages-Soll ohne Kita-Gruppenbesetzung.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="staff-flextime-mode" name="flextime_mode" data-flextime-mode-select>
+                                {% for ftMode in flextimeModes %}
+                                    <option value="{{ ftMode.value }}" {% if formValues.flextime_mode == ftMode.value %}selected{% endif %}>
+                                        {{ ftMode.label }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <datalist id="flextime-label-suggestions">
+                    {% for suggestion in flextimeLabelSuggestions %}
+                        <option value="{{ suggestion }}"></option>
+                    {% endfor %}
+                </datalist>
+
+                <div
+                    class="form-stack"
+                    data-flextime-hybrid-panel
+                    {% if formValues.flextime_mode != 'hybrid_flextime' %}hidden{% endif %}
+                >
+                    <p class="setting-effect">
+                        <strong>Gleitzeit-Bausteine (1-5 kombinierbare Regeln):</strong>
+                        Feste Wochentage werden immer exakt auf diesem Wochentag reserviert; flexible Regeln werden vom Auto-Planer auf die Tage mit der groessten Besetzungsreserve gelegt.
+                    </p>
+
+                    <div class="form-stack" data-flextime-rule-list>
+                        {% for idx, flexRule in formValues.flextime_rules %}
+                            <div class="card" data-flextime-rule-row>
+                                <input type="hidden" name="flextime_rules[{{ idx }}][id]" value="{{ flexRule.id }}">
+                                <div class="form-row">
+                                    <div class="form-field">
+                                        <label>Regel-Typ</label>
+                                        <select name="flextime_rules[{{ idx }}][type]" data-flextime-rule-type>
+                                            {% for ruleType in flextimeRuleTypes %}
+                                                <option value="{{ ruleType.value }}" {% if flexRule.type == ruleType.value %}selected{% endif %}>
+                                                    {{ ruleType.label }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="form-field">
+                                        <label>Bezeichnung / Taetigkeit</label>
+                                        <input
+                                            type="text"
+                                            name="flextime_rules[{{ idx }}][label]"
+                                            list="flextime-label-suggestions"
+                                            maxlength="60"
+                                            placeholder="z. B. Homeoffice, IT, Buero, MPA"
+                                            value="{{ flexRule.label }}"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="form-row"
+                                    data-flextime-fixed-fields
+                                    {% if flexRule.type != 'fixed_weekday' %}hidden{% endif %}
+                                >
+                                    <div class="form-field">
+                                        <label>Fester Wochentag</label>
+                                        <select name="flextime_rules[{{ idx }}][fixed_weekday]">
+                                            {% for dayNum, dayLabel in weekdays %}
+                                                <option value="{{ dayNum }}" {% if flexRule.fixed_weekday == ('' ~ dayNum) %}selected{% endif %}>
+                                                    {{ dayLabel }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div
+                                    class="form-row"
+                                    data-flextime-flexible-fields
+                                    {% if flexRule.type != 'flexible_choice' %}hidden{% endif %}
+                                >
+                                    <div class="form-field">
+                                        <label>Anzahl Tage pro Woche (1-4)</label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="4"
+                                            name="flextime_rules[{{ idx }}][days_per_week]"
+                                            value="{{ flexRule.days_per_week }}"
+                                        >
+                                    </div>
+                                    <div class="form-field">
+                                        <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
+                                        <div class="checkbox-grid">
+                                            {% for dayNum, dayLabel in weekdays %}
+                                                <label class="checkbox-field">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="flextime_rules[{{ idx }}][allowed_weekdays][]"
+                                                        value="{{ dayNum }}"
+                                                        {% if dayNum in flexRule.allowed_weekdays %}checked{% endif %}
+                                                    >
+                                                    <span>{{ dayLabel }}</span>
+                                                </label>
+                                            {% endfor %}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" data-add-flextime-rule>Gleitzeit-Baustein hinzufuegen</button>
+                    </div>
+
+                    <template data-flextime-rule-template>
+                        <div class="card" data-flextime-rule-row>
+                            <input type="hidden" name="flextime_rules[__INDEX__][id]" value="rule-__INDEX__">
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label>Regel-Typ</label>
+                                    <select name="flextime_rules[__INDEX__][type]" data-flextime-rule-type>
+                                        {% for ruleType in flextimeRuleTypes %}
+                                            <option value="{{ ruleType.value }}">{{ ruleType.label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                                <div class="form-field">
+                                    <label>Bezeichnung / Taetigkeit</label>
+                                    <input
+                                        type="text"
+                                        name="flextime_rules[__INDEX__][label]"
+                                        list="flextime-label-suggestions"
+                                        maxlength="60"
+                                        placeholder="z. B. Homeoffice, IT, Buero, MPA"
+                                        value=""
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="form-row" data-flextime-fixed-fields>
+                                <div class="form-field">
+                                    <label>Fester Wochentag</label>
+                                    <select name="flextime_rules[__INDEX__][fixed_weekday]">
+                                        {% for dayNum, dayLabel in weekdays %}
+                                            <option value="{{ dayNum }}" {% if dayNum == 3 %}selected{% endif %}>{{ dayLabel }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="form-row" data-flextime-flexible-fields hidden>
+                                <div class="form-field">
+                                    <label>Anzahl Tage pro Woche (1-4)</label>
+                                    <input type="number" min="1" max="4" name="flextime_rules[__INDEX__][days_per_week]" value="1">
+                                </div>
+                                <div class="form-field">
+                                    <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
+                                    <div class="checkbox-grid">
+                                        {% for dayNum, dayLabel in weekdays %}
+                                            <label class="checkbox-field">
+                                                <input
+                                                    type="checkbox"
+                                                    name="flextime_rules[__INDEX__][allowed_weekdays][]"
+                                                    value="{{ dayNum }}"
+                                                    {% if dayNum in [2, 3, 4] %}checked{% endif %}
+                                                >
+                                                <span>{{ dayLabel }}</span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </fieldset>
+
+            <fieldset class="automation-fieldset">
                 <legend>Flexible 3-/4-Tage-Woche &amp; Externe Arbeitstage (z. B. IT-Tag)</legend>
 
                 <label class="checkbox-field">

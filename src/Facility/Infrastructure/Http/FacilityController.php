@@ -11,6 +11,7 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\PostLoginStartPageResolverInterface;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\CreateFacility\CreateFacilityCommand;
@@ -57,6 +58,7 @@ final class FacilityController extends AbstractController
 {
     public function __construct(
         private readonly CurrentActorProviderInterface $actorProvider,
+        private readonly PostLoginStartPageResolverInterface $startPageResolver,
         private readonly FacilityRepositoryInterface $facilityRepository,
         private readonly CarrierRepositoryInterface $carrierRepository,
         private readonly FacilityTypeDirectoryInterface $facilityTypeDirectory,
@@ -79,15 +81,9 @@ final class FacilityController extends AbstractController
     public function home(): Response
     {
         $actor = $this->actorProvider->requireCurrentActor();
-        $assignedFacilityId = $actor->getFacilityId();
+        $target = $this->startPageResolver->resolve($actor);
 
-        if ($assignedFacilityId !== null) {
-            return $this->redirectToRoute('app_facility_dashboard', [
-                'facilityId' => $assignedFacilityId->toString(),
-            ]);
-        }
-
-        return $this->redirectToRoute('app_facility_index');
+        return $this->redirectToRoute($target->routeName, $target->routeParams);
     }
 
     #[Route('/facilities', name: 'app_facility_index', methods: ['GET'])]

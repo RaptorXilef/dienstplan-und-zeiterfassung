@@ -9,6 +9,7 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\FlextimeConfig;
 use App\SharedKernel\Domain\StaffId;
 use App\WorkspaceStorage\Infrastructure\Archive\StaffExtendedProfileCodec;
 use Doctrine\DBAL\Types\Types;
@@ -201,6 +202,7 @@ class StaffMemberEntity
                 'kitaRoles' => [],
                 'inactivePeriods' => [],
                 'qualifications' => [],
+                'flextimeConfig' => FlextimeConfig::fixedSchedule(),
             ];
 
         $birthDate = ($this->birthDate !== null && trim($this->birthDate) !== '')
@@ -240,6 +242,7 @@ class StaffMemberEntity
             kitaRoles: $extended['kitaRoles'],
             inactivePeriods: $extended['inactivePeriods'],
             qualifications: $extended['qualifications'],
+            flextimeConfig: $extended['flextimeConfig'],
         );
     }
 

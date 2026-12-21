@@ -20,12 +20,17 @@ Nicht alle Mitarbeitenden in Kita, Hort oder Schule besitzen eine dienstliche E-
 - An solche Adressen werden aus Datenschutz- und Sicherheitsgruenden **niemals E-Mails versendet**.
 - Falls du dein Passwort vergisst, wende dich direkt an deine Einrichtungsleitung oder Administration, die unter `/accounts` ein neues Startpasswort vergeben kann.
 
-### Intelligente Startseiten-Weiterleitung (`/`)
+### Intelligente Startseiten-Weiterleitung (`/`) & persoenliche Startseite nach dem Login
 
-Nach erfolgreicher Anmeldung leitet die Startseite `/` automatisch an den passenden Einstiegspunkt weiter:
+Nach erfolgreicher Anmeldung (Passwort-Login, Passkey-Login oder nach Abschluss von MFA) sowie beim Aufruf von `/` leitet die Anwendung automatisch an den passenden Einstiegspunkt weiter. Standardmaessig gilt fuer jede Rolle der **Rollen-Standard**:
 
-- **Einrichtungsleitung, Dienstplaner und Mitarbeitende** landen direkt auf dem Heute-Dashboard ihrer Einrichtung (`/facilities/{facilityId}/dashboard`).
-- **Superadmin, System-Admin und Traeger** gelangen auf die Einrichtungsuebersicht (`/facilities`).
+- **Superadmin (`ROLE_SUPER_ADMIN`) & System-Admin (`ROLE_ADMIN`):** Traeger-Verwaltung (`/carriers`).
+- **Traeger (`ROLE_CARRIER`):** Einrichtungsuebersicht (`/facilities`).
+- **Einrichtungsleitung (`ROLE_LEITUNG`):** Einrichtungs-Dashboard (`/facilities/{facilityId}/dashboard`; Fallback `/facilities`, falls keine Einrichtung zugeordnet ist).
+- **Dienstplaner (`ROLE_PLANER`):** Jahres-Freigabe-Uebersicht (`/facilities/{facilityId}/schedule/releases`; automatischer Fallback auf `/facilities/{facilityId}/dashboard`, falls `schedule.edit` fehlt).
+- **Mitarbeitende (`ROLE_MITARBEITER`):** Persoenliche Live-Stempeluhr (`/facilities/{facilityId}/time-tracking`), **sofern** die Stempeluhr fuer die Einrichtung aktiviert ist, eine Mitarbeiter-Verknuepfung (`linkedStaffId`) besteht und `time_tracking.clock_own` erteilt ist - andernfalls greift automatisch der sichere Fallback auf `/facilities/{facilityId}/dashboard` (**"Mein Tag"**).
+
+Ueber **Konto & Sicherheit (`/account/security`) -> Reiter "Profil & Kiosk-PIN" -> "Startseite nach dem Login"** kann jedes Konto statt des Rollen-Standards eine persoenliche Wunsch-Startseite aus den fuer das Konto aktuell zulaessigen Zielen speichern. Vor jeder Weiterleitung prueft das System live Rolle, wirksame Rechte, `linkedStaffId` und den Stempeluhr-Status der Einrichtung (Fail-Closed): Wird eine frueher gespeicherte Startseite spaeter unzulaessig (z. B. nach Deaktivierung der Stempeluhr oder Rechteaenderung), faellt die Weiterleitung lautlos und ohne `403`-Fehler auf den Rollen-Standard zurueck. Pflicht-MFA-Ersteinrichtungen (`/account/security`), MFA-Pruefungen (`/mfa/verify`) sowie Kiosk-PIN-Logins (`/kiosk/{facilityId}/punch`) werden dadurch niemals umgangen.
 
 ### Automatische Abmeldung bei Inaktivitaet
 
@@ -118,6 +123,9 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen ue
   - **Kiosk-PIN & gemerkte Geraete:**
     - Lege eine **4- bis 12-stellige Ziffern-PIN** fest, um dich am gemeinsam genutzten Einrichtungs-Tablet schnell zum Stempeln anzumelden (siehe [Kapitel 05 - Stempeluhr & Kiosk](05-stempeluhr-kiosk-und-antraege.md)).
     - Du kannst deine PIN hier jederzeit aendern oder vollstaendig loeschen.
+  - **Startseite nach dem Login (`POST /account/security/start-page`):**
+    - Waehle hier aus, welche Seite unmittelbar nach deinem Login (oder beim Aufruf von `/`) geoeffnet wird - entweder **Rollen-Standard** oder eine der fuer dein Konto aktuell berechtigten Zielseiten (z. B. `Traeger-Verwaltung`, `Einrichtungen`, `Einrichtungs-Dashboard / Mein Tag`, `Wochenplan`, `Freigabe-Uebersicht`, `Stempeluhr`, `Antraege & Freie Zeitraeume` oder `Berichte & Zeiterfassung`).
+    - Nicht berechtigte Ziele werden serverseitig gar nicht erst angeboten und bei manipulierten Anfragen abgewiesen. Aendern sich spaeter Rechte oder Einrichtungseinstellungen, greift beim naechsten Login automatisch wieder der Rollen-Standard (Zero-403-Garantie). Waehrend einer verpflichtenden MFA-Ersteinrichtung (`setupRequired = true`) bleibt diese Einstellung ausgeblendet.
 - **Benachrichtigungen (Persoenliche E-Mail-Einstellungen / Opt-In):**
   - Wenn deine Einrichtung/dein Traeger E-Mail-Versand nutzt und du eine reale E-Mail-Adresse hinterlegt hast, steuerst du hier granular, ueber welche Ereignisse du zusaetzlich zur In-App-Glocke per E-Mail informiert werden moechtest (z. B. Antragsentscheidungen, eigene Dienstplanaenderungen, Plan-Veroeffentlichung).
   - Ohne deine Zustimmung (Opt-In) bzw. bei fiktiven Traeger-Login-Adressen werden keine optionalen Benachrichtigungs-E-Mails versendet.

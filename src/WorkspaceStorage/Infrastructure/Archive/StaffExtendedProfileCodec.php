@@ -17,6 +17,7 @@ use App\Contracts\Workspace\NonFacilityDayMode;
 use App\Contracts\Workspace\NonFacilityDayRuleRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
+use App\SharedKernel\Domain\FlextimeConfig;
 
 final readonly class StaffExtendedProfileCodec
 {
@@ -77,6 +78,9 @@ final readonly class StaffExtendedProfileCodec
                 ],
                 $staff->inactivePeriods,
             ),
+            'flextime' => !$staff->flextimeConfig->isFixedSchedule()
+                ? $staff->flextimeConfig->toArray()
+                : null,
         ];
     }
 
@@ -90,7 +94,8 @@ final readonly class StaffExtendedProfileCodec
             || $staff->nonFacilityDayRule !== null
             || $staff->kitaRoles !== []
             || $staff->inactivePeriods !== []
-            || $staff->qualifications !== [];
+            || $staff->qualifications !== []
+            || !$staff->flextimeConfig->isFixedSchedule();
     }
 
     /**
@@ -106,6 +111,7 @@ final readonly class StaffExtendedProfileCodec
      *     kitaRoles: list<KitaRoleAssignmentRecord>,
      *     inactivePeriods: list<InactivePeriodRecord>,
      *     qualifications: list<StaffQualificationAssignmentRecord>,
+     *     flextimeConfig: FlextimeConfig,
      * }
      */
     public static function decodeExtendedProfile(array $raw): array
@@ -279,6 +285,20 @@ final readonly class StaffExtendedProfileCodec
             }
         }
 
+        $flextimeConfig = FlextimeConfig::fixedSchedule();
+        if (array_key_exists('flextime', $raw) && $raw['flextime'] !== null) {
+            if (!is_array($raw['flextime'])) {
+                throw new InvalidWorkspaceArchiveException('Feld "flextime" muss ein Objekt oder null sein.');
+            }
+            try {
+                /** @var array<string, mixed> $flextimeRaw */
+                $flextimeRaw = $raw['flextime'];
+                $flextimeConfig = FlextimeConfig::fromArray($flextimeRaw);
+            } catch (\InvalidArgumentException $exception) {
+                throw new InvalidWorkspaceArchiveException($exception->getMessage(), 0, $exception);
+            }
+        }
+
         return [
             'educationStatus' => $educationStatus,
             'educationSpecialization' => $educationSpecialization,
@@ -289,6 +309,7 @@ final readonly class StaffExtendedProfileCodec
             'kitaRoles' => $kitaRoles,
             'inactivePeriods' => $inactivePeriods,
             'qualifications' => $qualifications,
+            'flextimeConfig' => $flextimeConfig,
         ];
     }
 

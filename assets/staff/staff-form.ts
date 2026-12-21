@@ -189,4 +189,62 @@ export function initStaffForm(root: HTMLElement): void {
     '[data-add-inactive]',
     '[data-inactive-row]'
   );
+
+  // 3-tier flextime mode progressive disclosure & hybrid rule rows
+  const flextimeModeSelect = root.querySelector<HTMLSelectElement>('[data-flextime-mode-select]');
+  const flextimeHybridPanel = root.querySelector<HTMLElement>('[data-flextime-hybrid-panel]');
+  const flextimeRuleList = root.querySelector<HTMLElement>('[data-flextime-rule-list]');
+  const flextimeAddButton = root.querySelector<HTMLButtonElement>('[data-add-flextime-rule]');
+
+  const syncFlextimeRuleRow = (row: HTMLElement): void => {
+    const typeSelect = row.querySelector<HTMLSelectElement>('[data-flextime-rule-type]');
+    const fixedFields = row.querySelector<HTMLElement>('[data-flextime-fixed-fields]');
+    const flexibleFields = row.querySelector<HTMLElement>('[data-flextime-flexible-fields]');
+    if (!typeSelect || !fixedFields || !flexibleFields) {
+      return;
+    }
+    const isFixed = typeSelect.value === 'fixed_weekday';
+    fixedFields.hidden = !isFixed;
+    flexibleFields.hidden = isFixed;
+  };
+
+  const syncFlextimePanel = (): void => {
+    if (flextimeModeSelect && flextimeHybridPanel) {
+      flextimeHybridPanel.hidden = flextimeModeSelect.value !== 'hybrid_flextime';
+    }
+    if (flextimeRuleList) {
+      const rows = flextimeRuleList.querySelectorAll<HTMLElement>('[data-flextime-rule-row]');
+      for (const row of rows) {
+        syncFlextimeRuleRow(row);
+      }
+      if (flextimeAddButton) {
+        flextimeAddButton.disabled = rows.length >= 5;
+      }
+    }
+  };
+
+  wireDynamicList(
+    root,
+    '[data-flextime-rule-list]',
+    '[data-flextime-rule-template]',
+    '[data-add-flextime-rule]',
+    '[data-flextime-rule-row]',
+    syncFlextimePanel
+  );
+
+  if (flextimeModeSelect) {
+    flextimeModeSelect.addEventListener('change', syncFlextimePanel);
+  }
+  if (flextimeRuleList) {
+    flextimeRuleList.addEventListener('change', (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLSelectElement && target.matches('[data-flextime-rule-type]')) {
+        const row = target.closest<HTMLElement>('[data-flextime-rule-row]');
+        if (row) {
+          syncFlextimeRuleRow(row);
+        }
+      }
+    });
+  }
+  syncFlextimePanel();
 }

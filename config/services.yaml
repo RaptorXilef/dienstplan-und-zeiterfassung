@@ -19,6 +19,9 @@ services:
         exclude:
             - '../src/Kernel.php'
             - '../src/Contracts/Security/EncryptedField.php'
+            - '../src/Contracts/Security/PostLoginStartPageTarget.php'
+            - '../src/SharedKernel/Domain/FlextimeConfig.php'
+            - '../src/SharedKernel/Domain/FlextimeDayRule.php'
             - '../src/SharedKernel/Domain/ScheduleCodeCatalog.php'
             - '../src/SharedKernel/Domain/ScheduleCodeDefinition.php'
             - '../src/SharedKernel/Domain/Security/ExportPasswordResolution.php'
@@ -58,6 +61,7 @@ services:
     App\Contracts\Security\SecretEncryptorInterface: '@App\Identity\Infrastructure\Security\OpenSslSecretCipher'
     App\Contracts\Security\DatabaseFieldEncryptorInterface: '@App\Identity\Infrastructure\Security\DatabaseFieldEncryptor'
     App\Contracts\Security\SecurityAuditRecorderInterface: '@App\Identity\Application\Audit\SecurityAuditLogger'
+    App\Contracts\Security\PostLoginStartPageResolverInterface: '@App\Identity\Application\Security\PostLoginStartPageResolver'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\ReportingNotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'

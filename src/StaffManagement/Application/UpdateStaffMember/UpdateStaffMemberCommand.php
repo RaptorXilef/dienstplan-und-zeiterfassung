@@ -13,6 +13,7 @@ use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\FlextimeConfig;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class UpdateStaffMemberCommand
@@ -58,6 +59,7 @@ final readonly class UpdateStaffMemberCommand
         public array $inactivePeriods = [],
         public bool $preserveConfidentialFields = false,
         public array $qualifications = [],
+        public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
     ) {
     }
 }

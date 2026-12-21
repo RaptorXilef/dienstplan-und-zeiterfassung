@@ -88,6 +88,7 @@ final readonly class PreviewYearRolloverHandler
             snapshotsByYear: $resolvedSource['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
+            timeTrackingEnabled: $facility->timeTrackingEnabled,
         );
 
         /** @var list<YearRolloverStaffPreview> $previews */

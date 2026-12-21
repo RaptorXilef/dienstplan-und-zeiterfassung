@@ -77,6 +77,7 @@ final readonly class ExecuteYearRolloverHandler
             snapshotsByYear: $resolvedSource['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
+            timeTrackingEnabled: $facility->timeTrackingEnabled,
         );
 
         /** @var list<StaffMemberRecord> $nextYearStaff */

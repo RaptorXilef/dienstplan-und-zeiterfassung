@@ -7,11 +7,14 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
+use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
@@ -44,6 +47,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
         private LiveDayWorkSummaryCalculator $liveDaySummaryCalculator = new LiveDayWorkSummaryCalculator(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -68,9 +72,9 @@ final readonly class LoadEmployeeClockDashboardHandler
         $canViewOverview = $this->accessPolicy->canViewAll($query->actor, $facility);
 
         $linkedStaffId = $query->actor->getLinkedStaffId();
-        $linkedStaffMember = $linkedStaffId !== null
-            ? $this->resolveStaffMember($query->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear)
-            : null;
+        [$linkedStaffMember, $todayPublishedEntry] = $linkedStaffId !== null
+            ? $this->resolveStaffAndTodayEntry($query->facilityId, $linkedStaffId, $today, $facility->planningYear)
+            : [null, null];
         $linkedStaffDisplayName = $linkedStaffMember?->displayName;
         $activePeriod = $facility->annualSummaryCutoffDate->resolvePeriodForDate($today);
         $ownOvertimeCredits = [];
@@ -213,12 +217,31 @@ final readonly class LoadEmployeeClockDashboardHandler
             $todayIso,
         );
 
+        $isFlextimeDay = $linkedStaffMember !== null
+            && $this->employmentResolver->isFlextimeDayForEmployee($linkedStaffMember, $todayPublishedEntry, $today);
+        if ($isFlextimeDay) {
+            $plannedShift = null;
+        }
+
+        $flextimeDailyTargetMinutes = null;
+        $flextimeLabel = null;
+        if ($isFlextimeDay) {
+            $todayIsoWeek = IsoWeek::fromDate($today);
+            $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($linkedStaffMember, $todayIsoWeek->monday());
+            $todayDayOfWeek = (int) $today->format('N');
+            $flextimeDailyTargetMinutes = $resolvedWeek->dailyTargetNetMinutes[$todayDayOfWeek] ?? 0;
+            $flextimeLabel = $this->employmentResolver->resolveFlextimeLabelForDay($linkedStaffMember, $todayPublishedEntry, $today);
+        }
+
+        $isMinor = $linkedStaffMember !== null && $this->employmentResolver->isMinorOnDate($linkedStaffMember, $today);
+
         $checkInPrompt = null;
         if ($canCheckIn && $todayStatus === PunchSessionStatus::NotStarted && $plannedShift !== null) {
             $checkInPrompt = $this->choiceEvaluator->evaluateCheckIn(
                 plannedShift: $plannedShift,
                 physicalCheckIn: $now,
                 thresholdMinutes: $facility->punchDeviationPromptThresholdMinutes,
+                isFlextimeDay: $isFlextimeDay,
             );
         }
 
@@ -240,7 +263,8 @@ final readonly class LoadEmployeeClockDashboardHandler
                     previousStartChoice: $previousStartChoice,
                     thresholdMinutes: $facility->punchDeviationPromptThresholdMinutes,
                     stampedBreakMinutes: $rawBreakMinutes,
-                    isMinor: $linkedStaffMember !== null && $linkedStaffMember->isMinor,
+                    isMinor: $isMinor,
+                    isFlextimeDay: $isFlextimeDay,
                 );
             }
         }
@@ -248,8 +272,6 @@ final readonly class LoadEmployeeClockDashboardHandler
         $todayStatutoryBreakWarningMessage = ($todayEntity !== null && $todayEntity->isStatutoryBreakWarningTriggered())
             ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
             : null;
-
-        $isMinor = $linkedStaffMember !== null && $linkedStaffMember->isMinor;
 
         $linkedStaffAreaName = null;
         if ($linkedStaffMember?->areaId !== null) {
@@ -292,6 +314,9 @@ final readonly class LoadEmployeeClockDashboardHandler
             spontaneousOvertimeReason: $todayEntity?->getSpontaneousOvertimeReason() ?? $todayEntity?->getEarlyStartReason(),
             overrideStampedBreakMinutes: $overrideBreak,
             physicalState: $todayPhysicalPunchState,
+            isFlextimeDay: $isFlextimeDay,
+            flextimeDailyTargetNetMinutes: $flextimeDailyTargetMinutes,
+            flextimeLabel: $flextimeLabel,
         );
 
         $sameDayBillingBounds = $this->buildSameDayAdjustmentBounds(
@@ -421,27 +446,52 @@ final readonly class LoadEmployeeClockDashboardHandler
         );
     }
 
-    private function resolveStaffMember(
+    /**
+     * @return array{0: ?StaffMemberRecord, 1: ?DayEntryRecord}
+     */
+    private function resolveStaffAndTodayEntry(
         FacilityId $facilityId,
         StaffId $staffId,
-        int $currentYear,
+        \DateTimeImmutable $today,
         int $fallbackYear,
-    ): ?StaffMemberRecord {
-        $snapshot = $this->workspaceRepository->load($facilityId, $currentYear);
-        if ($snapshot === null && $fallbackYear !== $currentYear) {
+    ): array {
+        $isoWeek = IsoWeek::fromDate($today);
+        $snapshot = $this->workspaceRepository->load($facilityId, $isoWeek->year);
+        if ($snapshot === null && $fallbackYear !== $isoWeek->year) {
             $snapshot = $this->workspaceRepository->load($facilityId, $fallbackYear);
         }
 
         if ($snapshot === null) {
-            return null;
+            return [null, null];
         }
 
+        $staffMember = null;
         foreach ($snapshot->staffMembers as $member) {
             if ($member->id->equals($staffId)) {
-                return $member;
+                $staffMember = $member;
+                break;
             }
         }
 
-        return null;
+        $todayEntry = null;
+        $todayDayOfWeek = (int) $today->format('N');
+        foreach ($snapshot->weeks as $week) {
+            if ($week->weekNumber !== $isoWeek->week) {
+                continue;
+            }
+            $published = $week->publishedAsWeekRecord();
+            if ($published === null) {
+                break;
+            }
+            foreach ($published->employeeRows as $row) {
+                if ($row->staffId->equals($staffId)) {
+                    $todayEntry = $row->days[$todayDayOfWeek] ?? null;
+                    break;
+                }
+            }
+            break;
+        }
+
+        return [$staffMember, $todayEntry];
     }
 }

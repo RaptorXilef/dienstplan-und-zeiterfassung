@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -214,7 +215,7 @@ final readonly class ClockActionHandler
             breaks: $newPhysicalState->breaks,
         );
 
-        $isMinor = $this->resolveIsMinor($command->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear);
+        $isMinor = $this->resolveIsMinor($command->facilityId, $linkedStaffId, $today, $facility->planningYear);
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
         $effectiveOvertimeReason = $spontaneousReason ?? $earlyStartReason;
 
@@ -251,9 +252,10 @@ final readonly class ClockActionHandler
     private function resolveIsMinor(
         FacilityId $facilityId,
         StaffId $staffId,
-        int $workYear,
+        \DateTimeImmutable $today,
         int $fallbackYear,
     ): bool {
+        $workYear = (int) $today->format('Y');
         $snapshot = $this->workspaceRepository->load($facilityId, $workYear);
         if ($snapshot === null && $fallbackYear !== $workYear) {
             $snapshot = $this->workspaceRepository->load($facilityId, $fallbackYear);
@@ -263,9 +265,10 @@ final readonly class ClockActionHandler
             return false;
         }
 
+        $resolver = new StaffEmploymentResolver();
         foreach ($snapshot->staffMembers as $member) {
             if ($member->id->equals($staffId)) {
-                return $member->isMinor;
+                return $resolver->isMinorOnDate($member, $today);
             }
         }
 

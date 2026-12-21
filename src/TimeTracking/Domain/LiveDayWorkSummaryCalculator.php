@@ -31,11 +31,17 @@ final readonly class LiveDayWorkSummaryCalculator
         ?string $spontaneousOvertimeReason = null,
         ?int $overrideStampedBreakMinutes = null,
         ?PunchState $physicalState = null,
+        bool $isFlextimeDay = false,
+        ?int $flextimeDailyTargetNetMinutes = null,
+        ?string $flextimeLabel = null,
     ): LiveDayWorkSummary {
         [$plannedWindowLabel, $plannedTargetNetMinutes, $plannedGrossMinutes] = $this->resolvePlannedShiftMetrics(
             $plannedShift,
             $isMinor,
             $breakMode,
+            $isFlextimeDay,
+            $flextimeDailyTargetNetMinutes,
+            $flextimeLabel,
         );
 
         $isLiveProjection = $state->status === PunchSessionStatus::Working
@@ -133,8 +139,22 @@ final readonly class LiveDayWorkSummaryCalculator
         ?PlannedShiftForDay $plannedShift,
         bool $isMinor,
         BreakCalculationMode $breakMode,
+        bool $isFlextimeDay = false,
+        ?int $flextimeDailyTargetNetMinutes = null,
+        ?string $flextimeLabel = null,
     ): array {
         if ($plannedShift === null) {
+            if ($isFlextimeDay) {
+                $targetMinutes = max(0, $flextimeDailyTargetNetMinutes ?? 0);
+                $formattedTarget = sprintf('%02d:%02d', intdiv($targetMinutes, 60), $targetMinutes % 60);
+                $trimmedLabel = $flextimeLabel !== null ? trim($flextimeLabel) : '';
+                $label = ($trimmedLabel !== '' && mb_strtolower($trimmedLabel) !== 'gleitzeit')
+                    ? sprintf('Gleitzeit - %s (Soll: %s)', $trimmedLabel, $formattedTarget)
+                    : sprintf('Tages-Soll (Gleitzeit): %s', $formattedTarget);
+
+                return [$label, $targetMinutes, null];
+            }
+
             return [self::NO_PLANNED_SHIFT_LABEL, 0, null];
         }
 

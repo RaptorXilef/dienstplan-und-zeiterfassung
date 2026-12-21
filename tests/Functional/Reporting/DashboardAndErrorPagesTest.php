@@ -71,7 +71,7 @@ final class DashboardAndErrorPagesTest extends DatabaseWebTestCase
         );
         $this->loginUserWithMfa($admin);
         $this->client->request('GET', '/');
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/carriers');
 
         $carrierUser = $this->createUser(
             email: 'carrier-redirect@example.test',

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Contracts\Workspace;
 
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FlextimeConfig;
 use App\SharedKernel\Domain\StaffId;
 
 final readonly class StaffMemberRecord
@@ -89,6 +90,7 @@ final readonly class StaffMemberRecord
         array $kitaRoles = [],
         array $inactivePeriods = [],
         array $qualifications = [],
+        public FlextimeConfig $flextimeConfig = new FlextimeConfig(),
     ) {
         $trimmedName = trim($displayName);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -177,6 +179,14 @@ final readonly class StaffMemberRecord
 
         $sortedInactive = $inactivePeriods;
         usort($sortedInactive, static fn (InactivePeriodRecord $a, InactivePeriodRecord $b): int => $a->fromDate <=> $b->fromDate);
+
+        $maxContractWorkDays = $weeklyWorkDays;
+        foreach ($sortedPhases as $phase) {
+            if ($phase->weeklyWorkDays > $maxContractWorkDays) {
+                $maxContractWorkDays = $phase->weeklyWorkDays;
+            }
+        }
+        $flextimeConfig->assertFitsWeeklyWorkDays($maxContractWorkDays);
 
         $this->displayName = $trimmedName;
         $this->personnelNumber = $trimmedPersonnelNumber;
@@ -307,6 +317,7 @@ final readonly class StaffMemberRecord
             kitaRoles: $this->kitaRoles,
             inactivePeriods: $this->inactivePeriods,
             qualifications: $this->qualifications,
+            flextimeConfig: $this->flextimeConfig,
         );
     }
 
@@ -345,6 +356,7 @@ final readonly class StaffMemberRecord
             kitaRoles: $this->kitaRoles,
             inactivePeriods: $this->inactivePeriods,
             qualifications: $this->qualifications,
+            flextimeConfig: $this->flextimeConfig,
         );
     }
 
@@ -388,6 +400,7 @@ final readonly class StaffMemberRecord
             kitaRoles: $this->kitaRoles,
             inactivePeriods: $this->inactivePeriods,
             qualifications: $this->qualifications,
+            flextimeConfig: $this->flextimeConfig,
         );
     }
 

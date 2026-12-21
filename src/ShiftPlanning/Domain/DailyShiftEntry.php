@@ -33,6 +33,7 @@ final readonly class DailyShiftEntry
         public ?Minutes $customDailyTarget = null,
         public array $additionalBlocks = [],
         public array $actualAdditionalBlocks = [],
+        public bool $isFlextimeDay = false,
     ) {
         if (!is_finite($manualOvertimeCorrectionDecimalHours)) {
             throw new \InvalidArgumentException('Manual overtime correction decimal hours must be finite.');

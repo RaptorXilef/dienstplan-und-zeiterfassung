@@ -151,6 +151,7 @@ final readonly class BuildEmployeeTimesheetHandler
             useTrackedTime: $useTrackedTime,
             publishedOnly: $publishedOnly,
             scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
+            timeTrackingEnabled: $facility->timeTrackingEnabled,
         );
 
         $employee = $projection->findEmployee($query->staffId);

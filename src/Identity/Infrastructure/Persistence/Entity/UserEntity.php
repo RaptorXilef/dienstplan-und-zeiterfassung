@@ -17,6 +17,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -133,6 +134,9 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
      */
     #[ORM\Column(name: 'mail_preferences_json', type: Types::JSON, nullable: true)]
     private ?array $mailPreferencesJson = null;
+
+    #[ORM\Column(name: 'preferred_start_page', type: Types::STRING, length: 64, nullable: true)]
+    private ?string $preferredStartPage = null;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -825,6 +829,19 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->clearKioskPin();
         $this->setAvatarFilename(null);
         $this->mailPreferencesJson = null;
+        $this->preferredStartPage = null;
+    }
+
+    public function getPreferredStartPage(): StartPagePreference
+    {
+        return StartPagePreference::fromNullableString($this->preferredStartPage);
+    }
+
+    public function setPreferredStartPage(StartPagePreference $preference): void
+    {
+        $this->preferredStartPage = $preference === StartPagePreference::RoleDefault
+            ? null
+            : $preference->value;
     }
 
     private static function normalizeDeactivationReason(?string $reason): ?string

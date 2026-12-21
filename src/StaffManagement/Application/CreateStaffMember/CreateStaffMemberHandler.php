@@ -86,6 +86,7 @@ final readonly class CreateStaffMemberHandler
             kitaRoles: $command->kitaRoles,
             inactivePeriods: $command->inactivePeriods,
             qualifications: $command->qualifications,
+            flextimeConfig: $command->flextimeConfig,
         );
 
         $staffMembers = $snapshot->staffMembers;

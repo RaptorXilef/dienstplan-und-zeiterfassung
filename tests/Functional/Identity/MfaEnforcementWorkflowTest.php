@@ -195,7 +195,7 @@ final class MfaEnforcementWorkflowTest extends DatabaseWebTestCase
         ]));
         self::assertResponseRedirects('/');
         $this->client->followRedirect();
-        self::assertResponseRedirects('/facilities');
+        self::assertResponseRedirects('/carriers');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 

@@ -718,6 +718,57 @@
                             </form>
                         {% endif %}
                     </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
+                                <h2>Startseite nach dem Login</h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Legt fest, welche Seite unmittelbar nach Ihrer Anmeldung (oder beim Aufruf von <code>/</code>) geoeffnet wird. Falls eine gewaehlte Seite spaeter durch Rollen- oder Rechteaenderungen nicht mehr zulaessig ist, greift automatisch wieder Ihr Rollen-Standard (<strong>{{ defaultStartPage.label }}</strong>).
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                <span class="badge badge-info">
+                                    Aktiv: {{ effectiveStartPage.label }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <form method="post" action="{{ path('identity_security_start_page_save') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_start_page_save') }}">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="security-preferred-start-page">Persoenliche Startseite</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Es werden ausschliesslich Ziele angeboten, fuer die Ihr Konto aktuell berechtigt ist. Kiosk-PIN-Logins und MFA-Pflichtpruefungen bleiben davon unberuehrt.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <select id="security-preferred-start-page" name="preferred_start_page">
+                                            {% for option in availableStartPages %}
+                                                <option
+                                                    value="{{ option.value }}"
+                                                    {% if startPagePreference.value == option.value %}selected{% endif %}
+                                                >
+                                                    {% if option.value == 'role_default' %}
+                                                        {{ option.label }} ({{ defaultStartPage.label }})
+                                                    {% else %}
+                                                        {{ option.label }}
+                                                    {% endif %}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Startseite speichern</button>
+                            </div>
+                        </form>
+                    </section>
                 </section>
 
                 <section

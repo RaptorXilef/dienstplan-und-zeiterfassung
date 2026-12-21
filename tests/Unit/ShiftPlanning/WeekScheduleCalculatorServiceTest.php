@@ -29,6 +29,7 @@ use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
+use App\SharedKernel\Domain\StartPagePreference;
 use App\SharedKernel\Domain\UserId;
 use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
 use PHPUnit\Framework\TestCase;
@@ -396,6 +397,11 @@ final class WeekScheduleCalculatorServiceTest extends TestCase
             public function isSystemAdmin(): bool
             {
                 return $this->role->isGlobal();
+            }
+
+            public function getPreferredStartPage(): StartPagePreference
+            {
+                return StartPagePreference::RoleDefault;
             }
         };
     }

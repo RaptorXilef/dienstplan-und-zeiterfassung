@@ -82,6 +82,7 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
                 useTrackedTime: $useTrackedTime,
                 publishedOnly: false,
                 scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates),
+                timeTrackingEnabled: $facility->timeTrackingEnabled,
             );
 
             $employees = [];

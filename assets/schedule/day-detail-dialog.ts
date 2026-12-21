@@ -70,6 +70,8 @@ export class DayDetailDialogController {
   private readonly additionalBlocksListEl: HTMLElement | null;
   private readonly additionalBlockAddBtn: HTMLButtonElement | null;
   private readonly dayNoteInput: HTMLInputElement;
+  private readonly isFlextimeDayCheckbox: HTMLInputElement | null;
+  private readonly flextimeLabelInput: HTMLInputElement | null;
   private readonly noteAppendSelect: HTMLSelectElement | null;
   private readonly noteAppendBtn: HTMLButtonElement | null;
   private readonly noteQuickPills: HTMLButtonElement[];
@@ -150,6 +152,8 @@ export class DayDetailDialogController {
     this.additionalBlocksListEl = dialog.querySelector<HTMLElement>('[data-additional-blocks-list]');
     this.additionalBlockAddBtn = dialog.querySelector<HTMLButtonElement>('[data-additional-block-add]');
     this.dayNoteInput = dayNoteInput;
+    this.isFlextimeDayCheckbox = dialog.querySelector<HTMLInputElement>('[data-dialog-field="isFlextimeDay"]');
+    this.flextimeLabelInput = dialog.querySelector<HTMLInputElement>('[data-dialog-field="flextimeLabel"]');
     this.noteAppendSelect = dialog.querySelector<HTMLSelectElement>('[data-note-append-select]');
     this.noteAppendBtn = dialog.querySelector<HTMLButtonElement>('[data-note-append-btn]');
     this.noteQuickPills = Array.from(dialog.querySelectorAll<HTMLButtonElement>('[data-note-quick-pill]'));
@@ -208,6 +212,12 @@ export class DayDetailDialogController {
     this.renderAdditionalBlocks();
 
     this.dayNoteInput.value = context.state.dayNote;
+    if (this.isFlextimeDayCheckbox) {
+      this.isFlextimeDayCheckbox.checked = context.state.isFlextimeDay;
+    }
+    if (this.flextimeLabelInput) {
+      this.flextimeLabelInput.value = context.state.flextimeLabel;
+    }
     this.populateNoteAppendOptions(context.scheduleCodeOptions ?? [], context.keywordGroups, context.suggestedNotes);
 
     this.manualBreakInput.value = String(context.state.manualBreakCorrectionMinutes);
@@ -961,6 +971,12 @@ export class DayDetailDialogController {
     }
 
     const actualCorrectionReason = (this.actualReasonInput?.value ?? '').trim();
+    const isFlextimeDay = this.isFlextimeDayCheckbox?.checked ?? context.state.isFlextimeDay;
+    const flextimeLabel = isFlextimeDay ? (this.flextimeLabelInput?.value ?? '').trim() : '';
+    if (flextimeLabel.includes('|')) {
+      this.showError('Die Gleitzeit-Bezeichnung darf das Zeichen "|" nicht enthalten.');
+      return;
+    }
 
     this.clearError();
     this.dialog.close();
@@ -986,6 +1002,8 @@ export class DayDetailDialogController {
         actualBreakCorrectionMinutes: actualBlock1Start !== '' ? actualBreakCorrectionMinutes : null,
         actualCorrectionReason: actualBlock1Start !== '' ? actualCorrectionReason : '',
         dayEvents: this.workingEvents.map((ev) => ({ ...ev })),
+        isFlextimeDay,
+        flextimeLabel,
       },
       weeklyWorkDaysOverride
     );

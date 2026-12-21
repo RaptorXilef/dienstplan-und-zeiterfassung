@@ -8,6 +8,7 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\FictionalEmailCheckerInterface;
 use App\Contracts\Notifications\UserMailPreferences;
+use App\Contracts\Security\PostLoginStartPageResolverInterface;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailCommand;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailHandler;
 use App\Identity\Application\AccountSelfService\ChangeOwnPasswordCommand;
@@ -31,6 +32,7 @@ use App\Identity\Infrastructure\Security\MfaSessionState;
 use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\StartPagePreference;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
@@ -74,6 +76,7 @@ final class AccountSecurityController extends AbstractController
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly CarrierDirectoryInterface $carrierDirectory,
         private readonly FictionalEmailCheckerInterface $fictionalEmailChecker,
+        private readonly PostLoginStartPageResolverInterface $startPageResolver,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
         private readonly KioskPinPolicy $kioskPinPolicy = new KioskPinPolicy(),
     ) {
@@ -124,6 +127,10 @@ final class AccountSecurityController extends AbstractController
             'hasAvatar' => $user->hasAvatar() && $this->avatarStorage->resolvePath($user->getAvatarFilename()) !== null,
             'mailPreferences' => $user->getMailPreferences(),
             'isFictionalLoginEmail' => $isFictionalLoginEmail,
+            'startPagePreference' => $user->getPreferredStartPage(),
+            'availableStartPages' => $this->startPageResolver->availablePreferencesFor($user),
+            'defaultStartPage' => $this->startPageResolver->resolveDefault($user)->resolvedPreference,
+            'effectiveStartPage' => $this->startPageResolver->resolve($user)->resolvedPreference,
         ]);
     }
 
@@ -611,6 +618,39 @@ final class AccountSecurityController extends AbstractController
         );
 
         $this->addFlash('success', 'Ihre persoenlichen E-Mail-Benachrichtigungen wurden gespeichert.');
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/start-page', name: 'identity_security_start_page_save', methods: ['POST'])]
+    public function updateStartPage(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_start_page_save', $request->request->getString('_token'));
+
+        $rawPreference = trim($request->request->getString('preferred_start_page', StartPagePreference::RoleDefault->value));
+        $preference = StartPagePreference::tryFrom($rawPreference);
+        if ($preference === null || !$this->startPageResolver->isPreferenceAllowed($user, $preference)) {
+            $this->addFlash('error', 'Die gewaehlte Startseite ist fuer Ihr Benutzerkonto derzeit nicht zulaessig.');
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $user->setPreferredStartPage($preference);
+        $this->userRepository->save($user);
+        $this->refreshSecuritySession($user, $request);
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::StartPagePreferenceUpdated,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'preferred_start_page' => $preference->value,
+            ],
+        );
+
+        $this->addFlash('success', sprintf('Ihre Startseite nach dem Login wurde auf "%s" gespeichert.', $preference->label()));
 
         return $this->redirectToRoute('identity_security_index');
     }

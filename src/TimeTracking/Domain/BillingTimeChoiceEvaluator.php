@@ -15,8 +15,9 @@ final readonly class BillingTimeChoiceEvaluator
         ?PlannedShiftForDay $plannedShift,
         \DateTimeImmutable $physicalCheckIn,
         int $thresholdMinutes,
+        bool $isFlextimeDay = false,
     ): ?CheckInBillingPrompt {
-        if ($plannedShift === null) {
+        if ($isFlextimeDay || $plannedShift === null) {
             return null;
         }
 
@@ -58,8 +59,9 @@ final readonly class BillingTimeChoiceEvaluator
         int $thresholdMinutes,
         int $stampedBreakMinutes = 0,
         bool $isMinor = false,
+        bool $isFlextimeDay = false,
     ): ?CheckOutBillingPrompt {
-        if ($plannedShift === null) {
+        if ($isFlextimeDay || $plannedShift === null) {
             return null;
         }
 
