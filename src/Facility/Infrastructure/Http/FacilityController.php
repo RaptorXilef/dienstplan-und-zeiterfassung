@@ -258,7 +258,6 @@ final class FacilityController extends AbstractController
             'areas' => $facility->getAreas(),
             'facilityTypes' => $this->facilityTypeDirectory->listAll(),
             'breakModes' => BreakCalculationSetting::cases(),
-            'overtimeCalculationSources' => OvertimeCalculationSource::cases(),
             'builtInEducationStatuses' => EducationStatus::cases(),
             'builtInKitaRoles' => KitaAdditionalRole::cases(),
             'customQualifications' => $facility->getCustomQualifications(),
@@ -309,18 +308,10 @@ final class FacilityController extends AbstractController
             }
         }
 
-        $rawOvertimeSource = $request->request->getString(
-            'overtime_calculation_source',
-            $facility?->getOvertimeCalculationSource()->value ?? OvertimeCalculationSource::TrackedTime->value,
-        );
-        $overtimeCalculationSource = OvertimeCalculationSource::tryFrom($rawOvertimeSource);
-        if ($overtimeCalculationSource === null) {
-            $this->addFlash('error', 'Ungueltige Quelle fuer die Ueberstundenberechnung.');
-
-            return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
-        }
-
         $timeTrackingEnabled = $request->request->getBoolean('time_tracking_enabled', false);
+        $overtimeCalculationSource = $timeTrackingEnabled
+            ? OvertimeCalculationSource::TrackedTime
+            : OvertimeCalculationSource::Schedule;
         $autoApproveHourlyOvertimeReduction = $request->request->getBoolean('auto_approve_hourly_overtime_reduction', false);
         $employeesCanViewTeamSchedule = $request->request->has('employees_can_view_team_schedule_present') || $request->request->has('employees_can_view_team_schedule')
             ? $request->request->getBoolean('employees_can_view_team_schedule', false)

@@ -503,28 +503,27 @@
 
                             <div class="setting-row">
                                 <div class="setting-row-meta">
-                                    <div class="setting-row-title">
-                                        <label for="settings-overtime-source" class="label-with-tip">
-                                            <span>Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
-                                                id: 'settings-overtime-source',
-                                                label: 'Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
-                                                text: 'Standard bei aktiver Stempeluhr: "Gestempelte Ist-Zeiten (Stempeluhr)" nutzt reale Stempelzeiten fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden. "Geplante Dienstzeiten (Dienstplan)" rechnet weiter rein auf Basis des Dienstplans (inkl. Ist-Korrekturen). Bei deaktivierter Stempeluhr gilt immer der Dienstplan.'
-                                            } only %}
-                                        </label>
+                                    <div class="setting-row-title label-with-tip">
+                                        <span>Automatische Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden</span>
+                                        {% include '_partials/_info_tip.html.twig' with {
+                                            id: 'settings-overtime-source',
+                                            label: 'Automatische Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
+                                            text: 'Bei aktiver Live-Stempeluhr sind echte gestempelte Arbeits- und Pausenzeiten automatisch verbindlich fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden (inkl. HO-, Fobi-, IT- und MPA-Tage mit Stempelung; unbestempelte Arbeits- und Abwesenheitstage folgen den automatischen Fallback-Regeln). Ist die Stempeluhr deaktiviert, gelten die geplanten Dienstzeiten inklusive manueller Ist-Korrekturen.'
+                                        } only %}
                                     </div>
                                     <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Entscheidet, ob Monats-Stundenzettel, Jahresuebersicht und Ueberstundensalden aus gestempelten Ist-Zeiten oder geplanten Dienstzeiten berechnet werden.
+                                        <strong>Automatische Regel:</strong>
+                                        {% if facility.timeTrackingEnabled %}
+                                            Stempeluhr aktiv - echte Stempelzeiten sind verbindlich.
+                                        {% else %}
+                                            Stempeluhr inaktiv - geplante Dienstzeiten (inkl. Ist-Korrekturen) gelten.
+                                        {% endif %}
                                     </p>
                                 </div>
                                 <div class="setting-row-control">
-                                    <select id="settings-overtime-source" name="overtime_calculation_source">
-                                        {% for source in overtimeCalculationSources %}
-                                            <option value="{{ source.value }}" {% if facility.overtimeCalculationSource == source %}selected{% endif %}>
-                                                {{ source.label }}
-                                            </option>
-                                        {% endfor %}
-                                    </select>
+                                    <span class="badge {% if facility.timeTrackingEnabled %}badge-success-soft{% else %}badge-muted{% endif %}">
+                                        {{ facility.timeTrackingEnabled ? 'Gestempelte Ist-Zeiten (automatisch)' : 'Geplante Dienstzeiten (automatisch)' }}
+                                    </span>
                                 </div>
                             </div>
 

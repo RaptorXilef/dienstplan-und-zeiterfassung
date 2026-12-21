@@ -1,0 +1,14 @@
+{% if bulk.timesheets is empty %}
+    <div class="pdf-notice-box">
+        Fuer {{ bulk.monthName }} {{ bulk.year }} wurden in {{ bulk.facilityName }}{% if bulk.selectedAreaName %} (Bereich: {{ bulk.selectedAreaName }}){% endif %} keine aktiven Mitarbeitenden gefunden.
+    </div>
+{% else %}
+    {% for timesheet in bulk.timesheets %}
+        <div class="{{ not loop.last ? 'pdf-page-break' : '' }}">
+            {% include 'reporting/pdf/_timesheet_sheet.html.twig' with {
+                timesheet: timesheet,
+                generatedAt: generatedAt
+            } only %}
+        </div>
+    {% endfor %}
+{% endif %}

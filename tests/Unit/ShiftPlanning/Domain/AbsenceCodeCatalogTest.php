@@ -178,4 +178,46 @@ final class AbsenceCodeCatalogTest extends TestCase
         self::assertSame(AbsenceCategory::FullPaid, $this->catalog->classify('Schule | Urlaub'));
         self::assertFalse($this->catalog->reducesWeeklyWorkDays('Schule | Urlaub'));
     }
+
+    public function testTrueFullDayAbsenceAndWorkLikeHelpersDistinguishAbsencesFromWorkCodes(): void
+    {
+        // Work-like codes MUST allow tracked punches to take precedence
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('HO'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('Homeoffice'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('Fobi'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('Fortbildung'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('Team-Fortbildung'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('BS'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('IT | HO'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('MPA | Fobi'));
+        self::assertFalse($this->catalog->isTrueFullDayAbsence('U 0,5'));
+
+        // Genuine full-day absences block tracked override
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('U'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('Urlaub'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('K'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('KK'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('KA'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('KO'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('AZV'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('RT'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('BU'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('Feiertag'));
+        self::assertTrue($this->catalog->isTrueFullDayAbsence('U | HO'));
+
+        // Work-like info notes (IT, MPA)
+        self::assertTrue($this->catalog->isWorkLikeInfoNote('IT'));
+        self::assertTrue($this->catalog->isWorkLikeInfoNote('MPA'));
+        self::assertTrue($this->catalog->isWorkLikeInfoNote('IT | Vorbereitung'));
+        self::assertFalse($this->catalog->isWorkLikeInfoNote('DB'));
+
+        // Leave / holiday tint helper
+        self::assertTrue($this->catalog->isLeaveOrHolidayNote('U'));
+        self::assertTrue($this->catalog->isLeaveOrHolidayNote('AZV'));
+        self::assertTrue($this->catalog->isLeaveOrHolidayNote('RT'));
+        self::assertTrue($this->catalog->isLeaveOrHolidayNote('BU'));
+        self::assertTrue($this->catalog->isLeaveOrHolidayNote('Feiertag'));
+        self::assertFalse($this->catalog->isLeaveOrHolidayNote('K'));
+        self::assertFalse($this->catalog->isLeaveOrHolidayNote('HO'));
+    }
 }

@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityType;
-use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -182,8 +181,7 @@ final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
         $clock->setNow(new \DateTimeImmutable('2026-05-11 08:00:00', new \DateTimeZone('Europe/Berlin')));
 
         $facility = $this->createFacility('Kita Gleitzeit E2E', planningYear: 2026);
-        // Deliberately use OvertimeCalculationSource::Schedule + timeTrackingEnabled = true
-        // to prove flextime days automatically bill tracked time!
+        // With timeTrackingEnabled = true, tracked punches automatically drive billing.
         $facility->updateSettings(
             name: $facility->getName(),
             type: FacilityType::Kita,
@@ -191,7 +189,6 @@ final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
             breakCalculationMode: BreakCalculationSetting::MinuteExact->value,
             defaultViewDetailLevel: 3,
             timeTrackingEnabled: true,
-            overtimeCalculationSource: OvertimeCalculationSource::Schedule,
         );
         $this->entityManager->flush();
 

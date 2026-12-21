@@ -205,6 +205,45 @@ final readonly class AbsenceCodeCatalog
         'fehlt unentschuldigt' => true,
     ];
 
+    /**
+     * Genuine full-day absences that block tracked-time override (unlike work-like codes HO, Fobi, BS).
+     *
+     * @var array<string, true>
+     */
+    private const array TRUE_FULL_DAY_ABSENCE_NOTES = [
+        'ae' => true,
+        'azv' => true,
+        'bildungsurlaub' => true,
+        'bu' => true,
+        'feiertag' => true,
+        'ka' => true,
+        'karenztag' => true,
+        'ko' => true,
+        'krank ohne attest' => true,
+        'kindkrank' => true,
+        'kk' => true,
+        'krank kind' => true,
+        'krank' => true,
+        'k' => true,
+        'krank mit attest' => true,
+        'regenerationstag' => true,
+        'rt' => true,
+        'urlaub' => true,
+        'u' => true,
+    ];
+
+    /**
+     * Work-like info tokens that count as a full contractual workday when unstamped (no shift blocks),
+     * while regular worked/stamped hours take precedence whenever present.
+     *
+     * @var array<string, true>
+     */
+    private const array WORK_LIKE_INFO_NOTES = [
+        'it' => true,
+        'mpa' => true,
+        'mittelbare paed. arbeit' => true,
+    ];
+
     /** @var list<string> */
     private const array SUGGESTED_NOTES = [
         'Urlaub',
@@ -589,6 +628,69 @@ final readonly class AbsenceCodeCatalog
                 AnnualCounterType::Karenztag => true,
                 default => false,
             }) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isTrueFullDayAbsence(?string $note): bool
+    {
+        foreach ($this->splitTokens($note) as $token) {
+            $customDef = $this->customCatalog?->matchCustomToken($token);
+            if ($customDef !== null) {
+                if (
+                    $customDef->effect === ScheduleCodeEffect::PaidNeutralDay
+                    && (
+                        $customDef->counter->isRollingAccount()
+                        || $customDef->counter->isAnnualCounter()
+                        || $customDef->isSensitive
+                    )
+                ) {
+                    return true;
+                }
+                continue;
+            }
+
+            $normalized = $this->normalize($token);
+            if (isset(self::TRUE_FULL_DAY_ABSENCE_NOTES[$normalized])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isWorkLikeInfoNote(?string $note): bool
+    {
+        foreach ($this->splitTokens($note) as $token) {
+            $customDef = $this->customCatalog?->matchCustomToken($token);
+            if ($customDef !== null) {
+                continue;
+            }
+
+            $normalized = $this->normalize($token);
+            if (isset(self::WORK_LIKE_INFO_NOTES[$normalized])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isLeaveOrHolidayNote(?string $note): bool
+    {
+        if ($this->rollingAccountType($note) !== null) {
+            return true;
+        }
+
+        if ($this->annualCounterType($note) === AnnualCounterType::Bildungsurlaub) {
+            return true;
+        }
+
+        foreach ($this->splitTokens($note) as $token) {
+            if ($this->normalize($token) === 'feiertag') {
                 return true;
             }
         }

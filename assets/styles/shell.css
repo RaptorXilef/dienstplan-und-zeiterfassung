@@ -124,10 +124,6 @@
     white-space: nowrap;
   }
 
-  .app-sidebar-mobile-close {
-    display: none;
-  }
-
   .app-sidebar-nav {
     flex: 1 1 auto;
     overflow-y: auto;
@@ -382,7 +378,8 @@
     }
   }
 
-  .app-mobile-drawer-btn {
+  .app-mobile-drawer-btn,
+  .app-sidebar-mobile-close {
     display: none;
   }
 

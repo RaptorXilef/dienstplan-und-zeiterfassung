@@ -1,0 +1,337 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Sammel-Zeiterfassung {{ bulk.monthName }} {{ bulk.year }} - {{ bulk.facilityName }}{% endblock %}
+
+{% block body %}
+    <div class="report-page report-print-portrait">
+        <section class="page-header no-print">
+            <div>
+                <h1>Sammel-Zeiterfassung: {{ bulk.monthName }} {{ bulk.year }}</h1>
+                <p class="text-muted">
+                    {{ bulk.facilityName }}
+                    {% if bulk.selectedAreaName %}
+                        - Bereich: {{ bulk.selectedAreaName }}
+                    {% endif %}
+                    <span class="badge">{{ bulk.timesheets|length }} Mitarbeitende</span>
+                    {% if bulk.usesTrackedTime %}
+                        <span class="badge badge-success-soft">Gestempelte Ist-Zeiten</span>
+                    {% else %}
+                        <span class="badge badge-muted">Geplante Dienstzeiten</span>
+                    {% endif %}
+                </p>
+            </div>
+            <div class="card-actions">
+                {% if bulk.workspaceLoaded and bulk.timesheets is not empty %}
+                    <button type="button" class="btn btn-primary" data-print-trigger>Alle drucken</button>
+                    <a
+                        class="btn btn-secondary"
+                        href="{{ path('app_reporting_timesheet_bulk_pdf', {facilityId: bulk.facilityId, year: bulk.year, month: bulk.month, area: bulk.selectedAreaId}) }}"
+                    >Sammel-PDF herunterladen</a>
+                {% endif %}
+                <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: bulk.facilityId, year: bulk.year}) }}">Alle Berichte</a>
+            </div>
+        </section>
+
+        {% if not bulk.workspaceLoaded %}
+            <section class="card empty-state">
+                <h2>Kein Arbeitsbereich geladen</h2>
+                <p class="text-muted">
+                    Fuer das Planungsjahr {{ bulk.year }} liegen aktuell noch keine Daten vor.
+                </p>
+            </section>
+        {% else %}
+            <section class="card report-toolbar no-print" aria-label="Sammel-Zeiterfassung Filter">
+                <div class="inline-form">
+                    <a
+                        class="btn btn-secondary"
+                        href="{{ path('app_reporting_timesheet_bulk', {facilityId: bulk.facilityId, year: bulk.previousYear, month: bulk.previousMonth, area: bulk.selectedAreaId}) }}"
+                    >&larr; Vormonat</a>
+                    <a
+                        class="btn btn-secondary"
+                        href="{{ path('app_reporting_timesheet_bulk', {facilityId: bulk.facilityId, year: bulk.nextYear, month: bulk.nextMonth, area: bulk.selectedAreaId}) }}"
+                    >Folgemonat &rarr;</a>
+                </div>
+
+                <div class="inline-form">
+                    <label for="bulk-month-nav">Monat</label>
+                    <select id="bulk-month-nav" data-report-nav-select>
+                        {% set months = {1: 'Januar', 2: 'Februar', 3: 'Maerz', 4: 'April', 5: 'Mai', 6: 'Juni', 7: 'Juli', 8: 'August', 9: 'September', 10: 'Oktober', 11: 'November', 12: 'Dezember'} %}
+                        {% for m, label in months %}
+                            <option
+                                value="{{ path('app_reporting_timesheet_bulk', {facilityId: bulk.facilityId, year: bulk.year, month: m, area: bulk.selectedAreaId}) }}"
+                                {% if m == bulk.month %}selected{% endif %}
+                            >{{ label }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label for="bulk-year-nav">Jahr</label>
+                    <select id="bulk-year-nav" data-report-nav-select>
+                        {% set yearChoices = bulk.availableYears is not empty ? bulk.availableYears : [bulk.year - 1, bulk.year, bulk.year + 1] %}
+                        {% for y in yearChoices %}
+                            <option
+                                value="{{ path('app_reporting_timesheet_bulk', {facilityId: bulk.facilityId, year: y, month: bulk.month, area: bulk.selectedAreaId}) }}"
+                                {% if y == bulk.year %}selected{% endif %}
+                            >{{ y }}</option>
+                        {% endfor %}
+                    </select>
+
+                    <label for="bulk-area-nav">Bereich</label>
+                    <select id="bulk-area-nav" data-report-nav-select>
+                        <option
+                            value="{{ path('app_reporting_timesheet_bulk', {facilityId: bulk.facilityId, year: bulk.year, month: bulk.month}) }}"
+                            {% if bulk.selectedAreaId is null %}selected{% endif %}
+                        >Alle Bereiche</option>
+                        {% for area in bulk.areas %}
+                            <option
+                                value="{{ path('app_reporting_timesheet_bulk', {facilityId: bulk.facilityId, year: bulk.year, month: bulk.month, area: area.id}) }}"
+                                {% if bulk.selectedAreaId == area.id %}selected{% endif %}
+                            >{{ area.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </section>
+
+            {% if bulk.timesheets is empty %}
+                <section class="card empty-state">
+                    <h2>Keine aktiven Mitarbeitenden im gewaehlten Monat</h2>
+                    <p class="text-muted">
+                        Fuer {{ bulk.monthName }} {{ bulk.year }}{% if bulk.selectedAreaName %} im Bereich "{{ bulk.selectedAreaName }}"{% endif %} wurden keine aktiven Mitarbeitenden gefunden.
+                    </p>
+                </section>
+            {% else %}
+                <div class="bulk-timesheet-list">
+                    {% for timesheet in bulk.timesheets %}
+                        <article class="card report-sheet timesheet-sheet bulk-timesheet-sheet">
+                            <header class="report-sheet-header">
+                                <div class="report-sheet-header-top">
+                                    <div>
+                                        <h2 class="report-sheet-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h2>
+                                        <p class="report-sheet-subtitle">
+                                            {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
+                                        </p>
+                                    </div>
+                                    <div class="inline-form">
+                                        <span class="badge {% if timesheet.usesTrackedTime %}badge-success-soft{% else %}badge-muted{% endif %}">
+                                            {{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }}
+                                        </span>
+                                        <a
+                                            class="btn btn-secondary no-print"
+                                            href="{{ path('app_reporting_timesheet', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
+                                        >Einzelansicht</a>
+                                    </div>
+                                </div>
+                                <dl class="report-meta-grid">
+                                    <div>
+                                        <dt>Mitarbeiter/in</dt>
+                                        <dd>{{ timesheet.staffDisplayName }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Personalnummer</dt>
+                                        <dd>{{ timesheet.personnelNumber ?: '-' }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Bereich</dt>
+                                        <dd>{{ timesheet.areaName ?: '-' }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Uebertrag aus Vormonat</dt>
+                                        <dd>{{ timesheet.carryoverFromPreviousMonthFormatted }} ({{ timesheet.carryoverFromPreviousMonthDecimal|number_format(2, ',', '.') }} h)</dd>
+                                    </div>
+                                    {% if timesheet.totalOvertimeCreditMinutes > 0 %}
+                                        <div>
+                                            <dt>Mehrzeit-Gutschriften ({{ timesheet.monthName }})</dt>
+                                            <dd>{{ timesheet.totalOvertimeCreditFormatted }} h ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} h)</dd>
+                                        </div>
+                                    {% endif %}
+                                </dl>
+                            </header>
+
+                            <div class="table-wrap">
+                                <table class="data-table report-table timesheet-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Datum</th>
+                                            <th scope="col">Tag</th>
+                                            <th scope="col">Block 1 von</th>
+                                            <th scope="col">Block 1 bis</th>
+                                            <th scope="col">Block 2 von</th>
+                                            <th scope="col">Block 2 bis</th>
+                                            <th scope="col" class="num-col">Pause (min)</th>
+                                            <th scope="col" class="num-col">Wochenstd.</th>
+                                            <th scope="col" class="num-col">SOLL</th>
+                                            <th scope="col" class="num-col">IST</th>
+                                            <th scope="col" class="num-col">+/-</th>
+                                            <th scope="col" class="num-col">Mehrzeit</th>
+                                            <th scope="col">Bemerkungen</th>
+                                            <th scope="col" class="num-col">+/- Korr.</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for day in timesheet.days %}
+                                            {% set rowClass = '' %}
+                                            {% if not day.isActiveDay or day.rowTint == 'inactive' %}
+                                                {% set rowClass = 'timesheet-row-inactive' %}
+                                            {% elseif day.rowTint == 'sick' %}
+                                                {% set rowClass = 'timesheet-row-sick' %}
+                                            {% elseif day.rowTint == 'leave_or_holiday' %}
+                                                {% set rowClass = 'timesheet-row-leave' %}
+                                            {% elseif day.isWeekend %}
+                                                {% set rowClass = 'timesheet-row-weekend' %}
+                                            {% elseif day.isFuture and not timesheet.isCompletedMonth %}
+                                                {% set rowClass = 'timesheet-row-future' %}
+                                            {% endif %}
+                                            <tr class="{{ rowClass }}">
+                                                <td>{{ day.dateLabel }}</td>
+                                                <td>{{ day.weekdayShort }}</td>
+                                                {% if not day.isActiveDay %}
+                                                    <td></td>
+                                                    <td></td>
+                                                    <td></td>
+                                                    <td></td>
+                                                    <td class="num-col"></td>
+                                                    <td class="num-col"></td>
+                                                    <td class="num-col">-</td>
+                                                    <td class="num-col">-</td>
+                                                    <td class="num-col">-</td>
+                                                    <td class="num-col"></td>
+                                                    <td class="text-muted">{{ day.inactiveReason ?: 'Nicht beschaeftigt' }}</td>
+                                                    <td class="num-col"></td>
+                                                {% elseif day.isWeekend and not day.hasEntry %}
+                                                    <td colspan="12" class="text-muted">Wochenende</td>
+                                                {% else %}
+                                                    <td>{{ day.block1Start ?? '' }}</td>
+                                                    <td>{{ day.block1End ?? '' }}</td>
+                                                    <td>
+                                                        {{ day.block2Start ?? '' }}
+                                                        {% for extraBlock in day.additionalBlocks %}
+                                                            <div class="report-subvalue">{{ extraBlock.start }}</div>
+                                                        {% endfor %}
+                                                    </td>
+                                                    <td>
+                                                        {{ day.block2End ?? '' }}
+                                                        {% for extraBlock in day.additionalBlocks %}
+                                                            <div class="report-subvalue">{{ extraBlock.end }}</div>
+                                                        {% endfor %}
+                                                    </td>
+                                                    <td class="num-col">{{ day.breakMinutes > 0 ? day.breakMinutes : '' }}</td>
+                                                    <td class="num-col">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '' }}</td>
+                                                    <td class="num-col">{{ day.targetFormatted }}</td>
+                                                    <td class="num-col">{{ day.netFormatted }}</td>
+                                                    <td class="num-col">
+                                                        {% if day.dailyDeltaFormatted is not null %}
+                                                            {{ day.dailyDeltaFormatted }}
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="num-col">
+                                                        {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
+                                                            <span>{{ day.runningOvertimeFormatted }}</span>
+                                                            <span class="report-subvalue">({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td>
+                                                        <span class="timesheet-remark-print">{{ day.remark }}</span>
+                                                        {% if day.additionalBlocks|length > 0 %}
+                                                            <div class="report-subvalue">
+                                                                Weitere Bloecke:
+                                                                {% for extraBlock in day.additionalBlocks %}
+                                                                    Block {{ loop.index + 2 }}: {{ extraBlock.label }}{% if not loop.last %}, {% endif %}
+                                                                {% endfor %}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if day.employeeNote %}
+                                                            <div class="report-subvalue timesheet-employee-note">
+                                                                Eigene Bemerkung: {{ day.employeeNote }}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if day.actualCorrectionUsed %}
+                                                            <div class="report-subvalue">
+                                                                {% if day.plannedShiftLabel %}
+                                                                    Plan: {{ day.plannedShiftLabel }} (Ist-Korrektur)
+                                                                {% else %}
+                                                                    Ist-Korrektur
+                                                                {% endif %}
+                                                                {% if day.actualCorrectionReason %} - {{ day.actualCorrectionReason }}{% endif %}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if day.trackedTimeUsed and day.physicalPresenceLabel %}
+                                                            <div class="report-subvalue">{{ day.physicalPresenceLabel }}</div>
+                                                        {% endif %}
+                                                        {% if day.hasRemoteWork %}
+                                                            <div class="report-subvalue">
+                                                                <span class="badge badge-special">HO</span>
+                                                                Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if day.trackedTimeUsed and day.spontaneousOvertimeReason %}
+                                                            <div class="report-subvalue">Grund: {{ day.spontaneousOvertimeReason }}</div>
+                                                        {% endif %}
+                                                        {% if day.trackedConfirmationStatus == 'pending_employee_confirmation' %}
+                                                            <span class="badge badge-warning">Korrektur unbestaetigt</span>
+                                                        {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
+                                                            <span class="badge badge-danger-soft">Rueckfrage</span>
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="num-col">
+                                                        {% if day.manualCorrectionDecimal is not null %}
+                                                            {{ day.manualCorrectionDecimal|number_format(2, ',', '.') }}
+                                                        {% endif %}
+                                                    </td>
+                                                {% endif %}
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                    <tfoot>
+                                        <tr class="report-totals-row">
+                                            <th scope="row" colspan="6">Monatssumme</th>
+                                            <td class="num-col">{{ timesheet.totalBreakMinutes }}</td>
+                                            <td></td>
+                                            <td class="num-col">{{ timesheet.totalTargetFormatted }}</td>
+                                            <td class="num-col">{{ timesheet.totalNetFormatted }}</td>
+                                            <td colspan="4"></td>
+                                        </tr>
+                                    </tfoot>
+                                </table>
+                            </div>
+
+                            {% if timesheet.overtimeCredits is not empty %}
+                                <section class="timesheet-credits-section">
+                                    <h3>Mehrzeit-Gutschriften (Leitung) - {{ timesheet.monthName }} {{ timesheet.year }}</h3>
+                                    <p class="text-muted">
+                                        Summe aktiv: <strong>{{ timesheet.totalOvertimeCreditFormatted }} h</strong>
+                                        ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} Dezimalstunden).
+                                    </p>
+                                </section>
+                            {% endif %}
+
+                            {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
+                                <section class="timesheet-closing-box">
+                                    <div class="timesheet-carryover-summary">
+                                        <strong>Uebertrag Mehrzeit fuer Folgemonat:</strong>
+                                        <span>
+                                            {{ timesheet.closingOvertimeFormatted }}
+                                            ({{ timesheet.closingOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
+                                        </span>
+                                    </div>
+
+                                    {% if timesheet.showSignatures %}
+                                        <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
+                                        <div class="timesheet-signatures">
+                                            <div class="signature-block">
+                                                <div class="signature-line"></div>
+                                                <span>Datum - Unterschrift Mitarbeiter/in</span>
+                                            </div>
+                                            <div class="signature-block">
+                                                <div class="signature-line"></div>
+                                                <span>Datum - Unterschrift Vorgesetzte/r</span>
+                                            </div>
+                                        </div>
+                                    {% endif %}
+                                </section>
+                            {% endif %}
+                        </article>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endif %}
+    </div>
+{% endblock %}

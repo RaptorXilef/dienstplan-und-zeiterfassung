@@ -48,6 +48,9 @@ Die Einrichtungs-Einstellungen unter `/facilities/{id}/settings` sind fuer klare
   - **Abweichung durch Traeger erlaubt (oder eigenstaendige Einrichtung):** Die Einrichtungsleitung kann im Auswahlfeld **"Versandumfang bei 'Fertigstellen & Senden'"** zwischen `"Vom Traeger uebernehmen (aktuell: ...)"` (bzw. Datenschutz-Standard) sowie den drei Stufen `"Nur eigener Dienstplan"`, `"Eigener Bereich / Etage"` und `"Gesamte Einrichtung"` waehlen.
   - **Abweichung durch Traeger deaktiviert:** Das Auswahlfeld wird durch einen eindeutigen Schreibschutz-Hinweis ersetzt (`"Festgelegt durch Traeger: <Stufe> (Abweichung durch Traeger deaktiviert)"`); manipulierte POST-Anfragen werden serverseitig abgelehnt und fruehere Einrichtungs-Abweichungen beim Versand strikt ignoriert.
 - **Kein Einzeljahr-Lock mehr:** Das Feld **"Standard-Startjahr (optional)"** dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Dienstplanung, Bereichsplaene, Zeiterfassung, Jahreszusammenfassungen und Jahreswechsel arbeiten jederzeit fortlaufend ueber beliebige Jahre hinweg (`2025`, `2026`, `2027`, ...), ohne dass das Startjahr in den Einstellungen umgestellt werden muss.
+- **Automatische Berechnungsgrundlage fuer Ist-Stunden & Ueberstunden (Reiter `Zeiterfassung & Kiosk`):** Das fruehere separate Auswahlfeld _"Berechnungsgrundlage fuer Ist-Stunden & Ueberstunden"_ entfiel ersatzlos zugunsten einer eindeutigen automatischen Regel (sichtbar als schreibgeschuetztes Status-Badge):
+  - **Live-Stempeluhr aktiv (`Stempeluhr aktiv`):** Echte gestempelte Arbeits- und Pausenzeiten sind automatisch verbindlich fuer Monats-Zeiterfassung, Jahreszusammenfassung, persoenlichen Kalender und Jahreswechsel.
+  - **Live-Stempeluhr deaktiviert (`Stempeluhr inaktiv`):** Es gelten automatisch die geplanten Dienstzeiten inklusive manueller `Ist-Korrekturen` (Ebene 2).
 
 ---
 

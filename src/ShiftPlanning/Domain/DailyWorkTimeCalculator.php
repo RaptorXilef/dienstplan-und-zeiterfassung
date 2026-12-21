@@ -97,6 +97,7 @@ final readonly class DailyWorkTimeCalculator
             $entry->note,
             $dailyTarget,
             $workedTime,
+            $entry->isTrackedWorkTime,
         );
 
         $breakResult = $activeBreakCalculator->calculate(
@@ -132,14 +133,19 @@ final readonly class DailyWorkTimeCalculator
         ?string $note,
         Minutes $dailyTarget,
         Minutes $workedTime,
+        bool $isTrackedWorkTime = false,
     ): Minutes {
         // Prioritaet 1: Einrichtungsweiter freier Tag / Feiertag
         if ($isFacilityFree) {
             return $dailyTarget;
         }
 
-        // Prioritaet 2: Voll bezahlte Abwesenheit (Listen!C:C oder eigener bezahlter Neutral-Tag)
+        // Prioritaet 2: Voll bezahlte Abwesenheit / arbeitsaehnliche Volltags-Codes (HO, Fobi, BS)
         if ($absenceCategory === AbsenceCategory::FullPaid) {
+            if ($isTrackedWorkTime && $workedTime->isPositive()) {
+                return $workedTime;
+            }
+
             if ($catalog->addsWorkedTimeOnPaidNeutralDay($note) && $workedTime->isPositive()) {
                 return $dailyTarget->add($workedTime);
             }
@@ -161,10 +167,24 @@ final readonly class DailyWorkTimeCalculator
             $absenceCategory === AbsenceCategory::UnpaidNoTargetReduction
             || $absenceCategory === AbsenceCategory::NonWorkingDayTargetReduction
         ) {
+            if ($isTrackedWorkTime && $workedTime->isPositive()) {
+                return $workedTime;
+            }
+
             return Minutes::zero();
         }
 
-        // Prioritaet 7: Regulaere Arbeitszeit (Block 1 + Block 2)
+        // Prioritaet 7: Unbestempelte arbeitsaehnliche Info-Codes (MPA, IT) ohne Blockzeiten -> voller Vertragstag
+        if (
+            !$isTrackedWorkTime
+            && !$workedTime->isPositive()
+            && $absenceCategory === AbsenceCategory::InfoOnly
+            && $catalog->isWorkLikeInfoNote($note)
+        ) {
+            return $dailyTarget;
+        }
+
+        // Prioritaet 8: Regulaere Arbeitszeit (Block 1 + Block 2 + Zusatzbloecke)
         return $workedTime;
     }
 }

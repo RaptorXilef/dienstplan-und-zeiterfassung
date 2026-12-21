@@ -21,6 +21,8 @@ use App\Reporting\Application\AreaSchedule\BuildAreaScheduleHandler;
 use App\Reporting\Application\AreaSchedule\BuildAreaScheduleQuery;
 use App\Reporting\Application\EmployeePeriodSchedule\BuildEmployeePeriodScheduleHandler;
 use App\Reporting\Application\EmployeePeriodSchedule\BuildEmployeePeriodScheduleQuery;
+use App\Reporting\Application\EmployeeTimesheet\BuildBulkMonthlyTimesheetHandler;
+use App\Reporting\Application\EmployeeTimesheet\BuildBulkMonthlyTimesheetQuery;
 use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetHandler;
 use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetQuery;
 use App\Reporting\Application\EmployeeTimesheet\UpdateEmployeeTimesheetRemarksCommand;
@@ -66,6 +68,7 @@ final class ReportingController extends AbstractController
         private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private readonly ClockInterface $clock,
         private readonly BuildEmployeeTimesheetHandler $timesheetHandler,
+        private readonly BuildBulkMonthlyTimesheetHandler $bulkTimesheetHandler,
         private readonly UpdateTimesheetRemarksHandler $updateRemarksHandler,
         private readonly UpdateEmployeeTimesheetRemarksHandler $updateEmployeeRemarksHandler,
         private readonly BuildAreaScheduleHandler $areaScheduleHandler,
@@ -116,6 +119,7 @@ final class ReportingController extends AbstractController
         $canRunYearRollover = $this->isGranted(Permission::ReportRunYearRollover->value, $subject);
         $canViewTimesheet = $canViewSensitive
             || ($actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords) && $actor->getLinkedStaffId() !== null);
+        $canViewBulkMonthlyTimesheet = $this->accessPolicy->canViewBulkMonthlyTimesheet($actor, $parsedFacilityId, $facility->carrierId);
 
         $timesheetStaff = [];
         $periodStaff = [];
@@ -158,6 +162,7 @@ final class ReportingController extends AbstractController
             'canViewAnnual' => $canViewAnnual,
             'canRunYearRollover' => $canRunYearRollover,
             'canViewTimesheet' => $canViewTimesheet,
+            'canViewBulkMonthlyTimesheet' => $canViewBulkMonthlyTimesheet,
             'timesheetStaff' => $timesheetStaff,
             'periodStaff' => $periodStaff,
             'calendarStaff' => $calendarStaff,
@@ -376,6 +381,106 @@ final class ReportingController extends AbstractController
     }
 
     #[Route(
+        '/facilities/{facilityId}/reports/timesheet/bulk/{year}/{month}',
+        name: 'app_reporting_timesheet_bulk',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function timesheetBulk(string $facilityId, int $year, int $month, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewSensitive->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if (!$this->accessPolicy->canViewBulkMonthlyTimesheet($actor, $parsedFacilityId, $facility?->carrierId)) {
+            throw $this->createAccessDeniedException('Die Sammel-Zeiterfassung ist nur fuer Leitung, Traeger und Administration verfuegbar.');
+        }
+
+        $rawArea = trim($request->query->getString('area'));
+        $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+
+        try {
+            $view = $this->bulkTimesheetHandler->handle(new BuildBulkMonthlyTimesheetQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                month: $month,
+                actor: $actor,
+                selectedAreaId: $selectedAreaId,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->render('reporting/timesheet_bulk.html.twig', [
+            'bulk' => $view,
+            ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/timesheet/bulk/{year}/{month}/pdf',
+        name: 'app_reporting_timesheet_bulk_pdf',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function timesheetBulkPdf(string $facilityId, int $year, int $month, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewSensitive->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if (!$this->accessPolicy->canViewBulkMonthlyTimesheet($actor, $parsedFacilityId, $facility?->carrierId)) {
+            throw $this->createAccessDeniedException('Der Sammel-PDF-Export ist nur fuer Leitung, Traeger und Administration verfuegbar.');
+        }
+
+        $rawArea = trim($request->query->getString('area'));
+        $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+
+        try {
+            $view = $this->bulkTimesheetHandler->handle(new BuildBulkMonthlyTimesheetQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                month: $month,
+                actor: $actor,
+                selectedAreaId: $selectedAreaId,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if (!$view->workspaceLoaded) {
+            throw new NotFoundHttpException('Fuer das gewaehlte Jahr liegt kein Arbeitsbereich vor.');
+        }
+
+        $areaSuffix = $view->selectedAreaName !== null ? ' - '.$view->selectedAreaName : '';
+        $documentTitle = sprintf('Sammel-Zeiterfassung %s %d - %s%s', $view->monthName, $view->year, $view->facilityName, $areaSuffix);
+        $pdfBinary = $this->pdfRenderer->renderTemplate(
+            template: 'reporting/pdf/timesheet_bulk.html.twig',
+            context: [
+                'bulk' => $view,
+                'generatedAt' => $this->formatGeneratedAt(),
+            ],
+            documentTitle: $documentTitle,
+            orientation: PdfPaperOrientation::Portrait,
+        );
+
+        $filenameSuffix = $view->selectedAreaName !== null ? '-'.$view->selectedAreaName : '';
+
+        return $this->createPdfDownloadResponse(
+            $pdfBinary,
+            sprintf('sammel-zeiterfassung-%04d-%02d-%s%s', $view->year, $view->month, $view->facilityName, $filenameSuffix),
+        );
+    }
+
+    #[Route(
         '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}',
         name: 'app_reporting_timesheet',
         requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
@@ -408,6 +513,7 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/timesheet.html.twig', [
             'timesheet' => $view,
+            'canViewBulkMonthlyTimesheet' => $this->accessPolicy->canViewBulkMonthlyTimesheet($actor, $parsedFacilityId, $facility?->carrierId),
             'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             'employeeRemarksCsrfTokenId' => sprintf('timesheet_employee_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
@@ -515,7 +621,7 @@ final class ReportingController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
-        return $this->redirectToRoute('app_reporting_timesheet', [
+        return $this->resolveSafeRedirectResponse($request, 'app_reporting_timesheet', [
             'facilityId' => $parsedFacilityId->toString(),
             'staffId' => $parsedStaffId->toString(),
             'year' => $year,
@@ -571,7 +677,7 @@ final class ReportingController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         }
 
-        return $this->redirectToRoute('app_reporting_timesheet', [
+        return $this->resolveSafeRedirectResponse($request, 'app_reporting_timesheet', [
             'facilityId' => $parsedFacilityId->toString(),
             'staffId' => $parsedStaffId->toString(),
             'year' => $year,
@@ -1156,6 +1262,49 @@ final class ReportingController extends AbstractController
         $response->headers->set('X-Content-Type-Options', 'nosniff');
 
         return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $fallbackParams
+     */
+    private function resolveSafeRedirectResponse(
+        Request $request,
+        string $fallbackRoute,
+        array $fallbackParams,
+    ): Response {
+        $candidate = trim($request->request->getString('redirect_to'));
+        if ($this->isSafeInternalRedirectPath($candidate)) {
+            return $this->redirect($candidate);
+        }
+
+        return $this->redirectToRoute($fallbackRoute, $fallbackParams);
+    }
+
+    private function isSafeInternalRedirectPath(string $candidate): bool
+    {
+        if ($candidate === '' || !str_starts_with($candidate, '/')) {
+            return false;
+        }
+
+        if (str_starts_with($candidate, '//') || str_starts_with($candidate, '/\\')) {
+            return false;
+        }
+
+        if (preg_match('/[\r\n\0]/', $candidate) === 1) {
+            return false;
+        }
+
+        $parsed = parse_url($candidate);
+        if (!is_array($parsed)) {
+            return false;
+        }
+
+        return !isset($parsed['scheme'], $parsed['host'])
+            && !array_key_exists('scheme', $parsed)
+            && !array_key_exists('host', $parsed)
+            && !array_key_exists('user', $parsed)
+            && !array_key_exists('pass', $parsed)
+            && !array_key_exists('port', $parsed);
     }
 
     private function formatGeneratedAt(): string

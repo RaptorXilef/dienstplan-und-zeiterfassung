@@ -57,6 +57,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         $dbCrawler = $this->client->request('GET', '/facilities/'.$dbFacility->getIdString().'/settings');
         self::assertResponseIsSuccessful();
+        self::assertCount(0, $dbCrawler->filter('#settings-overtime-source'));
         $dbCsrf = $dbCrawler->filter('form[action$="/settings"] input[name="_token"]')->attr('value');
 
         $this->client->request('POST', '/facilities/'.$dbFacility->getIdString().'/settings', [
@@ -67,7 +68,6 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '3',
             'time_tracking_enabled' => '1',
-            'overtime_calculation_source' => OvertimeCalculationSource::TrackedTime->value,
         ]);
         self::assertResponseRedirects('/facilities/'.$dbFacility->getIdString().'/settings');
 
@@ -177,7 +177,6 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => '3',
             'time_tracking_enabled' => '1',
-            'overtime_calculation_source' => OvertimeCalculationSource::Schedule->value,
         ]);
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/settings');
 
@@ -276,21 +275,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         ]);
         self::assertResponseStatusCodeSame(403);
 
-        // Step 5: Switch facility overtimeCalculationSource to TrackedTime and verify Timesheet shows tracked IST + "Korrektur unbestaetigt"
-        $settingsCrawler2 = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/settings');
-        $settingsToken2 = $settingsCrawler2->filter('form[action$="/settings"] input[name="_token"]')->attr('value');
-        $this->client->request('POST', '/facilities/'.$facility->getIdString().'/settings', [
-            '_token' => $settingsToken2,
-            'name' => $facility->getName(),
-            'type' => $facility->getType(),
-            'planning_year' => '2026',
-            'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
-            'default_view_detail_level' => '3',
-            'time_tracking_enabled' => '1',
-            'overtime_calculation_source' => OvertimeCalculationSource::TrackedTime->value,
-        ]);
-        self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/settings');
-
+        // Step 5: Verify Timesheet automatically shows tracked IST + "Korrektur unbestaetigt" when timeTrackingEnabled is active
         $timesheetCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/reports/timesheet/'.$staffId->toString().'/2026/6');
         self::assertResponseIsSuccessful();
         $timesheetText = $timesheetCrawler->text();

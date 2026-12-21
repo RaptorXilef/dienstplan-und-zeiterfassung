@@ -34,6 +34,8 @@ final readonly class DailyShiftEntry
         public array $additionalBlocks = [],
         public array $actualAdditionalBlocks = [],
         public bool $isFlextimeDay = false,
+        public bool $isTrackedWorkTime = false,
+        public bool $hasUnstampedScheduledShift = false,
     ) {
         if (!is_finite($manualOvertimeCorrectionDecimalHours)) {
             throw new \InvalidArgumentException('Manual overtime correction decimal hours must be finite.');
@@ -120,7 +122,7 @@ final readonly class DailyShiftEntry
             return true;
         }
 
-        if ($this->isExternalWorkDay) {
+        if ($this->isExternalWorkDay || $this->hasUnstampedScheduledShift) {
             return true;
         }
 

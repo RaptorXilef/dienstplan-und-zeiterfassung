@@ -356,7 +356,20 @@ final readonly class AnnualWorkspaceProjectionService
                     );
                 } else {
                     $appliedTrackedDays[$day] = null;
-                    if ($dayRecord !== null && $dayRecord->actualBlock1 !== null) {
+                    $isWorkLikeUnstamped = $shouldUseTrackedForDay
+                        && $dayRecord !== null
+                        && !$resolvedCatalog->isTrueFullDayAbsence($dayRecord->dayNote)
+                        && !$resolvedCatalog->isFacilityFreeDay($facilityNotice)
+                        && (
+                            $resolvedCatalog->classify($dayRecord->dayNote) === AbsenceCategory::FullPaid
+                            || $resolvedCatalog->isWorkLikeInfoNote($dayRecord->dayNote)
+                            || $this->employmentResolver->matchesExternalWorkDay($staff, $dayRecord->dayNote)
+                        );
+                    if ($isWorkLikeUnstamped) {
+                        $displayBlock1[$day] = null;
+                        $displayBlock2[$day] = null;
+                        $displayAdditionalBlocks[$day] = [];
+                    } elseif (!$shouldUseTrackedForDay && $dayRecord !== null && $dayRecord->actualBlock1 !== null) {
                         $displayBlock1[$day] = $dayRecord->actualBlock1;
                         $displayBlock2[$day] = $dayRecord->actualBlock2;
                         $displayAdditionalBlocks[$day] = $dayRecord->actualAdditionalBlocks;
@@ -365,7 +378,15 @@ final readonly class AnnualWorkspaceProjectionService
                         $displayBlock2[$day] = $dayRecord?->block2;
                         $displayAdditionalBlocks[$day] = $dayRecord->additionalBlocks ?? [];
                     }
-                    $domainDays[] = $this->toDailyShiftEntry($staff, $resolvedWeek, $day, $dayRecord, $facilityNotice, $isFlextimeDay);
+                    $domainDays[] = $this->toDailyShiftEntry(
+                        $staff,
+                        $resolvedWeek,
+                        $day,
+                        $dayRecord,
+                        $facilityNotice,
+                        $isFlextimeDay,
+                        suppressPlannedWorkBlocks: $isWorkLikeUnstamped,
+                    );
                 }
             }
 
@@ -438,7 +459,8 @@ final readonly class AnnualWorkspaceProjectionService
                 $flextimeLabel = $isFlextimeDay
                     ? $this->employmentResolver->resolveFlextimeLabelForDay($staff, $dayRecord, $date)
                     : null;
-                $actualCorrectionUsed = $appliedTracked === null && $dayRecord !== null && $dayRecord->actualBlock1 !== null;
+                $shouldUseTrackedForDay = $useTrackedTimeGlobally || ($timeTrackingEnabled && $isFlextimeDay);
+                $actualCorrectionUsed = !$shouldUseTrackedForDay && $appliedTracked === null && $dayRecord !== null && $dayRecord->actualBlock1 !== null;
                 $plannedShiftLabel = $actualCorrectionUsed ? $this->formatShiftBlocksLabel($dayRecord->allPlannedBlocks()) : null;
 
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
@@ -532,6 +554,7 @@ final readonly class AnnualWorkspaceProjectionService
         ?DayEntryRecord $record,
         ?string $facilityDayNotice,
         bool $isFlextimeDay = false,
+        bool $suppressPlannedWorkBlocks = false,
     ): DailyShiftEntry {
         $isActiveDay = $resolvedWeek->dailyActive[$dayOfWeek];
         $dayIsMinor = $resolvedWeek->dailyIsMinor[$dayOfWeek];
@@ -553,9 +576,17 @@ final readonly class AnnualWorkspaceProjectionService
             );
         }
 
-        $actualFirst = $this->toTimeRange($record->actualBlock1);
+        $hasPlannedBlocks = $dayOfWeek <= 5 && (
+            $record->block1 !== null
+            || $record->block2 !== null
+            || $record->additionalBlocks !== []
+        );
+
+        $firstBlock = $suppressPlannedWorkBlocks ? null : $this->toTimeRange($record->block1);
+        $secondBlock = $suppressPlannedWorkBlocks ? null : $this->toTimeRange($record->block2);
+        $additionalRanges = $suppressPlannedWorkBlocks ? [] : $this->toTimeRanges($record->additionalBlocks);
+        $actualFirst = $suppressPlannedWorkBlocks ? null : $this->toTimeRange($record->actualBlock1);
         $actualSecond = $actualFirst !== null ? $this->toTimeRange($record->actualBlock2) : null;
-        $additionalRanges = $this->toTimeRanges($record->additionalBlocks);
         $actualAdditionalRanges = $actualFirst !== null ? $this->toTimeRanges($record->actualAdditionalBlocks) : [];
         $actualBreak = ($actualFirst !== null && $record->actualBreakCorrectionMinutes !== null)
             ? Minutes::fromInt($record->actualBreakCorrectionMinutes)
@@ -566,8 +597,8 @@ final readonly class AnnualWorkspaceProjectionService
             : null;
 
         return new DailyShiftEntry(
-            firstBlock: $this->toTimeRange($record->block1),
-            secondBlock: $this->toTimeRange($record->block2),
+            firstBlock: $firstBlock,
+            secondBlock: $secondBlock,
             note: $record->dayNote,
             facilityDayInfo: $facilityDayNotice,
             manualBreakCorrection: Minutes::fromInt($record->manualBreakCorrectionMinutes),
@@ -586,6 +617,7 @@ final readonly class AnnualWorkspaceProjectionService
             additionalBlocks: $additionalRanges,
             actualAdditionalBlocks: $actualAdditionalRanges,
             isFlextimeDay: $isFlextimeDay,
+            hasUnstampedScheduledShift: $suppressPlannedWorkBlocks && $hasPlannedBlocks,
         );
     }
 
@@ -622,9 +654,7 @@ final readonly class AnnualWorkspaceProjectionService
             return false;
         }
 
-        $category = $catalog->classify($scheduleRecord?->dayNote);
-
-        return $category !== AbsenceCategory::FullPaid;
+        return !$catalog->isTrueFullDayAbsence($scheduleRecord?->dayNote);
     }
 
     /**
@@ -689,6 +719,7 @@ final readonly class AnnualWorkspaceProjectionService
             customDailyTarget: $customDailyTarget,
             additionalBlocks: $additionalRanges,
             isFlextimeDay: $isFlextimeDay,
+            isTrackedWorkTime: true,
         );
     }
 

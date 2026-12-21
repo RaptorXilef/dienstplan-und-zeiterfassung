@@ -6,7 +6,6 @@ namespace App\Reporting\Application\YearRollover;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilityPlanningYearUpdaterInterface;
-use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -69,8 +68,7 @@ final readonly class ExecuteYearRolloverHandler
             throw YearRolloverConflictException::targetYearAlreadyHasData($targetYear);
         }
 
-        $useTrackedTime = $facility->timeTrackingEnabled
-            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $useTrackedTime = $facility->timeTrackingEnabled;
         $projection = $this->projectionService->projectPeriod(
             period: $sourcePeriod,
             primarySnapshot: $sourceSnapshot,

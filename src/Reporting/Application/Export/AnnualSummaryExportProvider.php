@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Reporting\Application\Export;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Reporting\AnnualSummaryExportProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
@@ -58,8 +57,7 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
         }
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($facilityId);
-        $useTrackedTime = $facility->timeTrackingEnabled
-            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $useTrackedTime = $facility->timeTrackingEnabled;
 
         $normalizedYears = array_values(array_unique(array_map(intval(...), $endYears)));
         sort($normalizedYears);

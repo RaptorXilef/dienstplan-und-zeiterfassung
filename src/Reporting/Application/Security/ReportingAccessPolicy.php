@@ -102,6 +102,22 @@ final readonly class ReportingAccessPolicy
         return $linkedStaffId !== null && $linkedStaffId->equals($staffId);
     }
 
+    public function canViewBulkMonthlyTimesheet(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canViewSensitiveReports($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        return in_array(
+            $actor->highestRole(),
+            [UserRole::Leitung, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
+            true,
+        );
+    }
+
     public function canEditTimesheetRemarks(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,

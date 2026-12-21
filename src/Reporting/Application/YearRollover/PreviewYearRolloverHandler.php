@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Reporting\Application\YearRollover;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -80,8 +79,7 @@ final readonly class PreviewYearRolloverHandler
             );
         }
 
-        $useTrackedTime = $facility->timeTrackingEnabled
-            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $useTrackedTime = $facility->timeTrackingEnabled;
         $projection = $this->projectionService->projectPeriod(
             period: $sourcePeriod,
             primarySnapshot: $resolvedSource['primarySnapshot'],

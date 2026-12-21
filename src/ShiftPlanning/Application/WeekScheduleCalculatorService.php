@@ -11,7 +11,6 @@ use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilitySummary;
-use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -151,7 +150,7 @@ final readonly class WeekScheduleCalculatorService
     ): WeekScheduleView {
         $detailLevel = $this->policy->resolveDetailLevel($actor, $requestedDetailLevel, $facility->defaultViewDetailLevel);
         $breakMode = $this->mapBreakMode($facility->breakCalculationSetting);
-        $applyScheduleActualCorrections = !$facility->timeTrackingEnabled || $facility->overtimeCalculationSource !== OvertimeCalculationSource::TrackedTime;
+        $applyScheduleActualCorrections = !$facility->timeTrackingEnabled;
         $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
         $activeAbsenceCatalog = $scheduleCodeCatalog->hasAnyCustomDefinitions()
             ? AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog)

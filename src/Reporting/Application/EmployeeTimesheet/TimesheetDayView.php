@@ -52,6 +52,9 @@ final readonly class TimesheetDayView
         public bool $canEditEmployeeRemarks = false,
         public bool $hasRemoteWork = false,
         public int $remoteWorkMinutes = 0,
+        public bool $isActiveDay = true,
+        public ?string $inactiveReason = null,
+        public string $rowTint = 'normal',
     ) {
     }
 }

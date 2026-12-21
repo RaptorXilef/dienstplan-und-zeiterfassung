@@ -135,6 +135,12 @@
                             </div>
                             <div class="form-actions">
                                 <button type="submit" class="btn btn-primary">Zeiterfassung oeffnen</button>
+                                {% if canViewBulkMonthlyTimesheet|default(false) %}
+                                    <a
+                                        class="btn btn-secondary"
+                                        href="{{ path('app_reporting_timesheet_bulk', {facilityId: facility.id.toString, year: year, month: defaultMonth}) }}"
+                                    >Sammel-Zeiterfassung (Alle)</a>
+                                {% endif %}
                             </div>
                         </form>
                     {% endif %}

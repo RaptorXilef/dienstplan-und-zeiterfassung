@@ -1,5 +1,5 @@
 @page {
-  margin: 10mm 10mm 13mm 10mm;
+  margin: 7mm 8mm 10mm 8mm;
 }
 
 body {
@@ -26,53 +26,56 @@ p {
 .pdf-header-table {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 6pt;
+  margin-bottom: 4pt;
   border-bottom: 1.5pt solid #1e293b;
 }
 
 .pdf-header-table td {
   vertical-align: top;
-  padding: 0 0 5pt 0;
+  padding: 0 0 3pt 0;
 }
 
 .pdf-header-right {
   text-align: right;
-  font-size: 7pt;
+  font-size: 6.8pt;
   color: #475569;
-  width: 34%;
+  width: 38%;
 }
 
 .pdf-title {
-  font-size: 12pt;
-  margin-bottom: 2pt;
+  font-size: 10.5pt;
+  margin-bottom: 1.5pt;
 }
 
 .pdf-subtitle {
-  font-size: 8pt;
+  font-size: 7.5pt;
   color: #334155;
 }
 
 .pdf-meta-table {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 7pt;
+  table-layout: fixed;
+  margin-bottom: 4.5pt;
   background-color: #f8fafc;
   border: 0.75pt solid #cbd5e1;
 }
 
 .pdf-meta-table td {
-  padding: 3.5pt 6pt;
+  padding: 2.5pt 5pt;
   vertical-align: top;
-  font-size: 7.4pt;
+  font-size: 6.9pt;
   border-right: 0.5pt solid #e2e8f0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .pdf-meta-label {
   display: block;
-  font-size: 6.4pt;
+  font-size: 5.9pt;
   color: #64748b;
   text-transform: uppercase;
-  margin-bottom: 1pt;
+  margin-bottom: 0.5pt;
 }
 
 .pdf-meta-value {
@@ -126,12 +129,14 @@ p {
 }
 
 .pdf-table-timesheet {
-  font-size: 6.4pt;
+  font-size: 6pt;
+  line-height: 1.15;
+  margin-bottom: 4pt;
 }
 
 .pdf-table-timesheet th,
 .pdf-table-timesheet td {
-  padding: 1.8pt 2pt;
+  padding: 1.2pt 2pt;
 }
 
 .pdf-table-credits {
@@ -202,8 +207,25 @@ p {
   background-color: #f8fafc;
 }
 
+.pdf-row-inactive td {
+  background-color: #f1f5f9;
+  color: #64748b;
+}
+
+.pdf-row-sick td {
+  background-color: #fdf2f2;
+}
+
+.pdf-row-leave td {
+  background-color: #f0f7f4;
+}
+
 .pdf-row-future td {
   color: #64748b;
+}
+
+.pdf-page-break {
+  page-break-after: always;
 }
 
 .pdf-row-revoked td {
@@ -234,34 +256,34 @@ p {
 }
 
 .pdf-closing-box {
-  margin-top: 8pt;
-  padding: 6pt 8pt;
+  margin-top: 5pt;
+  padding: 4.5pt 6pt;
   border: 0.75pt solid #94a3b8;
   background-color: #f8fafc;
   page-break-inside: avoid;
 }
 
 .pdf-closing-summary {
-  font-size: 8pt;
-  margin-bottom: 5pt;
+  font-size: 7.4pt;
+  margin-bottom: 3.5pt;
 }
 
 .pdf-verification {
-  font-size: 7pt;
+  font-size: 6.6pt;
   color: #334155;
-  margin-bottom: 14pt;
+  margin-bottom: 6pt;
 }
 
 .pdf-signature-table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 12pt;
+  margin-top: 6pt;
 }
 
 .pdf-signature-table td {
   width: 48%;
   vertical-align: bottom;
-  padding-top: 16pt;
+  padding-top: 12pt;
 }
 
 .pdf-data-table thead th {
@@ -312,35 +334,35 @@ p {
 }
 
 .col-ts-day {
-  width: 4%;
+  width: 3.5%;
 }
 
 .col-ts-time {
-  width: 6%;
-}
-
-.col-ts-pause {
   width: 5.5%;
 }
 
+.col-ts-pause {
+  width: 5%;
+}
+
 .col-ts-weekly {
-  width: 6.5%;
+  width: 6%;
 }
 
 .col-ts-hours {
-  width: 6.5%;
+  width: 6%;
 }
 
 .col-ts-overtime {
-  width: 8.5%;
+  width: 11%;
 }
 
 .col-ts-remark {
-  width: 24.5%;
+  width: 22.5%;
 }
 
 .col-ts-corr {
-  width: 6%;
+  width: 5%;
 }
 
 .col-ann-name {

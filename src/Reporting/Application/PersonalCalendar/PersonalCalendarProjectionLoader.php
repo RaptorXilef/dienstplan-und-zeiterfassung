@@ -6,7 +6,6 @@ namespace App\Reporting\Application\PersonalCalendar;
 
 use App\Contracts\AbsenceRequests\ApprovedAbsenceLookupInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
@@ -180,8 +179,7 @@ final readonly class PersonalCalendarProjectionLoader
 
         $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates);
         $absenceCatalog = new AbsenceCodeCatalog($scheduleCodeCatalog);
-        $useTrackedTime = $facility->timeTrackingEnabled
-            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $useTrackedTime = $facility->timeTrackingEnabled;
 
         $projection = $this->projectionService->projectPeriod(
             period: $period,

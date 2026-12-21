@@ -25,6 +25,9 @@
                 {% if timesheet.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
                     <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet_pdf', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}">Als PDF herunterladen</a>
+                    {% if canViewBulkMonthlyTimesheet|default(false) %}
+                        <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet_bulk', {facilityId: timesheet.facilityId, year: timesheet.year, month: timesheet.month}) }}">Sammel-Zeiterfassung (Alle)</a>
+                    {% endif %}
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: timesheet.facilityId, year: timesheet.year}) }}">Alle Berichte</a>
             </div>
@@ -44,7 +47,7 @@
                     <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.nextYear, month: timesheet.nextMonth}) }}">Folgemonat &rarr;</a>
                 </div>
 
-                <form method="get" action="{{ path('app_reporting_timesheet_default', {facilityId: timesheet.facilityId}) }}" class="inline-form">
+                <form method="get" action="{{ path('app_reporting_timesheet_default', {facilityId: timesheet.facilityId}) }}" class="inline-form" data-timesheet-nav-form>
                     {% if timesheet.selectableStaff|length > 1 %}
                         <label for="timesheet-staff-select">Mitarbeiter/in</label>
                         <select id="timesheet-staff-select" name="staff">
@@ -75,30 +78,30 @@
 
             <article class="card report-sheet timesheet-sheet">
                 <header class="report-sheet-header">
-                    <div>
-                        <h2 class="report-sheet-title">{{ timesheet.documentTitle }}</h2>
-                        <p class="report-sheet-subtitle">
-                            {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
-                            ({{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }})
-                        </p>
+                    <div class="report-sheet-header-top">
+                        <div>
+                            <h2 class="report-sheet-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h2>
+                            <p class="report-sheet-subtitle">
+                                {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
+                            </p>
+                        </div>
+                        <span class="badge {% if timesheet.usesTrackedTime %}badge-success-soft{% else %}badge-muted{% endif %}">
+                            {{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }}
+                        </span>
                     </div>
                     <dl class="report-meta-grid">
                         <div>
                             <dt>Mitarbeiter/in</dt>
                             <dd>{{ timesheet.staffDisplayName }}</dd>
                         </div>
-                        {% if timesheet.personnelNumber %}
-                            <div>
-                                <dt>Personalnummer</dt>
-                                <dd>{{ timesheet.personnelNumber }}</dd>
-                            </div>
-                        {% endif %}
-                        {% if timesheet.areaName %}
-                            <div>
-                                <dt>Bereich</dt>
-                                <dd>{{ timesheet.areaName }}</dd>
-                            </div>
-                        {% endif %}
+                        <div>
+                            <dt>Personalnummer</dt>
+                            <dd>{{ timesheet.personnelNumber ?: '-' }}</dd>
+                        </div>
+                        <div>
+                            <dt>Bereich</dt>
+                            <dd>{{ timesheet.areaName ?: '-' }}</dd>
+                        </div>
                         <div>
                             <dt>Uebertrag aus Vormonat</dt>
                             <dd>{{ timesheet.carryoverFromPreviousMonthFormatted }} ({{ timesheet.carryoverFromPreviousMonthDecimal|number_format(2, ',', '.') }} h)</dd>
@@ -117,15 +120,19 @@
                         method="post"
                         action="{{ path('app_reporting_timesheet_remarks', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
                         class="timesheet-remarks-form"
+                        data-timesheet-remarks-form
                     >
                         <input type="hidden" name="_token" value="{{ csrf_token(remarksCsrfTokenId) }}">
+                        <input type="hidden" name="redirect_to" value="" data-remarks-redirect-input>
                 {% elseif timesheet.canEditEmployeeRemarks %}
                     <form
                         method="post"
                         action="{{ path('app_reporting_timesheet_employee_remarks', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
                         class="timesheet-remarks-form"
+                        data-timesheet-remarks-form
                     >
                         <input type="hidden" name="_token" value="{{ csrf_token(employeeRemarksCsrfTokenId) }}">
+                        <input type="hidden" name="redirect_to" value="" data-remarks-redirect-input>
                 {% endif %}
 
                 <div class="table-wrap">
@@ -150,10 +157,35 @@
                         </thead>
                         <tbody>
                             {% for day in timesheet.days %}
-                                <tr class="{% if day.isWeekend %}timesheet-row-weekend{% elseif day.isFuture and not timesheet.isCompletedMonth %}timesheet-row-future{% endif %}">
+                                {% set rowClass = '' %}
+                                {% if not day.isActiveDay or day.rowTint == 'inactive' %}
+                                    {% set rowClass = 'timesheet-row-inactive' %}
+                                {% elseif day.rowTint == 'sick' %}
+                                    {% set rowClass = 'timesheet-row-sick' %}
+                                {% elseif day.rowTint == 'leave_or_holiday' %}
+                                    {% set rowClass = 'timesheet-row-leave' %}
+                                {% elseif day.isWeekend %}
+                                    {% set rowClass = 'timesheet-row-weekend' %}
+                                {% elseif day.isFuture and not timesheet.isCompletedMonth %}
+                                    {% set rowClass = 'timesheet-row-future' %}
+                                {% endif %}
+                                <tr class="{{ rowClass }}">
                                     <td>{{ day.dateLabel }}</td>
                                     <td>{{ day.weekdayShort }}</td>
-                                    {% if day.isWeekend and not day.hasEntry %}
+                                    {% if not day.isActiveDay %}
+                                        <td></td>
+                                        <td></td>
+                                        <td></td>
+                                        <td></td>
+                                        <td class="num-col"></td>
+                                        <td class="num-col"></td>
+                                        <td class="num-col">-</td>
+                                        <td class="num-col">-</td>
+                                        <td class="num-col">-</td>
+                                        <td class="num-col"></td>
+                                        <td class="text-muted">{{ day.inactiveReason ?: 'Nicht beschaeftigt' }}</td>
+                                        <td class="num-col"></td>
+                                    {% elseif day.isWeekend and not day.hasEntry %}
                                         <td colspan="12" class="text-muted">Wochenende</td>
                                     {% else %}
                                         <td>{{ day.block1Start ?? '' }}</td>
@@ -274,12 +306,18 @@
                 </div>
 
                 {% if timesheet.canEditRemarks %}
+                        <p class="timesheet-remarks-note no-print">
+                            Persoenliche Bemerkungen gelten nur fuer diese Zeiterfassung und veraendern nicht den Dienstplan.
+                        </p>
                         <div class="form-actions report-remarks-actions no-print">
                             <button type="submit" class="btn btn-secondary">Bemerkungen speichern</button>
                             <span class="text-muted">Bemerkungen ueberschreiben: Leer = Dienstplan-Notiz ausgeschrieben, "x" = ausblenden, sonst eigener Text.</span>
                         </div>
                     </form>
                 {% elseif timesheet.canEditEmployeeRemarks %}
+                        <p class="timesheet-remarks-note no-print">
+                            Persoenliche Bemerkungen gelten nur fuer diese Zeiterfassung und veraendern nicht den Dienstplan.
+                        </p>
                         <div class="form-actions report-remarks-actions no-print">
                             <button type="submit" class="btn btn-primary">Eigene Bemerkungen speichern</button>
                             <span class="text-muted">Eigene Bemerkungen eintragen (z. B. Aktionen, Hinweise). Offizielle Plan-Notizen bleiben erhalten.</span>
@@ -290,14 +328,19 @@
                 {% if timesheet.canEditRemarks and timesheet.canEditEmployeeRemarks %}
                     <details class="card no-print timesheet-own-notes-panel">
                         <summary><strong>Eigene Bemerkungen eintragen</strong></summary>
+                        <p class="timesheet-remarks-note">
+                            Persoenliche Bemerkungen gelten nur fuer diese Zeiterfassung und veraendern nicht den Dienstplan.
+                        </p>
                         <form
                             method="post"
                             action="{{ path('app_reporting_timesheet_employee_remarks', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
                             class="form-grid"
+                            data-timesheet-remarks-form
                         >
                             <input type="hidden" name="_token" value="{{ csrf_token(employeeRemarksCsrfTokenId) }}">
+                            <input type="hidden" name="redirect_to" value="" data-remarks-redirect-input>
                             {% for day in timesheet.days %}
-                                {% if not day.isWeekend or day.hasEntry %}
+                                {% if day.isActiveDay and (not day.isWeekend or day.hasEntry) %}
                                     <div class="form-row">
                                         <label for="own-remark-{{ day.isoDate }}">{{ day.dateLabel }} ({{ day.weekdayShort }})</label>
                                         <input
@@ -401,6 +444,22 @@
                     </section>
                 {% endif %}
             </article>
+
+            {% if timesheet.canEditRemarks or timesheet.canEditEmployeeRemarks %}
+                <dialog id="timesheet-unsaved-dialog" class="app-dialog" aria-labelledby="timesheet-unsaved-title">
+                    <div class="app-dialog-body">
+                        <h2 id="timesheet-unsaved-title">Ungespeicherte Bemerkungen</h2>
+                        <p>
+                            Sie haben Aenderungen an den Bemerkungen vorgenommen, die noch nicht gespeichert wurden. Moechten Sie vor dem Verlassen der Seite speichern?
+                        </p>
+                        <div class="timesheet-unsaved-actions">
+                            <button type="button" class="btn btn-primary" data-timesheet-save-and-leave>Speichern &amp; Seite verlassen</button>
+                            <button type="button" class="btn btn-secondary" data-timesheet-confirm-leave>Ohne Speichern verlassen</button>
+                            <button type="button" class="btn btn-secondary" data-timesheet-cancel-leave>Abbrechen</button>
+                        </div>
+                    </div>
+                </dialog>
+            {% endif %}
         {% endif %}
     </div>
 {% endblock %}

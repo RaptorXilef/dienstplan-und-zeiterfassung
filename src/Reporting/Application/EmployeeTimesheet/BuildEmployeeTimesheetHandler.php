@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Reporting\Application\EmployeeTimesheet;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
@@ -13,13 +15,17 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
+use App\Reporting\Application\Projection\EmployeeAnnualProjection;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
+use App\Reporting\Application\Projection\ProjectedDay;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\Minutes;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
 final readonly class BuildEmployeeTimesheetHandler
 {
@@ -87,8 +93,10 @@ final readonly class BuildEmployeeTimesheetHandler
         $previousMonthDate = $firstDayOfMonth->modify('-1 month');
         $nextMonthDate = $firstDayOfNextMonth;
 
-        $useTrackedTime = $facility->timeTrackingEnabled
-            && $facility->overtimeCalculationSource === OvertimeCalculationSource::TrackedTime;
+        $useTrackedTime = $facility->timeTrackingEnabled;
+        $effectiveSource = $useTrackedTime
+            ? OvertimeCalculationSource::TrackedTime
+            : OvertimeCalculationSource::Schedule;
 
         $areas = $this->facilityDirectory->findAreasByFacilityId($query->facilityId);
         $period = $facility->annualSummaryCutoffDate->resolvePeriodForDate($firstDayOfMonth);
@@ -134,7 +142,7 @@ final readonly class BuildEmployeeTimesheetHandler
                 previousMonth: (int) $previousMonthDate->format('n'),
                 nextYear: (int) $nextMonthDate->format('Y'),
                 nextMonth: (int) $nextMonthDate->format('n'),
-                overtimeCalculationSource: $facility->overtimeCalculationSource,
+                overtimeCalculationSource: $effectiveSource,
                 usesTrackedTime: $useTrackedTime,
                 availableYears: $availableYears,
             );
@@ -143,6 +151,8 @@ final readonly class BuildEmployeeTimesheetHandler
         $snapshot = $resolved['primarySnapshot'];
         $isDirty = $resolved['isDirty'];
         $publishedOnly = $query->actor->highestRole() === UserRole::Mitarbeiter;
+        $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
+        $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog);
         $projection = $this->projectionService->projectPeriod(
             period: $period,
             primarySnapshot: $snapshot,
@@ -150,7 +160,7 @@ final readonly class BuildEmployeeTimesheetHandler
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
             publishedOnly: $publishedOnly,
-            scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
+            scheduleCodeCatalog: $scheduleCodeCatalog,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
         );
 
@@ -158,6 +168,63 @@ final readonly class BuildEmployeeTimesheetHandler
         if ($employee === null) {
             throw ReportingStaffNotFoundException::forId($query->staffId);
         }
+
+        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
+        $selectableStaff = [];
+        foreach ($snapshot->staffMembers as $member) {
+            if ($canViewAllStaff || $member->id->equals($query->staffId)) {
+                $selectableStaff[] = [
+                    'id' => $member->id->toString(),
+                    'displayName' => $member->displayName,
+                ];
+            }
+        }
+
+        return $this->buildEmployeeView(
+            facility: $facility,
+            employee: $employee,
+            period: $period,
+            year: $query->year,
+            month: $query->month,
+            today: $today,
+            isDirty: $isDirty,
+            useTrackedTime: $useTrackedTime,
+            actor: $query->actor,
+            activeCatalog: $activeCatalog,
+            selectableStaff: $selectableStaff,
+            availableYears: $availableYears,
+        );
+    }
+
+    /**
+     * Builds a single employee's monthly timesheet from an already computed annual projection.
+     * Reused by both single-employee timesheet and bulk monthly timesheet handlers.
+     *
+     * @param list<array{id: string, displayName: string}> $selectableStaff
+     * @param list<int>                                    $availableYears
+     */
+    public function buildEmployeeView(
+        FacilitySummary $facility,
+        EmployeeAnnualProjection $employee,
+        AnnualSummaryPeriod $period,
+        int $year,
+        int $month,
+        \DateTimeImmutable $today,
+        bool $isDirty,
+        bool $useTrackedTime,
+        AuthenticatedActorInterface $actor,
+        AbsenceCodeCatalog $activeCatalog,
+        array $selectableStaff = [],
+        array $availableYears = [],
+    ): EmployeeTimesheetView {
+        $firstDayOfMonth = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month), $today->getTimezone());
+        $firstDayOfNextMonth = $firstDayOfMonth->modify('+1 month');
+        $isCompletedMonth = $today >= $firstDayOfNextMonth;
+        $previousMonthDate = $firstDayOfMonth->modify('-1 month');
+        $nextMonthDate = $firstDayOfNextMonth;
+        $effectiveSource = $useTrackedTime
+            ? OvertimeCalculationSource::TrackedTime
+            : OvertimeCalculationSource::Schedule;
 
         // Compute carryover from the start of the active annual period up to the end of (month - 1)
         $periodStartIso = $period->startIso();
@@ -223,8 +290,8 @@ final readonly class BuildEmployeeTimesheetHandler
 
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         $todayIso = $today->format('Y-m-d');
-        $canEditEmployeeRemarks = $this->accessPolicy->isOwnStaff($query->actor, $query->staffId)
-            && $query->actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords);
+        $canEditEmployeeRemarks = $this->accessPolicy->isOwnStaff($actor, $employee->staff->id)
+            && $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords);
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;
@@ -234,14 +301,18 @@ final readonly class BuildEmployeeTimesheetHandler
         $dayViews = [];
 
         for ($dayOfMonth = 1; $dayOfMonth <= $daysInMonth; ++$dayOfMonth) {
-            $date = new \DateTimeImmutable(sprintf('%04d-%02d-%02d 00:00:00', $query->year, $query->month, $dayOfMonth), $today->getTimezone());
+            $date = new \DateTimeImmutable(sprintf('%04d-%02d-%02d 00:00:00', $year, $month, $dayOfMonth), $today->getTimezone());
             $isoDate = $date->format('Y-m-d');
             $dayOfWeek = (int) $date->format('N');
             $isWeekend = $dayOfWeek >= 6;
             $isFuture = $isoDate > $todayIso;
 
             $projected = $employee->daysByIsoDate[$isoDate] ?? null;
+            $isActiveDay = $projected !== null ? $projected->isActiveDay : true;
+            $inactiveReason = $projected?->inactiveReason;
+            $rowTint = $this->resolveRowTint($projected, $isActiveDay, $activeCatalog);
             $hasWeekendActivity = $projected !== null
+                && $isActiveDay
                 && (
                     $projected->hasAnyEntry
                     || $projected->trackedTimeUsed
@@ -250,6 +321,45 @@ final readonly class BuildEmployeeTimesheetHandler
                 );
 
             $dayCreditMinutes = $activeCreditMinutesByDate[$isoDate] ?? 0;
+
+            if (!$isActiveDay) {
+                $runningMinutes += $dayCreditMinutes;
+                $dayViews[] = new TimesheetDayView(
+                    dayOfMonth: $dayOfMonth,
+                    isoDate: $isoDate,
+                    dateLabel: $date->format('d.m.Y'),
+                    weekdayShort: self::WEEKDAY_SHORT[$dayOfWeek],
+                    isWeekend: $isWeekend,
+                    isFuture: $isFuture,
+                    hasEntry: false,
+                    block1Start: null,
+                    block1End: null,
+                    block2Start: null,
+                    block2End: null,
+                    breakMinutes: null,
+                    weeklyHoursReference: null,
+                    targetMinutes: null,
+                    targetFormatted: null,
+                    targetDecimal: null,
+                    netMinutes: null,
+                    netFormatted: null,
+                    netDecimal: null,
+                    dailyDeltaMinutes: null,
+                    dailyDeltaFormatted: null,
+                    runningOvertimeMinutes: null,
+                    runningOvertimeFormatted: null,
+                    runningOvertimeDecimal: null,
+                    remark: $inactiveReason ?? 'Nicht beschaeftigt',
+                    remarkOverride: $projected->timesheetRemarkOverride,
+                    expandedScheduleNote: '',
+                    manualCorrectionDecimal: null,
+                    manualCorrectionMinutes: 0,
+                    isActiveDay: false,
+                    inactiveReason: $inactiveReason ?? 'Nicht beschaeftigt',
+                    rowTint: 'inactive',
+                );
+                continue;
+            }
 
             if ($isWeekend && !$hasWeekendActivity) {
                 $runningMinutes += $dayCreditMinutes;
@@ -283,6 +393,9 @@ final readonly class BuildEmployeeTimesheetHandler
                     expandedScheduleNote: '',
                     manualCorrectionDecimal: null,
                     manualCorrectionMinutes: 0,
+                    isActiveDay: true,
+                    inactiveReason: null,
+                    rowTint: 'normal',
                 );
                 continue;
             }
@@ -360,6 +473,9 @@ final readonly class BuildEmployeeTimesheetHandler
                 canEditEmployeeRemarks: $canEditEmployeeRemarks,
                 hasRemoteWork: $projected !== null && $projected->hasRemoteWork,
                 remoteWorkMinutes: $projected !== null ? $projected->remoteWorkMinutes : 0,
+                isActiveDay: true,
+                inactiveReason: null,
+                rowTint: $rowTint,
             );
         }
 
@@ -367,17 +483,6 @@ final readonly class BuildEmployeeTimesheetHandler
         $totalTarget = Minutes::fromInt($totalTargetMinutes);
         $totalNet = Minutes::fromInt($totalNetMinutes);
         $totalOvertimeCredit = Minutes::fromInt($totalOvertimeCreditMinutes);
-
-        $canViewAllStaff = $this->accessPolicy->canViewSensitiveReports($query->actor, $query->facilityId, $facility->carrierId);
-        $selectableStaff = [];
-        foreach ($snapshot->staffMembers as $member) {
-            if ($canViewAllStaff || $member->id->equals($query->staffId)) {
-                $selectableStaff[] = [
-                    'id' => $member->id->toString(),
-                    'displayName' => $member->displayName,
-                ];
-            }
-        }
 
         return new EmployeeTimesheetView(
             facilityId: $facility->id->toString(),
@@ -388,9 +493,9 @@ final readonly class BuildEmployeeTimesheetHandler
             staffDisplayName: $employee->staff->displayName,
             personnelNumber: $employee->staff->personnelNumber,
             areaName: $employee->areaName,
-            year: $query->year,
-            month: $query->month,
-            monthName: self::MONTH_NAMES[$query->month],
+            year: $year,
+            month: $month,
+            monthName: self::MONTH_NAMES[$month],
             isCompletedMonth: $isCompletedMonth,
             documentTitle: $isCompletedMonth ? self::TITLE_COMPLETED : self::TITLE_ACTIVE,
             referenceDateIso: $todayIso,
@@ -409,14 +514,14 @@ final readonly class BuildEmployeeTimesheetHandler
             totalNetFormatted: $totalNet->format(),
             totalNetDecimal: $totalNet->toDecimalHours(2),
             totalBreakMinutes: $totalBreakMinutes,
-            canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($query->actor, $query->facilityId, $facility->carrierId),
+            canEditRemarks: $this->accessPolicy->canEditTimesheetRemarks($actor, $facility->id, $facility->carrierId),
             days: $dayViews,
             selectableStaff: $selectableStaff,
             previousYear: (int) $previousMonthDate->format('Y'),
             previousMonth: (int) $previousMonthDate->format('n'),
             nextYear: (int) $nextMonthDate->format('Y'),
             nextMonth: (int) $nextMonthDate->format('n'),
-            overtimeCalculationSource: $facility->overtimeCalculationSource,
+            overtimeCalculationSource: $effectiveSource,
             usesTrackedTime: $useTrackedTime,
             canEditEmployeeRemarks: $canEditEmployeeRemarks,
             availableYears: $availableYears,
@@ -425,6 +530,33 @@ final readonly class BuildEmployeeTimesheetHandler
             totalOvertimeCreditFormatted: $totalOvertimeCredit->formatSigned(),
             totalOvertimeCreditDecimal: $totalOvertimeCredit->toDecimalHours(2),
         );
+    }
+
+    private function resolveRowTint(
+        ?ProjectedDay $projected,
+        bool $isActiveDay,
+        AbsenceCodeCatalog $activeCatalog,
+    ): string {
+        if (!$isActiveDay) {
+            return 'inactive';
+        }
+
+        if ($projected === null) {
+            return 'normal';
+        }
+
+        if ($activeCatalog->isSickLeaveNote($projected->rawDayNote)) {
+            return 'sick';
+        }
+
+        if (
+            $activeCatalog->isFacilityFreeDay($projected->facilityDayNotice)
+            || $activeCatalog->isLeaveOrHolidayNote($projected->rawDayNote)
+        ) {
+            return 'leave_or_holiday';
+        }
+
+        return 'normal';
     }
 
     private function formatStart(?ShiftBlockRecord $block): ?string

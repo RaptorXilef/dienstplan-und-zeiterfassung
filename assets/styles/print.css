@@ -18,34 +18,45 @@
   }
 
   .report-sheet-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.65rem;
     padding-bottom: 0.75rem;
     border-bottom: 2px solid var(--border-subtle);
   }
 
+  .report-sheet-header-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+  }
+
   .report-sheet-title {
     margin: 0;
-    font-size: 1.35rem;
+    font-size: 1.25rem;
   }
 
   .report-sheet-subtitle {
-    margin: 0.2rem 0 0;
+    margin: 0.15rem 0 0;
     color: var(--text-muted);
-    font-size: 0.95rem;
+    font-size: 0.92rem;
   }
 
   .report-meta-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
+    width: 100%;
     gap: 0.5rem 1.25rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
     margin: 0;
 
     & dt {
-      font-size: 0.78rem;
+      font-size: 0.75rem;
       color: var(--text-muted);
     }
 
@@ -157,8 +168,52 @@
     color: var(--text-muted);
   }
 
+  .timesheet-row-inactive {
+    background-color: var(--surface-subtle);
+    color: var(--text-muted);
+  }
+
+  .timesheet-row-sick {
+    background-color: var(--status-danger-bg);
+  }
+
+  .timesheet-row-leave {
+    background-color: var(--status-success-bg);
+  }
+
   .timesheet-row-future {
     background-color: color-mix(in srgb, var(--surface-canvas) 70%, var(--surface-card));
+  }
+
+  .timesheet-remarks-note {
+    margin: 0.75rem 0 0;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+  }
+
+  .timesheet-unsaved-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+
+    & .btn {
+      min-height: 2.75rem;
+    }
+  }
+
+  .bulk-timesheet-list {
+    display: grid;
+    gap: 1.5rem;
+  }
+
+  .bulk-timesheet-sheet {
+    display: grid;
+    gap: 0.85rem;
   }
 
   .timesheet-remark-print {
@@ -396,6 +451,82 @@
 
   .timesheet-remark-input {
     display: none;
+  }
+
+  .timesheet-sheet {
+    gap: 0.35rem;
+  }
+
+  .report-sheet-header {
+    gap: 0.3rem;
+    padding-bottom: 0.35rem;
+  }
+
+  .report-sheet-title {
+    font-size: 11pt;
+  }
+
+  .report-sheet-subtitle {
+    font-size: 8pt;
+  }
+
+  .report-meta-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.25rem 0.65rem;
+    padding: 0.3rem 0.45rem;
+    font-size: 7.5pt;
+
+    & dt {
+      font-size: 6.5pt;
+    }
+  }
+
+  .timesheet-table {
+    font-size: 6.5pt;
+    line-height: 1.15;
+
+    & th,
+    & td {
+      padding: 0.1rem 0.22rem;
+    }
+
+    & .report-subvalue {
+      display: inline;
+      font-size: 6pt;
+    }
+  }
+
+  .timesheet-closing-box {
+    gap: 0.4rem;
+    padding-top: 0.4rem;
+  }
+
+  .timesheet-carryover-summary {
+    padding: 0.35rem 0.55rem;
+    font-size: 8pt;
+  }
+
+  .timesheet-verification {
+    font-size: 7.2pt;
+  }
+
+  .timesheet-signatures {
+    padding-top: 0.85rem;
+    gap: 1.75rem;
+  }
+
+  .bulk-timesheet-list {
+    display: block;
+  }
+
+  .bulk-timesheet-sheet {
+    break-after: page;
+    page-break-after: always;
+
+    &:last-child {
+      break-after: auto;
+      page-break-after: auto;
+    }
   }
 
   .report-link {

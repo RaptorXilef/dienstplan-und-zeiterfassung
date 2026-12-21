@@ -388,4 +388,53 @@ final class DailyWorkTimeCalculatorTest extends TestCase
         );
         self::assertSame(480, $builtInCompactHalf->netTime->value);
     }
+
+    public function testTrackedWorkTimeAlwaysWinsOnHoFobiBsItMpaAndUnstampedWorkLikeDaysCreditFullTarget(): void
+    {
+        // 1. Tracked punches on HO day (08:00-17:00, 30m effective break -> 510m net = +30m vs 8h target)
+        $trackedHo = $this->calculator->calculate(
+            entry: new DailyShiftEntry(
+                firstBlock: TimeRange::fromStrings('08:00', '17:00'),
+                note: 'HO',
+                manualBreakCorrection: Minutes::fromInt(30),
+                isTrackedWorkTime: true,
+            ),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(540, $trackedHo->workedTime->value);
+        self::assertSame(540, $trackedHo->grossTime->value);
+        self::assertSame(30, $trackedHo->breakTime->value);
+        self::assertSame(510, $trackedHo->netTime->value);
+
+        // 2. Tracked punches on composite "MPA | Fobi" (2 blocks: 08:00-12:00 + 12:30-16:00 = 450m, 0m extra break -> 450m net)
+        $trackedFobi = $this->calculator->calculate(
+            entry: new DailyShiftEntry(
+                firstBlock: TimeRange::fromStrings('08:00', '12:00'),
+                secondBlock: TimeRange::fromStrings('12:30', '16:00'),
+                note: 'MPA | Fobi',
+                isTrackedWorkTime: true,
+            ),
+            dailyTarget: Minutes::fromHours(8),
+            isYouth: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+        self::assertSame(450, $trackedFobi->grossTime->value);
+        self::assertSame(0, $trackedFobi->breakTime->value);
+        self::assertSame(450, $trackedFobi->netTime->value);
+
+        // 3. Unstamped HO / Fobi / MPA / IT days credit full contractual daily target with 0 break (+/- 0)
+        foreach (['HO', 'Fobi', 'MPA', 'IT'] as $code) {
+            $unstamped = $this->calculator->calculate(
+                entry: new DailyShiftEntry(note: $code),
+                dailyTarget: Minutes::fromHours(8),
+                isYouth: false,
+                breakMode: BreakCalculationMode::MinuteExact,
+            );
+            self::assertSame(480, $unstamped->grossTime->value, 'Expected full target for unstamped '.$code);
+            self::assertSame(0, $unstamped->breakTime->value, 'Expected 0 break for unstamped '.$code);
+            self::assertSame(480, $unstamped->netTime->value, 'Expected 480m net for unstamped '.$code);
+        }
+    }
 }
