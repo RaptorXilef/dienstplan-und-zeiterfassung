@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+### 🚀 Features
+
+* **reporting:** add hardened server-side PDF export via dompdf for all four reports ([31fbefb](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/31fbefbcbffa98990be5c5120cbaefed2f03b4b5))
+* **ui-shell:** introduce Variant A design tokens and role-separated app shell (Phase 15A) ([5521c35](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/5521c354d52247603837817dd9ee008c20c213f1)), references [#2b5b84](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/issues/2b5b84) [#2f7a5a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/issues/2f7a5a)
+* **ui:** finalize Phase 15E mobile ergonomics, Kiosk Variant A harmony, print/A11y audit, docs sync ([1873682](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/18736825e2afe882e148380e143779702d205b82)), references [#2b5b84](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/issues/2b5b84) [#f4f6f8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/issues/f4f6f8)
+* **ui:** implement phase 15C Full-HD schedule matrix, release calendar bulk bar, capacity calendar ([1a64ae9](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/1a64ae9cd689fcaeaeb81e97a15d490ecedcd1fc))
+* **ui:** implement Phase 15D UHD settings ergonomics, inheritance badges and accessible sub-tabs ([4a2726b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/4a2726b47ed3a1ec5b16fd9e68caf3985b241393))
+* **ui:** unify Variant A visual tokens, 14C badge variables, & modernized overview hubs (Phase 15B) ([8e9c404](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/8e9c404e73d03972f121dfd095a6ddc87b7f0ae2))
+
 ## [0.4.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.3.0...v0.4.0) (2026-12-21)
 
 ### 🚀 Features
