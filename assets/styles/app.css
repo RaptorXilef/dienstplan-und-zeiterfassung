@@ -59,6 +59,7 @@
     min-height: 100dvh;
     display: grid;
     grid-template-rows: auto 1fr auto;
+    overflow-x: clip;
   }
 
   .app-header {
@@ -79,6 +80,7 @@
 
   .app-main {
     width: min(1400px, 100% - 2rem);
+    min-width: 0;
     margin-inline: auto;
     padding-block: 1.5rem;
     display: grid;
@@ -162,6 +164,12 @@
   .auth-container {
     width: min(28rem, 100%);
     margin: 3rem auto;
+  }
+
+  @media (max-width: 640px) {
+    .auth-container {
+      margin-block: 1.5rem;
+    }
   }
 
   .setup-container {
@@ -1084,7 +1092,7 @@
     padding: 0;
     margin: 1rem 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
     gap: 0.5rem;
 
     & li {
@@ -1172,7 +1180,7 @@
 
   .tt-today-metrics {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
     gap: 0.85rem;
     margin: 0;
     padding-top: 1rem;
@@ -1221,7 +1229,7 @@
 
   .tt-revision-diff {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
     gap: 0.65rem;
     margin: 0;
     padding: 0.75rem;
@@ -1538,7 +1546,7 @@
 
   .dashboard-quick-links {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
     gap: 0.55rem;
   }
 
@@ -1603,7 +1611,7 @@
 
   .dashboard-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
     gap: 0.75rem;
   }
 
@@ -2081,6 +2089,7 @@
 
   .kiosk-card-meta {
     font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
   }
 
   .kiosk-password-card {
@@ -2480,6 +2489,12 @@
       & .btn {
         width: 100%;
       }
+    }
+  }
+
+  @media (max-width: 420px) {
+    .punch-actions-grid {
+      grid-template-columns: 1fr;
     }
   }
 
@@ -2912,6 +2927,78 @@
       gap: 0.55rem;
     }
   }
+
+  @media (max-width: 639px) {
+    .info-tip-panel,
+    .info-tip-panel.is-align-right,
+    .info-tip-panel.is-align-left,
+    .info-tip-panel.is-above {
+      position: fixed;
+      top: auto;
+      bottom: 1rem;
+      left: 0.75rem;
+      right: 0.75rem;
+      width: auto;
+      max-width: none;
+    }
+
+    .settings-save-bar {
+      padding: 0.85rem 0.9rem;
+
+      & .form-actions {
+        width: 100%;
+      }
+    }
+  }
+
+  @media (max-width: 768px), (pointer: coarse) {
+    .btn {
+      min-height: 2.75rem;
+    }
+
+    .form-field select,
+    .form-field textarea,
+    .setting-row-control select,
+    .setting-row-control textarea,
+    .inline-form select,
+    .form-field input:not([type="checkbox"]):not([type="radio"]),
+    .setting-row-control input:not([type="checkbox"]):not([type="radio"]),
+    .inline-form input:not([type="checkbox"]):not([type="radio"]) {
+      min-height: 2.75rem;
+    }
+
+    .checkbox-field {
+      min-height: 2.75rem;
+    }
+
+    .tt-preset-btn {
+      min-height: 2.75rem;
+      padding: 0.45rem 0.75rem;
+    }
+
+    .kiosk-pwa-help summary {
+      min-height: 2.75rem;
+      display: flex;
+      align-items: center;
+    }
+
+    .info-tip-trigger {
+      position: relative;
+      min-width: 1.75rem;
+      min-height: 1.75rem;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -0.5rem;
+      }
+    }
+
+    .form-actions,
+    .card-actions {
+      gap: 0.5rem;
+    }
+  }
 }
 
 @layer modals {
@@ -3053,5 +3140,16 @@
     .app-dialog {
       padding: 1rem;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
   }
 }

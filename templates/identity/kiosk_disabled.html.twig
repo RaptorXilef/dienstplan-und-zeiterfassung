@@ -11,6 +11,10 @@
     <link rel="apple-touch-icon" sizes="120x120" href="/brand-icons/kiosk-apple-touch-icon-120x120.png">
 {% endblock %}
 
+{% block head_meta %}
+    <meta name="theme-color" content="#2b5b84">
+{% endblock %}
+
 {% block title %}Kiosk-Login nicht verfuegbar - {{ facility.name }}{% endblock %}
 
 {% block app_chrome %}{% endblock %}
@@ -30,7 +34,7 @@
             Bitte wenden Sie sich an Ihre Einrichtungsleitung oder nutzen Sie den regulaeren Login.
         </p>
         <div class="form-actions">
-            <a class="btn btn-primary" href="{{ path('app_login') }}">Zum regulaeren Login</a>
+            <a class="btn btn-primary touch-action" href="{{ path('app_login') }}">Zum regulaeren Login</a>
         </div>
     </section>
 {% endblock %}

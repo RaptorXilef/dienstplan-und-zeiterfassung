@@ -311,9 +311,20 @@
     & .app-sidebar-brand-text,
     & .app-nav-context-divider,
     & .app-nav-group-toggle,
-    & .app-sidebar-link-label,
     & .app-sidebar-badge {
       display: none;
+    }
+
+    & .app-sidebar-link-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
     }
 
     & .app-nav-group + .app-nav-group {
@@ -651,10 +662,43 @@
     }
   }
 
-  @media (max-width: 1023px) {
+  @media (pointer: coarse) {
+    .app-nav-group-toggle,
     .app-sidebar-link,
-    .app-sidebar-footer-link {
+    .app-sidebar-footer-link,
+    .app-context-switcher-btn,
+    .app-profile-trigger,
+    .app-popover-item,
+    .app-popover-action,
+    .app-popover-search-input {
       min-height: 2.75rem;
+    }
+
+    .app-icon-btn {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+  }
+
+  @media (max-width: 1023px) {
+    .app-nav-group-toggle,
+    .app-sidebar-link,
+    .app-sidebar-footer-link,
+    .app-context-switcher-btn,
+    .app-profile-trigger,
+    .app-popover-item,
+    .app-popover-action,
+    .app-popover-search-input {
+      min-height: 2.75rem;
+    }
+
+    .app-icon-btn {
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      width: 2.75rem;
+      height: 2.75rem;
     }
 
     .app-shell:has(> .app-sidebar) {
@@ -690,20 +734,40 @@
         z-index: var(--z-drawer);
         width: min(18rem, 86vw);
         transform: translateX(-100%);
-        transition: transform 0.2s ease;
+        visibility: hidden;
+        transition:
+          transform 0.2s ease,
+          visibility 0.2s ease;
         box-shadow: var(--shadow-lg);
       }
 
       &.is-mobile-drawer-open .app-sidebar {
         transform: translateX(0);
+        visibility: visible;
       }
 
-      &.is-sidebar-collapsed .app-sidebar-brand-text,
+      &.is-sidebar-collapsed .app-sidebar-brand-text {
+        display: inline;
+      }
+
       &.is-sidebar-collapsed .app-nav-context-divider,
-      &.is-sidebar-collapsed .app-nav-group-toggle,
-      &.is-sidebar-collapsed .app-sidebar-link-label,
+      &.is-sidebar-collapsed .app-nav-group-toggle {
+        display: flex;
+      }
+
       &.is-sidebar-collapsed .app-sidebar-badge {
-        display: initial;
+        display: inline-flex;
+      }
+
+      &.is-sidebar-collapsed .app-sidebar-link-label {
+        position: static;
+        width: auto;
+        height: auto;
+        padding: 0;
+        margin: 0;
+        overflow: hidden;
+        clip-path: none;
+        border: 0;
       }
 
       &.is-sidebar-collapsed .app-sidebar-brand {
@@ -738,6 +802,41 @@
     .app-profile-name,
     .app-profile-role {
       display: none;
+    }
+  }
+
+  @media (max-width: 639px) {
+    .app-topbar .app-popover,
+    .app-topbar .app-popover--align-end {
+      position: fixed;
+      top: calc(var(--layout-topbar-h) + var(--space-2));
+      inset-inline: var(--space-3);
+      min-width: 0;
+      max-width: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .app-shell:has(> .app-sidebar) .app-topbar {
+      gap: var(--space-2);
+      padding-inline: var(--space-2);
+    }
+
+    .app-topbar-left,
+    .app-topbar-right {
+      gap: var(--space-1);
+    }
+
+    .app-topbar-context {
+      flex: 0 1 auto;
+      max-width: 100%;
+    }
+
+    .app-context-badge,
+    .app-context-switcher-btn {
+      max-width: 100%;
+      min-width: 0;
+      padding-inline: var(--space-2);
     }
   }
 }

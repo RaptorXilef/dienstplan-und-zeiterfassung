@@ -14,7 +14,7 @@
             {% if overview.canEditAny %}
                 <button
                     type="button"
-                    class="btn btn-primary"
+                    class="btn btn-primary touch-action"
                     data-retro-edit-trigger
                     data-edit-mode="create"
                     data-edit-staff-id=""
@@ -29,11 +29,11 @@
                 </button>
             {% endif %}
             {% if canManageOvertimeCredits %}
-                <a class="btn btn-secondary" href="{{ path('app_overtime_credits_index', {facilityId: overview.facilityId}) }}">Mehrzeit-Gutschriften</a>
+                <a class="btn btn-secondary touch-action" href="{{ path('app_overtime_credits_index', {facilityId: overview.facilityId}) }}">Mehrzeit-Gutschriften</a>
             {% endif %}
-            <a class="btn btn-secondary" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
+            <a class="btn btn-secondary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
             {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
         </div>
     </section>
@@ -56,12 +56,12 @@
                 <code class="kiosk-url-code">{{ kioskUrl }}</code>
             </div>
             <div class="card-actions">
-                <a class="btn btn-primary" href="{{ path('app_kiosk_login', {facilityId: overview.facilityId}) }}">
+                <a class="btn btn-primary touch-action" href="{{ path('app_kiosk_login', {facilityId: overview.facilityId}) }}">
                     Kiosk-Login oeffnen
                 </a>
                 <button
                     type="button"
-                    class="btn btn-secondary"
+                    class="btn btn-secondary touch-action"
                     data-copy-kiosk-url="{{ kioskUrl }}"
                 >
                     Link kopieren
@@ -251,14 +251,14 @@
                                     <td>
                                         <div class="inline-form">
                                             {% if record.revisions is not empty %}
-                                                <button type="button" class="btn btn-secondary" data-dialog-open="overview-rev-{{ record.id }}">
+                                                <button type="button" class="btn btn-secondary touch-action" data-dialog-open="overview-rev-{{ record.id }}">
                                                     Historie ({{ record.revisions|length }})
                                                 </button>
                                             {% endif %}
                                             {% if record.canEdit %}
                                                 <button
                                                     type="button"
-                                                    class="btn btn-secondary"
+                                                    class="btn btn-secondary touch-action"
                                                     data-retro-edit-trigger
                                                     data-edit-mode="edit"
                                                     data-edit-staff-id="{{ record.staffId }}"
@@ -308,7 +308,7 @@
                                 {% endfor %}
                             </div>
                             <div class="form-actions">
-                                <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+                                <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Schliessen</button>
                             </div>
                         </dialog>
                     {% endif %}
@@ -383,8 +383,8 @@
                     </div>
 
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Korrektur speichern</button>
-                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        <button type="submit" class="btn btn-primary touch-action">Korrektur speichern</button>
+                        <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
                     </div>
                 </form>
             </dialog>

@@ -82,11 +82,16 @@ Der Self-Service zum Zuruecksetzen des Passworts ist **optional** und nur dann v
 
 ---
 
-## 4. Benachrichtigungs-Glocke (`/notifications`)
+## 4. Navigation, Topbar & Benachrichtigungs-Glocke (`/notifications`)
 
-In der oberen Navigationsleiste zeigt das **Glocken-Symbol** mit rotem Zaehler-Badge ungelesene Meldungen an. Ein Klick oeffnet deinen persoenlichen Posteingang unter `/notifications`.
+Die Anwendung nutzt eine **rollengetrennte App Shell** aus einer einklappbaren **linken Seitennavigation (Sidebar)** und einer schlanken **Kontext-Topbar** (`56px`):
 
-Dort laufen unter anderem folgende Ereignisse zusammen:
+- **Linke Seitennavigation (Sidebar):** Zeigt ausschliesslich die fuer deine Rolle und deine delegierten Rechte freigeschalteten Arbeitsbereiche in uebersichtlichen, einklappbaren Gruppen (z. B. `Dienstplanung`, `Einrichtung & Personal`, `Mein Bereich`). Auf dem Desktop laesst sich die Sidebar ueber den Schalter oben links jederzeit zwischen voller Breite (`256px`) und einem kompakten **Icon-Rail-Modus (`64px`)** umschalten; der Zustand wird im Browser gespeichert.
+- **Einrichtungs-Kontext & Switcher:** Links in der Topbar sehen Einzel-Einrichtungs-Rollen den Namen ihrer Einrichtung als ruhiges Kontext-Badge. Rollen mit Zugriff auf mehrere Einrichtungen (`Traeger`, `System-Admin`, `Superadmin`) erhalten dort einen interaktiven **Einrichtungs-Switcher** mit schneller Suchfunktion.
+- **Benachrichtigungs-Glocke:** Rechts in der Topbar zeigt das **Glocken-Symbol** mit Zaehler-Badge ungelesene Meldungen an. Ein Klick oeffnet deinen persoenlichen Posteingang unter `/notifications`.
+- **Profilmenue:** Ganz rechts in der Topbar oeffnet ein Klick auf dein Profilbild bzw. deine Initialen ein kompaktes Menue mit Direktlinks zu **"Konto & Sicherheit"** (`/account/security`), **"Benachrichtigungen"** (`/notifications`) sowie dem geschuetzten Button **"Abmelden"**.
+
+In deinem Posteingang (`/notifications`) laufen unter anderem folgende Ereignisse zusammen:
 
 - Neue oder beantwortete **Diensttausch- und Zeitanpassungs-Anfragen**.
 - **Entscheidungen ueber Abwesenheits- und Zeitkorrektur-Antraege** (Genehmigung oder Ablehnung inkl. Begruendung).
@@ -99,18 +104,21 @@ Du kannst jede Meldung direkt ueber den enthaltenen Ziel-Link oeffnen, einzeln a
 
 ## 5. Konto & Sicherheit (`/account/security`)
 
-Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen an einem zentralen Ort:
+Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen uebersichtlich aufgeteilt in **vier fokussierte Reiter (Sub-Tabs)** - **`Anmeldung & MFA`**, **`Passwort & E-Mail`**, **`Profil & Kiosk-PIN`** und **`Benachrichtigungen`** (bei Pflicht-MFA-Ersteinrichtung werden die Reiter ausgeblendet, bis der zweite Faktor eingerichtet ist):
 
-- **Passwort aendern:** Benoetigt dein aktuelles Passwort sowie ein neues Passwort (mindestens 12 Zeichen).
-- **Eigene E-Mail-Adresse aendern:** Aktualisiert deine Login-Adresse (sofern keine zentrale Sperre durch den Traeger greift; bestaetigt durch dein aktuelles Passwort).
-- **1:1-Profilbild (Avatar):**
-  - Lade ein Foto im Format **JPEG, PNG oder WebP** (maximal **2 MB**) hoch.
-  - Die Anwendung schneidet das Bild automatisch mittig auf **1:1 (256 x 256 Pixel)** zu und entfernt Metadaten.
-  - Das Profilbild erscheint unter anderem auf deiner Karte im Einrichtungs-Kiosk (`/kiosk/{facilityId}`) und in der Kontouebersicht. Du kannst es jederzeit wieder entfernen.
-- **Kiosk-PIN & gemerkte Geraete:**
-  - Lege eine **4- bis 12-stellige Ziffern-PIN** fest, um dich am gemeinsam genutzten Einrichtungs-Tablet schnell zum Stempeln anzumelden (siehe [Kapitel 05 - Stempeluhr & Kiosk](05-stempeluhr-kiosk-und-antraege.md)).
-  - Du kannst deine PIN hier jederzeit aendern oder vollstaendig loeschen.
-- **Persoenliche E-Mail-Einstellungen (Opt-In):**
+- **Anmeldung & MFA:** Verwaltung von Authenticator-App (TOTP), Einmal-Wiederherstellungscodes und WebAuthn-Passkeys.
+- **Passwort & E-Mail:**
+  - **Passwort aendern:** Benoetigt dein aktuelles Passwort sowie ein neues Passwort (mindestens 12 Zeichen).
+  - **Eigene E-Mail-Adresse aendern:** Aktualisiert deine Login-Adresse (sofern keine zentrale Sperre durch den Traeger greift; bestaetigt durch dein aktuelles Passwort).
+- **Profil & Kiosk-PIN:**
+  - **1:1-Profilbild (Avatar):**
+    - Lade ein Foto im Format **JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG** hoch (interaktiver 1:1-Zuschnitt direkt im Browser mit Zoom `100-400 %`).
+    - Die Anwendung verkleinert und speichert das Bild automatisch als kompaktes **1:1-WebP (`512 x 512 Pixel`, maximal `2 MB`)** und entfernt Kamera-/GPS-Metadaten.
+    - Das Profilbild erscheint unter anderem auf deiner Karte im Einrichtungs-Kiosk (`/kiosk/{facilityId}`), im Profilmenue der Topbar und in der Kontouebersicht. Du kannst es jederzeit wieder entfernen.
+  - **Kiosk-PIN & gemerkte Geraete:**
+    - Lege eine **4- bis 12-stellige Ziffern-PIN** fest, um dich am gemeinsam genutzten Einrichtungs-Tablet schnell zum Stempeln anzumelden (siehe [Kapitel 05 - Stempeluhr & Kiosk](05-stempeluhr-kiosk-und-antraege.md)).
+    - Du kannst deine PIN hier jederzeit aendern oder vollstaendig loeschen.
+- **Benachrichtigungen (Persoenliche E-Mail-Einstellungen / Opt-In):**
   - Wenn deine Einrichtung/dein Traeger E-Mail-Versand nutzt und du eine reale E-Mail-Adresse hinterlegt hast, steuerst du hier granular, ueber welche Ereignisse du zusaetzlich zur In-App-Glocke per E-Mail informiert werden moechtest (z. B. Antragsentscheidungen, eigene Dienstplanaenderungen, Plan-Veroeffentlichung).
   - Ohne deine Zustimmung (Opt-In) bzw. bei fiktiven Traeger-Login-Adressen werden keine optionalen Benachrichtigungs-E-Mails versendet.
 
@@ -118,11 +126,11 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen an
 
 ## 6. Bedienung am Smartphone & Tablet
 
-Die Oberflaeche ist vollstaendig fuer Smartphones, Tablets und Desktop-Monitore ausgelegt:
+Die Oberflaeche ist vollstaendig fuer Smartphones (ab `360px` Breite ohne seitlichen Seiten-Ueberlauf), Tablets und Desktop-/UHD-Monitore ausgelegt:
 
-- **Mobiles Navigationsmenue:** Auf schmalen Bildschirmen klappt die Hauptnavigation in ein uebersichtliches Menue oben rechts ein, waehrend die Benachrichtigungs-Glocke direkt erreichbar bleibt.
-- **Touch-optimierte Ansichten:** Das Heute-Dashboard, die Live-Stempeluhr, die Antragsstellung und die Kiosk-Karten sind fuer die Einhand- und Touch-Bedienung optimiert.
-- **Grosse Tabellen & Wochenplaene:** Umfangreiche Tabellen (z. B. die Wochen-Planungsmatrix oder die Monats-Zeiterfassung) lassen sich horizontal wischen, ohne das Gesamtlayout zu sprengen. Fuer die intensive Dienstplanung mehrerer Gruppen empfiehlt sich dennoch ein Tablet im Querformat oder ein Desktop-Bildschirm.
+- **Mobiler Slide-Over-Drawer:** Auf schmalen Bildschirmen (`< 1024px`) oeffnet das Menue-Symbol oben links die komplette Seitennavigation als uebersichtlichen **Slide-Over-Drawer** von links (schliessbar per Schliessen-Button, Tippen auf den abgedunkelten Hintergrund oder `Escape`-Taste mit Fokus-Rueckkehr), waehrend Einrichtungs-Kontext, Benachrichtigungs-Glocke und Profilmenue in der Topbar direkt erreichbar bleiben.
+- **Touch-optimierte Ansichten (`>= 44px`):** Alle wichtigen Schaltflaechen, Formularfelder, Reiter, Kiosk-Tasten und Navigationseintraege bieten mindestens `44px` Touch-Hoehe. Das Heute-Dashboard, die Live-Stempeluhr, die Antragsstellung und die Kiosk-Karten sind gezielt fuer die Einhand- und Touch-Bedienung optimiert.
+- **Grosse Tabellen & Wochenplaene:** Umfangreiche Tabellen (z. B. die Wochen-Planungsmatrix, der Kapazitaetskalender oder die Monats-Zeiterfassung) lassen sich gezielt innerhalb ihres Tabellenbereichs horizontal wischen, ohne das Gesamtlayout zu sprengen. Fuer die intensive Dienstplanung mehrerer Gruppen empfiehlt sich dennoch ein Tablet im Querformat oder ein Desktop-Bildschirm.
 
 ---
 

@@ -17,7 +17,7 @@ Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach.
     - **`Eigener Bereich / Etage (Kolleginnen nur mit Kurznamen)`:** Eigene Schichten plus eine kompakte, DSGVO-anonymisierte Wochenuebersicht des eigenen Stammbereichs.
     - **`Gesamte Einrichtung (alle Bereiche, Kolleginnen nur mit Kurznamen)`:** Eigene Schichten plus nach Bereichen gruppierte, DSGVO-anonymisierte Wochenuebersicht der gesamten Einrichtung.
     - Ueber die Checkbox **"Einrichtungsleitung darf den Versandumfang pro Einrichtung optional abweichend festlegen"** (Standard: aktiviert) entscheidet der Traeger, ob einzelne Einrichtungsleitungen den Versandumfang pro Haus ueberschreiben duerfen oder ob die Traeger-Vorgabe verbindlich fuer alle zugeordneten Einrichtungen gesperrt wird.
-- **Traeger umbenennen & anpassen:** Kuerzel, Domain-Endung, Kiosk-Merkdauer, Jahresabschluss-Stichtag sowie Versandumfang und Einrichtungs-Abweichungsrecht fuer "Fertigstellen & Senden" koennen jederzeit ueber das Bearbeitungsformular aktualisiert werden.
+- **Traeger umbenennen & anpassen:** Kuerzel, Domain-Endung, Kiosk-Merkdauer, Jahresabschluss-Stichtag sowie Versandumfang und Einrichtungs-Abweichungsrecht fuer "Freigeben & Benachrichtigen" koennen jederzeit ueber den Button **"Bearbeiten"** in einem aufgeraeumten Bearbeiten-Dialog (`<dialog>`) pro Traeger aktualisiert werden. Alle Konfigurationszeilen zeigen dabei eine direkte Wirkungsbeschreibung (`Auswirkung: ...`), sodass sofort ersichtlich ist, wie sich jede Einstellung auf die zugeordneten Einrichtungen auswirkt.
 - **Einrichtungen zuordnen:** Bestehende Einrichtungen lassen sich ueber die Zuordnung einem Traeger anschliessen oder wieder eigenstaendig schalten.
   - **Export-ZIP-Passwort (Traeger-Standard unter `/carriers/{id}/export-password`):** Ueber den Button **"Export-Passwort"** am Traeger koennen Traeger, System-Admins und Superadmins ein zentrales Standard-Passwort (mindestens 12 Zeichen) fuer AES-256-passwortgeschuetzte ZIP-Datenexporte hinterlegen oder wieder entfernen. Das Passwort wird verschluesselt (`v2:` AES-256-GCM) in der Datenbank gespeichert, niemals im Klartext zurueckgespielt und bei jeder Aenderung revisionssicher im Sicherheits-Audit-Log protokolliert (ohne Passwort).
   - **Traeger-Vorlagen fuer "Notiz / Code" & Farben (`/carriers/{carrierId}/schedule-codes`):** Ueber den Button **"Notiz- / Code-Vorlagen"** direkt an jedem Traeger koennen Traeger, System-Admins und Superadmins verbindliche Kuerzel-, Rechen- und Farbvorlagen fuer alle zugeordneten Einrichtungen definieren:
@@ -35,7 +35,9 @@ Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach.
     - **Sensibel / DSGVO-geschuetzt:** Aktiviert die automatische Neutralisierung als `"Abwesend"` fuer Kolleginnen im freigegebenen Gesamtplan, in der dynamischen Wochenplan-Legende sowie in 1-zu-1-Dienstplan-E-Mails (Phase 13C).
     - **Individuelle Schrift- & Badge-Hintergrundfarbe (CSP-sicher):** Frei waehlbare Hex-Farben (`<input type="color">` mit Aktivieren/Zuruecksetzen-Schalter) inklusive direkter **Live-Badge-Vorschau** im Formular.
 
-### Einrichtungs-Ueberschreibung & fortlaufende Mehrjahresplanung (`/facilities/{id}/settings`)
+### Einrichtungs-Einstellungen (4 fokussierte Sub-Tabs), Vererbung & fortlaufende Mehrjahresplanung (`/facilities/{id}/settings`)
+
+Die Einrichtungs-Einstellungen unter `/facilities/{id}/settings` sind fuer klare Lesbarkeit (auch auf grossen UHD-/4K-Monitoren) in **vier fokussierte In-Page-Sub-Tabs** gegliedert: **`Allgemein & Planjahr`**, **`Zeiterfassung & Kiosk`**, **`Bereiche`** und **`Kataloge & Export`**. Direkt ueber den Reitern bietet eine kompakte Schnellzugriffsleiste direkte Verknuepfungen zu **`Notiz- & Code-Vorlagen`**, **`E-Mail-Ausgang`** sowie (bei erteilter Export-Berechtigung) **`Datenexport`**. Jede Einstellungszeile enthaelt eine direkte Wirkungsbeschreibung (`Auswirkung: ...`) und kennzeichnet geerbte bzw. gesperrte Vorgaben unmissverstaendlich ueber die Badges **`Vom Traeger vorgegeben`** (mit Schloss-Symbol) bzw. **`Einrichtungs-Ueberschreibung`**.
 
 - **Vererbung mit optionaler Ueberschreibung:** Jede Einrichtung uebernimmt standardmaessig den **Jahresabschluss-Stichtag** ihres zugeordneten Traegers (bei eigenstaendigen Einrichtungen gilt standardmaessig `31.12.`). In den Einrichtungs-Einstellungen unter `/facilities/{id}/settings` kann bei Bedarf die Option **"Eigenen Stichtag fuer diese Einrichtung festlegen"** aktiviert werden, sodass einzelne Kitas (z. B. mit `31.12.`) vom Traeger-Standard (z. B. `31.07.`) abweichen koennen, waehrend alle uebrigen Einrichtungen des Traegers weiterhin den zentralen Traeger-Stichtag erben.
 - **Notiz- / Code-Vorlagen & Farben auf Einrichtungsebene (`/facilities/{facilityId}/settings/schedule-codes`):** Ueber die Karte **"Notiz- / Code-Vorlagen & Farben"** in `/facilities/{id}/settings` verwalten Einrichtungsleitungen (sowie Traeger, Admin und Superadmin; Mitarbeitende und Dienstplaner erhalten `403 Forbidden`) die 3-stufige Code-Hierarchie der Einrichtung:
@@ -51,7 +53,7 @@ Traeger buendeln mehrere Kitas, Horte oder Schulen unter einem gemeinsamen Dach.
 
 ## 2. Einrichtungen anlegen (`/facilities`, `/facilities/new`)
 
-Unter `/facilities` sehen Superadmin und System-Admin alle Einrichtungen des Systems; Traeger sehen alle ihrem Traeger zugeordneten Einrichtungen.
+Unter `/facilities` sehen Superadmin und System-Admin alle Einrichtungen des Systems; Traeger sehen alle ihrem Traeger zugeordneten Einrichtungen. Jede Einrichtungskarte fasst die wichtigsten Eckdaten (Typ, Traeger, Planjahr, Bereiche, Stempeluhr-Status) kompakt zusammen und bietet 2-3 klare Kernaktionen (**"Einrichtung oeffnen"**, **"Wochenplan"**, sowie optional **"Kiosk"** bzw. **"Einstellungen"**) - saemtliche weiteren Unterbereiche stehen uebersichtlich in der linken Seitennavigation bereit und lassen sich ueber den **Einrichtungs-Switcher** oben links jederzeit direkt wechseln.
 
 Beim Anlegen einer neuen Einrichtung unter `/facilities/new` legst du fest:
 
@@ -79,7 +81,7 @@ Alle Einrichtungen arbeiten einheitlich im **Datenbank-Modus** (MariaDB/MySQL im
 ### Governance fuer verschluesselte Datenexporte (`facility.export_data`)
 
 - **Standard-Freischaltung (Least Privilege):** Die Berechtigung `facility.export_data` (**Verschluesselten Datenexport erstellen**) ist standardmaessig **ausschliesslich** fuer **Superadmin**, **System-Admin** und **Traeger** aktiviert.
-- **Standard-Sperre fuer Einrichtungsrollen:** **Einrichtungsleitung**, **Dienstplaner** und **Mitarbeitende** sehen den Tab **"Datenexport"** standardmaessig nicht in der Einrichtungs-Navigation und erhalten beim direkten Aufruf von `/facilities/{facilityId}/export` ein serverseitiges `HTTP 403 Forbidden`.
+- **Standard-Sperre fuer Einrichtungsrollen:** **Einrichtungsleitung**, **Dienstplaner** und **Mitarbeitende** sehen den Menuepunkt **"Datenexport"** in der linken Seitennavigation (Gruppe **"Einrichtung & Personal"**) standardmaessig nicht und erhalten beim direkten Aufruf von `/facilities/{facilityId}/export` ein serverseitiges `HTTP 403 Forbidden`.
 - **Gezielte Delegation durch Traeger / Admin / Superadmin:** Ueber `/accounts/{id}/edit` (oder ueber eine eigene Berechtigungsgruppe unter `/admin/permission-groups`) kann ein Traeger das Recht `facility.export_data` gezielt fuer einzelne **Einrichtungsleitungen** (oder delegierte **Dienstplaner**) freischalten und jederzeit wieder entziehen.
 
 ### Passwort-Hierarchie & Fail-Closed fuer AES-256-ZIP-Exporte

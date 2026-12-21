@@ -54,14 +54,14 @@
                 {% if cards is not empty %}
                     <div class="kiosk-sort-toggle" role="group" aria-label="Sortierung der Mitarbeiter-Karten">
                         <a
-                            class="btn {{ activeSort == 'alphabetical' ? 'btn-primary' : 'btn-secondary' }}"
+                            class="btn touch-action {{ activeSort == 'alphabetical' ? 'btn-primary' : 'btn-secondary' }}"
                             href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'alphabetical'}) }}"
                             {% if activeSort == 'alphabetical' %}aria-current="true"{% endif %}
                         >
                             A-Z
                         </a>
                         <a
-                            class="btn {{ activeSort == 'recent' ? 'btn-primary' : 'btn-secondary' }}"
+                            class="btn touch-action {{ activeSort == 'recent' ? 'btn-primary' : 'btn-secondary' }}"
                             href="{{ path('app_kiosk_login', {facilityId: facility.id.toString, sort: 'recent'}) }}"
                             {% if activeSort == 'recent' %}aria-current="true"{% endif %}
                         >
@@ -227,7 +227,7 @@
             </form>
 
             <div class="kiosk-forget-bar">
-                <button type="button" class="btn btn-secondary" data-kiosk-open-forget>
+                <button type="button" class="btn btn-secondary touch-action" data-kiosk-open-forget>
                     Karte von diesem Geraet entfernen
                 </button>
             </div>

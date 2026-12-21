@@ -151,7 +151,12 @@ export function initInfoPopovers(): void {
     }
     for (const controller of controllers) {
       if (!controller.panel.hidden) {
+        const shouldRestoreFocus =
+          document.activeElement instanceof Node && controller.root.contains(document.activeElement);
         closeTip(controller);
+        if (shouldRestoreFocus) {
+          controller.trigger.focus();
+        }
       }
     }
   });

@@ -131,8 +131,8 @@ final class KioskController extends AbstractController
             'start_url' => $startUrl,
             'scope' => $startUrl,
             'display' => 'standalone',
-            'background_color' => '#f8fafc',
-            'theme_color' => '#0f4c81',
+            'background_color' => '#f4f6f8',
+            'theme_color' => '#2b5b84',
             'icons' => [
                 [
                     'src' => '/brand-icons/kiosk-android-chrome-192x192.png',

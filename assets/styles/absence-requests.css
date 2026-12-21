@@ -409,4 +409,11 @@
     padding-top: 0.5rem;
     border-top: 1px solid var(--border-subtle);
   }
+
+  @media (max-width: 480px) {
+    .ar-capacity-kw-col {
+      width: 6.5rem;
+      padding: 0.45rem 0.5rem;
+    }
+  }
 }

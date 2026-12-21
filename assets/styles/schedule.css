@@ -995,7 +995,7 @@
 
   .change-forms-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
     gap: 1.25rem;
   }
 
@@ -1673,7 +1673,13 @@
     }
   }
 
-  @media (pointer: coarse) {
+  @media (max-width: 768px), (pointer: coarse) {
+    .schedule-toolbar .btn,
+    .schedule-header-actions .btn,
+    .release-year-nav .btn,
+    .release-filter-pill,
+    .schedule-detail-btn,
+    .schedule-filter-field select,
     .release-week-checkbox-label {
       min-height: 2.75rem;
     }
@@ -1681,6 +1687,28 @@
     .release-week-edit-link {
       width: 2.75rem;
       height: 2.75rem;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .schedule-save-release-row .schedule-status-pill {
+      margin-inline-start: 0;
+    }
+
+    .schedule-sticky-col {
+      min-width: 8.5rem;
+      max-width: 10.5rem;
+    }
+
+    .release-bulk-bar {
+      bottom: var(--space-2);
+      padding: 0.65rem 0.8rem;
+      gap: 0.5rem;
+    }
+
+    .release-bulk-bar-left,
+    .release-bulk-bar-right {
+      width: 100%;
     }
   }
 
@@ -2257,6 +2285,18 @@
 
     .schedule-dialog-section-wide {
       grid-column: 1 / -1;
+    }
+  }
+
+  @media (max-width: 768px), (pointer: coarse) {
+    .schedule-dialog-close-btn {
+      width: 2.75rem;
+      height: 2.75rem;
+    }
+
+    .schedule-note-pill {
+      min-height: 2.75rem;
+      padding: 0.4rem 0.75rem;
     }
   }
 

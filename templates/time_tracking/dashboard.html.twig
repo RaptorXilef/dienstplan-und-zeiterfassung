@@ -18,13 +18,13 @@
         {% if dashboard.canViewOverview or (canSubmitTimeCorrection and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
             <div class="card-actions">
                 {% if dashboard.canViewOverview %}
-                    <a class="btn btn-primary" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht</a>
+                    <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht</a>
                 {% endif %}
                 {% if canSubmitTimeCorrection and dashboard.timeTrackingEnabled %}
-                    <a class="btn btn-secondary" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
                 {% endif %}
                 {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
-                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                    <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                 {% endif %}
             </div>
         {% endif %}
@@ -39,7 +39,7 @@
             </p>
             {% if canManageSettings %}
                 <div class="card-actions">
-                    <a class="btn btn-primary" href="{{ path('app_facility_settings', {id: dashboard.facilityId}) }}">Zu den Einrichtungseinstellungen</a>
+                    <a class="btn btn-primary touch-action" href="{{ path('app_facility_settings', {id: dashboard.facilityId}) }}">Zu den Einrichtungseinstellungen</a>
                 </div>
             {% endif %}
         </section>
@@ -137,7 +137,7 @@
                 </p>
                 {% if dashboard.canViewOverview %}
                     <div class="card-actions">
-                        <a class="btn btn-primary" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Zur Team-Uebersicht</a>
+                        <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Zur Team-Uebersicht</a>
                     </div>
                 {% endif %}
             </section>
@@ -388,7 +388,7 @@
                                     {% endfor %}
                                 </div>
                                 <div class="form-actions">
-                                    <button type="button" class="btn btn-secondary" data-dialog-close>Schliessen</button>
+                                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Schliessen</button>
                                 </div>
                             </dialog>
                         {% endif %}
@@ -514,8 +514,8 @@
                     {% endif %}
 
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-primary">Einchecken bestaetigen</button>
-                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        <button type="submit" class="btn btn-primary touch-action">Einchecken bestaetigen</button>
+                        <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
                     </div>
                 </form>
             </dialog>
@@ -598,8 +598,8 @@
                     </div>
 
                     <div class="form-actions">
-                        <button type="submit" class="btn btn-danger">Auschecken bestaetigen</button>
-                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                        <button type="submit" class="btn btn-danger touch-action">Auschecken bestaetigen</button>
+                        <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
                     </div>
                 </form>
             </dialog>
@@ -621,8 +621,8 @@
                 </div>
 
                 <div class="form-actions">
-                    <button type="submit" class="btn btn-danger">Rueckfrage absenden</button>
-                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    <button type="submit" class="btn btn-danger touch-action">Rueckfrage absenden</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
                 </div>
             </form>
         </dialog>

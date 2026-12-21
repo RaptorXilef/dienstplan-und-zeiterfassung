@@ -130,15 +130,37 @@ function initMobileDrawer(shell: HTMLElement): void {
   const closeBtn = shell.querySelector<HTMLButtonElement>('[data-mobile-drawer-close]');
   const backdrop = shell.querySelector<HTMLElement>('[data-sidebar-backdrop]');
   const sidebar = shell.querySelector<HTMLElement>('[data-app-sidebar]');
+  const topbar = shell.querySelector<HTMLElement>('.app-topbar');
+  const main = shell.querySelector<HTMLElement>('.app-main');
+  const footer = shell.querySelector<HTMLElement>('.app-footer');
 
   if (!openBtn || !backdrop || !sidebar) {
     return;
   }
 
+  const syncDrawerInert = (isOpen: boolean): void => {
+    const isMobile = window.innerWidth < DESKTOP_BREAKPOINT;
+    sidebar.inert = isMobile && !isOpen;
+    const lockBackground = isMobile && isOpen;
+    if (topbar) {
+      topbar.inert = lockBackground;
+    }
+    if (main) {
+      main.inert = lockBackground;
+    }
+    if (footer) {
+      footer.inert = lockBackground;
+    }
+    document.body.style.overflow = lockBackground ? 'hidden' : '';
+  };
+
+  syncDrawerInert(false);
+
   const setOpen = (isOpen: boolean, restoreFocus: boolean): void => {
     shell.classList.toggle('is-mobile-drawer-open', isOpen);
     openBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
     backdrop.hidden = !isOpen;
+    syncDrawerInert(isOpen);
 
     if (isOpen) {
       if (closeBtn) {
@@ -172,9 +194,16 @@ function initMobileDrawer(shell: HTMLElement): void {
   });
 
   window.addEventListener('resize', () => {
-    if (window.innerWidth >= DESKTOP_BREAKPOINT && shell.classList.contains('is-mobile-drawer-open')) {
-      setOpen(false, false);
+    if (window.innerWidth >= DESKTOP_BREAKPOINT) {
+      if (shell.classList.contains('is-mobile-drawer-open')) {
+        setOpen(false, false);
+      } else {
+        syncDrawerInert(false);
+      }
+      return;
     }
+
+    syncDrawerInert(shell.classList.contains('is-mobile-drawer-open'));
   });
 }
 

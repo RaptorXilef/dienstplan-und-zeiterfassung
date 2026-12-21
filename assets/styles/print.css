@@ -40,7 +40,7 @@
 
   .report-meta-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr));
     gap: 0.5rem 1.25rem;
     margin: 0;
 
@@ -287,6 +287,10 @@
   .no-print,
   .section-tabs,
   .settings-shortcut-bar,
+  .settings-save-bar,
+  .release-bulk-bar,
+  .schedule-toolbar,
+  .ar-tabs,
   .flash,
   .banner,
   .schedule-toast-region,
@@ -319,6 +323,11 @@
     border-radius: 0;
     padding: 0;
     background-color: #ffffff;
+    box-shadow: none;
+  }
+
+  .schedule-matrix-card {
+    overflow: visible;
   }
 
   .table-wrap,
@@ -354,7 +363,10 @@
   .report-area-group,
   .report-week-block,
   .timesheet-closing-box,
-  .timesheet-signatures {
+  .timesheet-signatures,
+  .kpi-tile,
+  .ar-balance-tile,
+  .release-month-section {
     break-inside: avoid;
   }
 
@@ -369,7 +381,6 @@
 
   .schedule-sticky-col,
   .schedule-table thead th,
-  .release-bulk-bar,
   .ar-capacity-kw-col {
     position: static;
     box-shadow: none;

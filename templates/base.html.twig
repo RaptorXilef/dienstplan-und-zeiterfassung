@@ -43,7 +43,7 @@
             <main id="main-content" class="app-main">
                 {% for label, messages in app.flashes %}
                     {% for message in messages %}
-                        <div class="flash flash-{{ label }}" role="status">{{ message }}</div>
+                        <div class="flash flash-{{ label }}" role="{{ label == 'error' ? 'alert' : 'status' }}">{{ message }}</div>
                     {% endfor %}
                 {% endfor %}
                 {% block body %}{% endblock %}
