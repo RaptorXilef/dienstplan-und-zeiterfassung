@@ -202,4 +202,21 @@ Alle Doctrine-Migrationen unter `migrations/` muessen sowohl auf **MariaDB/MySQL
 
 ---
 
+## 7. Serverseitige PDF-Erzeugung (`Reporting\Infrastructure\Pdf`, Meilenstein 14H)
+
+Die vier zentralen Berichte koennen neben der Browser-Druckansicht (`assets/styles/print.css`) direkt als echte, einheitlich gelayoutete **DIN-A4-PDF-Dateien** ueber rein lokales PHP-8.3-`dompdf/dompdf` (100 % IONOS-Shared-Hosting-kompatibel ohne Headless-Chrome, Node.js oder externe PDF-APIs) heruntergeladen werden:
+
+- **Single Source of Truth (null doppelte Rechenlogik):** Die vier PDF-Endpunkte in `ReportingController` (`timesheetPdf`, `areaSchedulePdf`, `employeePeriodSchedulePdf`, `annualSummaryPdf`) rufen exakt dieselben Application-Handler auf wie die HTML-Ansichten (`BuildEmployeeTimesheetHandler`, `BuildAreaScheduleHandler`, `BuildEmployeePeriodScheduleHandler`, `BuildAnnualSummaryHandler`). Dadurch sind Jahresabschluss-Stichtag (12A), Wochenend-Regeln (12B), Mehrzeit-Gutschriften (13B), Freigabe-Trennung (14A), benutzerdefinierte Notiz-Codes (14C) und DSGVO-Kolleginnen-Maskierung zu 100 % identisch.
+- **Infrastruktur-Komponenten (`src/Reporting/Infrastructure/Pdf/`):**
+  - `PdfPaperOrientation` (PHP-8.3-Enum `Portrait` / `Landscape`) und `PdfDocumentRendererInterface` (gebunden an `DompdfDocumentRenderer` in `config/services.yaml`).
+  - `DompdfDocumentRenderer`: Kapselt alle gehaerteten Dompdf-Optionen (`DejaVu Sans` fuer vollstaendige deutsche UTF-8-Umlaute ohne externe Schrift-Downloads), liest das dedizierte CSS-2.1-Stylesheet `src/Reporting/Infrastructure/Pdf/pdf-document.css` (Tabellen-Layout, `@page`, wiederholte `thead`/`tfoot`, `page-break-inside: avoid` fuer Unterschriftenbloecke; bewusst ohne `@layer`/`color-mix()`/`var()`), setzt PDF-Metadaten (`Title`, `Author`, `Creator`) und zeichnet per Dompdf-Canvas den Fusszeilen-Seitenzahler (`Seite {PAGE_NUM} von {PAGE_COUNT}`).
+  - **ParaTest-Worker-Isolation:** `app.dompdf_temp_dir: '%kernel.cache_dir%/dompdf'` nutzt das von `Kernel::getCacheDir()` pro `TEST_TOKEN` isolierte Cache-Verzeichnis (`var/cache/test_w<token>/dompdf`), sodass parallele Testprozesse niemals kollidieren.
+- **Dedizierte PDF-Twig-Templates (`templates/reporting/pdf/`):**
+  - `timesheet.html.twig` (A4 Hochformat, 14 Spalten inkl. `additionalBlocks`, Mehrzeit-Gutschriften-Tabelle und festem Unterschriftenblock)
+  - `area_schedule.html.twig` (A4 Querformat, dynamische `Mo-Fr`/`Mo-So`-Spalten, Tagesabdeckung, Legende & DSGVO-Maskierung)
+  - `employee_schedule.html.twig` (A4 Hochformat, wochenweise gegliederter Zeitraumplan)
+  - `annual_summary.html.twig` (A4 Querformat, 16 Spalten inkl. Stichtag-Kopf, Gutschriften-Spalte und Abkuerzungslegende)
+
+---
+
 **Zurueck:** [01 - Architektur & Vertical Slices](01-architektur-und-slices.md) | **Weiter:** [03 - Sicherheit, Authentifizierung & Verschluesselung](03-sicherheit-authentifizierung-und-verschluesselung.md)

@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
@@ -35,6 +36,8 @@ use App\Reporting\Application\YearRollover\PreviewYearRolloverHandler;
 use App\Reporting\Application\YearRollover\PreviewYearRolloverQuery;
 use App\Reporting\Application\YearRollover\YearRolloverOptions;
 use App\Reporting\Application\YearRolloverConflictException;
+use App\Reporting\Infrastructure\Pdf\PdfDocumentRendererInterface;
+use App\Reporting\Infrastructure\Pdf\PdfPaperOrientation;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
@@ -44,6 +47,7 @@ use App\SharedKernel\Domain\StaffId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
@@ -63,6 +67,7 @@ final class ReportingController extends AbstractController
         private readonly BuildAnnualSummaryHandler $annualSummaryHandler,
         private readonly PreviewYearRolloverHandler $previewRolloverHandler,
         private readonly ExecuteYearRolloverHandler $executeRolloverHandler,
+        private readonly PdfDocumentRendererInterface $pdfRenderer,
         private readonly ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private readonly ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
     ) {
@@ -256,6 +261,58 @@ final class ReportingController extends AbstractController
     }
 
     #[Route(
+        '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/pdf',
+        name: 'app_reporting_timesheet_pdf',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function timesheetPdf(string $facilityId, string $staffId, int $year, int $month): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+
+        $subject = FacilityAccessSubject::forEmployee($parsedFacilityId, $parsedStaffId, null, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::EmployeeViewOwnRecords->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $view = $this->timesheetHandler->handle(new BuildEmployeeTimesheetQuery(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                year: $year,
+                month: $month,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if (!$view->workspaceLoaded) {
+            throw new NotFoundHttpException('Fuer das gewaehlte Jahr liegt kein Arbeitsbereich vor.');
+        }
+
+        $documentTitle = sprintf('%s %s %d - %s', $view->documentTitle, $view->monthName, $view->year, $view->staffDisplayName);
+        $pdfBinary = $this->pdfRenderer->renderTemplate(
+            template: 'reporting/pdf/timesheet.html.twig',
+            context: [
+                'timesheet' => $view,
+                'generatedAt' => $this->formatGeneratedAt(),
+            ],
+            documentTitle: $documentTitle,
+            orientation: PdfPaperOrientation::Portrait,
+        );
+
+        return $this->createPdfDownloadResponse(
+            $pdfBinary,
+            sprintf('zeiterfassung-%04d-%02d-%s', $view->year, $view->month, $view->staffDisplayName),
+        );
+    }
+
+    #[Route(
         '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/remarks',
         name: 'app_reporting_timesheet_remarks',
         requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
@@ -426,8 +483,69 @@ final class ReportingController extends AbstractController
 
         return $this->render('reporting/area_schedule.html.twig', [
             'report' => $view,
+            'canDownloadPdf' => !($actor->highestRole() === UserRole::Mitarbeiter && $facility !== null && !$facility->employeesCanViewTeamSchedule),
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/areas/{year}/{week}/pdf',
+        name: 'app_reporting_areas_pdf',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function areaSchedulePdf(string $facilityId, int $year, int $week, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if ($actor->highestRole() === UserRole::Mitarbeiter && $facility !== null && !$facility->employeesCanViewTeamSchedule) {
+            throw $this->createAccessDeniedException('Der Bereichsplan-PDF-Export ist fuer Mitarbeitende nur bei freigegebener Gesamtplan-Einsicht verfuegbar.');
+        }
+
+        $rawArea = trim($request->query->getString('area'));
+        $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+        $useShortNames = $request->query->getBoolean('compact', false);
+        $showWeekend = $request->query->getBoolean('weekend', false);
+
+        try {
+            $view = $this->areaScheduleHandler->handle(new BuildAreaScheduleQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                selectedAreaId: $selectedAreaId,
+                actor: $actor,
+                useShortNames: $useShortNames,
+                showWeekend: $showWeekend,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if (!$view->workspaceLoaded) {
+            throw new NotFoundHttpException('Fuer das gewaehlte Jahr liegt kein Arbeitsbereich vor.');
+        }
+
+        $documentTitle = sprintf('Bereichsplan KW %d/%d - %s', $view->weekNumber, $view->year, $view->facilityName);
+        $pdfBinary = $this->pdfRenderer->renderTemplate(
+            template: 'reporting/pdf/area_schedule.html.twig',
+            context: [
+                'report' => $view,
+                'generatedAt' => $this->formatGeneratedAt(),
+            ],
+            documentTitle: $documentTitle,
+            orientation: PdfPaperOrientation::Landscape,
+        );
+
+        return $this->createPdfDownloadResponse(
+            $pdfBinary,
+            sprintf('bereichsplan-%04d-kw%02d', $view->year, $view->weekNumber),
+        );
     }
 
     #[Route(
@@ -474,6 +592,67 @@ final class ReportingController extends AbstractController
             'report' => $view,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/employee-schedule/{staffId}/pdf',
+        name: 'app_reporting_employee_schedule_pdf',
+        methods: ['GET'],
+    )]
+    public function employeePeriodSchedulePdf(string $facilityId, string $staffId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        $rawFrom = trim($request->query->getString('from'));
+        $rawTo = trim($request->query->getString('to'));
+        $rawPreset = trim($request->query->getString('preset'));
+        $rawRef = trim($request->query->getString('ref'));
+        $rawYear = $request->query->get('year');
+        $year = is_numeric($rawYear) ? (int) $rawYear : null;
+
+        try {
+            $view = $this->periodScheduleHandler->handle(new BuildEmployeePeriodScheduleQuery(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                fromDate: $rawFrom !== '' ? $rawFrom : null,
+                toDate: $rawTo !== '' ? $rawTo : null,
+                preset: $rawPreset !== '' ? $rawPreset : null,
+                year: $year,
+                referenceDate: $rawRef !== '' ? $rawRef : null,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if (!$view->workspaceLoaded) {
+            throw new NotFoundHttpException('Fuer das gewaehlte Jahr liegt kein Arbeitsbereich vor.');
+        }
+
+        $documentTitle = sprintf('Einzel-Dienstplan %s - %s', $view->staffDisplayName, $view->periodRangeLabel);
+        $pdfBinary = $this->pdfRenderer->renderTemplate(
+            template: 'reporting/pdf/employee_schedule.html.twig',
+            context: [
+                'report' => $view,
+                'generatedAt' => $this->formatGeneratedAt(),
+            ],
+            documentTitle: $documentTitle,
+            orientation: PdfPaperOrientation::Portrait,
+        );
+
+        return $this->createPdfDownloadResponse(
+            $pdfBinary,
+            sprintf('einzelplan-%s-bis-%s-%s', $view->fromIso, $view->toIso, $view->staffDisplayName),
+        );
     }
 
     #[Route(
@@ -529,6 +708,55 @@ final class ReportingController extends AbstractController
             'summary' => $view,
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/annual/{year}/pdf',
+        name: 'app_reporting_annual_pdf',
+        requirements: ['year' => '\d{4}'],
+        methods: ['GET'],
+    )]
+    public function annualSummaryPdf(string $facilityId, int $year): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ReportViewAnnual->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $view = $this->annualSummaryHandler->handle(new BuildAnnualSummaryQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                actor: $actor,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if (!$view->workspaceLoaded) {
+            throw new NotFoundHttpException('Fuer das gewaehlte Jahr liegt kein Arbeitsbereich vor.');
+        }
+
+        $periodLabel = $view->periodKey !== '' ? $view->periodKey : (string) $view->year;
+        $documentTitle = sprintf('Jahreszusammenfassung %s - %s', $periodLabel, $view->facilityName);
+        $pdfBinary = $this->pdfRenderer->renderTemplate(
+            template: 'reporting/pdf/annual_summary.html.twig',
+            context: [
+                'summary' => $view,
+                'generatedAt' => $this->formatGeneratedAt(),
+            ],
+            documentTitle: $documentTitle,
+            orientation: PdfPaperOrientation::Landscape,
+        );
+
+        return $this->createPdfDownloadResponse(
+            $pdfBinary,
+            sprintf('jahreszusammenfassung-%s', $periodLabel),
+        );
     }
 
     #[Route(
@@ -717,5 +945,24 @@ final class ReportingController extends AbstractController
         if (!$this->isCsrfTokenValid($tokenId, $token)) {
             throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
         }
+    }
+
+    private function createPdfDownloadResponse(string $pdfBinary, string $baseFilename): Response
+    {
+        $filename = $this->pdfRenderer->sanitizeFilename($baseFilename);
+        $response = new Response($pdfBinary);
+        $disposition = $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, $filename);
+        $response->headers->set('Content-Type', 'application/pdf');
+        $response->headers->set('Content-Disposition', $disposition);
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
+    }
+
+    private function formatGeneratedAt(): string
+    {
+        return $this->clock->now()->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
     }
 }

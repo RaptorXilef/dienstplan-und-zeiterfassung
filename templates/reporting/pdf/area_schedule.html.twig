@@ -1,0 +1,129 @@
+<table class="pdf-header-table">
+    <tr>
+        <td>
+            <h1 class="pdf-title">Etagen- / Bereichsplan - KW {{ report.weekNumber }} / {{ report.year }}</h1>
+            <div class="pdf-subtitle">{{ report.facilityName }} ({{ report.weekRangeLabel }})</div>
+        </td>
+        <td class="pdf-header-right">
+            {% if report.isPublicMaskedView %}
+                <div><span class="pdf-badge">Oeffentliche Ansicht (sensible Abwesenheiten maskiert)</span></div>
+            {% endif %}
+            <div>Erstellt am: {{ generatedAt }}</div>
+        </td>
+    </tr>
+</table>
+
+{% if report.facilityDayNotices is not empty %}
+    <div class="pdf-notice-box">
+        <strong>Einrichtungs-Hinweise:</strong>
+        {% for day in report.weekdays %}
+            {% if report.facilityDayNotices[day.dayOfWeek] is defined %}
+                <span class="pdf-badge">{{ day.shortLabel }} {{ day.dateLabel }}: {{ report.facilityDayNotices[day.dayOfWeek] }}</span>
+            {% endif %}
+        {% endfor %}
+    </div>
+{% endif %}
+
+{% if not report.isWeekPublishedForViewer %}
+    <p class="pdf-muted">Fuer diese Woche wurde noch kein Dienstplan freigegeben.</p>
+{% elseif report.areaGroups is empty %}
+    <p class="pdf-muted">Fuer die aktuelle Auswahl sind keine Bereiche oder Mitarbeitenden vorhanden.</p>
+{% else %}
+    {% for group in report.areaGroups %}
+        <div class="pdf-area-group">
+            <h2 class="pdf-section-title">{{ group.areaName }}</h2>
+            <table class="pdf-data-table pdf-table-area">
+                <thead>
+                    <tr>
+                        <th class="col-area-staff">Mitarbeiter/in</th>
+                        {% for day in report.weekdays %}
+                            <th>{{ day.shortLabel }} {{ day.dateLabel }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if group.staffEntries is empty and group.incomingSupportEntries is empty %}
+                        <tr>
+                            <td colspan="{{ report.weekdays|length + 1 }}" class="pdf-muted">Keine Mitarbeitenden in diesem Bereich zugeordnet.</td>
+                        </tr>
+                    {% else %}
+                        {% for entry in group.staffEntries %}
+                            <tr>
+                                <th>{{ entry.effectiveLabel(report.useShortNames) }}</th>
+                                {% for day in report.weekdays %}
+                                    {% set cell = entry.days[day.dayOfWeek] %}
+                                    <td>
+                                        {% if cell.block1Formatted %}
+                                            <div class="pdf-shift-time">{{ cell.block1Formatted }}</div>
+                                        {% endif %}
+                                        {% if cell.block2Formatted %}
+                                            <div class="pdf-shift-time">B2: {{ cell.block2Formatted }}</div>
+                                        {% endif %}
+                                        {% if cell.displayNote %}
+                                            <div class="pdf-shift-note">{{ cell.displayNote }}</div>
+                                        {% endif %}
+                                        {% if cell.dayEvents is not empty %}
+                                            {% for ev in cell.dayEvents %}
+                                                <div class="pdf-event-item {{ ev.variant == 'outgoing' or ev.variant == 'incoming' ? 'pdf-event-transfer' : '' }}">
+                                                    {{ ev.label }}
+                                                    {% if ev.enteredByEmployee %}[MA]{% endif %}
+                                                    {% if ev.privateNote is not null %}({{ ev.privateNote }}){% endif %}
+                                                </div>
+                                            {% endfor %}
+                                        {% endif %}
+                                        {% if not cell.block1Formatted and not cell.block2Formatted and not cell.displayNote and cell.dayEvents is empty %}
+                                            <span class="pdf-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                        {% for guest in group.incomingSupportEntries %}
+                            <tr>
+                                <th>
+                                    {{ guest.effectiveLabel(report.useShortNames) }}
+                                    <span class="pdf-sub">Aushilfe / Springer</span>
+                                </th>
+                                {% for day in report.weekdays %}
+                                    {% set cell = guest.days[day.dayOfWeek] %}
+                                    <td>
+                                        {% if cell.dayEvents is not empty %}
+                                            {% for ev in cell.dayEvents %}
+                                                <div class="pdf-event-item pdf-event-transfer">
+                                                    {{ ev.label }}
+                                                    {% if ev.enteredByEmployee %}[MA]{% endif %}
+                                                </div>
+                                            {% endfor %}
+                                        {% else %}
+                                            <span class="pdf-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                {% endfor %}
+                            </tr>
+                        {% endfor %}
+                    {% endif %}
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th>Tagesabdeckung</th>
+                        {% for day in report.weekdays %}
+                            {% set cov = group.dailyCoverage[day.dayOfWeek] %}
+                            <td>
+                                <div>{{ cov.staffOnDutyCount }} im Dienst</div>
+                                {% if cov.earliestArrival and cov.latestDeparture %}
+                                    <span class="pdf-sub">{{ cov.earliestArrival }} - {{ cov.latestDeparture }}</span>
+                                {% else %}
+                                    <span class="pdf-sub">-</span>
+                                {% endif %}
+                            </td>
+                        {% endfor %}
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    {% endfor %}
+
+    <div class="pdf-legend">
+        Legende: B2 = Block 2 / weitere Zeitbloecke | [MA] = durch Mitarbeiter/in eingetragenes Tagesereignis{% if report.isPublicMaskedView %} | Abwesend = datenschutzkonform maskierte Abwesenheit{% endif %}
+    </div>
+{% endif %}

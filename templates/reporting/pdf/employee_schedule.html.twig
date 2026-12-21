@@ -1,0 +1,82 @@
+<table class="pdf-header-table">
+    <tr>
+        <td>
+            <h1 class="pdf-title">Persoenlicher Dienstplan</h1>
+            <div class="pdf-subtitle">{{ report.facilityName }} - {{ report.periodRangeLabel }}</div>
+        </td>
+        <td class="pdf-header-right">
+            <div>Planungsjahr: {{ report.planningYear }}</div>
+            <div>Erstellt am: {{ generatedAt }}</div>
+        </td>
+    </tr>
+</table>
+
+<table class="pdf-meta-table">
+    <tr>
+        <td>
+            <span class="pdf-meta-label">Mitarbeiter/in</span>
+            <span class="pdf-meta-value">{{ report.staffDisplayName }}</span>
+        </td>
+        {% if report.areaName %}
+            <td>
+                <span class="pdf-meta-label">Bereich</span>
+                <span class="pdf-meta-value">{{ report.areaName }}</span>
+            </td>
+        {% endif %}
+        {% if report.canViewHoursColumns %}
+            <td>
+                <span class="pdf-meta-label">Gesamt (Netto / Pause)</span>
+                <span class="pdf-meta-value">{{ report.totalNetFormatted }} h / {{ report.totalBreakMinutes }} min</span>
+            </td>
+        {% endif %}
+    </tr>
+</table>
+
+{% if report.weekGroups is empty %}
+    <p class="pdf-muted">Im ausgewaehlten Zeitraum liegen keine Werktage (Mo-Fr).</p>
+{% else %}
+    {% for weekGroup in report.weekGroups %}
+        <div class="pdf-week-block">
+            <h2 class="pdf-section-title">KW {{ weekGroup.weekNumber }} / {{ weekGroup.isoYear }} ({{ weekGroup.weekRangeLabel }})</h2>
+            <table class="pdf-data-table pdf-table-period">
+                <thead>
+                    <tr>
+                        <th class="col-period-date">Datum</th>
+                        <th class="col-period-day">Tag</th>
+                        <th class="col-period-block">Block 1</th>
+                        <th class="col-period-block">Block 2</th>
+                        <th>Notiz / Abwesenheit</th>
+                        {% if report.canViewHoursColumns %}
+                            <th class="col-period-num pdf-num">Pause (min)</th>
+                            <th class="col-period-num pdf-num">Netto</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for day in weekGroup.days %}
+                        <tr class="{% if day.dayOfWeek >= 6 %}pdf-row-weekend{% endif %}">
+                            <td>{{ day.dateLabel }}</td>
+                            <td>{{ day.weekdayShort }}</td>
+                            <td>{{ day.block1Formatted ?? '-' }}</td>
+                            <td>{{ day.block2Formatted ?? '-' }}</td>
+                            <td>{{ day.note != '' ? day.note : '-' }}</td>
+                            {% if report.canViewHoursColumns %}
+                                <td class="pdf-num">{{ day.breakMinutes }}</td>
+                                <td class="pdf-num">{{ day.netFormatted }}</td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                {% if report.canViewHoursColumns %}
+                    <tfoot>
+                        <tr>
+                            <th colspan="5">Wochensumme KW {{ weekGroup.weekNumber }}</th>
+                            <td class="pdf-num">{{ weekGroup.weeklyBreakMinutes }}</td>
+                            <td class="pdf-num">{{ weekGroup.weeklyNetFormatted }}</td>
+                        </tr>
+                    </tfoot>
+                {% endif %}
+            </table>
+        </div>
+    {% endfor %}
+{% endif %}

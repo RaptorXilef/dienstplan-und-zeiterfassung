@@ -14,6 +14,9 @@
             <div class="card-actions">
                 {% if report.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                    {% if canDownloadPdf|default(true) %}
+                        <a class="btn btn-secondary" href="{{ path('app_reporting_areas_pdf', {facilityId: report.facilityId, year: report.year, week: report.weekNumber, area: report.selectedAreaId, compact: report.useShortNames ? 1 : null, weekend: report.showWeekend ? 1 : null}) }}">Als PDF herunterladen</a>
+                    {% endif %}
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: report.facilityId, year: report.year}) }}">Alle Berichte</a>
             </div>

@@ -50,15 +50,21 @@ Die monatliche Zeiterfassung bereitet einen kompletten Kalendermonat tabellarisc
 
 ---
 
-## 5. DIN-A4-Drucktipps
+## 5. DIN-A4-Drucktipps & serverseitiger PDF-Export
 
-Alle Berichte (Bereichsplan, Einzelplan, Monats-Zeiterfassung, Jahreszusammenfassung) besitzen ein eigenes Druck-Stylesheet (`print.css`):
+Alle vier Berichte (Monatliche Zeiterfassung, Bereichs-/Etagenplan, Einzel-Mitarbeiter-Zeitraumplan und Jahreszusammenfassung) bieten neben dem klassischen Browser-Druck (`print.css`) einen direkten, **rein serverseitigen PDF-Download** ueber den Button **"Als PDF herunterladen"** (ohne externe Dienste, vollstaendig lokal ueber `dompdf/dompdf` erzeugt):
 
-- **Direkt ueber den "Drucken"-Button** in der Berichtsansicht starten - Navigation, Formulare und Aktionsbuttons werden beim Drucken automatisch ausgeblendet.
-- **Ausrichtung:**
-  - **Monatliche Zeiterfassung & Einzelplan:** DIN A4 **Hochformat** (passt im Regelfall kompakt auf 1 Seite pro Monat).
-  - **Bereichs-/Etagenplan & Jahreszusammenfassung:** DIN A4 **Querformat** fuer optimale Lesbarkeit aller Wochentage bzw. Spalten.
-- **Farben beim Drucken / PDF-Export:** Aktiviere im Druckdialog deines Browsers bei Bedarf die Option **"Hintergrundgrafiken drucken"**, damit Keyword-Farben und Ampel-Badges auch im PDF bzw. Farbausdruck erscheinen.
+- **Direkter PDF-Download ("Als PDF herunterladen"):**
+  - **Monatliche Zeiterfassung (DIN A4 Hochformat):** Enthaelt Einrichtungs- und Mitarbeiterkopf, Berechnungsmodus (Plan vs. Stempeluhr), Export-Zeitstempel, die vollstaendige Tagestabelle inklusive Mehrfachbloecken (`3+` Bloecke), Wochenend-Veranstaltungen, Mitarbeiter- und Leitungsbemerkungen, den Abschnitt **"Mehrzeit-Gutschriften (Leitung)"** (sofern im Monat vorhanden), den Monats-/Folgemonats-Uebertrag sowie einen fest zusammengehaltenen **Unterschriftenblock** (`Datum / Unterschrift Mitarbeiter/in` und `Datum / Unterschrift Einrichtungsleitung`) mit automatischer Seitenzahl (`Seite X von Y`).
+  - **Bereichs-/Etagenplan (DIN A4 Querformat):** Uebernimmt exakt alle aktiven Filter (Bereich, kompakte Kuerzel, `Mo-Fr` oder automatisch/manuell `Mo-So`), Einrichtungs-Hinweise, Tagesabdeckung und kompakte Legende. Fuer `Mitarbeitende` ist der Bereichsplan-PDF-Download ausschliesslich bei aktivierter Gesamtplan-Einsicht (`employeesCanViewTeamSchedule`) verfuegbar (sonst `HTTP 403`) und wendet dieselbe strikte **DSGVO-Kolleginnen-Maskierung** an (nur Kurznamen, neutrales `"Abwesend"`, niemals Krankheitskuerzel `K`/`KK`/`KA`/`KO`/`BU`, private Notizen oder unveroeffentlichte Entwuerfe).
+  - **Einzel-Mitarbeiter-Zeitraumplan (DIN A4 Hochformat):** Exportiert genau den gewaehlten Zeitraum (`von` bis `bis`) wochenweise gegliedert inkl. Wochenend-Eintraegen und Wochen-/Gesamtsummen. Fuer `Mitarbeitende` strikt auf den eigenen verknuepften Mitarbeiterdatensatz und freigegebene Wochen beschraenkt.
+  - **Jahreszusammenfassung (DIN A4 Querformat):** Respektiert exakt den wirksamen Jahresabschluss-Stichtag (`31.12.` Kalenderjahr oder z. B. `31.07.` Kita-Jahr), weist die Spalte **Gutschriften**, alle Start-/Endsalden (`Ueberstunden`, `Urlaub`, `AZV`, `RT`) sowie alle 5 Ausfallzaehler (`BU`, `K`, `KK`, `KA`, `KO`) samt Legende aus. Fuer `Mitarbeitende` und unberechtigte Rollen strikt gesperrt (`HTTP 403`).
+- **Browser-Druck ("Drucken / PDF" ueber `print.css`):**
+  - Direkt ueber den **"Drucken / PDF"**-Button in der Berichtsansicht starten - Navigation, Formulare und Aktionsbuttons werden beim Drucken automatisch ausgeblendet.
+  - **Ausrichtung:**
+    - **Monatliche Zeiterfassung & Einzelplan:** DIN A4 **Hochformat** (passt im Regelfall kompakt auf 1 Seite pro Monat).
+    - **Bereichs-/Etagenplan & Jahreszusammenfassung:** DIN A4 **Querformat** fuer optimale Lesbarkeit aller Wochentage bzw. Spalten.
+  - **Farben beim Browser-Druck:** Aktiviere im Druckdialog deines Browsers bei Bedarf die Option **"Hintergrundgrafiken drucken"**, damit Keyword-Farben und Ampel-Badges auch im Farbausdruck erscheinen.
 
 ---
 

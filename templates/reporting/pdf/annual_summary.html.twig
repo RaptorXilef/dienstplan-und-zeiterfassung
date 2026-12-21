@@ -1,0 +1,133 @@
+{% set periodHeading = summary.cutoffIsCalendarYear
+    ? (summary.periodDisplayLabel ?: summary.year)
+    : ((summary.periodDisplayLabel ?: summary.year) ~ ', Stichtag ' ~ summary.cutoffDateLabel) %}
+
+<table class="pdf-header-table">
+    <tr>
+        <td>
+            <h1 class="pdf-title">Jahreszusammenfassung {{ periodHeading }}</h1>
+            <div class="pdf-subtitle">
+                {{ summary.facilityName }} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)
+            </div>
+        </td>
+        <td class="pdf-header-right">
+            <div>Stichtag: {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %} (Einrichtung){% endif %}</div>
+            <div>Erstellt am: {{ generatedAt }}</div>
+        </td>
+    </tr>
+</table>
+
+{% if summary.rows is empty %}
+    <p class="pdf-muted">Noch keine Mitarbeitenden fuer das Planungsjahr {{ summary.year }} vorhanden.</p>
+{% else %}
+    <table class="pdf-data-table pdf-table-annual">
+        <thead>
+            <tr>
+                <th class="col-ann-name">Mitarbeiter/in</th>
+                <th class="col-ann-area">Bereich</th>
+                <th class="col-ann-contract">Vertrag</th>
+                <th class="col-ann-hours pdf-num">Soll ges.</th>
+                <th class="col-ann-hours pdf-num">Ist ges.</th>
+                <th class="col-ann-hours pdf-num">Mehrzeit Start</th>
+                <th class="col-ann-hours pdf-num">Gutschriften</th>
+                <th class="col-ann-hours pdf-num">Mehrzeit Ende</th>
+                <th class="col-ann-days pdf-num">Urlaub (S -&gt; E)</th>
+                <th class="col-ann-days pdf-num">AZV (S -&gt; E)</th>
+                <th class="col-ann-days pdf-num">RT (S -&gt; E)</th>
+                <th class="col-ann-count pdf-num">BU</th>
+                <th class="col-ann-count pdf-num">K</th>
+                <th class="col-ann-count pdf-num">KK</th>
+                <th class="col-ann-count pdf-num">KA</th>
+                <th class="col-ann-count pdf-num">KO</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in summary.rows %}
+                <tr>
+                    <th>
+                        {{ row.displayName }}
+                        {% if not row.isActive %}
+                            <span class="pdf-badge">Inaktiv</span>
+                        {% endif %}
+                    </th>
+                    <td>{{ row.areaName ?? 'Ohne Bereich' }}</td>
+                    <td>{{ row.weeklyHours|number_format(1, ',', '.') }} h / {{ row.weeklyWorkDays }} T</td>
+                    <td class="pdf-num">
+                        {{ row.totalTargetFormatted }}
+                        <span class="pdf-sub">({{ row.totalTargetDecimal|number_format(2, ',', '.') }})</span>
+                    </td>
+                    <td class="pdf-num">
+                        {{ row.totalNetFormatted }}
+                        <span class="pdf-sub">({{ row.totalNetDecimal|number_format(2, ',', '.') }})</span>
+                    </td>
+                    <td class="pdf-num">
+                        {{ row.startOvertimeFormatted }}
+                        <span class="pdf-sub">({{ row.startOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                    </td>
+                    <td class="pdf-num">
+                        {% if row.totalOvertimeCreditMinutes > 0 %}
+                            <strong>{{ row.totalOvertimeCreditFormatted }}</strong>
+                            <span class="pdf-sub">({{ row.totalOvertimeCreditDecimal|number_format(2, ',', '.') }})</span>
+                        {% else %}
+                            <span class="pdf-muted">00:00</span>
+                        {% endif %}
+                    </td>
+                    <td class="pdf-num">
+                        <strong>{{ row.endOvertimeFormatted }}</strong>
+                        <span class="pdf-sub">({{ row.endOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                    </td>
+                    <td class="pdf-num">
+                        {{ row.startLeaveDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endLeaveDays|number_format(2, ',', '.') }}</strong>
+                        {% if row.additionalLeaveDays > 0 %}
+                            <span class="pdf-sub">(+{{ row.additionalLeaveDays|number_format(2, ',', '.') }} T Zusatz)</span>
+                        {% endif %}
+                    </td>
+                    <td class="pdf-num">{{ row.startAzvDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endAzvDays|number_format(2, ',', '.') }}</strong></td>
+                    <td class="pdf-num">{{ row.startRegenerationDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endRegenerationDays|number_format(2, ',', '.') }}</strong></td>
+                    <td class="pdf-num">{{ row.buCount }}</td>
+                    <td class="pdf-num">{{ row.kCount }}</td>
+                    <td class="pdf-num">{{ row.kkCount }}</td>
+                    <td class="pdf-num">{{ row.kaCount }}</td>
+                    <td class="pdf-num">{{ row.koCount }}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="3">Einrichtung gesamt ({{ summary.totals.staffCount }} MA)</th>
+                <td class="pdf-num">
+                    {{ summary.totals.totalTargetFormatted }}
+                    <span class="pdf-sub">({{ summary.totals.totalTargetDecimal|number_format(2, ',', '.') }})</span>
+                </td>
+                <td class="pdf-num">
+                    {{ summary.totals.totalNetFormatted }}
+                    <span class="pdf-sub">({{ summary.totals.totalNetDecimal|number_format(2, ',', '.') }})</span>
+                </td>
+                <td class="pdf-num">
+                    {{ summary.totals.totalStartOvertimeFormatted }}
+                    <span class="pdf-sub">({{ summary.totals.totalStartOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                </td>
+                <td class="pdf-num">
+                    {{ summary.totals.totalOvertimeCreditFormatted }}
+                    <span class="pdf-sub">({{ summary.totals.totalOvertimeCreditDecimal|number_format(2, ',', '.') }})</span>
+                </td>
+                <td class="pdf-num">
+                    {{ summary.totals.totalEndOvertimeFormatted }}
+                    <span class="pdf-sub">({{ summary.totals.totalEndOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                </td>
+                <td class="pdf-num">{{ summary.totals.totalStartLeaveDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndLeaveDays|number_format(2, ',', '.') }}</td>
+                <td class="pdf-num">{{ summary.totals.totalStartAzvDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndAzvDays|number_format(2, ',', '.') }}</td>
+                <td class="pdf-num">{{ summary.totals.totalStartRegenerationDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndRegenerationDays|number_format(2, ',', '.') }}</td>
+                <td class="pdf-num">{{ summary.totals.totalBuCount }}</td>
+                <td class="pdf-num">{{ summary.totals.totalKCount }}</td>
+                <td class="pdf-num">{{ summary.totals.totalKkCount }}</td>
+                <td class="pdf-num">{{ summary.totals.totalKaCount }}</td>
+                <td class="pdf-num">{{ summary.totals.totalKoCount }}</td>
+            </tr>
+        </tfoot>
+    </table>
+
+    <div class="pdf-legend">
+        Legende: AZV = Arbeitszeitverkuerzung | RT = Regenerationstage | BU = Bildungsurlaub | K = Krank | KK = Kindkrank | KA = Krank mit Attest | KO = Krank ohne Attest / Karenztag
+    </div>
+{% endif %}

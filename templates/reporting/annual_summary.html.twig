@@ -17,6 +17,7 @@
             <div class="card-actions">
                 {% if summary.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_annual_pdf', {facilityId: summary.facilityId, year: summary.year}) }}">Als PDF herunterladen</a>
                     {% if canRunYearRollover %}
                         <a class="btn btn-primary" href="{{ path('app_reporting_year_rollover_preview', {facilityId: summary.facilityId, sourceYear: summary.year}) }}">Jahreswechsel {{ summary.periodKey ?: summary.year }} -&gt; {{ summary.nextPeriodKey ?: summary.targetRolloverYear }}</a>
                     {% endif %}

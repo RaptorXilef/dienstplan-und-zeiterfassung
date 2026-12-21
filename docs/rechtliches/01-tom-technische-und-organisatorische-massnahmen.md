@@ -3,7 +3,7 @@
 > **Status: ENTWURF ZUR JURISTISCHEN PRUEFUNG**
 > **Anwendung:** Dienstplan & Zeiterfassung (Webanwendung fuer Kita, Hort und Schule)
 > **Auftragsverarbeiter (Anbieter):** `[NAME / FIRMA, ANSCHRIFT]`
-> **Stand:** `[DATUM EINFUEGEN]` (Architekturstand nach Meilenstein 14F; geplante Ergaenzung 14H gekennzeichnet)
+> **Stand:** `[DATUM EINFUEGEN]` (Architekturstand nach Meilenstein 14H)
 
 Dieses Dokument beschreibt die technischen und organisatorischen Massnahmen zum Schutz personenbezogener Daten (einschliesslich besonderer Kategorien personenbezogener Daten im Sinne von Art. 9 DSGVO, insbesondere abwesenheits- und krankheitsbezogener Eintraege im Arbeitsverhaeltnis), die beim Betrieb der Anwendung **Dienstplan & Zeiterfassung** umgesetzt werden.
 
@@ -63,7 +63,7 @@ Dieses Dokument beschreibt die technischen und organisatorischen Massnahmen zum 
 
 - Verschluesselte Uebertragung aller Browser-, API-, E-Mail- (TLS/STARTTLS bzw. HTTPS-API) und Deployment-Verbindungen (SFTP/FTPS).
 - SSRF-Schutz und Filterung fiktiver interner Login-Adressen im E-Mail-Ausgang.
-- Keine Einbindung externer CDNs, Tracking-Skripte, externer Schriftarten oder externer PDF-Rendering-Dienste (`[AB MEILENSTEIN 14H: rein serverseitige PDF-Erzeugung lokal via dompdf/dompdf]`).
+- Keine Einbindung externer CDNs, Tracking-Skripte, externer Schriftarten oder externer PDF-Rendering-Dienste (rein serverseitige PDF-Erzeugung lokal via `dompdf/dompdf` ohne Remote-Zugriffe).
 - Integritaetspruefung exportierter Archive ueber SHA-256-Pruefsummen in `manifest.json`.
 
 ### 2.2 Eingabekontrolle & Revisionssicherheit

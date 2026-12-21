@@ -14,6 +14,7 @@
             <div class="card-actions">
                 {% if report.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_employee_schedule_pdf', {facilityId: report.facilityId, staffId: report.staffId, from: report.fromIso, to: report.toIso}) }}">Als PDF herunterladen</a>
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: report.facilityId, year: report.planningYear}) }}">Alle Berichte</a>
             </div>

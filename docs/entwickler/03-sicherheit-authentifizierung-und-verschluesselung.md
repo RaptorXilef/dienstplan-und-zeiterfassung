@@ -99,6 +99,20 @@ Jede HTTP-Antwort erhaelt automatische Schutz-Header:
 - **HSTS:** In `prod` bei HTTPS `Strict-Transport-Security: max-age=31536000; includeSubDomains`.
 - **Datenschutz-Cache:** Authentifizierte Antworten erhalten `Cache-Control: no-store, private` und `Pragma: no-cache` (ausgenommen Dateidownloads und privat gecachte Profilbilder), sodass der Browser-Zurueck-Button auf geteilten Kita-PCs keine fremden Personaldaten zeigt.
 
+### Gehaertete serverseitige PDF-Erzeugung (`DompdfDocumentRenderer`, Meilenstein 14H)
+
+Die serverseitige PDF-Auslieferung der vier Berichte (`/facilities/{facilityId}/reports/.../pdf`) laeuft vollstaendig lokal ueber `dompdf/dompdf` ohne externe APIs oder Drittserver und ist durch mehrere Schutzschichten gehaertet:
+
+- **Harte Dompdf-Sandbox-Optionen (`DompdfDocumentRenderer::createHardenedOptions()`):**
+  - `isRemoteEnabled = false` (blockiert SSRF sowie saemtliche externen HTTP-/HTTPS-Bild-, CSS- oder Font-Abrufe).
+  - `isPhpEnabled = false` (blockiert eingebettetes `<script type="text/php">` vollstaendig).
+  - `isJavascriptEnabled = false` (keine PDF-JavaScript-Ausfuehrung im PDF-Viewer).
+  - `isHtml5ParserEnabled = true` und lokales `defaultFont = 'DejaVu Sans'` (UTF-8-Umlaute ohne externe Ressourcen).
+  - `chroot` strikt auf `%kernel.project_dir%` begrenzt; `tempDir` und `fontCache` liegen isoliert unter `%kernel.cache_dir%/dompdf` (automatisch pro ParaTest-Worker unter `var/cache/test_w<token>/dompdf` getrennt).
+- **100 % CSP-konforme Template-Architektur:** Die vier PDF-Twig-Templates unter `templates/reporting/pdf/*.html.twig` nutzen ausschliesslich Standard-Auto-Escaping und enthalten keinerlei `<style>`-Tags, keine Inline-`style="..."`-Attribute, keine `<script>`-Tags, keine Event-Handler und kein `|raw` (`SecurityHardeningTest` prueft alle Templates automatisch). Das statische CSS-2.1-Stylesheet (`src/Reporting/Infrastructure/Pdf/pdf-document.css`) wird erst serverseitig in `DompdfDocumentRenderer::assembleHtmlDocument()` unmittelbar vor `$dompdf->loadHtml(...)` in das interne HTML-Wrapper-Dokument eingebettet.
+- **Sichere Download-Header & Dateinamen-Bereinigung:** `DompdfDocumentRenderer::sanitizeFilename()` konvertiert deutsche Umlaute, entfernt Pfadtrennzeichen (`..`, `/`, `\`) und Steuerzeichen, erzwingt reines ASCII `[A-Za-z0-9._-]+\.pdf`. Jede PDF-Antwort setzt verbindlich `Content-Type: application/pdf`, `Content-Disposition: attachment; filename="..."`, `Cache-Control: no-store, private`, `Pragma: no-cache` und `X-Content-Type-Options: nosniff`.
+- **RBAC- & DSGVO-Durchsetzung:** Alle vier PDF-Routen nutzen exakt die bestehenden Symfony Security Voter, `ReportingAccessPolicy`, `linkedStaffId`-Pruefungen und Handler. Fuer `ROLE_MITARBEITER` sind fremde Zeiterfassungen/Einzelplaene und die Jahreszusammenfassung strikt mit `HTTP 403` gesperrt; der Bereichsplan-PDF-Export liefert bei `employeesCanViewTeamSchedule = false` zwingend `HTTP 403` und bei `true` ausschliesslich freigegebene Wochen mit vollstaendiger DSGVO-Kolleginnen-Maskierung (Kurznamen, neutrales `"Abwesend"`, keine Krankheitskuerzel oder privaten Notizen).
+
 ### Idle-Timeout, Login-CSRF-Resilienz & Rate-Limiting
 
 - **`SessionIdleTimeoutSubscriber`:** Beendet inaktive regulaere Sitzungen nach `APP_SESSION_IDLE_TIMEOUT` Sekunden (Standard `7200` = 2 Stunden; `0` deaktiviert) und leitet bei gesetzter `ORIGIN_KIOSK_FACILITY_ID` nach `/kiosk/{facilityId}`, sonst nach `/login` weiter.

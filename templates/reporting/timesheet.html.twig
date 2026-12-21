@@ -24,6 +24,7 @@
             <div class="card-actions">
                 {% if timesheet.workspaceLoaded %}
                     <button type="button" class="btn btn-primary" data-print-trigger>Drucken / PDF</button>
+                    <a class="btn btn-secondary" href="{{ path('app_reporting_timesheet_pdf', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}">Als PDF herunterladen</a>
                 {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_reporting_index', {facilityId: timesheet.facilityId, year: timesheet.year}) }}">Alle Berichte</a>
             </div>

@@ -59,3 +59,4 @@
   - Neue Punkte oder Dateien duerfen bei Bedarf ergaenzt werden.
   - Bestehende Inhalte duerfen niemals ohne ausdrueckliche Erlaubnis veraendert oder geloescht werden. Falls etwas durch ein Update nicht mehr stimmt, frage mich explizit um Erlaubnis und nenne genau, was du aendern moechtest. Aktualitaet ist hier sehr wichtig.
 - Halte bei Aenderungen die Dokumentation in `docs/` auf dem Laufenden. Kuerzungen sind unerwuenscht, eine detaillierte Dokumentation wird bevorzugt.
+- Arbeitsbriefings in `.cache/antigravity/`: Vor groesseren Aufgaben erstellt ein leichtes Recherche-Modell ggf. eine Meilenstein-Briefing-Datei (z. B. `.cache/antigravity/14H-dompdf-briefing.md`). Lies bei Umsetzung nur die explizit genannte Briefing-Datei und ignoriere aeltere Dateien im Ordner; `.cache/` bleibt strikt in `.gitignore` und wird niemals committet oder deployed.

@@ -1,6 +1,7 @@
 parameters:
     app.avatar_storage_dir: '%kernel.project_dir%/var/storage/avatars'
     app.default_timezone: 'Europe/Berlin'
+    app.dompdf_temp_dir: '%kernel.cache_dir%/dompdf'
 
 services:
     _defaults:
@@ -32,6 +33,11 @@ services:
     App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineAbsenceRequestsExportProvider'
     App\Contracts\ShiftPlanning\ShiftChangeExportProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeExportProvider'
     App\Contracts\Reporting\AnnualSummaryExportProviderInterface: '@App\Reporting\Application\Export\AnnualSummaryExportProvider'
+    App\Reporting\Infrastructure\Pdf\PdfDocumentRendererInterface: '@App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer'
+    App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer:
+        arguments:
+            $projectDir: '%kernel.project_dir%'
+            $tempDir: '%app.dompdf_temp_dir%'
     App\Contracts\Automation\StaffingCoverageEvaluatorInterface: '@App\Automation\Domain\StaffingCoverageEvaluator'
     App\Contracts\Automation\AutoScheduleFillPortInterface: '@App\Automation\Application\AutoSchedule\AutoScheduleFillAdapter'
     App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTrackedWorkTimeProvider'
