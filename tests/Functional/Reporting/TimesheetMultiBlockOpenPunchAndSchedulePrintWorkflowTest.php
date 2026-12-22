@@ -304,7 +304,7 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         self::assertStringContainsString('08:15-08:30', $rowDec17Text);
         self::assertStringContainsString('12:30-12:45', $rowDec17Text);
         self::assertStringContainsString('30 m', $rowDec17Text);
-        self::assertStringContainsString('Anwesend: 07:20-09:00, 09:30-11:15, 11:45-14:30, 15:00-16:00', $rowDec17Text);
+        self::assertStringNotContainsString('Anwesend:', $rowDec17Text);
 
         // A4. Employee on unpublished DRAFT week KW 52 still sees [data-unpublished-week-notice] and NO print header!
         $draftUrl = sprintf('/facilities/%s/schedule/2026/52', $facility->getIdString());
@@ -348,11 +348,13 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         // B. Leitung Views: Single PDF, Bulk HTML/PDF, Retroactive Edit preserving 4 blocks, and Schedule Print (Draft & Published)
         $this->loginUserWithMfa($leitung);
 
-        // B1. Single PDF & Bulk PDF return valid PDF
+        // B1. Single PDF & Bulk PDF return valid PDF with exact 1-page count (zero blank page 2!)
         $this->client->request('GET', $tsUrl.'/pdf');
         self::assertResponseIsSuccessful();
         self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
-        self::assertStringStartsWith('%PDF-', (string) $this->client->getResponse()->getContent());
+        $singlePdf = (string) $this->client->getResponse()->getContent();
+        self::assertStringStartsWith('%PDF-', $singlePdf);
+        self::assertSame(1, $this->countPdfPages($singlePdf), 'Single 31-day December timesheet PDF MUST be exactly 1 page!');
 
         $bulkUrl = sprintf('/facilities/%s/reports/timesheet/bulk/2026/12', $facility->getIdString());
         $bulkCrawler = $this->client->request('GET', $bulkUrl);
@@ -361,11 +363,14 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         self::assertStringContainsString('Datum, Unterschrift Einrichtungsleitung', (string) $this->client->getResponse()->getContent());
         self::assertStringContainsString('15:00-16:00', $bulkCrawler->text());
         self::assertStringContainsString('10:37-? (offen)', $bulkCrawler->text());
+        self::assertStringNotContainsString('Anwesend:', $bulkCrawler->text());
 
         $this->client->request('GET', $bulkUrl.'/pdf');
         self::assertResponseIsSuccessful();
         self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
-        self::assertStringStartsWith('%PDF-', (string) $this->client->getResponse()->getContent());
+        $bulkPdf = (string) $this->client->getResponse()->getContent();
+        self::assertStringStartsWith('%PDF-', $bulkPdf);
+        self::assertSame(1, $this->countPdfPages($bulkPdf), '1-employee Bulk December PDF MUST be exactly 1 page!');
 
         // B2. Retroactive edit on 4-block day preserves ALL 4 blocks + both breaks!
         $overviewCrawler = $this->client->request('GET', sprintf('/facilities/%s/time-tracking/overview?month=2026-12', $facility->getIdString()));
@@ -398,6 +403,13 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         self::assertSame(WorkLocation::Remote, $reloadedDec17->getSegments()[3]->workLocation);
         self::assertCount(2, $reloadedDec17->getBreaks(), 'Retroactive edit MUST preserve both stamped break intervals!');
 
+        // Verify timesheet displays correction badge ("Korrektur unbestaetigt") and NO "Anwesend:"
+        $editedTsCrawler = $this->client->request('GET', $tsUrl);
+        self::assertResponseIsSuccessful();
+        $editedDec17Row = $findRow($editedTsCrawler, '17.12.2026');
+        self::assertStringContainsString('Korrektur unbestaetigt', $editedDec17Row->text());
+        self::assertStringNotContainsString('Anwesend:', $editedDec17Row->text());
+
         // B3. Weekly Schedule Print View: Draft week (KW 52) & Published week (KW 51)
         $draftCrawler = $this->client->request('GET', $draftUrl);
         self::assertResponseIsSuccessful();
@@ -414,5 +426,271 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         self::assertSelectorExists('button[data-print-trigger]');
         self::assertSelectorExists('[data-schedule-print-header]');
         self::assertStringContainsString('FREIGEGEBEN', $pubCrawler->filter('[data-schedule-print-header]')->text());
+    }
+
+    public function testDecemberSingleAndTwoEmployeeBulkPdfExactPageCountNoAutoBreakAndCorrectionBadges(): void
+    {
+        $this->client->disableReboot();
+
+        $berlin = new \DateTimeZone('Europe/Berlin');
+        /** @var MutableClock $clock */
+        $clock = static::getContainer()->get(MutableClock::class);
+        $clock->setNow(new \DateTimeImmutable('2027-01-05 10:00:00', $berlin));
+
+        $carrier = $this->createCarrier('Traeger Phase 16E-Fix');
+        $facility = $this->createFacility(
+            name: 'Kita Phase 16E-Fix',
+            planningYear: 2026,
+            carrierId: $carrier->getId(),
+        );
+        $facility->updateSettings(
+            name: $facility->getName(),
+            type: $facility->getType(),
+            planningYear: 2026,
+            breakCalculationMode: BreakCalculationSetting::MinuteExact->value,
+            defaultViewDetailLevel: 3,
+            timeTrackingEnabled: true,
+            overtimeCalculationSource: OvertimeCalculationSource::TrackedTime,
+        );
+        /** @var FacilityRepositoryInterface $facilityRepo */
+        $facilityRepo = static::getContainer()->get(FacilityRepositoryInterface::class);
+        $facilityRepo->save($facility);
+
+        /** @var CreateAreaHandler $areaHandler */
+        $areaHandler = static::getContainer()->get(CreateAreaHandler::class);
+        $krippe = $areaHandler->handle(new CreateAreaCommand($facility->getId(), 'Krippe'));
+
+        $staff1Id = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-000016ef0001');
+        $staff2Id = StaffId::fromString('0194a3b2-c4d5-7e8f-9a0b-000016ef0002');
+
+        $week50 = IsoWeek::fromDate(new \DateTimeImmutable('2026-12-10')); // Dec 7..13
+        $week51 = IsoWeek::fromDate(new \DateTimeImmutable('2026-12-17')); // Dec 14..20
+
+        /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
+        $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
+        $workspaceRepo->save(new WorkspaceSnapshot(
+            facilityId: $facility->getId(),
+            planningYear: 2026,
+            facilityName: $facility->getName(),
+            facilityType: $facility->getType(),
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            areas: [
+                new FacilityAreaSummary($krippe->getId(), $facility->getId(), $krippe->getName(), 0),
+            ],
+            staffMembers: [
+                // 37.5 h / 5 days = 07:30 daily target (450 min)
+                new StaffMemberRecord(
+                    id: $staff1Id,
+                    displayName: 'Anna OhneAutoPause',
+                    personnelNumber: 'PN-16F1',
+                    areaId: $krippe->getId(),
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 37.5,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 0,
+                    isActive: true,
+                    remoteWorkAllowed: true,
+                ),
+                new StaffMemberRecord(
+                    id: $staff2Id,
+                    displayName: 'Ben BulkZwei',
+                    personnelNumber: 'PN-16F2',
+                    areaId: $krippe->getId(),
+                    isMinor: false,
+                    weeklyWorkDays: 5,
+                    weeklyHours: 40.0,
+                    annualLeaveDays: 30.0,
+                    carryoverLeaveDays: 0.0,
+                    overtimeCarryoverMinutes: 0,
+                    azvDays: 0.0,
+                    regenerationDays: 0.0,
+                    sortOrder: 1,
+                    isActive: true,
+                ),
+            ],
+            weeks: [
+                (new WeekScheduleRecord(
+                    weekNumber: $week50->week,
+                    employeeRows: [
+                        new EmployeeWeekRecord(
+                            staffId: $staff1Id,
+                            days: [
+                                4 => new DayEntryRecord(4, new ShiftBlockRecord(7, 30, 15, 30), dayNote: 'MPA'),
+                            ],
+                        ),
+                        new EmployeeWeekRecord(
+                            staffId: $staff2Id,
+                            days: [
+                                1 => new DayEntryRecord(1, new ShiftBlockRecord(8, 0, 16, 30)),
+                            ],
+                        ),
+                    ],
+                ))->markPublished(new \DateTimeImmutable('2026-12-01 09:00:00', $berlin)),
+                (new WeekScheduleRecord(
+                    weekNumber: $week51->week,
+                    employeeRows: [
+                        new EmployeeWeekRecord(
+                            staffId: $staff1Id,
+                            days: [
+                                2 => new DayEntryRecord(2, new ShiftBlockRecord(7, 30, 15, 30)),
+                                3 => new DayEntryRecord(3, new ShiftBlockRecord(7, 30, 15, 30)),
+                            ],
+                        ),
+                        new EmployeeWeekRecord(
+                            staffId: $staff2Id,
+                            days: [
+                                2 => new DayEntryRecord(2, new ShiftBlockRecord(8, 0, 16, 30)),
+                            ],
+                        ),
+                    ],
+                ))->markPublished(new \DateTimeImmutable('2026-12-01 09:00:00', $berlin)),
+            ],
+        ));
+
+        /** @var TimeRecordRepositoryInterface $timeRecordRepo */
+        $timeRecordRepo = static::getContainer()->get(TimeRecordRepositoryInterface::class);
+        $calculator = new TrackedWorkTimeCalculator();
+
+        // Day 1 (2026-12-10): Anna stamps 07:30-15:00 (07:30 gross) with 0 break -> 07:30 net, 00:00 delta, NO "Auto", ArbZG warning TRUE!
+        $dec10Segs = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-10 07:30:00', $berlin),
+                new \DateTimeImmutable('2026-12-10 15:00:00', $berlin),
+            ),
+        ];
+        $dec10Calc = $calculator->calculate($dec10Segs, [], false, BreakCalculationMode::MinuteExact);
+        self::assertSame(0, $dec10Calc->effectiveBreakMinutes->toInt());
+        self::assertSame(450, $dec10Calc->netMinutes->toInt());
+        self::assertTrue($dec10Calc->statutoryBreakWarningTriggered);
+
+        $dec10Record = new TimeRecordEntity(
+            '0194a3b2-c4d5-7e8f-9a0b-00016ef01210',
+            $facility->getId(),
+            $staff1Id,
+            new \DateTimeImmutable('2026-12-10', $berlin),
+            new \DateTimeImmutable('2026-12-10 15:00:00', $berlin),
+        );
+        $dec10Record->applyPunchTransition(
+            new PunchState(PunchSessionStatus::CheckedOut, $dec10Segs, []),
+            $dec10Calc,
+            new \DateTimeImmutable('2026-12-10 15:00:00', $berlin),
+            physicalState: new PunchState(PunchSessionStatus::CheckedOut, [
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-10 07:20:00', $berlin),
+                    new \DateTimeImmutable('2026-12-10 15:00:00', $berlin),
+                ),
+            ], []),
+        );
+        $timeRecordRepo->save($dec10Record);
+
+        // Day 2 (2026-12-15): Retroactively edited + CONFIRMED by employee -> must show "Korr. (bestaetigt)"!
+        $dec15Segs = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-15 07:30:00', $berlin),
+                new \DateTimeImmutable('2026-12-15 11:30:00', $berlin),
+            ),
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-15 12:30:00', $berlin),
+                new \DateTimeImmutable('2026-12-15 16:00:00', $berlin),
+                WorkLocation::Remote,
+            ),
+        ];
+        $dec15Calc = $calculator->calculate($dec15Segs, [], false, BreakCalculationMode::MinuteExact);
+        $dec15Record = new TimeRecordEntity(
+            '0194a3b2-c4d5-7e8f-9a0b-00016ef01215',
+            $facility->getId(),
+            $staff1Id,
+            new \DateTimeImmutable('2026-12-15', $berlin),
+            new \DateTimeImmutable('2026-12-15 16:00:00', $berlin),
+        );
+        $dec15Record->applyRetroactiveEdit($dec15Segs, [], $dec15Calc, new \DateTimeImmutable('2026-12-16 09:00:00', $berlin));
+        $dec15Record->confirmByEmployee(new \DateTimeImmutable('2026-12-16 10:00:00', $berlin));
+        $timeRecordRepo->save($dec15Record);
+
+        // Day 3 (2026-12-16): Retroactively edited + PENDING confirmation -> must show "Korrektur unbestaetigt"!
+        $dec16Segs = [
+            new TimeInterval(
+                new \DateTimeImmutable('2026-12-16 07:30:00', $berlin),
+                new \DateTimeImmutable('2026-12-16 15:00:00', $berlin),
+            ),
+        ];
+        $dec16Calc = $calculator->calculate($dec16Segs, [], false, BreakCalculationMode::MinuteExact);
+        $dec16Record = new TimeRecordEntity(
+            '0194a3b2-c4d5-7e8f-9a0b-00016ef01216',
+            $facility->getId(),
+            $staff1Id,
+            new \DateTimeImmutable('2026-12-16', $berlin),
+            new \DateTimeImmutable('2026-12-16 15:00:00', $berlin),
+        );
+        $dec16Record->applyRetroactiveEdit($dec16Segs, [], $dec16Calc, new \DateTimeImmutable('2026-12-17 09:00:00', $berlin));
+        $timeRecordRepo->save($dec16Record);
+
+        $leitung = $this->createUser(
+            email: 'leitung-16efix@example.test',
+            displayName: 'Leitung 16E-Fix',
+            plainPassword: 'Password12345!',
+            role: UserRole::Leitung,
+            facilityId: $facility->getId(),
+        );
+        $this->loginUserWithMfa($leitung);
+
+        // 1. Single December HTML assertions
+        $tsUrl = sprintf('/facilities/%s/reports/timesheet/%s/2026/12', $facility->getIdString(), $staff1Id->toString());
+        $tsCrawler = $this->client->request('GET', $tsUrl);
+        self::assertResponseIsSuccessful();
+
+        $findRow = static function (Crawler $doc, string $dateLabel): Crawler {
+            $matches = $doc->filter('.timesheet-table tbody tr')->reduce(
+                static fn (Crawler $node): bool => str_starts_with(trim($node->filter('td')->first()->text()), $dateLabel),
+            );
+            self::assertSame(1, $matches->count(), 'Expected exactly one row for '.$dateLabel);
+
+            return $matches->first();
+        };
+
+        $rowDec10 = $findRow($tsCrawler, '10.12.2026');
+        self::assertSame('-', trim($rowDec10->filter('td.col-ts-break-times')->text()));
+        self::assertSame('-', trim($rowDec10->filter('td.col-ts-pause')->text()));
+        self::assertSame('07:30', trim($rowDec10->filter('td.col-ts-hours')->eq(0)->text()));
+        self::assertSame('07:30', trim($rowDec10->filter('td.col-ts-hours')->eq(1)->text()));
+        self::assertSame('00:00', trim($rowDec10->filter('td.col-ts-delta')->text()));
+        self::assertStringNotContainsString('Auto', $rowDec10->text());
+        self::assertStringNotContainsString('Anwesend:', $rowDec10->text());
+
+        $rowDec15 = $findRow($tsCrawler, '15.12.2026');
+        self::assertStringContainsString('Korr. (bestaetigt)', $rowDec15->text());
+        self::assertStringNotContainsString('Anwesend:', $rowDec15->text());
+
+        $rowDec16 = $findRow($tsCrawler, '16.12.2026');
+        self::assertStringContainsString('Korrektur unbestaetigt', $rowDec16->text());
+
+        // 2. Single 31-day December PDF === EXACT 1 PAGE!
+        $this->client->request('GET', $tsUrl.'/pdf');
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+        $singlePdf = (string) $this->client->getResponse()->getContent();
+        self::assertStringStartsWith('%PDF-', $singlePdf);
+        self::assertSame(1, $this->countPdfPages($singlePdf), 'Completed 31-day December single timesheet PDF MUST be exactly 1 page!');
+
+        // 3. 2-Employee Bulk December PDF === EXACT 2 PAGES!
+        $bulkUrl = sprintf('/facilities/%s/reports/timesheet/bulk/2026/12', $facility->getIdString());
+        $this->client->request('GET', $bulkUrl.'/pdf');
+        self::assertResponseIsSuccessful();
+        self::assertSame('application/pdf', $this->client->getResponse()->headers->get('Content-Type'));
+        $bulkPdf = (string) $this->client->getResponse()->getContent();
+        self::assertStringStartsWith('%PDF-', $bulkPdf);
+        self::assertSame(2, $this->countPdfPages($bulkPdf), '2-employee Bulk December PDF MUST be exactly 2 pages (zero blank trailing page)!');
+    }
+
+    private function countPdfPages(string $pdfBinary): int
+    {
+        $count = preg_match_all('/\/Type\s*\/Page(?![sA-Za-z])/', $pdfBinary);
+
+        return is_int($count) ? $count : 0;
     }
 }

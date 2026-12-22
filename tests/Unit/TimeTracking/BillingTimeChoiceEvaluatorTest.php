@@ -265,8 +265,9 @@ final class BillingTimeChoiceEvaluatorTest extends TestCase
         self::assertSame('Gleitzeit - Homeoffice (Soll: 08:00)', $summary->plannedWindowLabel);
         self::assertSame(480, $summary->plannedTargetNetMinutes);
         self::assertSame(30, $summary->statutoryBreakMinutes);
-        self::assertSame(30, $summary->statutoryBreakTopUpMinutes);
-        self::assertSame(480, $summary->creditedNetMinutes);
-        self::assertSame(0, $summary->overtimeDeltaMinutes);
+        self::assertSame(0, $summary->statutoryBreakTopUpMinutes);
+        self::assertSame(0, $summary->effectiveBreakMinutes);
+        self::assertSame(510, $summary->creditedNetMinutes);
+        self::assertSame(30, $summary->overtimeDeltaMinutes);
     }
 }

@@ -323,9 +323,12 @@ final readonly class LoadEmployeeClockDashboardHandler
             }
         }
 
-        $todayStatutoryBreakWarningMessage = ($todayEntity !== null && $todayEntity->isStatutoryBreakWarningTriggered())
-            ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
-            : null;
+        $todayStatutoryBreakWarningMessage = null;
+        if ($todayEntity !== null && $todayEntity->isStatutoryBreakWarningTriggered()) {
+            $todayStatutoryBreakWarningMessage = $todayEntity->isSpontaneousOvertimeWithoutBreak()
+                ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
+                : TrackedWorkTimeCalculator::STATUTORY_BREAK_MISSING_WARNING_MESSAGE;
+        }
 
         $linkedStaffAreaName = null;
         if ($linkedStaffMember?->areaId !== null) {

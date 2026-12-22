@@ -129,14 +129,18 @@ p {
 }
 
 .pdf-table-timesheet {
-  font-size: 7.4pt;
-  line-height: 1.26;
-  margin-bottom: 5pt;
+  font-size: 7pt;
+  line-height: 1.2;
+  margin-bottom: 4pt;
+}
+
+.pdf-table-timesheet tfoot {
+  display: table-row-group;
 }
 
 .pdf-table-timesheet th,
 .pdf-table-timesheet td {
-  padding: 3.1pt 2.4pt;
+  padding: 2.3pt 2.2pt;
 }
 
 .pdf-nowrap {
@@ -359,7 +363,7 @@ p {
 }
 
 .col-ts-weekly {
-  width: 5.5%;
+  width: 6%;
 }
 
 .col-ts-hours {
@@ -375,7 +379,7 @@ p {
 }
 
 .col-ts-remark {
-  width: 20%;
+  width: 19.5%;
 }
 
 .col-ann-name {
@@ -423,49 +427,61 @@ p {
 }
 
 .timesheet-density-normal .pdf-table-timesheet {
-  font-size: 7.5pt;
-  line-height: 1.28;
+  font-size: 7pt;
+  line-height: 1.2;
+  margin-bottom: 4pt;
 }
 
 .timesheet-density-normal .pdf-table-timesheet th,
 .timesheet-density-normal .pdf-table-timesheet td {
-  padding: 3.2pt 2.4pt;
+  padding: 2.3pt 2.2pt;
+}
+
+.timesheet-density-normal .pdf-closing-box {
+  margin-top: 4pt;
+  padding: 4pt 5.5pt;
 }
 
 .timesheet-density-normal .pdf-signature-table td {
-  padding-top: 22pt;
+  padding-top: 16pt;
 }
 
 .timesheet-density-compact .pdf-table-timesheet {
-  font-size: 6.8pt;
-  line-height: 1.2;
+  font-size: 6.5pt;
+  line-height: 1.16;
+  margin-bottom: 3.5pt;
 }
 
 .timesheet-density-compact .pdf-table-timesheet th,
 .timesheet-density-compact .pdf-table-timesheet td {
-  padding: 2.1pt 2.1pt;
+  padding: 1.6pt 2pt;
+}
+
+.timesheet-density-compact .pdf-closing-box {
+  margin-top: 3.5pt;
+  padding: 3.5pt 5pt;
 }
 
 .timesheet-density-compact .pdf-signature-table td {
-  padding-top: 16pt;
+  padding-top: 12pt;
 }
 
 .timesheet-density-tight .pdf-table-timesheet {
-  font-size: 6.1pt;
-  line-height: 1.13;
-  margin-bottom: 3pt;
+  font-size: 5.9pt;
+  line-height: 1.12;
+  margin-bottom: 2.5pt;
 }
 
 .timesheet-density-tight .pdf-table-timesheet th,
 .timesheet-density-tight .pdf-table-timesheet td {
-  padding: 1.3pt 1.8pt;
+  padding: 1.1pt 1.6pt;
 }
 
 .timesheet-density-tight .pdf-closing-box {
-  margin-top: 3pt;
-  padding: 3.5pt 5pt;
+  margin-top: 2.5pt;
+  padding: 3pt 4.5pt;
 }
 
 .timesheet-density-tight .pdf-signature-table td {
-  padding-top: 11pt;
+  padding-top: 9pt;
 }

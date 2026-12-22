@@ -281,9 +281,6 @@
                                                     {% if day.actualCorrectionReason %} - {{ day.actualCorrectionReason }}{% endif %}
                                                 </div>
                                             {% endif %}
-                                            {% if day.trackedTimeUsed and day.physicalPresenceLabel %}
-                                                <div class="report-subvalue">{{ day.physicalPresenceLabel }}</div>
-                                            {% endif %}
                                             {% if day.hasRemoteWork %}
                                                 <div class="report-subvalue">
                                                     Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
@@ -293,9 +290,13 @@
                                                 <div class="report-subvalue">Grund: {{ day.spontaneousOvertimeReason }}</div>
                                             {% endif %}
                                             {% if day.trackedConfirmationStatus == 'pending_employee_confirmation' %}
-                                                <span class="badge badge-warning">Korrektur unbestaetigt</span>
+                                                <div class="report-subvalue"><span class="badge badge-warning">Korrektur unbestaetigt</span></div>
                                             {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
-                                                <span class="badge badge-danger-soft">Rueckfrage</span>
+                                                <div class="report-subvalue"><span class="badge badge-danger-soft">Korr. (Rueckfrage)</span></div>
+                                            {% elseif day.trackedConfirmationStatus == 'confirmed_by_employee' %}
+                                                <div class="report-subvalue"><span class="badge badge-success-soft">Korr. (bestaetigt)</span></div>
+                                            {% elseif day.wasRetroactivelyEdited %}
+                                                <div class="report-subvalue"><span class="badge badge-muted">Korr.</span></div>
                                             {% endif %}
                                             {% if timesheet.canEditRemarks %}
                                                 <label class="sr-only" for="remark-{{ day.isoDate }}">Bemerkung fuer {{ day.dateLabel }}</label>

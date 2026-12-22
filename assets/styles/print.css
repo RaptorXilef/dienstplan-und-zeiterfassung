@@ -212,7 +212,7 @@
   }
 
   .col-ts-weekly {
-    width: 5.5%;
+    width: 6%;
   }
 
   .col-ts-hours {
@@ -229,7 +229,7 @@
   }
 
   .col-ts-remark {
-    width: 20%;
+    width: 19.5%;
   }
 
   .ts-work-line {
@@ -563,6 +563,10 @@
     table-layout: fixed;
     font-size: 8pt;
     line-height: 1.24;
+
+    & tfoot {
+      display: table-row-group;
+    }
 
     & th,
     & td {

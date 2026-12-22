@@ -35,54 +35,22 @@ function formatSignedMinutesHHMM(deltaMinutes: number): string {
   return `${sign}${padTwo(hours)}:${padTwo(minutes)}`;
 }
 
-function calculateStatutoryBreakMinutes(grossMinutes: number, isMinor: boolean, breakMode: string): number {
+function calculateRequiredStatutoryBreakMinutes(grossMinutes: number, isMinor: boolean): number {
   if (grossMinutes <= 0) {
     return 0;
   }
 
   if (isMinor) {
-    if (breakMode === 'full_deduction') {
-      if (grossMinutes <= 270) {
-        return 0;
-      }
-      return grossMinutes <= 360 ? 30 : 60;
-    }
-
     if (grossMinutes <= 270) {
       return 0;
     }
-    if (grossMinutes < 300) {
-      return grossMinutes - 270;
-    }
-    if (grossMinutes <= 360) {
-      return 30;
-    }
-    if (grossMinutes < 390) {
-      return 30 + (grossMinutes - 360);
-    }
-    return 60;
-  }
-
-  if (breakMode === 'full_deduction') {
-    if (grossMinutes <= 360) {
-      return 0;
-    }
-    return grossMinutes <= 540 ? 30 : 45;
+    return grossMinutes <= 360 ? 30 : 60;
   }
 
   if (grossMinutes <= 360) {
     return 0;
   }
-  if (grossMinutes < 390) {
-    return grossMinutes - 360;
-  }
-  if (grossMinutes <= 540) {
-    return 30;
-  }
-  if (grossMinutes < 555) {
-    return 30 + (grossMinutes - 540);
-  }
-  return 45;
+  return grossMinutes <= 540 ? 30 : 45;
 }
 
 function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLoad: number): void {
@@ -103,7 +71,6 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
   const breakSubminute = Number.parseInt(grid.dataset.liveBreakSubminuteSeconds ?? '0', 10) || 0;
   const plannedTargetNet = Number.parseInt(grid.dataset.livePlannedNetMinutes ?? '0', 10) || 0;
   const isMinor = grid.dataset.liveIsMinor === '1';
-  const breakMode = grid.dataset.liveBreakMode ?? 'minute_exact';
   const breakGrace = Math.max(0, Number.parseInt(grid.dataset.liveBreakGraceMinutes ?? '0', 10) || 0);
   const spontaneousNoBreak = grid.dataset.liveSpontaneousNoBreak === '1';
 
@@ -113,23 +80,18 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
   const currentGrossMinutes = baseGrossMinutes + addedGrossMinutes;
   const currentStampedBreak = baseStampedBreakMinutes + addedBreakMinutes;
 
-  const statutoryBreak = calculateStatutoryBreakMinutes(currentGrossMinutes, isMinor, breakMode);
+  const requiredStatutoryBreak = calculateRequiredStatutoryBreakMinutes(currentGrossMinutes, isMinor);
   let appliedGrace = 0;
   let billedBreak = currentStampedBreak;
-  let effectiveBreak = currentStampedBreak;
-  let topUp = 0;
 
-  if (spontaneousNoBreak && currentStampedBreak === 0 && statutoryBreak > 0) {
-    effectiveBreak = 0;
-  } else {
-    if (statutoryBreak > 0 && currentStampedBreak > statutoryBreak && breakGrace > 0) {
-      appliedGrace = Math.min(currentStampedBreak - statutoryBreak, breakGrace);
+  if (!(spontaneousNoBreak && currentStampedBreak === 0 && requiredStatutoryBreak > 0)) {
+    if (requiredStatutoryBreak > 0 && currentStampedBreak > requiredStatutoryBreak && breakGrace > 0) {
+      appliedGrace = Math.min(currentStampedBreak - requiredStatutoryBreak, breakGrace);
       billedBreak = currentStampedBreak - appliedGrace;
     }
-    effectiveBreak = Math.max(billedBreak, statutoryBreak);
-    topUp = Math.max(0, statutoryBreak - billedBreak);
   }
 
+  const effectiveBreak = billedBreak;
   const creditedNet = Math.max(0, currentGrossMinutes - effectiveBreak);
   const overtimeDelta = creditedNet - plannedTargetNet;
 
@@ -158,12 +120,6 @@ function updateLiveSummaryCounters(clockRoot: HTMLElement, elapsedSecondsSinceLo
       graceBadge.className = 'badge badge-success-soft';
       graceBadge.textContent = `-${appliedGrace} min Karenz`;
       badgesEl.append(graceBadge);
-    }
-    if (topUp > 0) {
-      const topUpBadge = document.createElement('span');
-      topUpBadge.className = 'badge badge-warning';
-      topUpBadge.textContent = `+${topUp} min gesetzl. Mindestpause`;
-      badgesEl.append(topUpBadge);
     }
   }
   if (netEl) {

@@ -11,6 +11,7 @@ use App\ShiftPlanning\Domain\BreakCalculator;
 final readonly class TrackedWorkTimeCalculator
 {
     public const string STATUTORY_BREAK_WARNING_MESSAGE = 'Hinweis nach ArbZG/JArbSchG: Ab mehr als 6 Stunden (Jugendliche: 4,5 Stunden) Arbeitszeit ist gesetzlich eine Pause vorgeschrieben. Die spontane Mehrzeit wurde mit Begruendung dokumentiert.';
+    public const string STATUTORY_BREAK_MISSING_WARNING_MESSAGE = 'Hinweis nach ArbZG/JArbSchG: Ab mehr als 6 Stunden (Jugendliche: 4,5 Stunden) Arbeitszeit ist gesetzlich eine Pause vorgeschrieben (ab 9 Std.: 45 Min.; Jugendliche ab 6 Std.: 60 Min.). Es erfolgt kein automatischer Pausenabzug - bitte achten Sie zukuenftig auf die gesetzliche Ruhepause.';
 
     public function __construct(
         private BreakCalculator $breakCalculator = new BreakCalculator(),
@@ -18,13 +19,17 @@ final readonly class TrackedWorkTimeCalculator
     }
 
     /**
-     * Calculates billed work time, break grace tolerance, and optional spontaneous overtime without break.
+     * Calculates billed work time, break grace tolerance, and ArbZG/JArbSchG break compliance warnings.
+     *
+     * Stamped/tracked work time never deducts an unrecorded statutory break automatically:
+     * effectiveBreakMinutes always equals the actually taken (and grace-adjusted) stamped break.
+     * Whenever total/continuous work time exceeds statutory ArbZG/JArbSchG thresholds without sufficient
+     * stamped break (after crediting legally valid work-block gaps), statutoryBreakWarningTriggered is set to true.
      *
      * Break grace formula:
      * When a statutory minimum break applies (> 0 min) and the raw stamped break exceeds it,
-     * the overage (rawStampedBreak - statutoryBreak) is credited by up to breakGracePeriodMinutes,
+     * the overage (rawStampedBreak - requiredStatutoryBreak) is credited by up to breakGracePeriodMinutes,
      * so billedStampedBreak = rawStampedBreak - min(overage, breakGracePeriodMinutes).
-     * Billed break never drops below statutoryBreak unless the documented spontaneous no-break exception applies.
      *
      * @param list<TimeInterval> $segments
      * @param list<TimeInterval> $breaks
@@ -67,6 +72,12 @@ final readonly class TrackedWorkTimeCalculator
 
         $statutoryBreak = $this->calculateStatutoryBreak($closedSegments, $grossMinutesInt, $isMinor, $breakMode);
         $statutoryBreakInt = $statutoryBreak->toInt();
+        $requiredStatutoryBreakInt = $this->calculateStatutoryBreak(
+            $closedSegments,
+            $grossMinutesInt,
+            $isMinor,
+            BreakCalculationMode::FullDeduction,
+        )->toInt();
 
         $trimmedReason = $spontaneousOvertimeReason !== null ? trim($spontaneousOvertimeReason) : '';
         $hasReason = $trimmedReason !== '';
@@ -74,7 +85,7 @@ final readonly class TrackedWorkTimeCalculator
 
         $spontaneousNoBreakAllowed = $spontaneousOvertimeWithoutBreak
             && $rawStampedBreakInt === 0
-            && $statutoryBreakInt > 0
+            && $requiredStatutoryBreakInt > 0
             && $exceedsPlanned
             && $hasReason;
 
@@ -99,15 +110,20 @@ final readonly class TrackedWorkTimeCalculator
             $spontaneousOvertimeMinutes = max(0, $grossMinutesInt - $baselineMinutes);
         } else {
             $graceLimit = max(0, $breakGracePeriodMinutes);
-            if ($statutoryBreakInt > 0 && $rawStampedBreakInt > $statutoryBreakInt && $graceLimit > 0) {
-                $overage = $rawStampedBreakInt - $statutoryBreakInt;
+            if ($requiredStatutoryBreakInt > 0 && $rawStampedBreakInt > $requiredStatutoryBreakInt && $graceLimit > 0) {
+                $overage = $rawStampedBreakInt - $requiredStatutoryBreakInt;
                 $appliedGraceInt = min($overage, $graceLimit);
                 $billedStampedBreakInt = $rawStampedBreakInt - $appliedGraceInt;
             }
 
-            $effectiveBreakInt = max($billedStampedBreakInt, $statutoryBreakInt);
-            $topUpInt = max(0, $statutoryBreakInt - $billedStampedBreakInt);
+            $effectiveBreakInt = $billedStampedBreakInt;
+            $topUpInt = 0;
             $netMinutesInt = max(0, $grossMinutesInt - $effectiveBreakInt);
+
+            if ($requiredStatutoryBreakInt > 0 && $rawStampedBreakInt < $requiredStatutoryBreakInt) {
+                $statutoryBreakWarningTriggered = true;
+                $statutoryBreakWarningMessage = self::STATUTORY_BREAK_MISSING_WARNING_MESSAGE;
+            }
 
             if ($hasReason && $plannedGrossMinutes !== null && $grossMinutesInt > $plannedGrossMinutes) {
                 $spontaneousOvertimeMinutes = $grossMinutesInt - $plannedGrossMinutes;

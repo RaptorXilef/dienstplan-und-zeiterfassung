@@ -43,12 +43,12 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertSame(465, $result->netMinutes->toInt());
     }
 
-    public function testStampedBreakBelowAdultArbzgMinimumTopsUpToStatutoryBreak(): void
+    public function testStampedBreakBelowAdultArbzgMinimumDoesNotAutoDeductAndTriggersWarning(): void
     {
         $calculator = new TrackedWorkTimeCalculator();
         $tz = new \DateTimeZone('UTC');
 
-        // 08:00 - 16:30 = 510 min gross; ArbZG statutory break = 30 min; stamped break = 15 min
+        // 08:00 - 16:30 = 510 min gross; ArbZG statutory break = 30 min; stamped break = 15 min -> no auto deduction, warning active
         $result = $calculator->calculate(
             segments: [
                 new TimeInterval(
@@ -69,10 +69,42 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertSame(510, $result->grossMinutes->toInt());
         self::assertSame(15, $result->stampedBreakMinutes->toInt());
         self::assertSame(30, $result->statutoryBreakMinutes->toInt());
-        self::assertSame(30, $result->effectiveBreakMinutes->toInt());
-        self::assertSame(15, $result->statutoryBreakTopUpMinutes->toInt());
-        self::assertTrue($result->hasStatutoryBreakTopUp());
-        self::assertSame(480, $result->netMinutes->toInt());
+        self::assertSame(15, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(0, $result->statutoryBreakTopUpMinutes->toInt());
+        self::assertFalse($result->hasStatutoryBreakTopUp());
+        self::assertSame(495, $result->netMinutes->toInt());
+        self::assertTrue($result->statutoryBreakWarningTriggered);
+        self::assertNotNull($result->statutoryBreakWarningMessage);
+        self::assertStringContainsString('ArbZG/JArbSchG', $result->statutoryBreakWarningMessage);
+    }
+
+    public function testSevenAndHalfHoursWithoutStampedBreakCreditsFullTimeAndTriggersArbzgWarning(): void
+    {
+        $calculator = new TrackedWorkTimeCalculator();
+        $tz = new \DateTimeZone('UTC');
+
+        // 07:30 - 15:00 = 450 min (07:30) gross with 0 stamped break -> 0 break deducted, 450 min net, ArbZG warning active
+        $result = $calculator->calculate(
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-10 07:30:00', $tz),
+                    new \DateTimeImmutable('2026-12-10 15:00:00', $tz),
+                ),
+            ],
+            breaks: [],
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+
+        self::assertSame(450, $result->grossMinutes->toInt());
+        self::assertSame(0, $result->stampedBreakMinutes->toInt());
+        self::assertSame(30, $result->statutoryBreakMinutes->toInt());
+        self::assertSame(0, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(0, $result->statutoryBreakTopUpMinutes->toInt());
+        self::assertSame(450, $result->netMinutes->toInt());
+        self::assertTrue($result->statutoryBreakWarningTriggered);
+        self::assertNotNull($result->statutoryBreakWarningMessage);
+        self::assertStringContainsString('ArbZG/JArbSchG', $result->statutoryBreakWarningMessage);
     }
 
     public function testMinorThresholdFollowsJarbschG(): void
@@ -80,8 +112,8 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         $calculator = new TrackedWorkTimeCalculator();
         $tz = new \DateTimeZone('UTC');
 
-        // Minor working 08:00 - 13:00 (300 min = 5h): JArbSchG requires 30 min break (> 4.5h)
-        // Adult working 08:00 - 13:00 (300 min = 5h): ArbZG requires 0 min break (<= 6h)
+        // Minor working 08:00 - 13:00 (300 min = 5h): JArbSchG requires 30 min break (> 4.5h) -> warning active, no auto deduction
+        // Adult working 08:00 - 13:00 (300 min = 5h): ArbZG requires 0 min break (<= 6h) -> no warning
         $segments = [
             new TimeInterval(
                 new \DateTimeImmutable('2026-06-15 08:00:00', $tz),
@@ -93,14 +125,16 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         $adultResult = $calculator->calculate($segments, [], isMinor: false, breakMode: BreakCalculationMode::MinuteExact);
 
         self::assertSame(30, $minorResult->statutoryBreakMinutes->toInt());
-        self::assertSame(30, $minorResult->effectiveBreakMinutes->toInt());
-        self::assertSame(30, $minorResult->statutoryBreakTopUpMinutes->toInt());
-        self::assertSame(270, $minorResult->netMinutes->toInt());
+        self::assertSame(0, $minorResult->effectiveBreakMinutes->toInt());
+        self::assertSame(0, $minorResult->statutoryBreakTopUpMinutes->toInt());
+        self::assertSame(300, $minorResult->netMinutes->toInt());
+        self::assertTrue($minorResult->statutoryBreakWarningTriggered);
 
         self::assertSame(0, $adultResult->statutoryBreakMinutes->toInt());
         self::assertSame(0, $adultResult->effectiveBreakMinutes->toInt());
         self::assertSame(0, $adultResult->statutoryBreakTopUpMinutes->toInt());
         self::assertSame(300, $adultResult->netMinutes->toInt());
+        self::assertFalse($adultResult->statutoryBreakWarningTriggered);
     }
 
     public function testMinorOverSixHoursRequiresSixtyMinutesBreak(): void
@@ -108,7 +142,7 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         $calculator = new TrackedWorkTimeCalculator();
         $tz = new \DateTimeZone('UTC');
 
-        // Minor working 08:00 - 15:00 (420 min = 7h) with 30 min stamped break -> JArbSchG requires 60 min
+        // Minor working 08:00 - 15:00 (420 min = 7h) with 30 min stamped break -> JArbSchG requires 60 min -> warning active, 30m effective
         $result = $calculator->calculate(
             segments: [
                 new TimeInterval(
@@ -129,9 +163,10 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertSame(420, $result->grossMinutes->toInt());
         self::assertSame(30, $result->stampedBreakMinutes->toInt());
         self::assertSame(60, $result->statutoryBreakMinutes->toInt());
-        self::assertSame(60, $result->effectiveBreakMinutes->toInt());
-        self::assertSame(30, $result->statutoryBreakTopUpMinutes->toInt());
-        self::assertSame(360, $result->netMinutes->toInt());
+        self::assertSame(30, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(0, $result->statutoryBreakTopUpMinutes->toInt());
+        self::assertSame(390, $result->netMinutes->toInt());
+        self::assertTrue($result->statutoryBreakWarningTriggered);
     }
 
     public function testBreakGracePeriodCreditsOverageWithinToleranceWhilePreservingRawStampedBreak(): void
@@ -225,7 +260,7 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertSame(30, $result->spontaneousOvertimeMinutes);
     }
 
-    public function testSameOvertimeScenarioWithoutSpontaneousFlagDeductsStatutoryBreak(): void
+    public function testSameOvertimeScenarioWithoutSpontaneousFlagDoesNotAutoDeductAndTriggersWarning(): void
     {
         $calculator = new TrackedWorkTimeCalculator();
         $tz = new \DateTimeZone('UTC');
@@ -246,21 +281,22 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         );
 
         self::assertSame(390, $result->grossMinutes->toInt());
-        self::assertSame(30, $result->effectiveBreakMinutes->toInt());
-        self::assertSame(360, $result->netMinutes->toInt());
-        self::assertFalse($result->statutoryBreakWarningTriggered);
-        self::assertNull($result->statutoryBreakWarningMessage);
+        self::assertSame(0, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(390, $result->netMinutes->toInt());
+        self::assertTrue($result->statutoryBreakWarningTriggered);
+        self::assertNotNull($result->statutoryBreakWarningMessage);
+        self::assertStringContainsString('ArbZG/JArbSchG', $result->statutoryBreakWarningMessage);
         self::assertSame(0, $result->spontaneousOvertimeMinutes);
     }
 
-    public function testThreeBlocksWithTwoSubminuteBreaksEnforcesArbzgStatutoryBreakAndSumsSeconds(): void
+    public function testThreeBlocksWithTwoSubminuteBreaksSumsSecondsWithoutAutoDeductionAndTriggersWarning(): void
     {
         $calculator = new TrackedWorkTimeCalculator();
         $tz = new \DateTimeZone('UTC');
 
         // 3 work blocks with short 10-min gaps (< 14.5m -> not credited under ArbZG):
-        // 08:00-10:00 (120m) + 10:10-12:10 (120m) + 12:20-15:00 (160m) = 400m gross (> 6h -> 30m statutory break)
-        // 2 stamped breaks of 9m50s each -> 1180s total -> 19 min (no per-interval truncation to 18 min!)
+        // 08:00-10:00 (120m) + 10:10-12:10 (120m) + 12:20-15:00 (160m) = 400m gross (> 6h -> 30m statutory break required)
+        // 2 stamped breaks of 9m50s each -> 1180s total -> 19 min (no per-interval truncation to 18 min, no auto top-up, warning active!)
         $result = $calculator->calculate(
             segments: [
                 new TimeInterval(
@@ -293,9 +329,10 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertSame(400, $result->grossMinutes->toInt());
         self::assertSame(19, $result->rawStampedBreakMinutes->toInt());
         self::assertSame(30, $result->statutoryBreakMinutes->toInt());
-        self::assertSame(30, $result->effectiveBreakMinutes->toInt());
-        self::assertSame(11, $result->statutoryBreakTopUpMinutes->toInt());
-        self::assertSame(370, $result->netMinutes->toInt());
+        self::assertSame(19, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(0, $result->statutoryBreakTopUpMinutes->toInt());
+        self::assertSame(381, $result->netMinutes->toInt());
+        self::assertTrue($result->statutoryBreakWarningTriggered);
     }
 
     public function testFourBlocksWithTwoBreaksCalculatesExactTotals(): void

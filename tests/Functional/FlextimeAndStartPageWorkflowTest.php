@@ -386,7 +386,7 @@ final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($ttCrawler->selectButton('Einchecken')->form());
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
 
-        // Advance clock to 17:00 (9h gross -> 30m ArbZG mandatory break -> 08:30 net -> +00:30 delta!)
+        // Advance clock to 17:00 (9h gross, 0 stamped break -> 09:00 net -> +01:00 delta + ArbZG warning active!)
         $clock->setNow(new \DateTimeImmutable('2026-05-11 17:00:00', new \DateTimeZone('Europe/Berlin')));
         $this->loginUserWithMfa($klaraUser);
         $ttCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
@@ -397,15 +397,17 @@ final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/time-tracking');
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('[data-live-net]', '08:30');
-        self::assertSelectorTextContains('[data-live-overtime]', '+00:30');
+        self::assertSelectorTextContains('[data-live-net]', '09:00');
+        self::assertSelectorTextContains('[data-live-overtime]', '+01:00');
+        self::assertSelectorExists('[data-statutory-break-warning]');
+        self::assertSelectorTextContains('[data-statutory-break-warning]', 'ArbZG/JArbSchG');
 
         // 5. Verify Monthly Timesheet HTML + PDF & Annual Summary as Leitung
         $this->client->loginUser($leitung);
         $tsUrl = sprintf('/facilities/%s/reports/timesheet/%s/2026/5', $facility->getIdString(), $fullFlexStaff->id->toString());
         $this->client->request('GET', $tsUrl);
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('body', '08:30');
+        self::assertSelectorTextContains('body', '09:00');
 
         $this->client->request('GET', $tsUrl.'/pdf');
         self::assertResponseIsSuccessful();

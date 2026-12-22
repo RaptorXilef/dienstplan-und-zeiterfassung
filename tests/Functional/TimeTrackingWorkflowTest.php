@@ -181,7 +181,7 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/settings');
 
         // Step 2: Employee punches CheckIn (08:00) -> StartBreak (12:00) -> EndBreak (12:20) -> CheckOut (16:30)
-        // Gross = 510 min, stampedBreak = 20 min, statutoryBreak = 30 min (ArbZG), effectiveBreak = 30 min, net = 480 min
+        // Gross = 510 min, stampedBreak = 20 min, effectiveBreak = 20 min (no auto deduction), net = 490 min, ArbZG warning active!
         $this->loginUserWithMfa($employee);
         $dashCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking');
         self::assertResponseIsSuccessful();
@@ -225,12 +225,13 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertSame(PunchSessionStatus::CheckedOut, $record->getStatus());
         self::assertSame(510, $record->getGrossMinutes());
         self::assertSame(20, $record->getStampedBreakMinutes());
-        self::assertSame(30, $record->getEffectiveBreakMinutes());
-        self::assertSame(480, $record->getNetMinutes());
+        self::assertSame(20, $record->getEffectiveBreakMinutes());
+        self::assertSame(490, $record->getNetMinutes());
+        self::assertTrue($record->isStatutoryBreakWarningTriggered());
         self::assertFalse($record->wasRetroactivelyEdited());
         self::assertSame(TimeEntryConfirmationStatus::NotModified, $record->getConfirmationStatus());
 
-        // Step 3: Leitung retroactively edits the record (08:00 - 17:30, 30 min break -> gross 570, statutory 45 -> net 525)
+        // Step 3: Leitung retroactively edits the record (08:00 - 17:30, 30 min break -> gross 570, effective 30 -> net 540, ArbZG warning active)
         $this->loginUserWithMfa($leitung);
         $testClock->setNow(new \DateTimeImmutable('2026-06-16 09:00:00', $utc));
         $overviewCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/time-tracking/overview?month=2026-06');
@@ -256,8 +257,9 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertTrue($editedRecord->wasRetroactivelyEdited());
         self::assertSame(TimeEntryConfirmationStatus::PendingEmployeeConfirmation, $editedRecord->getConfirmationStatus());
         self::assertSame(570, $editedRecord->getGrossMinutes());
-        self::assertSame(45, $editedRecord->getEffectiveBreakMinutes());
-        self::assertSame(525, $editedRecord->getNetMinutes());
+        self::assertSame(30, $editedRecord->getEffectiveBreakMinutes());
+        self::assertSame(540, $editedRecord->getNetMinutes());
+        self::assertTrue($editedRecord->isStatutoryBreakWarningTriggered());
 
         /** @var TimeRecordRevisionRepositoryInterface $revisionRepo */
         $revisionRepo = static::getContainer()->get(TimeRecordRevisionRepositoryInterface::class);
@@ -265,8 +267,8 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertCount(1, $revisions);
         self::assertSame('Leitung Test', $revisions[0]->getEditedByDisplayName());
         self::assertSame('Spaetdienst bis 17:30 laut Dienstbuch nachgetragen', $revisions[0]->getReason());
-        self::assertSame(480, $revisions[0]->getPreviousSnapshotJson()['netMinutes'] ?? null);
-        self::assertSame(525, $revisions[0]->getNewSnapshotJson()['netMinutes'] ?? null);
+        self::assertSame(490, $revisions[0]->getPreviousSnapshotJson()['netMinutes'] ?? null);
+        self::assertSame(540, $revisions[0]->getNewSnapshotJson()['netMinutes'] ?? null);
 
         // Step 4: Verify Leitung CANNOT confirm the edit on behalf of the employee (403!)
         $this->client->request('POST', '/facilities/'.$facility->getIdString().'/time-tracking/records/'.$record->getId().'/respond', [
@@ -281,7 +283,8 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $timesheetText = $timesheetCrawler->text();
         self::assertStringContainsString('Gestempelte Ist-Zeiten', $timesheetText);
         self::assertStringContainsString('Korrektur unbestaetigt', $timesheetText);
-        self::assertStringContainsString('08:45', $timesheetText); // 525 min = 08:45 tracked IST!
+        self::assertStringNotContainsString('Anwesend:', $timesheetText);
+        self::assertStringContainsString('09:00', $timesheetText); // 540 min = 09:00 tracked IST!
         self::assertStringContainsString('17:30', $timesheetText);
 
         // Step 6: Employee disputes with comment -> DisputedByEmployee visible in overview
@@ -354,5 +357,13 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         $finalRevisions = $revisionRepo->findByTimeRecordIds([$record->getId()])[$record->getId()];
         self::assertCount(2, $finalRevisions);
         self::assertSame(TimeRecordRevisionEntity::DECISION_CONFIRMED, $finalRevisions[0]->getEmployeeDecision());
+
+        // Step 9: Confirmed retroactive edit MUST still display a clear correction indicator on the timesheet
+        $this->loginUserWithMfa($leitung);
+        $confirmedTsCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/reports/timesheet/'.$staffId->toString().'/2026/6');
+        self::assertResponseIsSuccessful();
+        $confirmedTsText = $confirmedTsCrawler->text();
+        self::assertStringContainsString('Korr. (bestaetigt)', $confirmedTsText);
+        self::assertStringNotContainsString('Anwesend:', $confirmedTsText);
     }
 }

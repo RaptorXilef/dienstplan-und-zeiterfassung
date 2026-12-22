@@ -529,6 +529,7 @@ class TimeRecordEntity
         $this->effectiveBreakMinutes = $calculation->effectiveBreakMinutes->toInt();
         $this->grossMinutes = $calculation->grossMinutes->toInt();
         $this->netMinutes = $calculation->netMinutes->toInt();
+        $this->statutoryBreakWarningTriggered = $calculation->statutoryBreakWarningTriggered;
         $this->wasRetroactivelyEdited = true;
         $this->confirmationStatus = TimeEntryConfirmationStatus::PendingEmployeeConfirmation;
         $this->confirmedAt = null;

@@ -88,8 +88,9 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
 
         self::assertSame(390, $result->calculation->grossMinutes->toInt());
         self::assertSame(30, $result->calculation->statutoryBreakMinutes->toInt());
-        self::assertSame(30, $result->calculation->effectiveBreakMinutes->toInt());
-        self::assertSame(360, $result->calculation->netMinutes->toInt());
+        self::assertSame(0, $result->calculation->effectiveBreakMinutes->toInt());
+        self::assertSame(390, $result->calculation->netMinutes->toInt());
+        self::assertTrue($result->calculation->statutoryBreakWarningTriggered);
         self::assertSame(30, $result->calculation->spontaneousOvertimeMinutes);
     }
 
@@ -131,7 +132,9 @@ final class SameDayBillingAdjustmentPolicyTest extends TestCase
 
         self::assertSame(300, $result->calculation->grossMinutes->toInt());
         self::assertSame(30, $result->calculation->statutoryBreakMinutes->toInt());
-        self::assertSame(270, $result->calculation->netMinutes->toInt());
+        self::assertSame(0, $result->calculation->effectiveBreakMinutes->toInt());
+        self::assertSame(300, $result->calculation->netMinutes->toInt());
+        self::assertTrue($result->calculation->statutoryBreakWarningTriggered);
     }
 
     public function testRejectsPastDate(): void

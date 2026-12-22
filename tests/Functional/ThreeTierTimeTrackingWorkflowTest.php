@@ -336,13 +336,14 @@ final class ThreeTierTimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('07:30-16:00', $overviewHtml);
         self::assertStringContainsString('07:20-16:20', $overviewHtml);
 
-        // Reporting timesheet shows 07:30-16:00 billed AND "Anwesend: 07:20-16:20"
+        // Reporting timesheet shows 07:30-16:00 billed and MUST NOT show duplicate "Anwesend:" line (kept in /time-tracking/overview)
         $testClock->setNow(new \DateTimeImmutable('2026-07-05 10:00:00', $utc));
         $this->loginUserWithMfa($leitung);
         $this->client->request('GET', sprintf('/facilities/%s/reports/timesheet/%s/2026/6', $facility->getIdString(), $staffId->toString()));
         self::assertResponseIsSuccessful();
         $timesheetHtml = (string) $this->client->getResponse()->getContent();
-        self::assertStringContainsString('Anwesend: 07:20-16:20', $timesheetHtml);
+        self::assertStringContainsString('07:30-16:00', $timesheetHtml);
+        self::assertStringNotContainsString('Anwesend:', $timesheetHtml);
     }
 
     public function testScenarioCFourOptionCheckoutChoiceSavesMixedCombinationAndReason(): void

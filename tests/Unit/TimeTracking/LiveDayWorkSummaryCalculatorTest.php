@@ -63,7 +63,7 @@ final class LiveDayWorkSummaryCalculatorTest extends TestCase
         self::assertSame('neutral', $summary->overtimeStatus());
     }
 
-    public function testOngoingShiftCrossingSixHoursWithoutSufficientBreakAppliesStatutoryMinimum(): void
+    public function testOngoingShiftCrossingSixHoursWithoutSufficientBreakDoesNotAutoDeduct(): void
     {
         $utc = new \DateTimeZone('UTC');
         $calculator = new LiveDayWorkSummaryCalculator();
@@ -89,7 +89,7 @@ final class LiveDayWorkSummaryCalculatorTest extends TestCase
             ],
         );
 
-        // 08:00 -> 14:35 = 395 min presence, 5 min stamped break -> statutory 30 min break applies
+        // 08:00 -> 14:35 = 395 min presence, 5 min stamped break -> only actually taken 5 min deducted (no auto top-up!)
         $summary = $calculator->calculate(
             state: $state,
             now: new \DateTimeImmutable('2027-01-11 14:35:00', $utc),
@@ -101,11 +101,11 @@ final class LiveDayWorkSummaryCalculatorTest extends TestCase
 
         self::assertSame(395, $summary->presenceGrossMinutes);
         self::assertSame(5, $summary->stampedBreakMinutes);
-        self::assertSame(30, $summary->effectiveBreakMinutes);
-        self::assertSame(25, $summary->statutoryBreakTopUpMinutes);
-        self::assertSame(365, $summary->creditedNetMinutes);
-        self::assertSame(5, $summary->overtimeDeltaMinutes);
-        self::assertSame('+00:05', $summary->overtimeDeltaFormatted());
+        self::assertSame(5, $summary->effectiveBreakMinutes);
+        self::assertSame(0, $summary->statutoryBreakTopUpMinutes);
+        self::assertSame(390, $summary->creditedNetMinutes);
+        self::assertSame(30, $summary->overtimeDeltaMinutes);
+        self::assertSame('+00:30', $summary->overtimeDeltaFormatted());
         self::assertSame('positive', $summary->overtimeStatus());
         self::assertTrue($summary->isLiveProjection);
     }

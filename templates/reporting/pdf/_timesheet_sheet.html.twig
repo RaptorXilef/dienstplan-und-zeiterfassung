@@ -182,9 +182,6 @@
                                     {% if day.actualCorrectionReason %} - {{ day.actualCorrectionReason }}{% endif %}
                                 </div>
                             {% endif %}
-                            {% if day.trackedTimeUsed and day.physicalPresenceLabel %}
-                                <div class="pdf-sub">{{ day.physicalPresenceLabel }}</div>
-                            {% endif %}
                             {% if day.hasRemoteWork %}
                                 <div class="pdf-sub">
                                     Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
@@ -194,9 +191,13 @@
                                 <div class="pdf-sub">Grund: {{ day.spontaneousOvertimeReason }}</div>
                             {% endif %}
                             {% if day.trackedConfirmationStatus == 'pending_employee_confirmation' %}
-                                <span class="pdf-badge pdf-badge-warning">Korrektur unbestaetigt</span>
+                                <div class="pdf-sub"><span class="pdf-badge pdf-badge-warning">Korrektur unbestaetigt</span></div>
                             {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
-                                <span class="pdf-badge pdf-badge-warning">Rueckfrage</span>
+                                <div class="pdf-sub"><span class="pdf-badge pdf-badge-warning">Korr. (Rueckfrage)</span></div>
+                            {% elseif day.trackedConfirmationStatus == 'confirmed_by_employee' %}
+                                <div class="pdf-sub"><span class="pdf-badge pdf-badge-success">Korr. (bestaetigt)</span></div>
+                            {% elseif day.wasRetroactivelyEdited %}
+                                <div class="pdf-sub"><span class="pdf-badge">Korr.</span></div>
                             {% endif %}
                         </td>
                     {% endif %}

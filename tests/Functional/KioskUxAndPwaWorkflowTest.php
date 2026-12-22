@@ -149,9 +149,8 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Brutto', $personalText);
         self::assertStringContainsString('06:06 h', $personalText);
         self::assertStringContainsString('1 min', $personalText);
-        self::assertStringContainsString('6 min', $personalText);
-        self::assertStringContainsString('06:00 h', $personalText);
-        self::assertStringContainsString('+00:00 h', $personalText);
+        self::assertStringContainsString('06:05 h', $personalText);
+        self::assertStringContainsString('+00:05 h', $personalText);
     }
 
     public function testPrivacySafeKioskEntryKioskCodeSettingsHintAndDashboardShortcut(): void

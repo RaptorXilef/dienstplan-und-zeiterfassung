@@ -488,7 +488,7 @@ final readonly class BuildEmployeeTimesheetHandler
                     ? $openPastPunch->breakBlocks
                     : ($projected !== null ? $projected->trackedBreakBlocks : []),
             );
-            $isAutoBreak = $breakMinutes > 0 && $breakTimeRanges === [];
+            $isAutoBreak = $breakMinutes > 0 && $breakTimeRanges === [] && ($projected === null || !$projected->trackedTimeUsed);
 
             $dayViews[] = new TimesheetDayView(
                 dayOfMonth: $dayOfMonth,
@@ -740,7 +740,7 @@ final readonly class BuildEmployeeTimesheetHandler
             $remarkLines = 0;
             if ($day->remark !== '') {
                 ++$remarkLines;
-                if (mb_strlen($day->remark) > 42) {
+                if (mb_strlen($day->remark) > 26) {
                     ++$remarkLines;
                 }
             }
@@ -757,16 +757,20 @@ final readonly class BuildEmployeeTimesheetHandler
             if ($day->actualCorrectionUsed) {
                 ++$remarkLines;
             }
-            if ($day->trackedTimeUsed && $day->physicalPresenceLabel !== null) {
-                ++$remarkLines;
-            }
             if ($day->hasRemoteWork) {
-                ++$remarkLines;
+                $remarkLines += 2;
             }
             if ($day->trackedTimeUsed && $day->spontaneousOvertimeReason !== null) {
                 ++$remarkLines;
             }
-            if ($day->trackedConfirmationStatus === 'pending_employee_confirmation' || $day->trackedConfirmationStatus === 'disputed_by_employee') {
+            if (
+                $day->wasRetroactivelyEdited
+                || in_array(
+                    $day->trackedConfirmationStatus,
+                    ['pending_employee_confirmation', 'disputed_by_employee', 'confirmed_by_employee'],
+                    true,
+                )
+            ) {
                 ++$remarkLines;
             }
 
