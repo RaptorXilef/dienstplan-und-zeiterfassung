@@ -27,6 +27,11 @@ final readonly class AbsenceRequestItemView
         public ?string $decisionReason,
         public ?string $decidedAtLabel,
         public string $createdAtLabel,
+        public ?string $cancellationRequestedAtLabel = null,
+        public ?string $cancellationReason = null,
+        public ?string $cancellationDecidedByDisplayName = null,
+        public ?string $cancellationDecisionReason = null,
+        public ?string $cancellationDecidedAtLabel = null,
     ) {
     }
 }

@@ -9,6 +9,7 @@ use App\Contracts\Reporting\AnnualSummaryExportProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 
 final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportProviderInterface
@@ -18,6 +19,7 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
         private MultiYearWorkspaceCatalogInterface $workspaceCatalog,
         private MultiYearReportingWorkspaceResolver $workspaceResolver,
         private AnnualWorkspaceProjectionService $projectionService,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -81,6 +83,8 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
                 publishedOnly: false,
                 scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates),
                 timeTrackingEnabled: $facility->timeTrackingEnabled,
+                timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
+                today: $this->clock?->today()->setTime(0, 0, 0),
             );
 
             $employees = [];

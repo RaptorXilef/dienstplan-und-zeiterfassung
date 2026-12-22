@@ -20,8 +20,14 @@ final readonly class AbsenceRequestsFieldEncryptionRotationParticipant implement
     {
         return $this->rotator->rotateTables(
             tablesAndColumns: [
-                'absence_requests' => ['employee_note', 'decision_reason', 'quota_warning_summary'],
-                'sick_leave_records' => ['note'],
+                'absence_requests' => [
+                    'employee_note',
+                    'decision_reason',
+                    'quota_warning_summary',
+                    'cancellation_reason',
+                    'cancellation_decision_reason',
+                ],
+                'sick_leave_records' => ['note', 'certificate_request_note'],
                 'time_correction_requests' => ['reason', 'decision_reason'],
                 'remote_work_requests' => ['reason', 'decision_reason'],
             ],

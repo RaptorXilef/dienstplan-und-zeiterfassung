@@ -48,7 +48,8 @@ final readonly class AnnualWorkspaceProjectionService
     }
 
     /**
-     * @param list<FacilityAreaSummary>|null $areasOverride
+     * @param list<FacilityAreaSummary>|null     $areasOverride
+     * @param array<string, array<string, true>> $openPastPunchDatesByStaff
      */
     public function project(
         WorkspaceSnapshot $snapshot,
@@ -57,6 +58,9 @@ final readonly class AnnualWorkspaceProjectionService
         bool $publishedOnly = false,
         ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
         bool $timeTrackingEnabled = false,
+        ?\DateTimeImmutable $timeTrackingEnabledFrom = null,
+        ?\DateTimeImmutable $today = null,
+        array $openPastPunchDatesByStaff = [],
     ): WorkspaceAnnualProjection {
         $period = AnnualCutoffDate::calendarYear()->resolvePeriodByEndYear($snapshot->planningYear);
 
@@ -69,6 +73,9 @@ final readonly class AnnualWorkspaceProjectionService
             publishedOnly: $publishedOnly,
             scheduleCodeCatalog: $scheduleCodeCatalog,
             timeTrackingEnabled: $timeTrackingEnabled,
+            timeTrackingEnabledFrom: $timeTrackingEnabledFrom,
+            today: $today,
+            openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
         );
     }
 
@@ -76,8 +83,9 @@ final readonly class AnnualWorkspaceProjectionService
      * Projects an entire AnnualSummaryPeriod across one or two calendar years
      * (e.g. 01.01.2026 - 31.12.2026 for 31.12. cutoff, or 01.08.2025 - 31.07.2026 for 31.07. Kita-Jahr).
      *
-     * @param array<int, WorkspaceSnapshot>  $snapshotsByYear
-     * @param list<FacilityAreaSummary>|null $areasOverride
+     * @param array<int, WorkspaceSnapshot>      $snapshotsByYear
+     * @param list<FacilityAreaSummary>|null     $areasOverride
+     * @param array<string, array<string, true>> $openPastPunchDatesByStaff
      */
     public function projectPeriod(
         AnnualSummaryPeriod $period,
@@ -88,6 +96,9 @@ final readonly class AnnualWorkspaceProjectionService
         bool $publishedOnly = false,
         ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
         bool $timeTrackingEnabled = false,
+        ?\DateTimeImmutable $timeTrackingEnabledFrom = null,
+        ?\DateTimeImmutable $today = null,
+        array $openPastPunchDatesByStaff = [],
     ): WorkspaceAnnualProjection {
         $effectiveCatalog = $scheduleCodeCatalog ?? (
             $primarySnapshot->scheduleCodeTemplates !== []
@@ -167,24 +178,31 @@ final readonly class AnnualWorkspaceProjectionService
         /** @var array<string, EmployeeAnnualProjection> $employeesByStaffId */
         $employeesByStaffId = [];
 
+        $timeTrackingEnabledFromIso = $timeTrackingEnabledFrom?->format('Y-m-d');
+        $todayIso = $today?->format('Y-m-d');
+
         foreach ($primarySnapshot->staffMembers as $staff) {
             $areaName = $staff->areaId !== null
                 ? ($areasById[$staff->areaId->toString()]->name ?? null)
                 : null;
 
-            $employeesByStaffId[$staff->id->toString()] = $this->projectEmployeeAcrossWeeks(
+            $staffIdKey = $staff->id->toString();
+            $employeesByStaffId[$staffIdKey] = $this->projectEmployeeAcrossWeeks(
                 staff: $staff,
                 areaName: $areaName,
                 periodWeeks: $periodWeeks,
                 weeksByYearAndNumber: $weeksByYearAndNumber,
                 breakMode: $breakMode,
-                trackedDaysByDate: $trackedByStaffAndDate[$staff->id->toString()] ?? [],
-                periodOvertimeCredits: $overtimeCreditsByStaff[$staff->id->toString()] ?? [],
+                trackedDaysByDate: $trackedByStaffAndDate[$staffIdKey] ?? [],
+                periodOvertimeCredits: $overtimeCreditsByStaff[$staffIdKey] ?? [],
                 activeCatalog: $activeCatalog,
                 activeWeeklyCalculator: $activeWeeklyCalculator,
                 activeBreakCalculator: $activeBreakCalculator,
                 useTrackedTimeGlobally: $useTrackedTime,
                 timeTrackingEnabled: $timeTrackingEnabled || $useTrackedTime,
+                timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
+                todayIso: $todayIso,
+                openPastPunchDates: $openPastPunchDatesByStaff[$staffIdKey] ?? [],
             );
         }
 
@@ -225,6 +243,7 @@ final readonly class AnnualWorkspaceProjectionService
      * @param array<int, array<int, WeekScheduleRecord>> $weeksByYearAndNumber
      * @param array<string, TrackedDaySummary>           $trackedDaysByDate
      * @param list<OvertimeCreditRecord>                 $periodOvertimeCredits
+     * @param array<string, true>                        $openPastPunchDates
      */
     private function projectEmployeeAcrossWeeks(
         StaffMemberRecord $staff,
@@ -239,6 +258,9 @@ final readonly class AnnualWorkspaceProjectionService
         ?BreakCalculator $activeBreakCalculator = null,
         bool $useTrackedTimeGlobally = false,
         bool $timeTrackingEnabled = false,
+        ?string $timeTrackingEnabledFromIso = null,
+        ?string $todayIso = null,
+        array $openPastPunchDates = [],
     ): EmployeeAnnualProjection {
         $resolvedCatalog = $activeCatalog ?? $this->catalog;
         $resolvedWeeklyCalculator = $activeWeeklyCalculator ?? $this->weeklyCalculator;
@@ -315,6 +337,10 @@ final readonly class AnnualWorkspaceProjectionService
             $displayAdditionalBlocks = [];
             /** @var array<int, bool> $flextimeDayFlags */
             $flextimeDayFlags = [];
+            /** @var array<int, bool> $unpunchedPastWorkdayFlags */
+            $unpunchedPastWorkdayFlags = [];
+            /** @var array<int, bool> $unpunchedFlextimeCandidateFlags */
+            $unpunchedFlextimeCandidateFlags = [];
 
             for ($day = 1; $day <= 7; ++$day) {
                 $date = $isoWeek->weekday($day);
@@ -326,9 +352,13 @@ final readonly class AnnualWorkspaceProjectionService
                 $dayIsMinor = $resolvedWeek->dailyIsMinor[$day];
                 $isFlextimeDay = $this->employmentResolver->isFlextimeDayForEmployee($staff, $dayRecord, $date);
                 $flextimeDayFlags[$day] = $isFlextimeDay;
+                $unpunchedPastWorkdayFlags[$day] = false;
+                $unpunchedFlextimeCandidateFlags[$day] = false;
 
                 $trackedDay = $trackedDaysByDate[$isoDate] ?? null;
-                $shouldUseTrackedForDay = $useTrackedTimeGlobally || ($timeTrackingEnabled && $isFlextimeDay);
+                $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
+                $isTrackedTimeEffectiveForDate = $useTrackedTimeGlobally && $isAfterTrackingStart;
+                $shouldUseTrackedForDay = $isTrackedTimeEffectiveForDate || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
                 if ($isActiveDay && $shouldUseTrackedForDay && $trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice, $resolvedCatalog)) {
                     $allTrackedBlocks = $trackedDay->allEffectiveBlocks();
                     $trackedBlock1 = $allTrackedBlocks[0];
@@ -365,7 +395,52 @@ final readonly class AnnualWorkspaceProjectionService
                             || $resolvedCatalog->isWorkLikeInfoNote($dayRecord->dayNote)
                             || $this->employmentResolver->matchesExternalWorkDay($staff, $dayRecord->dayNote)
                         );
-                    if ($isWorkLikeUnstamped) {
+
+                    $isPastDay = $todayIso !== null && $isoDate < $todayIso;
+                    $hasOpenPastPunch = isset($openPastPunchDates[$isoDate]);
+                    $dayCategory = $resolvedCatalog->classify($dayRecord?->dayNote);
+                    $hasAbsenceOrExemptCode = $resolvedCatalog->isFacilityFreeDay($facilityNotice)
+                        || $resolvedCatalog->isTrueFullDayAbsence($dayRecord?->dayNote)
+                        || (
+                            $dayCategory !== null && (
+                                $dayCategory === AbsenceCategory::FullPaid
+                                || $dayCategory->isPartialPaid()
+                                || $dayCategory === AbsenceCategory::NonWorkingDayTargetReduction
+                                || $dayCategory === AbsenceCategory::UnpaidNoTargetReduction
+                            )
+                        )
+                        || $resolvedCatalog->isWorkLikeInfoNote($dayRecord?->dayNote)
+                        || ($dayRecord !== null && $this->employmentResolver->matchesExternalWorkDay($staff, $dayRecord->dayNote));
+
+                    $hasPlannedBlocks = $dayRecord !== null
+                        && $day <= 5
+                        && (
+                            $dayRecord->block1 !== null
+                            || $dayRecord->block2 !== null
+                            || $dayRecord->additionalBlocks !== []
+                        );
+
+                    $isUnpunchedPastRegularShift = $isActiveDay
+                        && $isTrackedTimeEffectiveForDate
+                        && $isPastDay
+                        && $trackedDay === null
+                        && !$hasOpenPastPunch
+                        && !$hasAbsenceOrExemptCode
+                        && $hasPlannedBlocks;
+
+                    $unpunchedPastWorkdayFlags[$day] = $isUnpunchedPastRegularShift;
+                    $unpunchedFlextimeCandidateFlags[$day] = $isActiveDay
+                        && $shouldUseTrackedForDay
+                        && $isFlextimeDay
+                        && $day <= 5
+                        && $isPastDay
+                        && $trackedDay === null
+                        && !$hasOpenPastPunch
+                        && !$hasAbsenceOrExemptCode
+                        && !$hasPlannedBlocks;
+
+                    $suppressPlannedBlocks = $isWorkLikeUnstamped || $isUnpunchedPastRegularShift;
+                    if ($suppressPlannedBlocks) {
                         $displayBlock1[$day] = null;
                         $displayBlock2[$day] = null;
                         $displayAdditionalBlocks[$day] = [];
@@ -385,7 +460,7 @@ final readonly class AnnualWorkspaceProjectionService
                         $dayRecord,
                         $facilityNotice,
                         $isFlextimeDay,
-                        suppressPlannedWorkBlocks: $isWorkLikeUnstamped,
+                        suppressPlannedWorkBlocks: $suppressPlannedBlocks,
                     );
                 }
             }
@@ -459,9 +534,12 @@ final readonly class AnnualWorkspaceProjectionService
                 $flextimeLabel = $isFlextimeDay
                     ? $this->employmentResolver->resolveFlextimeLabelForDay($staff, $dayRecord, $date)
                     : null;
-                $shouldUseTrackedForDay = $useTrackedTimeGlobally || ($timeTrackingEnabled && $isFlextimeDay);
+                $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
+                $shouldUseTrackedForDay = ($useTrackedTimeGlobally && $isAfterTrackingStart) || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
                 $actualCorrectionUsed = !$shouldUseTrackedForDay && $appliedTracked === null && $dayRecord !== null && $dayRecord->actualBlock1 !== null;
                 $plannedShiftLabel = $actualCorrectionUsed ? $this->formatShiftBlocksLabel($dayRecord->allPlannedBlocks()) : null;
+                $isUnpunchedPastWorkday = $unpunchedPastWorkdayFlags[$day]
+                    || ($unpunchedFlextimeCandidateFlags[$day] && $effectiveDailyTarget->isPositive());
 
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
                     date: $date,
@@ -509,6 +587,7 @@ final readonly class AnnualWorkspaceProjectionService
                     isActiveDay: $isActiveDay,
                     inactiveReason: $resolvedWeek->dailyInactiveReason[$day],
                     plannedDailyTargetNetMinutes: $resolvedWeek->dailyTargetNetMinutes[$day],
+                    isUnpunchedPastWorkday: $isUnpunchedPastWorkday,
                 );
             }
         }

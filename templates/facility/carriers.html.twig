@@ -67,6 +67,17 @@
                         </label>
                     </div>
                 </div>
+                <div class="form-field">
+                    <label for="carrier-max-karenz-days" class="label-with-tip">
+                        <span>Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</span>
+                        {% include '_partials/_info_tip.html.twig' with {
+                            id: 'carrier-max-karenz-days-tip',
+                            label: 'Max. Karenztage pro Kalenderjahr',
+                            text: 'Standard-Limit fuer Krankmeldungen ohne Attest (KO) pro Mitarbeitendem und Kalenderjahr (Standard: 3 Tage; 0 = Karenztage deaktiviert, Attest ab dem 1. Tag). Einzelne Einrichtungen koennen diesen Wert bei Bedarf ueberschreiben.'
+                        } only %}
+                    </label>
+                    <input id="carrier-max-karenz-days" name="default_max_karenz_days_per_year" type="number" min="0" max="30" required value="3">
+                </div>
                 <fieldset class="automation-fieldset" data-cutoff-group>
                     <legend>Jahresabschluss-Stichtag (Standard fuer Einrichtungen)</legend>
                     <p class="text-muted">
@@ -225,6 +236,7 @@
                                     <div class="carrier-meta-stack">
                                         <div>
                                             <span class="badge">{{ carrier.annualSummaryCutoffDate.formatShortDescription }}</span>
+                                            <span class="badge badge-muted">Karenztage (KO): {{ carrier.defaultMaxKarenzDaysPerYear }} / Jahr</span>
                                         </div>
                                         <div class="text-muted">
                                             E-Mail-Umfang: <strong>{{ carrier.schedulePublishEmailScope.label }}</strong>
@@ -282,6 +294,7 @@
                 <input type="hidden" name="kiosk_pin_retention_present" value="1">
                 <input type="hidden" name="annual_summary_cutoff_present" value="1">
                 <input type="hidden" name="schedule_publish_email_policy_present" value="1">
+                <input type="hidden" name="default_max_karenz_days_present" value="1">
 
                 <div class="form-field">
                     <label for="rename-carrier-{{ carrier.idString }}">Name des Traegers</label>
@@ -310,6 +323,19 @@
                             Unbegrenzt (kein automatischer Ablauf)
                         </label>
                     </div>
+                </div>
+
+                <div class="form-field">
+                    <label for="max-karenz-carrier-{{ carrier.idString }}">Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</label>
+                    <input
+                        id="max-karenz-carrier-{{ carrier.idString }}"
+                        name="default_max_karenz_days_per_year"
+                        type="number"
+                        min="0"
+                        max="30"
+                        required
+                        value="{{ carrier.defaultMaxKarenzDaysPerYear }}"
+                    >
                 </div>
 
                 <fieldset class="automation-fieldset">

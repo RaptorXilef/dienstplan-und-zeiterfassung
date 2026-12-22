@@ -32,6 +32,7 @@ final readonly class CreateCarrierHandler
             annualSummaryCutoffDate: $command->annualSummaryCutoffDate,
             schedulePublishEmailScope: $command->schedulePublishEmailScope,
             allowFacilityScheduleEmailScopeOverride: $command->allowFacilityScheduleEmailScopeOverride,
+            defaultMaxKarenzDaysPerYear: $command->defaultMaxKarenzDaysPerYear,
         );
 
         $this->carrierRepository->save($carrier);

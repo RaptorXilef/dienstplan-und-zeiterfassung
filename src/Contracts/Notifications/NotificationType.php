@@ -24,6 +24,11 @@ enum NotificationType: string
     case RemoteWorkRequested = 'remote_work_requested';
     case RemoteWorkApproved = 'remote_work_approved';
     case RemoteWorkRejected = 'remote_work_rejected';
+    case SickReportSubmitted = 'sick_report_submitted';
+    case SickCertificateRequested = 'sick_certificate_requested';
+    case AbsenceCancellationRequested = 'absence_cancellation_requested';
+    case AbsenceCancellationApproved = 'absence_cancellation_approved';
+    case AbsenceCancellationRejected = 'absence_cancellation_rejected';
 
     public function label(): string
     {
@@ -46,6 +51,11 @@ enum NotificationType: string
             self::RemoteWorkRequested => 'Homeoffice beantragt',
             self::RemoteWorkApproved => 'Homeoffice freigeschaltet',
             self::RemoteWorkRejected => 'Homeoffice abgelehnt',
+            self::SickReportSubmitted => 'Krankmeldung eingegangen',
+            self::SickCertificateRequested => 'Attest angefordert',
+            self::AbsenceCancellationRequested => 'Ruecknahme angefragt',
+            self::AbsenceCancellationApproved => 'Ruecknahme genehmigt',
+            self::AbsenceCancellationRejected => 'Ruecknahme abgelehnt',
         };
     }
 
@@ -56,20 +66,25 @@ enum NotificationType: string
             self::ShiftAdjustmentRequested,
             self::TimeRecordEditConfirmationRequired,
             self::OwnScheduleChanged,
-            self::RemoteWorkRequested => 'info',
+            self::RemoteWorkRequested,
+            self::SickReportSubmitted,
+            self::SickCertificateRequested,
+            self::AbsenceCancellationRequested => 'info',
             self::ShiftSwapApproved,
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,
             self::TimeCorrectionApproved,
             self::SchedulePublished,
             self::OvertimeCreditGranted,
-            self::RemoteWorkApproved => 'success',
+            self::RemoteWorkApproved,
+            self::AbsenceCancellationApproved => 'success',
             self::ShiftSwapRejected,
             self::ShiftAdjustmentRejected,
             self::AbsenceRequestRejected,
             self::TimeCorrectionRejected,
             self::OvertimeCreditRevoked,
-            self::RemoteWorkRejected => 'danger',
+            self::RemoteWorkRejected,
+            self::AbsenceCancellationRejected => 'danger',
         };
     }
 }

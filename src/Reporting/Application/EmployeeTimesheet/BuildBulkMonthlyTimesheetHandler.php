@@ -119,6 +119,17 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
         $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog);
 
+        $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
+            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today)
+            : [];
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        foreach ($openByFacility as $staffIdKey => $openDatesMap) {
+            foreach ($openDatesMap as $openIsoDate => $_openSummary) {
+                $openPastPunchDatesByStaff[$staffIdKey][$openIsoDate] = true;
+            }
+        }
+
         $projection = $this->projectionService->projectPeriod(
             period: $period,
             primarySnapshot: $snapshot,
@@ -128,11 +139,10 @@ final readonly class BuildBulkMonthlyTimesheetHandler
             publishedOnly: false,
             scheduleCodeCatalog: $scheduleCodeCatalog,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
+            timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
+            today: $today,
+            openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
         );
-
-        $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
-            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today)
-            : [];
 
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         /** @var list<EmployeeTimesheetView> $timesheets */

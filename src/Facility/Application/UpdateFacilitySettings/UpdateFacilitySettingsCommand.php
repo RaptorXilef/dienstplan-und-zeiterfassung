@@ -49,6 +49,10 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $updateAnnualSummaryCutoff = false,
         public ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null,
         public bool $updateSchedulePublishEmailScopeOverride = false,
+        public ?\DateTimeImmutable $timeTrackingEnabledFrom = null,
+        public bool $updateTimeTrackingEnabledFrom = false,
+        public ?int $maxKarenzDaysPerYearOverride = null,
+        public bool $updateMaxKarenzDaysPerYearOverride = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

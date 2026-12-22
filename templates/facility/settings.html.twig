@@ -339,6 +339,91 @@
                         </div>
                     </section>
 
+                    <section class="card" data-cutoff-group>
+                        <div class="card-header">
+                            <div>
+                                <h2>Karenztage ohne Attest (KO) pro Kalenderjahr</h2>
+                                <p class="text-muted">
+                                    Aktuell wirksames Limit: <strong class="tabular-nums">{{ effectiveMaxKarenzDays }} {{ effectiveMaxKarenzDays == 1 ? 'Tag' : 'Tage' }} / Kalenderjahr</strong>
+                                    {% if effectiveMaxKarenzDays == 0 %}
+                                        (Karenztage deaktiviert - Attest ab dem 1. Tag)
+                                    {% endif %}
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                {% if facilityMaxKarenzDaysOverride is not null %}
+                                    <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                                {% elseif assignedCarrier is not null %}
+                                    <span class="badge-inherited">
+                                        {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                        Vom Traeger vorgegeben
+                                    </span>
+                                {% else %}
+                                    <span class="badge badge-muted">Standard</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <input type="hidden" name="max_karenz_days_present" value="1">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-karenz-mode" class="label-with-tip">
+                                            <span>Karenztag-Limit (Quelle)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-karenz-mode-tip',
+                                                label: 'Karenztage ohne Attest pro Kalenderjahr',
+                                                text: 'Legt fest, wie viele Werktage pro Kalenderjahr Mitarbeitende ueber die direkte Krankmeldung ohne Attest (KO) melden duerfen. Bei 0 Tagen ist KO gesperrt und es muss direkt "Krank (Attest)" (KA) gewaehlt werden.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Begrenzt die maximale Anzahl an selbst gemeldeten Karenztagen (KO) pro Mitarbeitendem und Kalenderjahr; bei Ueberschreitung wird automatisch auf "Krank (Attest)" (KA) verwiesen.
+                                        {% if assignedCarrier is not null and facilityMaxKarenzDaysOverride is null %}
+                                            Aktuell vom Traeger "{{ assignedCarrier.name }}" uebernommen ({{ inheritedMaxKarenzDays }} Tage).
+                                        {% endif %}
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-karenz-mode" name="max_karenz_days_mode" data-cutoff-mode-select>
+                                        <option value="inherit" {% if facilityMaxKarenzDaysOverride is null %}selected{% endif %}>
+                                            {% if assignedCarrier is not null %}
+                                                Vom Traeger uebernehmen (aktuell {{ inheritedMaxKarenzDays }} Tage)
+                                            {% else %}
+                                                Standard verwenden (3 Tage / Kalenderjahr)
+                                            {% endif %}
+                                        </option>
+                                        <option value="override" {% if facilityMaxKarenzDaysOverride is not null %}selected{% endif %}>
+                                            Eigenes Limit fuer diese Einrichtung festlegen
+                                        </option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row" data-cutoff-override-fields{% if facilityMaxKarenzDaysOverride is null %} hidden{% endif %}>
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-max-karenz-days">Max. Karenztage (KO) pro Kalenderjahr (0-30)</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ueberschreibt den Traeger- bzw. Standardwert gezielt fuer diese Einrichtung (0 = Attestpflicht ab dem 1. Tag).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-max-karenz-days"
+                                        name="max_karenz_days_per_year_override"
+                                        type="number"
+                                        min="0"
+                                        max="30"
+                                        value="{{ facilityMaxKarenzDaysOverride ?? effectiveMaxKarenzDays }}"
+                                    >
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
                     <section class="card">
                         <div class="card-header">
                             <div>
@@ -498,6 +583,33 @@
                                         >
                                         <span>Live-Stempeluhr fuer diese Einrichtung aktivieren (aktiviert auch die Kiosk- / Karten-Login-Seite)</span>
                                     </label>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <input type="hidden" name="time_tracking_enabled_from_present" value="1">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-time-tracking-enabled-from" class="label-with-tip">
+                                            <span>Stempeluhr aktiv ab (Startdatum)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-tt-enabled-from',
+                                                label: 'Stempeluhr aktiv ab',
+                                                text: 'Schuetzt historische Salden vor Einfuehrung der Live-Stempeluhr: Tage streng vor diesem Datum werden weiterhin nach geplanten Dienstzeiten berechnet. Ab diesem Datum zaehlen vergangene unbestempelte regulaere Arbeitstage als "Nicht gestempelt" (00:00 Ist) statt stillschweigend geplante Schichten anzurechnen.'
+                                            } only %}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Tage streng vor diesem Datum nutzen weiterhin geplante Dienstzeiten, damit historische Ueberstunden-Salden nicht veraendert werden. Ab diesem Datum erscheinen vergangene unbestempelte Arbeitstage als "Nicht gestempelt" (00:00). Beim erstmaligen Aktivieren wird automatisch das heutige Datum voreingestellt.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-time-tracking-enabled-from"
+                                        name="time_tracking_enabled_from"
+                                        type="date"
+                                        value="{{ facility.timeTrackingEnabledFrom ? facility.timeTrackingEnabledFrom|date('Y-m-d') : '' }}"
+                                    >
                                 </div>
                             </div>
 

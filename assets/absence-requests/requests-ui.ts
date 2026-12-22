@@ -1,6 +1,55 @@
+const ABSENCE_LABELS: Record<string, string> = {
+  urlaub: 'Urlaub beantragen',
+  azv: 'AZV beantragen',
+  regenerationstag: 'Regenerationstag (RT) beantragen',
+  overtime_reduction_day: 'Mehrzeitabbau beantragen',
+  overtime_reduction_hourly: 'Mehrzeitabbau (Stundenweise) beantragen',
+};
+
+const SICK_LABELS: Record<string, string> = {
+  sick_certificate: 'Krank (Attest) melden - KA',
+  sick_child: 'Krank (Kind) melden - KK',
+  sick_karenz: 'Krank (Karenz) melden - KO',
+};
+
+function formatGermanDate(isoDate: string): string {
+  const parts = isoDate.split('-');
+  if (parts.length !== 3) {
+    return isoDate;
+  }
+
+  return `${parts[2]}.${parts[1]}.${parts[0]}`;
+}
+
+function countWeekdaysInclusive(startIso: string, endIso: string): number {
+  if (startIso === '' || endIso === '' || endIso < startIso) {
+    return 0;
+  }
+
+  const start = new Date(`${startIso}T00:00:00Z`);
+  const end = new Date(`${endIso}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+    return 0;
+  }
+
+  let count = 0;
+  const cursor = new Date(start.getTime());
+  while (cursor <= end) {
+    const day = cursor.getUTCDay();
+    if (day >= 1 && day <= 5) {
+      count += 1;
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  return count;
+}
+
 export function initAbsenceRequestsUi(): void {
   initHourlyOvertimeFields();
   initRejectDialog();
+  initRequireCertificateDialog();
+  initFullYearCapacityCalendar();
 }
 
 function initHourlyOvertimeFields(): void {
@@ -62,4 +111,306 @@ function initRejectDialog(): void {
       }
     });
   }
+}
+
+function initRequireCertificateDialog(): void {
+  const dialog = document.getElementById('require-certificate-dialog');
+  if (!(dialog instanceof HTMLDialogElement)) {
+    return;
+  }
+
+  const form = dialog.querySelector<HTMLFormElement>('[data-require-cert-form]');
+  const tokenInput = dialog.querySelector<HTMLInputElement>('[data-require-cert-token]');
+  const returnTabInput = dialog.querySelector<HTMLInputElement>('[data-require-cert-return-tab]');
+  const summaryLabel = dialog.querySelector<HTMLElement>('[data-require-cert-summary]');
+  const noteField = dialog.querySelector<HTMLTextAreaElement>('textarea[name="certificate_note"]');
+
+  if (!form || !tokenInput || !summaryLabel) {
+    return;
+  }
+
+  const triggers = document.querySelectorAll<HTMLButtonElement>('[data-require-cert-trigger]');
+  for (const trigger of triggers) {
+    trigger.addEventListener('click', () => {
+      form.action = trigger.dataset.requireCertAction ?? '';
+      tokenInput.value = trigger.dataset.requireCertToken ?? '';
+      summaryLabel.textContent = trigger.dataset.requireCertSummary ?? '-';
+      if (returnTabInput) {
+        returnTabInput.value = trigger.dataset.requireCertReturnTab ?? 'approvals';
+      }
+      if (noteField) {
+        noteField.value = '';
+      }
+
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    });
+  }
+}
+
+function initFullYearCapacityCalendar(): void {
+  const root = document.querySelector<HTMLElement>('[data-capacity-calendar-root]');
+  const dialog = document.getElementById('calendar-action-dialog');
+  if (!root || !(dialog instanceof HTMLDialogElement)) {
+    return;
+  }
+
+  const defaultDate = root.dataset.defaultDate ?? '';
+  const dayButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-capacity-date]'));
+  const selectionSummary = root.querySelector<HTMLElement>('[data-cap-selection-summary]');
+  const clearBtn = root.querySelector<HTMLButtonElement>('[data-cap-clear-selection]');
+  const cancelBarBtn = root.querySelector<HTMLButtonElement>('[data-cap-cancel-action-btn]');
+
+  const dialogTitle = dialog.querySelector<HTMLElement>('[data-cal-dialog-title]');
+  const absencePanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="absence"]');
+  const sickPanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="sick"]');
+  const cancelPanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="cancel"]');
+
+  const absenceTypeSelect = dialog.querySelector<HTMLSelectElement>('[data-request-type-select]');
+  const absenceStartInput = dialog.querySelector<HTMLInputElement>('[data-cal-absence-start]');
+  const absenceEndInput = dialog.querySelector<HTMLInputElement>('[data-cal-absence-end]');
+  const absenceWorkdaysEl = dialog.querySelector<HTMLElement>('[data-cal-absence-workdays]');
+
+  const sickTypeSelect = dialog.querySelector<HTMLSelectElement>('[data-cal-sick-select]');
+  const sickStartInput = dialog.querySelector<HTMLInputElement>('[data-cal-sick-start]');
+  const sickEndInput = dialog.querySelector<HTMLInputElement>('[data-cal-sick-end]');
+  const sickWorkdaysEl = dialog.querySelector<HTMLElement>('[data-cal-sick-workdays]');
+  const karenzHintEl = dialog.querySelector<HTMLElement>('[data-cal-karenz-hint]');
+
+  const cancelTokenInput = dialog.querySelector<HTMLInputElement>('[data-cal-cancel-token]');
+  const cancelSummaryEl = dialog.querySelector<HTMLElement>('[data-cal-cancel-summary]');
+  const cancelReasonField = dialog.querySelector<HTMLTextAreaElement>('textarea[name="cancellation_reason"]');
+
+  let rangeStart: string | null = null;
+  let rangeEnd: string | null = null;
+  let selectedApprovedCancelInfo: { action: string; token: string; summary: string } | null = null;
+
+  const updateWorkdaysText = (
+    startEl: HTMLInputElement | null,
+    endEl: HTMLInputElement | null,
+    targetEl: HTMLElement | null
+  ): void => {
+    if (!startEl || !endEl || !targetEl) {
+      return;
+    }
+    const workdays = countWeekdaysInclusive(startEl.value, endEl.value);
+    if (workdays <= 0) {
+      targetEl.textContent = 'Bitte gueltigen Zeitraum mit mindestens einem Werktag (Mo-Fr) waehlen.';
+      return;
+    }
+    const unit = workdays === 1 ? 'Werktag' : 'Werktage';
+    targetEl.textContent = `Ausgewaehlter Zeitraum: ${formatGermanDate(startEl.value)} - ${formatGermanDate(endEl.value)} (${workdays} ${unit})`;
+  };
+
+  const syncKarenzHint = (): void => {
+    if (!karenzHintEl || !sickTypeSelect) {
+      return;
+    }
+    karenzHintEl.hidden = sickTypeSelect.value !== 'sick_karenz';
+  };
+
+  const syncSelectionUi = (): void => {
+    selectedApprovedCancelInfo = null;
+
+    const minDate = rangeStart !== null && rangeEnd !== null ? (rangeStart <= rangeEnd ? rangeStart : rangeEnd) : null;
+    const maxDate = rangeStart !== null && rangeEnd !== null ? (rangeStart <= rangeEnd ? rangeEnd : rangeStart) : null;
+
+    let selectedWorkdayCount = 0;
+
+    for (const btn of dayButtons) {
+      const iso = btn.dataset.capacityDate ?? '';
+      const isSelected = minDate !== null && maxDate !== null && iso >= minDate && iso <= maxDate;
+      btn.classList.toggle('cap-day-selected', isSelected);
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+      if (isSelected) {
+        selectedWorkdayCount += 1;
+        const cancelAction = btn.dataset.cancelAction ?? '';
+        const cancelToken = btn.dataset.cancelToken ?? '';
+        if (cancelAction !== '' && cancelToken !== '' && selectedApprovedCancelInfo === null) {
+          const ownLabel = btn.dataset.ownLabel ?? 'Genehmigte Abwesenheit';
+          const dateGerman = btn.dataset.dateGerman ?? formatGermanDate(iso);
+          selectedApprovedCancelInfo = {
+            action: cancelAction,
+            token: cancelToken,
+            summary: `${ownLabel} (u. a. ${dateGerman})`,
+          };
+        }
+      }
+    }
+
+    if (selectionSummary) {
+      if (minDate === null || maxDate === null) {
+        selectionSummary.textContent =
+          'Tipp: 1. Klick = Einzeltag, 2. Klick = Zeitraum (Von - Bis). Oder direkt eine Aktion waehlen.';
+      } else if (minDate === maxDate) {
+        selectionSummary.textContent = `Ausgewaehlt: ${formatGermanDate(minDate)} (1 Werktag)`;
+      } else {
+        const unit = selectedWorkdayCount === 1 ? 'Werktag' : 'Werktage';
+        selectionSummary.textContent = `Ausgewaehlt: ${formatGermanDate(minDate)} - ${formatGermanDate(maxDate)} (${selectedWorkdayCount} ${unit})`;
+      }
+    }
+
+    if (clearBtn) {
+      clearBtn.hidden = minDate === null;
+    }
+
+    if (cancelBarBtn) {
+      cancelBarBtn.disabled = selectedApprovedCancelInfo === null;
+    }
+  };
+
+  const showPanel = (panelName: 'absence' | 'sick' | 'cancel', title: string): void => {
+    if (dialogTitle) {
+      dialogTitle.textContent = title;
+    }
+    if (absencePanel) {
+      absencePanel.hidden = panelName !== 'absence';
+    }
+    if (sickPanel) {
+      sickPanel.hidden = panelName !== 'sick';
+    }
+    if (cancelPanel) {
+      cancelPanel.hidden = panelName !== 'cancel';
+    }
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  };
+
+  const getEffectiveRange = (): [string, string] => {
+    if (rangeStart !== null && rangeEnd !== null) {
+      return rangeStart <= rangeEnd ? [rangeStart, rangeEnd] : [rangeEnd, rangeStart];
+    }
+    const fallback = defaultDate !== '' ? defaultDate : new Date().toISOString().slice(0, 10);
+    return [fallback, fallback];
+  };
+
+  for (const btn of dayButtons) {
+    btn.addEventListener('click', () => {
+      const iso = btn.dataset.capacityDate ?? '';
+      if (iso === '') {
+        return;
+      }
+
+      if (rangeStart === null || (rangeStart !== null && rangeEnd !== null && rangeStart !== rangeEnd)) {
+        rangeStart = iso;
+        rangeEnd = iso;
+      } else {
+        rangeEnd = iso;
+      }
+
+      syncSelectionUi();
+    });
+  }
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      rangeStart = null;
+      rangeEnd = null;
+      syncSelectionUi();
+    });
+  }
+
+  const actionButtons = root.querySelectorAll<HTMLButtonElement>('[data-cal-action]');
+  for (const btn of actionButtons) {
+    btn.addEventListener('click', () => {
+      const action = btn.dataset.calAction ?? '';
+      const [startIso, endIso] = getEffectiveRange();
+
+      if (action === 'absence') {
+        const absenceType = btn.dataset.calAbsenceType ?? 'urlaub';
+        if (absenceTypeSelect) {
+          absenceTypeSelect.value = absenceType;
+          absenceTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        if (absenceStartInput) {
+          absenceStartInput.value = startIso;
+        }
+        if (absenceEndInput) {
+          absenceEndInput.value = endIso;
+        }
+        updateWorkdaysText(absenceStartInput, absenceEndInput, absenceWorkdaysEl);
+        showPanel('absence', ABSENCE_LABELS[absenceType] ?? 'Abwesenheit beantragen');
+        return;
+      }
+
+      if (action === 'sick') {
+        const sickType = btn.dataset.calSickType ?? 'sick_certificate';
+        if (sickTypeSelect) {
+          sickTypeSelect.value = sickType;
+          syncKarenzHint();
+        }
+        if (sickStartInput) {
+          sickStartInput.value = startIso;
+        }
+        if (sickEndInput) {
+          sickEndInput.value = endIso;
+        }
+        updateWorkdaysText(sickStartInput, sickEndInput, sickWorkdaysEl);
+        showPanel('sick', SICK_LABELS[sickType] ?? 'Krankmeldung einreichen');
+        return;
+      }
+
+      if (action === 'cancel' && selectedApprovedCancelInfo !== null) {
+        if (cancelPanel && cancelTokenInput && cancelSummaryEl) {
+          cancelPanel.action = selectedApprovedCancelInfo.action;
+          cancelTokenInput.value = selectedApprovedCancelInfo.token;
+          cancelSummaryEl.textContent = `Genehmigte Abwesenheit: ${selectedApprovedCancelInfo.summary}`;
+          if (cancelReasonField) {
+            cancelReasonField.value = '';
+          }
+          showPanel('cancel', 'Ruecknahme beantragen');
+        }
+      }
+    });
+  }
+
+  const tableCancelTriggers = document.querySelectorAll<HTMLButtonElement>('[data-cancel-request-trigger]');
+  for (const trigger of tableCancelTriggers) {
+    trigger.addEventListener('click', () => {
+      if (!cancelPanel || !cancelTokenInput || !cancelSummaryEl) {
+        return;
+      }
+      cancelPanel.action = trigger.dataset.cancelAction ?? '';
+      cancelTokenInput.value = trigger.dataset.cancelToken ?? '';
+      cancelSummaryEl.textContent = `Genehmigte Abwesenheit: ${trigger.dataset.cancelSummary ?? '-'}`;
+      if (cancelReasonField) {
+        cancelReasonField.value = '';
+      }
+      showPanel('cancel', 'Ruecknahme beantragen');
+    });
+  }
+
+  if (absenceStartInput && absenceEndInput) {
+    const syncAbsenceWorkdays = (): void => updateWorkdaysText(absenceStartInput, absenceEndInput, absenceWorkdaysEl);
+    absenceStartInput.addEventListener('change', syncAbsenceWorkdays);
+    absenceEndInput.addEventListener('change', syncAbsenceWorkdays);
+  }
+
+  if (absenceTypeSelect) {
+    absenceTypeSelect.addEventListener('change', () => {
+      if (dialogTitle && absencePanel && !absencePanel.hidden) {
+        dialogTitle.textContent = ABSENCE_LABELS[absenceTypeSelect.value] ?? 'Abwesenheit beantragen';
+      }
+    });
+  }
+
+  if (sickStartInput && sickEndInput) {
+    const syncSickWorkdays = (): void => updateWorkdaysText(sickStartInput, sickEndInput, sickWorkdaysEl);
+    sickStartInput.addEventListener('change', syncSickWorkdays);
+    sickEndInput.addEventListener('change', syncSickWorkdays);
+  }
+
+  if (sickTypeSelect) {
+    sickTypeSelect.addEventListener('change', () => {
+      syncKarenzHint();
+      if (dialogTitle && sickPanel && !sickPanel.hidden) {
+        dialogTitle.textContent = SICK_LABELS[sickTypeSelect.value] ?? 'Krankmeldung einreichen';
+      }
+    });
+  }
+
+  syncSelectionUi();
 }

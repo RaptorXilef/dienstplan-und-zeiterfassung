@@ -42,6 +42,8 @@ final readonly class RenameCarrierHandler
                 schedulePublishEmailScope: $command->schedulePublishEmailScope,
                 allowFacilityScheduleEmailScopeOverride: $command->allowFacilityScheduleEmailScopeOverride,
                 updateSchedulePublishEmailPolicy: $command->updateSchedulePublishEmailPolicy,
+                defaultMaxKarenzDaysPerYear: $command->defaultMaxKarenzDaysPerYear,
+                updateDefaultMaxKarenzDays: $command->updateDefaultMaxKarenzDays,
             );
         } else {
             $carrier->rename($command->name);
@@ -56,6 +58,9 @@ final readonly class RenameCarrierHandler
                     scope: $command->schedulePublishEmailScope ?? SchedulePublishEmailScope::OwnOnly,
                     allowFacilityOverride: $command->allowFacilityScheduleEmailScopeOverride,
                 );
+            }
+            if ($command->updateDefaultMaxKarenzDays) {
+                $carrier->setDefaultMaxKarenzDaysPerYear($command->defaultMaxKarenzDaysPerYear);
             }
         }
 

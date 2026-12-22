@@ -6,6 +6,22 @@ namespace App\AbsenceRequests\Application\Hub;
 
 use App\AbsenceRequests\Domain\CapacityCalendarDay;
 
+/**
+ * @phpstan-type CapacityCalendarCell array{
+ *     dayOfMonth: int,
+ *     isoDate: string,
+ *     dateGerman: string,
+ *     isWeekend: bool,
+ *     isToday: bool,
+ *     day: ?CapacityCalendarDay,
+ * }
+ * @phpstan-type CapacityCalendarMonth array{
+ *     monthNumber: int,
+ *     monthName: string,
+ *     leadingEmptyDays: int,
+ *     days: list<CapacityCalendarCell>,
+ * }
+ */
 final readonly class AbsenceRequestsHubView
 {
     /**
@@ -22,6 +38,11 @@ final readonly class AbsenceRequestsHubView
      * @param list<RemoteWorkRequestItemView>                                 $ownRemoteWorkRequests
      * @param list<RemoteWorkRequestItemView>                                 $pendingRemoteWorkRequests
      * @param list<RemoteWorkRequestItemView>                                 $decidedRemoteWorkRequests
+     * @param list<int>                                                       $availableCapacityYears
+     * @param list<CapacityCalendarMonth>                                     $capacityMonths
+     * @param list<SickLeaveItemView>                                         $ownSickLeaves
+     * @param list<AbsenceRequestItemView>                                    $pendingCancellationRequests
+     * @param list<SickLeaveItemView>                                         $activeKarenzSickLeaves
      */
     public function __construct(
         public string $facilityId,
@@ -53,6 +74,13 @@ final readonly class AbsenceRequestsHubView
         public array $ownRemoteWorkRequests = [],
         public array $pendingRemoteWorkRequests = [],
         public array $decidedRemoteWorkRequests = [],
+        public int $selectedCapacityYear = 2026,
+        public array $availableCapacityYears = [],
+        public array $capacityMonths = [],
+        public array $ownSickLeaves = [],
+        public array $pendingCancellationRequests = [],
+        public array $activeKarenzSickLeaves = [],
+        public int $effectiveMaxKarenzDaysPerYear = 3,
     ) {
     }
 }

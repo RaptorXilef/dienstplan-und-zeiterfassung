@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Application\Support;
 
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
+use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
 use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
 use App\AbsenceRequests\Domain\OccupiedAbsenceRecord;
+use App\AbsenceRequests\Domain\SickLeaveType;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Domain\WorkdaySlot;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -26,6 +29,8 @@ use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\AnnualCounterType;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\ShiftPlanning\Domain\DailyShiftEntry;
 use App\ShiftPlanning\Domain\RollingAccounts;
@@ -41,6 +46,8 @@ final readonly class WorkspaceAbsenceSupport
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceScheduleApplier $scheduleApplier = new AbsenceScheduleApplier(),
         private WeeklyBalanceCalculator $balanceCalculator = new WeeklyBalanceCalculator(),
+        private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
+        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
     ) {
     }
 
@@ -178,6 +185,157 @@ final readonly class WorkspaceAbsenceSupport
                 $this->workspaceRepository->save($updated);
             }
         }
+    }
+
+    /**
+     * Reverts an approved absence request from all touched planning-year snapshots cleanly,
+     * preserving unrelated notes, day events, remarks, and actual corrections.
+     */
+    public function revertRequestFromWorkspace(AbsenceRequestEntity $request): int
+    {
+        $years = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
+        $snapshotsByYear = $this->loadSnapshotsForYears($request->getFacilityId(), $years);
+        if ($snapshotsByYear === []) {
+            return 0;
+        }
+
+        $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+        $workdays = $this->rangeExpander->expand($request->getStartDateIso(), $request->getEndDateIso(), $notices);
+        if ($workdays === []) {
+            return 0;
+        }
+
+        $type = $request->getType();
+        $hourlyWindow = $request->toTimeRange();
+        foreach ($snapshotsByYear as $snapshot) {
+            $updated = $type === AbsenceRequestType::OvertimeReductionHourly && $hourlyWindow !== null
+                ? $this->scheduleApplier->removeHourlyOvertimeReduction($snapshot, $request->getStaffId(), $workdays, $hourlyWindow)
+                : $this->scheduleApplier->removeFullDayAbsence($snapshot, $request->getStaffId(), $workdays, $type->canonicalDayNote());
+
+            if ($updated !== $snapshot) {
+                $this->workspaceRepository->save($updated);
+            }
+        }
+
+        return count($workdays);
+    }
+
+    /**
+     * Transitions an active Karenztag (KO) sick record to Krank mit Attest (KA) across all touched weeks.
+     */
+    public function convertKarenzToCertificateInWorkspace(SickLeaveRecordEntity $record): int
+    {
+        $years = $this->rangeExpander->resolveIsoYears($record->getStartDateIso(), $record->getEndDateIso());
+        $snapshotsByYear = $this->loadSnapshotsForYears($record->getFacilityId(), $years);
+        if ($snapshotsByYear === []) {
+            return 0;
+        }
+
+        $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+        $workdays = $this->rangeExpander->expand($record->getStartDateIso(), $record->getEndDateIso(), $notices);
+        if ($workdays === []) {
+            return 0;
+        }
+
+        foreach ($snapshotsByYear as $snapshot) {
+            $updated = $this->scheduleApplier->replaceSickLeaveDayNote(
+                snapshot: $snapshot,
+                staffId: $record->getStaffId(),
+                workdays: $workdays,
+                fromCanonicalNote: SickLeaveType::Karenztag->value,
+                toCanonicalNote: SickLeaveType::KrankMitAttest->value,
+            );
+
+            if ($updated !== $snapshot) {
+                $this->workspaceRepository->save($updated);
+            }
+        }
+
+        return count($workdays);
+    }
+
+    /**
+     * Collects distinct calendar dates (Y-m-d) where a staff member already has a Karenztag (KO)
+     * in each requested calendar year, deduplicating schedule entries and sick leave records.
+     *
+     * @param list<int>                     $calendarYears
+     * @param array<int, WorkspaceSnapshot> $preloadedSnapshotsByYear
+     *
+     * @return array<int, array<string, true>> keyed by calendarYear -> dateIso -> true
+     */
+    public function collectUsedKarenzDatesByCalendarYear(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        array $calendarYears,
+        array $preloadedSnapshotsByYear = [],
+    ): array {
+        $uniqueYears = array_values(array_unique($calendarYears));
+        /** @var array<int, array<string, true>> $datesByYear */
+        $datesByYear = [];
+        $neededIsoYears = [];
+        foreach ($uniqueYears as $year) {
+            $datesByYear[$year] = [];
+            foreach ($this->rangeExpander->resolveIsoYears(sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year)) as $isoYear) {
+                $neededIsoYears[$isoYear] = $isoYear;
+            }
+        }
+
+        $snapshotsByYear = $preloadedSnapshotsByYear;
+        $missingYears = array_values(array_diff(array_values($neededIsoYears), array_keys($snapshotsByYear)));
+        if ($missingYears !== []) {
+            foreach ($this->loadSnapshotsForYears($facilityId, $missingYears) as $yr => $snap) {
+                $snapshotsByYear[$yr] = $snap;
+            }
+        }
+
+        $staffKey = $staffId->toString();
+        $notices = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+
+        foreach ($snapshotsByYear as $isoYear => $snapshot) {
+            $maxWeeks = IsoWeek::weeksInYear($isoYear);
+            foreach ($snapshot->weeks as $week) {
+                if ($week->weekNumber < 1 || $week->weekNumber > $maxWeeks) {
+                    continue;
+                }
+                $isoWeek = new IsoWeek($isoYear, $week->weekNumber);
+                $workdays = $isoWeek->workdays();
+                foreach ($week->employeeRows as $row) {
+                    if ($row->staffId->toString() !== $staffKey) {
+                        continue;
+                    }
+                    foreach ($row->days as $dayOfWeek => $dayEntry) {
+                        if ($dayOfWeek < 1 || $dayOfWeek > 5) {
+                            continue;
+                        }
+                        if ($this->absenceCatalog->annualCounterType($dayEntry->dayNote) !== AnnualCounterType::Karenztag) {
+                            continue;
+                        }
+                        $date = $workdays[$dayOfWeek - 1];
+                        $calYear = (int) $date->format('Y');
+                        if (isset($datesByYear[$calYear])) {
+                            $datesByYear[$calYear][$date->format('Y-m-d')] = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($this->sickLeaveRepository !== null) {
+            foreach ($this->sickLeaveRepository->findByFacilityAndStaff($facilityId, $staffId) as $record) {
+                if ($record->getSickLeaveType() !== SickLeaveType::Karenztag) {
+                    continue;
+                }
+                $slots = $this->rangeExpander->expand($record->getStartDateIso(), $record->getEndDateIso(), $notices);
+                foreach ($slots as $slot) {
+                    $calYear = (int) substr($slot->dateIso, 0, 4);
+                    if (isset($datesByYear[$calYear])) {
+                        $datesByYear[$calYear][$slot->dateIso] = true;
+                    }
+                }
+            }
+        }
+
+        return $datesByYear;
     }
 
     /**

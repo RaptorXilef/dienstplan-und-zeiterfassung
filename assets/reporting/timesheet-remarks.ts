@@ -40,6 +40,31 @@ export function initTimesheetRemarksGuard(): void {
     for (const input of textInputs) {
       initialValues.set(input, input.value);
     }
+
+    const clearButtons = Array.from(form.querySelectorAll<HTMLButtonElement>('[data-clear-remark]'));
+    for (const clearBtn of clearButtons) {
+      const targetId = clearBtn.dataset.clearRemark ?? '';
+      if (targetId === '') {
+        continue;
+      }
+      const targetInput = document.getElementById(targetId);
+      if (!(targetInput instanceof HTMLInputElement)) {
+        continue;
+      }
+
+      const syncClearButton = (): void => {
+        clearBtn.hidden = targetInput.value.trim() === '';
+      };
+
+      syncClearButton();
+      targetInput.addEventListener('input', syncClearButton);
+      clearBtn.addEventListener('click', () => {
+        targetInput.value = '';
+        syncClearButton();
+        targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+        targetInput.focus();
+      });
+    }
   }
 
   let allowImmediateNavigation = false;

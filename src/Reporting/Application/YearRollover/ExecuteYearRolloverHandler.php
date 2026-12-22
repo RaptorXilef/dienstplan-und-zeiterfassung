@@ -17,6 +17,7 @@ use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
 use App\Reporting\Application\YearRolloverConflictException;
+use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class ExecuteYearRolloverHandler
 {
@@ -27,6 +28,7 @@ final readonly class ExecuteYearRolloverHandler
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?ClockInterface $clock = null,
     ) {
     }
 
@@ -76,6 +78,8 @@ final readonly class ExecuteYearRolloverHandler
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
+            timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
+            today: $this->clock?->today()->setTime(0, 0, 0),
         );
 
         /** @var list<StaffMemberRecord> $nextYearStaff */

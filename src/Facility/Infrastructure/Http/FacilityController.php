@@ -43,6 +43,7 @@ use App\Facility\Application\UpdateFacilitySettings\UpdateFacilitySettingsHandle
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\SharedKernel\Domain\Security\ExportPasswordPolicy;
@@ -74,6 +75,7 @@ final class FacilityController extends AbstractController
         private readonly RemoveCustomQualificationHandler $removeCustomQualificationHandler,
         private readonly AddCustomKitaRoleHandler $addCustomKitaRoleHandler,
         private readonly RemoveCustomKitaRoleHandler $removeCustomKitaRoleHandler,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -243,6 +245,9 @@ final class FacilityController extends AbstractController
             allowFacilityOverride: $allowFacilityEmailScopeOverride,
             facilityOverride: $facilityEmailScopeOverride,
         );
+        $inheritedMaxKarenzDays = $assignedCarrier?->getDefaultMaxKarenzDaysPerYear() ?? 3;
+        $facilityMaxKarenzDaysOverride = $facility->getMaxKarenzDaysPerYearOverride();
+        $effectiveMaxKarenzDays = $facilityMaxKarenzDaysOverride ?? $inheritedMaxKarenzDays;
 
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
@@ -250,6 +255,9 @@ final class FacilityController extends AbstractController
             'inheritedCutoff' => $inheritedCutoff,
             'facilityCutoffOverride' => $facilityCutoffOverride,
             'effectiveCutoff' => $effectiveCutoff,
+            'inheritedMaxKarenzDays' => $inheritedMaxKarenzDays,
+            'facilityMaxKarenzDaysOverride' => $facilityMaxKarenzDaysOverride,
+            'effectiveMaxKarenzDays' => $effectiveMaxKarenzDays,
             'schedulePublishEmailScopes' => SchedulePublishEmailScope::cases(),
             'carrierEmailScope' => $carrierEmailScope,
             'allowFacilityEmailScopeOverride' => $allowFacilityEmailScopeOverride,
@@ -383,6 +391,42 @@ final class FacilityController extends AbstractController
             }
         }
 
+        $wasTimeTrackingEnabled = $facility !== null && $facility->isTimeTrackingEnabled();
+        $hasTimeTrackingFromInput = $request->request->has('time_tracking_enabled_from_present')
+            || $request->request->has('time_tracking_enabled_from');
+        $rawTimeTrackingFrom = trim($request->request->getString('time_tracking_enabled_from'));
+        $updateTimeTrackingEnabledFrom = false;
+        $timeTrackingEnabledFrom = null;
+
+        if ($rawTimeTrackingFrom !== '') {
+            $parsedFrom = \DateTimeImmutable::createFromFormat('!Y-m-d', $rawTimeTrackingFrom, new \DateTimeZone('UTC'));
+            if ($parsedFrom === false || $parsedFrom->format('Y-m-d') !== $rawTimeTrackingFrom) {
+                $this->addFlash('error', 'Ungueltiges Startdatum fuer "Stempeluhr aktiv ab" (Format JJJJ-MM-TT erwartet).');
+
+                return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+            }
+            $timeTrackingEnabledFrom = $parsedFrom;
+            $updateTimeTrackingEnabledFrom = true;
+        } elseif (!$wasTimeTrackingEnabled && $timeTrackingEnabled) {
+            $todayBerlin = $this->clock->today();
+            $timeTrackingEnabledFrom = new \DateTimeImmutable($todayBerlin->format('Y-m-d').' 00:00:00', new \DateTimeZone('UTC'));
+            $updateTimeTrackingEnabledFrom = true;
+        } elseif ($hasTimeTrackingFromInput) {
+            $timeTrackingEnabledFrom = null;
+            $updateTimeTrackingEnabledFrom = true;
+        }
+
+        $updateMaxKarenzDaysPerYearOverride = $request->request->has('max_karenz_days_present')
+            || $request->request->has('max_karenz_days_mode')
+            || $request->request->has('max_karenz_days_per_year_override');
+        $maxKarenzDaysPerYearOverride = null;
+        if ($updateMaxKarenzDaysPerYearOverride) {
+            $karenzMode = trim($request->request->getString('max_karenz_days_mode', 'inherit'));
+            if ($karenzMode === 'override') {
+                $maxKarenzDaysPerYearOverride = $request->request->getInt('max_karenz_days_per_year_override', 3);
+            }
+        }
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -410,6 +454,10 @@ final class FacilityController extends AbstractController
                 updateAnnualSummaryCutoff: $updateAnnualSummaryCutoff,
                 schedulePublishEmailScopeOverride: $schedulePublishEmailScopeOverride,
                 updateSchedulePublishEmailScopeOverride: $updateSchedulePublishEmailScopeOverride,
+                timeTrackingEnabledFrom: $timeTrackingEnabledFrom,
+                updateTimeTrackingEnabledFrom: $updateTimeTrackingEnabledFrom,
+                maxKarenzDaysPerYearOverride: $maxKarenzDaysPerYearOverride,
+                updateMaxKarenzDaysPerYearOverride: $updateMaxKarenzDaysPerYearOverride,
             ));
 
             $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');

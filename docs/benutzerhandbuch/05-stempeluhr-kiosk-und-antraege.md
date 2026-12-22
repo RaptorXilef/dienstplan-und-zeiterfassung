@@ -17,7 +17,10 @@ Fuer die Abrechnung gilt dabei eine klare, automatische Vorrangregel (ohne zusae
 - **Live-Stempeluhr aktiv:** Abgeschlossene (ausgestempelte) Stempelzeiten haben **immer Vorrang** vor geplanten Schichtzeiten - das gilt fuer regulaere Arbeitstage, Gleitzeittage sowie fuer arbeitsaehnliche Tagescodes wie **`HO` / `Homeoffice`**, **`IT`**, **`MPA`**, **`Fobi` / `Fortbildung`**, **`BS`** und konfigurierte externe Arbeitstage (`ExternalWorkDay`). Alle gestempelten Arbeitsbloecke (inklusive Mehrfachbloecken & Homeoffice-`HO`-Kennzeichnung) und wirksamen Pausen erscheinen exakt in der Monats-Zeiterfassung und bestimmen `IST` sowie das taegliche Mehrzeit-Saldo.
 - **Unbestempelte arbeitsaehnliche Tage (`Fobi`, `HO`, `MPA`, `IT`, `ExternalWorkDay`):** Liegt an einem solchen Tag keine Stempelung vor, zaehlt der Tag automatisch als voller vertraglicher Arbeitstag (Gutschrift des vollen Tages-Solls bzw. der hinterlegten externen Stunden, `00:00` Pausenabzug, `+/- 0` Saldo).
 - **Unbestempelte bezahlte Abwesenheiten & Feiertage (`U`, `K`/`KK`/`KA`/`KO`, `AZV`, `RT`, `BU`, Einrichtungs-Feiertag):** Schreiben weiterhin unveraendert das volle vertragliche Tages-Soll (`+/- 0`) gut.
-- **Unbestempelte regulaere Arbeitstage bei aktiver Stempeluhr:** An Gleitzeittagen ohne Stempelung bleibt der Ist-Wert ehrlich `00:00` gegen das Tagessoll; bei regulaeren Schichten ohne Stempelung (z. B. historische Monate vor Einfuehrung der Stempeluhr) greift der geplante Dienstplan als sicherer Rueckfallwert, bis gestempelte Ist-Zeiten vorliegen.
+- **Unbestempelte regulaere Arbeitstage bei aktiver Stempeluhr (Startdatum-Schutz & `"Nicht gestempelt"`):**
+  - **Tage streng vor `Stempeluhr aktiv ab` (`time_tracking_enabled_from`):** Wurde unter `/facilities/{id}/settings` das Startdatum `Stempeluhr aktiv ab` hinterlegt, rechnen alle Kalendertage streng **vor** diesem Datum unveraendert nach dem geplanten Dienstplan, sodass historische Monate und Ueberstunden-Salden beim Einfuehren der Stempeluhr vollstaendig intakt bleiben.
+  - **Vergangene Arbeitstage ab `Stempeluhr aktiv ab` (`Datum < heute`, ohne Startdatum fuer alle vergangenen Tage):** Liegt an einem vergangenen aktiven Vertragstag keine abgeschlossene Stempelung, keine offene Vortags-Stempelung, keine bezahlte/anteilige/unbezahlte Abwesenheit (`U`, `K`/`KK`/`KA`/`KO`, `AZV`, `RT`, `BU`, `Mehrzeit`, `Frei`, `Feiertag`) und kein arbeitsaehnlicher Tagescode (`Fobi`, `HO`, `IT`, `MPA`, `BS`, externer Arbeitstag) vor, faellt das System **nicht** mehr stillschweigend auf geplante Schichtzeiten (`07:30-15:00` + `Auto 30 m`) zurueck. Stattdessen zaehlt der Tag ehrlich mit **`00:00` Ist**, **`-` Pause** und **`-Tagessoll`** und wird in der Monats-Zeiterfassung eindeutig als **`Nicht gestempelt`** (mit direktem Korrektur-Link im Browser) hervorgehoben.
+  - **Heute (`Datum = heute`) und kuenftige Tage (`Datum > heute`):** Zeigen niemals `Nicht gestempelt` (an Gleitzeittagen bleibt der Ist-Wert ohne Stempelung wie gewohnt `00:00`, an regulaeren Schichten bleibt der geplante Dienst fuer Vorschau/Planung sichtbar).
 - **Live-Stempeluhr deaktiviert:** Es gelten wie gewohnt die geplanten Dienstzeiten inklusive manueller `Ist-Korrekturen`.
 
 ---
@@ -203,28 +206,52 @@ Die Kiosk-Seite `/kiosk/{facilityId}` ist eine installierbare **Progressive Web 
 
 ---
 
-## 5. Abwesenheits- & Zeitkorrektur-Antraege (`/facilities/{facilityId}/requests`)
+## 5. Abwesenheits-, Krankmeldungs-, Ruecknahme- & Zeitkorrektur-Antraege (`/facilities/{facilityId}/requests`)
 
-### Fuer Mitarbeitende (Antrag stellen & Kapazitaetskalender)
+### Fuer Mitarbeitende (12-Monate-Kapazitaetskalender, Direkt-Aktionsleiste, Krankmeldung & Ruecknahme)
 
-Unter `/facilities/{facilityId}/requests` koennen Mitarbeitende:
+Unter `/facilities/{facilityId}/requests` (Tab **`Meine Antraege & Kalender`**) steuern Mitarbeitende saemtliche Abwesenheiten und Krankmeldungen direkt ueber einen modernen, ruhigen **12-Monate-Jahres-Kapazitaetskalender**:
 
-- **Abwesenheitsantraege einreichen:**
-  - Arten: **Urlaub**, **AZV**, **Regenerationstag (RT)** und **Mehrzeitabbau / Ueberstundenabbau**.
-  - Waehlbar **tageweise** (`von - bis`) oder **teilweise / stundenweise** (z. B. `0,25`, `0,5`, `0,75` oder konkreter Zeitraum).
-  - Solange ein Antrag noch offen (`pending`) ist, kann er selbst wieder storniert werden.
-- **Datenschutzkonformer Kapazitaetskalender:** Zeigt vor dem Antrag farblich an, wie viele Abwesenheitsplaetze an den gewuenschten Tagen noch frei oder bereits belegt sind - vollstaendig anonymisiert ohne Namen oder Abwesenheitsgruende anderer Kolleginnen.
-- **Zeitkorrektur-Antrag stellen:** Hast du vergessen zu stempeln oder dich verdrueckt, stelle einen Zeitkorrektur-Antrag mit gewuenschter Zeit und Begruendung (mindestens 5 Zeichen). Bei Genehmigung uebernimmt das System die korrigierten Zeiten direkt in die Stempeluhr (mit Vier-Augen-Nachweis).
-- **Homeoffice- / Telearbeit-Freischaltung beantragen:** Ist Homeoffice / Telearbeit fuer dein Profil noch nicht freigeschaltet, kannst du unter `#remote-work-request-form` (oder direkt auf `/facilities/{facilityId}/time-tracking`) eine einmalige Freischaltung mit optionaler Begruendung beantragen und den Status deiner Anfragen verfolgen.
+- **Kompakte Konten- & Kontingent-Leiste direkt ueber dem Kalender:** Zeigt auf einen Blick in `tabular-nums` alle eigenen Reststaende fuer das gewaehlte Kalenderjahr: **`Urlaub Rest`**, **`AZV`**, **`RT`**, **`Zeitkonto`** sowie **`Karenztage JJJJ: X / Y`** (bereits genutzte Karenztage ohne Attest `KO` gegen das wirksame Jahreslimit aus Traeger-Vorgabe bzw. Einrichtungs-Ueberschreibung).
+- **12-Monate-Jahres-Kapazitaetskalender mit Jahresumschalter (`?year=JJJJ`, z. B. `2025 | 2026 | 2027`):**
+  - Zeigt alle 12 Monate des gewaehlten Jahres uebersichtlich nebeneinander (3x4 auf Desktop, 2x6 auf Tablets, 1x12 auf Smartphones) - vollstaendig **DSGVO-anonymisiert** ohne Namen oder Krankheitsstatus anderer Kolleginnen.
+  - Jeder Kalendertag zeigt die Kapazitaets-Toenung (**`Frei`**, **`Knapp`**, **`Belegt`**, **`Feiertag`**, **`Wochenende`**) sowie deutliche eigene Markierungen fuer bereits genehmigte Abwesenheiten (`U`, `AZV`, `RT`, `Mehrzeit`), offene Antraege und eigene Krankmeldungen (`KA`, `KK`, `KO`) samt aussagekraeftigem Detail-Tooltip.
+- **Intuitive Klick- & Bereichsauswahl + Direkte Aktionsleiste + Bestaetigungsdialog (`#calendar-action-dialog`):**
+  1. **1. Klick** auf einen Tag markiert diesen Einzeltag (`Start = Ende`).
+  2. **2. Klick** auf einen weiteren Tag markiert den gesamten inklusiven Zeitraum (`Start - Ende`).
+  3. **3. Klick** startet eine frische Auswahl (zusaetzlich steht der Button **"Auswahl aufheben"** bereit).
+  4. In der **Direkten Aktionsleiste** (alle Buttons touch-freundlich `>= 44px`) waehlst du direkt die gewuenschte Aktion fuer den markierten Zeitraum:
+     - **`Urlaub`**, **`AZV`**, **`RT`**, **`Mehrzeitabbau`** (ganztaegig) oder **`Mehrzeitabbau (Std.)`** (stundenweise mit `Von Uhrzeit` / `Bis Uhrzeit` im Dialog).
+     - **`Krank (Attest)` (`KA`)**, **`Krank (Kind)` (`KK`)** oder **`Krank (Karenz)` (`KO`)** _(zeigt die verbleibenden Karenztage und deaktiviert/warnt klar, sobald das Jahreslimit ausgeschoepft oder auf `0` gesetzt ist)_.
+     - **`Ruecknahme beantragen`** _(aktiv, sobald der ausgewaehlte Zeitraum zu einer eigenen bereits genehmigten Abwesenheit gehoert)_.
+  5. Der barrierefreie **Bestaetigungsdialog (`#calendar-action-dialog`)** zeigt Aktion, exakten Zeitraum (auch direkt ueber Datumsfelder bearbeitbar fuer Tastatur- und Screenreader-Bedienung), berechnete Arbeitstage sowie die Kontingent-Wirkung und sendet den Antrag CSRF-geschuetzt ab. Fuer Urlaub, AZV, RT, Mehrzeitabbau und Ruecknahme ist ein optionales Feld `"Hinweis / Begruendung (optional)"` verfuegbar.
+- **Sofortige Selbst-Krankmeldung (`KA`, `KK`, `KO`) - EFZG-konform & DSGVO-streng ohne Grund:**
+  - Mitarbeitende melden sich direkt selbst fuer **`Krank (Attest)` (`KA`)**, **`Krank (Kind)` (`KK`)** oder **`Krank (Karenz)` (`KO`)** krank.
+  - **Strikte DSGVO-Regel (kein Grund-/Diagnosefeld):** Bei `KA`, `KK` und `KO` wird bewusst **keinerlei Grund-, Notiz- oder Diagnosefeld** angeboten, akzeptiert oder gespeichert.
+  - **Sofortige Aktivierung im Dienstplan:** Die Krankmeldung wird ohne Genehmigungswartezeit unmittelbar im System protokolliert, traegt `KA` / `KK` / `KO` direkt an allen betroffenen Arbeitstagen in die zugehoerigen Wochenplaene ein (fuer Kolleginnen strikt als neutrales `"Abwesend"` maskiert) und benachrichtigt die Einrichtungsleitung sofort per Glocke (und opt-in E-Mail).
+  - **Karenztag-Limit (`KO`):** Das System zaehlt serverseitig alle bereits genutzten `KO`-Arbeitstage im jeweiligen Kalenderjahr (aus Wochenplan und aktiven Krankmeldungen ohne Doppelzaehlung). Wuerde eine neue `KO`-Meldung das wirksame Jahreslimit ueberschreiten (oder ist das Limit `0`), weist der Server die Meldung mit einem klaren deutschen Hinweis auf **`Krank (Attest)` (`KA`)** ab.
+- **Stornierung & Ruecknahme-Antrag fuer genehmigte Abwesenheiten:**
+  - Solange ein Abwesenheitsantrag noch **offen (`pending`)** ist, kann er wie gewohnt mit 1 Klick sofort selbst storniert werden.
+  - Fuer bereits **genehmigte** Abwesenheiten (`U`, `AZV`, `RT`, `Mehrzeitabbau` / stundenweiser `Mehrzeitabbau`) koennen Mitarbeitende ueber den Kalender oder direkt in der Antragsliste eine **Ruecknahme beantragen** (`Ruecknahme beantragen`, optional mit kurzem Hinweis, AES-256-GCM verschluesselt gespeichert). Doppelte offene Ruecknahme-Antraege fuer dieselbe Abwesenheit werden verhindert; die Einrichtungsleitung wird sofort benachrichtigt.
+- **Zeitkorrektur-Antrag stellen (`#time-correction-form`):** Hast du vergessen zu stempeln oder dich verdrueckt, stelle einen Zeitkorrektur-Antrag mit gewuenschter Zeit und Begruendung (mindestens 5 Zeichen). Bei Genehmigung uebernimmt das System die korrigierten Zeiten direkt in die Stempeluhr (mit Vier-Augen-Nachweis).
+- **Homeoffice- / Telearbeit-Freischaltung beantragen (`#remote-work-request-form`):** Ist Homeoffice / Telearbeit fuer dein Profil noch nicht freigeschaltet, kannst du unter `#remote-work-request-form` (oder direkt auf `/facilities/{facilityId}/time-tracking`) eine einmalige Freischaltung mit optionaler Begruendung beantragen und den Status deiner Anfragen verfolgen.
 
-### Fuer Einrichtungsleitung (Genehmigen, Kontingente & Krankmeldungs-Assistent)
+### Fuer Einrichtungsleitung (Genehmigen, `"Attest verlangen"`, Ruecknahmen, Kontingente & Krankmeldungs-Assistent)
 
-Auf derselben Seite `/facilities/{facilityId}/requests` sieht die Leitung zusaetzlich die Verwaltungsbereiche:
+Auf derselben Seite `/facilities/{facilityId}/requests` (Tab **`Genehmigungen & Kontingente`**) sieht die Leitung zusaetzlich alle Verwaltungs- und Entscheidungsbereiche:
 
-- **Antraege pruefen & entscheiden:** Genehmigen oder Ablehnen (mit optionalem/erklaerendem Ablehnungsgrund) fuer Abwesenheitsantraege, Arbeitszeitkorrektur-Antraege sowie **Homeoffice- / Telearbeit-Freigabeantraege** (1-Klick-Button **"Freischalten"** aktiviert sofort `Homeoffice / Telearbeit erlaubt` im Mitarbeiterprofil und benachrichtigt den Mitarbeitenden).
+- **Antraege pruefen & entscheiden:** Genehmigen oder Ablehnen (mit optionalem/erklaerendem Ablehnungsgrund im `#request-reject-dialog`) fuer Abwesenheitsantraege, Arbeitszeitkorrektur-Antraege sowie **Homeoffice- / Telearbeit-Freigabeantraege** (1-Klick-Button **"Freischalten"** aktiviert sofort `Homeoffice / Telearbeit erlaubt` im Mitarbeiterprofil und benachrichtigt den Mitarbeitenden).
   - Bei **Genehmigung eines Abwesenheitsantrags** traegt das System die Abwesenheit automatisch an allen betroffenen Arbeitstagen in die entsprechenden Wochenplaene ein und informiert den Mitarbeitenden per Glocke (und optional per E-Mail).
+- **1-Klick `"Attest verlangen"` bei aktiven Karenztag-Krankmeldungen (`KO`):**
+  - Aktive Karenztag-Krankmeldungen (`KO`) erscheinen uebersichtlich im Genehmigungs-Tab mit dem Button **"Attest verlangen"**.
+  - Im CSP-sicheren Dialog (`#require-certificate-dialog`) kann optional eine kurze administrative Notiz (z. B. `"Bitte aerztliches Attest ab dem 1. Tag einreichen"`, AES-256-GCM verschluesselt gespeichert) ergaenzt werden.
+  - Beim Bestaetigen wandelt das System alle betroffenen Tage im Wochenplan sauber von **`KO` -> `KA`** um (die Krankmeldung bleibt aktiv und wird niemals geloescht!), aktualisiert den Status der Krankmeldung auf `Attest angefordert`, **gibt das Karenztag-Kontingent des Mitarbeitenden sofort wieder frei** und benachrichtigt den Mitarbeitenden per Glocke (und opt-in E-Mail).
+- **Ruecknahme-Antraege entscheiden (`Ruecknahme genehmigen` / `Ablehnen`):**
+  - Offene Ruecknahme-Antraege fuer genehmigte Abwesenheiten erscheinen im Genehmigungs-Tab mit 1-Klick-Aktion **"Ruecknahme genehmigen"** sowie **"Ablehnen"** (`#request-reject-dialog`).
+  - **Bei Genehmigung:** Das System entfernt gezielt das Abwesenheitskuerzel bzw. den stundenweisen Mehrzeitabbau aus allen betroffenen Wochenplaenen (unbeteiligte Tagesereignisse, sonstige `|`-Notizen, Bemerkungen und Stempelzeiten bleiben vollstaendig erhalten), sodass Urlaubs-, AZV-, RT- bzw. Mehrzeitkonten automatisch wieder gutgeschrieben werden, setzt den Antrag auf storniert und benachrichtigt den Mitarbeitenden.
+  - **Bei Ablehnung:** Die urspruenglich genehmigte Abwesenheit bleibt unveraendert bestehen und der Mitarbeitende erhaelt die Ablehnungs-Benachrichtigung inklusive Grund.
 - **Ferien- & Haus-Kontingente pflegen:** Definiere maximale gleichzeitige Abwesenheiten fuer das gesamte Haus oder fuer einzelne Bereiche - dauerhaft oder fuer konkrete Zeitraeume (z. B. Sommerferien, Brueckentage). Das System zeigt bereits bei der Antragspruefung sofort an, ob eine Kontingentregel eingehalten oder ueberschritten wird.
-- **Krankmeldungs-Assistent (`von - bis`):**
+- **Krankmeldungs-Assistent durch die Leitung (`von - bis`):**
   - Waehle Mitarbeiterin, Zeitraum (`von - bis`) und Art (`Krank`, `Krank mit Attest`, `Karenztag` oder `Kindkrank`).
   - Der Assistent traegt die Krankmeldung mit einem Klick ueber alle betroffenen Arbeitstage (auch wochenuebergreifend) im Dienstplan ein, aktualisiert die Jahreszaehler und weist auf nun unbesetzte Schichten hin.
 

@@ -7,6 +7,10 @@ namespace App\AbsenceRequests\Infrastructure\Http;
 use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
 use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
+use App\AbsenceRequests\Application\Cancellation\DecideAbsenceCancellationCommand;
+use App\AbsenceRequests\Application\Cancellation\DecideAbsenceCancellationHandler;
+use App\AbsenceRequests\Application\Cancellation\RequestAbsenceCancellationCommand;
+use App\AbsenceRequests\Application\Cancellation\RequestAbsenceCancellationHandler;
 use App\AbsenceRequests\Application\CancelOwnAbsenceRequest\CancelOwnAbsenceRequestCommand;
 use App\AbsenceRequests\Application\CancelOwnAbsenceRequest\CancelOwnAbsenceRequestHandler;
 use App\AbsenceRequests\Application\DecideAbsenceRequest\DecideAbsenceRequestCommand;
@@ -22,6 +26,10 @@ use App\AbsenceRequests\Application\RemoteWork\DecideRemoteWorkRequestCommand;
 use App\AbsenceRequests\Application\RemoteWork\DecideRemoteWorkRequestHandler;
 use App\AbsenceRequests\Application\RemoteWork\SubmitRemoteWorkRequestCommand;
 use App\AbsenceRequests\Application\RemoteWork\SubmitRemoteWorkRequestHandler;
+use App\AbsenceRequests\Application\SelfSickReport\RequestSickCertificateCommand;
+use App\AbsenceRequests\Application\SelfSickReport\RequestSickCertificateHandler;
+use App\AbsenceRequests\Application\SelfSickReport\SubmitSelfSickReportCommand;
+use App\AbsenceRequests\Application\SelfSickReport\SubmitSelfSickReportHandler;
 use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestCommand;
 use App\AbsenceRequests\Application\SubmitAbsenceRequest\SubmitAbsenceRequestHandler;
 use App\AbsenceRequests\Application\TimeCorrection\DecideTimeCorrectionRequestCommand;
@@ -59,6 +67,10 @@ final class AbsenceRequestsController extends AbstractController
         private readonly DecideTimeCorrectionRequestHandler $decideTimeCorrectionHandler,
         private readonly SubmitRemoteWorkRequestHandler $submitRemoteWorkHandler,
         private readonly DecideRemoteWorkRequestHandler $decideRemoteWorkHandler,
+        private readonly SubmitSelfSickReportHandler $submitSelfSickReportHandler,
+        private readonly RequestSickCertificateHandler $requestSickCertificateHandler,
+        private readonly RequestAbsenceCancellationHandler $requestCancellationHandler,
+        private readonly DecideAbsenceCancellationHandler $decideCancellationHandler,
     ) {
     }
 
@@ -70,6 +82,12 @@ final class AbsenceRequestsController extends AbstractController
 
         $requestedTab = trim($request->query->getString('tab'));
         $capacityMonth = trim($request->query->getString('month'));
+        $rawYear = trim($request->query->getString('year'));
+        $capacityYear = ctype_digit($rawYear) ? (int) $rawYear : null;
+        $prefillDate = trim($request->query->getString('date'));
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $prefillDate) !== 1) {
+            $prefillDate = null;
+        }
 
         try {
             $hub = $this->hubHandler->handle(new LoadAbsenceRequestsHubQuery(
@@ -77,6 +95,7 @@ final class AbsenceRequestsController extends AbstractController
                 actor: $actor,
                 requestedTab: $requestedTab !== '' ? $requestedTab : null,
                 capacityMonth: $capacityMonth !== '' ? $capacityMonth : null,
+                capacityYear: $capacityYear,
             ));
         } catch (AbsenceRequestsAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
@@ -89,6 +108,7 @@ final class AbsenceRequestsController extends AbstractController
 
         return $this->render('absence_requests/index.html.twig', [
             'hub' => $hub,
+            'prefillDate' => $prefillDate,
             'requestTypes' => AbsenceRequestType::cases(),
             'sickLeaveTypes' => SickLeaveType::cases(),
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
@@ -221,6 +241,194 @@ final class AbsenceRequestsController extends AbstractController
                 $this->addFlash('success', 'Antrag wurde genehmigt und automatisch im Dienstplan eingetragen.');
             } else {
                 $this->addFlash('success', 'Antrag wurde abgelehnt.');
+            }
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_APPROVALS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/sick/submit', name: 'app_absence_requests_sick_submit', methods: ['POST'])]
+    public function submitSelfSickReport(string $facilityId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestSubmitOwn->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_sick_self_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
+
+        $rawType = trim($request->request->getString('sick_type'));
+        $sickType = match ($rawType) {
+            'sick_certificate', SickLeaveType::KrankMitAttest->value => SickLeaveType::KrankMitAttest,
+            'sick_child', SickLeaveType::Kindkrank->value => SickLeaveType::Kindkrank,
+            'sick_karenz', SickLeaveType::Karenztag->value => SickLeaveType::Karenztag,
+            default => null,
+        };
+
+        if ($sickType === null) {
+            $this->addFlash('error', 'Bitte waehlen Sie "Krank (Attest)", "Krank (Kind)" oder "Krank (Karenz)".');
+
+            return $this->redirectToRoute('app_absence_requests_hub', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+            ]);
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            // Strict DSGVO: NEVER pass any reason/note field for self-service sick reporting!
+            $result = $this->submitSelfSickReportHandler->handle(new SubmitSelfSickReportCommand(
+                facilityId: $parsedFacilityId,
+                sickLeaveType: $sickType,
+                startDateIso: $request->request->getString('start_date'),
+                endDateIso: $request->request->getString('end_date'),
+                actor: $actor,
+            ));
+
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Ihre Krankmeldung (%s) fuer %d Werktag(e) wurde sofort im Dienstplan eingetragen und an die Leitung gemeldet.',
+                    $sickType->label(),
+                    $result->affectedWorkdaysCount,
+                ),
+            );
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/sick/{requestId}/require-certificate', name: 'app_absence_requests_sick_require_certificate', methods: ['POST'])]
+    public function requireSickCertificate(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_sick_require_cert_'.$requestId, $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $rawNote = trim($request->request->getString('certificate_note'));
+
+        try {
+            $this->requestSickCertificateHandler->handle(new RequestSickCertificateCommand(
+                facilityId: $parsedFacilityId,
+                sickRecordId: $requestId,
+                note: $rawNote !== '' ? $rawNote : null,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Aerztliches Attest wurde angefordert. Die Krankmeldung wurde im Dienstplan von KO auf KA umgestellt und das Karenztag-Kontingent wieder freigegeben.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        $returnTab = trim($request->request->getString('return_tab', LoadAbsenceRequestsHubQuery::TAB_APPROVALS));
+        if (!in_array($returnTab, [LoadAbsenceRequestsHubQuery::TAB_APPROVALS, LoadAbsenceRequestsHubQuery::TAB_SICK_LEAVE], true)) {
+            $returnTab = LoadAbsenceRequestsHubQuery::TAB_APPROVALS;
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => $returnTab,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/{requestId}/cancel-request', name: 'app_absence_requests_cancel_request', methods: ['POST'])]
+    public function requestAbsenceCancellation(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestSubmitOwn->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_request_cancel_req_'.$requestId, $request->request->getString('_token'));
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $rawReason = trim($request->request->getString('cancellation_reason'));
+
+        try {
+            $this->requestCancellationHandler->handle(new RequestAbsenceCancellationCommand(
+                facilityId: $parsedFacilityId,
+                requestId: $requestId,
+                reason: $rawReason !== '' ? $rawReason : null,
+                actor: $actor,
+            ));
+
+            $this->addFlash('success', 'Ihr Ruecknahme-Antrag fuer die genehmigte Abwesenheit wurde an die Leitung gesendet.');
+        } catch (AbsenceRequestsAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        } catch (AbsenceRequestsValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_absence_requests_hub', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
+        ]);
+    }
+
+    #[Route('/facilities/{facilityId}/requests/{requestId}/cancel-decide', name: 'app_absence_requests_cancel_decide', methods: ['POST'])]
+    public function decideAbsenceCancellation(string $facilityId, string $requestId, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $this->denyAccessUnlessGranted(
+            Permission::AbsenceRequestManage->value,
+            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
+        );
+
+        $this->assertValidCsrfToken('absence_request_cancel_decide_'.$requestId, $request->request->getString('_token'));
+
+        $decision = trim($request->request->getString('decision'));
+        $rawReason = trim($request->request->getString('decision_reason'));
+        $actor = $this->actorProvider->requireCurrentActor();
+
+        try {
+            $this->decideCancellationHandler->handle(new DecideAbsenceCancellationCommand(
+                facilityId: $parsedFacilityId,
+                requestId: $requestId,
+                decision: $decision,
+                decisionReason: $rawReason !== '' ? $rawReason : null,
+                actor: $actor,
+            ));
+
+            if ($decision === DecideAbsenceCancellationCommand::DECISION_APPROVE) {
+                $this->addFlash('success', 'Ruecknahme wurde genehmigt, der Eintrag aus dem Dienstplan entfernt und das Kontingent wieder gutgeschrieben.');
+            } else {
+                $this->addFlash('success', 'Ruecknahme-Antrag wurde abgelehnt. Die genehmigte Abwesenheit bleibt bestehen.');
             }
         } catch (AbsenceRequestsAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

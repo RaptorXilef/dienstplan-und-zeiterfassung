@@ -19,6 +19,7 @@ final readonly class CarrierSummary
         public AnnualCutoffDate $annualSummaryCutoffDate = new AnnualCutoffDate(),
         public SchedulePublishEmailScope $schedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly,
         public bool $allowFacilityScheduleEmailScopeOverride = true,
+        public int $defaultMaxKarenzDaysPerYear = 3,
     ) {
     }
 

@@ -16,6 +16,15 @@ final readonly class SickLeaveItemView
         public string $dateRangeLabel,
         public ?string $note,
         public string $createdAtLabel,
+        public string $staffId = '',
+        public string $startDateIso = '',
+        public string $endDateIso = '',
+        public string $source = 'management',
+        public bool $isSelfService = false,
+        public bool $isCertificateRequested = false,
+        public ?string $certificateRequestedAtLabel = null,
+        public ?string $certificateRequestedByDisplayName = null,
+        public ?string $certificateRequestNote = null,
     ) {
     }
 }

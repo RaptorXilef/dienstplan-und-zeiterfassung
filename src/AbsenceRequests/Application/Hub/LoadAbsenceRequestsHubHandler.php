@@ -15,8 +15,11 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
 use App\AbsenceRequests\Domain\AbsenceRequestStatus;
+use App\AbsenceRequests\Domain\AbsenceRequestType;
+use App\AbsenceRequests\Domain\CapacityCalendarDay;
 use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\RemoteWorkRequestStatus;
+use App\AbsenceRequests\Domain\SickLeaveType;
 use App\AbsenceRequests\Domain\TimeCorrectionRequestStatus;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
@@ -26,10 +29,36 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\AnnualCounterType;
+use App\ShiftPlanning\Domain\RollingAccountType;
 
+/**
+ * @phpstan-import-type CapacityCalendarCell from AbsenceRequestsHubView
+ * @phpstan-import-type CapacityCalendarMonth from AbsenceRequestsHubView
+ */
 final readonly class LoadAbsenceRequestsHubHandler
 {
+    /** @var array<int, string> */
+    private const array MONTH_NAMES = [
+        1 => 'Januar',
+        2 => 'Februar',
+        3 => 'Maerz',
+        4 => 'April',
+        5 => 'Mai',
+        6 => 'Juni',
+        7 => 'Juli',
+        8 => 'August',
+        9 => 'September',
+        10 => 'Oktober',
+        11 => 'November',
+        12 => 'Dezember',
+    ];
+
     public function __construct(
         private FacilityDirectoryInterface $facilityDirectory,
         private AbsenceQuotaRuleRepositoryInterface $quotaRuleRepository,
@@ -42,6 +71,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
     ) {
     }
 
@@ -69,18 +99,35 @@ final readonly class LoadAbsenceRequestsHubHandler
 
         $today = $this->clock->today();
         $todayIso = $today->format('Y-m-d');
+        $currentYear = (int) $today->format('Y');
 
-        [$capacityFrom, $capacityTo, $selectedMonth, $capacityRangeLabel] = $this->resolveCapacityRange(
-            $today,
-            $query->capacityMonth,
-        );
+        $selectedCapacityYear = $this->resolveCapacityYear($currentYear, $query->capacityYear, $query->capacityMonth);
+        $capacityFrom = sprintf('%04d-01-01', $selectedCapacityYear);
+        $capacityTo = sprintf('%04d-12-31', $selectedCapacityYear);
+        $selectedMonth = null;
+        $capacityRangeLabel = sprintf('Gesamtjahr %d (01.01.%d - 31.12.%d)', $selectedCapacityYear, $selectedCapacityYear, $selectedCapacityYear);
+
+        $availableCapacityYears = array_values(array_unique([
+            $currentYear - 1,
+            $currentYear,
+            $currentYear + 1,
+            $facility->planningYear,
+            $selectedCapacityYear - 1,
+            $selectedCapacityYear,
+            $selectedCapacityYear + 1,
+        ]));
+        $availableCapacityYears = array_values(array_filter(
+            $availableCapacityYears,
+            static fn (int $yr): bool => $yr >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $yr <= WorkspaceSnapshot::MAX_PLANNING_YEAR,
+        ));
+        sort($availableCapacityYears);
 
         $yearsToLoad = array_values(array_unique(array_merge(
-            [$facility->planningYear, (int) $today->format('Y')],
+            [$facility->planningYear, $currentYear, $selectedCapacityYear],
             $this->rangeExpander->resolveIsoYears($capacityFrom, $capacityTo),
         )));
         $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($query->facilityId, $yearsToLoad);
-        $primarySnapshot = $snapshotsByYear[$facility->planningYear] ?? null;
+        $primarySnapshot = $snapshotsByYear[$selectedCapacityYear] ?? $snapshotsByYear[$facility->planningYear] ?? null;
         $workspaceLoaded = $primarySnapshot !== null;
 
         /** @var array<string, string> $areaNamesById */
@@ -99,7 +146,9 @@ final readonly class LoadAbsenceRequestsHubHandler
 
         $ownSummary = null;
         $capacityCalendar = [];
+        $capacityMonths = [];
         $ownAbsenceRequests = [];
+        $ownSickLeaves = [];
         $ownTimeCorrectionRequests = [];
         $ownRemoteWorkAllowed = false;
         $hasPendingOwnRemoteWorkRequest = false;
@@ -113,6 +162,19 @@ final readonly class LoadAbsenceRequestsHubHandler
                 ? ($areaNamesById[$ownStaff->areaId->toString()] ?? null)
                 : null;
 
+            $ownRequestEntities = $this->absenceRequestRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId);
+            $ownSickEntities = $this->sickLeaveRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId);
+
+            $karenzDatesByYear = $this->workspaceSupport->collectUsedKarenzDatesByCalendarYear(
+                facilityId: $query->facilityId,
+                staffId: $linkedStaffId,
+                calendarYears: [$selectedCapacityYear],
+                preloadedSnapshotsByYear: $snapshotsByYear,
+            );
+            $karenzUsed = count($karenzDatesByYear[$selectedCapacityYear] ?? []);
+            $karenzMax = $facility->effectiveMaxKarenzDaysPerYear;
+            $karenzRemaining = max(0, $karenzMax - $karenzUsed);
+
             if ($ownStaff !== null && $primarySnapshot !== null) {
                 $balances = $this->workspaceSupport->calculateStaffBalances($facility, $primarySnapshot, $ownStaff);
                 $ownSummary = new OwnBalanceSummaryView(
@@ -124,6 +186,10 @@ final readonly class LoadAbsenceRequestsHubHandler
                     remainingRegenerationDays: $balances['remainingRegenerationDays'],
                     overtimeBalanceMinutes: $balances['overtimeBalanceMinutes'],
                     overtimeBalanceFormatted: $balances['overtimeBalanceFormatted'],
+                    karenzDaysUsed: $karenzUsed,
+                    karenzDaysMax: $karenzMax,
+                    karenzDaysRemaining: $karenzRemaining,
+                    karenzYear: $selectedCapacityYear,
                 );
             }
 
@@ -140,7 +206,7 @@ final readonly class LoadAbsenceRequestsHubHandler
                 $this->quotaRuleRepository->findByFacility($query->facilityId),
             );
 
-            $capacityCalendar = $this->quotaEvaluator->buildCapacityCalendar(
+            $rawCapacityDays = $this->quotaEvaluator->buildCapacityCalendar(
                 fromDateIso: $capacityFrom,
                 toDateIso: $capacityTo,
                 viewerAreaId: $ownStaff?->areaId,
@@ -149,9 +215,47 @@ final readonly class LoadAbsenceRequestsHubHandler
                 facilityDayNoticesByYearWeek: $notices,
             );
 
+            $ownDayOverlays = $this->buildOwnDayOverlays(
+                staffId: $linkedStaffId,
+                ownRequests: $ownRequestEntities,
+                ownSickLeaves: $ownSickEntities,
+                snapshotsByYear: $snapshotsByYear,
+                noticesByYearWeek: $notices,
+            );
+
+            foreach ($rawCapacityDays as $day) {
+                $overlay = $ownDayOverlays[$day->date] ?? null;
+                $capacityCalendar[] = $overlay !== null
+                    ? new CapacityCalendarDay(
+                        date: $day->date,
+                        dateLabel: $day->dateLabel,
+                        weekdayShort: $day->weekdayShort,
+                        status: $day->status,
+                        activeRuleName: $day->activeRuleName,
+                        areaFreeSlots: $day->areaFreeSlots,
+                        areaMaxAllowed: $day->areaMaxAllowed,
+                        facilityFreeSlots: $day->facilityFreeSlots,
+                        facilityMaxAllowed: $day->facilityMaxAllowed,
+                        availabilityLabel: $day->availabilityLabel,
+                        ownStatus: $overlay['status'],
+                        ownLabel: $overlay['label'],
+                        ownRequestId: $overlay['requestId'],
+                        ownSickRecordId: $overlay['sickRecordId'],
+                        canRequestCancellation: $overlay['canRequestCancellation'],
+                    )
+                    : $day;
+            }
+
+            $capacityMonths = $this->buildCapacityMonths($selectedCapacityYear, $todayIso, $capacityCalendar);
+
             $ownAbsenceRequests = array_map(
                 fn (AbsenceRequestEntity $entity): AbsenceRequestItemView => $this->mapAbsenceRequest($entity, $staffById, $areaNamesById),
-                $this->absenceRequestRepository->findByFacilityAndStaff($query->facilityId, $linkedStaffId),
+                $ownRequestEntities,
+            );
+
+            $ownSickLeaves = array_map(
+                fn (SickLeaveRecordEntity $entity): SickLeaveItemView => $this->mapSickLeave($entity, $staffById, $areaNamesById),
+                $ownSickEntities,
             );
 
             if ($facility->timeTrackingEnabled) {
@@ -173,6 +277,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         }
 
         $pendingAbsenceRequests = [];
+        $pendingCancellationRequests = [];
         $decidedAbsenceRequests = [];
         $pendingTimeCorrectionRequests = [];
         $decidedTimeCorrectionRequests = [];
@@ -181,6 +286,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         $quotaRules = [];
         $staffOptions = [];
         $recentSickLeaves = [];
+        $activeKarenzSickLeaves = [];
 
         if ($canManageRequests) {
             if ($primarySnapshot !== null) {
@@ -200,6 +306,8 @@ final readonly class LoadAbsenceRequestsHubHandler
                 $item = $this->mapAbsenceRequest($entity, $staffById, $areaNamesById);
                 if ($entity->getStatus() === AbsenceRequestStatus::Pending) {
                     $pendingAbsenceRequests[] = $item;
+                } elseif ($entity->getStatus() === AbsenceRequestStatus::CancellationRequested) {
+                    $pendingCancellationRequests[] = $item;
                 } else {
                     $decidedAbsenceRequests[] = $item;
                 }
@@ -229,6 +337,11 @@ final readonly class LoadAbsenceRequestsHubHandler
             $recentSickLeaves = array_map(
                 fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
                 $this->sickLeaveRepository->findRecentByFacility($query->facilityId),
+            );
+
+            $activeKarenzSickLeaves = array_map(
+                fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
+                $this->sickLeaveRepository->findActiveKarenzByFacility($query->facilityId),
             );
 
             if ($this->remoteWorkRequestRepository !== null) {
@@ -289,6 +402,13 @@ final readonly class LoadAbsenceRequestsHubHandler
             ownRemoteWorkRequests: $ownRemoteWorkRequests,
             pendingRemoteWorkRequests: $pendingRemoteWorkRequests,
             decidedRemoteWorkRequests: array_slice($decidedRemoteWorkRequests, 0, 25),
+            selectedCapacityYear: $selectedCapacityYear,
+            availableCapacityYears: $availableCapacityYears,
+            capacityMonths: $capacityMonths,
+            ownSickLeaves: $ownSickLeaves,
+            pendingCancellationRequests: $pendingCancellationRequests,
+            activeKarenzSickLeaves: $activeKarenzSickLeaves,
+            effectiveMaxKarenzDaysPerYear: $facility->effectiveMaxKarenzDaysPerYear,
         );
     }
 
@@ -325,38 +445,203 @@ final readonly class LoadAbsenceRequestsHubHandler
         return $allowed[0] ?? LoadAbsenceRequestsHubQuery::TAB_REQUESTS;
     }
 
-    /**
-     * @return array{0: string, 1: string, 2: ?string, 3: string}
-     */
-    private function resolveCapacityRange(\DateTimeImmutable $today, ?string $rawMonth): array
+    private function resolveCapacityYear(int $currentYear, ?int $requestedYear, ?string $rawMonth): int
     {
+        if (
+            $requestedYear !== null
+            && $requestedYear >= WorkspaceSnapshot::MIN_PLANNING_YEAR
+            && $requestedYear <= WorkspaceSnapshot::MAX_PLANNING_YEAR
+        ) {
+            return $requestedYear;
+        }
+
         $trimmed = $rawMonth !== null ? trim($rawMonth) : '';
         if (preg_match('/^(\d{4})-(\d{2})$/', $trimmed, $matches) === 1) {
             $year = (int) $matches[1];
-            $month = (int) $matches[2];
-            if ($year >= 2000 && $year <= 2100 && $month >= 1 && $month <= 12) {
-                $firstDay = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month), new \DateTimeZone('UTC'));
-                $lastDay = $firstDay->modify('last day of this month');
+            if ($year >= WorkspaceSnapshot::MIN_PLANNING_YEAR && $year <= WorkspaceSnapshot::MAX_PLANNING_YEAR) {
+                return $year;
+            }
+        }
 
-                return [
-                    $firstDay->format('Y-m-d'),
-                    $lastDay->format('Y-m-d'),
-                    sprintf('%04d-%02d', $year, $month),
-                    sprintf('%s - %s', $firstDay->format('d.m.Y'), $lastDay->format('d.m.Y')),
+        return $currentYear;
+    }
+
+    /**
+     * Builds own-only day markers for the logged-in employee (strict DSGVO: zero peer data!).
+     *
+     * @param list<AbsenceRequestEntity>                 $ownRequests
+     * @param list<SickLeaveRecordEntity>                $ownSickLeaves
+     * @param array<int, WorkspaceSnapshot>              $snapshotsByYear
+     * @param array<int, array<int, array<int, string>>> $noticesByYearWeek
+     *
+     * @return array<string, array{status: string, label: string, requestId: ?string, sickRecordId: ?string, canRequestCancellation: bool}>
+     */
+    private function buildOwnDayOverlays(
+        StaffId $staffId,
+        array $ownRequests,
+        array $ownSickLeaves,
+        array $snapshotsByYear,
+        array $noticesByYearWeek,
+    ): array {
+        /** @var array<string, array{status: string, label: string, requestId: ?string, sickRecordId: ?string, canRequestCancellation: bool}> $overlays */
+        $overlays = [];
+        $staffKey = $staffId->toString();
+
+        // 1) Existing schedule entries for the viewer themselves
+        foreach ($snapshotsByYear as $isoYear => $snapshot) {
+            $maxWeeks = IsoWeek::weeksInYear($isoYear);
+            foreach ($snapshot->weeks as $week) {
+                if ($week->weekNumber < 1 || $week->weekNumber > $maxWeeks) {
+                    continue;
+                }
+                $isoWeek = new IsoWeek($isoYear, $week->weekNumber);
+                $workdays = $isoWeek->workdays();
+                foreach ($week->employeeRows as $row) {
+                    if ($row->staffId->toString() !== $staffKey) {
+                        continue;
+                    }
+                    foreach ($row->days as $dayOfWeek => $dayEntry) {
+                        if ($dayOfWeek < 1 || $dayOfWeek > 5 || $dayEntry->dayNote === null) {
+                            continue;
+                        }
+                        $dateIso = $workdays[$dayOfWeek - 1]->format('Y-m-d');
+                        $counter = $this->absenceCatalog->annualCounterType($dayEntry->dayNote);
+                        if ($counter === AnnualCounterType::Karenztag) {
+                            $overlays[$dateIso] = ['status' => 'sick_ko', 'label' => 'KO', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            continue;
+                        }
+                        if ($counter === AnnualCounterType::KrankMitAttest) {
+                            $overlays[$dateIso] = ['status' => 'sick_ka', 'label' => 'KA', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            continue;
+                        }
+                        if ($counter === AnnualCounterType::Kindkrank) {
+                            $overlays[$dateIso] = ['status' => 'sick_kk', 'label' => 'KK', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            continue;
+                        }
+                        if ($counter === AnnualCounterType::Krank) {
+                            $overlays[$dateIso] = ['status' => 'sick_k', 'label' => 'K', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            continue;
+                        }
+                        $rolling = $this->absenceCatalog->rollingAccountType($dayEntry->dayNote);
+                        if ($rolling === RollingAccountType::Vacation) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'U', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                        } elseif ($rolling === RollingAccountType::Azv) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'AZV', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                        } elseif ($rolling === RollingAccountType::Regeneration) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'RT', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2) Viewer's own absence requests (Pending, Approved, CancellationRequested)
+        foreach ($ownRequests as $req) {
+            $status = $req->getStatus();
+            if (!in_array($status, [AbsenceRequestStatus::Pending, AbsenceRequestStatus::Approved, AbsenceRequestStatus::CancellationRequested], true)) {
+                continue;
+            }
+
+            $shortType = match ($req->getType()) {
+                AbsenceRequestType::Urlaub => 'U',
+                AbsenceRequestType::Azv => 'AZV',
+                AbsenceRequestType::Regenerationstag => 'RT',
+                AbsenceRequestType::OvertimeReductionDay,
+                AbsenceRequestType::OvertimeReductionHourly => 'MZ',
+            };
+
+            $ownStatus = match ($status) {
+                AbsenceRequestStatus::Pending => 'pending',
+                AbsenceRequestStatus::CancellationRequested => 'cancellation_requested',
+                AbsenceRequestStatus::Approved => 'approved',
+            };
+            $label = match ($status) {
+                AbsenceRequestStatus::Pending => $shortType.'?',
+                AbsenceRequestStatus::CancellationRequested => $shortType.' (R)',
+                AbsenceRequestStatus::Approved => $shortType,
+            };
+
+            $slots = $this->rangeExpander->expand($req->getStartDateIso(), $req->getEndDateIso(), $noticesByYearWeek);
+            foreach ($slots as $slot) {
+                $overlays[$slot->dateIso] = [
+                    'status' => $ownStatus,
+                    'label' => $label,
+                    'requestId' => $req->getId(),
+                    'sickRecordId' => null,
+                    'canRequestCancellation' => $status === AbsenceRequestStatus::Approved,
                 ];
             }
         }
 
-        $mondayOffset = ((int) $today->format('N')) - 1;
-        $start = $today->modify(sprintf('-%d days', $mondayOffset));
-        $end = $start->modify('+55 days'); // 8 full weeks
+        // 3) Viewer's own sick leaves (highest visual priority)
+        foreach ($ownSickLeaves as $sick) {
+            [$sickStatus, $sickLabel] = match ($sick->getSickLeaveType()) {
+                SickLeaveType::Karenztag => ['sick_ko', 'KO'],
+                SickLeaveType::KrankMitAttest => ['sick_ka', 'KA'],
+                SickLeaveType::Kindkrank => ['sick_kk', 'KK'],
+                SickLeaveType::Krank => ['sick_k', 'K'],
+            };
 
-        return [
-            $start->format('Y-m-d'),
-            $end->format('Y-m-d'),
-            null,
-            sprintf('Naechste 8 Wochen (%s - %s)', $start->format('d.m.Y'), $end->format('d.m.Y')),
-        ];
+            $slots = $this->rangeExpander->expand($sick->getStartDateIso(), $sick->getEndDateIso(), $noticesByYearWeek);
+            foreach ($slots as $slot) {
+                $overlays[$slot->dateIso] = [
+                    'status' => $sickStatus,
+                    'label' => $sickLabel,
+                    'requestId' => null,
+                    'sickRecordId' => $sick->getId(),
+                    'canRequestCancellation' => false,
+                ];
+            }
+        }
+
+        return $overlays;
+    }
+
+    /**
+     * @param list<CapacityCalendarDay> $capacityCalendar
+     *
+     * @return list<CapacityCalendarMonth>
+     */
+    private function buildCapacityMonths(int $year, string $todayIso, array $capacityCalendar): array
+    {
+        /** @var array<string, CapacityCalendarDay> $byDate */
+        $byDate = [];
+        foreach ($capacityCalendar as $day) {
+            $byDate[$day->date] = $day;
+        }
+
+        $utc = new \DateTimeZone('UTC');
+        $months = [];
+        for ($month = 1; $month <= 12; ++$month) {
+            $firstDay = new \DateTimeImmutable(sprintf('%04d-%02d-01', $year, $month), $utc);
+            $daysInMonth = (int) $firstDay->format('t');
+            $leadingEmptyDays = ((int) $firstDay->format('N')) - 1;
+
+            /** @var list<CapacityCalendarCell> $cells */
+            $cells = [];
+            for ($d = 1; $d <= $daysInMonth; ++$d) {
+                $date = new \DateTimeImmutable(sprintf('%04d-%02d-%02d', $year, $month, $d), $utc);
+                $isoDate = $date->format('Y-m-d');
+                $dayOfWeek = (int) $date->format('N');
+                $cells[] = [
+                    'dayOfMonth' => $d,
+                    'isoDate' => $isoDate,
+                    'dateGerman' => $date->format('d.m.Y'),
+                    'isWeekend' => $dayOfWeek >= 6,
+                    'isToday' => $isoDate === $todayIso,
+                    'day' => $byDate[$isoDate] ?? null,
+                ];
+            }
+
+            $months[] = [
+                'monthNumber' => $month,
+                'monthName' => self::MONTH_NAMES[$month],
+                'leadingEmptyDays' => $leadingEmptyDays,
+                'days' => $cells,
+            ];
+        }
+
+        return $months;
     }
 
     /**
@@ -393,6 +678,11 @@ final readonly class LoadAbsenceRequestsHubHandler
             decisionReason: $entity->getDecisionReason(),
             decidedAtLabel: $entity->getDecidedAt()?->format('d.m.Y H:i'),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
+            cancellationRequestedAtLabel: $entity->getCancellationRequestedAt()?->format('d.m.Y H:i'),
+            cancellationReason: $entity->getCancellationReason(),
+            cancellationDecidedByDisplayName: $entity->getCancellationDecidedByDisplayName(),
+            cancellationDecisionReason: $entity->getCancellationDecisionReason(),
+            cancellationDecidedAtLabel: $entity->getCancellationDecidedAt()?->format('d.m.Y H:i'),
         );
     }
 
@@ -450,6 +740,15 @@ final readonly class LoadAbsenceRequestsHubHandler
             dateRangeLabel: $dateRangeLabel,
             note: $entity->getNote(),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
+            staffId: $entity->getStaffIdString(),
+            startDateIso: $entity->getStartDateIso(),
+            endDateIso: $entity->getEndDateIso(),
+            source: $entity->getSource(),
+            isSelfService: $entity->isSelfService(),
+            isCertificateRequested: $entity->isCertificateRequested(),
+            certificateRequestedAtLabel: $entity->getCertificateRequestedAt()?->format('d.m.Y H:i'),
+            certificateRequestedByDisplayName: $entity->getCertificateRequestedByDisplayName(),
+            certificateRequestNote: $entity->getCertificateRequestNote(),
         );
     }
 

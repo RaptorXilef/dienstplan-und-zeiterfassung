@@ -65,6 +65,7 @@ final readonly class ProjectedDay
         public bool $isActiveDay = true,
         public ?string $inactiveReason = null,
         public int $plannedDailyTargetNetMinutes = 0,
+        public bool $isUnpunchedPastWorkday = false,
     ) {
     }
 }

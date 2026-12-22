@@ -19,6 +19,7 @@ final readonly class LoadAbsenceRequestsHubQuery
         public AuthenticatedActorInterface $actor,
         public ?string $requestedTab = null,
         public ?string $capacityMonth = null,
+        public ?int $capacityYear = null,
     ) {
     }
 }

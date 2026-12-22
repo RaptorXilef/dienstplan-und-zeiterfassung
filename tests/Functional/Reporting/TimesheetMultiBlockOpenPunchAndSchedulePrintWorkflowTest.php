@@ -663,7 +663,8 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         self::assertStringNotContainsString('Anwesend:', $rowDec10->text());
 
         $rowDec15 = $findRow($tsCrawler, '15.12.2026');
-        self::assertStringContainsString('Korr. (bestaetigt)', $rowDec15->text());
+        // Phase 16F: Confirmed retroactive edits no longer display "Korr. (bestaetigt)" on timesheets
+        self::assertStringNotContainsString('Korr. (bestaetigt)', $rowDec15->text());
         self::assertStringNotContainsString('Anwesend:', $rowDec15->text());
 
         $rowDec16 = $findRow($tsCrawler, '16.12.2026');

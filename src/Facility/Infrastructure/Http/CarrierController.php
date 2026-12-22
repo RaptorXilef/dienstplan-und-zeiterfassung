@@ -92,6 +92,9 @@ final class CarrierController extends AbstractController
             )
                 ? $request->request->getBoolean('allow_facility_schedule_email_scope_override', false)
                 : true;
+            $defaultMaxKarenzDays = $request->request->has('default_max_karenz_days_per_year')
+                ? $request->request->getInt('default_max_karenz_days_per_year', 3)
+                : 3;
 
             $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
@@ -101,6 +104,7 @@ final class CarrierController extends AbstractController
                 annualSummaryCutoffDate: $cutoffDate,
                 schedulePublishEmailScope: $schedulePublishEmailScope,
                 allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
+                defaultMaxKarenzDaysPerYear: $defaultMaxKarenzDays,
             ));
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
@@ -142,6 +146,9 @@ final class CarrierController extends AbstractController
                 ? $this->parseCarrierSchedulePublishEmailScope($request)
                 : null;
             $allowFacilityEmailScopeOverride = $request->request->getBoolean('allow_facility_schedule_email_scope_override', false);
+            $updateDefaultMaxKarenzDays = $request->request->has('default_max_karenz_days_present')
+                || $request->request->has('default_max_karenz_days_per_year');
+            $defaultMaxKarenzDays = $request->request->getInt('default_max_karenz_days_per_year', 3);
 
             $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
@@ -156,6 +163,8 @@ final class CarrierController extends AbstractController
                 updateSchedulePublishEmailPolicy: $updateSchedulePublishEmailPolicy,
                 schedulePublishEmailScope: $schedulePublishEmailScope,
                 allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
+                updateDefaultMaxKarenzDays: $updateDefaultMaxKarenzDays,
+                defaultMaxKarenzDaysPerYear: $defaultMaxKarenzDays,
             ));
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');

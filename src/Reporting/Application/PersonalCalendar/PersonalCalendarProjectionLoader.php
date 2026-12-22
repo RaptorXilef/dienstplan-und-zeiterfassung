@@ -190,6 +190,8 @@ final readonly class PersonalCalendarProjectionLoader
             publishedOnly: $publishedOnly,
             scheduleCodeCatalog: $scheduleCodeCatalog,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
+            timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
+            today: $today,
         );
 
         $employeeProjection = $projection->findEmployee($staffId);

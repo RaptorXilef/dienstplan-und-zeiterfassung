@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\AbsenceRequests\Infrastructure\Persistence\Repository;
 
 use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
+use App\AbsenceRequests\Domain\SickLeaveType;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -15,6 +17,47 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
     public function __construct(
         private EntityManagerInterface $entityManager,
     ) {
+    }
+
+    public function findById(string $id): ?SickLeaveRecordEntity
+    {
+        return $this->entityManager->find(SickLeaveRecordEntity::class, $id);
+    }
+
+    public function findByFacilityAndStaff(FacilityId $facilityId, StaffId $staffId): array
+    {
+        /** @var list<SickLeaveRecordEntity> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('s')
+            ->from(SickLeaveRecordEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.staffId = :staffId')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->orderBy('s.startDate', 'DESC')
+            ->addOrderBy('s.createdAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $records;
+    }
+
+    public function findActiveKarenzByFacility(FacilityId $facilityId): array
+    {
+        /** @var list<SickLeaveRecordEntity> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('s')
+            ->from(SickLeaveRecordEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.sickLeaveType = :karenzType')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('karenzType', SickLeaveType::Karenztag)
+            ->orderBy('s.startDate', 'DESC')
+            ->addOrderBy('s.createdAt', 'DESC')
+            ->getQuery()
+            ->getResult();
+
+        return $records;
     }
 
     public function findOverlappingRange(

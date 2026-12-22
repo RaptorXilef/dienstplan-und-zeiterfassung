@@ -15,6 +15,10 @@ final readonly class OwnBalanceSummaryView
         public float $remainingRegenerationDays,
         public int $overtimeBalanceMinutes,
         public string $overtimeBalanceFormatted,
+        public int $karenzDaysUsed = 0,
+        public int $karenzDaysMax = 3,
+        public int $karenzDaysRemaining = 3,
+        public int $karenzYear = 2026,
     ) {
     }
 }

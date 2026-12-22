@@ -33,6 +33,7 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             annualSummaryCutoffDate: $carrier->getAnnualSummaryCutoffDate(),
             schedulePublishEmailScope: $carrier->getSchedulePublishEmailScope(),
             allowFacilityScheduleEmailScopeOverride: $carrier->allowFacilityScheduleEmailScopeOverride(),
+            defaultMaxKarenzDaysPerYear: $carrier->getDefaultMaxKarenzDaysPerYear(),
         );
     }
 
@@ -48,6 +49,7 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 annualSummaryCutoffDate: $carrier->getAnnualSummaryCutoffDate(),
                 schedulePublishEmailScope: $carrier->getSchedulePublishEmailScope(),
                 allowFacilityScheduleEmailScopeOverride: $carrier->allowFacilityScheduleEmailScopeOverride(),
+                defaultMaxKarenzDaysPerYear: $carrier->getDefaultMaxKarenzDaysPerYear(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

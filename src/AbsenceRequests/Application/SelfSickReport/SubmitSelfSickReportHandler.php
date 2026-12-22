@@ -1,0 +1,193 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Application\SelfSickReport;
+
+use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
+use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
+use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
+use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
+use App\AbsenceRequests\Application\RecordSickLeave\RecordSickLeaveResult;
+use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
+use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
+use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
+use App\AbsenceRequests\Domain\SickLeaveType;
+use App\AbsenceRequests\Domain\WorkdayRangeExpander;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\IdGeneratorInterface;
+
+final readonly class SubmitSelfSickReportHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private SickLeaveRecordRepositoryInterface $sickLeaveRepository,
+        private WorkspaceAbsenceSupport $workspaceSupport,
+        private ClockInterface $clock,
+        private IdGeneratorInterface $idGenerator,
+        private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
+        private AbsenceScheduleApplier $scheduleApplier = new AbsenceScheduleApplier(),
+        private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+    ) {
+    }
+
+    public function handle(SubmitSelfSickReportCommand $command): RecordSickLeaveResult
+    {
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw new AbsenceRequestsNotFoundException('Einrichtung wurde nicht gefunden.');
+        }
+
+        if (!$this->accessPolicy->canSubmitOwn($command->actor, $facility)) {
+            throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Einreichen einer eigenen Krankmeldung.');
+        }
+
+        $linkedStaffId = $command->actor->getLinkedStaffId();
+        if ($linkedStaffId === null) {
+            throw new AbsenceRequestsAccessDeniedException('Ihrem Benutzerkonto ist kein Mitarbeiterdatensatz zugeordnet.');
+        }
+
+        if (!in_array($command->sickLeaveType, [SickLeaveType::KrankMitAttest, SickLeaveType::Kindkrank, SickLeaveType::Karenztag], true)) {
+            throw new AbsenceRequestsValidationException('Bitte waehlen Sie "Krank (Attest)" (KA), "Krank (Kind)" (KK) oder "Krank (Karenz)" (KO).');
+        }
+
+        try {
+            $startDate = WorkdayRangeExpander::parseIsoDate($command->startDateIso, 'Startdatum');
+            $endDate = WorkdayRangeExpander::parseIsoDate($command->endDateIso, 'Enddatum');
+            $isoYears = $this->rangeExpander->resolveIsoYears($command->startDateIso, $command->endDateIso);
+        } catch (\InvalidArgumentException $exception) {
+            throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+        }
+
+        $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($command->facilityId, $isoYears);
+        if ($snapshotsByYear === []) {
+            throw new AbsenceRequestsValidationException('Fuer das betroffene Planungsjahr ist derzeit kein Arbeitsbereich geladen.');
+        }
+
+        $staff = $this->workspaceSupport->findStaffMember($snapshotsByYear, $linkedStaffId);
+        if ($staff === null) {
+            throw new AbsenceRequestsNotFoundException('Ihr Mitarbeiterdatensatz wurde im Arbeitsbereich nicht gefunden.');
+        }
+
+        $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+
+        try {
+            $workdays = $this->rangeExpander->expand($command->startDateIso, $command->endDateIso, $noticesByYearWeek);
+        } catch (\InvalidArgumentException $exception) {
+            throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+        }
+
+        if ($workdays === []) {
+            throw new AbsenceRequestsValidationException('Der gewaehlte Zeitraum enthaelt keine Werktage (Mo-Fr ausserhalb von Feiertagen).');
+        }
+
+        if ($command->sickLeaveType === SickLeaveType::Karenztag) {
+            $maxKarenzDays = $facility->effectiveMaxKarenzDaysPerYear;
+            if ($maxKarenzDays <= 0) {
+                throw new AbsenceRequestsValidationException('Karenztage ohne Attest (KO) sind fuer diese Einrichtung deaktiviert (0 Tage/Jahr). Bitte waehlen Sie "Krank (Attest)" (KA).');
+            }
+
+            /** @var array<int, list<string>> $requestedByCalendarYear */
+            $requestedByCalendarYear = [];
+            foreach ($workdays as $slot) {
+                $calYear = (int) substr($slot->dateIso, 0, 4);
+                $requestedByCalendarYear[$calYear][] = $slot->dateIso;
+            }
+
+            $existingDatesByYear = $this->workspaceSupport->collectUsedKarenzDatesByCalendarYear(
+                facilityId: $command->facilityId,
+                staffId: $linkedStaffId,
+                calendarYears: array_keys($requestedByCalendarYear),
+                preloadedSnapshotsByYear: $snapshotsByYear,
+            );
+
+            foreach ($requestedByCalendarYear as $calYear => $requestedDates) {
+                $combined = $existingDatesByYear[$calYear] ?? [];
+                $alreadyUsedCount = count($combined);
+                foreach ($requestedDates as $dateIso) {
+                    $combined[$dateIso] = true;
+                }
+                if (count($combined) > $maxKarenzDays) {
+                    $remaining = max(0, $maxKarenzDays - $alreadyUsedCount);
+                    throw new AbsenceRequestsValidationException(sprintf('Das Karenztag-Limit fuer %d (%d von %d Tagen bereits genutzt, %d verbleibend) wuerde ueberschritten. Bitte waehlen Sie stattdessen "Krank (Attest)" (KA).', $calYear, $alreadyUsedCount, $maxKarenzDays, $remaining));
+                }
+            }
+        }
+
+        foreach ($snapshotsByYear as $snapshot) {
+            $updated = $this->scheduleApplier->applyFullDayAbsence(
+                snapshot: $snapshot,
+                staffId: $linkedStaffId,
+                workdays: $workdays,
+                canonicalDayNote: $command->sickLeaveType->value,
+            );
+
+            if ($updated !== $snapshot) {
+                $this->workspaceRepository->save($updated);
+            }
+        }
+
+        // Strict DSGVO: NEVER store a medical reason/note for self-service sick reports!
+        $record = new SickLeaveRecordEntity(
+            id: $this->idGenerator->generateUuidV7(),
+            facilityId: $command->facilityId,
+            staffId: $linkedStaffId,
+            sickLeaveType: $command->sickLeaveType,
+            startDate: $startDate,
+            endDate: $endDate,
+            recordedByUserId: $command->actor->getActorUserId(),
+            note: null,
+            createdAt: $this->clock->now(),
+            source: SickLeaveRecordEntity::SOURCE_SELF_SERVICE,
+        );
+        $this->sickLeaveRepository->save($record);
+
+        if ($this->notificationDispatcher !== null && $this->recipientLookup !== null) {
+            $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff->areaId);
+            $actorUserId = $command->actor->getActorUserId();
+            $dateRange = $startDate->format('Y-m-d') === $endDate->format('Y-m-d')
+                ? $startDate->format('d.m.Y')
+                : sprintf('%s - %s', $startDate->format('d.m.Y'), $endDate->format('d.m.Y'));
+            $typeLabel = match ($command->sickLeaveType) {
+                SickLeaveType::KrankMitAttest => 'Krank (Attest) [KA]',
+                SickLeaveType::Kindkrank => 'Krank (Kind) [KK]',
+                SickLeaveType::Karenztag => 'Krank (Karenz) [KO]',
+            };
+
+            foreach ($recipientIds as $recipientUserId) {
+                if ($recipientUserId->equals($actorUserId)) {
+                    continue;
+                }
+
+                $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $facility->id,
+                    type: NotificationType::SickReportSubmitted,
+                    title: sprintf('Krankmeldung eingegangen: %s (%s)', $staff->displayName, $dateRange),
+                    body: sprintf(
+                        '%s hat sich fuer %s krankgemeldet (%s). Der Dienstplan wurde automatisch aktualisiert.',
+                        $staff->displayName,
+                        $dateRange,
+                        $typeLabel,
+                    ),
+                    actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
+                ));
+            }
+        }
+
+        return new RecordSickLeaveResult(
+            affectedWorkdaysCount: count($workdays),
+            savedRecordId: $record->getId(),
+        );
+    }
+}

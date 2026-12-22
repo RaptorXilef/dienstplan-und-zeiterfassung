@@ -18,6 +18,9 @@ class CarrierEntity
     public const int DEFAULT_KIOSK_PIN_RETENTION_DAYS = 30;
     public const int MIN_KIOSK_PIN_RETENTION_DAYS = 1;
     public const int MAX_KIOSK_PIN_RETENTION_DAYS = 3650;
+    public const int DEFAULT_MAX_KARENZ_DAYS_PER_YEAR = 3;
+    public const int MIN_MAX_KARENZ_DAYS_PER_YEAR = 0;
+    public const int MAX_MAX_KARENZ_DAYS_PER_YEAR = 30;
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
@@ -47,6 +50,9 @@ class CarrierEntity
     #[ORM\Column(name: 'allow_facility_schedule_email_scope_override', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $allowFacilityScheduleEmailScopeOverride = true;
 
+    #[ORM\Column(name: 'default_max_karenz_days_per_year', type: Types::SMALLINT, options: ['default' => self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR])]
+    private int $defaultMaxKarenzDaysPerYear = self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR;
+
     #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $exportZipPasswordEncrypted = null;
 
@@ -66,6 +72,7 @@ class CarrierEntity
         ?AnnualCutoffDate $annualSummaryCutoffDate = null,
         ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
         bool $allowFacilityScheduleEmailScopeOverride = true,
+        int $defaultMaxKarenzDaysPerYear = self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -83,6 +90,8 @@ class CarrierEntity
             schedulePublishEmailScope: $schedulePublishEmailScope ?? SchedulePublishEmailScope::OwnOnly,
             allowFacilityScheduleEmailScopeOverride: $allowFacilityScheduleEmailScopeOverride,
             updateSchedulePublishEmailPolicy: true,
+            defaultMaxKarenzDaysPerYear: $defaultMaxKarenzDaysPerYear,
+            updateDefaultMaxKarenzDays: true,
         );
     }
 
@@ -148,6 +157,17 @@ class CarrierEntity
     public function allowFacilityScheduleEmailScopeOverride(): bool
     {
         return $this->allowFacilityScheduleEmailScopeOverride;
+    }
+
+    public function getDefaultMaxKarenzDaysPerYear(): int
+    {
+        return $this->defaultMaxKarenzDaysPerYear;
+    }
+
+    public function setDefaultMaxKarenzDaysPerYear(int $days, ?\DateTimeImmutable $now = null): void
+    {
+        $this->defaultMaxKarenzDaysPerYear = self::normalizeMaxKarenzDays($days);
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
     public function getExportZipPasswordEncrypted(): ?string
@@ -217,6 +237,8 @@ class CarrierEntity
         ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
         bool $allowFacilityScheduleEmailScopeOverride = true,
         bool $updateSchedulePublishEmailPolicy = false,
+        int $defaultMaxKarenzDaysPerYear = self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR,
+        bool $updateDefaultMaxKarenzDays = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -237,11 +259,23 @@ class CarrierEntity
             $this->schedulePublishEmailScope = $schedulePublishEmailScope ?? SchedulePublishEmailScope::OwnOnly;
             $this->allowFacilityScheduleEmailScopeOverride = $allowFacilityScheduleEmailScopeOverride;
         }
+        if ($updateDefaultMaxKarenzDays) {
+            $this->defaultMaxKarenzDaysPerYear = self::normalizeMaxKarenzDays($defaultMaxKarenzDaysPerYear);
+        }
 
         $this->name = $trimmed;
         $this->shortCode = $normalizedShortCode;
         $this->loginDomainSuffix = $normalizedSuffix;
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public static function normalizeMaxKarenzDays(int $days): int
+    {
+        if ($days < self::MIN_MAX_KARENZ_DAYS_PER_YEAR || $days > self::MAX_MAX_KARENZ_DAYS_PER_YEAR) {
+            throw new \InvalidArgumentException(sprintf('Die maximale Anzahl an Karenztagen pro Jahr muss zwischen %d und %d liegen.', self::MIN_MAX_KARENZ_DAYS_PER_YEAR, self::MAX_MAX_KARENZ_DAYS_PER_YEAR));
+        }
+
+        return $days;
     }
 
     public static function normalizeKioskPinRetentionDays(?int $days): ?int

@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\AbsenceRequests\Application\SelfSickReport;
+
+use App\AbsenceRequests\Application\AbsenceRequestsAccessDeniedException;
+use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
+use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
+use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
+use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
+use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
+use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
+use App\SharedKernel\Domain\ClockInterface;
+
+final readonly class RequestSickCertificateHandler
+{
+    public function __construct(
+        private FacilityDirectoryInterface $facilityDirectory,
+        private SickLeaveRecordRepositoryInterface $sickLeaveRepository,
+        private WorkspaceAbsenceSupport $workspaceSupport,
+        private ClockInterface $clock,
+        private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
+        private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+    ) {
+    }
+
+    public function handle(RequestSickCertificateCommand $command): SickLeaveRecordEntity
+    {
+        $facility = $this->facilityDirectory->findSummaryById($command->facilityId);
+        if ($facility === null) {
+            throw new AbsenceRequestsNotFoundException('Einrichtung wurde nicht gefunden.');
+        }
+
+        if (!$this->accessPolicy->canManageRequests($command->actor, $facility)) {
+            throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Anfordern eines aerztlichen Attests.');
+        }
+
+        $record = $this->sickLeaveRepository->findById($command->sickRecordId);
+        if ($record === null || !$record->getFacilityId()->equals($command->facilityId)) {
+            throw new AbsenceRequestsNotFoundException('Krankmeldung wurde nicht gefunden.');
+        }
+
+        try {
+            $record->requireCertificate(
+                requestedByUserId: $command->actor->getActorUserId(),
+                requestedByDisplayName: $command->actor->getDisplayName(),
+                requestedAt: $this->clock->now(),
+                note: $command->note,
+            );
+        } catch (\InvalidArgumentException $exception) {
+            throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
+        }
+
+        $this->workspaceSupport->convertKarenzToCertificateInWorkspace($record);
+        $this->sickLeaveRepository->save($record);
+
+        if ($this->notificationDispatcher !== null) {
+            $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $record->getStaffId());
+            if ($recipientUserId !== null) {
+                $dateRange = $record->getStartDateIso() === $record->getEndDateIso()
+                    ? $record->getStartDate()->format('d.m.Y')
+                    : sprintf('%s - %s', $record->getStartDate()->format('d.m.Y'), $record->getEndDate()->format('d.m.Y'));
+                $trimmedNote = $record->getCertificateRequestNote();
+                $noteSuffix = $trimmedNote !== null ? sprintf(' Hinweis: %s', $trimmedNote) : '';
+
+                $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $facility->id,
+                    type: NotificationType::SickCertificateRequested,
+                    title: sprintf('Aerztliches Attest (AU) angefordert (%s)', $dateRange),
+                    body: sprintf(
+                        '%s bittet fuer Ihre Krankmeldung vom %s um ein aerztliches Attest (AU). Der Eintrag wurde im Dienstplan von KO auf KA (Krank mit Attest) umgestellt; Ihr Karenztag-Kontingent wurde wieder freigegeben.%s',
+                        $command->actor->getDisplayName(),
+                        $dateRange,
+                        $noteSuffix,
+                    ),
+                    actionUrl: sprintf('/facilities/%s/requests', $facility->id->toString()),
+                ));
+            }
+        }
+
+        return $record;
+    }
+}

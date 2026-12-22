@@ -156,6 +156,17 @@ final readonly class BuildEmployeeTimesheetHandler
         $publishedOnly = $query->actor->highestRole() === UserRole::Mitarbeiter;
         $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
         $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog);
+        $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
+            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today)
+            : [];
+        /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
+        $openPastPunchDatesByStaff = [];
+        foreach ($openByFacility as $staffIdKey => $openDatesMap) {
+            foreach ($openDatesMap as $openIsoDate => $_openSummary) {
+                $openPastPunchDatesByStaff[$staffIdKey][$openIsoDate] = true;
+            }
+        }
+
         $projection = $this->projectionService->projectPeriod(
             period: $period,
             primarySnapshot: $snapshot,
@@ -165,6 +176,9 @@ final readonly class BuildEmployeeTimesheetHandler
             publishedOnly: $publishedOnly,
             scheduleCodeCatalog: $scheduleCodeCatalog,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
+            timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
+            today: $today,
+            openPastPunchDatesByStaff: $openPastPunchDatesByStaff,
         );
 
         $employee = $projection->findEmployee($query->staffId);
@@ -183,11 +197,7 @@ final readonly class BuildEmployeeTimesheetHandler
             }
         }
 
-        $openPastPunchesByDate = [];
-        if ($useTrackedTime && $this->trackedWorkTimeProvider !== null) {
-            $openByFacility = $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today);
-            $openPastPunchesByDate = $openByFacility[$employee->staff->id->toString()] ?? [];
-        }
+        $openPastPunchesByDate = $openByFacility[$employee->staff->id->toString()] ?? [];
 
         return $this->buildEmployeeView(
             facility: $facility,
@@ -335,9 +345,10 @@ final readonly class BuildEmployeeTimesheetHandler
 
             $isActiveDay = $projected !== null ? $projected->isActiveDay : true;
             $inactiveReason = $projected?->inactiveReason;
+            $isUnpunchedPastWorkday = $openPastPunch === null && $projected !== null && $projected->isUnpunchedPastWorkday;
             $rowTint = $openPastPunch !== null
                 ? 'open_punch'
-                : $this->resolveRowTint($projected, $isActiveDay, $activeCatalog);
+                : ($isUnpunchedPastWorkday ? 'unpunched' : $this->resolveRowTint($projected, $isActiveDay, $activeCatalog));
             $hasWeekendActivity = $isActiveDay
                 && (
                     $dayCreditMinutes !== 0
@@ -543,6 +554,7 @@ final readonly class BuildEmployeeTimesheetHandler
                 dayCredits: $dayCredits,
                 hasOpenPastPunch: $openPastPunch !== null,
                 openPastPunchStartLabel: $openPastPunch?->openBlockStartFormatted,
+                isUnpunchedPastWorkday: $isUnpunchedPastWorkday,
             );
         }
 
@@ -764,12 +776,12 @@ final readonly class BuildEmployeeTimesheetHandler
                 ++$remarkLines;
             }
             if (
-                $day->wasRetroactivelyEdited
-                || in_array(
+                in_array(
                     $day->trackedConfirmationStatus,
-                    ['pending_employee_confirmation', 'disputed_by_employee', 'confirmed_by_employee'],
+                    ['pending_employee_confirmation', 'disputed_by_employee'],
                     true,
                 )
+                || ($day->wasRetroactivelyEdited && $day->trackedConfirmationStatus !== 'confirmed_by_employee')
             ) {
                 ++$remarkLines;
             }

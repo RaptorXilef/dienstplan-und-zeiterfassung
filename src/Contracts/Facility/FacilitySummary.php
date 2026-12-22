@@ -61,6 +61,10 @@ final readonly class FacilitySummary
         public array $facilityScheduleCodes = [],
         public bool $hasFacilityExportPassword = false,
         public bool $hasCarrierExportPassword = false,
+        public ?\DateTimeImmutable $timeTrackingEnabledFrom = null,
+        public int $effectiveMaxKarenzDaysPerYear = 3,
+        public ?int $carrierDefaultMaxKarenzDaysPerYear = null,
+        public bool $isMaxKarenzDaysOverridden = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

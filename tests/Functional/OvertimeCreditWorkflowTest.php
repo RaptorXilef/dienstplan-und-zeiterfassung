@@ -69,6 +69,8 @@ final class OvertimeCreditWorkflowTest extends DatabaseWebTestCase
             defaultViewDetailLevel: 4,
             timeTrackingEnabled: true,
             overtimeCalculationSource: OvertimeCalculationSource::Schedule,
+            timeTrackingEnabledFrom: new \DateTimeImmutable('2026-07-01'),
+            updateTimeTrackingEnabledFrom: true,
         ));
 
         /** @var CreateAreaHandler $areaHandler */

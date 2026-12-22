@@ -84,6 +84,10 @@ final readonly class UpdateFacilitySettingsHandler
             updateAnnualSummaryCutoff: $command->updateAnnualSummaryCutoff,
             schedulePublishEmailScopeOverride: $command->schedulePublishEmailScopeOverride,
             updateSchedulePublishEmailScopeOverride: $command->updateSchedulePublishEmailScopeOverride,
+            timeTrackingEnabledFrom: $command->timeTrackingEnabledFrom,
+            updateTimeTrackingEnabledFrom: $command->updateTimeTrackingEnabledFrom,
+            maxKarenzDaysPerYearOverride: $command->maxKarenzDaysPerYearOverride,
+            updateMaxKarenzDaysPerYearOverride: $command->updateMaxKarenzDaysPerYearOverride,
         );
 
         if ($command->updateCarrier) {

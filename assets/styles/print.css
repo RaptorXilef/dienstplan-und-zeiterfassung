@@ -185,6 +185,10 @@
     background-color: var(--status-warning-bg);
   }
 
+  .timesheet-row-unpunched {
+    background-color: color-mix(in srgb, var(--status-warning-bg) 55%, var(--surface-card));
+  }
+
   .open-punch-banner {
     border-left: 3px solid var(--status-warning);
   }
@@ -309,6 +313,44 @@
     font-size: 0.82rem;
     background-color: var(--surface-card);
     color: var(--text-primary);
+  }
+
+  .timesheet-remark-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+
+    & .timesheet-remark-input,
+    & input[type="text"] {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin-top: 0;
+    }
+  }
+
+  .timesheet-remark-clear {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    padding: 0 0.35rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-subtle);
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--status-danger-bg);
+      border-color: var(--status-danger-border);
+      color: var(--status-danger-text);
+    }
   }
 
   .report-remarks-actions {
@@ -526,7 +568,9 @@
     break-inside: avoid;
   }
 
-  .timesheet-remark-input {
+  .timesheet-remark-input,
+  .timesheet-remark-input-wrap,
+  .timesheet-remark-clear {
     display: none;
   }
 

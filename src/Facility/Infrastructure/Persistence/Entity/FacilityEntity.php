@@ -58,6 +58,9 @@ class FacilityEntity
     public const int MIN_KIOSK_CODE_LENGTH = 3;
     public const int MAX_KIOSK_CODE_LENGTH = 40;
     public const string KIOSK_CODE_PATTERN = '/^[a-z0-9-]+$/';
+    public const int DEFAULT_MAX_KARENZ_DAYS_PER_YEAR = 3;
+    public const int MIN_MAX_KARENZ_DAYS_PER_YEAR = 0;
+    public const int MAX_MAX_KARENZ_DAYS_PER_YEAR = 30;
 
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
@@ -98,6 +101,9 @@ class FacilityEntity
 
     #[ORM\Column(name: 'time_tracking_enabled', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $timeTrackingEnabled = false;
+
+    #[ORM\Column(name: 'time_tracking_enabled_from', type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $timeTrackingEnabledFrom = null;
 
     #[ORM\Column(name: 'overtime_calculation_source', type: Types::STRING, length: 32, enumType: OvertimeCalculationSource::class, options: ['default' => 'tracked_time'])]
     private OvertimeCalculationSource $overtimeCalculationSource = OvertimeCalculationSource::TrackedTime;
@@ -140,6 +146,9 @@ class FacilityEntity
 
     #[ORM\Column(name: 'schedule_publish_email_scope_override', type: Types::STRING, length: 32, nullable: true, enumType: SchedulePublishEmailScope::class)]
     private ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null;
+
+    #[ORM\Column(name: 'max_karenz_days_per_year_override', type: Types::SMALLINT, nullable: true)]
+    private ?int $maxKarenzDaysPerYearOverride = null;
 
     #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $exportZipPasswordEncrypted = null;
@@ -445,6 +454,17 @@ class FacilityEntity
         return $this->timeTrackingEnabled;
     }
 
+    public function getTimeTrackingEnabledFrom(): ?\DateTimeImmutable
+    {
+        return $this->timeTrackingEnabledFrom;
+    }
+
+    public function setTimeTrackingEnabledFrom(?\DateTimeImmutable $date, ?\DateTimeImmutable $now = null): void
+    {
+        $this->timeTrackingEnabledFrom = $date?->setTime(0, 0, 0);
+        $this->touch($now);
+    }
+
     public function getOvertimeCalculationSource(): OvertimeCalculationSource
     {
         return $this->overtimeCalculationSource;
@@ -538,6 +558,30 @@ class FacilityEntity
         $this->touch($now);
     }
 
+    public function getMaxKarenzDaysPerYearOverride(): ?int
+    {
+        return $this->maxKarenzDaysPerYearOverride;
+    }
+
+    public function setMaxKarenzDaysPerYearOverride(?int $days, ?\DateTimeImmutable $now = null): void
+    {
+        $this->maxKarenzDaysPerYearOverride = self::normalizeMaxKarenzDaysOverride($days);
+        $this->touch($now);
+    }
+
+    public static function normalizeMaxKarenzDaysOverride(?int $days): ?int
+    {
+        if ($days === null) {
+            return null;
+        }
+
+        if ($days < self::MIN_MAX_KARENZ_DAYS_PER_YEAR || $days > self::MAX_MAX_KARENZ_DAYS_PER_YEAR) {
+            throw new \InvalidArgumentException(sprintf('Die maximale Anzahl an Karenztagen pro Jahr muss zwischen %d und %d liegen.', self::MIN_MAX_KARENZ_DAYS_PER_YEAR, self::MAX_MAX_KARENZ_DAYS_PER_YEAR));
+        }
+
+        return $days;
+    }
+
     public function resolveEffectiveSchedulePublishEmailScope(?CarrierEntity $carrier): SchedulePublishEmailScope
     {
         return SchedulePublishEmailScope::resolveEffectiveSchedulePublishEmailScope(
@@ -627,6 +671,10 @@ class FacilityEntity
         bool $updateAnnualSummaryCutoff = false,
         ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null,
         bool $updateSchedulePublishEmailScopeOverride = false,
+        ?\DateTimeImmutable $timeTrackingEnabledFrom = null,
+        bool $updateTimeTrackingEnabledFrom = false,
+        ?int $maxKarenzDaysPerYearOverride = null,
+        bool $updateMaxKarenzDaysPerYearOverride = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -718,6 +766,12 @@ class FacilityEntity
         }
         if ($updateSchedulePublishEmailScopeOverride) {
             $this->schedulePublishEmailScopeOverride = $schedulePublishEmailScopeOverride;
+        }
+        if ($updateTimeTrackingEnabledFrom) {
+            $this->timeTrackingEnabledFrom = $timeTrackingEnabledFrom?->setTime(0, 0, 0);
+        }
+        if ($updateMaxKarenzDaysPerYearOverride) {
+            $this->maxKarenzDaysPerYearOverride = self::normalizeMaxKarenzDaysOverride($maxKarenzDaysPerYearOverride);
         }
 
         if ($keywordColorGroups !== null) {

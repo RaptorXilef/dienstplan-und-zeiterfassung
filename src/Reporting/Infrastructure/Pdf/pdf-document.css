@@ -237,6 +237,10 @@ p {
   background-color: #fef3c7;
 }
 
+.pdf-row-unpunched td {
+  background-color: #fffbeb;
+}
+
 .pdf-row-future td {
   color: #64748b;
 }

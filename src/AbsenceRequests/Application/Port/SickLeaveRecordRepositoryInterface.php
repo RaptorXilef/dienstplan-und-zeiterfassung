@@ -6,9 +6,22 @@ namespace App\AbsenceRequests\Application\Port;
 
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\SharedKernel\Domain\FacilityId;
+use App\SharedKernel\Domain\StaffId;
 
 interface SickLeaveRecordRepositoryInterface
 {
+    public function findById(string $id): ?SickLeaveRecordEntity;
+
+    /**
+     * @return list<SickLeaveRecordEntity>
+     */
+    public function findByFacilityAndStaff(FacilityId $facilityId, StaffId $staffId): array;
+
+    /**
+     * @return list<SickLeaveRecordEntity>
+     */
+    public function findActiveKarenzByFacility(FacilityId $facilityId): array;
+
     /**
      * @return list<SickLeaveRecordEntity>
      */

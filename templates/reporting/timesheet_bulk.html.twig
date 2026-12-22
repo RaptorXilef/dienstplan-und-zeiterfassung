@@ -170,6 +170,8 @@
                                             {% set rowClass = '' %}
                                             {% if day.hasOpenPastPunch or day.rowTint == 'open_punch' %}
                                                 {% set rowClass = 'timesheet-row-open-punch' %}
+                                            {% elseif day.isUnpunchedPastWorkday or day.rowTint == 'unpunched' %}
+                                                {% set rowClass = 'timesheet-row-unpunched' %}
                                             {% elseif not day.isActiveDay or day.rowTint == 'inactive' %}
                                                 {% set rowClass = 'timesheet-row-inactive' %}
                                             {% elseif day.rowTint == 'sick' %}
@@ -212,7 +214,9 @@
                                                         {% set workItems = workItems|merge([{label: day.openPastPunchStartLabel ~ '-? (offen)', isRemote: false, isOpen: true}]) %}
                                                     {% endif %}
                                                     <td class="col-ts-work">
-                                                        {% if workItems is empty %}
+                                                        {% if day.isUnpunchedPastWorkday %}
+                                                            <span class="badge badge-warning">Nicht gestempelt</span>
+                                                        {% elseif workItems is empty %}
                                                             <span class="text-muted">-</span>
                                                         {% elseif workItems|length >= 3 %}
                                                             {% for pairRow in workItems|batch(2) %}
@@ -297,9 +301,7 @@
                                                             <div class="report-subvalue"><span class="badge badge-warning">Korrektur unbestaetigt</span></div>
                                                         {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
                                                             <div class="report-subvalue"><span class="badge badge-danger-soft">Korr. (Rueckfrage)</span></div>
-                                                        {% elseif day.trackedConfirmationStatus == 'confirmed_by_employee' %}
-                                                            <div class="report-subvalue"><span class="badge badge-success-soft">Korr. (bestaetigt)</span></div>
-                                                        {% elseif day.wasRetroactivelyEdited %}
+                                                        {% elseif day.wasRetroactivelyEdited and day.trackedConfirmationStatus != 'confirmed_by_employee' %}
                                                             <div class="report-subvalue"><span class="badge badge-muted">Korr.</span></div>
                                                         {% endif %}
                                                     </td>

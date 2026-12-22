@@ -23,6 +23,8 @@ final readonly class RenameCarrierCommand
         public bool $updateSchedulePublishEmailPolicy = false,
         public ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
         public bool $allowFacilityScheduleEmailScopeOverride = true,
+        public bool $updateDefaultMaxKarenzDays = false,
+        public int $defaultMaxKarenzDaysPerYear = 3,
     ) {
     }
 }

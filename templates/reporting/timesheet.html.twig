@@ -161,6 +161,8 @@
                                 {% set rowClass = '' %}
                                 {% if day.hasOpenPastPunch or day.rowTint == 'open_punch' %}
                                     {% set rowClass = 'timesheet-row-open-punch' %}
+                                {% elseif day.isUnpunchedPastWorkday or day.rowTint == 'unpunched' %}
+                                    {% set rowClass = 'timesheet-row-unpunched' %}
                                 {% elseif not day.isActiveDay or day.rowTint == 'inactive' %}
                                     {% set rowClass = 'timesheet-row-inactive' %}
                                 {% elseif day.rowTint == 'sick' %}
@@ -203,7 +205,9 @@
                                             {% set workItems = workItems|merge([{label: day.openPastPunchStartLabel ~ '-? (offen)', isRemote: false, isOpen: true}]) %}
                                         {% endif %}
                                         <td class="col-ts-work">
-                                            {% if workItems is empty %}
+                                            {% if day.isUnpunchedPastWorkday %}
+                                                <span class="badge badge-warning">Nicht gestempelt</span>
+                                            {% elseif workItems is empty %}
                                                 <span class="text-muted">-</span>
                                             {% elseif workItems|length >= 3 %}
                                                 {% for pairRow in workItems|batch(2) %}
@@ -259,6 +263,14 @@
                                                         <a class="report-link no-print" href="{{ path('app_time_tracking_overview', {facilityId: timesheet.facilityId, month: '%04d-%02d'|format(timesheet.year, timesheet.month)}) }}">Korrigieren</a>
                                                     {% endif %}
                                                 </div>
+                                            {% elseif day.isUnpunchedPastWorkday %}
+                                                <div class="report-subvalue no-print">
+                                                    {% if timesheet.isOwnTimesheet %}
+                                                        <a class="report-link" href="{{ path('app_absence_requests_hub', {facilityId: timesheet.facilityId, tab: 'requests', date: day.isoDate, _fragment: 'time-correction-form'}) }}">Korrektur beantragen</a>
+                                                    {% elseif timesheet.canEditRemarks %}
+                                                        <a class="report-link" href="{{ path('app_time_tracking_overview', {facilityId: timesheet.facilityId, month: '%04d-%02d'|format(timesheet.year, timesheet.month)}) }}">Korrigieren</a>
+                                                    {% endif %}
+                                                </div>
                                             {% endif %}
                                             {% if day.manualCorrectionFormatted is not null %}
                                                 <div class="report-subvalue">Korr: {{ day.manualCorrectionFormatted }}</div>
@@ -293,9 +305,7 @@
                                                 <div class="report-subvalue"><span class="badge badge-warning">Korrektur unbestaetigt</span></div>
                                             {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
                                                 <div class="report-subvalue"><span class="badge badge-danger-soft">Korr. (Rueckfrage)</span></div>
-                                            {% elseif day.trackedConfirmationStatus == 'confirmed_by_employee' %}
-                                                <div class="report-subvalue"><span class="badge badge-success-soft">Korr. (bestaetigt)</span></div>
-                                            {% elseif day.wasRetroactivelyEdited %}
+                                            {% elseif day.wasRetroactivelyEdited and day.trackedConfirmationStatus != 'confirmed_by_employee' %}
                                                 <div class="report-subvalue"><span class="badge badge-muted">Korr.</span></div>
                                             {% endif %}
                                             {% if timesheet.canEditRemarks %}
@@ -311,15 +321,25 @@
                                                 >
                                             {% elseif day.canEditEmployeeRemarks %}
                                                 <label class="sr-only" for="employee-remark-{{ day.isoDate }}">Eigene Bemerkung fuer {{ day.dateLabel }}</label>
-                                                <input
-                                                    id="employee-remark-{{ day.isoDate }}"
-                                                    class="timesheet-remark-input no-print"
-                                                    type="text"
-                                                    name="employee_remarks[{{ day.isoDate }}]"
-                                                    maxlength="300"
-                                                    value="{{ day.employeeNote ?? '' }}"
-                                                    placeholder="Eigene Bemerkung eintragen..."
-                                                >
+                                                <div class="timesheet-remark-input-wrap no-print">
+                                                    <input
+                                                        id="employee-remark-{{ day.isoDate }}"
+                                                        class="timesheet-remark-input"
+                                                        type="text"
+                                                        name="employee_remarks[{{ day.isoDate }}]"
+                                                        maxlength="300"
+                                                        value="{{ day.employeeNote ?? '' }}"
+                                                        placeholder="Eigene Bemerkung eintragen..."
+                                                    >
+                                                    <button
+                                                        type="button"
+                                                        class="timesheet-remark-clear"
+                                                        data-clear-remark="employee-remark-{{ day.isoDate }}"
+                                                        aria-label="Eigene Bemerkung fuer {{ day.dateLabel }} leeren"
+                                                        title="Bemerkung leeren"
+                                                        {% if not day.employeeNote %}hidden{% endif %}
+                                                    >&times;</button>
+                                                </div>
                                             {% endif %}
                                         </td>
                                     {% endif %}
@@ -383,14 +403,24 @@
                                 {% if day.isActiveDay and (not day.isWeekend or day.hasEntry) %}
                                     <div class="form-row">
                                         <label for="own-remark-{{ day.isoDate }}">{{ day.dateLabel }} ({{ day.weekdayShort }})</label>
-                                        <input
-                                            id="own-remark-{{ day.isoDate }}"
-                                            type="text"
-                                            name="employee_remarks[{{ day.isoDate }}]"
-                                            maxlength="300"
-                                            value="{{ day.employeeNote ?? '' }}"
-                                            placeholder="Eigene Bemerkung..."
-                                        >
+                                        <div class="timesheet-remark-input-wrap">
+                                            <input
+                                                id="own-remark-{{ day.isoDate }}"
+                                                type="text"
+                                                name="employee_remarks[{{ day.isoDate }}]"
+                                                maxlength="300"
+                                                value="{{ day.employeeNote ?? '' }}"
+                                                placeholder="Eigene Bemerkung..."
+                                            >
+                                            <button
+                                                type="button"
+                                                class="timesheet-remark-clear"
+                                                data-clear-remark="own-remark-{{ day.isoDate }}"
+                                                aria-label="Eigene Bemerkung fuer {{ day.dateLabel }} leeren"
+                                                title="Bemerkung leeren"
+                                                {% if not day.employeeNote %}hidden{% endif %}
+                                            >&times;</button>
+                                        </div>
                                     </div>
                                 {% endif %}
                             {% endfor %}

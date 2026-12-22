@@ -69,6 +69,11 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
                 'decided_by_display_name' => $entity->getDecidedByDisplayName(),
                 'decision_reason' => $entity->getDecisionReason(),
                 'decided_at' => $entity->getDecidedAt()?->format(\DateTimeInterface::ATOM),
+                'cancellation_requested_at' => $entity->getCancellationRequestedAt()?->format(\DateTimeInterface::ATOM),
+                'cancellation_reason' => $entity->getCancellationReason(),
+                'cancellation_decided_by_display_name' => $entity->getCancellationDecidedByDisplayName(),
+                'cancellation_decision_reason' => $entity->getCancellationDecisionReason(),
+                'cancellation_decided_at' => $entity->getCancellationDecidedAt()?->format(\DateTimeInterface::ATOM),
                 'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
             ];
         }
@@ -103,6 +108,10 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
                 'start_date' => $entity->getStartDateIso(),
                 'end_date' => $entity->getEndDateIso(),
                 'note' => $entity->getNote(),
+                'source' => $entity->getSource(),
+                'certificate_requested_at' => $entity->getCertificateRequestedAt()?->format(\DateTimeInterface::ATOM),
+                'certificate_requested_by_display_name' => $entity->getCertificateRequestedByDisplayName(),
+                'certificate_request_note' => $entity->getCertificateRequestNote(),
                 'created_at' => $entity->getCreatedAt()->format(\DateTimeInterface::ATOM),
             ];
         }

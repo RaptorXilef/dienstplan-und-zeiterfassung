@@ -17,6 +17,7 @@ final readonly class CreateCarrierCommand
         public ?AnnualCutoffDate $annualSummaryCutoffDate = null,
         public ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
         public bool $allowFacilityScheduleEmailScopeOverride = true,
+        public int $defaultMaxKarenzDaysPerYear = 3,
     ) {
     }
 }

@@ -83,6 +83,26 @@ class AbsenceRequestEntity
     #[ORM\Column(name: 'decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $decidedAt = null;
 
+    #[ORM\Column(name: 'cancellation_requested_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $cancellationRequestedAt = null;
+
+    #[ORM\Column(name: 'cancellation_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $cancellationReason = null;
+
+    #[ORM\Column(name: 'cancellation_decided_by_user_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $cancellationDecidedByUserId = null;
+
+    #[ORM\Column(name: 'cancellation_decided_by_display_name', type: Types::STRING, length: 160, nullable: true)]
+    private ?string $cancellationDecidedByDisplayName = null;
+
+    #[ORM\Column(name: 'cancellation_decision_reason', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $cancellationDecisionReason = null;
+
+    #[ORM\Column(name: 'cancellation_decided_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $cancellationDecidedAt = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -192,6 +212,62 @@ class AbsenceRequestEntity
 
         $this->status = AbsenceRequestStatus::Cancelled;
         $this->decidedAt = $cancelledAt;
+    }
+
+    public function requestCancellation(\DateTimeImmutable $requestedAt, ?string $reason = null): void
+    {
+        if ($this->status === AbsenceRequestStatus::CancellationRequested) {
+            throw new \InvalidArgumentException('Fuer diese genehmigte Abwesenheit liegt bereits ein offener Ruecknahme-Antrag vor.');
+        }
+
+        if ($this->status !== AbsenceRequestStatus::Approved) {
+            throw new \InvalidArgumentException('Nur genehmigte Abwesenheiten koennen zur Ruecknahme angefragt werden.');
+        }
+
+        $this->status = AbsenceRequestStatus::CancellationRequested;
+        $this->cancellationRequestedAt = $requestedAt;
+        $trimmedReason = $reason !== null ? trim($reason) : '';
+        $this->cancellationReason = $trimmedReason !== '' ? $trimmedReason : null;
+        $this->cancellationDecidedByUserId = null;
+        $this->cancellationDecidedByDisplayName = null;
+        $this->cancellationDecisionReason = null;
+        $this->cancellationDecidedAt = null;
+    }
+
+    public function approveCancellation(
+        UserId $decidedByUserId,
+        string $decidedByDisplayName,
+        \DateTimeImmutable $decidedAt,
+        ?string $decisionReason = null,
+    ): void {
+        if ($this->status !== AbsenceRequestStatus::CancellationRequested) {
+            throw new \InvalidArgumentException('Es liegt kein offener Ruecknahme-Antrag fuer diese Abwesenheit vor.');
+        }
+
+        $this->status = AbsenceRequestStatus::Cancelled;
+        $this->cancellationDecidedByUserId = $decidedByUserId->toString();
+        $this->cancellationDecidedByDisplayName = trim($decidedByDisplayName);
+        $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
+        $this->cancellationDecisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        $this->cancellationDecidedAt = $decidedAt;
+    }
+
+    public function rejectCancellation(
+        UserId $decidedByUserId,
+        string $decidedByDisplayName,
+        \DateTimeImmutable $decidedAt,
+        ?string $decisionReason = null,
+    ): void {
+        if ($this->status !== AbsenceRequestStatus::CancellationRequested) {
+            throw new \InvalidArgumentException('Es liegt kein offener Ruecknahme-Antrag fuer diese Abwesenheit vor.');
+        }
+
+        $this->status = AbsenceRequestStatus::Approved;
+        $this->cancellationDecidedByUserId = $decidedByUserId->toString();
+        $this->cancellationDecidedByDisplayName = trim($decidedByDisplayName);
+        $trimmedReason = $decisionReason !== null ? trim($decisionReason) : '';
+        $this->cancellationDecisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        $this->cancellationDecidedAt = $decidedAt;
     }
 
     public function getId(): string
@@ -329,6 +405,36 @@ class AbsenceRequestEntity
     public function getDecidedAt(): ?\DateTimeImmutable
     {
         return $this->decidedAt;
+    }
+
+    public function getCancellationRequestedAt(): ?\DateTimeImmutable
+    {
+        return $this->cancellationRequestedAt;
+    }
+
+    public function getCancellationReason(): ?string
+    {
+        return $this->cancellationReason;
+    }
+
+    public function getCancellationDecidedByUserId(): ?UserId
+    {
+        return $this->cancellationDecidedByUserId !== null ? UserId::fromString($this->cancellationDecidedByUserId) : null;
+    }
+
+    public function getCancellationDecidedByDisplayName(): ?string
+    {
+        return $this->cancellationDecidedByDisplayName;
+    }
+
+    public function getCancellationDecisionReason(): ?string
+    {
+        return $this->cancellationDecisionReason;
+    }
+
+    public function getCancellationDecidedAt(): ?\DateTimeImmutable
+    {
+        return $this->cancellationDecidedAt;
     }
 
     public function getCreatedAt(): \DateTimeImmutable

@@ -118,6 +118,8 @@ final class Milestone10BWorkflowTest extends DatabaseWebTestCase
             defaultViewDetailLevel: $facility->getDefaultViewDetailLevel(),
             timeTrackingEnabled: true,
             overtimeCalculationSource: OvertimeCalculationSource::TrackedTime,
+            timeTrackingEnabledFrom: new \DateTimeImmutable('2026-03-03'),
+            updateTimeTrackingEnabledFrom: true,
         );
         $this->entityManager->flush();
 

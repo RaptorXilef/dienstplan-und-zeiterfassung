@@ -358,12 +358,12 @@ final class TimeTrackingWorkflowTest extends DatabaseWebTestCase
         self::assertCount(2, $finalRevisions);
         self::assertSame(TimeRecordRevisionEntity::DECISION_CONFIRMED, $finalRevisions[0]->getEmployeeDecision());
 
-        // Step 9: Confirmed retroactive edit MUST still display a clear correction indicator on the timesheet
+        // Step 9: Confirmed retroactive edit hides the "Korr. (bestaetigt)" badge on the timesheet (audit stays in revisions)
         $this->loginUserWithMfa($leitung);
         $confirmedTsCrawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/reports/timesheet/'.$staffId->toString().'/2026/6');
         self::assertResponseIsSuccessful();
         $confirmedTsText = $confirmedTsCrawler->text();
-        self::assertStringContainsString('Korr. (bestaetigt)', $confirmedTsText);
+        self::assertStringNotContainsString('Korr. (bestaetigt)', $confirmedTsText);
         self::assertStringNotContainsString('Anwesend:', $confirmedTsText);
     }
 }

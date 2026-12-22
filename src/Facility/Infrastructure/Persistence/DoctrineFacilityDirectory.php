@@ -123,6 +123,10 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             )
             : [];
 
+        $carrierMaxKarenz = $carrier?->getDefaultMaxKarenzDaysPerYear();
+        $facilityMaxKarenzOverride = $facility->getMaxKarenzDaysPerYearOverride();
+        $effectiveMaxKarenz = $facilityMaxKarenzOverride ?? $carrierMaxKarenz ?? FacilityEntity::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR;
+
         return new FacilitySummary(
             id: $facility->getId(),
             name: $facility->getName(),
@@ -159,6 +163,10 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             facilityScheduleCodes: $facilityScheduleCodes,
             hasFacilityExportPassword: $facility->hasExportZipPassword(),
             hasCarrierExportPassword: $carrier?->hasExportZipPassword() ?? false,
+            timeTrackingEnabledFrom: $facility->getTimeTrackingEnabledFrom(),
+            effectiveMaxKarenzDaysPerYear: $effectiveMaxKarenz,
+            carrierDefaultMaxKarenzDaysPerYear: $carrierMaxKarenz,
+            isMaxKarenzDaysOverridden: $facilityMaxKarenzOverride !== null,
         );
     }
 }

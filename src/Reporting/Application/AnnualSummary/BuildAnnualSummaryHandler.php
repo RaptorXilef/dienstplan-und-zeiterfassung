@@ -96,6 +96,7 @@ final readonly class BuildAnnualSummaryHandler
 
         $isDirty = $resolved['isDirty'];
         $useTrackedTime = $facility->timeTrackingEnabled;
+        $today = $this->clock?->today()->setTime(0, 0, 0);
         $projection = $this->projectionService->projectPeriod(
             period: $period,
             primarySnapshot: $resolved['primarySnapshot'],
@@ -104,6 +105,8 @@ final readonly class BuildAnnualSummaryHandler
             useTrackedTime: $useTrackedTime,
             scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates),
             timeTrackingEnabled: $facility->timeTrackingEnabled,
+            timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
+            today: $today,
         );
 
         /** @var list<AnnualSummaryRowView> $rows */

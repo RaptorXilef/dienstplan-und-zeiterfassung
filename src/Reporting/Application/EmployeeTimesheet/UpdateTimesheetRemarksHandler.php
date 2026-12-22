@@ -11,6 +11,7 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
@@ -54,11 +55,15 @@ final readonly class UpdateTimesheetRemarksHandler
             throw ReportingStaffNotFoundException::forId($command->staffId);
         }
 
-        /** @var array<int, WeekScheduleRecord> $weeksByNumber */
-        $weeksByNumber = [];
+        /** @var array<int, WorkspaceSnapshot> $snapshotsByIsoYear */
+        $snapshotsByIsoYear = [$command->year => $snapshot];
+        /** @var array<int, array<int, WeekScheduleRecord>> $weeksByIsoYearAndNumber */
+        $weeksByIsoYearAndNumber = [$command->year => []];
         foreach ($snapshot->weeks as $weekRecord) {
-            $weeksByNumber[$weekRecord->weekNumber] = $weekRecord;
+            $weeksByIsoYearAndNumber[$command->year][$weekRecord->weekNumber] = $weekRecord;
         }
+        /** @var array<int, true> $dirtyIsoYears */
+        $dirtyIsoYears = [];
 
         $monthPrefix = sprintf('%04d-%02d-', $command->year, $command->month);
         $staffIdString = $command->staffId->toString();
@@ -74,16 +79,25 @@ final readonly class UpdateTimesheetRemarksHandler
             }
 
             $dayOfWeek = (int) $date->format('N');
-
             $isoWeek = IsoWeek::fromDate($date);
-            if ($isoWeek->year !== $command->year) {
-                continue;
+            $targetYear = $isoWeek->year;
+
+            if (!isset($snapshotsByIsoYear[$targetYear])) {
+                $adjacentSnapshot = $this->workspaceRepository->load($command->facilityId, $targetYear);
+                if ($adjacentSnapshot === null) {
+                    continue;
+                }
+                $snapshotsByIsoYear[$targetYear] = $adjacentSnapshot;
+                $weeksByIsoYearAndNumber[$targetYear] = [];
+                foreach ($adjacentSnapshot->weeks as $adjWeek) {
+                    $weeksByIsoYearAndNumber[$targetYear][$adjWeek->weekNumber] = $adjWeek;
+                }
             }
 
             $trimmedOverride = trim($rawRemark);
             $overrideValue = $trimmedOverride === '' ? null : mb_substr($trimmedOverride, 0, 255);
 
-            $weekRecord = $weeksByNumber[$isoWeek->week] ?? new WeekScheduleRecord(
+            $weekRecord = $weeksByIsoYearAndNumber[$targetYear][$isoWeek->week] ?? new WeekScheduleRecord(
                 weekNumber: $isoWeek->week,
                 facilityDayNotices: [],
                 employeeRows: [],
@@ -229,9 +243,9 @@ final readonly class UpdateTimesheetRemarksHandler
             }
 
             if ($weekRecord->facilityDayNotices === [] && $rowsByStaffId === [] && !$weekRecord->isPublished()) {
-                unset($weeksByNumber[$isoWeek->week]);
+                unset($weeksByIsoYearAndNumber[$targetYear][$isoWeek->week]);
             } else {
-                $weeksByNumber[$isoWeek->week] = new WeekScheduleRecord(
+                $weeksByIsoYearAndNumber[$targetYear][$isoWeek->week] = new WeekScheduleRecord(
                     weekNumber: $isoWeek->week,
                     facilityDayNotices: $weekRecord->facilityDayNotices,
                     employeeRows: array_values($rowsByStaffId),
@@ -240,10 +254,19 @@ final readonly class UpdateTimesheetRemarksHandler
                     publishedSnapshot: $updatedPublishedSnapshot,
                 );
             }
+
+            $dirtyIsoYears[$targetYear] = true;
         }
 
-        ksort($weeksByNumber);
-        $updatedSnapshot = $snapshot->withWeeks(array_values($weeksByNumber));
-        $this->workspaceRepository->save($updatedSnapshot);
+        if ($dirtyIsoYears === []) {
+            $dirtyIsoYears[$command->year] = true;
+        }
+
+        foreach (array_keys($dirtyIsoYears) as $targetYear) {
+            $yearWeeks = $weeksByIsoYearAndNumber[$targetYear];
+            ksort($yearWeeks);
+            $updatedSnapshot = $snapshotsByIsoYear[$targetYear]->withWeeks(array_values($yearWeeks));
+            $this->workspaceRepository->save($updatedSnapshot);
+        }
     }
 }

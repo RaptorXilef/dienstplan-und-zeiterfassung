@@ -26,6 +26,11 @@ final readonly class CapacityCalendarDay
         public ?int $facilityFreeSlots,
         public ?int $facilityMaxAllowed,
         public string $availabilityLabel,
+        public ?string $ownStatus = null,
+        public ?string $ownLabel = null,
+        public ?string $ownRequestId = null,
+        public ?string $ownSickRecordId = null,
+        public bool $canRequestCancellation = false,
     ) {
     }
 }

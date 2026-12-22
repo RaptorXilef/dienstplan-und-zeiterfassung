@@ -18,6 +18,9 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'idx_sick_leave_facility_staff', columns: ['facility_id', 'staff_id'])]
 class SickLeaveRecordEntity
 {
+    public const string SOURCE_MANAGEMENT = 'management';
+    public const string SOURCE_SELF_SERVICE = 'self_service';
+
     #[ORM\Id]
     #[ORM\Column(type: Types::STRING, length: 36)]
     private string $id;
@@ -44,6 +47,22 @@ class SickLeaveRecordEntity
     #[EncryptedField]
     private ?string $note;
 
+    #[ORM\Column(name: 'source', type: Types::STRING, length: 24, options: ['default' => self::SOURCE_MANAGEMENT])]
+    private string $source = self::SOURCE_MANAGEMENT;
+
+    #[ORM\Column(name: 'certificate_requested_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $certificateRequestedAt = null;
+
+    #[ORM\Column(name: 'certificate_requested_by_user_id', type: Types::STRING, length: 36, nullable: true)]
+    private ?string $certificateRequestedByUserId = null;
+
+    #[ORM\Column(name: 'certificate_requested_by_display_name', type: Types::STRING, length: 160, nullable: true)]
+    private ?string $certificateRequestedByDisplayName = null;
+
+    #[ORM\Column(name: 'certificate_request_note', type: Types::TEXT, nullable: true)]
+    #[EncryptedField]
+    private ?string $certificateRequestNote = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -57,11 +76,16 @@ class SickLeaveRecordEntity
         UserId $recordedByUserId,
         ?string $note = null,
         ?\DateTimeImmutable $createdAt = null,
+        string $source = self::SOURCE_MANAGEMENT,
     ) {
         $normalizedStart = $startDate->setTime(0, 0, 0);
         $normalizedEnd = $endDate->setTime(0, 0, 0);
         if ($normalizedEnd < $normalizedStart) {
             throw new \InvalidArgumentException('Das Enddatum der Krankmeldung darf nicht vor dem Startdatum liegen.');
+        }
+
+        if (!in_array($source, [self::SOURCE_MANAGEMENT, self::SOURCE_SELF_SERVICE], true)) {
+            throw new \InvalidArgumentException('Ungueltige Quelle fuer Krankmeldung.');
         }
 
         $this->id = $id;
@@ -73,7 +97,26 @@ class SickLeaveRecordEntity
         $this->recordedByUserId = $recordedByUserId->toString();
         $trimmedNote = $note !== null ? trim($note) : '';
         $this->note = $trimmedNote !== '' ? $trimmedNote : null;
+        $this->source = $source;
         $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public function requireCertificate(
+        UserId $requestedByUserId,
+        string $requestedByDisplayName,
+        \DateTimeImmutable $requestedAt,
+        ?string $note = null,
+    ): void {
+        if ($this->sickLeaveType !== SickLeaveType::Karenztag) {
+            throw new \InvalidArgumentException('Ein Attest kann nur fuer Krankmeldungen ohne Attest (Karenztag / KO) nachtraeglich angefordert werden.');
+        }
+
+        $this->sickLeaveType = SickLeaveType::KrankMitAttest;
+        $this->certificateRequestedAt = $requestedAt;
+        $this->certificateRequestedByUserId = $requestedByUserId->toString();
+        $this->certificateRequestedByDisplayName = trim($requestedByDisplayName);
+        $trimmedNote = $note !== null ? trim($note) : '';
+        $this->certificateRequestNote = $trimmedNote !== '' ? $trimmedNote : null;
     }
 
     public function getId(): string
@@ -134,6 +177,41 @@ class SickLeaveRecordEntity
     public function getNote(): ?string
     {
         return $this->note;
+    }
+
+    public function getSource(): string
+    {
+        return $this->source;
+    }
+
+    public function isSelfService(): bool
+    {
+        return $this->source === self::SOURCE_SELF_SERVICE;
+    }
+
+    public function isCertificateRequested(): bool
+    {
+        return $this->certificateRequestedAt !== null;
+    }
+
+    public function getCertificateRequestedAt(): ?\DateTimeImmutable
+    {
+        return $this->certificateRequestedAt;
+    }
+
+    public function getCertificateRequestedByUserId(): ?UserId
+    {
+        return $this->certificateRequestedByUserId !== null ? UserId::fromString($this->certificateRequestedByUserId) : null;
+    }
+
+    public function getCertificateRequestedByDisplayName(): ?string
+    {
+        return $this->certificateRequestedByDisplayName;
+    }
+
+    public function getCertificateRequestNote(): ?string
+    {
+        return $this->certificateRequestNote;
     }
 
     public function getCreatedAt(): \DateTimeImmutable
