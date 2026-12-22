@@ -252,4 +252,96 @@ final class TrackedWorkTimeCalculatorTest extends TestCase
         self::assertNull($result->statutoryBreakWarningMessage);
         self::assertSame(0, $result->spontaneousOvertimeMinutes);
     }
+
+    public function testThreeBlocksWithTwoSubminuteBreaksEnforcesArbzgStatutoryBreakAndSumsSeconds(): void
+    {
+        $calculator = new TrackedWorkTimeCalculator();
+        $tz = new \DateTimeZone('UTC');
+
+        // 3 work blocks with short 10-min gaps (< 14.5m -> not credited under ArbZG):
+        // 08:00-10:00 (120m) + 10:10-12:10 (120m) + 12:20-15:00 (160m) = 400m gross (> 6h -> 30m statutory break)
+        // 2 stamped breaks of 9m50s each -> 1180s total -> 19 min (no per-interval truncation to 18 min!)
+        $result = $calculator->calculate(
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 08:00:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 10:00:00', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 10:10:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 12:10:00', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 12:20:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 15:00:00', $tz),
+                ),
+            ],
+            breaks: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 09:00:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 09:09:50', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 13:00:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 13:09:50', $tz),
+                ),
+            ],
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+
+        self::assertSame(400, $result->grossMinutes->toInt());
+        self::assertSame(19, $result->rawStampedBreakMinutes->toInt());
+        self::assertSame(30, $result->statutoryBreakMinutes->toInt());
+        self::assertSame(30, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(11, $result->statutoryBreakTopUpMinutes->toInt());
+        self::assertSame(370, $result->netMinutes->toInt());
+    }
+
+    public function testFourBlocksWithTwoBreaksCalculatesExactTotals(): void
+    {
+        $calculator = new TrackedWorkTimeCalculator();
+        $tz = new \DateTimeZone('UTC');
+
+        // 4 blocks: 07:30-09:00 (90m) + 09:30-11:15 (105m) + 11:45-14:30 (165m) + 15:00-16:00 (60m) = 420m gross
+        // 3 gaps of 30m each (>= 14.5m) -> statutory break reduced to 0m; 2 stamped breaks of 15m + 15m = 30m
+        $result = $calculator->calculate(
+            segments: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 07:30:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 09:00:00', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 09:30:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 11:15:00', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 11:45:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 14:30:00', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 15:00:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 16:00:00', $tz),
+                ),
+            ],
+            breaks: [
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 08:15:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 08:30:00', $tz),
+                ),
+                new TimeInterval(
+                    new \DateTimeImmutable('2026-12-17 12:30:00', $tz),
+                    new \DateTimeImmutable('2026-12-17 12:45:00', $tz),
+                ),
+            ],
+            isMinor: false,
+            breakMode: BreakCalculationMode::MinuteExact,
+        );
+
+        self::assertSame(420, $result->grossMinutes->toInt());
+        self::assertSame(30, $result->rawStampedBreakMinutes->toInt());
+        self::assertSame(0, $result->statutoryBreakMinutes->toInt());
+        self::assertSame(30, $result->effectiveBreakMinutes->toInt());
+        self::assertSame(390, $result->netMinutes->toInt());
+    }
 }

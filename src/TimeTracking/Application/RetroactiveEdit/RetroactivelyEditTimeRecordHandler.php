@@ -11,6 +11,7 @@ use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -47,6 +48,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
         private RetroactiveEditValidator $validator = new RetroactiveEditValidator(),
         private TrackedWorkTimeCalculator $calculator = new TrackedWorkTimeCalculator(),
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -109,6 +111,8 @@ final readonly class RetroactivelyEditTimeRecordHandler
             $timezone,
             $block1Location,
             $block2Location,
+            $command->additionalBlocks,
+            $previousSegments ?? [],
         );
 
         $newBreaks = $this->resolvePreservedBreaks(
@@ -131,10 +135,11 @@ final readonly class RetroactivelyEditTimeRecordHandler
         );
 
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
+        $isMinorOnDate = $this->employmentResolver->isMinorOnDate($staff, $workDate);
         $calculation = $this->calculator->calculate(
             segments: $newSegments,
             breaks: $newBreaks,
-            isMinor: $staff->isMinor,
+            isMinor: $isMinorOnDate,
             breakMode: $breakMode,
             overrideStampedBreakMinutes: $command->stampedBreakMinutes,
             breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
@@ -234,6 +239,9 @@ final readonly class RetroactivelyEditTimeRecordHandler
     }
 
     /**
+     * @param list<array{start: string, end: string, workLocation?: ?WorkLocation}> $additionalBlocks
+     * @param list<TimeInterval>                                                    $previousSegments
+     *
      * @return list<TimeInterval>
      */
     private function buildSegments(
@@ -245,6 +253,8 @@ final readonly class RetroactivelyEditTimeRecordHandler
         \DateTimeZone $timezone,
         WorkLocation $block1Location = WorkLocation::OnSite,
         WorkLocation $block2Location = WorkLocation::OnSite,
+        array $additionalBlocks = [],
+        array $previousSegments = [],
     ): array {
         $segments = [
             $this->parseTimeInterval($workDateIso, $block1Start, $block1End, $timezone, 'Block 1', $block1Location),
@@ -259,6 +269,28 @@ final readonly class RetroactivelyEditTimeRecordHandler
             }
 
             $segments[] = $this->parseTimeInterval($workDateIso, $trimmedB2Start, $trimmedB2End, $timezone, 'Block 2', $block2Location);
+        }
+
+        foreach ($additionalBlocks as $idx => $extraBlock) {
+            $extraStart = trim($extraBlock['start']);
+            $extraEnd = trim($extraBlock['end']);
+            if ($extraStart === '' && $extraEnd === '') {
+                continue;
+            }
+            $blockNumber = $idx + 3;
+            if ($extraStart === '' || $extraEnd === '') {
+                throw new RetroactiveEditValidationException(sprintf('Fuer Block %d muessen sowohl Start- als auch Endzeit angegeben werden.', $blockNumber));
+            }
+            $previousExtra = $previousSegments[$idx + 2] ?? null;
+            $location = $extraBlock['workLocation'] ?? ($previousExtra !== null ? $previousExtra->workLocation : WorkLocation::OnSite);
+            $segments[] = $this->parseTimeInterval(
+                $workDateIso,
+                $extraStart,
+                $extraEnd,
+                $timezone,
+                sprintf('Block %d', $blockNumber),
+                $location,
+            );
         }
 
         return $segments;
@@ -306,7 +338,8 @@ final readonly class RetroactivelyEditTimeRecordHandler
     }
 
     /**
-     * Preserves prior break intervals only when they still fit inside the new segments and match the requested break duration.
+     * Preserves all valid, non-overlapping prior break intervals that still fit inside the new segments
+     * without silently wiping break history when additional blocks are edited or added.
      *
      * @param list<TimeInterval> $previousBreaks
      * @param list<TimeInterval> $newSegments
@@ -318,14 +351,16 @@ final readonly class RetroactivelyEditTimeRecordHandler
         array $newSegments,
         int $requestedStampedBreakMinutes,
     ): array {
-        if ($previousBreaks === []) {
+        if ($previousBreaks === [] || $requestedStampedBreakMinutes <= 0) {
             return [];
         }
 
-        $sum = 0;
+        /** @var list<TimeInterval> $fittingBreaks */
+        $fittingBreaks = [];
+        $fittingSeconds = 0;
         foreach ($previousBreaks as $breakInterval) {
             if ($breakInterval->endAt === null || $breakInterval->endAt <= $breakInterval->startAt) {
-                return [];
+                continue;
             }
 
             $insideAnySegment = false;
@@ -337,13 +372,18 @@ final readonly class RetroactivelyEditTimeRecordHandler
             }
 
             if (!$insideAnySegment) {
-                return [];
+                continue;
             }
 
-            $sum += $breakInterval->durationMinutes();
+            $fittingBreaks[] = $breakInterval;
+            $fittingSeconds += $breakInterval->durationSeconds();
         }
 
-        return $sum === $requestedStampedBreakMinutes ? $previousBreaks : [];
+        if ($fittingBreaks === []) {
+            return [];
+        }
+
+        return intdiv($fittingSeconds, 60) <= $requestedStampedBreakMinutes ? $fittingBreaks : [];
     }
 
     private function findStaffMember(

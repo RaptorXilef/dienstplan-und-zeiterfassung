@@ -38,6 +38,7 @@ final readonly class DoctrineTimeTrackingDashboardProvider implements TimeTracki
         $employeeTodayStatus = null;
         $employeePendingConfirmations = 0;
         $employeeDisputedEdits = 0;
+        $employeeOpenPastPunches = [];
 
         if ($forEmployeeStaffId !== null) {
             $todayRecord = $this->timeRecordRepository->findByFacilityStaffAndDate($facilityId, $forEmployeeStaffId, $today);
@@ -50,13 +51,22 @@ final readonly class DoctrineTimeTrackingDashboardProvider implements TimeTracki
                     ++$employeeDisputedEdits;
                 }
             }
+
+            foreach ($this->timeRecordRepository->findOpenBeforeDateForStaff($facilityId, $forEmployeeStaffId, $today) as $openRecord) {
+                $openSummary = DoctrineTrackedWorkTimeProvider::toOpenPastSummary($openRecord);
+                if ($openSummary !== null) {
+                    $employeeOpenPastPunches[] = $openSummary;
+                }
+            }
         }
 
         $activeManagementAlertsCount = 0;
         $pendingEmployeeConfirmationsTotal = 0;
         $disputedEditsTotal = 0;
+        $openPastPunchesTotal = 0;
 
         if ($includeManagementMetrics) {
+            $openPastPunchesTotal = count($this->timeRecordRepository->findOpenBeforeDateByFacility($facilityId, $today));
             foreach ($this->timeRecordRepository->findPendingOrDisputedByFacility($facilityId) as $record) {
                 if ($record->getConfirmationStatus() === TimeEntryConfirmationStatus::PendingEmployeeConfirmation) {
                     ++$pendingEmployeeConfirmationsTotal;
@@ -102,6 +112,8 @@ final readonly class DoctrineTimeTrackingDashboardProvider implements TimeTracki
             activeManagementAlertsCount: $activeManagementAlertsCount,
             pendingEmployeeConfirmationsTotal: $pendingEmployeeConfirmationsTotal,
             disputedEditsTotal: $disputedEditsTotal,
+            employeeOpenPastPunches: $employeeOpenPastPunches,
+            openPastPunchesTotal: $openPastPunchesTotal,
         );
     }
 

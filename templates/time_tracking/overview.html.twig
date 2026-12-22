@@ -25,6 +25,7 @@
                     data-edit-b2-start=""
                     data-edit-b2-end=""
                     data-edit-b2-location="on_site"
+                    data-edit-additional-blocks="[]"
                     data-edit-break="30"
                 >
                     Fehlenden Tag nachtragen
@@ -81,6 +82,57 @@
                     Jetzt pruefen &amp; freischalten
                 </a>
             </div>
+        {% endif %}
+
+        {% if overview.openPastRecords is not empty %}
+            <section class="card tt-alerts-section" aria-labelledby="tt-open-past-heading" data-open-past-overview-section>
+                <div class="card-header">
+                    <h2 id="tt-open-past-heading">Offene Stempelungen aus Vortagen (nicht ausgestempelt)</h2>
+                    <span class="badge badge-warning">{{ overview.openPastRecords|length }} offen</span>
+                </div>
+                <p class="text-muted">
+                    Folgende Mitarbeitende haben an vergangenen Tagen nicht ausgestempelt. Die Zeiten koennen erst nach Korrektur vollstaendig abgerechnet werden.
+                </p>
+                <div class="tt-pending-list">
+                    {% for openRec in overview.openPastRecords %}
+                        {% set openAdditionalBlocks = [] %}
+                        {% for seg in openRec.segmentsDetail %}
+                            {% if seg.index >= 2 %}
+                                {% set openAdditionalBlocks = openAdditionalBlocks|merge([{start: seg.start, end: seg.end == 'offen' ? '' : seg.end, location: seg.workLocation.value}]) %}
+                            {% endif %}
+                        {% endfor %}
+                        <article class="tt-pending-item">
+                            <div class="tt-pending-item-header">
+                                <div>
+                                    <strong>{{ openRec.staffDisplayName }}</strong>
+                                    {% if openRec.areaName %}<span class="badge">{{ openRec.areaName }}</span>{% endif %}
+                                    <span class="text-muted"> - {{ openRec.workDateLabel }}: {{ openRec.segmentsSummary }}</span>
+                                </div>
+                                {% if openRec.canEdit %}
+                                    <button
+                                        type="button"
+                                        class="btn btn-primary touch-action"
+                                        data-retro-edit-trigger
+                                        data-edit-mode="edit"
+                                        data-edit-staff-id="{{ openRec.staffId }}"
+                                        data-edit-work-date="{{ openRec.workDateIso }}"
+                                        data-edit-b1-start="{{ openRec.block1Start ?? '08:00' }}"
+                                        data-edit-b1-end="{{ openRec.block1End ?? '' }}"
+                                        data-edit-b1-location="{{ openRec.block1WorkLocation.value }}"
+                                        data-edit-b2-start="{{ openRec.block2Start ?? '' }}"
+                                        data-edit-b2-end="{{ openRec.block2End ?? '' }}"
+                                        data-edit-b2-location="{{ openRec.block2WorkLocation ? openRec.block2WorkLocation.value : 'on_site' }}"
+                                        data-edit-additional-blocks="{{ openAdditionalBlocks|json_encode }}"
+                                        data-edit-break="{{ openRec.rawStampedBreakMinutes > 0 ? openRec.rawStampedBreakMinutes : openRec.stampedBreakMinutes }}"
+                                    >
+                                        Korrigieren
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </article>
+                    {% endfor %}
+                </div>
+            </section>
         {% endif %}
 
         {% if overview.managementAlerts is not empty %}
@@ -280,6 +332,12 @@
                                                 </button>
                                             {% endif %}
                                             {% if record.canEdit %}
+                                                {% set extraBlocksPayload = [] %}
+                                                {% for seg in record.segmentsDetail %}
+                                                    {% if seg.index >= 2 %}
+                                                        {% set extraBlocksPayload = extraBlocksPayload|merge([{start: seg.start, end: seg.end == 'offen' ? '' : seg.end, location: seg.workLocation.value}]) %}
+                                                    {% endif %}
+                                                {% endfor %}
                                                 <button
                                                     type="button"
                                                     class="btn btn-secondary touch-action"
@@ -293,7 +351,8 @@
                                                     data-edit-b2-start="{{ record.block2Start ?? '' }}"
                                                     data-edit-b2-end="{{ record.block2End ?? '' }}"
                                                     data-edit-b2-location="{{ record.block2WorkLocation ? record.block2WorkLocation.value : 'on_site' }}"
-                                                    data-edit-break="{{ record.stampedBreakMinutes }}"
+                                                    data-edit-additional-blocks="{{ extraBlocksPayload|json_encode }}"
+                                                    data-edit-break="{{ record.rawStampedBreakMinutes > 0 ? record.rawStampedBreakMinutes : record.stampedBreakMinutes }}"
                                                 >
                                                     Korrigieren
                                                 </button>
@@ -425,6 +484,13 @@
                                 <option value="remote">Homeoffice / Telearbeit</option>
                             </select>
                         </div>
+                    </div>
+
+                    <div class="form-stack" data-retro-additional-blocks></div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary touch-action" data-retro-add-block>
+                            + Weiteren Arbeitsblock hinzufuegen
+                        </button>
                     </div>
 
                     <div class="form-field">

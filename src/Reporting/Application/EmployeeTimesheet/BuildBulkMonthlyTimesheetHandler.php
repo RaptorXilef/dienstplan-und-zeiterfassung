@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\EmployeeTimesheet;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
@@ -43,6 +44,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
     ) {
     }
 
@@ -128,6 +130,10 @@ final readonly class BuildBulkMonthlyTimesheetHandler
             timeTrackingEnabled: $facility->timeTrackingEnabled,
         );
 
+        $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
+            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today)
+            : [];
+
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         /** @var list<EmployeeTimesheetView> $timesheets */
         $timesheets = [];
@@ -154,6 +160,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
                 activeCatalog: $activeCatalog,
                 selectableStaff: [],
                 availableYears: $availableYears,
+                openPastPunchesByDate: $openByFacility[$employee->staff->id->toString()] ?? [],
             );
         }
 

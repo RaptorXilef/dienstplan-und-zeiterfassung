@@ -10,6 +10,13 @@ Die Planungsmatrix zeigt alle aktiven Mitarbeitenden (gruppiert nach Bereichen) 
 
 - **Full-HD- & Scroll-Ergonomie:** Auf Desktop-Bildschirmen zwischen `1024px` und `1440px` startet die linke Seitennavigation auf der Wochenmatrix automatisch im kompakten **Icon-Rail-Modus (`64px`)** (sofern kein eigener Override gespeichert wurde), damit die Tabelle maximal breit bleibt. Beim Scrollen bleiben sowohl die **Wochentags-Kopfzeile** oben als auch die **Mitarbeiterspalte** links mit dezentem Trennschatten fixiert (`sticky`). Alle Status-, Entwurfs-, Aenderungs- und `"Auto"`-Markierungen nutzen ruhige, WCAG-AA-gepruefte Pastell-Badges mit sauber ausgerichteten `tabular-nums`-Zahlen.
 - **Direkter Ansichten-Umschalter (`Jahr | Monat | Woche`):** Rechts im Seitenkopf der Wochen-Planungsmatrix steht fuer alle verknuepften Mitarbeitenden sowie fuer Planerinnen und Leitungen ein kompakter 3-Wege-Umschalter **`Jahr | Monat | Woche`** bereit. Damit wechselst du mit einem Klick zwischen der Wochen-Planungsmatrix (`Woche`), dem klassischen Mo-So-Monatskalender (`Monat`) und der 12-Monate-Jahresuebersicht (`Jahr`, siehe [Kapitel 06 - Mein Kalender & Mitarbeiter-Kalender](06-berichte-zeiterfassung-und-jahreswechsel.md)).
+- **Direkter Wochenplan-Druck im DIN-A4-Querformat ("Drucken" - fuer freigegebene Wochen & Entwuerfe):**
+  - Direkt im Seitenkopf der Wochen-Planungsmatrix steht fuer Planerinnen, Leitungen, Traeger und Administration (sowie fuer Mitarbeitende bei freigegebenen Wochen) der Button **"Drucken"** bereit.
+  - Die Druckansicht schaltet automatisch auf **DIN A4 Querformat** (`@page report-landscape`), blendet Werkzeugleisten, Eingabefelder, Checkboxen, Detail-Buttons (`...`), Besetzungs-Ampeln und die Planer-Farblegende sauber aus und rendert stattdessen eine klare, rahmenfreie Lese-Tabelle mit allen Arbeitsbloecken (Block 1, Block 2, Block 3+), Ist-Abweichungen, Tagesnotizen, Code-Badges, Tagesereignissen, Pausen- und Netto-Werten sowie der aktiven Wochen-Code-Legende am Seitenende.
+  - Ueber der gedruckten Tabelle erscheint ein dedizierter Druckkopf mit Einrichtungsname, Kalenderwoche & Datumsbereich, gewaehltem Bereichsfilter, Druckdatum sowie einem unuebersehbaren **Freigabe-Statusbanner**:
+    - **Entwurf (`draft`):** `ENTWURF - NOCH NICHT FREIGEGEBEN` (Planerinnen und Leitungen koennen Entwuerfe jederzeit fuer Team-Abstimmungen ausdrucken; fuer `ROLE_MITARBEITER` bleiben unveroeffentlichte Entwurfswochen strikt gesperrt).
+    - **Geaendert nach Freigabe (`modified_after_publish`):** `GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN`.
+    - **Freigegeben (`published`):** `FREIGEGEBEN` (inkl. Freigabe-Zeitstempel).
 
 ### Optionale Wochenend-Planung (Samstag & Sonntag) fuer Kita-Veranstaltungen
 

@@ -169,6 +169,58 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         return $records;
     }
 
+    public function findOpenBeforeDateForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $beforeDate,
+    ): array {
+        /** @var list<TimeRecordEntity> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(TimeRecordEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->andWhere('r.staffId = :staffId')
+            ->andWhere('r.workDate < :beforeDate')
+            ->andWhere('r.status IN (:openStatuses)')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->setParameter('beforeDate', $beforeDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->setParameter('openStatuses', [
+                PunchSessionStatus::Working,
+                PunchSessionStatus::OnBreak,
+            ])
+            ->orderBy('r.workDate', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $records;
+    }
+
+    public function findOpenBeforeDateByFacility(
+        FacilityId $facilityId,
+        \DateTimeImmutable $beforeDate,
+    ): array {
+        /** @var list<TimeRecordEntity> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(TimeRecordEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->andWhere('r.workDate < :beforeDate')
+            ->andWhere('r.status IN (:openStatuses)')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('beforeDate', $beforeDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->setParameter('openStatuses', [
+                PunchSessionStatus::Working,
+                PunchSessionStatus::OnBreak,
+            ])
+            ->orderBy('r.workDate', 'ASC')
+            ->addOrderBy('r.staffId', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $records;
+    }
+
     public function save(TimeRecordEntity $record): void
     {
         $this->entityManager->persist($record);

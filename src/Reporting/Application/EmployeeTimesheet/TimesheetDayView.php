@@ -7,7 +7,10 @@ namespace App\Reporting\Application\EmployeeTimesheet;
 final readonly class TimesheetDayView
 {
     /**
-     * @param list<array{start: string, end: string, label: string}> $additionalBlocks
+     * @param list<array{start: string, end: string, label: string}>                 $additionalBlocks
+     * @param list<array{start: string, end: string, label: string, isRemote: bool}> $workBlocks
+     * @param list<string>                                                           $breakTimeRanges
+     * @param list<array{formatted: string, reason: string}>                         $dayCredits
      */
     public function __construct(
         public int $dayOfMonth,
@@ -55,6 +58,13 @@ final readonly class TimesheetDayView
         public bool $isActiveDay = true,
         public ?string $inactiveReason = null,
         public string $rowTint = 'normal',
+        public array $workBlocks = [],
+        public array $breakTimeRanges = [],
+        public bool $isAutoBreak = false,
+        public ?string $manualCorrectionFormatted = null,
+        public array $dayCredits = [],
+        public bool $hasOpenPastPunch = false,
+        public ?string $openPastPunchStartLabel = null,
     ) {
     }
 }

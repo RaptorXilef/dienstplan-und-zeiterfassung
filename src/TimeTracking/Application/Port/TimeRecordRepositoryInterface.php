@@ -53,5 +53,22 @@ interface TimeRecordRepositoryInterface
         int $year,
     ): array;
 
+    /**
+     * @return list<TimeRecordEntity>
+     */
+    public function findOpenBeforeDateForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $beforeDate,
+    ): array;
+
+    /**
+     * @return list<TimeRecordEntity>
+     */
+    public function findOpenBeforeDateByFacility(
+        FacilityId $facilityId,
+        \DateTimeImmutable $beforeDate,
+    ): array;
+
     public function save(TimeRecordEntity $record): void;
 }

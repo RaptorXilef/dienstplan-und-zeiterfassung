@@ -23,6 +23,7 @@ final readonly class DashboardManagementSectionView
         public bool $canViewExpiringCertificates,
         public array $expiringCertificates,
         public ?DashboardTeamTodayView $teamToday,
+        public int $openPastPunchesTotal = 0,
     ) {
     }
 
@@ -33,6 +34,6 @@ final readonly class DashboardManagementSectionView
 
     public function totalTimeTrackingAttentionCount(): int
     {
-        return $this->activeTimeTrackingAlertsCount + $this->disputedTimeEditsTotal;
+        return $this->activeTimeTrackingAlertsCount + $this->disputedTimeEditsTotal + $this->openPastPunchesTotal;
     }
 }

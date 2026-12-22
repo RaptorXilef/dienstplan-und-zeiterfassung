@@ -15,6 +15,7 @@ use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -310,6 +311,196 @@ final class BuildEmployeeTimesheetHandlerTest extends TestCase
             1,
             $this->createActor(UserRole::Mitarbeiter, $facilityId, $staffA),
         ));
+    }
+
+    public function testDailyPostingOfCorrectionsAndDatedCreditsMatchesMonthEndZeitkonto(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000005');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000500');
+        $tz = new \DateTimeZone('Europe/Berlin');
+
+        // December 2026:
+        // KW 51 (Dec 14-20): Tue Dec 15: 08:00-16:30 (480m net) + manual correction +15m = +15m delta
+        //   AND dated overtime credit +120m ("Elternabend") on 2026-12-15 -> running Zeitkonto on Dec 15 = +135m (+02:15)
+        //   AND dated overtime credit +60m ("Kita-Fest Samstag") on Sat 2026-12-19 -> weekend row visible & running = +195m (+03:15)
+        $snapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2026,
+            facilityName: 'Kita Zeitkonto',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [
+                $this->createStaff($staffId, 'Eva Exakt', overtimeCarryoverMinutes: 0),
+            ],
+            weeks: [
+                new WeekScheduleRecord(
+                    weekNumber: 51,
+                    employeeRows: [
+                        new EmployeeWeekRecord(
+                            staffId: $staffId,
+                            days: [
+                                2 => new DayEntryRecord(
+                                    dayOfWeek: 2,
+                                    block1: new ShiftBlockRecord(8, 0, 16, 30),
+                                    manualOvertimeCorrectionMinutes: 15,
+                                ),
+                            ],
+                        ),
+                    ],
+                ),
+            ],
+            overtimeCredits: [
+                new OvertimeCreditRecord(
+                    id: '0195b6a0-0000-7000-8000-000000000501',
+                    facilityId: $facilityId->toString(),
+                    staffId: $staffId->toString(),
+                    creditDate: '2026-12-15',
+                    minutes: 120,
+                    reasonPreset: 'Veranstaltung / Elternabend',
+                    reason: 'Elternabend',
+                    grantedByUserId: '0195b6a0-0000-7000-8000-000000009999',
+                    grantedByName: 'Leitung Test',
+                    grantedAt: new \DateTimeImmutable('2026-12-15 20:00:00', $tz),
+                ),
+                new OvertimeCreditRecord(
+                    id: '0195b6a0-0000-7000-8000-000000000502',
+                    facilityId: $facilityId->toString(),
+                    staffId: $staffId->toString(),
+                    creditDate: '2026-12-19',
+                    minutes: 60,
+                    reasonPreset: 'Veranstaltung / Elternabend',
+                    reason: 'Kita-Fest Samstag',
+                    grantedByUserId: '0195b6a0-0000-7000-8000-000000009999',
+                    grantedByName: 'Leitung Test',
+                    grantedAt: new \DateTimeImmutable('2026-12-19 15:00:00', $tz),
+                ),
+            ],
+        );
+
+        $handler = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita Zeitkonto', 2026),
+            $this->createInMemoryRepo([2026 => $snapshot]),
+            $this->fixedClock('2027-01-05'),
+        );
+        $actor = $this->createActor(UserRole::Leitung, $facilityId);
+
+        $view = $handler->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2026, 12, $actor));
+
+        $dec15 = $view->days[14];
+        self::assertSame('2026-12-15', $dec15->isoDate);
+        self::assertSame('+00:15', $dec15->manualCorrectionFormatted);
+        self::assertCount(1, $dec15->dayCredits);
+        self::assertSame('+02:00', $dec15->dayCredits[0]['formatted']);
+        self::assertSame('Elternabend', $dec15->dayCredits[0]['reason']);
+        self::assertSame(135, $dec15->runningOvertimeMinutes);
+        self::assertSame('+02:15', $dec15->runningOvertimeFormatted);
+
+        // Weekend credit on Sat Dec 19 MUST render visibly and update Zeitkonto immediately!
+        $dec19 = $view->days[18];
+        self::assertSame('2026-12-19', $dec19->isoDate);
+        self::assertTrue($dec19->hasEntry);
+        self::assertCount(1, $dec19->dayCredits);
+        self::assertSame('+01:00', $dec19->dayCredits[0]['formatted']);
+        self::assertSame(195, $dec19->runningOvertimeMinutes);
+        self::assertSame('+03:15', $dec19->runningOvertimeFormatted);
+
+        // Dec 31 matches closingOvertimeMinutes to the exact minute (zero jump!)
+        $dec31 = $view->days[30];
+        self::assertSame('2026-12-31', $dec31->isoDate);
+        self::assertSame($view->closingOvertimeMinutes, $dec31->runningOvertimeMinutes);
+        self::assertSame(195, $view->closingOvertimeMinutes);
+    }
+
+    public function testDynamicThreeTierPrintDensitySelectsNormalCompactAndTight(): void
+    {
+        $facilityId = FacilityId::fromString('0195b6a0-0000-7000-8000-000000000006');
+        $staffId = StaffId::fromString('0195b6a0-0000-7000-8000-000000000600');
+        $actor = $this->createActor(UserRole::Leitung, $facilityId);
+
+        // 1. Normal month (no extra wrapped lines) -> 'normal'
+        $normalSnapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Dichte',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Normal User')],
+            weeks: [],
+        );
+        $normalHandler = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita Dichte', 2027),
+            $this->createInMemoryRepo([2027 => $normalSnapshot]),
+            $this->fixedClock('2027-02-05'),
+        );
+        $normalView = $normalHandler->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2027, 1, $actor));
+        self::assertSame('normal', $normalView->printDensity);
+
+        // 2. Compact month (10 days with 2 blocks -> 10 extra lines -> 'compact')
+        $compactWeeks = [];
+        for ($w = 1; $w <= 2; ++$w) {
+            $days = [];
+            for ($d = 1; $d <= 5; ++$d) {
+                $days[$d] = new DayEntryRecord(
+                    dayOfWeek: $d,
+                    block1: new ShiftBlockRecord(7, 30, 12, 0),
+                    block2: new ShiftBlockRecord(13, 0, 16, 30),
+                );
+            }
+            $compactWeeks[] = new WeekScheduleRecord(weekNumber: $w, employeeRows: [new EmployeeWeekRecord($staffId, $days)]);
+        }
+        $compactSnapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Dichte',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Compact User')],
+            weeks: $compactWeeks,
+        );
+        $compactHandler = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita Dichte', 2027),
+            $this->createInMemoryRepo([2027 => $compactSnapshot]),
+            $this->fixedClock('2027-02-05'),
+        );
+        $compactView = $compactHandler->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2027, 1, $actor));
+        self::assertSame('compact', $compactView->printDensity);
+
+        // 3. Tight month (20 days with 4 blocks + employee note + long remark -> > 16 extra lines -> 'tight')
+        $tightWeeks = [];
+        for ($w = 1; $w <= 4; ++$w) {
+            $days = [];
+            for ($d = 1; $d <= 5; ++$d) {
+                $days[$d] = new DayEntryRecord(
+                    dayOfWeek: $d,
+                    block1: new ShiftBlockRecord(7, 30, 9, 30),
+                    block2: new ShiftBlockRecord(10, 0, 12, 0),
+                    dayNote: 'MPA',
+                    timesheetRemarkOverride: 'Ausfuehrliche Projektdokumentation und Elterngespraech am Nachmittag',
+                    additionalBlocks: [
+                        new ShiftBlockRecord(12, 30, 14, 30),
+                        new ShiftBlockRecord(15, 0, 16, 30),
+                    ],
+                    employeeTimesheetNote: 'Eigener Hinweis zum Tag',
+                );
+            }
+            $tightWeeks[] = new WeekScheduleRecord(weekNumber: $w, employeeRows: [new EmployeeWeekRecord($staffId, $days)]);
+        }
+        $tightSnapshot = new WorkspaceSnapshot(
+            facilityId: $facilityId,
+            planningYear: 2027,
+            facilityName: 'Kita Dichte',
+            facilityType: FacilityType::Kita,
+            breakCalculationSetting: BreakCalculationSetting::MinuteExact,
+            staffMembers: [$this->createStaff($staffId, 'Tight User')],
+            weeks: $tightWeeks,
+        );
+        $tightHandler = new BuildEmployeeTimesheetHandler(
+            $this->createDirectory($facilityId, 'Kita Dichte', 2027),
+            $this->createInMemoryRepo([2027 => $tightSnapshot]),
+            $this->fixedClock('2027-02-05'),
+        );
+        $tightView = $tightHandler->handle(new BuildEmployeeTimesheetQuery($facilityId, $staffId, 2027, 1, $actor));
+        self::assertSame('tight', $tightView->printDensity);
     }
 
     private function createStaff(

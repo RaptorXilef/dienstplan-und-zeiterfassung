@@ -102,6 +102,19 @@
 
             {% if emp.hasPersonalActionCallouts %}
                 <div class="dashboard-callout-stack" aria-label="Offene persoenliche Aufgaben">
+                    {% if emp.openPastPunches is not empty %}
+                        {% for punch in emp.openPastPunches %}
+                            <div class="banner banner-warning dashboard-banner open-punch-banner" role="status" data-open-past-punches-banner>
+                                <div>
+                                    <strong>Offene Stempelung vom {{ punch.workDateLabel }} (eingestempelt ab {{ punch.openBlockStartFormatted }} Uhr - nicht ausgestempelt)</strong>
+                                    <p class="text-muted">Dieser Arbeitstag kann ohne Ausstempelzeit nicht genau abgerechnet werden. Bitte beantrage eine Zeitkorrektur.</p>
+                                </div>
+                                {% if emp.canSubmitRequests %}
+                                    <a class="btn btn-primary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', date: punch.workDateIso, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% endif %}
                     {% if emp.pendingEditConfirmationsCount > 0 %}
                         <div class="banner banner-warning dashboard-banner">
                             <div>
@@ -441,6 +454,10 @@
                                 <div>
                                     <dt>Offene MA-Bestaetigungen</dt>
                                     <dd>{{ mgmt.pendingTimeEditConfirmationsTotal }}</dd>
+                                </div>
+                                <div>
+                                    <dt>Offene Stempelungen (Vortage)</dt>
+                                    <dd>{{ mgmt.openPastPunchesTotal }}</dd>
                                 </div>
                                 <div>
                                     <dt>Beanstandete Korrekturen</dt>

@@ -42,7 +42,7 @@ final readonly class TimeInterval
         return new self($this->startAt, $this->endAt, $workLocation);
     }
 
-    public function durationMinutes(): int
+    public function durationSeconds(): int
     {
         if ($this->endAt === null) {
             return 0;
@@ -50,7 +50,12 @@ final readonly class TimeInterval
 
         $seconds = $this->endAt->getTimestamp() - $this->startAt->getTimestamp();
 
-        return $seconds > 0 ? intdiv($seconds, 60) : 0;
+        return max(0, $seconds);
+    }
+
+    public function durationMinutes(): int
+    {
+        return intdiv($this->durationSeconds(), 60);
     }
 
     public function toTimeRange(): ?TimeRange

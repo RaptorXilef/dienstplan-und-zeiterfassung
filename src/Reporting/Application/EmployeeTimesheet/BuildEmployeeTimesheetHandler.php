@@ -10,6 +10,8 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
+use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
+use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
@@ -67,6 +69,7 @@ final readonly class BuildEmployeeTimesheetHandler
         private AnnualWorkspaceProjectionService $projectionService = new AnnualWorkspaceProjectionService(),
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
     ) {
     }
 
@@ -180,6 +183,12 @@ final readonly class BuildEmployeeTimesheetHandler
             }
         }
 
+        $openPastPunchesByDate = [];
+        if ($useTrackedTime && $this->trackedWorkTimeProvider !== null) {
+            $openByFacility = $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today);
+            $openPastPunchesByDate = $openByFacility[$employee->staff->id->toString()] ?? [];
+        }
+
         return $this->buildEmployeeView(
             facility: $facility,
             employee: $employee,
@@ -193,6 +202,7 @@ final readonly class BuildEmployeeTimesheetHandler
             activeCatalog: $activeCatalog,
             selectableStaff: $selectableStaff,
             availableYears: $availableYears,
+            openPastPunchesByDate: $openPastPunchesByDate,
         );
     }
 
@@ -202,6 +212,7 @@ final readonly class BuildEmployeeTimesheetHandler
      *
      * @param list<array{id: string, displayName: string}> $selectableStaff
      * @param list<int>                                    $availableYears
+     * @param array<string, OpenPastTimeRecordSummary>     $openPastPunchesByDate
      */
     public function buildEmployeeView(
         FacilitySummary $facility,
@@ -216,6 +227,7 @@ final readonly class BuildEmployeeTimesheetHandler
         AbsenceCodeCatalog $activeCatalog,
         array $selectableStaff = [],
         array $availableYears = [],
+        array $openPastPunchesByDate = [],
     ): EmployeeTimesheetView {
         $firstDayOfMonth = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month), $today->getTimezone());
         $firstDayOfNextMonth = $firstDayOfMonth->modify('+1 month');
@@ -248,6 +260,8 @@ final readonly class BuildEmployeeTimesheetHandler
         $displayTimezone = new \DateTimeZone('Europe/Berlin');
         /** @var array<string, int> $activeCreditMinutesByDate */
         $activeCreditMinutesByDate = [];
+        /** @var array<string, list<array{formatted: string, reason: string}>> $activeCreditsByDate */
+        $activeCreditsByDate = [];
         /** @var list<TimesheetOvertimeCreditView> $monthCreditViews */
         $monthCreditViews = [];
         $totalOvertimeCreditMinutes = 0;
@@ -262,12 +276,16 @@ final readonly class BuildEmployeeTimesheetHandler
                 continue;
             }
 
+            $creditMinutes = Minutes::fromInt($credit->minutes);
             if ($credit->isActive()) {
                 $activeCreditMinutesByDate[$credit->creditDate] = ($activeCreditMinutesByDate[$credit->creditDate] ?? 0) + $credit->minutes;
+                $activeCreditsByDate[$credit->creditDate][] = [
+                    'formatted' => $creditMinutes->formatSigned(),
+                    'reason' => $credit->reason,
+                ];
                 $totalOvertimeCreditMinutes += $credit->minutes;
             }
 
-            $creditMinutes = Minutes::fromInt($credit->minutes);
             $monthCreditViews[] = new TimesheetOvertimeCreditView(
                 id: $credit->id,
                 creditDateIso: $credit->creditDate,
@@ -287,15 +305,18 @@ final readonly class BuildEmployeeTimesheetHandler
 
         $carryover = Minutes::fromInt($carryoverMinutes);
         $runningMinutes = $carryoverMinutes;
+        $latestVisibleRunningMinutes = $carryoverMinutes;
 
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         $todayIso = $today->format('Y-m-d');
-        $canEditEmployeeRemarks = $this->accessPolicy->isOwnStaff($actor, $employee->staff->id)
+        $isOwnTimesheet = $this->accessPolicy->isOwnStaff($actor, $employee->staff->id);
+        $canEditEmployeeRemarks = $isOwnTimesheet
             && $actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords);
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;
         $totalBreakMinutes = 0;
+        $openPastPunchCount = 0;
 
         /** @var list<TimesheetDayView> $dayViews */
         $dayViews = [];
@@ -308,22 +329,40 @@ final readonly class BuildEmployeeTimesheetHandler
             $isFuture = $isoDate > $todayIso;
 
             $projected = $employee->daysByIsoDate[$isoDate] ?? null;
+            $openPastPunch = ($isoDate < $todayIso) ? ($openPastPunchesByDate[$isoDate] ?? null) : null;
+            $dayCreditMinutes = $activeCreditMinutesByDate[$isoDate] ?? 0;
+            $dayCredits = $activeCreditsByDate[$isoDate] ?? [];
+
             $isActiveDay = $projected !== null ? $projected->isActiveDay : true;
             $inactiveReason = $projected?->inactiveReason;
-            $rowTint = $this->resolveRowTint($projected, $isActiveDay, $activeCatalog);
-            $hasWeekendActivity = $projected !== null
-                && $isActiveDay
+            $rowTint = $openPastPunch !== null
+                ? 'open_punch'
+                : $this->resolveRowTint($projected, $isActiveDay, $activeCatalog);
+            $hasWeekendActivity = $isActiveDay
                 && (
-                    $projected->hasAnyEntry
-                    || $projected->trackedTimeUsed
-                    || $projected->timesheetRemarkOverride !== null
-                    || $projected->employeeTimesheetNote !== null
+                    $dayCreditMinutes !== 0
+                    || $openPastPunch !== null
+                    || (
+                        $projected !== null
+                        && (
+                            $projected->hasAnyEntry
+                            || $projected->trackedTimeUsed
+                            || $projected->timesheetRemarkOverride !== null
+                            || $projected->employeeTimesheetNote !== null
+                        )
+                    )
                 );
-
-            $dayCreditMinutes = $activeCreditMinutesByDate[$isoDate] ?? 0;
 
             if (!$isActiveDay) {
                 $runningMinutes += $dayCreditMinutes;
+                $hideFutureDeltas = !$isCompletedMonth && $isFuture;
+                if (!$hideFutureDeltas) {
+                    $latestVisibleRunningMinutes = $runningMinutes;
+                }
+                $inactiveRunning = ($dayCreditMinutes !== 0 && !$hideFutureDeltas)
+                    ? Minutes::fromInt($runningMinutes)
+                    : null;
+
                 $dayViews[] = new TimesheetDayView(
                     dayOfMonth: $dayOfMonth,
                     isoDate: $isoDate,
@@ -331,7 +370,7 @@ final readonly class BuildEmployeeTimesheetHandler
                     weekdayShort: self::WEEKDAY_SHORT[$dayOfWeek],
                     isWeekend: $isWeekend,
                     isFuture: $isFuture,
-                    hasEntry: false,
+                    hasEntry: $dayCreditMinutes !== 0,
                     block1Start: null,
                     block1End: null,
                     block2Start: null,
@@ -346,9 +385,9 @@ final readonly class BuildEmployeeTimesheetHandler
                     netDecimal: null,
                     dailyDeltaMinutes: null,
                     dailyDeltaFormatted: null,
-                    runningOvertimeMinutes: null,
-                    runningOvertimeFormatted: null,
-                    runningOvertimeDecimal: null,
+                    runningOvertimeMinutes: $inactiveRunning?->toInt(),
+                    runningOvertimeFormatted: $inactiveRunning?->formatSigned(),
+                    runningOvertimeDecimal: $inactiveRunning?->toDecimalHours(2),
                     remark: $inactiveReason ?? 'Nicht beschaeftigt',
                     remarkOverride: $projected->timesheetRemarkOverride,
                     expandedScheduleNote: '',
@@ -357,12 +396,16 @@ final readonly class BuildEmployeeTimesheetHandler
                     isActiveDay: false,
                     inactiveReason: $inactiveReason ?? 'Nicht beschaeftigt',
                     rowTint: 'inactive',
+                    dayCredits: $dayCredits,
                 );
                 continue;
             }
 
             if ($isWeekend && !$hasWeekendActivity) {
                 $runningMinutes += $dayCreditMinutes;
+                if ($isCompletedMonth || !$isFuture) {
+                    $latestVisibleRunningMinutes = $runningMinutes;
+                }
                 $dayViews[] = new TimesheetDayView(
                     dayOfMonth: $dayOfMonth,
                     isoDate: $isoDate,
@@ -400,8 +443,10 @@ final readonly class BuildEmployeeTimesheetHandler
                 continue;
             }
 
-            $hasEntry = $projected !== null && ($projected->hasAnyEntry || $hasWeekendActivity);
-            $breakMinutes = $projected !== null ? $projected->breakMinutes : 0;
+            $hasEntry = ($projected !== null && $projected->hasAnyEntry) || $hasWeekendActivity;
+            $breakMinutes = $openPastPunch !== null
+                ? $openPastPunch->stampedBreakMinutes
+                : ($projected !== null ? $projected->breakMinutes : 0);
             $weeklyHoursRef = $projected !== null ? $projected->weeklyHoursReference : $employee->staff->weeklyHours;
             $target = $projected !== null ? $projected->effectiveDailyTarget : Minutes::zero();
             $net = $projected !== null ? $projected->netTime : Minutes::zero();
@@ -416,6 +461,13 @@ final readonly class BuildEmployeeTimesheetHandler
             $totalBreakMinutes += $breakMinutes;
 
             $hideFutureDeltas = !$isCompletedMonth && $isFuture;
+            if (!$hideFutureDeltas) {
+                $latestVisibleRunningMinutes = $runningMinutes;
+            }
+
+            if ($openPastPunch !== null) {
+                ++$openPastPunchCount;
+            }
 
             $additionalBlocks = [];
             if ($projected !== null) {
@@ -429,6 +481,14 @@ final readonly class BuildEmployeeTimesheetHandler
                     ];
                 }
             }
+
+            $workBlocks = $this->buildWorkBlocks($projected, $openPastPunch);
+            $breakTimeRanges = $this->formatBreakBlocks(
+                $openPastPunch !== null
+                    ? $openPastPunch->breakBlocks
+                    : ($projected !== null ? $projected->trackedBreakBlocks : []),
+            );
+            $isAutoBreak = $breakMinutes > 0 && $breakTimeRanges === [];
 
             $dayViews[] = new TimesheetDayView(
                 dayOfMonth: $dayOfMonth,
@@ -476,13 +536,23 @@ final readonly class BuildEmployeeTimesheetHandler
                 isActiveDay: true,
                 inactiveReason: null,
                 rowTint: $rowTint,
+                workBlocks: $workBlocks,
+                breakTimeRanges: $breakTimeRanges,
+                isAutoBreak: $isAutoBreak,
+                manualCorrectionFormatted: $manualCorrection->isZero() ? null : $manualCorrection->formatSigned(),
+                dayCredits: $dayCredits,
+                hasOpenPastPunch: $openPastPunch !== null,
+                openPastPunchStartLabel: $openPastPunch?->openBlockStartFormatted,
             );
         }
 
         $closingOvertime = Minutes::fromInt($runningMinutes);
+        $latestVisibleRunning = Minutes::fromInt($latestVisibleRunningMinutes);
         $totalTarget = Minutes::fromInt($totalTargetMinutes);
         $totalNet = Minutes::fromInt($totalNetMinutes);
+        $totalDelta = Minutes::fromInt($totalNetMinutes - $totalTargetMinutes);
         $totalOvertimeCredit = Minutes::fromInt($totalOvertimeCreditMinutes);
+        $printDensity = $this->resolvePrintDensity($dayViews, $monthCreditViews);
 
         return new EmployeeTimesheetView(
             facilityId: $facility->id->toString(),
@@ -529,6 +599,13 @@ final readonly class BuildEmployeeTimesheetHandler
             totalOvertimeCreditMinutes: $totalOvertimeCredit->toInt(),
             totalOvertimeCreditFormatted: $totalOvertimeCredit->formatSigned(),
             totalOvertimeCreditDecimal: $totalOvertimeCredit->toDecimalHours(2),
+            totalDeltaMinutes: $totalDelta->toInt(),
+            totalDeltaFormatted: $totalDelta->formatSigned(),
+            latestRunningOvertimeFormatted: $latestVisibleRunning->formatSigned(),
+            latestRunningOvertimeDecimal: $latestVisibleRunning->toDecimalHours(2),
+            printDensity: $printDensity,
+            openPastPunchCount: $openPastPunchCount,
+            isOwnTimesheet: $isOwnTimesheet,
         );
     }
 
@@ -557,6 +634,160 @@ final readonly class BuildEmployeeTimesheetHandler
         }
 
         return 'normal';
+    }
+
+    /**
+     * @return list<array{start: string, end: string, label: string, isRemote: bool}>
+     */
+    private function buildWorkBlocks(
+        ?ProjectedDay $projected,
+        ?OpenPastTimeRecordSummary $openPastPunch,
+    ): array {
+        if ($openPastPunch !== null) {
+            $blocks = [];
+            foreach ($openPastPunch->completedBlocks as $idx => $block) {
+                $start = $this->formatStart($block) ?? '';
+                $end = $this->formatEnd($block) ?? '';
+                $blocks[] = [
+                    'start' => $start,
+                    'end' => $end,
+                    'label' => $start.'-'.$end,
+                    'isRemote' => ($openPastPunch->completedBlockWorkLocations[$idx] ?? 'on_site') === 'remote',
+                ];
+            }
+
+            return $blocks;
+        }
+
+        if ($projected === null) {
+            return [];
+        }
+
+        /** @var list<ShiftBlockRecord> $rawBlocks */
+        $rawBlocks = [];
+        if ($projected->block1 !== null) {
+            $rawBlocks[] = $projected->block1;
+        }
+        if ($projected->block2 !== null) {
+            $rawBlocks[] = $projected->block2;
+        }
+        foreach ($projected->additionalBlocks as $extraBlock) {
+            $rawBlocks[] = $extraBlock;
+        }
+
+        $blocks = [];
+        foreach ($rawBlocks as $idx => $block) {
+            $start = $this->formatStart($block) ?? '';
+            $end = $this->formatEnd($block) ?? '';
+            $isRemote = $projected->trackedTimeUsed
+                && (($projected->trackedBlockWorkLocations[$idx] ?? 'on_site') === 'remote');
+            $blocks[] = [
+                'start' => $start,
+                'end' => $end,
+                'label' => $start.'-'.$end,
+                'isRemote' => $isRemote,
+            ];
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * @param list<ShiftBlockRecord> $breakBlocks
+     *
+     * @return list<string>
+     */
+    private function formatBreakBlocks(array $breakBlocks): array
+    {
+        $ranges = [];
+        foreach ($breakBlocks as $breakBlock) {
+            $ranges[] = sprintf(
+                '%02d:%02d-%02d:%02d',
+                $breakBlock->startHour,
+                $breakBlock->startMinute,
+                $breakBlock->endHour,
+                $breakBlock->endMinute,
+            );
+        }
+
+        return $ranges;
+    }
+
+    /**
+     * Computes deterministic 3-tier A4 print density ('normal' | 'compact' | 'tight')
+     * so typical months fill ~88-95% of 1 DIN A4 portrait page while heavy multi-block months
+     * still fit cleanly on 1 single page without page-2 spill.
+     *
+     * @param list<TimesheetDayView>            $dayViews
+     * @param list<TimesheetOvertimeCreditView> $monthCreditViews
+     */
+    private function resolvePrintDensity(array $dayViews, array $monthCreditViews): string
+    {
+        $extraLines = 0;
+
+        foreach ($dayViews as $day) {
+            $blockItems = count($day->workBlocks) + ($day->hasOpenPastPunch ? 1 : 0);
+            if ($blockItems >= 3) {
+                $extraLines += (int) ceil($blockItems / 2) - 1;
+            } elseif ($blockItems === 2) {
+                ++$extraLines;
+            }
+
+            if (count($day->breakTimeRanges) >= 2) {
+                ++$extraLines;
+            }
+
+            $remarkLines = 0;
+            if ($day->remark !== '') {
+                ++$remarkLines;
+                if (mb_strlen($day->remark) > 42) {
+                    ++$remarkLines;
+                }
+            }
+            if ($day->hasOpenPastPunch) {
+                ++$remarkLines;
+            }
+            if ($day->manualCorrectionFormatted !== null) {
+                ++$remarkLines;
+            }
+            $remarkLines += count($day->dayCredits);
+            if ($day->employeeNote !== null && $day->employeeNote !== '') {
+                ++$remarkLines;
+            }
+            if ($day->actualCorrectionUsed) {
+                ++$remarkLines;
+            }
+            if ($day->trackedTimeUsed && $day->physicalPresenceLabel !== null) {
+                ++$remarkLines;
+            }
+            if ($day->hasRemoteWork) {
+                ++$remarkLines;
+            }
+            if ($day->trackedTimeUsed && $day->spontaneousOvertimeReason !== null) {
+                ++$remarkLines;
+            }
+            if ($day->trackedConfirmationStatus === 'pending_employee_confirmation' || $day->trackedConfirmationStatus === 'disputed_by_employee') {
+                ++$remarkLines;
+            }
+
+            if ($remarkLines > 1) {
+                $extraLines += $remarkLines - 1;
+            }
+        }
+
+        if ($monthCreditViews !== []) {
+            $extraLines += 4 + count($monthCreditViews);
+        }
+
+        if ($extraLines <= 6) {
+            return 'normal';
+        }
+
+        if ($extraLines <= 16) {
+            return 'compact';
+        }
+
+        return 'tight';
     }
 
     private function formatStart(?ShiftBlockRecord $block): ?string

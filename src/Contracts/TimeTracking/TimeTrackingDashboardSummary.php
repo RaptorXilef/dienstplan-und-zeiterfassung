@@ -6,6 +6,9 @@ namespace App\Contracts\TimeTracking;
 
 final readonly class TimeTrackingDashboardSummary
 {
+    /**
+     * @param list<OpenPastTimeRecordSummary> $employeeOpenPastPunches
+     */
     public function __construct(
         public ?DashboardPunchStatus $employeeTodayStatus = null,
         public int $employeePendingEditConfirmationsCount = 0,
@@ -13,6 +16,8 @@ final readonly class TimeTrackingDashboardSummary
         public int $activeManagementAlertsCount = 0,
         public int $pendingEmployeeConfirmationsTotal = 0,
         public int $disputedEditsTotal = 0,
+        public array $employeeOpenPastPunches = [],
+        public int $openPastPunchesTotal = 0,
     ) {
     }
 

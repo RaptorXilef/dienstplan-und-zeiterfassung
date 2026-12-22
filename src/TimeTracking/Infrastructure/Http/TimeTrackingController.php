@@ -355,6 +355,11 @@ final class TimeTrackingController extends AbstractController
         $block2End = trim($request->request->getString('block2_end'));
         $block1Location = WorkLocation::tryFrom(trim($request->request->getString('block1_work_location')));
         $block2Location = WorkLocation::tryFrom(trim($request->request->getString('block2_work_location')));
+        $additionalBlocks = $this->parseAdditionalRetroBlocks(
+            $request->request->all('additional_blocks_start'),
+            $request->request->all('additional_blocks_end'),
+            $request->request->all('additional_blocks_location'),
+        );
         $stampedBreakMinutes = $request->request->getInt('stamped_break_minutes', 0);
         $reason = $request->request->getString('reason');
 
@@ -372,6 +377,7 @@ final class TimeTrackingController extends AbstractController
                 actor: $actor,
                 block1WorkLocation: $block1Location,
                 block2WorkLocation: $block2Location,
+                additionalBlocks: $additionalBlocks,
             ));
 
             $this->addFlash(
@@ -446,6 +452,37 @@ final class TimeTrackingController extends AbstractController
         if (!$this->isCsrfTokenValid($tokenId, $token)) {
             throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
         }
+    }
+
+    /**
+     * @param array<mixed, mixed> $starts
+     * @param array<mixed, mixed> $ends
+     * @param array<mixed, mixed> $locations
+     *
+     * @return list<array{start: string, end: string, workLocation: ?WorkLocation}>
+     */
+    private function parseAdditionalRetroBlocks(array $starts, array $ends, array $locations): array
+    {
+        $maxCount = max(count($starts), count($ends));
+        $result = [];
+        for ($i = 0; $i < $maxCount; ++$i) {
+            $rawStart = $starts[$i] ?? '';
+            $rawEnd = $ends[$i] ?? '';
+            $rawLoc = $locations[$i] ?? '';
+            $start = is_string($rawStart) ? trim($rawStart) : '';
+            $end = is_string($rawEnd) ? trim($rawEnd) : '';
+            if ($start === '' && $end === '') {
+                continue;
+            }
+            $location = is_string($rawLoc) ? WorkLocation::tryFrom(trim($rawLoc)) : null;
+            $result[] = [
+                'start' => $start,
+                'end' => $end,
+                'workLocation' => $location,
+            ];
+        }
+
+        return $result;
     }
 
     /**

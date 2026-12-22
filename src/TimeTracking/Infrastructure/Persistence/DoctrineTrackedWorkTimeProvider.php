@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\TimeTracking\Infrastructure\Persistence;
 
+use App\Contracts\TimeTracking\DashboardPunchStatus;
+use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
 use App\Contracts\TimeTracking\TrackedDaySummary;
 use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\FacilityId;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
+use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\TimeInterval;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
 final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeProviderInterface
 {
@@ -115,17 +119,103 @@ final readonly class DoctrineTrackedWorkTimeProvider implements TrackedWorkTimeP
         return $byStaffAndDate;
     }
 
+    public function findOpenBeforeDateForFacility(FacilityId $facilityId, \DateTimeImmutable $beforeDate): array
+    {
+        $records = $this->timeRecordRepository->findOpenBeforeDateByFacility($facilityId, $beforeDate);
+
+        /** @var array<string, array<string, OpenPastTimeRecordSummary>> $byStaffAndDate */
+        $byStaffAndDate = [];
+
+        foreach ($records as $record) {
+            $summary = self::toOpenPastSummary($record);
+            if ($summary === null) {
+                continue;
+            }
+            $byStaffAndDate[$record->getStaffIdString()][$record->getWorkDateIso()] = $summary;
+        }
+
+        return $byStaffAndDate;
+    }
+
+    public static function toOpenPastSummary(TimeRecordEntity $record): ?OpenPastTimeRecordSummary
+    {
+        $segments = $record->getSegments();
+        if ($segments === []) {
+            return null;
+        }
+
+        $firstCheckInFormatted = $segments[0]->startAt->format('H:i');
+        $openBlockStartFormatted = $firstCheckInFormatted;
+
+        /** @var list<ShiftBlockRecord> $completedBlocks */
+        $completedBlocks = [];
+        /** @var list<string> $completedBlockWorkLocations */
+        $completedBlockWorkLocations = [];
+
+        foreach ($segments as $segment) {
+            if ($segment->endAt === null) {
+                $openBlockStartFormatted = $segment->startAt->format('H:i');
+                continue;
+            }
+
+            $completedBlocks[] = new ShiftBlockRecord(
+                startHour: (int) $segment->startAt->format('H'),
+                startMinute: (int) $segment->startAt->format('i'),
+                endHour: (int) $segment->endAt->format('H'),
+                endMinute: (int) $segment->endAt->format('i'),
+            );
+            $completedBlockWorkLocations[] = $segment->workLocation->value;
+        }
+
+        /** @var list<ShiftBlockRecord> $breakBlocks */
+        $breakBlocks = [];
+        $breakSeconds = 0;
+        foreach ($record->getBreaks() as $breakInterval) {
+            if ($breakInterval->endAt === null) {
+                continue;
+            }
+            $breakBlocks[] = new ShiftBlockRecord(
+                startHour: (int) $breakInterval->startAt->format('H'),
+                startMinute: (int) $breakInterval->startAt->format('i'),
+                endHour: (int) $breakInterval->endAt->format('H'),
+                endMinute: (int) $breakInterval->endAt->format('i'),
+            );
+            $breakSeconds += $breakInterval->durationSeconds();
+        }
+
+        $status = match ($record->getStatus()) {
+            PunchSessionStatus::Working => DashboardPunchStatus::Working,
+            PunchSessionStatus::OnBreak => DashboardPunchStatus::OnBreak,
+            PunchSessionStatus::CheckedOut => DashboardPunchStatus::CheckedOut,
+            default => DashboardPunchStatus::NotStarted,
+        };
+
+        return new OpenPastTimeRecordSummary(
+            recordId: $record->getId(),
+            staffId: $record->getStaffId(),
+            workDateIso: $record->getWorkDateIso(),
+            workDateLabel: $record->getWorkDate()->format('d.m.Y'),
+            status: $status,
+            firstCheckInFormatted: $firstCheckInFormatted,
+            openBlockStartFormatted: $openBlockStartFormatted,
+            completedBlocks: $completedBlocks,
+            completedBlockWorkLocations: $completedBlockWorkLocations,
+            breakBlocks: $breakBlocks,
+            stampedBreakMinutes: max($record->getStampedBreakMinutes(), intdiv($breakSeconds, 60)),
+        );
+    }
+
     /**
+     * Formats ALL intervals (including open intervals as HH:MM-offen) so multi-block physical presence is never truncated.
+     *
      * @param list<TimeInterval> $intervals
      */
     private function formatIntervals(array $intervals): string
     {
         $parts = [];
         foreach ($intervals as $interval) {
-            if ($interval->endAt === null) {
-                continue;
-            }
-            $parts[] = $interval->startAt->format('H:i').'-'.$interval->endAt->format('H:i');
+            $endLabel = $interval->endAt !== null ? $interval->endAt->format('H:i') : 'offen';
+            $parts[] = $interval->startAt->format('H:i').'-'.$endLabel;
         }
 
         return implode(', ', $parts);

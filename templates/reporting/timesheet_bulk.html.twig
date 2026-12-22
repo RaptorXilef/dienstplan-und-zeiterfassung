@@ -101,7 +101,7 @@
             {% else %}
                 <div class="bulk-timesheet-list">
                     {% for timesheet in bulk.timesheets %}
-                        <article class="card report-sheet timesheet-sheet bulk-timesheet-sheet">
+                        <article class="card report-sheet timesheet-sheet bulk-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
                             <header class="report-sheet-header">
                                 <div class="report-sheet-header-top">
                                     <div>
@@ -114,6 +114,9 @@
                                         <span class="badge {% if timesheet.usesTrackedTime %}badge-success-soft{% else %}badge-muted{% endif %}">
                                             {{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }}
                                         </span>
+                                        {% if timesheet.openPastPunchCount > 0 %}
+                                            <span class="badge badge-warning">{{ timesheet.openPastPunchCount }} offen</span>
+                                        {% endif %}
                                         <a
                                             class="btn btn-secondary no-print"
                                             href="{{ path('app_reporting_timesheet', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
@@ -150,26 +153,24 @@
                                 <table class="data-table report-table timesheet-table">
                                     <thead>
                                         <tr>
-                                            <th scope="col">Datum</th>
-                                            <th scope="col">Tag</th>
-                                            <th scope="col">Block 1 von</th>
-                                            <th scope="col">Block 1 bis</th>
-                                            <th scope="col">Block 2 von</th>
-                                            <th scope="col">Block 2 bis</th>
-                                            <th scope="col" class="num-col">Pause (min)</th>
-                                            <th scope="col" class="num-col">Wochenstd.</th>
-                                            <th scope="col" class="num-col">SOLL</th>
-                                            <th scope="col" class="num-col">IST</th>
-                                            <th scope="col" class="num-col">+/-</th>
-                                            <th scope="col" class="num-col">Mehrzeit</th>
-                                            <th scope="col">Bemerkungen</th>
-                                            <th scope="col" class="num-col">+/- Korr.</th>
+                                            <th scope="col" class="col-ts-date">Datum</th>
+                                            <th scope="col" class="col-ts-work">Arbeitszeiten</th>
+                                            <th scope="col" class="col-ts-break-times">Pausenzeit</th>
+                                            <th scope="col" class="col-ts-pause num-col">Pause</th>
+                                            <th scope="col" class="col-ts-weekly num-col">Wo.-Std.</th>
+                                            <th scope="col" class="col-ts-hours num-col">Soll</th>
+                                            <th scope="col" class="col-ts-hours num-col">Ist</th>
+                                            <th scope="col" class="col-ts-delta num-col">+/-</th>
+                                            <th scope="col" class="col-ts-balance num-col">Zeitkonto</th>
+                                            <th scope="col" class="col-ts-remark">Bemerkungen &amp; Korr.</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {% for day in timesheet.days %}
                                             {% set rowClass = '' %}
-                                            {% if not day.isActiveDay or day.rowTint == 'inactive' %}
+                                            {% if day.hasOpenPastPunch or day.rowTint == 'open_punch' %}
+                                                {% set rowClass = 'timesheet-row-open-punch' %}
+                                            {% elseif not day.isActiveDay or day.rowTint == 'inactive' %}
                                                 {% set rowClass = 'timesheet-row-inactive' %}
                                             {% elseif day.rowTint == 'sick' %}
                                                 {% set rowClass = 'timesheet-row-sick' %}
@@ -181,63 +182,94 @@
                                                 {% set rowClass = 'timesheet-row-future' %}
                                             {% endif %}
                                             <tr class="{{ rowClass }}">
-                                                <td>{{ day.dateLabel }}</td>
-                                                <td>{{ day.weekdayShort }}</td>
+                                                <td class="col-ts-date">{{ day.dateLabel }} {{ day.weekdayShort }}</td>
                                                 {% if not day.isActiveDay %}
-                                                    <td></td>
-                                                    <td></td>
-                                                    <td></td>
-                                                    <td></td>
-                                                    <td class="num-col"></td>
-                                                    <td class="num-col"></td>
-                                                    <td class="num-col">-</td>
-                                                    <td class="num-col">-</td>
-                                                    <td class="num-col">-</td>
-                                                    <td class="num-col"></td>
-                                                    <td class="text-muted">{{ day.inactiveReason ?: 'Nicht beschaeftigt' }}</td>
-                                                    <td class="num-col"></td>
+                                                    <td class="col-ts-work text-muted">-</td>
+                                                    <td class="col-ts-break-times text-muted">-</td>
+                                                    <td class="col-ts-pause num-col text-muted">-</td>
+                                                    <td class="col-ts-weekly num-col text-muted">-</td>
+                                                    <td class="col-ts-hours num-col">-</td>
+                                                    <td class="col-ts-hours num-col">-</td>
+                                                    <td class="col-ts-delta num-col">-</td>
+                                                    <td class="col-ts-balance num-col">
+                                                        {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
+                                                            {{ day.runningOvertimeFormatted }} ({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})
+                                                        {% else %}
+                                                            -
+                                                        {% endif %}
+                                                    </td>
+                                                    <td class="col-ts-remark text-muted">
+                                                        {{ day.inactiveReason ?: 'Nicht beschaeftigt' }}
+                                                        {% for credit in day.dayCredits %}
+                                                            <div class="report-subvalue">Gutschrift: {{ credit.formatted }} ({{ credit.reason }})</div>
+                                                        {% endfor %}
+                                                    </td>
                                                 {% elseif day.isWeekend and not day.hasEntry %}
-                                                    <td colspan="12" class="text-muted">Wochenende</td>
+                                                    <td colspan="9" class="text-muted">Wochenende</td>
                                                 {% else %}
-                                                    <td>{{ day.block1Start ?? '' }}</td>
-                                                    <td>{{ day.block1End ?? '' }}</td>
-                                                    <td>
-                                                        {{ day.block2Start ?? '' }}
-                                                        {% for extraBlock in day.additionalBlocks %}
-                                                            <div class="report-subvalue">{{ extraBlock.start }}</div>
-                                                        {% endfor %}
+                                                    {% set workItems = day.workBlocks %}
+                                                    {% if day.hasOpenPastPunch %}
+                                                        {% set workItems = workItems|merge([{label: day.openPastPunchStartLabel ~ '-? (offen)', isRemote: false, isOpen: true}]) %}
+                                                    {% endif %}
+                                                    <td class="col-ts-work">
+                                                        {% if workItems is empty %}
+                                                            <span class="text-muted">-</span>
+                                                        {% elseif workItems|length >= 3 %}
+                                                            {% for pairRow in workItems|batch(2) %}
+                                                                <div class="ts-work-line">
+                                                                    {% for blk in pairRow %}
+                                                                        <span class="ts-work-pair{% if blk.isOpen|default(false) %} ts-open-punch-pair{% endif %}">{{ blk.label }}{% if blk.isRemote %} <span class="ts-ho-tag">[HO]</span>{% endif %}</span>{% if not loop.last %} &middot; {% endif %}
+                                                                    {% endfor %}
+                                                                </div>
+                                                            {% endfor %}
+                                                        {% else %}
+                                                            {% for blk in workItems %}
+                                                                <div class="ts-work-line">
+                                                                    <span class="ts-work-pair{% if blk.isOpen|default(false) %} ts-open-punch-pair{% endif %}">{{ blk.label }}{% if blk.isRemote %} <span class="ts-ho-tag">[HO]</span>{% endif %}</span>
+                                                                </div>
+                                                            {% endfor %}
+                                                        {% endif %}
                                                     </td>
-                                                    <td>
-                                                        {{ day.block2End ?? '' }}
-                                                        {% for extraBlock in day.additionalBlocks %}
-                                                            <div class="report-subvalue">{{ extraBlock.end }}</div>
-                                                        {% endfor %}
+                                                    <td class="col-ts-break-times">
+                                                        {% if day.breakTimeRanges is not empty %}
+                                                            {% for br in day.breakTimeRanges %}
+                                                                <span class="ts-break-pair">{{ br }}</span>{% if not loop.last %}, {% endif %}
+                                                            {% endfor %}
+                                                        {% elseif day.isAutoBreak %}
+                                                            <span class="text-muted">Auto</span>
+                                                        {% else %}
+                                                            <span class="text-muted">-</span>
+                                                        {% endif %}
                                                     </td>
-                                                    <td class="num-col">{{ day.breakMinutes > 0 ? day.breakMinutes : '' }}</td>
-                                                    <td class="num-col">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '' }}</td>
-                                                    <td class="num-col">{{ day.targetFormatted }}</td>
-                                                    <td class="num-col">{{ day.netFormatted }}</td>
-                                                    <td class="num-col">
+                                                    <td class="col-ts-pause num-col">{{ day.breakMinutes > 0 ? day.breakMinutes ~ ' m' : '-' }}</td>
+                                                    <td class="col-ts-weekly num-col">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '-' }}</td>
+                                                    <td class="col-ts-hours num-col">{{ day.targetFormatted }}</td>
+                                                    <td class="col-ts-hours num-col">{{ day.netFormatted }}</td>
+                                                    <td class="col-ts-delta num-col">
                                                         {% if day.dailyDeltaFormatted is not null %}
                                                             {{ day.dailyDeltaFormatted }}
                                                         {% endif %}
                                                     </td>
-                                                    <td class="num-col">
+                                                    <td class="col-ts-balance num-col">
                                                         {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
-                                                            <span>{{ day.runningOvertimeFormatted }}</span>
-                                                            <span class="report-subvalue">({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})</span>
+                                                            {{ day.runningOvertimeFormatted }} ({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})
                                                         {% endif %}
                                                     </td>
-                                                    <td>
-                                                        <span class="timesheet-remark-print">{{ day.remark }}</span>
-                                                        {% if day.additionalBlocks|length > 0 %}
+                                                    <td class="col-ts-remark">
+                                                        {% if day.remark != '' %}
+                                                            <span class="timesheet-remark-print">{{ day.remark }}</span>
+                                                        {% endif %}
+                                                        {% if day.hasOpenPastPunch %}
                                                             <div class="report-subvalue">
-                                                                Weitere Bloecke:
-                                                                {% for extraBlock in day.additionalBlocks %}
-                                                                    Block {{ loop.index + 2 }}: {{ extraBlock.label }}{% if not loop.last %}, {% endif %}
-                                                                {% endfor %}
+                                                                <span class="badge badge-warning">Nicht ausgestempelt</span>
                                                             </div>
                                                         {% endif %}
+                                                        {% if day.manualCorrectionFormatted is not null %}
+                                                            <div class="report-subvalue">Korr: {{ day.manualCorrectionFormatted }}</div>
+                                                        {% endif %}
+                                                        {% for credit in day.dayCredits %}
+                                                            <div class="report-subvalue">Gutschrift: {{ credit.formatted }} ({{ credit.reason }})</div>
+                                                        {% endfor %}
                                                         {% if day.employeeNote %}
                                                             <div class="report-subvalue timesheet-employee-note">
                                                                 Eigene Bemerkung: {{ day.employeeNote }}
@@ -258,7 +290,6 @@
                                                         {% endif %}
                                                         {% if day.hasRemoteWork %}
                                                             <div class="report-subvalue">
-                                                                <span class="badge badge-special">HO</span>
                                                                 Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
                                                             </div>
                                                         {% endif %}
@@ -271,23 +302,24 @@
                                                             <span class="badge badge-danger-soft">Rueckfrage</span>
                                                         {% endif %}
                                                     </td>
-                                                    <td class="num-col">
-                                                        {% if day.manualCorrectionDecimal is not null %}
-                                                            {{ day.manualCorrectionDecimal|number_format(2, ',', '.') }}
-                                                        {% endif %}
-                                                    </td>
                                                 {% endif %}
                                             </tr>
                                         {% endfor %}
                                     </tbody>
                                     <tfoot>
                                         <tr class="report-totals-row">
-                                            <th scope="row" colspan="6">Monatssumme</th>
-                                            <td class="num-col">{{ timesheet.totalBreakMinutes }}</td>
-                                            <td></td>
+                                            <th scope="row" colspan="5">Monat gesamt</th>
                                             <td class="num-col">{{ timesheet.totalTargetFormatted }}</td>
                                             <td class="num-col">{{ timesheet.totalNetFormatted }}</td>
-                                            <td colspan="4"></td>
+                                            <td class="num-col">{{ timesheet.totalDeltaFormatted }}</td>
+                                            <td class="num-col">
+                                                {% set footerBalanceFmt = timesheet.closingOvertimeFormatted ?? timesheet.latestRunningOvertimeFormatted %}
+                                                {% set footerBalanceDec = timesheet.closingOvertimeDecimal ?? timesheet.latestRunningOvertimeDecimal %}
+                                                {{ footerBalanceFmt }} ({{ footerBalanceDec|number_format(2, ',', '.') }})
+                                            </td>
+                                            <td>
+                                                Neuer Stand Zeitkonto{% if timesheet.totalOvertimeCreditMinutes > 0 %} (inkl. {{ timesheet.totalOvertimeCreditFormatted }} Gutschr.){% endif %}
+                                            </td>
                                         </tr>
                                     </tfoot>
                                 </table>
@@ -303,31 +335,38 @@
                                 </section>
                             {% endif %}
 
-                            {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
-                                <section class="timesheet-closing-box">
-                                    <div class="timesheet-carryover-summary">
-                                        <strong>Uebertrag Mehrzeit fuer Folgemonat:</strong>
+                            <section class="timesheet-closing-box">
+                                <div class="timesheet-carryover-summary">
+                                    {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
+                                        <strong>Neuer Stand Zeitkonto (Uebertrag Mehrzeit fuer Folgemonat):</strong>
                                         <span>
                                             {{ timesheet.closingOvertimeFormatted }}
                                             ({{ timesheet.closingOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
                                         </span>
-                                    </div>
-
-                                    {% if timesheet.showSignatures %}
-                                        <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
-                                        <div class="timesheet-signatures">
-                                            <div class="signature-block">
-                                                <div class="signature-line"></div>
-                                                <span>Datum - Unterschrift Mitarbeiter/in</span>
-                                            </div>
-                                            <div class="signature-block">
-                                                <div class="signature-line"></div>
-                                                <span>Datum - Unterschrift Vorgesetzte/r</span>
-                                            </div>
-                                        </div>
+                                    {% else %}
+                                        <strong>Vorlaeufiger Stand Zeitkonto:</strong>
+                                        <span>
+                                            {{ timesheet.latestRunningOvertimeFormatted }}
+                                            ({{ timesheet.latestRunningOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
+                                        </span>
                                     {% endif %}
-                                </section>
-                            {% endif %}
+                                </div>
+
+                                {% if timesheet.verificationStatement %}
+                                    <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
+                                {% endif %}
+
+                                <div class="timesheet-signatures">
+                                    <div class="signature-block">
+                                        <div class="signature-line"></div>
+                                        <span>Datum, Unterschrift Mitarbeiter/in</span>
+                                    </div>
+                                    <div class="signature-block">
+                                        <div class="signature-line"></div>
+                                        <span>Datum, Unterschrift Einrichtungsleitung</span>
+                                    </div>
+                                </div>
+                            </section>
                         </article>
                     {% endfor %}
                 </div>

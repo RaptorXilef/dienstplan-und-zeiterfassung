@@ -15,6 +15,7 @@ final readonly class FacilityTimeTrackingOverviewView
      * @param list<array{id: string, name: string}>                           $availableAreas
      * @param list<array{id: string, displayName: string, areaName: ?string}> $editableStaffOptions
      * @param list<ManagementTimeTrackingAlert>                               $managementAlerts
+     * @param list<TimeRecordView>                                            $openPastRecords
      */
     public function __construct(
         public string $facilityId,
@@ -42,6 +43,7 @@ final readonly class FacilityTimeTrackingOverviewView
         public int $breakWarningAlertThresholdCount = 3,
         public int $spontaneousOvertimeAlertThresholdMinutes = 120,
         public int $pendingRemoteWorkRequestCount = 0,
+        public array $openPastRecords = [],
     ) {
     }
 }

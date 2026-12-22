@@ -44,6 +44,22 @@
             {% endif %}
         </section>
     {% else %}
+        {% if dashboard.openPastPunches is not empty %}
+            <div class="dashboard-callout-stack" aria-label="Offene Stempelungen aus Vortagen">
+                {% for punch in dashboard.openPastPunches %}
+                    <div class="banner banner-warning open-punch-banner" role="status" data-open-past-punches-banner>
+                        <div>
+                            <strong>Offene Stempelung vom {{ punch.workDateLabel }} (eingestempelt ab {{ punch.openBlockStartFormatted }} Uhr - nicht ausgestempelt)</strong>
+                            <p class="text-muted">Dieser Arbeitstag kann erst genau abgerechnet werden, wenn die fehlende Ausstempelzeit korrigiert wurde.</p>
+                        </div>
+                        {% if canSubmitTimeCorrection %}
+                            <a class="btn btn-primary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', date: punch.workDateIso, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
         {% if dashboard.todayStatutoryBreakWarningMessage is not null %}
             <div class="banner tt-break-warning-banner" role="alert" data-statutory-break-warning>
                 <div>

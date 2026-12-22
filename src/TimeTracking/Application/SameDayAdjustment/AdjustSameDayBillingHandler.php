@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -44,6 +45,7 @@ final readonly class AdjustSameDayBillingHandler
         private ?PlannedShiftLookupInterface $plannedShiftLookup = null,
         private SameDayBillingAdjustmentPolicy $policy = new SameDayBillingAdjustmentPolicy(),
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -133,7 +135,7 @@ final readonly class AdjustSameDayBillingHandler
             $todayIso,
         );
         $staffMember = $this->findStaffMember($command->facilityId, $linkedStaffId, (int) $today->format('Y'), $facility->planningYear);
-        $isMinor = $staffMember !== null && $staffMember->isMinor;
+        $isMinor = $staffMember !== null && $this->employmentResolver->isMinorOnDate($staffMember, $today);
         $remoteWorkAllowed = $staffMember !== null && $staffMember->remoteWorkAllowed;
 
         foreach ($command->segmentWorkLocations as $requestedLocation) {

@@ -30,6 +30,17 @@
         data-sw-url="{{ path('app_kiosk_service_worker', {facilityId: dashboard.facilityId}) }}"
         data-sw-scope="{{ path('app_kiosk_login', {facilityId: dashboard.facilityId}) }}"
     >
+        {% if dashboard.openPastPunches is not empty %}
+            {% for punch in dashboard.openPastPunches %}
+                <div class="banner banner-warning open-punch-banner" role="status" data-open-past-punches-banner>
+                    <div>
+                        <strong>Offene Stempelung vom {{ punch.workDateLabel }} (ab {{ punch.openBlockStartFormatted }} Uhr)</strong>
+                        - bitte im regulaeren Browser eine Zeitkorrektur beantragen oder Leitung informieren.
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+
         {% if dashboard.todayStatutoryBreakWarningMessage is not null %}
             <div class="banner tt-break-warning-banner" role="alert" data-statutory-break-warning>
                 <strong>Gesetzlicher Pausenhinweis:</strong>

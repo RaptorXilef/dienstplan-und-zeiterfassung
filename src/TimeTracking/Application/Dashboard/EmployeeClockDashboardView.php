@@ -7,6 +7,7 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\TimeTracking\EmployeeUpcomingScheduleSummary;
+use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
 use App\SharedKernel\Domain\Timeline\DayWorkTimelineView;
 use App\SharedKernel\Domain\WorkLocation;
 use App\TimeTracking\Application\OvertimeCredits\OvertimeCreditItemView;
@@ -20,12 +21,13 @@ use App\TimeTracking\Domain\TimeTrackingReasonPresets;
 final readonly class EmployeeClockDashboardView
 {
     /**
-     * @param list<TimeRecordView>         $pendingConfirmations
-     * @param list<TimeRecordView>         $recentRecords
-     * @param list<string>                 $earlyCheckInReasonPresets
-     * @param list<string>                 $lateCheckOutReasonPresets
-     * @param list<string>                 $sameDayAdjustmentReasonPresets
-     * @param list<OvertimeCreditItemView> $ownOvertimeCredits
+     * @param list<TimeRecordView>            $pendingConfirmations
+     * @param list<TimeRecordView>            $recentRecords
+     * @param list<string>                    $earlyCheckInReasonPresets
+     * @param list<string>                    $lateCheckOutReasonPresets
+     * @param list<string>                    $sameDayAdjustmentReasonPresets
+     * @param list<OvertimeCreditItemView>    $ownOvertimeCredits
+     * @param list<OpenPastTimeRecordSummary> $openPastPunches
      */
     public function __construct(
         public string $facilityId,
@@ -72,6 +74,7 @@ final readonly class EmployeeClockDashboardView
         public bool $hasPendingRemoteWorkRequest = false,
         public ?DayWorkTimelineView $dayTimeline = null,
         public ?DayWorkTimelineView $compactDayTimeline = null,
+        public array $openPastPunches = [],
     ) {
     }
 }

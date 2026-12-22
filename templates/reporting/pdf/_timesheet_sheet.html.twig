@@ -1,274 +1,305 @@
-<table class="pdf-header-table">
-    <tr>
-        <td>
-            <h1 class="pdf-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h1>
-            <div class="pdf-subtitle">
-                {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
-            </div>
-        </td>
-        <td class="pdf-header-right">
-            <div>
-                <span class="pdf-badge {{ timesheet.usesTrackedTime ? 'pdf-badge-info' : '' }}">
-                    {{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }}
-                </span>
-                <span class="pdf-badge {{ timesheet.isCompletedMonth ? 'pdf-badge-success' : 'pdf-badge-warning' }}">
-                    {{ timesheet.isCompletedMonth ? 'Abgeschlossen' : 'Laufend' }}
-                </span>
-            </div>
-            <div>Erstellt am: {{ generatedAt }}</div>
-        </td>
-    </tr>
-</table>
-
-<table class="pdf-meta-table">
-    <tr>
-        <td>
-            <span class="pdf-meta-label">Mitarbeiter/in</span>
-            <span class="pdf-meta-value">{{ timesheet.staffDisplayName }}</span>
-        </td>
-        <td>
-            <span class="pdf-meta-label">Personalnummer</span>
-            <span class="pdf-meta-value">{{ timesheet.personnelNumber ?: '-' }}</span>
-        </td>
-        <td>
-            <span class="pdf-meta-label">Bereich</span>
-            <span class="pdf-meta-value">{{ timesheet.areaName ?: '-' }}</span>
-        </td>
-        <td>
-            <span class="pdf-meta-label">Uebertrag aus Vormonat</span>
-            <span class="pdf-meta-value">{{ timesheet.carryoverFromPreviousMonthFormatted }} ({{ timesheet.carryoverFromPreviousMonthDecimal|number_format(2, ',', '.') }} h)</span>
-        </td>
-        {% if timesheet.totalOvertimeCreditMinutes > 0 %}
+<div class="pdf-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
+    <table class="pdf-header-table">
+        <tr>
             <td>
-                <span class="pdf-meta-label">Gutschriften ({{ timesheet.monthName }})</span>
-                <span class="pdf-meta-value">{{ timesheet.totalOvertimeCreditFormatted }} h ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} h)</span>
+                <h1 class="pdf-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h1>
+                <div class="pdf-subtitle">
+                    {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
+                </div>
             </td>
-        {% endif %}
-    </tr>
-</table>
-
-<table class="pdf-data-table pdf-table-timesheet">
-    <thead>
-        <tr>
-            <th class="col-ts-date">Datum</th>
-            <th class="col-ts-day">Tag</th>
-            <th class="col-ts-time">B1 von</th>
-            <th class="col-ts-time">B1 bis</th>
-            <th class="col-ts-time">B2 von</th>
-            <th class="col-ts-time">B2 bis</th>
-            <th class="col-ts-pause pdf-num">Pause</th>
-            <th class="col-ts-weekly pdf-num">Wo.-Std.</th>
-            <th class="col-ts-hours pdf-num">SOLL</th>
-            <th class="col-ts-hours pdf-num">IST</th>
-            <th class="col-ts-hours pdf-num">+/-</th>
-            <th class="col-ts-overtime pdf-num">Mehrzeit</th>
-            <th class="col-ts-remark">Bemerkungen</th>
-            <th class="col-ts-corr pdf-num">Korr.</th>
+            <td class="pdf-header-right">
+                <div>
+                    <span class="pdf-badge {{ timesheet.usesTrackedTime ? 'pdf-badge-info' : '' }}">
+                        {{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }}
+                    </span>
+                    <span class="pdf-badge {{ timesheet.isCompletedMonth ? 'pdf-badge-success' : 'pdf-badge-warning' }}">
+                        {{ timesheet.isCompletedMonth ? 'Abgeschlossen' : 'Laufend' }}
+                    </span>
+                    {% if timesheet.openPastPunchCount > 0 %}
+                        <span class="pdf-badge pdf-badge-warning">{{ timesheet.openPastPunchCount }} offen</span>
+                    {% endif %}
+                </div>
+                <div>Erstellt am: {{ generatedAt }}</div>
+            </td>
         </tr>
-    </thead>
-    <tbody>
-        {% for day in timesheet.days %}
-            {% set rowClass = '' %}
-            {% if not day.isActiveDay or day.rowTint == 'inactive' %}
-                {% set rowClass = 'pdf-row-inactive' %}
-            {% elseif day.rowTint == 'sick' %}
-                {% set rowClass = 'pdf-row-sick' %}
-            {% elseif day.rowTint == 'leave_or_holiday' %}
-                {% set rowClass = 'pdf-row-leave' %}
-            {% elseif day.isWeekend %}
-                {% set rowClass = 'pdf-row-weekend' %}
-            {% elseif day.isFuture and not timesheet.isCompletedMonth %}
-                {% set rowClass = 'pdf-row-future' %}
+    </table>
+
+    <table class="pdf-meta-table">
+        <tr>
+            <td>
+                <span class="pdf-meta-label">Mitarbeiter/in</span>
+                <span class="pdf-meta-value">{{ timesheet.staffDisplayName }}</span>
+            </td>
+            <td>
+                <span class="pdf-meta-label">Personalnummer</span>
+                <span class="pdf-meta-value">{{ timesheet.personnelNumber ?: '-' }}</span>
+            </td>
+            <td>
+                <span class="pdf-meta-label">Bereich</span>
+                <span class="pdf-meta-value">{{ timesheet.areaName ?: '-' }}</span>
+            </td>
+            <td>
+                <span class="pdf-meta-label">Uebertrag aus Vormonat</span>
+                <span class="pdf-meta-value">{{ timesheet.carryoverFromPreviousMonthFormatted }} ({{ timesheet.carryoverFromPreviousMonthDecimal|number_format(2, ',', '.') }} h)</span>
+            </td>
+            {% if timesheet.totalOvertimeCreditMinutes > 0 %}
+                <td>
+                    <span class="pdf-meta-label">Gutschriften ({{ timesheet.monthName }})</span>
+                    <span class="pdf-meta-value">{{ timesheet.totalOvertimeCreditFormatted }} h ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} h)</span>
+                </td>
             {% endif %}
-            <tr class="{{ rowClass }}">
-                <td>{{ day.dateLabel }}</td>
-                <td>{{ day.weekdayShort }}</td>
-                {% if not day.isActiveDay %}
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td></td>
-                    <td class="pdf-num"></td>
-                    <td class="pdf-num"></td>
-                    <td class="pdf-num">-</td>
-                    <td class="pdf-num">-</td>
-                    <td class="pdf-num">-</td>
-                    <td class="pdf-num"></td>
-                    <td class="pdf-muted">{{ day.inactiveReason ?: 'Nicht beschaeftigt' }}</td>
-                    <td class="pdf-num"></td>
-                {% elseif day.isWeekend and not day.hasEntry %}
-                    <td colspan="12" class="pdf-muted">Wochenende</td>
-                {% else %}
-                    <td>{{ day.block1Start ?? '' }}</td>
-                    <td>{{ day.block1End ?? '' }}</td>
-                    <td>
-                        {{ day.block2Start ?? '' }}
-                        {% for extraBlock in day.additionalBlocks %}
-                            <span class="pdf-sub">{{ extraBlock.start }}</span>
-                        {% endfor %}
-                    </td>
-                    <td>
-                        {{ day.block2End ?? '' }}
-                        {% for extraBlock in day.additionalBlocks %}
-                            <span class="pdf-sub">{{ extraBlock.end }}</span>
-                        {% endfor %}
-                    </td>
-                    <td class="pdf-num">{{ day.breakMinutes > 0 ? day.breakMinutes : '' }}</td>
-                    <td class="pdf-num">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '' }}</td>
-                    <td class="pdf-num">{{ day.targetFormatted }}</td>
-                    <td class="pdf-num">{{ day.netFormatted }}</td>
-                    <td class="pdf-num">
-                        {% if day.dailyDeltaFormatted is not null %}
-                            {{ day.dailyDeltaFormatted }}
-                        {% endif %}
-                    </td>
-                    <td class="pdf-num">
-                        {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
-                            {{ day.runningOvertimeFormatted }} ({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if day.remark != '' %}
-                            <div>{{ day.remark }}</div>
-                        {% endif %}
-                        {% if day.additionalBlocks|length > 0 %}
-                            <div class="pdf-sub">
-                                Weitere Bloecke:
-                                {% for extraBlock in day.additionalBlocks %}
-                                    Block {{ loop.index + 2 }}: {{ extraBlock.label }}{% if not loop.last %}, {% endif %}
-                                {% endfor %}
-                            </div>
-                        {% endif %}
-                        {% if day.employeeNote %}
-                            <div class="pdf-sub">Eigene Bemerkung: {{ day.employeeNote }}</div>
-                        {% endif %}
-                        {% if day.actualCorrectionUsed %}
-                            <div class="pdf-sub">
-                                {% if day.plannedShiftLabel %}
-                                    Plan: {{ day.plannedShiftLabel }} (Ist-Korrektur)
-                                {% else %}
-                                    Ist-Korrektur
-                                {% endif %}
-                                {% if day.actualCorrectionReason %} - {{ day.actualCorrectionReason }}{% endif %}
-                            </div>
-                        {% endif %}
-                        {% if day.trackedTimeUsed and day.physicalPresenceLabel %}
-                            <div class="pdf-sub">{{ day.physicalPresenceLabel }}</div>
-                        {% endif %}
-                        {% if day.hasRemoteWork %}
-                            <div class="pdf-sub">
-                                <span class="pdf-badge pdf-badge-info">[HO]</span>
-                                Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
-                            </div>
-                        {% endif %}
-                        {% if day.trackedTimeUsed and day.spontaneousOvertimeReason %}
-                            <div class="pdf-sub">Grund: {{ day.spontaneousOvertimeReason }}</div>
-                        {% endif %}
-                        {% if day.trackedConfirmationStatus == 'pending_employee_confirmation' %}
-                            <span class="pdf-badge pdf-badge-warning">Korrektur unbestaetigt</span>
-                        {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
-                            <span class="pdf-badge pdf-badge-warning">Rueckfrage</span>
-                        {% endif %}
-                    </td>
-                    <td class="pdf-num">
-                        {% if day.manualCorrectionDecimal is not null %}
-                            {{ day.manualCorrectionDecimal|number_format(2, ',', '.') }}
-                        {% endif %}
-                    </td>
-                {% endif %}
-            </tr>
-        {% endfor %}
-    </tbody>
-    <tfoot>
-        <tr>
-            <th colspan="6">Monatssumme</th>
-            <td class="pdf-num">{{ timesheet.totalBreakMinutes }}</td>
-            <td></td>
-            <td class="pdf-num">{{ timesheet.totalTargetFormatted }}</td>
-            <td class="pdf-num">{{ timesheet.totalNetFormatted }}</td>
-            <td colspan="4"></td>
         </tr>
-    </tfoot>
-</table>
+    </table>
 
-{% if timesheet.overtimeCredits is not empty %}
-    <h2 class="pdf-section-title">Mehrzeit-Gutschriften (Leitung) - {{ timesheet.monthName }} {{ timesheet.year }}</h2>
-    <p class="pdf-muted">
-        Aktive Gutschriften zaehlen als reine Netto-Mehrzeit ohne Erhoehung der Sollstunden. Summe aktiv:
-        <strong>{{ timesheet.totalOvertimeCreditFormatted }} h</strong> ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} Dezimalstunden).
-    </p>
-    <table class="pdf-data-table pdf-table-credits">
+    <table class="pdf-data-table pdf-table-timesheet">
         <thead>
             <tr>
-                <th class="col-period-date">Datum</th>
-                <th class="col-period-block pdf-num">Gutschrift</th>
-                <th>Begruendung</th>
-                <th class="col-period-block">Freigegeben von</th>
-                <th class="col-period-num">Status</th>
+                <th class="col-ts-date">Datum</th>
+                <th class="col-ts-work">Arbeitszeiten</th>
+                <th class="col-ts-break-times">Pausenzeit</th>
+                <th class="col-ts-pause pdf-num">Pause</th>
+                <th class="col-ts-weekly pdf-num">Wo.-Std.</th>
+                <th class="col-ts-hours pdf-num">Soll</th>
+                <th class="col-ts-hours pdf-num">Ist</th>
+                <th class="col-ts-delta pdf-num">+/-</th>
+                <th class="col-ts-balance pdf-num">Zeitkonto</th>
+                <th class="col-ts-remark">Bemerkungen &amp; Korr.</th>
             </tr>
         </thead>
         <tbody>
-            {% for credit in timesheet.overtimeCredits %}
-                <tr class="{% if not credit.isActive %}pdf-row-revoked{% endif %}">
-                    <td>{{ credit.creditDateLabel }}</td>
-                    <td class="pdf-num">
-                        {% if credit.isActive %}
-                            <strong>{{ credit.formattedSignedDuration }} h</strong>
-                        {% else %}
-                            00:00 h (war {{ credit.formattedSignedDuration }} h)
+            {% for day in timesheet.days %}
+                {% set rowClass = '' %}
+                {% if day.hasOpenPastPunch or day.rowTint == 'open_punch' %}
+                    {% set rowClass = 'pdf-row-open-punch' %}
+                {% elseif not day.isActiveDay or day.rowTint == 'inactive' %}
+                    {% set rowClass = 'pdf-row-inactive' %}
+                {% elseif day.rowTint == 'sick' %}
+                    {% set rowClass = 'pdf-row-sick' %}
+                {% elseif day.rowTint == 'leave_or_holiday' %}
+                    {% set rowClass = 'pdf-row-leave' %}
+                {% elseif day.isWeekend %}
+                    {% set rowClass = 'pdf-row-weekend' %}
+                {% elseif day.isFuture and not timesheet.isCompletedMonth %}
+                    {% set rowClass = 'pdf-row-future' %}
+                {% endif %}
+                <tr class="{{ rowClass }}">
+                    <td class="pdf-nowrap">{{ day.dateLabel }} {{ day.weekdayShort }}</td>
+                    {% if not day.isActiveDay %}
+                        <td class="pdf-muted">-</td>
+                        <td class="pdf-muted">-</td>
+                        <td class="pdf-num pdf-muted">-</td>
+                        <td class="pdf-num pdf-muted">-</td>
+                        <td class="pdf-num">-</td>
+                        <td class="pdf-num">-</td>
+                        <td class="pdf-num">-</td>
+                        <td class="pdf-num pdf-nowrap">
+                            {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
+                                {{ day.runningOvertimeFormatted }} ({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})
+                            {% else %}
+                                -
+                            {% endif %}
+                        </td>
+                        <td class="pdf-muted">
+                            {{ day.inactiveReason ?: 'Nicht beschaeftigt' }}
+                            {% for credit in day.dayCredits %}
+                                <div class="pdf-sub">Gutschrift: {{ credit.formatted }} ({{ credit.reason }})</div>
+                            {% endfor %}
+                        </td>
+                    {% elseif day.isWeekend and not day.hasEntry %}
+                        <td colspan="9" class="pdf-muted">Wochenende</td>
+                    {% else %}
+                        {% set workItems = day.workBlocks %}
+                        {% if day.hasOpenPastPunch %}
+                            {% set workItems = workItems|merge([{label: day.openPastPunchStartLabel ~ '-? (offen)', isRemote: false, isOpen: true}]) %}
                         {% endif %}
-                    </td>
-                    <td>
-                        <div>{{ credit.reason }}</div>
-                        {% if not credit.isActive and credit.revocationReason %}
-                            <div class="pdf-sub">Stornierungsgrund: {{ credit.revocationReason }}</div>
-                        {% endif %}
-                    </td>
-                    <td>
-                        <div>{{ credit.grantedByName }}</div>
-                        <div class="pdf-sub">{{ credit.grantedAtFormatted }}</div>
-                        {% if not credit.isActive and credit.revokedByName %}
-                            <div class="pdf-sub">Storniert von {{ credit.revokedByName }}{% if credit.revokedAtFormatted %} ({{ credit.revokedAtFormatted }}){% endif %}</div>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if credit.isActive %}
-                            <span class="pdf-badge pdf-badge-success">Aktiv</span>
-                        {% else %}
-                            <span class="pdf-badge">Storniert</span>
-                        {% endif %}
-                    </td>
+                        <td>
+                            {% if workItems is empty %}
+                                <span class="pdf-muted">-</span>
+                            {% elseif workItems|length >= 3 %}
+                                {% for pairRow in workItems|batch(2) %}
+                                    <div class="pdf-work-line">
+                                        {% for blk in pairRow %}
+                                            <span class="pdf-nowrap">{{ blk.label }}{% if blk.isRemote %} [HO]{% endif %}</span>{% if not loop.last %} &middot; {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                {% endfor %}
+                            {% else %}
+                                {% for blk in workItems %}
+                                    <div class="pdf-work-line">
+                                        <span class="pdf-nowrap">{{ blk.label }}{% if blk.isRemote %} [HO]{% endif %}</span>
+                                    </div>
+                                {% endfor %}
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if day.breakTimeRanges is not empty %}
+                                {% for br in day.breakTimeRanges %}
+                                    <span class="pdf-nowrap">{{ br }}</span>{% if not loop.last %}, {% endif %}
+                                {% endfor %}
+                            {% elseif day.isAutoBreak %}
+                                <span class="pdf-muted">Auto</span>
+                            {% else %}
+                                <span class="pdf-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td class="pdf-num pdf-nowrap">{{ day.breakMinutes > 0 ? day.breakMinutes ~ ' m' : '-' }}</td>
+                        <td class="pdf-num pdf-nowrap">{{ day.weeklyHoursReference is not null ? day.weeklyHoursReference|number_format(2, ',', '.') : '-' }}</td>
+                        <td class="pdf-num pdf-nowrap">{{ day.targetFormatted }}</td>
+                        <td class="pdf-num pdf-nowrap">{{ day.netFormatted }}</td>
+                        <td class="pdf-num pdf-nowrap">
+                            {% if day.dailyDeltaFormatted is not null %}
+                                {{ day.dailyDeltaFormatted }}
+                            {% endif %}
+                        </td>
+                        <td class="pdf-num pdf-nowrap">
+                            {% if day.runningOvertimeFormatted is not null and day.runningOvertimeDecimal is not null %}
+                                {{ day.runningOvertimeFormatted }} ({{ day.runningOvertimeDecimal|number_format(2, ',', '.') }})
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if day.remark != '' %}
+                                <span>{{ day.remark }}</span>
+                            {% endif %}
+                            {% if day.hasOpenPastPunch %}
+                                <div class="pdf-sub"><span class="pdf-badge pdf-badge-warning">Nicht ausgestempelt</span></div>
+                            {% endif %}
+                            {% if day.manualCorrectionFormatted is not null %}
+                                <div class="pdf-sub">Korr: {{ day.manualCorrectionFormatted }}</div>
+                            {% endif %}
+                            {% for credit in day.dayCredits %}
+                                <div class="pdf-sub">Gutschrift: {{ credit.formatted }} ({{ credit.reason }})</div>
+                            {% endfor %}
+                            {% if day.employeeNote %}
+                                <div class="pdf-sub">Eigene Bemerkung: {{ day.employeeNote }}</div>
+                            {% endif %}
+                            {% if day.actualCorrectionUsed %}
+                                <div class="pdf-sub">
+                                    {% if day.plannedShiftLabel %}
+                                        Plan: {{ day.plannedShiftLabel }} (Ist-Korrektur)
+                                    {% else %}
+                                        Ist-Korrektur
+                                    {% endif %}
+                                    {% if day.actualCorrectionReason %} - {{ day.actualCorrectionReason }}{% endif %}
+                                </div>
+                            {% endif %}
+                            {% if day.trackedTimeUsed and day.physicalPresenceLabel %}
+                                <div class="pdf-sub">{{ day.physicalPresenceLabel }}</div>
+                            {% endif %}
+                            {% if day.hasRemoteWork %}
+                                <div class="pdf-sub">
+                                    Homeoffice / Telearbeit{% if day.remoteWorkMinutes > 0 %} ({{ day.remoteWorkMinutes }} min){% endif %}
+                                </div>
+                            {% endif %}
+                            {% if day.trackedTimeUsed and day.spontaneousOvertimeReason %}
+                                <div class="pdf-sub">Grund: {{ day.spontaneousOvertimeReason }}</div>
+                            {% endif %}
+                            {% if day.trackedConfirmationStatus == 'pending_employee_confirmation' %}
+                                <span class="pdf-badge pdf-badge-warning">Korrektur unbestaetigt</span>
+                            {% elseif day.trackedConfirmationStatus == 'disputed_by_employee' %}
+                                <span class="pdf-badge pdf-badge-warning">Rueckfrage</span>
+                            {% endif %}
+                        </td>
+                    {% endif %}
                 </tr>
             {% endfor %}
         </tbody>
+        <tfoot>
+            <tr>
+                <th colspan="5">Monat gesamt</th>
+                <td class="pdf-num pdf-nowrap">{{ timesheet.totalTargetFormatted }}</td>
+                <td class="pdf-num pdf-nowrap">{{ timesheet.totalNetFormatted }}</td>
+                <td class="pdf-num pdf-nowrap">{{ timesheet.totalDeltaFormatted }}</td>
+                <td class="pdf-num pdf-nowrap">
+                    {% set footerBalanceFmt = timesheet.closingOvertimeFormatted ?? timesheet.latestRunningOvertimeFormatted %}
+                    {% set footerBalanceDec = timesheet.closingOvertimeDecimal ?? timesheet.latestRunningOvertimeDecimal %}
+                    {{ footerBalanceFmt }} ({{ footerBalanceDec|number_format(2, ',', '.') }})
+                </td>
+                <td>
+                    Neuer Stand Zeitkonto{% if timesheet.totalOvertimeCreditMinutes > 0 %} (inkl. {{ timesheet.totalOvertimeCreditFormatted }} Gutschr.){% endif %}
+                </td>
+            </tr>
+        </tfoot>
     </table>
-{% endif %}
 
-<div class="pdf-closing-box">
-    <div class="pdf-closing-summary">
-        {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
-            <strong>Uebertrag Mehrzeit fuer Folgemonat:</strong>
-            {{ timesheet.closingOvertimeFormatted }} ({{ timesheet.closingOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
-        {% else %}
-            <strong>Monatssumme (vorlaeufiger Stand):</strong>
-            SOLL {{ timesheet.totalTargetFormatted }} h | IST {{ timesheet.totalNetFormatted }} h | Pause {{ timesheet.totalBreakMinutes }} min
-            | Uebertrag Vormonat {{ timesheet.carryoverFromPreviousMonthFormatted }}
-        {% endif %}
-    </div>
-
-    {% if timesheet.verificationStatement %}
-        <div class="pdf-verification">{{ timesheet.verificationStatement }}</div>
+    {% if timesheet.overtimeCredits is not empty %}
+        <h2 class="pdf-section-title">Mehrzeit-Gutschriften (Leitung) - {{ timesheet.monthName }} {{ timesheet.year }}</h2>
+        <p class="pdf-muted">
+            Aktive Gutschriften zaehlen als reine Netto-Mehrzeit ohne Erhoehung der Sollstunden. Summe aktiv:
+            <strong>{{ timesheet.totalOvertimeCreditFormatted }} h</strong> ({{ timesheet.totalOvertimeCreditDecimal|number_format(2, ',', '.') }} Dezimalstunden).
+        </p>
+        <table class="pdf-data-table pdf-table-credits">
+            <thead>
+                <tr>
+                    <th class="col-period-date">Datum</th>
+                    <th class="col-period-block pdf-num">Gutschrift</th>
+                    <th>Begruendung</th>
+                    <th class="col-period-block">Freigegeben von</th>
+                    <th class="col-period-num">Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for credit in timesheet.overtimeCredits %}
+                    <tr class="{% if not credit.isActive %}pdf-row-revoked{% endif %}">
+                        <td>{{ credit.creditDateLabel }}</td>
+                        <td class="pdf-num">
+                            {% if credit.isActive %}
+                                <strong>{{ credit.formattedSignedDuration }} h</strong>
+                            {% else %}
+                                00:00 h (war {{ credit.formattedSignedDuration }} h)
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div>{{ credit.reason }}</div>
+                            {% if not credit.isActive and credit.revocationReason %}
+                                <div class="pdf-sub">Stornierungsgrund: {{ credit.revocationReason }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div>{{ credit.grantedByName }}</div>
+                            <div class="pdf-sub">{{ credit.grantedAtFormatted }}</div>
+                            {% if not credit.isActive and credit.revokedByName %}
+                                <div class="pdf-sub">Storniert von {{ credit.revokedByName }}{% if credit.revokedAtFormatted %} ({{ credit.revokedAtFormatted }}){% endif %}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if credit.isActive %}
+                                <span class="pdf-badge pdf-badge-success">Aktiv</span>
+                            {% else %}
+                                <span class="pdf-badge">Storniert</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
     {% endif %}
 
-    <table class="pdf-signature-table">
-        <tr>
-            <td>
-                <div class="pdf-signature-line">Datum / Unterschrift Mitarbeiter/in</div>
-            </td>
-            <td class="pdf-signature-spacer"></td>
-            <td>
-                <div class="pdf-signature-line">Datum / Unterschrift Einrichtungsleitung</div>
-            </td>
-        </tr>
-    </table>
+    <div class="pdf-closing-box">
+        <div class="pdf-closing-summary">
+            {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
+                <strong>Neuer Stand Zeitkonto (Uebertrag Mehrzeit fuer Folgemonat):</strong>
+                {{ timesheet.closingOvertimeFormatted }} ({{ timesheet.closingOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
+            {% else %}
+                <strong>Vorlaeufiger Stand Zeitkonto:</strong>
+                {{ timesheet.latestRunningOvertimeFormatted }} ({{ timesheet.latestRunningOvertimeDecimal|number_format(2, ',', '.') }} Dezimalstunden)
+                | Soll {{ timesheet.totalTargetFormatted }} h | Ist {{ timesheet.totalNetFormatted }} h | +/- {{ timesheet.totalDeltaFormatted }}
+            {% endif %}
+        </div>
+
+        {% if timesheet.verificationStatement %}
+            <div class="pdf-verification">{{ timesheet.verificationStatement }}</div>
+        {% endif %}
+
+        <table class="pdf-signature-table">
+            <tr>
+                <td>
+                    <div class="pdf-signature-line">Datum, Unterschrift Mitarbeiter/in</div>
+                </td>
+                <td class="pdf-signature-spacer"></td>
+                <td>
+                    <div class="pdf-signature-line">Datum, Unterschrift Einrichtungsleitung</div>
+                </td>
+            </tr>
+        </table>
+    </div>
 </div>

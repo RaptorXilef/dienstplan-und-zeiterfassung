@@ -263,6 +263,105 @@ function initDisputeDialog(): void {
   }
 }
 
+interface RetroAdditionalBlockInput {
+  start: string;
+  end: string;
+  location: string;
+}
+
+function parseAdditionalBlocksJson(raw: string | undefined): RetroAdditionalBlockInput[] {
+  if (!raw || raw.trim() === '') {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    const items: RetroAdditionalBlockInput[] = [];
+    for (const entry of parsed) {
+      if (typeof entry !== 'object' || entry === null) {
+        continue;
+      }
+      const record = entry as Record<string, unknown>;
+      items.push({
+        start: typeof record.start === 'string' ? record.start : '',
+        end: typeof record.end === 'string' ? record.end : '',
+        location: typeof record.location === 'string' ? record.location : 'on_site',
+      });
+    }
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+function buildRetroAdditionalBlockRow(
+  blockNumber: number,
+  initial: RetroAdditionalBlockInput,
+  onRemove: (rowEl: HTMLElement) => void
+): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'form-row';
+  row.dataset.retroAdditionalRow = '1';
+
+  const startField = document.createElement('div');
+  startField.className = 'form-field';
+  const startLabel = document.createElement('label');
+  startLabel.textContent = `Block ${blockNumber} Beginn (HH:MM)`;
+  const startInput = document.createElement('input');
+  startInput.type = 'text';
+  startInput.name = 'additional_blocks_start[]';
+  startInput.inputMode = 'numeric';
+  startInput.maxLength = 5;
+  startInput.placeholder = 'HH:MM';
+  startInput.value = initial.start;
+  startField.append(startLabel, startInput);
+
+  const endField = document.createElement('div');
+  endField.className = 'form-field';
+  const endLabel = document.createElement('label');
+  endLabel.textContent = `Block ${blockNumber} Ende (HH:MM)`;
+  const endInput = document.createElement('input');
+  endInput.type = 'text';
+  endInput.name = 'additional_blocks_end[]';
+  endInput.inputMode = 'numeric';
+  endInput.maxLength = 5;
+  endInput.placeholder = 'HH:MM';
+  endInput.value = initial.end;
+  endField.append(endLabel, endInput);
+
+  const locField = document.createElement('div');
+  locField.className = 'form-field';
+  const locLabel = document.createElement('label');
+  locLabel.textContent = `Block ${blockNumber} Arbeitsort`;
+  const locSelect = document.createElement('select');
+  locSelect.name = 'additional_blocks_location[]';
+  const optOnSite = document.createElement('option');
+  optOnSite.value = 'on_site';
+  optOnSite.textContent = 'Vor Ort';
+  const optRemote = document.createElement('option');
+  optRemote.value = 'remote';
+  optRemote.textContent = 'Homeoffice / Telearbeit';
+  locSelect.append(optOnSite, optRemote);
+  locSelect.value = initial.location === 'remote' ? 'remote' : 'on_site';
+  locField.append(locLabel, locSelect);
+
+  const removeWrap = document.createElement('div');
+  removeWrap.className = 'form-field';
+  const removeBtn = document.createElement('button');
+  removeBtn.type = 'button';
+  removeBtn.className = 'btn btn-secondary touch-action';
+  removeBtn.textContent = 'Entfernen';
+  removeBtn.addEventListener('click', () => {
+    onRemove(row);
+  });
+  removeWrap.append(removeBtn);
+
+  row.append(startField, endField, locField, removeWrap);
+  return row;
+}
+
 function initRetroactiveEditDialog(): void {
   const dialog = document.getElementById('retroactive-edit-dialog');
   if (!(dialog instanceof HTMLDialogElement)) {
@@ -280,6 +379,46 @@ function initRetroactiveEditDialog(): void {
   const b2LocationField = dialog.querySelector<HTMLSelectElement>('[data-retro-field="b2Location"]');
   const breakField = dialog.querySelector<HTMLInputElement>('[data-retro-field="breakMinutes"]');
   const reasonField = dialog.querySelector<HTMLTextAreaElement>('[data-retro-field="reason"]');
+  const additionalContainer = dialog.querySelector<HTMLElement>('[data-retro-additional-blocks]');
+  const addBlockBtn = dialog.querySelector<HTMLButtonElement>('[data-retro-add-block]');
+
+  const renumberAdditionalRows = (): void => {
+    if (!additionalContainer) {
+      return;
+    }
+    const rows = additionalContainer.querySelectorAll<HTMLElement>('[data-retro-additional-row]');
+    rows.forEach((row, idx) => {
+      const num = idx + 3;
+      const labels = row.querySelectorAll<HTMLLabelElement>('label');
+      if (labels[0]) {
+        labels[0].textContent = `Block ${num} Beginn (HH:MM)`;
+      }
+      if (labels[1]) {
+        labels[1].textContent = `Block ${num} Ende (HH:MM)`;
+      }
+      if (labels[2]) {
+        labels[2].textContent = `Block ${num} Arbeitsort`;
+      }
+    });
+  };
+
+  const appendAdditionalRow = (initial: RetroAdditionalBlockInput): void => {
+    if (!additionalContainer) {
+      return;
+    }
+    const nextNum = additionalContainer.querySelectorAll('[data-retro-additional-row]').length + 3;
+    const row = buildRetroAdditionalBlockRow(nextNum, initial, (rowEl) => {
+      rowEl.remove();
+      renumberAdditionalRows();
+    });
+    additionalContainer.append(row);
+  };
+
+  if (addBlockBtn) {
+    addBlockBtn.addEventListener('click', () => {
+      appendAdditionalRow({ start: '', end: '', location: 'on_site' });
+    });
+  }
 
   const triggers = document.querySelectorAll<HTMLElement>('[data-retro-edit-trigger]');
   for (const trigger of triggers) {
@@ -312,6 +451,12 @@ function initRetroactiveEditDialog(): void {
       }
       if (b2LocationField) {
         b2LocationField.value = trigger.dataset.editB2Location ?? 'on_site';
+      }
+      if (additionalContainer) {
+        additionalContainer.replaceChildren();
+        for (const extra of parseAdditionalBlocksJson(trigger.dataset.editAdditionalBlocks)) {
+          appendAdditionalRow(extra);
+        }
       }
       if (breakField) {
         breakField.value = trigger.dataset.editBreak ?? '0';

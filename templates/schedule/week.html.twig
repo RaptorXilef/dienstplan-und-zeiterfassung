@@ -16,7 +16,7 @@
     {% set showCountersCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 6) or hasOwnRow %}
 
     <div
-        class="schedule-page{% if not schedule.canEditAny %} schedule-page-readonly{% endif %}"
+        class="schedule-page schedule-print-sheet{% if not schedule.canEditAny %} schedule-page-readonly{% endif %}"
         data-schedule-matrix
         data-facility-id="{{ schedule.facilityId }}"
         data-year="{{ schedule.year }}"
@@ -68,7 +68,8 @@
                 {% endif %}
             </div>
             {% set canShowCalendarSwitcher = (app.user is not null and app.user.linkedStaffId is not null) or schedule.canEditAny or schedule.hasSensitiveAccess %}
-            {% if canShowCalendarSwitcher or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% set canPrintSchedule = schedule.workspaceLoaded and (schedule.canEditAny or schedule.isWeekPublishedForViewer) %}
+            {% if canPrintSchedule or canShowCalendarSwitcher or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                 <div class="card-actions schedule-header-actions no-print">
                     {% if canShowCalendarSwitcher %}
                         <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
@@ -82,6 +83,9 @@
                             >Monat</a>
                             <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Woche</span>
                         </nav>
+                    {% endif %}
+                    {% if canPrintSchedule %}
+                        <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
                     {% endif %}
                     {% if schedule.canEditAny %}
                         <a class="btn btn-secondary" href="{{ path('app_schedule_releases', {facilityId: schedule.facilityId, year: schedule.year}) }}">Freigabe-Uebersicht</a>
@@ -416,6 +420,37 @@
                     {% endif %}
                 </section>
             {% else %}
+                {% set activeAreaName = 'Alle Bereiche' %}
+                {% if schedule.selectedAreaId %}
+                    {% for area in schedule.areas %}
+                        {% if area.id == schedule.selectedAreaId %}
+                            {% set activeAreaName = area.name %}
+                        {% endif %}
+                    {% endfor %}
+                {% endif %}
+                <header class="schedule-print-header print-only" data-schedule-print-header>
+                    <div class="schedule-print-header-main">
+                        <h2 class="schedule-print-title">Wochenplan: {{ schedule.facilityName }}</h2>
+                        <div class="schedule-print-meta tabular-nums">
+                            <span>KW {{ schedule.weekNumber }}/{{ schedule.year }} ({{ schedule.weekRangeLabel }})</span>
+                            <span>Bereich: {{ activeAreaName }}</span>
+                            <span>Druckdatum: {{ 'now'|date('d.m.Y') }}</span>
+                        </div>
+                    </div>
+                    <div
+                        class="schedule-print-status schedule-print-status-{{ schedule.publicationStatus.value }}"
+                        data-schedule-print-status="{{ schedule.publicationStatus.value }}"
+                    >
+                        {% if schedule.publicationStatus.value == 'draft' %}
+                            ENTWURF - NOCH NICHT FREIGEGEBEN
+                        {% elseif schedule.publicationStatus.value == 'modified_after_publish' %}
+                            GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN
+                        {% else %}
+                            FREIGEGEBEN{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
+                        {% endif %}
+                    </div>
+                </header>
+
                 <section class="schedule-matrix-card">
                     <div class="schedule-matrix-scroll">
                         <table class="schedule-table">
@@ -475,6 +510,7 @@
                                                     data-facility-notice-day="{{ day.dayOfWeek }}"
                                                     value="{{ noticeValue }}"
                                                 >
+                                                <span class="schedule-print-notice print-only">{{ noticeValue != '' ? noticeValue : '-' }}</span>
                                             {% else %}
                                                 <span class="text-muted">{{ noticeValue != '' ? noticeValue : '-' }}</span>
                                             {% endif %}
@@ -770,6 +806,51 @@
                                                                 {% endif %}
                                                                 {% if showHoursCol %}
                                                                     <span>Netto: <strong data-metric="dayNet">{{ day.netFormatted ?? '00:00' }}</strong></span>
+                                                                {% endif %}
+                                                            </div>
+                                                        {% endif %}
+                                                    </div>
+                                                    <div class="schedule-print-cell print-only">
+                                                        {% if day.block1 is not null and (day.block1.start or day.block1.end) %}
+                                                            <div class="schedule-print-time">{{ day.block1.start ?? '' }}-{{ day.block1.end ?? '' }}</div>
+                                                        {% endif %}
+                                                        {% if day.block2 is not null and (day.block2.start or day.block2.end) %}
+                                                            <div class="schedule-print-sub">B2: {{ day.block2.start ?? '' }}-{{ day.block2.end ?? '' }}</div>
+                                                        {% endif %}
+                                                        {% if day.additionalBlocks is not empty %}
+                                                            <div class="schedule-print-sub">
+                                                                {% for extra in day.additionalBlocks %}B{{ loop.index + 2 }}: {{ extra.start ?? '' }}-{{ extra.end ?? '' }}{% if not loop.last %}, {% endif %}{% endfor %}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if day.actualSummaryLabel is not null %}
+                                                            <div class="schedule-print-sub">{{ day.actualSummaryLabel }}</div>
+                                                        {% endif %}
+                                                        {% if day.dayNote %}
+                                                            <div class="schedule-print-note">{{ day.dayNote }}</div>
+                                                        {% elseif day.block1 is null and day.block2 is null and day.dayEvents is empty %}
+                                                            <span class="text-muted">-</span>
+                                                        {% endif %}
+                                                        {% if day.codeBadges is not empty %}
+                                                            <div class="schedule-print-badges">
+                                                                {% for cb in day.codeBadges %}
+                                                                    <span class="schedule-code-badge schedule-code-badge--{{ cb.cssSlug }}">{{ cb.code }}</span>
+                                                                {% endfor %}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if day.dayEvents is not empty %}
+                                                            <div class="schedule-print-events">
+                                                                {% for ev in day.dayEvents %}
+                                                                    <span class="schedule-print-event">{{ ev.pillLabel }}</span>
+                                                                {% endfor %}
+                                                            </div>
+                                                        {% endif %}
+                                                        {% if (showBreakCol and day.totalBreakMinutes is not null and day.totalBreakMinutes > 0) or (showHoursCol and day.netFormatted is not null and day.netFormatted != '00:00') %}
+                                                            <div class="schedule-print-metrics">
+                                                                {% if showBreakCol and day.totalBreakMinutes is not null and day.totalBreakMinutes > 0 %}
+                                                                    <span>P: {{ day.totalBreakMinutes }}m</span>
+                                                                {% endif %}
+                                                                {% if showHoursCol and day.netFormatted is not null and day.netFormatted != '00:00' %}
+                                                                    <span>Netto: {{ day.netFormatted }}</span>
                                                                 {% endif %}
                                                             </div>
                                                         {% endif %}

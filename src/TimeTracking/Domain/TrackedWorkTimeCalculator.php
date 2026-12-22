@@ -41,25 +41,27 @@ final readonly class TrackedWorkTimeCalculator
         ?int $plannedGrossMinutes = null,
     ): TrackedWorkTimeResult {
         $closedSegments = [];
-        $grossMinutesInt = 0;
+        $grossSeconds = 0;
 
         foreach ($segments as $segment) {
             if ($segment->isOpen()) {
                 continue;
             }
             $closedSegments[] = $segment;
-            $grossMinutesInt += $segment->durationMinutes();
+            $grossSeconds += $segment->durationSeconds();
         }
+        $grossMinutesInt = intdiv($grossSeconds, 60);
 
         $rawStampedBreakInt = $overrideStampedBreakMinutes;
         if ($rawStampedBreakInt === null) {
-            $rawStampedBreakInt = 0;
+            $rawBreakSeconds = 0;
             foreach ($breaks as $breakInterval) {
                 if ($breakInterval->isOpen()) {
                     continue;
                 }
-                $rawStampedBreakInt += $breakInterval->durationMinutes();
+                $rawBreakSeconds += $breakInterval->durationSeconds();
             }
+            $rawStampedBreakInt = intdiv($rawBreakSeconds, 60);
         }
         $rawStampedBreakInt = max(0, $rawStampedBreakInt);
 

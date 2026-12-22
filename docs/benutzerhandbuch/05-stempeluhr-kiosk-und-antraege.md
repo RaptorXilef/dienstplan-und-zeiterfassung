@@ -27,8 +27,17 @@ Fuer die Abrechnung gilt dabei eine klare, automatische Vorrangregel (ohne zusae
 Auf `/facilities/{facilityId}/time-tracking` (sowie ueber das Heute-Dashboard) stempeln Mitarbeitende ihren Arbeitstag:
 
 - **Einstempeln (Arbeitsbeginn)**
-- **Pause starten / Pause beenden**
-- **Ausstempeln (Arbeitsende)**
+- **Pause starten / Pause beenden** (auch mehrere getrennte Pausen pro Tag werden minutengenau summiert und als einzelne Pausen-Zeitfenster dokumentiert)
+- **Ausstempeln (Arbeitsende)** (beliebig viele getrennte Arbeitsbloecke pro Tag - Block 1, Block 2, Block 3, Block 4+ - jeweils mit eigenem Arbeitsort `Vor Ort` oder `Homeoffice / Telearbeit`)
+
+### Automatische Warnung bei vergessenem Ausstempeln (Vortage)
+
+Wird an einem vergangenen Arbeitstag (`workDate < heute`) vergessen auszustempeln (Status noch `Eingestempelt` oder `In Pause`), erkennt das System den offenen Eintrag automatisch und warnt an allen relevanten Stellen unuebersehbar:
+
+- **Heute-Dashboard ("Mein Tag", `/facilities/{facilityId}/dashboard`) & Persoenliche Stempeluhr (`/facilities/{facilityId}/time-tracking`):** Ein ruhiges bernsteinfarbenes Warnbanner nennt das exakte Datum und die offene Einstempelzeit (z. B. `Offene Stempelung vom 17.12.2026 (eingestempelt ab 10:37 Uhr - nicht ausgestempelt)`), weist darauf hin, dass der Tag ohne Ausstempelzeit nicht genau abgerechnet werden kann, und bietet den direkten 1-Klick-Button **"Zeitkorrektur beantragen"** (verlinkt vorgefiltert auf `/facilities/{facilityId}/requests?tab=requests&date=JJJJ-MM-TT#time-correction-form`).
+- **Einrichtungs-Kiosk (`/kiosk/{facilityId}/punch`):** Zeigt denselben eindeutigen Warnhinweis mit Datum und Einstempelzeit sowie dem Hinweis, im regulaeren Browser eine Zeitkorrektur zu beantragen oder die Leitung zu informieren - **streng ohne externe Links** (Kiosk-Firewall bleibt zu 100 % geschlossen).
+- **Team-Uebersicht (`/facilities/{facilityId}/time-tracking/overview`) & Leitungs-Dashboard:** Hebt alle offenen Vortags-Stempelungen im eigenen Abschnitt **"Offene Stempelungen aus Vortagen (nicht ausgestempelt)"** mit direktem 1-Klick-Button **"Korrigieren"** (oeffnet den Korrektur-Dialog bereits vorausgefuellt) sowie als Zaehler auf dem Leitungs-Dashboard hervor.
+- **Monatliche Zeiterfassung (Web, Sammelansicht & PDF):** Offene Vortage werden niemals stillschweigend versteckt, sondern mit bernsteinfarbener Zeilenmarkierung, dem Eintrag `HH:MM-? (offen)` in `Arbeitszeiten` (hinter eventuell bereits abgeschlossenen frueheren Bloecken) und dem Badge **`Nicht ausgestempelt`** in `Bemerkungen & Korr.` (inkl. Direktlink `Korrektur beantragen` bzw. `Korrigieren` in der Web-Einzelansicht) klar sichtbar markiert.
 
 ### Live-Tagesuebersicht (Brutto, Pausen, Netto & Mehrzeit heute)
 
@@ -124,8 +133,9 @@ Die Einrichtungsleitung (sowie berechtigte Planer/Traeger) oeffnet die Team-Uebe
   1. **Haeufung von Pausen-Hinweisen:** Ab der konfigurierten Anzahl (Standard: **3 Hinweise** im Zeitfenster).
   2. **Spontane Mehrzeit-Summe:** Ab der konfigurierten Minuten-Schwelle (Standard: **120 Minuten** im Zeitfenster). Hierzu zaehlen symmetrisch sowohl spaetere Ausstempel-Mehrzeiten als auch bewusst gewertete fruehere Arbeitsbeginne vor Planbeginn (inkl. der dokumentierten Fruehbeginn-Gruende, ohne Doppelzaehlung am selben Tag).
      Die wichtigsten Alarme erscheinen auch direkt als Warnung auf dem Heute-Dashboard.
-- **Nachtraegliche Korrekturen & Vier-Augen-Bestaetigung:**
+- **Nachtraegliche Korrekturen & Vier-Augen-Bestaetigung (inkl. 3+ Bloecke & Pausen-Erhalt):**
   - Wurde ein Stempel vergessen oder falsch gesetzt, kann die Leitung (bzw. ein berechtigter Planer) den Eintrag ueber die Uebersicht nachtraeglich korrigieren - immer mit **Pflichtbegruendung**.
+  - Der Korrektur-Dialog unterstuetzt vollstaendig **3 oder mehr Arbeitsbloecke** (ueber **"+ Weiteren Arbeitsblock hinzufuegen"** inkl. eigenem Arbeitsort `Vor Ort` / `Homeoffice / Telearbeit` pro Block), sodass bestehende Bloecke 3+ beim Speichern niemals verloren gehen. Alle gueltigen gestempelten Pausenintervalle innerhalb der neuen Arbeitsbloecke bleiben fuer die `Pausenzeit`-Spalte erhalten, und die gesetzliche Pausenpruefung beruecksichtigt altersgenau (`isMinorOnDate`) die Vorgaben nach ArbZG bzw. JArbSchG.
   - Jede Aenderung wird in der **unveraenderlichen Revisionshistorie** (`Vorher -> Nachher`, Wer, Wann, Grund) festgehalten.
   - Die betroffene Mitarbeiterin erhaelt sofort eine Benachrichtigung (Glocke + Dashboard) und prueft die Korrektur im **Vier-Augen-Verfahren**: Sie kann die Aenderung auf `/facilities/{facilityId}/time-tracking` **bestaetigen** oder mit Kommentar **Einspruch einlegen**.
 

@@ -11,6 +11,9 @@ use App\SharedKernel\Domain\WorkLocation;
 
 final readonly class RetroactivelyEditTimeRecordCommand
 {
+    /**
+     * @param list<array{start: string, end: string, workLocation?: ?WorkLocation}> $additionalBlocks
+     */
     public function __construct(
         public FacilityId $facilityId,
         public StaffId $staffId,
@@ -24,6 +27,7 @@ final readonly class RetroactivelyEditTimeRecordCommand
         public AuthenticatedActorInterface $actor,
         public ?WorkLocation $block1WorkLocation = null,
         public ?WorkLocation $block2WorkLocation = null,
+        public array $additionalBlocks = [],
     ) {
     }
 }

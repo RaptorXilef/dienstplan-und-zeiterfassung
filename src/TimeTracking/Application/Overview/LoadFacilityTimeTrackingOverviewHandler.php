@@ -258,6 +258,39 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             ? $this->remoteWorkStatusProvider->countPendingForFacility($query->facilityId)
             : 0;
 
+        $openPastRecords = [];
+        if ($isEnabled) {
+            $todayDate = $this->clock->today()->setTime(0, 0, 0);
+            foreach ($this->timeRecordRepository->findOpenBeforeDateByFacility($query->facilityId, $todayDate) as $openRecord) {
+                $openStaffIdStr = $openRecord->getStaffIdString();
+                $openStaff = $staffById[$openStaffIdStr] ?? null;
+                $openStaffAreaId = $openStaff?->areaId;
+
+                if (!$this->accessPolicy->canViewStaffInOverview($query->actor, $facility, $openStaffAreaId)) {
+                    continue;
+                }
+                if ($query->selectedAreaId !== null && ($openStaffAreaId === null || !$query->selectedAreaId->equals($openStaffAreaId))) {
+                    continue;
+                }
+
+                $openAreaIdStr = $openStaffAreaId?->toString();
+                $openAreaName = $openAreaIdStr !== null ? ($areaNamesById[$openAreaIdStr] ?? null) : null;
+                $openStaffName = $openStaff !== null ? $openStaff->displayName : $openStaffIdStr;
+                $canEditOpenRecord = $openStaff !== null
+                    && $this->accessPolicy->canEditRetroactiveForStaff($query->actor, $facility, $openStaffAreaId);
+
+                $openPastRecords[] = $this->formatter->formatRecord(
+                    record: $openRecord,
+                    staffDisplayName: $openStaffName,
+                    areaId: $openAreaIdStr,
+                    areaName: $openAreaName,
+                    canEdit: $canEditOpenRecord,
+                    canRespond: false,
+                    revisions: [],
+                );
+            }
+        }
+
         return new FacilityTimeTrackingOverviewView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -284,6 +317,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             breakWarningAlertThresholdCount: $facility->breakWarningAlertThresholdCount,
             spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
             pendingRemoteWorkRequestCount: $pendingRemoteWorkRequestCount,
+            openPastRecords: $openPastRecords,
         );
     }
 }

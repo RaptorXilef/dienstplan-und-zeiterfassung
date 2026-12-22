@@ -59,6 +59,13 @@ final readonly class EmployeeTimesheetView
         public int $totalOvertimeCreditMinutes = 0,
         public string $totalOvertimeCreditFormatted = '+00:00',
         public float $totalOvertimeCreditDecimal = 0.0,
+        public int $totalDeltaMinutes = 0,
+        public string $totalDeltaFormatted = '00:00',
+        public string $latestRunningOvertimeFormatted = '00:00',
+        public float $latestRunningOvertimeDecimal = 0.0,
+        public string $printDensity = 'normal',
+        public int $openPastPunchCount = 0,
+        public bool $isOwnTimesheet = false,
     ) {
     }
 }

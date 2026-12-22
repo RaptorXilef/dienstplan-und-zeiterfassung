@@ -213,6 +213,7 @@ final readonly class BuildFacilityDashboardHandler
                 canSubmitRequests: $actor->hasEffectivePermission(Permission::AbsenceRequestSubmitOwn),
                 canSubmitDayEvents: $actor->hasEffectivePermission(Permission::DayEventSubmitOwn),
                 canViewOwnTimesheet: $this->accessPolicy->canViewTimesheet($actor, $facility->id, $matchedStaff->id, $facility->carrierId),
+                openPastPunches: $timeTrackingEnabled ? $timeTrackingSummary->employeeOpenPastPunches : [],
             );
         }
 
@@ -258,6 +259,7 @@ final readonly class BuildFacilityDashboardHandler
                 canViewExpiringCertificates: $canViewSensitiveStaff,
                 expiringCertificates: $expiringCertificates,
                 teamToday: $teamToday,
+                openPastPunchesTotal: $canViewTimeTrackingAlerts ? $timeTrackingSummary->openPastPunchesTotal : 0,
             );
         }
 

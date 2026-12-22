@@ -7,10 +7,13 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\TimeTracking\DashboardPunchStatus;
+use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
@@ -149,6 +152,52 @@ final readonly class LoadEmployeeClockDashboardHandler
             $query->facilityId,
             $linkedStaffId,
         );
+        $openPastEntities = $this->timeRecordRepository->findOpenBeforeDateForStaff(
+            $query->facilityId,
+            $linkedStaffId,
+            $today,
+        );
+        $openPastPunches = [];
+        foreach ($openPastEntities as $openEntity) {
+            $openSegments = $openEntity->getSegments();
+            if ($openSegments === []) {
+                continue;
+            }
+            $firstCheckInFormatted = $openSegments[0]->startAt->format('H:i');
+            $openBlockStartFormatted = $firstCheckInFormatted;
+            $completedBlocks = [];
+            $completedLocations = [];
+            foreach ($openSegments as $openSegment) {
+                if ($openSegment->endAt === null) {
+                    $openBlockStartFormatted = $openSegment->startAt->format('H:i');
+                    continue;
+                }
+                $completedBlocks[] = new ShiftBlockRecord(
+                    startHour: (int) $openSegment->startAt->format('H'),
+                    startMinute: (int) $openSegment->startAt->format('i'),
+                    endHour: (int) $openSegment->endAt->format('H'),
+                    endMinute: (int) $openSegment->endAt->format('i'),
+                );
+                $completedLocations[] = $openSegment->workLocation->value;
+            }
+            $openStatus = match ($openEntity->getStatus()) {
+                PunchSessionStatus::Working => DashboardPunchStatus::Working,
+                PunchSessionStatus::OnBreak => DashboardPunchStatus::OnBreak,
+                PunchSessionStatus::CheckedOut => DashboardPunchStatus::CheckedOut,
+                default => DashboardPunchStatus::NotStarted,
+            };
+            $openPastPunches[] = new OpenPastTimeRecordSummary(
+                recordId: $openEntity->getId(),
+                staffId: $openEntity->getStaffId(),
+                workDateIso: $openEntity->getWorkDateIso(),
+                workDateLabel: $openEntity->getWorkDate()->format('d.m.Y'),
+                status: $openStatus,
+                firstCheckInFormatted: $firstCheckInFormatted,
+                openBlockStartFormatted: $openBlockStartFormatted,
+                completedBlocks: $completedBlocks,
+                completedBlockWorkLocations: $completedLocations,
+            );
+        }
 
         $todayEntity = null;
         $allIds = [];
@@ -407,6 +456,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             hasPendingRemoteWorkRequest: $hasPendingRemoteWorkRequest,
             dayTimeline: $dayTimeline,
             compactDayTimeline: $compactDayTimeline,
+            openPastPunches: $openPastPunches,
         );
     }
 
