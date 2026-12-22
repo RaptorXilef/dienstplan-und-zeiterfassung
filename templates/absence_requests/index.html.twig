@@ -65,7 +65,7 @@
         {% if hub.ownSummary is not null %}
             <section class="card ar-balances-card" aria-labelledby="ar-own-balances-title">
                 <div class="card-header">
-                    <h2 id="ar-own-balances-title">Ihre aktuellen Konten ({{ hub.ownSummary.staffDisplayName }})</h2>
+                    <h2 id="ar-own-balances-title">Mein Kontingent &amp; Zeitkonto</h2>
                     {% if hub.ownSummary.areaName %}
                         <span class="badge">{{ hub.ownSummary.areaName }}</span>
                     {% endif %}
@@ -223,12 +223,16 @@
                             data-cal-action="sick"
                             data-cal-sick-type="sick_karenz"
                             {% if karenzRemaining <= 0 %}disabled title="Keine Karenztage mehr verfuegbar - bitte Krank (Attest) waehlen"{% endif %}
-                        >
-                            Krank (Karenz)
-                            <span class="badge badge-muted tabular-nums">{{ karenzRemaining }}/{{ karenzMax }}</span>
-                        </button>
+                        >Krank (Karenz)</button>
                     </div>
-                    <div class="ar-action-group" role="group" aria-label="Genehmigte Abwesenheit zuruecknehmen">
+                    <div class="ar-action-group" role="group" aria-label="Bestehende Antraege verwalten">
+                        <button
+                            type="button"
+                            class="btn btn-secondary touch-action"
+                            data-cal-action="withdraw"
+                            data-cap-withdraw-action-btn
+                            disabled
+                        >Antrag zurueckziehen</button>
                         <button
                             type="button"
                             class="btn btn-secondary touch-action"
@@ -238,6 +242,7 @@
                         >Ruecknahme beantragen</button>
                     </div>
                 </div>
+                <p class="ar-action-occupied-hint" role="status" data-cap-occupied-hint hidden></p>
             </div>
 
             <div class="cap-year-grid">
@@ -297,12 +302,25 @@
                                         data-date-german="{{ cell.dateGerman }}"
                                         data-day-status="{{ day.status }}"
                                         data-availability="{{ day.availabilityLabel }}"
-                                        {% if day.ownStatus %}data-own-status="{{ day.ownStatus }}"{% endif %}
+                                        {% if day.ownStatus %}
+                                            data-own-status="{{ day.ownStatus }}"
+                                            data-has-occupied-absence="1"
+                                            data-occupied-absence-label="{{ day.ownRequestDisplayLabel ?? day.ownLabel }}"
+                                        {% endif %}
                                         {% if day.ownLabel %}data-own-label="{{ day.ownLabel }}"{% endif %}
+                                        {% if day.ownStatus == 'pending' and day.ownRequestId %}
+                                            data-pending-request-id="{{ day.ownRequestId }}"
+                                            data-pending-request-label="{{ day.ownRequestDisplayLabel ?? day.ownLabel }}"
+                                            data-pending-request-range="{{ day.ownRequestRange ?? cell.dateGerman }}"
+                                            data-pending-withdraw-url="{{ path('app_absence_requests_cancel', {facilityId: hub.facilityId, requestId: day.ownRequestId}) }}"
+                                            data-pending-withdraw-csrf="{{ csrf_token('absence_request_cancel_' ~ day.ownRequestId) }}"
+                                        {% endif %}
                                         {% if day.canRequestCancellation and day.ownRequestId %}
                                             data-approved-request-id="{{ day.ownRequestId }}"
                                             data-cancel-action="{{ path('app_absence_requests_cancel_request', {facilityId: hub.facilityId, requestId: day.ownRequestId}) }}"
                                             data-cancel-token="{{ csrf_token('absence_request_cancel_req_' ~ day.ownRequestId) }}"
+                                            {% if day.ownRequestDisplayLabel %}data-approved-request-label="{{ day.ownRequestDisplayLabel }}"{% endif %}
+                                            {% if day.ownRequestRange %}data-approved-request-range="{{ day.ownRequestRange }}"{% endif %}
                                         {% endif %}
                                         title="{{ tooltipParts|join(' | ') }}"
                                         aria-pressed="false"
@@ -662,6 +680,29 @@
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary touch-action">Bestaetigen</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+
+            <form
+                method="post"
+                action=""
+                class="form-stack"
+                data-cal-dialog-panel="withdraw"
+                data-cal-withdraw-form
+                hidden
+            >
+                <input type="hidden" name="_token" value="" data-cal-withdraw-token>
+                <p class="text-muted" data-cal-withdraw-summary>-</p>
+
+                <div class="banner" role="note">
+                    <span>
+                        Der offene Antrag wird sofort zurueckgezogen (keine Genehmigung durch die Leitung erforderlich).
+                    </span>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary touch-action">Antrag zurueckziehen</button>
                     <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
                 </div>
             </form>

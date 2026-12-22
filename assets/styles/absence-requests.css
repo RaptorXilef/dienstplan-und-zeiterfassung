@@ -459,6 +459,18 @@
     }
   }
 
+  .ar-action-occupied-hint {
+    margin: 0;
+    padding: 0.45rem 0.7rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--status-warning-border);
+    background-color: color-mix(in srgb, var(--status-warning-bg) 75%, var(--surface-card));
+    color: var(--status-warning-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
   .cap-year-grid {
     display: grid;
     grid-template-columns: 1fr;

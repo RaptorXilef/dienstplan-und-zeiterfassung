@@ -83,6 +83,38 @@ final readonly class DoctrineAbsenceRequestRepository implements AbsenceRequestR
         return $requests;
     }
 
+    public function findActiveOverlappingForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array {
+        /** @var list<AbsenceRequestEntity> $requests */
+        $requests = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(AbsenceRequestEntity::class, 'r')
+            ->where('r.facilityId = :facilityId')
+            ->andWhere('r.staffId = :staffId')
+            ->andWhere('r.status IN (:statuses)')
+            ->andWhere('r.startDate <= :toDate')
+            ->andWhere('r.endDate >= :fromDate')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->setParameter('statuses', [
+                AbsenceRequestStatus::Pending,
+                AbsenceRequestStatus::Approved,
+                AbsenceRequestStatus::CancellationRequested,
+            ])
+            ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->orderBy('r.startDate', 'ASC')
+            ->addOrderBy('r.createdAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $requests;
+    }
+
     public function save(AbsenceRequestEntity $request): void
     {
         $this->entityManager->persist($request);

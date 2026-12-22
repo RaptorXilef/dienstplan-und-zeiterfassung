@@ -10,9 +10,11 @@ use App\Contracts\Workspace\PublishedWeekSnapshot;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Domain\AbsenceCategory;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounterType;
 
@@ -74,6 +76,100 @@ final readonly class AbsenceScheduleApplier
                 isFlextimeDay: $existing !== null && $existing->isFlextimeDay,
                 flextimeLabel: $existing->flextimeLabel ?? '',
             ),
+        );
+    }
+
+    /**
+     * Replaces any existing absence, overtime-reduction, or non-hint custom code token on the affected
+     * workdays with a sick-leave day note (KA/KK/KO/K), clearing shift blocks while preserving unrelated
+     * hint/info tokens (e.g. "Urlaub | DB" -> "Krank mit Attest | DB"), day events, remarks, and actual entries.
+     *
+     * @param list<WorkdaySlot> $workdays
+     */
+    public function replaceAbsenceWithSickLeave(
+        WorkspaceSnapshot $snapshot,
+        StaffId $staffId,
+        array $workdays,
+        string $canonicalSickDayNote,
+        ?AbsenceCodeCatalog $catalogOverride = null,
+    ): WorkspaceSnapshot {
+        $slotsForYear = array_values(array_filter(
+            $workdays,
+            static fn (WorkdaySlot $slot): bool => $slot->isoYear === $snapshot->planningYear,
+        ));
+
+        if ($slotsForYear === []) {
+            return $snapshot;
+        }
+
+        $catalog = $catalogOverride ?? $this->absenceCatalog;
+
+        return $this->mutateDaysForStaff(
+            snapshot: $snapshot,
+            staffId: $staffId,
+            slots: $slotsForYear,
+            mutator: static function (int $dayOfWeek, ?DayEntryRecord $existing) use ($catalog, $canonicalSickDayNote): DayEntryRecord {
+                $preservedTokens = [];
+                if ($existing !== null && $existing->dayNote !== null) {
+                    foreach ($catalog->splitTokens($existing->dayNote) as $token) {
+                        $tokenNorm = $catalog->normalize($token);
+                        if (
+                            $tokenNorm === ''
+                            || $tokenNorm === 'mehrzeit'
+                            || str_starts_with($tokenNorm, 'mehrzeit ')
+                            || $tokenNorm === 'ueberstunden'
+                            || $tokenNorm === 'ues'
+                            || $catalog->rollingAccountType($token) !== null
+                            || $catalog->annualCounterType($token) !== null
+                            || $catalog->isSickLeaveNote($token)
+                        ) {
+                            continue;
+                        }
+
+                        $customDef = $catalog->customCatalog()?->matchCustomToken($token);
+                        if ($customDef !== null) {
+                            if (!in_array($customDef->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true)) {
+                                continue;
+                            }
+                            $preservedTokens[] = $token;
+                            continue;
+                        }
+
+                        $category = $catalog->classify($token);
+                        if (!in_array($category, [AbsenceCategory::InfoOnly, AbsenceCategory::NoBreakOverride], true)) {
+                            continue;
+                        }
+
+                        $preservedTokens[] = $token;
+                    }
+                }
+
+                $newTokens = [$canonicalSickDayNote, ...$preservedTokens];
+
+                return new DayEntryRecord(
+                    dayOfWeek: $dayOfWeek,
+                    block1: null,
+                    block2: null,
+                    dayNote: implode(' | ', $newTokens),
+                    manualBreakCorrectionMinutes: 0,
+                    manualOvertimeCorrectionDecimal: 0.0,
+                    manualOvertimeCorrectionMinutes: 0,
+                    weeklyHoursOverride: $existing?->weeklyHoursOverride,
+                    timesheetRemarkOverride: $existing?->timesheetRemarkOverride,
+                    actualBlock1: $existing?->actualBlock1,
+                    actualBlock2: $existing?->actualBlock2,
+                    actualBreakCorrectionMinutes: $existing?->actualBreakCorrectionMinutes,
+                    actualCorrectionReason: $existing?->actualCorrectionReason,
+                    actualRecordedByDisplayName: $existing?->actualRecordedByDisplayName,
+                    dayEvents: $existing->dayEvents ?? [],
+                    additionalBlocks: [],
+                    actualAdditionalBlocks: $existing->actualAdditionalBlocks ?? [],
+                    employeeTimesheetNote: $existing?->employeeTimesheetNote,
+                    autoGenerated: false,
+                    isFlextimeDay: $existing !== null && $existing->isFlextimeDay,
+                    flextimeLabel: $existing->flextimeLabel ?? '',
+                );
+            },
         );
     }
 

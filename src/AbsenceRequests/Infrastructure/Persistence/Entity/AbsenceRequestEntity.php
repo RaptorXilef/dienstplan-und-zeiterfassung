@@ -240,6 +240,36 @@ class AbsenceRequestEntity
         $this->decidedAt = $cancelledAt;
     }
 
+    public function cancelDueToSickLeave(
+        \DateTimeImmutable $cancelledAt,
+        string $reason,
+        string $decidedByDisplayName = 'System (Krankmeldung)',
+    ): void {
+        if (!in_array($this->status, [
+            AbsenceRequestStatus::Pending,
+            AbsenceRequestStatus::Approved,
+            AbsenceRequestStatus::CancellationRequested,
+        ], true)) {
+            throw new \InvalidArgumentException('Nur offene oder genehmigte Abwesenheiten koennen durch eine Krankmeldung automatisch ersetzt werden.');
+        }
+
+        $trimmedReason = trim($reason);
+        $trimmedActor = trim($decidedByDisplayName);
+        $effectiveActor = $trimmedActor !== '' ? $trimmedActor : 'System (Krankmeldung)';
+        $previousStatus = $this->status;
+        $this->status = AbsenceRequestStatus::Cancelled;
+
+        if ($previousStatus === AbsenceRequestStatus::Pending) {
+            $this->decidedAt = $cancelledAt;
+            $this->decidedByDisplayName = $effectiveActor;
+            $this->decisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        } else {
+            $this->cancellationDecidedAt = $cancelledAt;
+            $this->cancellationDecidedByDisplayName = $effectiveActor;
+            $this->cancellationDecisionReason = $trimmedReason !== '' ? $trimmedReason : null;
+        }
+    }
+
     public function requestCancellation(\DateTimeImmutable $requestedAt, ?string $reason = null): void
     {
         if ($this->status === AbsenceRequestStatus::CancellationRequested) {

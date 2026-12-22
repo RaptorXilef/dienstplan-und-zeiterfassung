@@ -31,5 +31,15 @@ interface AbsenceRequestRepositoryInterface
         \DateTimeImmutable $toDate,
     ): array;
 
+    /**
+     * @return list<AbsenceRequestEntity>
+     */
+    public function findActiveOverlappingForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array;
+
     public function save(AbsenceRequestEntity $request): void;
 }

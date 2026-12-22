@@ -10,6 +10,7 @@ use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\RecordSickLeave\RecordSickLeaveResult;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
+use App\AbsenceRequests\Application\Support\SickLeaveAbsenceOverrideService;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
 use App\AbsenceRequests\Domain\SickLeaveType;
@@ -23,6 +24,7 @@ use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
 final readonly class SubmitSelfSickReportHandler
 {
@@ -38,6 +40,7 @@ final readonly class SubmitSelfSickReportHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?SickLeaveAbsenceOverrideService $absenceOverrideService = null,
     ) {
     }
 
@@ -124,18 +127,26 @@ final readonly class SubmitSelfSickReportHandler
             }
         }
 
+        $now = $this->clock->now();
+
         foreach ($snapshotsByYear as $snapshot) {
-            $updated = $this->scheduleApplier->applyFullDayAbsence(
+            $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog(
+                $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
+            );
+            $updated = $this->scheduleApplier->replaceAbsenceWithSickLeave(
                 snapshot: $snapshot,
                 staffId: $linkedStaffId,
                 workdays: $workdays,
-                canonicalDayNote: $command->sickLeaveType->value,
+                canonicalSickDayNote: $command->sickLeaveType->value,
+                catalogOverride: $effectiveCatalog,
             );
 
             if ($updated !== $snapshot) {
                 $this->workspaceRepository->save($updated);
             }
         }
+
+        $adjustmentSummaries = $this->absenceOverrideService?->resolveOverlappingRequests(facilityId: $command->facilityId, staffId: $linkedStaffId, sickLeaveType: $command->sickLeaveType, sickStartDate: $startDate, sickEndDate: $endDate, sickWorkdays: $workdays, noticesByYearWeek: $noticesByYearWeek, now: $now) ?? [];
 
         // Strict DSGVO: NEVER store a medical reason/note for self-service sick reports!
         $record = new SickLeaveRecordEntity(
@@ -147,7 +158,7 @@ final readonly class SubmitSelfSickReportHandler
             endDate: $endDate,
             recordedByUserId: $command->actor->getActorUserId(),
             note: null,
-            createdAt: $this->clock->now(),
+            createdAt: $now,
             source: SickLeaveRecordEntity::SOURCE_SELF_SERVICE,
         );
         $this->sickLeaveRepository->save($record);
@@ -163,6 +174,15 @@ final readonly class SubmitSelfSickReportHandler
                 SickLeaveType::Kindkrank => 'Krank (Kind) [KK]',
                 SickLeaveType::Karenztag => 'Krank (Karenz) [KO]',
             };
+            $notificationBody = sprintf(
+                '%s hat sich fuer %s krankgemeldet (%s). Der Dienstplan wurde automatisch aktualisiert.',
+                $staff->displayName,
+                $dateRange,
+                $typeLabel,
+            );
+            if ($adjustmentSummaries !== []) {
+                $notificationBody .= ' '.implode(' ', $adjustmentSummaries);
+            }
 
             foreach ($recipientIds as $recipientUserId) {
                 if ($recipientUserId->equals($actorUserId)) {
@@ -174,12 +194,7 @@ final readonly class SubmitSelfSickReportHandler
                     facilityId: $facility->id,
                     type: NotificationType::SickReportSubmitted,
                     title: sprintf('Krankmeldung eingegangen: %s (%s)', $staff->displayName, $dateRange),
-                    body: sprintf(
-                        '%s hat sich fuer %s krankgemeldet (%s). Der Dienstplan wurde automatisch aktualisiert.',
-                        $staff->displayName,
-                        $dateRange,
-                        $typeLabel,
-                    ),
+                    body: $notificationBody,
                     actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
                 ));
             }
@@ -188,6 +203,7 @@ final readonly class SubmitSelfSickReportHandler
         return new RecordSickLeaveResult(
             affectedWorkdaysCount: count($workdays),
             savedRecordId: $record->getId(),
+            adjustmentSummaries: $adjustmentSummaries,
         );
     }
 }

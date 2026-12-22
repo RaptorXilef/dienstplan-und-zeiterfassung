@@ -31,6 +31,8 @@ final readonly class CapacityCalendarDay
         public ?string $ownRequestId = null,
         public ?string $ownSickRecordId = null,
         public bool $canRequestCancellation = false,
+        public ?string $ownRequestRange = null,
+        public ?string $ownRequestDisplayLabel = null,
     ) {
     }
 }

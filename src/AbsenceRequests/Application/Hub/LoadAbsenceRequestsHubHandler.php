@@ -28,11 +28,13 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\RemoteWorkAuthorizatio
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\ScheduleCodeDefinition;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounterType;
@@ -72,7 +74,6 @@ final readonly class LoadAbsenceRequestsHubHandler
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
-        private AbsenceCodeCatalog $absenceCatalog = new AbsenceCodeCatalog(),
     ) {
     }
 
@@ -217,6 +218,7 @@ final readonly class LoadAbsenceRequestsHubHandler
             );
 
             $ownDayOverlays = $this->buildOwnDayOverlays(
+                facility: $facility,
                 staffId: $linkedStaffId,
                 ownRequests: $ownRequestEntities,
                 ownSickLeaves: $ownSickEntities,
@@ -243,6 +245,8 @@ final readonly class LoadAbsenceRequestsHubHandler
                         ownRequestId: $overlay['requestId'],
                         ownSickRecordId: $overlay['sickRecordId'],
                         canRequestCancellation: $overlay['canRequestCancellation'],
+                        ownRequestRange: $overlay['requestRange'],
+                        ownRequestDisplayLabel: $overlay['requestDisplayLabel'],
                     )
                     : $day;
             }
@@ -497,22 +501,26 @@ final readonly class LoadAbsenceRequestsHubHandler
      * @param array<int, WorkspaceSnapshot>              $snapshotsByYear
      * @param array<int, array<int, array<int, string>>> $noticesByYearWeek
      *
-     * @return array<string, array{status: string, label: string, requestId: ?string, sickRecordId: ?string, canRequestCancellation: bool}>
+     * @return array<string, array{status: string, label: string, requestId: ?string, sickRecordId: ?string, canRequestCancellation: bool, requestRange: ?string, requestDisplayLabel: ?string}>
      */
     private function buildOwnDayOverlays(
+        FacilitySummary $facility,
         StaffId $staffId,
         array $ownRequests,
         array $ownSickLeaves,
         array $snapshotsByYear,
         array $noticesByYearWeek,
     ): array {
-        /** @var array<string, array{status: string, label: string, requestId: ?string, sickRecordId: ?string, canRequestCancellation: bool}> $overlays */
+        /** @var array<string, array{status: string, label: string, requestId: ?string, sickRecordId: ?string, canRequestCancellation: bool, requestRange: ?string, requestDisplayLabel: ?string}> $overlays */
         $overlays = [];
         $staffKey = $staffId->toString();
 
         // 1) Existing schedule entries for the viewer themselves
         foreach ($snapshotsByYear as $isoYear => $snapshot) {
             $maxWeeks = IsoWeek::weeksInYear($isoYear);
+            $effectiveScheduleCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
+            $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($effectiveScheduleCatalog);
+
             foreach ($snapshot->weeks as $week) {
                 if ($week->weekNumber < 1 || $week->weekNumber > $maxWeeks) {
                     continue;
@@ -528,34 +536,51 @@ final readonly class LoadAbsenceRequestsHubHandler
                             continue;
                         }
                         $dateIso = $workdays[$dayOfWeek - 1]->format('Y-m-d');
-                        $counter = $this->absenceCatalog->annualCounterType($dayEntry->dayNote);
+                        $counter = $effectiveCatalog->annualCounterType($dayEntry->dayNote);
                         if ($counter === AnnualCounterType::Karenztag) {
-                            $overlays[$dateIso] = ['status' => 'sick_ko', 'label' => 'KO', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            $overlays[$dateIso] = ['status' => 'sick_ko', 'label' => 'KO', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Karenztag (KO)'];
                             continue;
                         }
                         if ($counter === AnnualCounterType::KrankMitAttest) {
-                            $overlays[$dateIso] = ['status' => 'sick_ka', 'label' => 'KA', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            $overlays[$dateIso] = ['status' => 'sick_ka', 'label' => 'KA', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Krank mit Attest (KA)'];
                             continue;
                         }
                         if ($counter === AnnualCounterType::Kindkrank) {
-                            $overlays[$dateIso] = ['status' => 'sick_kk', 'label' => 'KK', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            $overlays[$dateIso] = ['status' => 'sick_kk', 'label' => 'KK', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Kindkrank (KK)'];
                             continue;
                         }
                         if ($counter === AnnualCounterType::Krank) {
-                            $overlays[$dateIso] = ['status' => 'sick_k', 'label' => 'K', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            $overlays[$dateIso] = ['status' => 'sick_k', 'label' => 'K', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Krank (K)'];
                             continue;
                         }
                         if ($counter === AnnualCounterType::Bildungsurlaub) {
-                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'BU', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'BU', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Bildungsurlaub (BU)'];
                             continue;
                         }
-                        $rolling = $this->absenceCatalog->rollingAccountType($dayEntry->dayNote);
+                        $rolling = $effectiveCatalog->rollingAccountType($dayEntry->dayNote);
                         if ($rolling === RollingAccountType::Vacation) {
-                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'U', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
-                        } elseif ($rolling === RollingAccountType::Azv) {
-                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'AZV', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
-                        } elseif ($rolling === RollingAccountType::Regeneration) {
-                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'RT', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'U', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Urlaub'];
+                            continue;
+                        }
+                        if ($rolling === RollingAccountType::Azv) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'AZV', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'AZV'];
+                            continue;
+                        }
+                        if ($rolling === RollingAccountType::Regeneration) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'RT', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Regenerationstag (RT)'];
+                            continue;
+                        }
+                        if ($this->quotaEvaluator->isQuotaRelevantScheduleNote($dayEntry->dayNote)) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'MZ', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => 'Mehrzeitabbau'];
+                            continue;
+                        }
+
+                        foreach ($effectiveCatalog->splitTokens($dayEntry->dayNote) as $token) {
+                            $customDef = $effectiveScheduleCatalog->matchCustomToken($token);
+                            if ($customDef !== null && !in_array($customDef->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true)) {
+                                $overlays[$dateIso] = ['status' => 'approved', 'label' => $customDef->code, 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false, 'requestRange' => null, 'requestDisplayLabel' => $customDef->fullName];
+                                break;
+                            }
                         }
                     }
                 }
@@ -589,6 +614,10 @@ final readonly class LoadAbsenceRequestsHubHandler
                 AbsenceRequestStatus::CancellationRequested => $shortType.' (R)',
                 AbsenceRequestStatus::Approved => $shortType,
             };
+            $startGerman = $req->getStartDate()->format('d.m.Y');
+            $endGerman = $req->getEndDate()->format('d.m.Y');
+            $requestRange = $startGerman === $endGerman ? $startGerman : sprintf('%s - %s', $startGerman, $endGerman);
+            $requestDisplayLabel = $req->getEffectiveLabel();
 
             $slots = $this->rangeExpander->expand($req->getStartDateIso(), $req->getEndDateIso(), $noticesByYearWeek);
             foreach ($slots as $slot) {
@@ -598,6 +627,8 @@ final readonly class LoadAbsenceRequestsHubHandler
                     'requestId' => $req->getId(),
                     'sickRecordId' => null,
                     'canRequestCancellation' => $status === AbsenceRequestStatus::Approved,
+                    'requestRange' => $requestRange,
+                    'requestDisplayLabel' => $requestDisplayLabel,
                 ];
             }
         }
@@ -619,6 +650,8 @@ final readonly class LoadAbsenceRequestsHubHandler
                     'requestId' => null,
                     'sickRecordId' => $sick->getId(),
                     'canRequestCancellation' => false,
+                    'requestRange' => null,
+                    'requestDisplayLabel' => $sick->getSickLeaveType()->label(),
                 ];
             }
         }

@@ -9,6 +9,7 @@ use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
+use App\AbsenceRequests\Application\Support\SickLeaveAbsenceOverrideService;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceScheduleApplier;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
@@ -17,6 +18,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
 final readonly class RecordSickLeaveRangeHandler
 {
@@ -30,6 +32,7 @@ final readonly class RecordSickLeaveRangeHandler
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private AbsenceScheduleApplier $scheduleApplier = new AbsenceScheduleApplier(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?SickLeaveAbsenceOverrideService $absenceOverrideService = null,
     ) {
     }
 
@@ -74,18 +77,26 @@ final readonly class RecordSickLeaveRangeHandler
             throw new AbsenceRequestsValidationException('Der gewaehlte Zeitraum enthaelt keine Werktage (Mo-Fr ausserhalb von Feiertagen).');
         }
 
+        $now = $this->clock->now();
+
         foreach ($snapshotsByYear as $snapshot) {
-            $updated = $this->scheduleApplier->applyFullDayAbsence(
+            $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog(
+                $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
+            );
+            $updated = $this->scheduleApplier->replaceAbsenceWithSickLeave(
                 snapshot: $snapshot,
                 staffId: $command->staffId,
                 workdays: $workdays,
-                canonicalDayNote: $command->sickLeaveType->value,
+                canonicalSickDayNote: $command->sickLeaveType->value,
+                catalogOverride: $effectiveCatalog,
             );
 
             if ($updated !== $snapshot) {
                 $this->workspaceRepository->save($updated);
             }
         }
+
+        $adjustmentSummaries = $this->absenceOverrideService?->resolveOverlappingRequests(facilityId: $command->facilityId, staffId: $command->staffId, sickLeaveType: $command->sickLeaveType, sickStartDate: $startDate, sickEndDate: $endDate, sickWorkdays: $workdays, noticesByYearWeek: $noticesByYearWeek, now: $now) ?? [];
 
         $record = new SickLeaveRecordEntity(
             id: $this->idGenerator->generateUuidV7(),
@@ -96,13 +107,14 @@ final readonly class RecordSickLeaveRangeHandler
             endDate: $endDate,
             recordedByUserId: $command->actor->getActorUserId(),
             note: $command->note,
-            createdAt: $this->clock->now(),
+            createdAt: $now,
         );
         $this->sickLeaveRepository->save($record);
 
         return new RecordSickLeaveResult(
             affectedWorkdaysCount: count($workdays),
             savedRecordId: $record->getId(),
+            adjustmentSummaries: $adjustmentSummaries,
         );
     }
 }

@@ -82,6 +82,32 @@ final readonly class DoctrineSickLeaveRecordRepository implements SickLeaveRecor
         return $records;
     }
 
+    public function findOverlappingForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array {
+        /** @var list<SickLeaveRecordEntity> $records */
+        $records = $this->entityManager->createQueryBuilder()
+            ->select('s')
+            ->from(SickLeaveRecordEntity::class, 's')
+            ->where('s.facilityId = :facilityId')
+            ->andWhere('s.staffId = :staffId')
+            ->andWhere('s.startDate <= :toDate')
+            ->andWhere('s.endDate >= :fromDate')
+            ->setParameter('facilityId', $facilityId->toString())
+            ->setParameter('staffId', $staffId->toString())
+            ->setParameter('fromDate', $fromDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->setParameter('toDate', $toDate->setTime(0, 0, 0), Types::DATE_IMMUTABLE)
+            ->orderBy('s.startDate', 'ASC')
+            ->addOrderBy('s.createdAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $records;
+    }
+
     public function findRecentByFacility(FacilityId $facilityId, int $limit = 30): array
     {
         /** @var list<SickLeaveRecordEntity> $records */

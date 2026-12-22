@@ -34,6 +34,16 @@ interface SickLeaveRecordRepositoryInterface
     /**
      * @return list<SickLeaveRecordEntity>
      */
+    public function findOverlappingForStaff(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $fromDate,
+        \DateTimeImmutable $toDate,
+    ): array;
+
+    /**
+     * @return list<SickLeaveRecordEntity>
+     */
     public function findRecentByFacility(FacilityId $facilityId, int $limit = 30): array;
 
     public function save(SickLeaveRecordEntity $record): void;

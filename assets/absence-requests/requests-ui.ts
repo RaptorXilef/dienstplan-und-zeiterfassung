@@ -178,12 +178,16 @@ function initFullYearCapacityCalendar(): void {
   const dayButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('button[data-capacity-date]'));
   const selectionSummary = root.querySelector<HTMLElement>('[data-cap-selection-summary]');
   const clearBtn = root.querySelector<HTMLButtonElement>('[data-cap-clear-selection]');
+  const withdrawBarBtn = root.querySelector<HTMLButtonElement>('[data-cap-withdraw-action-btn]');
   const cancelBarBtn = root.querySelector<HTMLButtonElement>('[data-cap-cancel-action-btn]');
+  const occupiedHintEl = root.querySelector<HTMLElement>('[data-cap-occupied-hint]');
+  const absenceActionButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-cal-action="absence"]'));
 
   const dialogTitle = dialog.querySelector<HTMLElement>('[data-cal-dialog-title]');
   const absencePanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="absence"]');
   const sickPanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="sick"]');
   const cancelPanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="cancel"]');
+  const withdrawPanel = dialog.querySelector<HTMLFormElement>('[data-cal-dialog-panel="withdraw"]');
 
   const absenceTypeSelect = dialog.querySelector<HTMLSelectElement>('[data-request-type-select]');
   const absenceStartInput = dialog.querySelector<HTMLInputElement>('[data-cal-absence-start]');
@@ -200,9 +204,13 @@ function initFullYearCapacityCalendar(): void {
   const cancelSummaryEl = dialog.querySelector<HTMLElement>('[data-cal-cancel-summary]');
   const cancelReasonField = dialog.querySelector<HTMLTextAreaElement>('textarea[name="cancellation_reason"]');
 
+  const withdrawTokenInput = dialog.querySelector<HTMLInputElement>('[data-cal-withdraw-token]');
+  const withdrawSummaryEl = dialog.querySelector<HTMLElement>('[data-cal-withdraw-summary]');
+
   let rangeStart: string | null = null;
   let rangeEnd: string | null = null;
   let selectedApprovedCancelInfo: { action: string; token: string; summary: string } | null = null;
+  let selectedPendingWithdrawInfo: { action: string; token: string; summary: string } | null = null;
 
   const updateWorkdaysText = (
     startEl: HTMLInputElement | null,
@@ -230,11 +238,14 @@ function initFullYearCapacityCalendar(): void {
 
   const syncSelectionUi = (): void => {
     selectedApprovedCancelInfo = null;
+    selectedPendingWithdrawInfo = null;
 
     const minDate = rangeStart !== null && rangeEnd !== null ? (rangeStart <= rangeEnd ? rangeStart : rangeEnd) : null;
     const maxDate = rangeStart !== null && rangeEnd !== null ? (rangeStart <= rangeEnd ? rangeEnd : rangeStart) : null;
 
     let selectedWorkdayCount = 0;
+    let selectionHasOccupiedDay = false;
+    let firstOccupiedDescription: string | null = null;
 
     for (const btn of dayButtons) {
       const iso = btn.dataset.capacityDate ?? '';
@@ -244,15 +255,37 @@ function initFullYearCapacityCalendar(): void {
 
       if (isSelected) {
         selectedWorkdayCount += 1;
+        const dateGerman = btn.dataset.dateGerman ?? formatGermanDate(iso);
+
+        if (btn.dataset.hasOccupiedAbsence === '1') {
+          selectionHasOccupiedDay = true;
+          if (firstOccupiedDescription === null) {
+            const occupiedLabel = btn.dataset.occupiedAbsenceLabel ?? btn.dataset.ownLabel ?? 'Eintrag';
+            firstOccupiedDescription = `${occupiedLabel} am ${dateGerman}`;
+          }
+        }
+
+        const withdrawUrl = btn.dataset.pendingWithdrawUrl ?? '';
+        const withdrawCsrf = btn.dataset.pendingWithdrawCsrf ?? '';
+        if (withdrawUrl !== '' && withdrawCsrf !== '' && selectedPendingWithdrawInfo === null) {
+          const reqLabel = btn.dataset.pendingRequestLabel ?? btn.dataset.ownLabel ?? 'Offener Antrag';
+          const reqRange = btn.dataset.pendingRequestRange ?? dateGerman;
+          selectedPendingWithdrawInfo = {
+            action: withdrawUrl,
+            token: withdrawCsrf,
+            summary: `${reqLabel} (${reqRange})`,
+          };
+        }
+
         const cancelAction = btn.dataset.cancelAction ?? '';
         const cancelToken = btn.dataset.cancelToken ?? '';
         if (cancelAction !== '' && cancelToken !== '' && selectedApprovedCancelInfo === null) {
-          const ownLabel = btn.dataset.ownLabel ?? 'Genehmigte Abwesenheit';
-          const dateGerman = btn.dataset.dateGerman ?? formatGermanDate(iso);
+          const approvedLabel = btn.dataset.approvedRequestLabel ?? btn.dataset.ownLabel ?? 'Genehmigte Abwesenheit';
+          const approvedRange = btn.dataset.approvedRequestRange ?? `u. a. ${dateGerman}`;
           selectedApprovedCancelInfo = {
             action: cancelAction,
             token: cancelToken,
-            summary: `${ownLabel} (u. a. ${dateGerman})`,
+            summary: `${approvedLabel} (${approvedRange})`,
           };
         }
       }
@@ -274,12 +307,31 @@ function initFullYearCapacityCalendar(): void {
       clearBtn.hidden = minDate === null;
     }
 
+    // Lock all non-sick absence buttons whenever selection touches an occupied day; KA/KK/KO stay enabled.
+    for (const absenceBtn of absenceActionButtons) {
+      absenceBtn.disabled = selectionHasOccupiedDay;
+    }
+
+    if (occupiedHintEl) {
+      occupiedHintEl.hidden = !selectionHasOccupiedDay;
+      if (selectionHasOccupiedDay) {
+        const detail = firstOccupiedDescription !== null ? ` (${firstOccupiedDescription})` : '';
+        occupiedHintEl.textContent = `An mindestens einem ausgewaehlten Tag besteht bereits ein Antrag/Eintrag${detail}. Nur Krankmeldungen oder Ruecknahme/Zurueckziehen sind moeglich.`;
+      } else {
+        occupiedHintEl.textContent = '';
+      }
+    }
+
+    if (withdrawBarBtn) {
+      withdrawBarBtn.disabled = selectedPendingWithdrawInfo === null;
+    }
+
     if (cancelBarBtn) {
       cancelBarBtn.disabled = selectedApprovedCancelInfo === null;
     }
   };
 
-  const showPanel = (panelName: 'absence' | 'sick' | 'cancel', title: string): void => {
+  const showPanel = (panelName: 'absence' | 'sick' | 'cancel' | 'withdraw', title: string): void => {
     if (dialogTitle) {
       dialogTitle.textContent = title;
     }
@@ -291,6 +343,9 @@ function initFullYearCapacityCalendar(): void {
     }
     if (cancelPanel) {
       cancelPanel.hidden = panelName !== 'cancel';
+    }
+    if (withdrawPanel) {
+      withdrawPanel.hidden = panelName !== 'withdraw';
     }
     if (!dialog.open) {
       dialog.showModal();
@@ -338,6 +393,9 @@ function initFullYearCapacityCalendar(): void {
       const [startIso, endIso] = getEffectiveRange();
 
       if (action === 'absence') {
+        if (btn.disabled) {
+          return;
+        }
         const absenceType = btn.dataset.calAbsenceType ?? 'urlaub';
         const customCodeLabel = btn.dataset.customCodeLabel;
         if (absenceTypeSelect) {
@@ -369,6 +427,16 @@ function initFullYearCapacityCalendar(): void {
         }
         updateWorkdaysText(sickStartInput, sickEndInput, sickWorkdaysEl);
         showPanel('sick', SICK_LABELS[sickType] ?? 'Krankmeldung einreichen');
+        return;
+      }
+
+      if (action === 'withdraw' && selectedPendingWithdrawInfo !== null) {
+        if (withdrawPanel && withdrawTokenInput && withdrawSummaryEl) {
+          withdrawPanel.action = selectedPendingWithdrawInfo.action;
+          withdrawTokenInput.value = selectedPendingWithdrawInfo.token;
+          withdrawSummaryEl.textContent = `Offener Antrag: ${selectedPendingWithdrawInfo.summary}`;
+          showPanel('withdraw', 'Antrag zurueckziehen');
+        }
         return;
       }
 

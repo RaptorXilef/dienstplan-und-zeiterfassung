@@ -9,19 +9,28 @@ use App\AbsenceRequests\Application\AbsenceRequestsNotFoundException;
 use App\AbsenceRequests\Application\AbsenceRequestsValidationException;
 use App\AbsenceRequests\Application\Port\AbsenceQuotaRuleRepositoryInterface;
 use App\AbsenceRequests\Application\Port\AbsenceRequestRepositoryInterface;
+use App\AbsenceRequests\Application\Port\SickLeaveRecordRepositoryInterface;
 use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Application\Support\WorkspaceAbsenceSupport;
 use App\AbsenceRequests\Domain\AbsenceQuotaEvaluator;
+use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
 use App\AbsenceRequests\Domain\QuotaRuleDefinition;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
+use App\AbsenceRequests\Domain\WorkdaySlot;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
+use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\AnnualCounterType;
 
 final readonly class SubmitAbsenceRequestHandler
 {
@@ -37,6 +46,7 @@ final readonly class SubmitAbsenceRequestHandler
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
     ) {
     }
 
@@ -117,6 +127,16 @@ final readonly class SubmitAbsenceRequestHandler
         if ($workdays === []) {
             throw new AbsenceRequestsValidationException('Der gewaehlte Zeitraum enthaelt keine zu planenden Werktage (Mo-Fr ausserhalb von Feiertagen).');
         }
+
+        $this->assertNoSelfOverlap(
+            facility: $facility,
+            staffId: $linkedStaffId,
+            startDate: $startDate,
+            endDate: $endDate,
+            requestedWorkdays: $workdays,
+            snapshotsByYear: $snapshotsByYear,
+            noticesByYearWeek: $noticesByYearWeek,
+        );
 
         $staff = $this->workspaceSupport->findStaffMember($snapshotsByYear, $linkedStaffId);
         if ($staff === null) {
@@ -231,5 +251,133 @@ final readonly class SubmitAbsenceRequestHandler
         }
 
         return $range;
+    }
+
+    /**
+     * Strictly prevents duplicate non-sick absence requests when the requested range overlaps
+     * an existing own pending/approved absence request, active sick leave, or direct schedule absence.
+     *
+     * @param list<WorkdaySlot>                          $requestedWorkdays
+     * @param array<int, WorkspaceSnapshot>              $snapshotsByYear
+     * @param array<int, array<int, array<int, string>>> $noticesByYearWeek
+     */
+    private function assertNoSelfOverlap(
+        FacilitySummary $facility,
+        StaffId $staffId,
+        \DateTimeImmutable $startDate,
+        \DateTimeImmutable $endDate,
+        array $requestedWorkdays,
+        array $snapshotsByYear,
+        array $noticesByYearWeek,
+    ): void {
+        /** @var array<string, true> $requestedDates */
+        $requestedDates = [];
+        foreach ($requestedWorkdays as $slot) {
+            $requestedDates[$slot->dateIso] = true;
+        }
+
+        $activeRequests = $this->absenceRequestRepository->findActiveOverlappingForStaff(
+            facilityId: $facility->id,
+            staffId: $staffId,
+            fromDate: $startDate,
+            toDate: $endDate,
+        );
+
+        foreach ($activeRequests as $existing) {
+            $existingSlots = $this->rangeExpander->expand(
+                $existing->getStartDateIso(),
+                $existing->getEndDateIso(),
+                $noticesByYearWeek,
+            );
+            foreach ($existingSlots as $slot) {
+                if (!isset($requestedDates[$slot->dateIso])) {
+                    continue;
+                }
+
+                $dateGerman = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum')->format('d.m.Y');
+                if ($existing->getStatus() === AbsenceRequestStatus::Pending) {
+                    throw new AbsenceRequestsValidationException(sprintf('Fuer den gewaehlten Zeitraum besteht bereits ein offener Antrag (%s am %s). Bitte waehlen Sie freie Tage oder ziehen Sie den offenen Antrag zuerst zurueck.', $existing->getEffectiveLabel(), $dateGerman));
+                }
+
+                throw new AbsenceRequestsValidationException(sprintf('Fuer den gewaehlten Zeitraum besteht bereits eine genehmigte Abwesenheit (%s am %s). Bitte waehlen Sie freie Tage oder beantragen Sie zuerst eine Ruecknahme.', $existing->getEffectiveLabel(), $dateGerman));
+            }
+        }
+
+        if ($this->sickLeaveRepository !== null) {
+            $overlappingSickLeaves = $this->sickLeaveRepository->findOverlappingForStaff(
+                facilityId: $facility->id,
+                staffId: $staffId,
+                fromDate: $startDate,
+                toDate: $endDate,
+            );
+
+            foreach ($overlappingSickLeaves as $sick) {
+                $sickSlots = $this->rangeExpander->expand(
+                    $sick->getStartDateIso(),
+                    $sick->getEndDateIso(),
+                    $noticesByYearWeek,
+                );
+                foreach ($sickSlots as $slot) {
+                    if (!isset($requestedDates[$slot->dateIso])) {
+                        continue;
+                    }
+
+                    $dateGerman = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum')->format('d.m.Y');
+                    throw new AbsenceRequestsValidationException(sprintf('Fuer den gewaehlten Zeitraum liegt bereits eine Krankmeldung (%s am %s) vor. Ein weiterer Abwesenheitsantrag ist an diesen Tagen nicht moeglich.', $sick->getSickLeaveType()->label(), $dateGerman));
+                }
+            }
+        }
+
+        $staffKey = $staffId->toString();
+        foreach ($requestedWorkdays as $slot) {
+            $snapshot = $snapshotsByYear[$slot->isoYear] ?? null;
+            if ($snapshot === null) {
+                continue;
+            }
+
+            $dayNote = null;
+            foreach ($snapshot->weeks as $week) {
+                if ($week->weekNumber !== $slot->weekNumber) {
+                    continue;
+                }
+                foreach ($week->employeeRows as $row) {
+                    if ($row->staffId->toString() !== $staffKey) {
+                        continue;
+                    }
+                    $dayNote = $row->days[$slot->dayOfWeek]->dayNote ?? null;
+                    break;
+                }
+                break;
+            }
+
+            if ($dayNote === null || trim($dayNote) === '') {
+                continue;
+            }
+
+            $effectiveScheduleCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
+            $effectiveCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($effectiveScheduleCatalog);
+
+            $dateGerman = WorkdayRangeExpander::parseIsoDate($slot->dateIso, 'Datum')->format('d.m.Y');
+            if ($effectiveCatalog->isSickLeaveNote($dayNote)) {
+                throw new AbsenceRequestsValidationException(sprintf('Fuer den gewaehlten Zeitraum liegt im Dienstplan bereits eine Krankmeldung (%s am %s) vor. Ein weiterer Abwesenheitsantrag ist an diesen Tagen nicht moeglich.', $effectiveCatalog->expandLabel($dayNote), $dateGerman));
+            }
+
+            $hasCustomBlockingCode = false;
+            foreach ($effectiveCatalog->splitTokens($dayNote) as $token) {
+                $customDef = $effectiveScheduleCatalog->matchCustomToken($token);
+                if ($customDef !== null && !in_array($customDef->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true)) {
+                    $hasCustomBlockingCode = true;
+                    break;
+                }
+            }
+
+            if (
+                $this->quotaEvaluator->isQuotaRelevantScheduleNote($dayNote)
+                || $effectiveCatalog->annualCounterType($dayNote) === AnnualCounterType::Bildungsurlaub
+                || $hasCustomBlockingCode
+            ) {
+                throw new AbsenceRequestsValidationException(sprintf('Fuer den gewaehlten Zeitraum liegt im Dienstplan bereits eine Abwesenheit (%s am %s) vor. Bitte waehlen Sie freie Tage.', $effectiveCatalog->expandLabel($dayNote), $dateGerman));
+            }
+        }
     }
 }

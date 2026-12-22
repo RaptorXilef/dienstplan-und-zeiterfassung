@@ -323,14 +323,16 @@ final class AbsenceRequestsController extends AbstractController
                 actor: $actor,
             ));
 
-            $this->addFlash(
-                'success',
-                sprintf(
-                    'Ihre Krankmeldung (%s) fuer %d Werktag(e) wurde sofort im Dienstplan eingetragen und an die Leitung gemeldet.',
-                    $sickType->label(),
-                    $result->affectedWorkdaysCount,
-                ),
+            $flashMessage = sprintf(
+                'Ihre Krankmeldung (%s) fuer %d Werktag(e) wurde sofort im Dienstplan eingetragen und an die Leitung gemeldet.',
+                $sickType->label(),
+                $result->affectedWorkdaysCount,
             );
+            if ($result->adjustmentSummaries !== []) {
+                $flashMessage .= ' '.implode(' ', $result->adjustmentSummaries);
+            }
+
+            $this->addFlash('success', $flashMessage);
         } catch (AbsenceRequestsAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
@@ -583,14 +585,16 @@ final class AbsenceRequestsController extends AbstractController
                 actor: $actor,
             ));
 
-            $this->addFlash(
-                'success',
-                sprintf(
-                    'Krankmeldung (%s) wurde fuer %d Werktag(e) direkt in den Dienstplan eingetragen.',
-                    $sickType->label(),
-                    $result->affectedWorkdaysCount,
-                ),
+            $flashMessage = sprintf(
+                'Krankmeldung (%s) wurde fuer %d Werktag(e) direkt in den Dienstplan eingetragen.',
+                $sickType->label(),
+                $result->affectedWorkdaysCount,
             );
+            if ($result->adjustmentSummaries !== []) {
+                $flashMessage .= ' '.implode(' ', $result->adjustmentSummaries);
+            }
+
+            $this->addFlash('success', $flashMessage);
         } catch (AbsenceRequestsAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsNotFoundException $exception) {
