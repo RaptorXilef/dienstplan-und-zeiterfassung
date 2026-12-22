@@ -249,6 +249,16 @@ final class FacilityController extends AbstractController
         $facilityMaxKarenzDaysOverride = $facility->getMaxKarenzDaysPerYearOverride();
         $effectiveMaxKarenzDays = $facilityMaxKarenzDaysOverride ?? $inheritedMaxKarenzDays;
 
+        $inheritedAzvEnabled = $assignedCarrier?->isDefaultAzvEnabled() ?? true;
+        $inheritedRtEnabled = $assignedCarrier?->isDefaultRtEnabled() ?? true;
+        $inheritedBuEnabled = $assignedCarrier?->isDefaultBuEnabled() ?? true;
+        $facilityAzvEnabledOverride = $facility->getAzvEnabledOverride();
+        $facilityRtEnabledOverride = $facility->getRtEnabledOverride();
+        $facilityBuEnabledOverride = $facility->getBuEnabledOverride();
+        $effectiveAzvEnabled = $facilityAzvEnabledOverride ?? $inheritedAzvEnabled;
+        $effectiveRtEnabled = $facilityRtEnabledOverride ?? $inheritedRtEnabled;
+        $effectiveBuEnabled = $facilityBuEnabledOverride ?? $inheritedBuEnabled;
+
         return $this->render('facility/settings.html.twig', [
             'facility' => $facility,
             'assignedCarrier' => $assignedCarrier,
@@ -258,6 +268,15 @@ final class FacilityController extends AbstractController
             'inheritedMaxKarenzDays' => $inheritedMaxKarenzDays,
             'facilityMaxKarenzDaysOverride' => $facilityMaxKarenzDaysOverride,
             'effectiveMaxKarenzDays' => $effectiveMaxKarenzDays,
+            'inheritedAzvEnabled' => $inheritedAzvEnabled,
+            'inheritedRtEnabled' => $inheritedRtEnabled,
+            'inheritedBuEnabled' => $inheritedBuEnabled,
+            'facilityAzvEnabledOverride' => $facilityAzvEnabledOverride,
+            'facilityRtEnabledOverride' => $facilityRtEnabledOverride,
+            'facilityBuEnabledOverride' => $facilityBuEnabledOverride,
+            'effectiveAzvEnabled' => $effectiveAzvEnabled,
+            'effectiveRtEnabled' => $effectiveRtEnabled,
+            'effectiveBuEnabled' => $effectiveBuEnabled,
             'schedulePublishEmailScopes' => SchedulePublishEmailScope::cases(),
             'carrierEmailScope' => $carrierEmailScope,
             'allowFacilityEmailScopeOverride' => $allowFacilityEmailScopeOverride,
@@ -427,6 +446,29 @@ final class FacilityController extends AbstractController
             }
         }
 
+        $updateAzvEnabledOverride = $request->request->has('optional_absences_present')
+            || $request->request->has('azv_enabled_mode');
+        $updateRtEnabledOverride = $request->request->has('optional_absences_present')
+            || $request->request->has('rt_enabled_mode');
+        $updateBuEnabledOverride = $request->request->has('optional_absences_present')
+            || $request->request->has('bu_enabled_mode');
+
+        try {
+            $azvEnabledOverride = $updateAzvEnabledOverride
+                ? $this->parseTriStateOverrideMode($request->request->getString('azv_enabled_mode', 'inherit'), 'AZV')
+                : null;
+            $rtEnabledOverride = $updateRtEnabledOverride
+                ? $this->parseTriStateOverrideMode($request->request->getString('rt_enabled_mode', 'inherit'), 'Regenerationstage (RT)')
+                : null;
+            $buEnabledOverride = $updateBuEnabledOverride
+                ? $this->parseTriStateOverrideMode($request->request->getString('bu_enabled_mode', 'inherit'), 'Bildungsurlaub (BU)')
+                : null;
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+        }
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -458,6 +500,12 @@ final class FacilityController extends AbstractController
                 updateTimeTrackingEnabledFrom: $updateTimeTrackingEnabledFrom,
                 maxKarenzDaysPerYearOverride: $maxKarenzDaysPerYearOverride,
                 updateMaxKarenzDaysPerYearOverride: $updateMaxKarenzDaysPerYearOverride,
+                azvEnabledOverride: $azvEnabledOverride,
+                updateAzvEnabledOverride: $updateAzvEnabledOverride,
+                rtEnabledOverride: $rtEnabledOverride,
+                updateRtEnabledOverride: $updateRtEnabledOverride,
+                buEnabledOverride: $buEnabledOverride,
+                updateBuEnabledOverride: $updateBuEnabledOverride,
             ));
 
             $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');
@@ -744,6 +792,16 @@ final class FacilityController extends AbstractController
         }
 
         return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+    }
+
+    private function parseTriStateOverrideMode(string $rawMode, string $label): ?bool
+    {
+        return match (trim($rawMode)) {
+            '', 'inherit' => null,
+            'enabled' => true,
+            'disabled' => false,
+            default => throw new \InvalidArgumentException(sprintf('Ungueltige Auswahl fuer %s.', $label)),
+        };
     }
 
     private function parseFacilityId(string $id): FacilityId

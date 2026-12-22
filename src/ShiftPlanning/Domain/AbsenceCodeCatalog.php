@@ -699,18 +699,36 @@ final readonly class AbsenceCodeCatalog
     }
 
     /**
+     * @param list<string> $disabledBuiltInCodes Optional normalized built-in codes to omit from quick-pick suggestions only
+     *
      * @return list<string>
      */
-    public function suggestedNotes(): array
+    public function suggestedNotes(array $disabledBuiltInCodes = []): array
     {
+        /** @var array<string, true> $disabledSet */
+        $disabledSet = [];
+        foreach ($disabledBuiltInCodes as $rawDisabled) {
+            $norm = $this->normalize($rawDisabled);
+            if ($norm !== '') {
+                $disabledSet[$norm] = true;
+            }
+        }
+
         if ($this->customCatalog === null || !$this->customCatalog->hasAnyCustomDefinitions()) {
-            return self::SUGGESTED_NOTES;
+            if ($disabledSet === []) {
+                return self::SUGGESTED_NOTES;
+            }
+
+            return array_values(array_filter(
+                self::SUGGESTED_NOTES,
+                fn (string $note): bool => !isset($disabledSet[$this->normalize($note)]),
+            ));
         }
 
         $seen = [];
         $result = [];
 
-        foreach ($this->customCatalog->suggestedOptions() as $opt) {
+        foreach ($this->customCatalog->suggestedOptions($disabledBuiltInCodes) as $opt) {
             $key = $this->normalize($opt['code']);
             if ($key !== '' && !isset($seen[$key])) {
                 $seen[$key] = true;
@@ -720,7 +738,7 @@ final readonly class AbsenceCodeCatalog
 
         foreach (self::SUGGESTED_NOTES as $note) {
             $key = $this->normalize($note);
-            if ($key !== '' && !isset($seen[$key])) {
+            if ($key !== '' && !isset($disabledSet[$key]) && !isset($seen[$key])) {
                 $seen[$key] = true;
                 $result[] = $note;
             }

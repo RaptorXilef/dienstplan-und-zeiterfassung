@@ -609,6 +609,105 @@ final readonly class ScheduleCodeCatalog
     }
 
     /**
+     * Active custom definitions (Carrier + Facility) enabled as request buttons on the absence hub.
+     *
+     * @return list<ScheduleCodeDefinition>
+     */
+    public function requestableCustomDefinitions(): array
+    {
+        return array_values(array_filter(
+            $this->allActiveDefinitions,
+            static fn (ScheduleCodeDefinition $def): bool => $def->origin !== ScheduleCodeOrigin::SystemDefault && $def->requestableOnAbsenceHub,
+        ));
+    }
+
+    public function findRequestableCustomDefinition(string $rawCode): ?ScheduleCodeDefinition
+    {
+        $normalized = ScheduleCodeDefinition::normalizeToken($rawCode);
+        if ($normalized === '') {
+            return null;
+        }
+
+        foreach ($this->requestableCustomDefinitions() as $def) {
+            if ($def->normalizedCode() === $normalized) {
+                return $def;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Active custom definitions (Carrier + Facility) marked as optional annual counters in Annual Summary.
+     *
+     * @return list<ScheduleCodeDefinition>
+     */
+    public function annualSummaryCustomDefinitions(): array
+    {
+        return array_values(array_filter(
+            $this->allActiveDefinitions,
+            static fn (ScheduleCodeDefinition $def): bool => $def->origin !== ScheduleCodeOrigin::SystemDefault && $def->showInAnnualSummary,
+        ));
+    }
+
+    /**
+     * Deduplicated Carrier + Facility custom definitions including inactive ones for history-protected reporting.
+     *
+     * @return list<ScheduleCodeDefinition>
+     */
+    public function allCustomDefinitionsForHistory(): array
+    {
+        /** @var array<string, ScheduleCodeDefinition> $byCode */
+        $byCode = [];
+        foreach ($this->facilityDefinitions as $def) {
+            $byCode[$def->normalizedCode()] = $def;
+        }
+        foreach ($this->carrierDefinitions as $def) {
+            $byCode[$def->normalizedCode()] = $def;
+        }
+
+        return self::sortDefinitions(array_values($byCode));
+    }
+
+    /**
+     * Normalized built-in tokens to hide from quick-pick suggestions when AZV/RT/BU are disabled.
+     * Historical parsing and calculation always remain unaffected.
+     *
+     * @return list<string>
+     */
+    public static function disabledBuiltInSuggestionTokens(
+        bool $azvEnabled,
+        bool $rtEnabled,
+        bool $buEnabled,
+    ): array {
+        $tokens = [];
+        if (!$azvEnabled) {
+            array_push($tokens, 'azv', 'azv 0,25', 'azv0,25', 'azv 0,50', 'azv0,50', 'azv 0,75', 'azv0,75');
+        }
+        if (!$rtEnabled) {
+            array_push(
+                $tokens,
+                'rt',
+                'regenerationstag',
+                'rt 0,25',
+                'rt0,25',
+                'rt 0,50',
+                'rt0,50',
+                'rt 0,75',
+                'rt0,75',
+                'regenerationstag 0,25',
+                'regenerationstag 0,50',
+                'regenerationstag 0,75',
+            );
+        }
+        if (!$buEnabled) {
+            array_push($tokens, 'bu', 'bildungsurlaub');
+        }
+
+        return $tokens;
+    }
+
+    /**
      * @return list<ScheduleCodeDefinition>
      */
     public function allActive(): array
@@ -662,10 +761,21 @@ final readonly class ScheduleCodeCatalog
     /**
      * Structured suggestion items for datalist and "Tagesdetails" quick-append selector.
      *
+     * @param list<string> $disabledBuiltInCodes Optional normalized built-in codes to omit from quick-pick suggestions only
+     *
      * @return list<array{code: string, fullName: string, label: string, effectSummary: string, cssSlug: string, origin: string}>
      */
-    public function suggestedOptions(): array
+    public function suggestedOptions(array $disabledBuiltInCodes = []): array
     {
+        /** @var array<string, true> $disabledSet */
+        $disabledSet = [];
+        foreach ($disabledBuiltInCodes as $rawDisabled) {
+            $norm = ScheduleCodeDefinition::normalizeToken($rawDisabled);
+            if ($norm !== '') {
+                $disabledSet[$norm] = true;
+            }
+        }
+
         $options = [];
         // Show custom (Carrier + Facility) codes first so customized codes are immediately discoverable
         $ordered = array_merge(
@@ -675,6 +785,10 @@ final readonly class ScheduleCodeCatalog
         );
 
         foreach ($ordered as $def) {
+            if ($def->origin === ScheduleCodeOrigin::SystemDefault && isset($disabledSet[$def->normalizedCode()])) {
+                continue;
+            }
+
             $label = mb_strtolower($def->code, 'UTF-8') === mb_strtolower($def->fullName, 'UTF-8')
                 ? $def->code
                 : sprintf('%s - %s', $def->code, $def->fullName);

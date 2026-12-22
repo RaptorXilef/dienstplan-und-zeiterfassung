@@ -77,6 +77,7 @@ final readonly class ExecuteYearRolloverHandler
             snapshotsByYear: $resolvedSource['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
+            scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($sourceSnapshot->scheduleCodeTemplates),
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
             today: $this->clock?->today()->setTime(0, 0, 0),

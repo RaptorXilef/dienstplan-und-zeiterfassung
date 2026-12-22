@@ -56,6 +56,16 @@ final readonly class SubmitAbsenceRequestHandler
             throw new AbsenceRequestsAccessDeniedException('Ihrem Benutzerkonto ist kein Mitarbeiterdatensatz zugeordnet.');
         }
 
+        if ($command->type === AbsenceRequestType::Azv && !$facility->effectiveAzvEnabled) {
+            throw new AbsenceRequestsValidationException('AZV ist fuer diese Einrichtung aktuell deaktiviert und kann nicht neu beantragt werden.');
+        }
+        if ($command->type === AbsenceRequestType::Regenerationstag && !$facility->effectiveRtEnabled) {
+            throw new AbsenceRequestsValidationException('Regenerationstage (RT) sind fuer diese Einrichtung aktuell deaktiviert und koennen nicht neu beantragt werden.');
+        }
+        if ($command->type === AbsenceRequestType::Bildungsurlaub && !$facility->effectiveBuEnabled) {
+            throw new AbsenceRequestsValidationException('Bildungsurlaub (BU) ist fuer diese Einrichtung aktuell deaktiviert und kann nicht neu beantragt werden.');
+        }
+
         try {
             $startDate = WorkdayRangeExpander::parseIsoDate($command->startDateIso, 'Startdatum');
             $endDate = WorkdayRangeExpander::parseIsoDate($command->endDateIso, 'Enddatum');
@@ -80,6 +90,23 @@ final readonly class SubmitAbsenceRequestHandler
 
         $snapshotsByYear = $this->workspaceSupport->loadSnapshotsForYears($command->facilityId, $isoYears);
         $noticesByYearWeek = WorkdayRangeExpander::extractFacilityDayNoticesByYearWeek($snapshotsByYear);
+
+        $resolvedCustomCode = null;
+        $resolvedCustomCodeLabel = null;
+        if ($command->type === AbsenceRequestType::CustomCode) {
+            $rawCustomCode = $command->customCode !== null ? trim($command->customCode) : '';
+            if ($rawCustomCode === '') {
+                throw new AbsenceRequestsValidationException('Bitte waehlen Sie eine gueltige Code-Vorlage aus.');
+            }
+            $primarySnapshot = $snapshotsByYear[$facility->planningYear] ?? reset($snapshotsByYear) ?: null;
+            $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates ?? []);
+            $customDef = $effectiveCatalog->findRequestableCustomDefinition($rawCustomCode);
+            if ($customDef === null) {
+                throw new AbsenceRequestsValidationException('Die gewaehlte Code-Vorlage ist fuer diese Einrichtung nicht als Antrag freigegeben.');
+            }
+            $resolvedCustomCode = $customDef->code;
+            $resolvedCustomCodeLabel = $customDef->fullName;
+        }
 
         try {
             $workdays = $this->rangeExpander->expand($command->startDateIso, $command->endDateIso, $noticesByYearWeek);
@@ -148,6 +175,8 @@ final readonly class SubmitAbsenceRequestHandler
                 quotaExceededAtSubmission: $quotaResult->hasQuotaConflict,
                 quotaWarningSummary: $quotaResult->warningSummary,
                 createdAt: $now,
+                customCode: $resolvedCustomCode,
+                customCodeLabel: $resolvedCustomCodeLabel,
             );
         } catch (\InvalidArgumentException $exception) {
             throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);

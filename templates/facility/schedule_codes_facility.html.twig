@@ -97,6 +97,12 @@
                                     {% else %}
                                         <span class="badge badge-muted">Inaktiv</span>
                                     {% endif %}
+                                    {% if def.requestableOnAbsenceHub %}
+                                        <span class="badge badge-info">Antrags-Button</span>
+                                    {% endif %}
+                                    {% if def.showInAnnualSummary %}
+                                        <span class="badge badge-muted">Jahreszaehler</span>
+                                    {% endif %}
                                 </td>
                                 <td>
                                     <div class="card-actions">
@@ -216,6 +222,12 @@
                                         {% endif %}
                                         {% if not def.isActive %}
                                             <span class="badge badge-muted">Inaktiv</span>
+                                        {% endif %}
+                                        {% if def.requestableOnAbsenceHub %}
+                                            <span class="badge badge-info">Antrags-Button</span>
+                                        {% endif %}
+                                        {% if def.showInAnnualSummary %}
+                                            <span class="badge badge-muted">Jahreszaehler</span>
                                         {% endif %}
                                     </div>
                                 </td>

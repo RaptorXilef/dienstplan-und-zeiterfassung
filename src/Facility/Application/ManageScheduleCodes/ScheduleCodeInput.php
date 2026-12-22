@@ -25,6 +25,8 @@ final readonly class ScheduleCodeInput
         public array $aliases = [],
         public int $sortOrder = 0,
         public bool $isActive = true,
+        public bool $requestableOnAbsenceHub = false,
+        public bool $showInAnnualSummary = false,
     ) {
     }
 }

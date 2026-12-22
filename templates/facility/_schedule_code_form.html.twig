@@ -120,6 +120,28 @@
         <span>Sensibel / DSGVO-geschuetzt (wird fuer Kolleginnen und Kollegen im Gesamtplan &amp; in E-Mails neutral als "Abwesend" maskiert und nie in deren Legende angezeigt)</span>
     </label>
 
+    <label class="checkbox-field">
+        <input
+            id="{{ prefix }}-requestable-hub"
+            name="requestable_on_absence_hub"
+            type="checkbox"
+            value="1"
+            {% if item is not null and item.requestableOnAbsenceHub %}checked{% endif %}
+        >
+        <span>Auf der Antragsseite als Button anbieten (Mitarbeitende koennen diesen Code direkt im Jahreskalender beantragen; wird nach Genehmigung im Dienstplan eingetragen)</span>
+    </label>
+
+    <label class="checkbox-field">
+        <input
+            id="{{ prefix }}-show-annual-summary"
+            name="show_in_annual_summary"
+            type="checkbox"
+            value="1"
+            {% if item is not null and item.showInAnnualSummary %}checked{% endif %}
+        >
+        <span>Als optionalen Jahreszaehler in der Jahreszusammenfassung anzeigen (ohne eigenes Vorjahres-Uebertragskonto; zaehlt die gebuchten Tage in HTML- &amp; PDF-Jahresuebersicht)</span>
+    </label>
+
     <div class="form-row">
         <div class="form-field schedule-code-color-field">
             <label class="checkbox-field">

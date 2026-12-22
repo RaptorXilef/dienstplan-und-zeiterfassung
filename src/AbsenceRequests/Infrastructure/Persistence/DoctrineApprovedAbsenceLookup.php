@@ -31,6 +31,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
 
         $monday = WorkdayRangeExpander::parseIsoDate($mondayIso, 'Montag');
         $friday = WorkdayRangeExpander::parseIsoDate($fridayIso, 'Freitag');
+        $effectiveCatalog = $facility->effectiveScheduleCodeCatalog();
 
         /** @var array<string, array<string, ApprovedAbsenceBadge>> $badges */
         $badges = [];
@@ -49,8 +50,13 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
             $rangeTo = $request->getEndDateIso();
             $rangeFromLabel = $request->getStartDate()->format('d.m.');
             $rangeToLabel = $request->getEndDate()->format('d.m.');
+            $customCode = $request->getCustomCode();
+            $matchedCustom = ($type === AbsenceRequestType::CustomCode && $customCode !== null)
+                ? $effectiveCatalog->matchToken($customCode)
+                : null;
+            $isSensitiveCustom = $matchedCustom !== null && $matchedCustom->isSensitive;
 
-            $label = $this->formatRequestBadgeLabel($type, $rangeFrom, $rangeTo, $rangeFromLabel, $rangeToLabel, $hourlyWindow);
+            $label = $this->formatRequestBadgeLabel($type, $rangeFrom, $rangeTo, $rangeFromLabel, $rangeToLabel, $hourlyWindow, $customCode);
 
             $current = WorkdayRangeExpander::parseIsoDate($clampedStart, 'Start');
             $end = WorkdayRangeExpander::parseIsoDate($clampedEnd, 'Ende');
@@ -68,6 +74,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
                         isHourly: $type->isHourly(),
                         hourlyWindow: $hourlyWindow,
                         source: ApprovedAbsenceBadge::SOURCE_REQUEST,
+                        isSensitive: $isSensitiveCustom,
                     );
                 }
                 $current = $current->modify('+1 day');
@@ -105,6 +112,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
                         isHourly: false,
                         hourlyWindow: null,
                         source: ApprovedAbsenceBadge::SOURCE_SICK_WIZARD,
+                        isSensitive: true,
                     );
                 }
                 $current = $current->modify('+1 day');
@@ -121,6 +129,7 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
         string $rangeFromLabel,
         string $rangeToLabel,
         ?string $hourlyWindow,
+        ?string $customCode = null,
     ): string {
         if ($type === AbsenceRequestType::OvertimeReductionHourly) {
             return $hourlyWindow !== null
@@ -138,6 +147,8 @@ final readonly class DoctrineApprovedAbsenceLookup implements ApprovedAbsenceLoo
             AbsenceRequestType::Urlaub => 'Urlaub',
             AbsenceRequestType::Azv => 'AZV',
             AbsenceRequestType::Regenerationstag => 'RT',
+            AbsenceRequestType::Bildungsurlaub => 'BU',
+            AbsenceRequestType::CustomCode => $customCode ?? 'Code',
         };
 
         return $rangeFrom === $rangeTo

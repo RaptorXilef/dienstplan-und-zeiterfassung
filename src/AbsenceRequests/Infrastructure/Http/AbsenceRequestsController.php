@@ -106,10 +106,23 @@ final class AbsenceRequestsController extends AbstractController
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
         $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
 
+        $enabledRequestTypes = [AbsenceRequestType::Urlaub];
+        if ($hub->azvEnabled) {
+            $enabledRequestTypes[] = AbsenceRequestType::Azv;
+        }
+        if ($hub->rtEnabled) {
+            $enabledRequestTypes[] = AbsenceRequestType::Regenerationstag;
+        }
+        if ($hub->buEnabled) {
+            $enabledRequestTypes[] = AbsenceRequestType::Bildungsurlaub;
+        }
+        $enabledRequestTypes[] = AbsenceRequestType::OvertimeReductionDay;
+        $enabledRequestTypes[] = AbsenceRequestType::OvertimeReductionHourly;
+
         return $this->render('absence_requests/index.html.twig', [
             'hub' => $hub,
             'prefillDate' => $prefillDate,
-            'requestTypes' => AbsenceRequestType::cases(),
+            'requestTypes' => $enabledRequestTypes,
             'sickLeaveTypes' => SickLeaveType::cases(),
             'canViewSchedule' => $this->isGranted(Permission::ScheduleViewPublic->value, $subject),
             'canViewTimeTracking' => $hub->timeTrackingEnabled && (
@@ -132,7 +145,19 @@ final class AbsenceRequestsController extends AbstractController
 
         $this->assertValidCsrfToken('absence_request_submit_'.$parsedFacilityId->toString(), $request->request->getString('_token'));
 
-        $type = AbsenceRequestType::tryFrom($request->request->getString('type'));
+        $rawType = trim($request->request->getString('type'));
+        $customCode = null;
+        if (str_starts_with($rawType, 'custom:')) {
+            $type = AbsenceRequestType::CustomCode;
+            $parsedCustom = trim(substr($rawType, 7));
+            $customCode = $parsedCustom !== '' ? $parsedCustom : null;
+        } else {
+            $type = AbsenceRequestType::tryFrom($rawType);
+            if ($type === AbsenceRequestType::CustomCode) {
+                $parsedCustom = trim($request->request->getString('custom_code'));
+                $customCode = $parsedCustom !== '' ? $parsedCustom : null;
+            }
+        }
         if ($type === null) {
             $this->addFlash('error', 'Ungueltige Antragsart.');
 
@@ -154,6 +179,7 @@ final class AbsenceRequestsController extends AbstractController
                 endTime: $request->request->getString('end_time') !== '' ? $request->request->getString('end_time') : null,
                 employeeNote: $request->request->getString('employee_note') !== '' ? $request->request->getString('employee_note') : null,
                 actor: $actor,
+                customCode: $customCode,
             ));
 
             if ($created->getStatus() === AbsenceRequestStatus::Approved) {

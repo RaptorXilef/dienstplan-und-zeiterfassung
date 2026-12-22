@@ -57,7 +57,7 @@ final readonly class DecideAbsenceCancellationHandler
                     decidedAt: $now,
                     decisionReason: $command->decisionReason,
                 );
-                $this->workspaceSupport->revertRequestFromWorkspace($request);
+                $this->workspaceSupport->revertRequestFromWorkspace($request, $facility);
             } elseif ($command->decision === DecideAbsenceCancellationCommand::DECISION_REJECT) {
                 $request->rejectCancellation(
                     decidedByUserId: $command->actor->getActorUserId(),
@@ -93,14 +93,14 @@ final readonly class DecideAbsenceCancellationHandler
                     ? sprintf(
                         '%s hat die Ruecknahme Ihrer Abwesenheit (%s, %s) genehmigt. Der Eintrag wurde aus dem Dienstplan entfernt und Ihr Kontingent wieder gutgeschrieben.%s',
                         $command->actor->getDisplayName(),
-                        $request->getType()->label(),
+                        $request->getEffectiveLabel(),
                         $dateRange,
                         $reasonSuffix,
                     )
                     : sprintf(
                         '%s hat die Ruecknahme Ihrer Abwesenheit (%s, %s) abgelehnt. Die genehmigte Abwesenheit bleibt bestehen.%s',
                         $command->actor->getDisplayName(),
-                        $request->getType()->label(),
+                        $request->getEffectiveLabel(),
                         $dateRange,
                         $reasonSuffix,
                     ),

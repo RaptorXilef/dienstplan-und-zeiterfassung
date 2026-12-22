@@ -124,6 +124,7 @@ final readonly class AnnualSummaryExportProvider implements AnnualSummaryExportP
                         'krank_mit_attest' => $employeeProjection->annualCounters->krankMitAttest,
                         'karenztag' => $employeeProjection->annualCounters->karenztag,
                     ],
+                    'custom_annual_counters' => $employeeProjection->customAnnualCounters,
                 ];
             }
 

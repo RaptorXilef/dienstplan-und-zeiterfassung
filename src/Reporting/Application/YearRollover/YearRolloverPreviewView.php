@@ -28,6 +28,10 @@ final readonly class YearRolloverPreviewView
         public string $targetPeriodDisplayLabel = '',
         public string $cutoffDateLabel = '31.12.',
         public bool $cutoffIsCalendarYear = true,
+        public bool $showAzvColumn = true,
+        public bool $showRtColumn = true,
+        public bool $azvEnabled = true,
+        public bool $rtEnabled = true,
     ) {
     }
 }

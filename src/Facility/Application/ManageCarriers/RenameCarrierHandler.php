@@ -44,6 +44,10 @@ final readonly class RenameCarrierHandler
                 updateSchedulePublishEmailPolicy: $command->updateSchedulePublishEmailPolicy,
                 defaultMaxKarenzDaysPerYear: $command->defaultMaxKarenzDaysPerYear,
                 updateDefaultMaxKarenzDays: $command->updateDefaultMaxKarenzDays,
+                defaultAzvEnabled: $command->defaultAzvEnabled,
+                defaultRtEnabled: $command->defaultRtEnabled,
+                defaultBuEnabled: $command->defaultBuEnabled,
+                updateDefaultOptionalAbsences: $command->updateDefaultOptionalAbsences,
             );
         } else {
             $carrier->rename($command->name);
@@ -61,6 +65,13 @@ final readonly class RenameCarrierHandler
             }
             if ($command->updateDefaultMaxKarenzDays) {
                 $carrier->setDefaultMaxKarenzDaysPerYear($command->defaultMaxKarenzDaysPerYear);
+            }
+            if ($command->updateDefaultOptionalAbsences) {
+                $carrier->setDefaultOptionalAbsencesEnabled(
+                    azvEnabled: $command->defaultAzvEnabled,
+                    rtEnabled: $command->defaultRtEnabled,
+                    buEnabled: $command->defaultBuEnabled,
+                );
             }
         }
 

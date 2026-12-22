@@ -231,16 +231,32 @@
                     </div>
                 </div>
 
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="staff-azv-days">AZV-Tage</label>
-                        <input id="staff-azv-days" name="azv_days" type="text" required value="{{ formValues.azv_days }}">
+                {% if showAzvField or showRtField %}
+                    <div class="form-row">
+                        {% if showAzvField %}
+                            <div class="form-field">
+                                <label for="staff-azv-days">
+                                    AZV-Tage
+                                    {% if azvIsLegacyDisabled %}
+                                        <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
+                                    {% endif %}
+                                </label>
+                                <input id="staff-azv-days" name="azv_days" type="text" required value="{{ formValues.azv_days }}">
+                            </div>
+                        {% endif %}
+                        {% if showRtField %}
+                            <div class="form-field">
+                                <label for="staff-regeneration-days">
+                                    Regenerationstage (RT)
+                                    {% if rtIsLegacyDisabled %}
+                                        <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
+                                    {% endif %}
+                                </label>
+                                <input id="staff-regeneration-days" name="regeneration_days" type="text" required value="{{ formValues.regeneration_days }}">
+                            </div>
+                        {% endif %}
                     </div>
-                    <div class="form-field">
-                        <label for="staff-regeneration-days">Regenerationstage (RT)</label>
-                        <input id="staff-regeneration-days" name="regeneration_days" type="text" required value="{{ formValues.regeneration_days }}">
-                    </div>
-                </div>
+                {% endif %}
             </fieldset>
 
             <fieldset class="automation-fieldset">

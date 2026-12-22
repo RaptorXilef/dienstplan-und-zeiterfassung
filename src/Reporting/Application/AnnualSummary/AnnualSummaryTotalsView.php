@@ -6,6 +6,9 @@ namespace App\Reporting\Application\AnnualSummary;
 
 final readonly class AnnualSummaryTotalsView
 {
+    /**
+     * @param array<string, float> $customCounterTotals
+     */
     public function __construct(
         public int $staffCount,
         public int $activeStaffCount,
@@ -35,6 +38,7 @@ final readonly class AnnualSummaryTotalsView
         public int $totalOvertimeCreditMinutes = 0,
         public string $totalOvertimeCreditFormatted = '+00:00',
         public float $totalOvertimeCreditDecimal = 0.0,
+        public array $customCounterTotals = [],
     ) {
     }
 }

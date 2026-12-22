@@ -72,15 +72,29 @@
                         <span>Ueberstunden-/Mehrzeitsaldo am Jahresende uebernehmen</span>
                     </label>
 
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="carry_over_azv" value="1" {% if preview.options.carryOverAzv %}checked{% endif %}>
-                        <span>Rest-AZV-Tage uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)</span>
-                    </label>
+                    {% if preview.showAzvColumn %}
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="carry_over_azv" value="1" {% if preview.options.carryOverAzv %}checked{% endif %}>
+                            <span>
+                                Rest-AZV-Tage uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
+                                {% if not preview.azvEnabled %}
+                                    <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
+                                {% endif %}
+                            </span>
+                        </label>
+                    {% endif %}
 
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="carry_over_regeneration" value="1" {% if preview.options.carryOverRegeneration %}checked{% endif %}>
-                        <span>Rest-Regenerationstage (RT) uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)</span>
-                    </label>
+                    {% if preview.showRtColumn %}
+                        <label class="checkbox-field">
+                            <input type="checkbox" name="carry_over_regeneration" value="1" {% if preview.options.carryOverRegeneration %}checked{% endif %}>
+                            <span>
+                                Rest-Regenerationstage (RT) uebernehmen (deaktiviert = auf Vertragswert zuruecksetzen)
+                                {% if not preview.rtEnabled %}
+                                    <span class="badge badge-muted">Konto deaktiviert - Altbestand</span>
+                                {% endif %}
+                            </span>
+                        </label>
+                    {% endif %}
 
                     <label class="checkbox-field">
                         <input type="checkbox" name="update_facility_planning_year" value="1" {% if preview.options.updateFacilityPlanningYear %}checked{% endif %}>
@@ -147,8 +161,22 @@
                                     <th scope="col" class="num-col">Jahresurlaub</th>
                                     <th scope="col" class="num-col">Resturlaub {{ preview.sourceYear }} -&gt; Uebertrag {{ preview.targetYear }}</th>
                                     <th scope="col" class="num-col">Mehrzeit {{ preview.sourceYear }} -&gt; Uebertrag {{ preview.targetYear }}</th>
-                                    <th scope="col" class="num-col">AZV {{ preview.targetYear }}</th>
-                                    <th scope="col" class="num-col">RT {{ preview.targetYear }}</th>
+                                    {% if preview.showAzvColumn %}
+                                        <th scope="col" class="num-col">
+                                            AZV {{ preview.targetYear }}
+                                            {% if not preview.azvEnabled %}
+                                                <span class="badge badge-muted">Altbestand</span>
+                                            {% endif %}
+                                        </th>
+                                    {% endif %}
+                                    {% if preview.showRtColumn %}
+                                        <th scope="col" class="num-col">
+                                            RT {{ preview.targetYear }}
+                                            {% if not preview.rtEnabled %}
+                                                <span class="badge badge-muted">Altbestand</span>
+                                            {% endif %}
+                                        </th>
+                                    {% endif %}
                                 </tr>
                             </thead>
                             <tbody>
@@ -166,8 +194,12 @@
                                         <td class="num-col">{{ item.annualLeaveDays|number_format(2, ',', '.') }}</td>
                                         <td class="num-col">{{ item.sourceEndLeaveDays|number_format(2, ',', '.') }} -&gt; <strong>{{ item.targetCarryoverLeaveDays|number_format(2, ',', '.') }}</strong></td>
                                         <td class="num-col">{{ item.sourceEndOvertimeFormatted }} -&gt; <strong>{{ item.targetOvertimeCarryoverFormatted }}</strong></td>
-                                        <td class="num-col">{{ item.targetAzvDays|number_format(2, ',', '.') }}</td>
-                                        <td class="num-col">{{ item.targetRegenerationDays|number_format(2, ',', '.') }}</td>
+                                        {% if preview.showAzvColumn %}
+                                            <td class="num-col">{{ item.targetAzvDays|number_format(2, ',', '.') }}</td>
+                                        {% endif %}
+                                        {% if preview.showRtColumn %}
+                                            <td class="num-col">{{ item.targetRegenerationDays|number_format(2, ',', '.') }}</td>
+                                        {% endif %}
                                     </tr>
                                 {% endfor %}
                             </tbody>

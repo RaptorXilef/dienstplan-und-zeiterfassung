@@ -32,6 +32,7 @@ use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
 use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\AnnualCounterType;
@@ -372,6 +373,22 @@ final readonly class LoadAbsenceRequestsHubHandler
             }
         }
 
+        $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($primarySnapshot->scheduleCodeTemplates ?? []);
+        $requestableCustomCodes = array_map(
+            static fn (ScheduleCodeDefinition $def): array => [
+                'code' => $def->code,
+                'fullName' => $def->fullName,
+                'cssSlug' => $def->cssSlug(),
+                'isSensitive' => $def->isSensitive,
+                'effectSummary' => $def->effectSummaryLabel(),
+            ],
+            $effectiveCatalog->requestableCustomDefinitions(),
+        );
+        $showAzvTile = $facility->effectiveAzvEnabled
+            || ($ownSummary !== null && abs($ownSummary->remainingAzvDays) > 0.0001);
+        $showRtTile = $facility->effectiveRtEnabled
+            || ($ownSummary !== null && abs($ownSummary->remainingRegenerationDays) > 0.0001);
+
         return new AbsenceRequestsHubView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
@@ -409,6 +426,12 @@ final readonly class LoadAbsenceRequestsHubHandler
             pendingCancellationRequests: $pendingCancellationRequests,
             activeKarenzSickLeaves: $activeKarenzSickLeaves,
             effectiveMaxKarenzDaysPerYear: $facility->effectiveMaxKarenzDaysPerYear,
+            azvEnabled: $facility->effectiveAzvEnabled,
+            rtEnabled: $facility->effectiveRtEnabled,
+            buEnabled: $facility->effectiveBuEnabled,
+            showAzvTile: $showAzvTile,
+            showRtTile: $showRtTile,
+            requestableCustomCodes: $requestableCustomCodes,
         );
     }
 
@@ -522,6 +545,10 @@ final readonly class LoadAbsenceRequestsHubHandler
                             $overlays[$dateIso] = ['status' => 'sick_k', 'label' => 'K', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
                             continue;
                         }
+                        if ($counter === AnnualCounterType::Bildungsurlaub) {
+                            $overlays[$dateIso] = ['status' => 'approved', 'label' => 'BU', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
+                            continue;
+                        }
                         $rolling = $this->absenceCatalog->rollingAccountType($dayEntry->dayNote);
                         if ($rolling === RollingAccountType::Vacation) {
                             $overlays[$dateIso] = ['status' => 'approved', 'label' => 'U', 'requestId' => null, 'sickRecordId' => null, 'canRequestCancellation' => false];
@@ -546,8 +573,10 @@ final readonly class LoadAbsenceRequestsHubHandler
                 AbsenceRequestType::Urlaub => 'U',
                 AbsenceRequestType::Azv => 'AZV',
                 AbsenceRequestType::Regenerationstag => 'RT',
+                AbsenceRequestType::Bildungsurlaub => 'BU',
                 AbsenceRequestType::OvertimeReductionDay,
                 AbsenceRequestType::OvertimeReductionHourly => 'MZ',
+                AbsenceRequestType::CustomCode => $req->getCustomCode() ?? 'CODE',
             };
 
             $ownStatus = match ($status) {
@@ -683,6 +712,8 @@ final readonly class LoadAbsenceRequestsHubHandler
             cancellationDecidedByDisplayName: $entity->getCancellationDecidedByDisplayName(),
             cancellationDecisionReason: $entity->getCancellationDecisionReason(),
             cancellationDecidedAtLabel: $entity->getCancellationDecidedAt()?->format('d.m.Y H:i'),
+            customCode: $entity->getCustomCode(),
+            customCodeLabel: $entity->getCustomCodeLabel(),
         );
     }
 

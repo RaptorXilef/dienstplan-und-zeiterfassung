@@ -26,6 +26,8 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeEffect;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
@@ -140,7 +142,7 @@ final readonly class WorkspaceAbsenceSupport
     /**
      * Applies an approved absence request onto all touched planning-year workspace snapshots and persists them.
      */
-    public function applyRequestToWorkspace(AbsenceRequestEntity $request): int
+    public function applyRequestToWorkspace(AbsenceRequestEntity $request, ?FacilitySummary $facility = null): int
     {
         $years = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
         $snapshotsByYear = $this->loadSnapshotsForYears($request->getFacilityId(), $years);
@@ -160,6 +162,8 @@ final readonly class WorkspaceAbsenceSupport
             workdays: $workdays,
             type: $request->getType(),
             hourlyWindow: $request->toTimeRange(),
+            customCode: $request->getCustomCode(),
+            facility: $facility,
         );
 
         return count($workdays);
@@ -175,11 +179,27 @@ final readonly class WorkspaceAbsenceSupport
         array $workdays,
         AbsenceRequestType $type,
         ?TimeRange $hourlyWindow = null,
+        ?string $customCode = null,
+        ?FacilitySummary $facility = null,
     ): void {
         foreach ($snapshotsByYear as $snapshot) {
-            $updated = $type === AbsenceRequestType::OvertimeReductionHourly && $hourlyWindow !== null
-                ? $this->scheduleApplier->applyHourlyOvertimeReduction($snapshot, $staffId, $workdays, $hourlyWindow)
-                : $this->scheduleApplier->applyFullDayAbsence($snapshot, $staffId, $workdays, $type->canonicalDayNote());
+            if ($type === AbsenceRequestType::OvertimeReductionHourly && $hourlyWindow !== null) {
+                $updated = $this->scheduleApplier->applyHourlyOvertimeReduction($snapshot, $staffId, $workdays, $hourlyWindow);
+            } elseif ($type === AbsenceRequestType::CustomCode && $customCode !== null && trim($customCode) !== '') {
+                $effectiveCatalog = $facility?->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates) ?? ScheduleCodeCatalog::merge(facilityCodes: $snapshot->scheduleCodeTemplates);
+                $def = $effectiveCatalog->matchToken($customCode);
+                $preserveShiftBlocks = $def !== null && in_array($def->effect, [ScheduleCodeEffect::HintOnly, ScheduleCodeEffect::NoBreakOverride], true);
+                $updated = $this->scheduleApplier->applyCustomCodeToken(
+                    snapshot: $snapshot,
+                    staffId: $staffId,
+                    workdays: $workdays,
+                    customCode: $customCode,
+                    preserveShiftBlocks: $preserveShiftBlocks,
+                    catalogOverride: AbsenceCodeCatalog::withScheduleCodeCatalog($effectiveCatalog),
+                );
+            } else {
+                $updated = $this->scheduleApplier->applyFullDayAbsence($snapshot, $staffId, $workdays, $type->canonicalDayNote());
+            }
 
             if ($updated !== $snapshot) {
                 $this->workspaceRepository->save($updated);
@@ -191,7 +211,7 @@ final readonly class WorkspaceAbsenceSupport
      * Reverts an approved absence request from all touched planning-year snapshots cleanly,
      * preserving unrelated notes, day events, remarks, and actual corrections.
      */
-    public function revertRequestFromWorkspace(AbsenceRequestEntity $request): int
+    public function revertRequestFromWorkspace(AbsenceRequestEntity $request, ?FacilitySummary $facility = null): int
     {
         $years = $this->rangeExpander->resolveIsoYears($request->getStartDateIso(), $request->getEndDateIso());
         $snapshotsByYear = $this->loadSnapshotsForYears($request->getFacilityId(), $years);
@@ -207,10 +227,17 @@ final readonly class WorkspaceAbsenceSupport
 
         $type = $request->getType();
         $hourlyWindow = $request->toTimeRange();
+        $expectedCanonicalNote = $request->getEffectiveCanonicalDayNote();
         foreach ($snapshotsByYear as $snapshot) {
+            $catalogOverride = null;
+            if ($type === AbsenceRequestType::CustomCode) {
+                $effectiveCatalog = $facility?->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates) ?? ScheduleCodeCatalog::merge(facilityCodes: $snapshot->scheduleCodeTemplates);
+                $catalogOverride = AbsenceCodeCatalog::withScheduleCodeCatalog($effectiveCatalog);
+            }
+
             $updated = $type === AbsenceRequestType::OvertimeReductionHourly && $hourlyWindow !== null
                 ? $this->scheduleApplier->removeHourlyOvertimeReduction($snapshot, $request->getStaffId(), $workdays, $hourlyWindow)
-                : $this->scheduleApplier->removeFullDayAbsence($snapshot, $request->getStaffId(), $workdays, $type->canonicalDayNote());
+                : $this->scheduleApplier->removeFullDayAbsence($snapshot, $request->getStaffId(), $workdays, $expectedCanonicalNote, $catalogOverride);
 
             if ($updated !== $snapshot) {
                 $this->workspaceRepository->save($updated);

@@ -131,8 +131,8 @@ Verdichtete Kennzahlen pro Mitarbeiterin und Einrichtung gesamt:
 
 - Ueberstunden-Startsaldo, Perioden-Soll/Ist (inkl. vollstaendig angerechneter Samstags-/Sonntags-Veranstaltungsstunden ohne Erhoehung des Vertrags-Solls), eigene Spalte **Gutschriften** (Summe aller aktiven manuellen Leitungs-Gutschriften mit `period.startDate <= creditDate <= period.endDate`, strikt getrennt nach wirksamem Stichtag `31.12.` bzw. Kita-Jahr `31.07.`) und **Perioden-Endsaldo** (`Mehrzeit Start + (Ist - Soll) + Gutschriften = Mehrzeit Ende`).
 - Jahresurlaub (Anspruch + Zusatzurlaub + Vorjahresrest), genommene Tage und **Resturlaub**.
-- **AZV-Tage** und **Regenerationstage (RT)** (Start, genommen, Rest).
-- **Ausfall- und Sonderzaehler** (Bildungsurlaub, Krank, Krank mit Attest, Karenztag, Kindkrank).
+- **AZV-Tage** und **Regenerationstage (RT)** (Start, genommen, Rest) sowie der **BU-Zaehler** (Bildungsurlaub) mit **automatischem Bestandsschutz**: Ist eines dieser optionalen Konten fuer die Einrichtung deaktiviert **und** haben alle Mitarbeitenden im betrachteten Zeitraum den Wert `0` (Start, Ende und Zaehler), wird die ungenutzte Spalte in HTML- und PDF-Jahreszusammenfassung automatisch ausgeblendet. Sobald jedoch mindestens eine Person einen historischen Wert oder Altbestand ungleich `0` besitzt, bleibt die Spalte automatisch mit allen exakten Zahlen sichtbar.
+- **Ausfall- und Sonderzaehler:** Die vier Krankheitszaehler (`K`, `KK`, `KA`, `KO`) erscheinen immer; zusaetzlich werden alle in **"Notiz- & Code-Vorlagen"** mit **"Als optionalen Jahreszaehler in der Jahreszusammenfassung anzeigen"** markierten eigenen Traeger- oder Einrichtungs-Codes (z. B. `SU` = `"Sonderurlaub"` oder `FOBI` = `"Fortbildung"`) als eigene Zaehlerspalten pro Mitarbeiter und Einrichtungssumme ausgegeben (ohne eigenes Vorjahres-Uebertragskonto). In der DIN-A4-Querformat-PDF-Ausgabe werden bis zu 4 eigene Jahreszaehler kompakt direkt in die Haupttabelle integriert; bei mehr als 4 eigenen Jahreszaehlern erscheinen die zusaetzlichen Zaehler automatisch in einer uebersichtlichen Begleittabelle **"Weitere konfigurierte Jahreszaehler"** direkt unter der Haupttabelle, sodass kein Spalten-Ueberlauf entsteht. Die PDF-Legende passt sich automatisch an alle angezeigten Standard- und Sonderzaehler an.
 
 ### Jahreswechsel-Assistent (`/facilities/{facilityId}/reports/year-rollover/{sourceYear}`)
 
@@ -143,7 +143,7 @@ Zum konfigurierten **Jahresabschluss-Stichtag** (z. B. `31.12.` oder `31.07.`) u
    - Endsaldo Ueberstunden (inkl. aller aktiven Mehrzeit-Gutschriften innerhalb der abgeschlossenen Periode; stornierte Gutschriften zaehlen mit `00:00 h`) -> neuer Startsaldo der Folgeperiode.
    - Bereits in der Folgeperiode eingetragene Mehrzeit-Gutschriften bleiben beim Jahreswechsel vollstaendig erhalten.
    - Resturlaub -> Vorjahres-Resturlaub der Folgeperiode.
-   - Optionale Uebernahme von Rest-AZV und Rest-RT (oder Zuruecksetzen auf den Vertragswert).
+   - Optionale Uebernahme von Rest-AZV und Rest-RT (oder Zuruecksetzen auf den Vertragswert). Ist `AZV` oder `RT` fuer die Einrichtung deaktiviert und weisen alle Mitarbeitenden den Bestand `0,00` auf, werden die zugehoerige Checkbox und Spalte im Jahreswechsel-Assistenten automatisch ausgeblendet; bei vorhandenen Altbestaenden ungleich `0` bleiben sie mit dem Hinweis **`Altbestand`** sichtbar, sodass keine Restansprueche unbemerkt verloren gehen.
    - Vollstaendiger Erhalt aller aktiven Stammdaten (Vertragsphasen, Qualifikationen, Kita-Zusatzfunktionen, Automatisierungs-Einstellungen).
 3. **Nicht-destruktive Ausfuehrung:**
    - Der abgeschlossene Zeitraum wird **niemals geloescht oder gesperrt** und bleibt dauerhaft im Wochenplan und in allen Berichten zur Pruefung und Nachvollziehbarkeit abrufbar.

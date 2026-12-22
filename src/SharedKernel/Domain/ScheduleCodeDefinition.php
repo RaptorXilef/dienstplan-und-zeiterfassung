@@ -42,6 +42,8 @@ final readonly class ScheduleCodeDefinition
         public int $sortOrder = 0,
         public bool $isActive = true,
         array $aliases = [],
+        public bool $requestableOnAbsenceHub = false,
+        public bool $showInAnnualSummary = false,
     ) {
         $trimmedId = trim($id);
         if ($trimmedId === '' || mb_strlen($trimmedId) > 64) {
@@ -294,6 +296,8 @@ final readonly class ScheduleCodeDefinition
      *     origin: string,
      *     sortOrder: int,
      *     isActive: bool,
+     *     requestableOnAbsenceHub: bool,
+     *     showInAnnualSummary: bool,
      *     cssSlug: string,
      *     effectSummary: string,
      * }
@@ -315,6 +319,8 @@ final readonly class ScheduleCodeDefinition
             'origin' => $this->origin->value,
             'sortOrder' => $this->sortOrder,
             'isActive' => $this->isActive,
+            'requestableOnAbsenceHub' => $this->requestableOnAbsenceHub,
+            'showInAnnualSummary' => $this->showInAnnualSummary,
             'cssSlug' => $this->cssSlug(),
             'effectSummary' => $this->effectSummaryLabel(),
         ];

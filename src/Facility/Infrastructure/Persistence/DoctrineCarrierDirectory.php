@@ -34,6 +34,9 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             schedulePublishEmailScope: $carrier->getSchedulePublishEmailScope(),
             allowFacilityScheduleEmailScopeOverride: $carrier->allowFacilityScheduleEmailScopeOverride(),
             defaultMaxKarenzDaysPerYear: $carrier->getDefaultMaxKarenzDaysPerYear(),
+            defaultAzvEnabled: $carrier->isDefaultAzvEnabled(),
+            defaultRtEnabled: $carrier->isDefaultRtEnabled(),
+            defaultBuEnabled: $carrier->isDefaultBuEnabled(),
         );
     }
 
@@ -50,6 +53,9 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 schedulePublishEmailScope: $carrier->getSchedulePublishEmailScope(),
                 allowFacilityScheduleEmailScopeOverride: $carrier->allowFacilityScheduleEmailScopeOverride(),
                 defaultMaxKarenzDaysPerYear: $carrier->getDefaultMaxKarenzDaysPerYear(),
+                defaultAzvEnabled: $carrier->isDefaultAzvEnabled(),
+                defaultRtEnabled: $carrier->isDefaultRtEnabled(),
+                defaultBuEnabled: $carrier->isDefaultBuEnabled(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

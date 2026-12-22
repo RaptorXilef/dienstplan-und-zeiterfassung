@@ -135,6 +135,25 @@
                         Datenschutz-Hinweis: E-Mails werden immer strikt als 1-zu-1-Einzel-E-Mails versendet (keine sichtbaren Adressen von Kolleginnen). In Bereichs- und Einrichtungsuebersichten erscheinen Kolleginnen ausschliesslich mit Kurznamen, ohne Salden, ohne private Notizen und mit neutralem Status "Abwesend" fuer alle Abwesenheiten (Urlaub, Krankheit, AZV usw.).
                     </p>
                 </fieldset>
+                <fieldset class="automation-fieldset">
+                    <legend>Optionale Abwesenheitskonten (Standard fuer Einrichtungen)</legend>
+                    <input type="hidden" name="default_optional_absences_present" value="1">
+                    <p class="text-muted">
+                        Steuert, welche optionalen Konten und Antragsarten standardmaessig fuer Einrichtungen dieses Traegers aktiv sind. Kernarten (Urlaub, Mehrzeitabbau, Krankheitsarten KA/KK/KO) bleiben immer aktiv. Bestehende Altbestaende und historische Eintraege bleiben jederzeit vollstaendig geschuetzt.
+                    </p>
+                    <label class="checkbox-field">
+                        <input id="carrier-default-azv" name="default_azv_enabled" type="checkbox" value="1" checked>
+                        <span>AZV (Arbeitszeitverkuerzung) standardmaessig aktiv</span>
+                    </label>
+                    <label class="checkbox-field">
+                        <input id="carrier-default-rt" name="default_rt_enabled" type="checkbox" value="1" checked>
+                        <span>RT (Regenerationstage) standardmaessig aktiv</span>
+                    </label>
+                    <label class="checkbox-field">
+                        <input id="carrier-default-bu" name="default_bu_enabled" type="checkbox" value="1" checked>
+                        <span>BU (Bildungsurlaub) standardmaessig aktiv</span>
+                    </label>
+                </fieldset>
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Traeger anlegen</button>
                 </div>
@@ -248,6 +267,17 @@
                                                 <span class="badge">Verbindlich (Abweichung deaktiviert)</span>
                                             {% endif %}
                                         </div>
+                                        <div class="carrier-meta-pills">
+                                            <span class="badge {{ carrier.defaultAzvEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                                AZV: {{ carrier.defaultAzvEnabled ? 'Aktiv' : 'Aus' }}
+                                            </span>
+                                            <span class="badge {{ carrier.defaultRtEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                                RT: {{ carrier.defaultRtEnabled ? 'Aktiv' : 'Aus' }}
+                                            </span>
+                                            <span class="badge {{ carrier.defaultBuEnabled ? 'badge-success-soft' : 'badge-muted' }}">
+                                                BU: {{ carrier.defaultBuEnabled ? 'Aktiv' : 'Aus' }}
+                                            </span>
+                                        </div>
                                     </div>
                                 </td>
                                 <td data-label="Aktionen">
@@ -295,6 +325,7 @@
                 <input type="hidden" name="annual_summary_cutoff_present" value="1">
                 <input type="hidden" name="schedule_publish_email_policy_present" value="1">
                 <input type="hidden" name="default_max_karenz_days_present" value="1">
+                <input type="hidden" name="default_optional_absences_present" value="1">
 
                 <div class="form-field">
                     <label for="rename-carrier-{{ carrier.idString }}">Name des Traegers</label>
@@ -382,6 +413,43 @@
                             {% if carrier.allowFacilityScheduleEmailScopeOverride %}checked{% endif %}
                         >
                         Einrichtungsleitung darf abweichend festlegen
+                    </label>
+                </fieldset>
+
+                <fieldset class="automation-fieldset">
+                    <legend>Optionale Abwesenheitskonten (Standard fuer Einrichtungen)</legend>
+                    <p class="text-muted">
+                        Einrichtungen koennen diese Vorgaben bei Bedarf einzeln ueberschreiben. Historische Eintraege und bestehende Restansprueche bleiben immer geschuetzt.
+                    </p>
+                    <label class="checkbox-field">
+                        <input
+                            id="edit-carrier-azv-{{ carrier.idString }}"
+                            name="default_azv_enabled"
+                            type="checkbox"
+                            value="1"
+                            {% if carrier.defaultAzvEnabled %}checked{% endif %}
+                        >
+                        <span>AZV (Arbeitszeitverkuerzung) standardmaessig aktiv</span>
+                    </label>
+                    <label class="checkbox-field">
+                        <input
+                            id="edit-carrier-rt-{{ carrier.idString }}"
+                            name="default_rt_enabled"
+                            type="checkbox"
+                            value="1"
+                            {% if carrier.defaultRtEnabled %}checked{% endif %}
+                        >
+                        <span>RT (Regenerationstage) standardmaessig aktiv</span>
+                    </label>
+                    <label class="checkbox-field">
+                        <input
+                            id="edit-carrier-bu-{{ carrier.idString }}"
+                            name="default_bu_enabled"
+                            type="checkbox"
+                            value="1"
+                            {% if carrier.defaultBuEnabled %}checked{% endif %}
+                        >
+                        <span>BU (Bildungsurlaub) standardmaessig aktiv</span>
                     </label>
                 </fieldset>
 

@@ -88,6 +88,12 @@ final readonly class UpdateFacilitySettingsHandler
             updateTimeTrackingEnabledFrom: $command->updateTimeTrackingEnabledFrom,
             maxKarenzDaysPerYearOverride: $command->maxKarenzDaysPerYearOverride,
             updateMaxKarenzDaysPerYearOverride: $command->updateMaxKarenzDaysPerYearOverride,
+            azvEnabledOverride: $command->azvEnabledOverride,
+            updateAzvEnabledOverride: $command->updateAzvEnabledOverride,
+            rtEnabledOverride: $command->rtEnabledOverride,
+            updateRtEnabledOverride: $command->updateRtEnabledOverride,
+            buEnabledOverride: $command->buEnabledOverride,
+            updateBuEnabledOverride: $command->updateBuEnabledOverride,
         );
 
         if ($command->updateCarrier) {

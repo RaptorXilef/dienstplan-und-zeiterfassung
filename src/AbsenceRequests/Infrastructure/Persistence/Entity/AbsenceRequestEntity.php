@@ -38,6 +38,12 @@ class AbsenceRequestEntity
     #[ORM\Column(name: 'type', type: Types::STRING, length: 40, enumType: AbsenceRequestType::class)]
     private AbsenceRequestType $type;
 
+    #[ORM\Column(name: 'custom_code', type: Types::STRING, length: 32, nullable: true)]
+    private ?string $customCode = null;
+
+    #[ORM\Column(name: 'custom_code_label', type: Types::STRING, length: 100, nullable: true)]
+    private ?string $customCodeLabel = null;
+
     #[ORM\Column(name: 'start_date', type: Types::DATE_IMMUTABLE)]
     private \DateTimeImmutable $startDate;
 
@@ -122,11 +128,29 @@ class AbsenceRequestEntity
         bool $quotaExceededAtSubmission = false,
         ?string $quotaWarningSummary = null,
         ?\DateTimeImmutable $createdAt = null,
+        ?string $customCode = null,
+        ?string $customCodeLabel = null,
     ) {
         $normalizedStart = $startDate->setTime(0, 0, 0);
         $normalizedEnd = $endDate->setTime(0, 0, 0);
         if ($normalizedEnd < $normalizedStart) {
             throw new \InvalidArgumentException('Das Enddatum darf nicht vor dem Startdatum liegen.');
+        }
+
+        if ($type === AbsenceRequestType::CustomCode) {
+            $trimmedCustomCode = $customCode !== null ? trim($customCode) : '';
+            $trimmedCustomLabel = $customCodeLabel !== null ? trim($customCodeLabel) : '';
+            if ($trimmedCustomCode === '' || mb_strlen($trimmedCustomCode) > 32) {
+                throw new \InvalidArgumentException('Fuer einen Antrag mit eigener Code-Vorlage muss ein gueltiges Kuerzel (1-32 Zeichen) angegeben werden.');
+            }
+            if ($trimmedCustomLabel === '' || mb_strlen($trimmedCustomLabel) > 100) {
+                throw new \InvalidArgumentException('Fuer einen Antrag mit eigener Code-Vorlage muss eine gueltige Bezeichnung (1-100 Zeichen) angegeben werden.');
+            }
+            $customCode = $trimmedCustomCode;
+            $customCodeLabel = $trimmedCustomLabel;
+        } else {
+            $customCode = null;
+            $customCodeLabel = null;
         }
 
         if ($type === AbsenceRequestType::OvertimeReductionHourly) {
@@ -153,6 +177,8 @@ class AbsenceRequestEntity
         $this->staffId = $staffId->toString();
         $this->requestedByUserId = $requestedByUserId->toString();
         $this->type = $type;
+        $this->customCode = $customCode;
+        $this->customCodeLabel = $customCodeLabel;
         $this->startDate = $normalizedStart;
         $this->endDate = $normalizedEnd;
         $this->startHour = $startHour;
@@ -303,6 +329,40 @@ class AbsenceRequestEntity
     public function getType(): AbsenceRequestType
     {
         return $this->type;
+    }
+
+    public function getCustomCode(): ?string
+    {
+        return $this->customCode;
+    }
+
+    public function getCustomCodeLabel(): ?string
+    {
+        return $this->customCodeLabel;
+    }
+
+    public function getEffectiveLabel(): string
+    {
+        if ($this->type === AbsenceRequestType::CustomCode) {
+            if ($this->customCodeLabel !== null && $this->customCode !== null) {
+                return mb_strtolower($this->customCodeLabel, 'UTF-8') === mb_strtolower($this->customCode, 'UTF-8')
+                    ? $this->customCodeLabel
+                    : sprintf('%s (%s)', $this->customCodeLabel, $this->customCode);
+            }
+
+            return $this->customCodeLabel ?? $this->customCode ?? $this->type->label();
+        }
+
+        return $this->type->label();
+    }
+
+    public function getEffectiveCanonicalDayNote(): string
+    {
+        if ($this->type === AbsenceRequestType::CustomCode && $this->customCode !== null) {
+            return $this->customCode;
+        }
+
+        return $this->type->canonicalDayNote();
     }
 
     public function getStartDate(): \DateTimeImmutable

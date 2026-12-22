@@ -2,9 +2,27 @@ const ABSENCE_LABELS: Record<string, string> = {
   urlaub: 'Urlaub beantragen',
   azv: 'AZV beantragen',
   regenerationstag: 'Regenerationstag (RT) beantragen',
+  bildungsurlaub: 'Bildungsurlaub (BU) beantragen',
   overtime_reduction_day: 'Mehrzeitabbau beantragen',
   overtime_reduction_hourly: 'Mehrzeitabbau (Stundenweise) beantragen',
 };
+
+function resolveAbsenceDialogTitle(selectEl: HTMLSelectElement | null, value: string, fallbackLabel?: string): string {
+  if (value in ABSENCE_LABELS) {
+    return ABSENCE_LABELS[value] ?? 'Abwesenheit beantragen';
+  }
+  if (fallbackLabel && fallbackLabel.trim() !== '') {
+    return `${fallbackLabel.trim()} beantragen`;
+  }
+  if (selectEl) {
+    const selectedOpt = selectEl.selectedOptions.item(0);
+    const customLabel = selectedOpt?.dataset.customCodeLabel;
+    if (customLabel && customLabel.trim() !== '') {
+      return `${customLabel.trim()} beantragen`;
+    }
+  }
+  return 'Abwesenheit beantragen';
+}
 
 const SICK_LABELS: Record<string, string> = {
   sick_certificate: 'Krank (Attest) melden - KA',
@@ -321,6 +339,7 @@ function initFullYearCapacityCalendar(): void {
 
       if (action === 'absence') {
         const absenceType = btn.dataset.calAbsenceType ?? 'urlaub';
+        const customCodeLabel = btn.dataset.customCodeLabel;
         if (absenceTypeSelect) {
           absenceTypeSelect.value = absenceType;
           absenceTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -332,7 +351,7 @@ function initFullYearCapacityCalendar(): void {
           absenceEndInput.value = endIso;
         }
         updateWorkdaysText(absenceStartInput, absenceEndInput, absenceWorkdaysEl);
-        showPanel('absence', ABSENCE_LABELS[absenceType] ?? 'Abwesenheit beantragen');
+        showPanel('absence', resolveAbsenceDialogTitle(absenceTypeSelect, absenceType, customCodeLabel));
         return;
       }
 
@@ -392,7 +411,7 @@ function initFullYearCapacityCalendar(): void {
   if (absenceTypeSelect) {
     absenceTypeSelect.addEventListener('change', () => {
       if (dialogTitle && absencePanel && !absencePanel.hidden) {
-        dialogTitle.textContent = ABSENCE_LABELS[absenceTypeSelect.value] ?? 'Abwesenheit beantragen';
+        dialogTitle.textContent = resolveAbsenceDialogTitle(absenceTypeSelect, absenceTypeSelect.value);
       }
     });
   }

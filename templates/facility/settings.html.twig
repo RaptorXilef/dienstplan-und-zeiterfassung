@@ -424,6 +424,127 @@
                         </div>
                     </section>
 
+                    <section class="card" id="settings-optional-absences">
+                        <div class="card-header">
+                            <div>
+                                <h2>Optionale Abwesenheitskonten &amp; Antragsarten (AZV, RT, BU)</h2>
+                                <p class="text-muted">
+                                    Kernarten (Urlaub, Mehrzeitabbau, Krank KA/KK/KO) bleiben immer aktiv. Optionale Konten koennen je Einrichtung vom Traeger geerbt oder ueberschrieben werden.
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                <span class="badge {{ effectiveAzvEnabled ? 'badge-success-soft' : 'badge-muted' }}">AZV: {{ effectiveAzvEnabled ? 'Aktiv' : 'Deaktiviert' }}</span>
+                                <span class="badge {{ effectiveRtEnabled ? 'badge-success-soft' : 'badge-muted' }}">RT: {{ effectiveRtEnabled ? 'Aktiv' : 'Deaktiviert' }}</span>
+                                <span class="badge {{ effectiveBuEnabled ? 'badge-success-soft' : 'badge-muted' }}">BU: {{ effectiveBuEnabled ? 'Aktiv' : 'Deaktiviert' }}</span>
+                            </div>
+                        </div>
+
+                        <input type="hidden" name="optional_absences_present" value="1">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-azv-enabled-mode">AZV (Arbeitszeitverkuerzung)</label>
+                                        {% if facilityAzvEnabledOverride is not null %}
+                                            <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                                        {% elseif assignedCarrier is not null %}
+                                            <span class="badge-inherited">
+                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                Vom Traeger vorgegeben
+                                            </span>
+                                        {% else %}
+                                            <span class="badge badge-muted">Standard</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Deaktiviertes AZV blendet neue Antrags-Buttons, leere Stammdaten-Felder, ungenutzte Jahresuebersichts-Spalten und Schnellauswahl-Vorschlaege aus. Bestehende historische AZV-Tage, offene Antraege und Altbestaende ungleich 0 bleiben vollstaendig geschuetzt sichtbar und berechenbar.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-azv-enabled-mode" name="azv_enabled_mode">
+                                        <option value="inherit" {% if facilityAzvEnabledOverride is null %}selected{% endif %}>
+                                            {% if assignedCarrier is not null %}
+                                                Vom Traeger uebernehmen (aktuell: {{ inheritedAzvEnabled ? 'Aktiv' : 'Deaktiviert' }})
+                                            {% else %}
+                                                Standard verwenden (aktuell: Aktiv)
+                                            {% endif %}
+                                        </option>
+                                        <option value="enabled" {% if facilityAzvEnabledOverride is same as(true) %}selected{% endif %}>Aktiv</option>
+                                        <option value="disabled" {% if facilityAzvEnabledOverride is same as(false) %}selected{% endif %}>Deaktiviert</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-rt-enabled-mode">RT (Regenerationstage)</label>
+                                        {% if facilityRtEnabledOverride is not null %}
+                                            <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                                        {% elseif assignedCarrier is not null %}
+                                            <span class="badge-inherited">
+                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                Vom Traeger vorgegeben
+                                            </span>
+                                        {% else %}
+                                            <span class="badge badge-muted">Standard</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Steuert Sichtbarkeit und Beantragbarkeit von Regenerationstagen (RT) in Antragsseite, Stammdaten, Jahreszusammenfassung, Jahreswechsel und Wochenplan-Schnellauswahl bei vollem Bestandsschutz fuer Altbestaende.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-rt-enabled-mode" name="rt_enabled_mode">
+                                        <option value="inherit" {% if facilityRtEnabledOverride is null %}selected{% endif %}>
+                                            {% if assignedCarrier is not null %}
+                                                Vom Traeger uebernehmen (aktuell: {{ inheritedRtEnabled ? 'Aktiv' : 'Deaktiviert' }})
+                                            {% else %}
+                                                Standard verwenden (aktuell: Aktiv)
+                                            {% endif %}
+                                        </option>
+                                        <option value="enabled" {% if facilityRtEnabledOverride is same as(true) %}selected{% endif %}>Aktiv</option>
+                                        <option value="disabled" {% if facilityRtEnabledOverride is same as(false) %}selected{% endif %}>Deaktiviert</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-bu-enabled-mode">BU (Bildungsurlaub)</label>
+                                        {% if facilityBuEnabledOverride is not null %}
+                                            <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                                        {% elseif assignedCarrier is not null %}
+                                            <span class="badge-inherited">
+                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                Vom Traeger vorgegeben
+                                            </span>
+                                        {% else %}
+                                            <span class="badge badge-muted">Standard</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Steuert den Bildungsurlaub-Button auf der Antragsseite, den BU-Jahreszaehler in der Jahreszusammenfassung sowie die Wochenplan-Schnellauswahl. Historisch gebuchte BU-Tage bleiben jederzeit erhalten und sichtbar.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="settings-bu-enabled-mode" name="bu_enabled_mode">
+                                        <option value="inherit" {% if facilityBuEnabledOverride is null %}selected{% endif %}>
+                                            {% if assignedCarrier is not null %}
+                                                Vom Traeger uebernehmen (aktuell: {{ inheritedBuEnabled ? 'Aktiv' : 'Deaktiviert' }})
+                                            {% else %}
+                                                Standard verwenden (aktuell: Aktiv)
+                                            {% endif %}
+                                        </option>
+                                        <option value="enabled" {% if facilityBuEnabledOverride is same as(true) %}selected{% endif %}>Aktiv</option>
+                                        <option value="disabled" {% if facilityBuEnabledOverride is same as(false) %}selected{% endif %}>Deaktiviert</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
                     <section class="card">
                         <div class="card-header">
                             <div>

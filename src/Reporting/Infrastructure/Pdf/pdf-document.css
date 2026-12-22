@@ -410,6 +410,47 @@ p {
   width: 3.1%;
 }
 
+.col-ann-custom {
+  width: 3.1%;
+}
+
+.pdf-table-annual-wide .col-ann-name {
+  width: 9.5%;
+}
+
+.pdf-table-annual-wide .col-ann-area {
+  width: 6.5%;
+}
+
+.pdf-table-annual-wide .col-ann-contract {
+  width: 5.8%;
+}
+
+.pdf-table-annual-wide .col-ann-hours {
+  width: 5.8%;
+}
+
+.pdf-table-annual-wide .col-ann-days {
+  width: 6.6%;
+}
+
+.pdf-table-annual-wide .col-ann-count,
+.pdf-table-annual-wide .col-ann-custom {
+  width: 2.8%;
+}
+
+.pdf-section-break {
+  margin-top: 8pt;
+  page-break-inside: avoid;
+}
+
+.pdf-section-title {
+  font-size: 8.5pt;
+  font-weight: bold;
+  color: #0f172a;
+  margin: 0 0 4pt 0;
+}
+
 .col-area-staff {
   width: 16%;
 }

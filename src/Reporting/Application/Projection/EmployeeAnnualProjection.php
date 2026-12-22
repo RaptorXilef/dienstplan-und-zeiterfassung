@@ -17,6 +17,7 @@ final readonly class EmployeeAnnualProjection
      * @param array<string, ProjectedDay>     $daysByIsoDate
      * @param array<int, WeeklyBalanceResult> $weeklyResults
      * @param list<OvertimeCreditRecord>      $overtimeCredits
+     * @param array<string, float>            $customAnnualCounters
      */
     public function __construct(
         public StaffMemberRecord $staff,
@@ -32,6 +33,7 @@ final readonly class EmployeeAnnualProjection
         public AnnualCounters $annualCounters,
         public Minutes $totalOvertimeCreditTime = new Minutes(0),
         public array $overtimeCredits = [],
+        public array $customAnnualCounters = [],
     ) {
     }
 }

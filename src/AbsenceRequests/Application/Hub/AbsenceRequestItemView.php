@@ -32,6 +32,23 @@ final readonly class AbsenceRequestItemView
         public ?string $cancellationDecidedByDisplayName = null,
         public ?string $cancellationDecisionReason = null,
         public ?string $cancellationDecidedAtLabel = null,
+        public ?string $customCode = null,
+        public ?string $customCodeLabel = null,
     ) {
+    }
+
+    public function displayLabel(): string
+    {
+        if ($this->type === AbsenceRequestType::CustomCode) {
+            if ($this->customCodeLabel !== null && $this->customCode !== null) {
+                return mb_strtolower($this->customCodeLabel, 'UTF-8') === mb_strtolower($this->customCode, 'UTF-8')
+                    ? $this->customCodeLabel
+                    : sprintf('%s (%s)', $this->customCodeLabel, $this->customCode);
+            }
+
+            return $this->customCodeLabel ?? $this->customCode ?? $this->type->label();
+        }
+
+        return $this->type->label();
     }
 }

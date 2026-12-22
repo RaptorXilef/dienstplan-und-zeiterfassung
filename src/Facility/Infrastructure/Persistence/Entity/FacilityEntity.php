@@ -150,6 +150,15 @@ class FacilityEntity
     #[ORM\Column(name: 'max_karenz_days_per_year_override', type: Types::SMALLINT, nullable: true)]
     private ?int $maxKarenzDaysPerYearOverride = null;
 
+    #[ORM\Column(name: 'azv_enabled_override', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $azvEnabledOverride = null;
+
+    #[ORM\Column(name: 'rt_enabled_override', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $rtEnabledOverride = null;
+
+    #[ORM\Column(name: 'bu_enabled_override', type: Types::BOOLEAN, nullable: true)]
+    private ?bool $buEnabledOverride = null;
+
     #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $exportZipPasswordEncrypted = null;
 
@@ -569,6 +578,39 @@ class FacilityEntity
         $this->touch($now);
     }
 
+    public function getAzvEnabledOverride(): ?bool
+    {
+        return $this->azvEnabledOverride;
+    }
+
+    public function setAzvEnabledOverride(?bool $enabled, ?\DateTimeImmutable $now = null): void
+    {
+        $this->azvEnabledOverride = $enabled;
+        $this->touch($now);
+    }
+
+    public function getRtEnabledOverride(): ?bool
+    {
+        return $this->rtEnabledOverride;
+    }
+
+    public function setRtEnabledOverride(?bool $enabled, ?\DateTimeImmutable $now = null): void
+    {
+        $this->rtEnabledOverride = $enabled;
+        $this->touch($now);
+    }
+
+    public function getBuEnabledOverride(): ?bool
+    {
+        return $this->buEnabledOverride;
+    }
+
+    public function setBuEnabledOverride(?bool $enabled, ?\DateTimeImmutable $now = null): void
+    {
+        $this->buEnabledOverride = $enabled;
+        $this->touch($now);
+    }
+
     public static function normalizeMaxKarenzDaysOverride(?int $days): ?int
     {
         if ($days === null) {
@@ -675,6 +717,12 @@ class FacilityEntity
         bool $updateTimeTrackingEnabledFrom = false,
         ?int $maxKarenzDaysPerYearOverride = null,
         bool $updateMaxKarenzDaysPerYearOverride = false,
+        ?bool $azvEnabledOverride = null,
+        bool $updateAzvEnabledOverride = false,
+        ?bool $rtEnabledOverride = null,
+        bool $updateRtEnabledOverride = false,
+        ?bool $buEnabledOverride = null,
+        bool $updateBuEnabledOverride = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -772,6 +820,15 @@ class FacilityEntity
         }
         if ($updateMaxKarenzDaysPerYearOverride) {
             $this->maxKarenzDaysPerYearOverride = self::normalizeMaxKarenzDaysOverride($maxKarenzDaysPerYearOverride);
+        }
+        if ($updateAzvEnabledOverride) {
+            $this->azvEnabledOverride = $azvEnabledOverride;
+        }
+        if ($updateRtEnabledOverride) {
+            $this->rtEnabledOverride = $rtEnabledOverride;
+        }
+        if ($updateBuEnabledOverride) {
+            $this->buEnabledOverride = $buEnabledOverride;
         }
 
         if ($keywordColorGroups !== null) {

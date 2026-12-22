@@ -127,6 +127,16 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
         $facilityMaxKarenzOverride = $facility->getMaxKarenzDaysPerYearOverride();
         $effectiveMaxKarenz = $facilityMaxKarenzOverride ?? $carrierMaxKarenz ?? FacilityEntity::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR;
 
+        $carrierAzv = $carrier?->isDefaultAzvEnabled();
+        $carrierRt = $carrier?->isDefaultRtEnabled();
+        $carrierBu = $carrier?->isDefaultBuEnabled();
+        $facilityAzvOverride = $facility->getAzvEnabledOverride();
+        $facilityRtOverride = $facility->getRtEnabledOverride();
+        $facilityBuOverride = $facility->getBuEnabledOverride();
+        $effectiveAzv = $facilityAzvOverride ?? $carrierAzv ?? true;
+        $effectiveRt = $facilityRtOverride ?? $carrierRt ?? true;
+        $effectiveBu = $facilityBuOverride ?? $carrierBu ?? true;
+
         return new FacilitySummary(
             id: $facility->getId(),
             name: $facility->getName(),
@@ -167,6 +177,15 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             effectiveMaxKarenzDaysPerYear: $effectiveMaxKarenz,
             carrierDefaultMaxKarenzDaysPerYear: $carrierMaxKarenz,
             isMaxKarenzDaysOverridden: $facilityMaxKarenzOverride !== null,
+            effectiveAzvEnabled: $effectiveAzv,
+            effectiveRtEnabled: $effectiveRt,
+            effectiveBuEnabled: $effectiveBu,
+            carrierDefaultAzvEnabled: $carrierAzv,
+            carrierDefaultRtEnabled: $carrierRt,
+            carrierDefaultBuEnabled: $carrierBu,
+            isAzvEnabledOverridden: $facilityAzvOverride !== null,
+            isRtEnabledOverridden: $facilityRtOverride !== null,
+            isBuEnabledOverridden: $facilityBuOverride !== null,
         );
     }
 }

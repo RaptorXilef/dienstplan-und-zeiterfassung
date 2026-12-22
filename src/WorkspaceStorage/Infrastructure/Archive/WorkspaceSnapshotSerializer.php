@@ -106,6 +106,8 @@ final readonly class WorkspaceSnapshotSerializer
                     'badge_background_hex' => $template->badgeBackgroundHex,
                     'sort_order' => $template->sortOrder,
                     'is_active' => $template->isActive,
+                    'requestable_on_absence_hub' => $template->requestableOnAbsenceHub,
+                    'show_in_annual_summary' => $template->showInAnnualSummary,
                 ],
                 $snapshot->scheduleCodeTemplates,
             ),
@@ -259,6 +261,8 @@ final readonly class WorkspaceSnapshotSerializer
                     sortOrder: $this->optionalInt($tplRaw, 'sort_order') ?? 0,
                     isActive: $this->optionalBool($tplRaw, 'is_active', true),
                     aliases: $aliases,
+                    requestableOnAbsenceHub: $this->optionalBool($tplRaw, 'requestable_on_absence_hub', false),
+                    showInAnnualSummary: $this->optionalBool($tplRaw, 'show_in_annual_summary', false),
                 );
             }
 

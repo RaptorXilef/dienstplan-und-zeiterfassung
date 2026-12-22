@@ -97,13 +97,14 @@ final readonly class BuildAnnualSummaryHandler
         $isDirty = $resolved['isDirty'];
         $useTrackedTime = $facility->timeTrackingEnabled;
         $today = $this->clock?->today()->setTime(0, 0, 0);
+        $effectiveCatalog = $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates);
         $projection = $this->projectionService->projectPeriod(
             period: $period,
             primarySnapshot: $resolved['primarySnapshot'],
             snapshotsByYear: $resolved['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
-            scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolved['primarySnapshot']->scheduleCodeTemplates),
+            scheduleCodeCatalog: $effectiveCatalog,
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
             today: $today,
@@ -130,11 +131,29 @@ final readonly class BuildAnnualSummaryHandler
         $sumKk = 0;
         $sumKa = 0;
         $sumKo = 0;
+        $hasAnyAzvValue = false;
+        $hasAnyRtValue = false;
+        $hasAnyBuValue = false;
+        /** @var array<string, float> $customCounterTotals */
+        $customCounterTotals = [];
 
         foreach ($projection->allEmployees() as $emp) {
             ++$staffCount;
             if ($emp->staff->isActive) {
                 ++$activeStaffCount;
+            }
+
+            if (abs($emp->startAccounts->azvDays) > 0.0001 || abs($emp->endAccounts->azvDays) > 0.0001) {
+                $hasAnyAzvValue = true;
+            }
+            if (abs($emp->startAccounts->regenerationDays) > 0.0001 || abs($emp->endAccounts->regenerationDays) > 0.0001) {
+                $hasAnyRtValue = true;
+            }
+            if ($emp->annualCounters->bildungsurlaub > 0) {
+                $hasAnyBuValue = true;
+            }
+            foreach ($emp->customAnnualCounters as $counterKey => $counterVal) {
+                $customCounterTotals[$counterKey] = round(($customCounterTotals[$counterKey] ?? 0.0) + $counterVal, 2);
             }
 
             $sumTarget += $emp->totalTargetTime->toInt();
@@ -190,7 +209,32 @@ final readonly class BuildAnnualSummaryHandler
                 totalOvertimeCreditMinutes: $emp->totalOvertimeCreditTime->toInt(),
                 totalOvertimeCreditFormatted: $emp->totalOvertimeCreditTime->formatSigned(),
                 totalOvertimeCreditDecimal: $emp->totalOvertimeCreditTime->toDecimalHours(2),
+                customCounterValues: $emp->customAnnualCounters,
             );
+        }
+
+        $showAzvColumn = $facility->effectiveAzvEnabled || $hasAnyAzvValue;
+        $showRtColumn = $facility->effectiveRtEnabled || $hasAnyRtValue;
+        $showBuColumn = $facility->effectiveBuEnabled || $hasAnyBuValue;
+
+        /** @var list<array{key: string, code: string, fullName: string, isSensitive: bool}> $customCounterColumns */
+        $customCounterColumns = [];
+        foreach ($effectiveCatalog->allCustomDefinitionsForHistory() as $customDef) {
+            if (!$customDef->showInAnnualSummary) {
+                continue;
+            }
+            $colKey = $customDef->normalizedCode();
+            $colTotal = $customCounterTotals[$colKey] ?? 0.0;
+            if (!$customDef->isActive && $colTotal <= 0.0001) {
+                continue;
+            }
+            $customCounterColumns[] = [
+                'key' => $colKey,
+                'code' => $customDef->code,
+                'fullName' => $customDef->fullName,
+                'isSensitive' => $customDef->isSensitive,
+            ];
+            $customCounterTotals[$colKey] = round($colTotal, 2);
         }
 
         $totalTarget = Minutes::fromInt($sumTarget);
@@ -236,6 +280,7 @@ final readonly class BuildAnnualSummaryHandler
                 totalOvertimeCreditMinutes: $totalOvertimeCredits->toInt(),
                 totalOvertimeCreditFormatted: $totalOvertimeCredits->formatSigned(),
                 totalOvertimeCreditDecimal: $totalOvertimeCredits->toDecimalHours(2),
+                customCounterTotals: $customCounterTotals,
             ),
             periodKey: $period->periodKey,
             periodDisplayLabel: $period->displayLabel,
@@ -247,6 +292,10 @@ final readonly class BuildAnnualSummaryHandler
             previousPeriodKey: $previousPeriodKey,
             nextPeriodKey: $nextPeriodKey,
             availablePeriods: $availablePeriods,
+            showAzvColumn: $showAzvColumn,
+            showRtColumn: $showRtColumn,
+            showBuColumn: $showBuColumn,
+            customCounterColumns: $customCounterColumns,
         );
     }
 

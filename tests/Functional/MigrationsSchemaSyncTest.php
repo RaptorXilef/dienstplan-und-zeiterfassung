@@ -93,6 +93,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertTrue($carrierColumns['allow_facility_schedule_email_scope_override']->getNotnull());
         self::assertArrayHasKey('export_zip_password_encrypted', $carrierColumns);
         self::assertFalse($carrierColumns['export_zip_password_encrypted']->getNotnull());
+        foreach (['default_azv_enabled', 'default_rt_enabled', 'default_bu_enabled'] as $colName) {
+            self::assertArrayHasKey($colName, $carrierColumns);
+            self::assertTrue($carrierColumns[$colName]->getNotnull());
+        }
 
         $facilityColumns = $schemaManager->listTableColumns('facility');
         self::assertArrayNotHasKey('storage_mode', $facilityColumns);
@@ -105,6 +109,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($facilityColumns['annual_summary_cutoff_day']->getNotnull());
         self::assertArrayHasKey('schedule_publish_email_scope_override', $facilityColumns);
         self::assertFalse($facilityColumns['schedule_publish_email_scope_override']->getNotnull());
+        foreach (['azv_enabled_override', 'rt_enabled_override', 'bu_enabled_override'] as $colName) {
+            self::assertArrayHasKey($colName, $facilityColumns);
+            self::assertFalse($facilityColumns[$colName]->getNotnull());
+        }
 
         $weekColumns = $schemaManager->listTableColumns('week_schedules');
         self::assertArrayHasKey('published_at', $weekColumns);
@@ -194,11 +202,21 @@ final class MigrationsSchemaSyncTest extends WebTestCase
             'badge_background_hex',
             'sort_order',
             'is_active',
+            'requestable_on_absence_hub',
+            'show_in_annual_summary',
             'created_at',
             'updated_at',
         ] as $colName) {
             self::assertArrayHasKey($colName, $codeColumns);
         }
+        self::assertTrue($codeColumns['requestable_on_absence_hub']->getNotnull());
+        self::assertTrue($codeColumns['show_in_annual_summary']->getNotnull());
+
+        $absenceRequestColumns = $schemaManager->listTableColumns('absence_requests');
+        self::assertArrayHasKey('custom_code', $absenceRequestColumns);
+        self::assertFalse($absenceRequestColumns['custom_code']->getNotnull());
+        self::assertArrayHasKey('custom_code_label', $absenceRequestColumns);
+        self::assertFalse($absenceRequestColumns['custom_code_label']->getNotnull());
         $codeIndexes = $schemaManager->listTableIndexes('schedule_code_templates');
         self::assertArrayHasKey('uniq_schedule_code_carrier_norm', $codeIndexes);
         self::assertTrue($codeIndexes['uniq_schedule_code_carrier_norm']->isUnique());

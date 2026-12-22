@@ -20,6 +20,9 @@ final readonly class CarrierSummary
         public SchedulePublishEmailScope $schedulePublishEmailScope = SchedulePublishEmailScope::OwnOnly,
         public bool $allowFacilityScheduleEmailScopeOverride = true,
         public int $defaultMaxKarenzDaysPerYear = 3,
+        public bool $defaultAzvEnabled = true,
+        public bool $defaultRtEnabled = true,
+        public bool $defaultBuEnabled = true,
     ) {
     }
 

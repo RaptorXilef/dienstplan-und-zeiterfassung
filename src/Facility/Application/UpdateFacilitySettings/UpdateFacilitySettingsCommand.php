@@ -53,6 +53,12 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $updateTimeTrackingEnabledFrom = false,
         public ?int $maxKarenzDaysPerYearOverride = null,
         public bool $updateMaxKarenzDaysPerYearOverride = false,
+        public ?bool $azvEnabledOverride = null,
+        public bool $updateAzvEnabledOverride = false,
+        public ?bool $rtEnabledOverride = null,
+        public bool $updateRtEnabledOverride = false,
+        public ?bool $buEnabledOverride = null,
+        public bool $updateBuEnabledOverride = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

@@ -78,6 +78,10 @@ final readonly class PreviewYearRolloverHandler
                 targetPeriodDisplayLabel: $targetPeriod->displayLabel,
                 cutoffDateLabel: $cutoff->formatGerman(),
                 cutoffIsCalendarYear: $cutoff->isCalendarYear(),
+                showAzvColumn: $facility->effectiveAzvEnabled,
+                showRtColumn: $facility->effectiveRtEnabled,
+                azvEnabled: $facility->effectiveAzvEnabled,
+                rtEnabled: $facility->effectiveRtEnabled,
             );
         }
 
@@ -88,6 +92,7 @@ final readonly class PreviewYearRolloverHandler
             snapshotsByYear: $resolvedSource['snapshotsByYear'],
             areasOverride: $areas,
             useTrackedTime: $useTrackedTime,
+            scheduleCodeCatalog: $facility->effectiveScheduleCodeCatalog($resolvedSource['primarySnapshot']->scheduleCodeTemplates),
             timeTrackingEnabled: $facility->timeTrackingEnabled,
             timeTrackingEnabledFrom: $facility->timeTrackingEnabledFrom,
             today: $this->clock?->today()->setTime(0, 0, 0),
@@ -97,6 +102,8 @@ final readonly class PreviewYearRolloverHandler
         $previews = [];
         $includedCount = 0;
         $excludedInactiveCount = 0;
+        $hasAnyAzv = false;
+        $hasAnyRt = false;
 
         foreach ($projection->allEmployees() as $emp) {
             $included = $emp->staff->isActive || $query->options->includeInactiveStaff;
@@ -121,6 +128,21 @@ final readonly class PreviewYearRolloverHandler
             $targetRegenerationDays = $query->options->carryOverRegeneration
                 ? round($emp->endAccounts->regenerationDays, 2)
                 : round($emp->staff->regenerationDays, 2);
+
+            if (
+                abs($emp->endAccounts->azvDays) > 0.0001
+                || abs($emp->staff->azvDays) > 0.0001
+                || abs($targetAzvDays) > 0.0001
+            ) {
+                $hasAnyAzv = true;
+            }
+            if (
+                abs($emp->endAccounts->regenerationDays) > 0.0001
+                || abs($emp->staff->regenerationDays) > 0.0001
+                || abs($targetRegenerationDays) > 0.0001
+            ) {
+                $hasAnyRt = true;
+            }
 
             $previews[] = new YearRolloverStaffPreview(
                 staffId: $emp->staff->id->toString(),
@@ -163,6 +185,10 @@ final readonly class PreviewYearRolloverHandler
             targetPeriodDisplayLabel: $targetPeriod->displayLabel,
             cutoffDateLabel: $cutoff->formatGerman(),
             cutoffIsCalendarYear: $cutoff->isCalendarYear(),
+            showAzvColumn: $facility->effectiveAzvEnabled || $hasAnyAzv,
+            showRtColumn: $facility->effectiveRtEnabled || $hasAnyRt,
+            azvEnabled: $facility->effectiveAzvEnabled,
+            rtEnabled: $facility->effectiveRtEnabled,
         );
     }
 }

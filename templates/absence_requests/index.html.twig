@@ -78,20 +78,34 @@
                             <span class="ar-balance-unit">Tage</span>
                         </dd>
                     </div>
-                    <div class="ar-balance-tile ar-balance-tile-azv">
-                        <dt>AZV</dt>
-                        <dd>
-                            <span class="ar-balance-value">{{ hub.ownSummary.remainingAzvDays|number_format(2, ',', '.') }}</span>
-                            <span class="ar-balance-unit">Tage</span>
-                        </dd>
-                    </div>
-                    <div class="ar-balance-tile ar-balance-tile-rt">
-                        <dt>RT</dt>
-                        <dd>
-                            <span class="ar-balance-value">{{ hub.ownSummary.remainingRegenerationDays|number_format(2, ',', '.') }}</span>
-                            <span class="ar-balance-unit">Tage</span>
-                        </dd>
-                    </div>
+                    {% if hub.showAzvTile %}
+                        <div class="ar-balance-tile ar-balance-tile-azv">
+                            <dt>
+                                AZV
+                                {% if not hub.azvEnabled %}
+                                    <span class="badge badge-muted">Altbestand</span>
+                                {% endif %}
+                            </dt>
+                            <dd>
+                                <span class="ar-balance-value">{{ hub.ownSummary.remainingAzvDays|number_format(2, ',', '.') }}</span>
+                                <span class="ar-balance-unit">Tage</span>
+                            </dd>
+                        </div>
+                    {% endif %}
+                    {% if hub.showRtTile %}
+                        <div class="ar-balance-tile ar-balance-tile-rt">
+                            <dt>
+                                RT
+                                {% if not hub.rtEnabled %}
+                                    <span class="badge badge-muted">Altbestand</span>
+                                {% endif %}
+                            </dt>
+                            <dd>
+                                <span class="ar-balance-value">{{ hub.ownSummary.remainingRegenerationDays|number_format(2, ',', '.') }}</span>
+                                <span class="ar-balance-unit">Tage</span>
+                            </dd>
+                        </div>
+                    {% endif %}
                     <div class="ar-balance-tile ar-balance-tile-overtime">
                         <dt>Zeitkonto</dt>
                         <dd>
@@ -176,10 +190,29 @@
                 <div class="ar-action-bar-groups">
                     <div class="ar-action-group" role="group" aria-label="Abwesenheit beantragen">
                         <button type="button" class="btn btn-primary touch-action" data-cal-action="absence" data-cal-absence-type="urlaub">Urlaub</button>
-                        <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="azv">AZV</button>
-                        <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="regenerationstag">RT</button>
+                        {% if hub.azvEnabled %}
+                            <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="azv">AZV</button>
+                        {% endif %}
+                        {% if hub.rtEnabled %}
+                            <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="regenerationstag">RT</button>
+                        {% endif %}
+                        {% if hub.buEnabled %}
+                            <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="bildungsurlaub">BU</button>
+                        {% endif %}
                         <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="overtime_reduction_day">Mehrzeitabbau</button>
                         <button type="button" class="btn btn-secondary touch-action" data-cal-action="absence" data-cal-absence-type="overtime_reduction_hourly">Mehrzeitabbau (Std.)</button>
+                        {% for cc in hub.requestableCustomCodes %}
+                            <button
+                                type="button"
+                                class="btn btn-secondary touch-action"
+                                data-cal-action="absence"
+                                data-cal-absence-type="custom:{{ cc.code }}"
+                                data-action-type="custom_code"
+                                data-custom-code="{{ cc.code }}"
+                                data-custom-code-label="{{ cc.fullName }}"
+                                title="{{ cc.fullName }} ({{ cc.code }})"
+                            >{{ cc.fullName }}</button>
+                        {% endfor %}
                     </div>
                     <div class="ar-action-group" role="group" aria-label="Sofort krankmelden">
                         <button type="button" class="btn btn-secondary touch-action ar-btn-sick" data-cal-action="sick" data-cal-sick-type="sick_certificate">Krank (Attest)</button>
@@ -307,7 +340,7 @@
                             {% for item in hub.ownAbsenceRequests %}
                                 <tr>
                                     <td data-label="Art">
-                                        <strong>{{ item.type.label }}</strong>
+                                        <strong>{{ item.displayLabel }}</strong>
                                         {% if item.hourlyWindow %}
                                             <div class="text-muted tabular-nums">{{ item.hourlyWindow }}</div>
                                         {% endif %}
@@ -351,7 +384,7 @@
                                                 data-cancel-request-trigger
                                                 data-cancel-action="{{ path('app_absence_requests_cancel_request', {facilityId: hub.facilityId, requestId: item.id}) }}"
                                                 data-cancel-token="{{ csrf_token('absence_request_cancel_req_' ~ item.id) }}"
-                                                data-cancel-summary="{{ item.type.label }} ({{ item.dateRangeLabel }})"
+                                                data-cancel-summary="{{ item.displayLabel }} ({{ item.dateRangeLabel }})"
                                             >Ruecknahme beantragen</button>
                                         {% elseif item.status.value == 'cancellation_requested' %}
                                             <span class="badge badge-warning">Wartet auf Leitung</span>
@@ -515,6 +548,11 @@
                         {% for reqType in requestTypes %}
                             <option value="{{ reqType.value }}">{{ reqType.label }}</option>
                         {% endfor %}
+                        {% for cc in hub.requestableCustomCodes %}
+                            <option value="custom:{{ cc.code }}" data-custom-code-label="{{ cc.fullName }}">
+                                {{ cc.fullName }} ({{ cc.code }})
+                            </option>
+                        {% endfor %}
                     </select>
                 </div>
 
@@ -649,7 +687,7 @@
                                         {% if item.areaName %}
                                             <span class="badge">{{ item.areaName }}</span>
                                         {% endif %}
-                                        <span class="badge badge-muted">{{ item.type.label }}</span>
+                                        <span class="badge badge-muted">{{ item.displayLabel }}</span>
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">Eingereicht am {{ item.createdAtLabel }}</span>
                                 </div>
@@ -684,7 +722,7 @@
                                         data-reject-trigger
                                         data-reject-action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
                                         data-reject-token="{{ csrf_token('absence_request_decide_' ~ item.id) }}"
-                                        data-reject-summary="{{ item.staffDisplayName }} - {{ item.type.label }} ({{ item.dateRangeLabel }})"
+                                        data-reject-summary="{{ item.staffDisplayName }} - {{ item.displayLabel }} ({{ item.dateRangeLabel }})"
                                     >
                                         Ablehnen
                                     </button>
@@ -712,7 +750,7 @@
                                         {% if item.areaName %}
                                             <span class="badge">{{ item.areaName }}</span>
                                         {% endif %}
-                                        <span class="badge badge-warning">Ruecknahme: {{ item.type.label }}</span>
+                                        <span class="badge badge-warning">Ruecknahme: {{ item.displayLabel }}</span>
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">
                                         Angefragt am {{ item.cancellationRequestedAtLabel ?? item.createdAtLabel }}
@@ -921,7 +959,7 @@
                             {% for item in hub.decidedAbsenceRequests %}
                                 <tr>
                                     <td>{{ item.staffDisplayName }}</td>
-                                    <td>{{ item.type.label }}{% if item.hourlyWindow %} <span class="tabular-nums">({{ item.hourlyWindow }})</span>{% endif %}</td>
+                                    <td>{{ item.displayLabel }}{% if item.hourlyWindow %} <span class="tabular-nums">({{ item.hourlyWindow }})</span>{% endif %}</td>
                                     <td class="tabular-nums">{{ item.dateRangeLabel }}</td>
                                     <td>
                                         {% set stClass = item.status.value == 'approved' ? 'badge-success-soft' : (item.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-muted') %}

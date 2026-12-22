@@ -19,6 +19,7 @@ final readonly class SubmitAbsenceRequestCommand
         public ?string $endTime,
         public ?string $employeeNote,
         public AuthenticatedActorInterface $actor,
+        public ?string $customCode = null,
     ) {
     }
 }

@@ -95,6 +95,19 @@ final class CarrierController extends AbstractController
             $defaultMaxKarenzDays = $request->request->has('default_max_karenz_days_per_year')
                 ? $request->request->getInt('default_max_karenz_days_per_year', 3)
                 : 3;
+            $hasOptionalAbsencesInput = $request->request->has('default_optional_absences_present')
+                || $request->request->has('default_azv_enabled')
+                || $request->request->has('default_rt_enabled')
+                || $request->request->has('default_bu_enabled');
+            $defaultAzvEnabled = $hasOptionalAbsencesInput
+                ? $request->request->getBoolean('default_azv_enabled', false)
+                : true;
+            $defaultRtEnabled = $hasOptionalAbsencesInput
+                ? $request->request->getBoolean('default_rt_enabled', false)
+                : true;
+            $defaultBuEnabled = $hasOptionalAbsencesInput
+                ? $request->request->getBoolean('default_bu_enabled', false)
+                : true;
 
             $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
@@ -105,6 +118,9 @@ final class CarrierController extends AbstractController
                 schedulePublishEmailScope: $schedulePublishEmailScope,
                 allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
                 defaultMaxKarenzDaysPerYear: $defaultMaxKarenzDays,
+                defaultAzvEnabled: $defaultAzvEnabled,
+                defaultRtEnabled: $defaultRtEnabled,
+                defaultBuEnabled: $defaultBuEnabled,
             ));
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
@@ -149,6 +165,13 @@ final class CarrierController extends AbstractController
             $updateDefaultMaxKarenzDays = $request->request->has('default_max_karenz_days_present')
                 || $request->request->has('default_max_karenz_days_per_year');
             $defaultMaxKarenzDays = $request->request->getInt('default_max_karenz_days_per_year', 3);
+            $updateDefaultOptionalAbsences = $request->request->has('default_optional_absences_present')
+                || $request->request->has('default_azv_enabled')
+                || $request->request->has('default_rt_enabled')
+                || $request->request->has('default_bu_enabled');
+            $defaultAzvEnabled = $request->request->getBoolean('default_azv_enabled', false);
+            $defaultRtEnabled = $request->request->getBoolean('default_rt_enabled', false);
+            $defaultBuEnabled = $request->request->getBoolean('default_bu_enabled', false);
 
             $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
@@ -165,6 +188,10 @@ final class CarrierController extends AbstractController
                 allowFacilityScheduleEmailScopeOverride: $allowFacilityEmailScopeOverride,
                 updateDefaultMaxKarenzDays: $updateDefaultMaxKarenzDays,
                 defaultMaxKarenzDaysPerYear: $defaultMaxKarenzDays,
+                updateDefaultOptionalAbsences: $updateDefaultOptionalAbsences,
+                defaultAzvEnabled: $defaultAzvEnabled,
+                defaultRtEnabled: $defaultRtEnabled,
+                defaultBuEnabled: $defaultBuEnabled,
             ));
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');

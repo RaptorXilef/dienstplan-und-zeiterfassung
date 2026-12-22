@@ -475,7 +475,7 @@
                                         <th class="schedule-metric-col" scope="col">Saldo (+/-)</th>
                                     {% endif %}
                                     {% if showAccountsCol %}
-                                        <th class="schedule-metric-col" scope="col">Urlaub / AZV / RT</th>
+                                        <th class="schedule-metric-col" scope="col">Urlaub{% if schedule.showAzvInSchedule %} / AZV{% endif %}{% if schedule.showRtInSchedule %} / RT{% endif %}</th>
                                     {% endif %}
                                     {% if showCountersCol %}
                                         <th scope="col">Zaehler (Jahr)</th>
@@ -969,10 +969,17 @@
                                             <td class="schedule-metric-col">
                                                 {% if row.remainingLeaveDays is not null %}
                                                     <div>U: <strong data-metric="remainingLeave">{{ row.remainingLeaveDays|number_format(2, ',', '.') }}</strong></div>
-                                                    <div class="text-muted">
-                                                        AZV: <span data-metric="remainingAzv">{{ row.remainingAzvDays|number_format(2, ',', '.') }}</span>
-                                                        / RT: <span data-metric="remainingRt">{{ row.remainingRegenerationDays|number_format(2, ',', '.') }}</span>
-                                                    </div>
+                                                    {% if schedule.showAzvInSchedule or schedule.showRtInSchedule %}
+                                                        <div class="text-muted">
+                                                            {% if schedule.showAzvInSchedule %}
+                                                                AZV: <span data-metric="remainingAzv">{{ row.remainingAzvDays|number_format(2, ',', '.') }}</span>
+                                                            {% endif %}
+                                                            {% if schedule.showAzvInSchedule and schedule.showRtInSchedule %} / {% endif %}
+                                                            {% if schedule.showRtInSchedule %}
+                                                                RT: <span data-metric="remainingRt">{{ row.remainingRegenerationDays|number_format(2, ',', '.') }}</span>
+                                                            {% endif %}
+                                                        </div>
+                                                    {% endif %}
                                                 {% else %}
                                                     <span class="text-muted">-</span>
                                                 {% endif %}
@@ -983,7 +990,9 @@
                                             <td>
                                                 {% if row.annualCounters is not null %}
                                                     <div class="schedule-counters-grid">
-                                                        <span class="schedule-counter-chip">BU: <strong data-metric="counterBu">{{ row.annualCounters.bildungsurlaub }}</strong></span>
+                                                        {% if schedule.showBuInSchedule %}
+                                                            <span class="schedule-counter-chip">BU: <strong data-metric="counterBu">{{ row.annualCounters.bildungsurlaub }}</strong></span>
+                                                        {% endif %}
                                                         <span class="schedule-counter-chip">K: <strong data-metric="counterK">{{ row.annualCounters.krank }}</strong></span>
                                                         <span class="schedule-counter-chip">KK: <strong data-metric="counterKk">{{ row.annualCounters.kindkrank }}</strong></span>
                                                         <span class="schedule-counter-chip">KA: <strong data-metric="counterKa">{{ row.annualCounters.krankMitAttest }}</strong></span>
@@ -1046,9 +1055,15 @@
                                         <div><dt>K</dt><dd>Krankheit (bei Kolleginnen neutral als "Abwesend" maskiert)</dd></div>
                                     {% endif %}
                                     <div><dt>KK</dt><dd>Kind krank</dd></div>
-                                    <div><dt>AZV</dt><dd>Arbeitszeitverkuerzung</dd></div>
-                                    <div><dt>RT</dt><dd>Regenerationstag</dd></div>
-                                    <div><dt>BU</dt><dd>Bildungsurlaub</dd></div>
+                                    {% if schedule.showAzvInSchedule %}
+                                        <div><dt>AZV</dt><dd>Arbeitszeitverkuerzung</dd></div>
+                                    {% endif %}
+                                    {% if schedule.showRtInSchedule %}
+                                        <div><dt>RT</dt><dd>Regenerationstag</dd></div>
+                                    {% endif %}
+                                    {% if schedule.showBuInSchedule %}
+                                        <div><dt>BU</dt><dd>Bildungsurlaub</dd></div>
+                                    {% endif %}
                                     <div><dt>oP / ohnePause</dt><dd>Dienst ohne Pausenabzug</dd></div>
                                     <div><dt>MPA</dt><dd>Mittelbare paedagogische Arbeitszeit</dd></div>
                                     <div><dt>DB</dt><dd>Dienstberatung</dd></div>

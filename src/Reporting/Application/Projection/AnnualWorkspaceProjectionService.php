@@ -23,6 +23,7 @@ use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\ScheduleCodeDefinition;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
 use App\ShiftPlanning\Domain\AbsenceCategory;
@@ -304,6 +305,18 @@ final readonly class AnnualWorkspaceProjectionService
         $runningOvertime = $startOvertimeBalance->add(Minutes::fromInt($boundaryCreditMinutes));
         $runningAccounts = $startAccounts;
         $runningCounters = new AnnualCounters();
+        /** @var array<string, float> $customAnnualCounters */
+        $customAnnualCounters = [];
+        /** @var array<string, ScheduleCodeDefinition> $customCounterTokenMap */
+        $customCounterTokenMap = [];
+        foreach ($resolvedCatalog->customCatalog()?->allCustomDefinitionsForHistory() ?? [] as $customDef) {
+            if (!$customDef->showInAnnualSummary) {
+                continue;
+            }
+            foreach ($customDef->allNormalizedTokens() as $tok) {
+                $customCounterTokenMap[$tok] = $customDef;
+            }
+        }
 
         $totalTargetMinutes = 0;
         $totalNetMinutes = 0;
@@ -514,6 +527,24 @@ final readonly class AnnualWorkspaceProjectionService
                     : $resolvedWeek->dailyWeeklyHours[$day];
 
                 $rawNote = $dayRecord?->dayNote;
+                if ($rawNote !== null && trim($rawNote) !== '' && $customCounterTokenMap !== [] && $resolvedWeek->dailyActive[$day]) {
+                    /** @var array<string, true> $countedDefsForDay */
+                    $countedDefsForDay = [];
+                    foreach ($resolvedCatalog->splitTokens($rawNote) as $rawToken) {
+                        $normTok = $resolvedCatalog->normalize($rawToken);
+                        if (!isset($customCounterTokenMap[$normTok])) {
+                            continue;
+                        }
+                        $matchedCustom = $customCounterTokenMap[$normTok];
+                        $defKey = $matchedCustom->normalizedCode();
+                        if (isset($countedDefsForDay[$defKey])) {
+                            continue;
+                        }
+                        $countedDefsForDay[$defKey] = true;
+                        $increment = $matchedCustom->counterDelta > 0.0 ? $matchedCustom->counterDelta : 1.0;
+                        $customAnnualCounters[$defKey] = round(($customAnnualCounters[$defKey] ?? 0.0) + $increment, 2);
+                    }
+                }
                 $expandedScheduleNote = $resolvedCatalog->expandLabel($rawNote ?? $facilityNotice);
                 $resolvedTimesheetRemark = $this->resolveTimesheetRemark(
                     dayNote: $rawNote,
@@ -608,6 +639,7 @@ final readonly class AnnualWorkspaceProjectionService
             annualCounters: $runningCounters,
             totalOvertimeCreditTime: Minutes::fromInt($totalOvertimeCreditMinutes),
             overtimeCredits: $sortedCredits,
+            customAnnualCounters: $customAnnualCounters,
         );
     }
 

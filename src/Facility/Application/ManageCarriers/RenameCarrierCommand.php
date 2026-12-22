@@ -25,6 +25,10 @@ final readonly class RenameCarrierCommand
         public bool $allowFacilityScheduleEmailScopeOverride = true,
         public bool $updateDefaultMaxKarenzDays = false,
         public int $defaultMaxKarenzDaysPerYear = 3,
+        public bool $updateDefaultOptionalAbsences = false,
+        public bool $defaultAzvEnabled = true,
+        public bool $defaultRtEnabled = true,
+        public bool $defaultBuEnabled = true,
     ) {
     }
 }

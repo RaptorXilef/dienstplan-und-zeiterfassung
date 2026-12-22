@@ -59,6 +59,8 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
                 'id' => $entity->getId(),
                 'staff_id' => $entity->getStaffIdString(),
                 'type' => $entity->getType()->value,
+                'custom_code' => $entity->getCustomCode(),
+                'custom_code_label' => $entity->getCustomCodeLabel(),
                 'start_date' => $entity->getStartDateIso(),
                 'end_date' => $entity->getEndDateIso(),
                 'hourly_window' => $entity->getHourlyWindowFormatted(),

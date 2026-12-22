@@ -71,13 +71,25 @@
                                     <th scope="col" class="num-col">Gutschriften</th>
                                     <th scope="col" class="num-col">Mehrzeit Ende</th>
                                     <th scope="col" class="num-col">Urlaub (Start -&gt; Ende)</th>
-                                    <th scope="col" class="num-col">AZV (Start -&gt; Ende)</th>
-                                    <th scope="col" class="num-col">RT (Start -&gt; Ende)</th>
-                                    <th scope="col" class="num-col">BU</th>
+                                    {% if summary.showAzvColumn %}
+                                        <th scope="col" class="num-col">AZV (Start -&gt; Ende)</th>
+                                    {% endif %}
+                                    {% if summary.showRtColumn %}
+                                        <th scope="col" class="num-col">RT (Start -&gt; Ende)</th>
+                                    {% endif %}
+                                    {% if summary.showBuColumn %}
+                                        <th scope="col" class="num-col">BU</th>
+                                    {% endif %}
                                     <th scope="col" class="num-col">K</th>
                                     <th scope="col" class="num-col">KK</th>
                                     <th scope="col" class="num-col">KA</th>
                                     <th scope="col" class="num-col">KO</th>
+                                    {% for col in summary.customCounterColumns %}
+                                        <th scope="col" class="num-col" title="{{ col.fullName }}">
+                                            {{ col.code }}
+                                            <span class="report-subvalue">{{ col.fullName }}</span>
+                                        </th>
+                                    {% endfor %}
                                 </tr>
                             </thead>
                             <tbody>
@@ -121,13 +133,25 @@
                                                 <span class="report-subvalue">(davon {{ row.additionalLeaveDays|number_format(2, ',', '.') }} T Zusatzurlaub)</span>
                                             {% endif %}
                                         </td>
-                                        <td class="num-col">{{ row.startAzvDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endAzvDays|number_format(2, ',', '.') }}</strong></td>
-                                        <td class="num-col">{{ row.startRegenerationDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endRegenerationDays|number_format(2, ',', '.') }}</strong></td>
-                                        <td class="num-col">{{ row.buCount }}</td>
+                                        {% if summary.showAzvColumn %}
+                                            <td class="num-col">{{ row.startAzvDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endAzvDays|number_format(2, ',', '.') }}</strong></td>
+                                        {% endif %}
+                                        {% if summary.showRtColumn %}
+                                            <td class="num-col">{{ row.startRegenerationDays|number_format(2, ',', '.') }} -&gt; <strong>{{ row.endRegenerationDays|number_format(2, ',', '.') }}</strong></td>
+                                        {% endif %}
+                                        {% if summary.showBuColumn %}
+                                            <td class="num-col">{{ row.buCount }}</td>
+                                        {% endif %}
                                         <td class="num-col">{{ row.kCount }}</td>
                                         <td class="num-col">{{ row.kkCount }}</td>
                                         <td class="num-col">{{ row.kaCount }}</td>
                                         <td class="num-col">{{ row.koCount }}</td>
+                                        {% for col in summary.customCounterColumns %}
+                                            {% set cv = row.customCounterValues[col.key] ?? 0 %}
+                                            <td class="num-col">
+                                                {{ (cv - cv|round(0, 'floor'))|abs < 0.001 ? cv|number_format(0, ',', '.') : cv|number_format(2, ',', '.') }}
+                                            </td>
+                                        {% endfor %}
                                     </tr>
                                 {% endfor %}
                             </tbody>
@@ -155,13 +179,25 @@
                                         <span class="report-subvalue">({{ summary.totals.totalEndOvertimeDecimal|number_format(2, ',', '.') }})</span>
                                     </td>
                                     <td class="num-col">{{ summary.totals.totalStartLeaveDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndLeaveDays|number_format(2, ',', '.') }}</td>
-                                    <td class="num-col">{{ summary.totals.totalStartAzvDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndAzvDays|number_format(2, ',', '.') }}</td>
-                                    <td class="num-col">{{ summary.totals.totalStartRegenerationDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndRegenerationDays|number_format(2, ',', '.') }}</td>
-                                    <td class="num-col">{{ summary.totals.totalBuCount }}</td>
+                                    {% if summary.showAzvColumn %}
+                                        <td class="num-col">{{ summary.totals.totalStartAzvDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndAzvDays|number_format(2, ',', '.') }}</td>
+                                    {% endif %}
+                                    {% if summary.showRtColumn %}
+                                        <td class="num-col">{{ summary.totals.totalStartRegenerationDays|number_format(2, ',', '.') }} -&gt; {{ summary.totals.totalEndRegenerationDays|number_format(2, ',', '.') }}</td>
+                                    {% endif %}
+                                    {% if summary.showBuColumn %}
+                                        <td class="num-col">{{ summary.totals.totalBuCount }}</td>
+                                    {% endif %}
                                     <td class="num-col">{{ summary.totals.totalKCount }}</td>
                                     <td class="num-col">{{ summary.totals.totalKkCount }}</td>
                                     <td class="num-col">{{ summary.totals.totalKaCount }}</td>
                                     <td class="num-col">{{ summary.totals.totalKoCount }}</td>
+                                    {% for col in summary.customCounterColumns %}
+                                        {% set ct = summary.totals.customCounterTotals[col.key] ?? 0 %}
+                                        <td class="num-col">
+                                            {{ (ct - ct|round(0, 'floor'))|abs < 0.001 ? ct|number_format(0, ',', '.') : ct|number_format(2, ',', '.') }}
+                                        </td>
+                                    {% endfor %}
                                 </tr>
                             </tfoot>
                         </table>

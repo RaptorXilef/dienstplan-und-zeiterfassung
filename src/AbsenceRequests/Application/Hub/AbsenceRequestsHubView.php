@@ -25,24 +25,25 @@ use App\AbsenceRequests\Domain\CapacityCalendarDay;
 final readonly class AbsenceRequestsHubView
 {
     /**
-     * @param list<CapacityCalendarDay>                                       $capacityCalendar
-     * @param list<AbsenceRequestItemView>                                    $ownAbsenceRequests
-     * @param list<TimeCorrectionItemView>                                    $ownTimeCorrectionRequests
-     * @param list<AbsenceRequestItemView>                                    $pendingAbsenceRequests
-     * @param list<AbsenceRequestItemView>                                    $decidedAbsenceRequests
-     * @param list<TimeCorrectionItemView>                                    $pendingTimeCorrectionRequests
-     * @param list<TimeCorrectionItemView>                                    $decidedTimeCorrectionRequests
-     * @param list<QuotaRuleItemView>                                         $quotaRules
-     * @param list<array{id: string, displayName: string, areaName: ?string}> $staffOptions
-     * @param list<SickLeaveItemView>                                         $recentSickLeaves
-     * @param list<RemoteWorkRequestItemView>                                 $ownRemoteWorkRequests
-     * @param list<RemoteWorkRequestItemView>                                 $pendingRemoteWorkRequests
-     * @param list<RemoteWorkRequestItemView>                                 $decidedRemoteWorkRequests
-     * @param list<int>                                                       $availableCapacityYears
-     * @param list<CapacityCalendarMonth>                                     $capacityMonths
-     * @param list<SickLeaveItemView>                                         $ownSickLeaves
-     * @param list<AbsenceRequestItemView>                                    $pendingCancellationRequests
-     * @param list<SickLeaveItemView>                                         $activeKarenzSickLeaves
+     * @param list<CapacityCalendarDay>                                                                              $capacityCalendar
+     * @param list<AbsenceRequestItemView>                                                                           $ownAbsenceRequests
+     * @param list<TimeCorrectionItemView>                                                                           $ownTimeCorrectionRequests
+     * @param list<AbsenceRequestItemView>                                                                           $pendingAbsenceRequests
+     * @param list<AbsenceRequestItemView>                                                                           $decidedAbsenceRequests
+     * @param list<TimeCorrectionItemView>                                                                           $pendingTimeCorrectionRequests
+     * @param list<TimeCorrectionItemView>                                                                           $decidedTimeCorrectionRequests
+     * @param list<QuotaRuleItemView>                                                                                $quotaRules
+     * @param list<array{id: string, displayName: string, areaName: ?string}>                                        $staffOptions
+     * @param list<SickLeaveItemView>                                                                                $recentSickLeaves
+     * @param list<RemoteWorkRequestItemView>                                                                        $ownRemoteWorkRequests
+     * @param list<RemoteWorkRequestItemView>                                                                        $pendingRemoteWorkRequests
+     * @param list<RemoteWorkRequestItemView>                                                                        $decidedRemoteWorkRequests
+     * @param list<int>                                                                                              $availableCapacityYears
+     * @param list<CapacityCalendarMonth>                                                                            $capacityMonths
+     * @param list<SickLeaveItemView>                                                                                $ownSickLeaves
+     * @param list<AbsenceRequestItemView>                                                                           $pendingCancellationRequests
+     * @param list<SickLeaveItemView>                                                                                $activeKarenzSickLeaves
+     * @param list<array{code: string, fullName: string, cssSlug: string, isSensitive: bool, effectSummary: string}> $requestableCustomCodes
      */
     public function __construct(
         public string $facilityId,
@@ -81,6 +82,12 @@ final readonly class AbsenceRequestsHubView
         public array $pendingCancellationRequests = [],
         public array $activeKarenzSickLeaves = [],
         public int $effectiveMaxKarenzDaysPerYear = 3,
+        public bool $azvEnabled = true,
+        public bool $rtEnabled = true,
+        public bool $buEnabled = true,
+        public bool $showAzvTile = true,
+        public bool $showRtTile = true,
+        public array $requestableCustomCodes = [],
     ) {
     }
 }

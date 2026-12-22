@@ -12,6 +12,8 @@ final readonly class ApprovedAbsenceBadge
     public const string CATEGORY_VACATION = 'vacation';
     public const string CATEGORY_AZV = 'azv';
     public const string CATEGORY_RT = 'rt';
+    public const string CATEGORY_BU = 'bu';
+    public const string CATEGORY_CUSTOM = 'custom';
     public const string CATEGORY_OVERTIME_REDUCTION = 'overtime_reduction';
 
     public const string SOURCE_REQUEST = 'request';
@@ -27,6 +29,7 @@ final readonly class ApprovedAbsenceBadge
         public bool $isHourly = false,
         public ?string $hourlyWindow = null,
         public string $source = self::SOURCE_REQUEST,
+        public bool $isSensitive = false,
     ) {
     }
 

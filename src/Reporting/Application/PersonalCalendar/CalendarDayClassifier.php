@@ -62,18 +62,27 @@ final readonly class CalendarDayClassifier
                 ApprovedAbsenceBadge::CATEGORY_VACATION,
                 ApprovedAbsenceBadge::CATEGORY_AZV,
                 ApprovedAbsenceBadge::CATEGORY_RT,
+                ApprovedAbsenceBadge::CATEGORY_BU,
             ], true)
         ) {
             $fallbackLabel = match (true) {
                 $rollingAccount === RollingAccountType::Azv || $approvedAbsence?->category === ApprovedAbsenceBadge::CATEGORY_AZV => 'AZV',
                 $rollingAccount === RollingAccountType::Regeneration || $approvedAbsence?->category === ApprovedAbsenceBadge::CATEGORY_RT => 'Regenerationstag',
-                $annualCounter === AnnualCounterType::Bildungsurlaub => 'Bildungsurlaub',
+                $annualCounter === AnnualCounterType::Bildungsurlaub || $approvedAbsence?->category === ApprovedAbsenceBadge::CATEGORY_BU => 'Bildungsurlaub',
                 default => CalendarDayStatus::Vacation->defaultLabel(),
             };
 
             return [
                 'status' => CalendarDayStatus::Vacation,
                 'label' => $expandedNote !== '' ? $expandedNote : $fallbackLabel,
+                'hasRemoteWork' => false,
+            ];
+        }
+
+        if ($approvedAbsence?->category === ApprovedAbsenceBadge::CATEGORY_CUSTOM && $catalog->classify($rawNote) === AbsenceCategory::FullPaid) {
+            return [
+                'status' => CalendarDayStatus::Vacation,
+                'label' => $expandedNote !== '' ? $expandedNote : $approvedAbsence->label,
                 'hasRemoteWork' => false,
             ];
         }

@@ -661,6 +661,8 @@ final readonly class FacilityDataExporter
             'badge_background_hex' => $template->badgeBackgroundHex,
             'sort_order' => $template->sortOrder,
             'is_active' => $template->isActive,
+            'requestable_on_absence_hub' => $template->requestableOnAbsenceHub,
+            'show_in_annual_summary' => $template->showInAnnualSummary,
         ];
     }
 

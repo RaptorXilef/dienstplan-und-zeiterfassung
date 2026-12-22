@@ -53,6 +53,15 @@ class CarrierEntity
     #[ORM\Column(name: 'default_max_karenz_days_per_year', type: Types::SMALLINT, options: ['default' => self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR])]
     private int $defaultMaxKarenzDaysPerYear = self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR;
 
+    #[ORM\Column(name: 'default_azv_enabled', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $defaultAzvEnabled = true;
+
+    #[ORM\Column(name: 'default_rt_enabled', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $defaultRtEnabled = true;
+
+    #[ORM\Column(name: 'default_bu_enabled', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $defaultBuEnabled = true;
+
     #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $exportZipPasswordEncrypted = null;
 
@@ -73,6 +82,9 @@ class CarrierEntity
         ?SchedulePublishEmailScope $schedulePublishEmailScope = null,
         bool $allowFacilityScheduleEmailScopeOverride = true,
         int $defaultMaxKarenzDaysPerYear = self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR,
+        bool $defaultAzvEnabled = true,
+        bool $defaultRtEnabled = true,
+        bool $defaultBuEnabled = true,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -92,6 +104,10 @@ class CarrierEntity
             updateSchedulePublishEmailPolicy: true,
             defaultMaxKarenzDaysPerYear: $defaultMaxKarenzDaysPerYear,
             updateDefaultMaxKarenzDays: true,
+            defaultAzvEnabled: $defaultAzvEnabled,
+            defaultRtEnabled: $defaultRtEnabled,
+            defaultBuEnabled: $defaultBuEnabled,
+            updateDefaultOptionalAbsences: true,
         );
     }
 
@@ -170,6 +186,33 @@ class CarrierEntity
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
+    public function isDefaultAzvEnabled(): bool
+    {
+        return $this->defaultAzvEnabled;
+    }
+
+    public function isDefaultRtEnabled(): bool
+    {
+        return $this->defaultRtEnabled;
+    }
+
+    public function isDefaultBuEnabled(): bool
+    {
+        return $this->defaultBuEnabled;
+    }
+
+    public function setDefaultOptionalAbsencesEnabled(
+        bool $azvEnabled,
+        bool $rtEnabled,
+        bool $buEnabled,
+        ?\DateTimeImmutable $now = null,
+    ): void {
+        $this->defaultAzvEnabled = $azvEnabled;
+        $this->defaultRtEnabled = $rtEnabled;
+        $this->defaultBuEnabled = $buEnabled;
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
     public function getExportZipPasswordEncrypted(): ?string
     {
         return $this->exportZipPasswordEncrypted;
@@ -239,6 +282,10 @@ class CarrierEntity
         bool $updateSchedulePublishEmailPolicy = false,
         int $defaultMaxKarenzDaysPerYear = self::DEFAULT_MAX_KARENZ_DAYS_PER_YEAR,
         bool $updateDefaultMaxKarenzDays = false,
+        bool $defaultAzvEnabled = true,
+        bool $defaultRtEnabled = true,
+        bool $defaultBuEnabled = true,
+        bool $updateDefaultOptionalAbsences = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -261,6 +308,11 @@ class CarrierEntity
         }
         if ($updateDefaultMaxKarenzDays) {
             $this->defaultMaxKarenzDaysPerYear = self::normalizeMaxKarenzDays($defaultMaxKarenzDaysPerYear);
+        }
+        if ($updateDefaultOptionalAbsences) {
+            $this->defaultAzvEnabled = $defaultAzvEnabled;
+            $this->defaultRtEnabled = $defaultRtEnabled;
+            $this->defaultBuEnabled = $defaultBuEnabled;
         }
 
         $this->name = $trimmed;

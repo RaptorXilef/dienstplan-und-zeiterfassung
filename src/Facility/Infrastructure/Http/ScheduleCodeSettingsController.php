@@ -384,6 +384,8 @@ final class ScheduleCodeSettingsController extends AbstractController
             aliases: ScheduleCodeDefinition::parseAliasesString($request->request->getString('aliases')),
             sortOrder: $request->request->getInt('sort_order', 0),
             isActive: $isActive,
+            requestableOnAbsenceHub: $request->request->getBoolean('requestable_on_absence_hub', false),
+            showInAnnualSummary: $request->request->getBoolean('show_in_annual_summary', false),
         );
     }
 

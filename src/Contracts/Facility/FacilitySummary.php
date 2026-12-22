@@ -65,6 +65,15 @@ final readonly class FacilitySummary
         public int $effectiveMaxKarenzDaysPerYear = 3,
         public ?int $carrierDefaultMaxKarenzDaysPerYear = null,
         public bool $isMaxKarenzDaysOverridden = false,
+        public bool $effectiveAzvEnabled = true,
+        public bool $effectiveRtEnabled = true,
+        public bool $effectiveBuEnabled = true,
+        public ?bool $carrierDefaultAzvEnabled = null,
+        public ?bool $carrierDefaultRtEnabled = null,
+        public ?bool $carrierDefaultBuEnabled = null,
+        public bool $isAzvEnabledOverridden = false,
+        public bool $isRtEnabledOverridden = false,
+        public bool $isBuEnabledOverridden = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

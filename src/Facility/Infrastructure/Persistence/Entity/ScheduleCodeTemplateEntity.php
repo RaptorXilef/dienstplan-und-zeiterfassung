@@ -73,6 +73,12 @@ class ScheduleCodeTemplateEntity
     #[ORM\Column(name: 'is_active', type: Types::BOOLEAN, options: ['default' => true])]
     private bool $isActive = true;
 
+    #[ORM\Column(name: 'requestable_on_absence_hub', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $requestableOnAbsenceHub = false;
+
+    #[ORM\Column(name: 'show_in_annual_summary', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $showInAnnualSummary = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -99,6 +105,8 @@ class ScheduleCodeTemplateEntity
         int $sortOrder = 0,
         bool $isActive = true,
         ?\DateTimeImmutable $now = null,
+        bool $requestableOnAbsenceHub = false,
+        bool $showInAnnualSummary = false,
     ) {
         if (($carrierId === null) === ($facilityId === null)) {
             throw new \InvalidArgumentException('Eine Notiz-/Code-Vorlage muss genau einem Traeger oder genau einer Einrichtung zugeordnet sein.');
@@ -125,6 +133,8 @@ class ScheduleCodeTemplateEntity
             sortOrder: $sortOrder,
             isActive: $isActive,
             now: $timestamp,
+            requestableOnAbsenceHub: $requestableOnAbsenceHub,
+            showInAnnualSummary: $showInAnnualSummary,
         );
     }
 
@@ -145,6 +155,8 @@ class ScheduleCodeTemplateEntity
         int $sortOrder = 0,
         bool $isActive = true,
         ?\DateTimeImmutable $now = null,
+        bool $requestableOnAbsenceHub = false,
+        bool $showInAnnualSummary = false,
     ): void {
         // Validate through immutable domain value object
         $validated = new ScheduleCodeDefinition(
@@ -162,6 +174,8 @@ class ScheduleCodeTemplateEntity
             sortOrder: $sortOrder,
             isActive: $isActive,
             aliases: $aliases,
+            requestableOnAbsenceHub: $requestableOnAbsenceHub,
+            showInAnnualSummary: $showInAnnualSummary,
         );
 
         $this->code = $validated->code;
@@ -177,6 +191,8 @@ class ScheduleCodeTemplateEntity
         $this->badgeBackgroundHex = $validated->badgeBackgroundHex;
         $this->sortOrder = $validated->sortOrder;
         $this->isActive = $validated->isActive;
+        $this->requestableOnAbsenceHub = $validated->requestableOnAbsenceHub;
+        $this->showInAnnualSummary = $validated->showInAnnualSummary;
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
@@ -285,6 +301,16 @@ class ScheduleCodeTemplateEntity
         return $this->isActive;
     }
 
+    public function isRequestableOnAbsenceHub(): bool
+    {
+        return $this->requestableOnAbsenceHub;
+    }
+
+    public function showInAnnualSummary(): bool
+    {
+        return $this->showInAnnualSummary;
+    }
+
     public function setActive(bool $isActive, ?\DateTimeImmutable $now = null): void
     {
         $this->isActive = $isActive;
@@ -318,6 +344,8 @@ class ScheduleCodeTemplateEntity
             sortOrder: $this->sortOrder,
             isActive: $this->isActive,
             aliases: $this->aliasesJson,
+            requestableOnAbsenceHub: $this->requestableOnAbsenceHub,
+            showInAnnualSummary: $this->showInAnnualSummary,
         );
     }
 }

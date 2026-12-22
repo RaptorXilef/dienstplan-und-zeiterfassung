@@ -7,8 +7,9 @@ namespace App\Reporting\Application\AnnualSummary;
 final readonly class AnnualSummaryView
 {
     /**
-     * @param list<AnnualSummaryRowView>                                         $rows
-     * @param list<array{endYear: int, periodKey: string, displayLabel: string}> $availablePeriods
+     * @param list<AnnualSummaryRowView>                                                  $rows
+     * @param list<array{endYear: int, periodKey: string, displayLabel: string}>          $availablePeriods
+     * @param list<array{key: string, code: string, fullName: string, isSensitive: bool}> $customCounterColumns
      */
     public function __construct(
         public string $facilityId,
@@ -29,6 +30,10 @@ final readonly class AnnualSummaryView
         public string $previousPeriodKey = '',
         public string $nextPeriodKey = '',
         public array $availablePeriods = [],
+        public bool $showAzvColumn = true,
+        public bool $showRtColumn = true,
+        public bool $showBuColumn = true,
+        public array $customCounterColumns = [],
     ) {
     }
 }

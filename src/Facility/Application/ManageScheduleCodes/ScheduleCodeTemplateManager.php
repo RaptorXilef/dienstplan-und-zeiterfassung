@@ -53,6 +53,8 @@ final readonly class ScheduleCodeTemplateManager
             sortOrder: $candidate->sortOrder,
             isActive: $candidate->isActive,
             now: $now,
+            requestableOnAbsenceHub: $candidate->requestableOnAbsenceHub,
+            showInAnnualSummary: $candidate->showInAnnualSummary,
         );
 
         $this->repository->save($entity);
@@ -91,6 +93,8 @@ final readonly class ScheduleCodeTemplateManager
             sortOrder: $candidate->sortOrder,
             isActive: $candidate->isActive,
             now: $now,
+            requestableOnAbsenceHub: $candidate->requestableOnAbsenceHub,
+            showInAnnualSummary: $candidate->showInAnnualSummary,
         );
 
         $this->repository->save($entity);
@@ -156,6 +160,8 @@ final readonly class ScheduleCodeTemplateManager
             sortOrder: $candidate->sortOrder,
             isActive: $candidate->isActive,
             now: $now,
+            requestableOnAbsenceHub: $candidate->requestableOnAbsenceHub,
+            showInAnnualSummary: $candidate->showInAnnualSummary,
         );
 
         $this->repository->save($entity);
@@ -203,6 +209,8 @@ final readonly class ScheduleCodeTemplateManager
             sortOrder: $candidate->sortOrder,
             isActive: $candidate->isActive,
             now: $now,
+            requestableOnAbsenceHub: $candidate->requestableOnAbsenceHub,
+            showInAnnualSummary: $candidate->showInAnnualSummary,
         );
 
         $this->repository->save($entity);
@@ -274,6 +282,8 @@ final readonly class ScheduleCodeTemplateManager
             sortOrder: $input->sortOrder,
             isActive: $input->isActive,
             aliases: $input->aliases,
+            requestableOnAbsenceHub: $input->requestableOnAbsenceHub,
+            showInAnnualSummary: $input->showInAnnualSummary,
         );
     }
 

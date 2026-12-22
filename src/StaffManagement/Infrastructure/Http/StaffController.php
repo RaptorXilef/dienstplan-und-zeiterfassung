@@ -197,6 +197,7 @@ final class StaffController extends AbstractController
             formValues: $formValues,
             csrfTokenId: 'staff_create_'.$facility->id->toString(),
             canManageSensitiveData: $canManageSensitiveData,
+            existing: null,
         ));
     }
 
@@ -235,7 +236,7 @@ final class StaffController extends AbstractController
         if ($request->isMethod('POST')) {
             $this->assertValidCsrfToken('staff_edit_'.$parsedStaffId->toString(), $request->request->getString('_token'));
 
-            $formValues = $this->extractFormValues($request, $canManageSensitiveData);
+            $formValues = $this->extractFormValues($request, $canManageSensitiveData, $existing);
 
             try {
                 $qualifications = $this->parseQualifications($formValues['qualifications'], $qualificationOptions);
@@ -305,6 +306,7 @@ final class StaffController extends AbstractController
             formValues: $formValues,
             csrfTokenId: 'staff_edit_'.$parsedStaffId->toString(),
             canManageSensitiveData: $canManageSensitiveData,
+            existing: $existing,
         ));
     }
 
@@ -413,7 +415,13 @@ final class StaffController extends AbstractController
         array $formValues,
         string $csrfTokenId,
         bool $canManageSensitiveData,
+        ?StaffMemberRecord $existing = null,
     ): array {
+        $hasLegacyAzv = $existing !== null && abs($existing->azvDays) > 0.0001;
+        $hasLegacyRt = $existing !== null && abs($existing->regenerationDays) > 0.0001;
+        $showAzvField = $facility->effectiveAzvEnabled || $hasLegacyAzv;
+        $showRtField = $facility->effectiveRtEnabled || $hasLegacyRt;
+
         return [
             'facility' => $facility,
             'areas' => $areas,
@@ -436,6 +444,10 @@ final class StaffController extends AbstractController
             'formValues' => $formValues,
             'csrfTokenId' => $csrfTokenId,
             'canManageSensitiveData' => $canManageSensitiveData,
+            'showAzvField' => $showAzvField,
+            'showRtField' => $showRtField,
+            'azvIsLegacyDisabled' => !$facility->effectiveAzvEnabled && $hasLegacyAzv,
+            'rtIsLegacyDisabled' => !$facility->effectiveRtEnabled && $hasLegacyRt,
         ];
     }
 
@@ -699,8 +711,11 @@ final class StaffController extends AbstractController
     /**
      * @return array<string, mixed>
      */
-    private function extractFormValues(Request $request, bool $canManageSensitiveData): array
-    {
+    private function extractFormValues(
+        Request $request,
+        bool $canManageSensitiveData,
+        ?StaffMemberRecord $existing = null,
+    ): array {
         $rawSecondary = $request->request->all('secondary_area_ids');
         $secondaryAreaIds = [];
         foreach ($rawSecondary as $rawValue) {
@@ -888,8 +903,12 @@ final class StaffController extends AbstractController
             'additional_leave_days' => $canManageSensitiveData ? trim($request->request->getString('additional_leave_days', '0')) : '0',
             'carryover_leave_days' => trim($request->request->getString('carryover_leave_days', '0')),
             'overtime_carryover_minutes' => trim($request->request->getString('overtime_carryover_minutes', '0')),
-            'azv_days' => trim($request->request->getString('azv_days', '0')),
-            'regeneration_days' => trim($request->request->getString('regeneration_days', '0')),
+            'azv_days' => $request->request->has('azv_days')
+                ? trim($request->request->getString('azv_days', '0'))
+                : ($existing !== null ? (string) $existing->azvDays : '0.0'),
+            'regeneration_days' => $request->request->has('regeneration_days')
+                ? trim($request->request->getString('regeneration_days', '0'))
+                : ($existing !== null ? (string) $existing->regenerationDays : '0.0'),
             'is_active' => $request->request->getBoolean('is_active', false),
             'contract_phases' => $contractPhases,
             'non_facility_enabled' => $request->request->getBoolean('non_facility_enabled', false),

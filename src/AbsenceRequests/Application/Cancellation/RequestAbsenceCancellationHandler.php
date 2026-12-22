@@ -93,7 +93,7 @@ final readonly class RequestAbsenceCancellationHandler
                     body: sprintf(
                         '%s beantragt die Ruecknahme der genehmigten Abwesenheit (%s, %s).%s',
                         $staffName,
-                        $request->getType()->label(),
+                        $request->getEffectiveLabel(),
                         $dateRange,
                         $reasonSuffix,
                     ),

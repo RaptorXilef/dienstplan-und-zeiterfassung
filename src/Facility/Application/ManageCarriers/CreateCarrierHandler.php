@@ -33,6 +33,9 @@ final readonly class CreateCarrierHandler
             schedulePublishEmailScope: $command->schedulePublishEmailScope,
             allowFacilityScheduleEmailScopeOverride: $command->allowFacilityScheduleEmailScopeOverride,
             defaultMaxKarenzDaysPerYear: $command->defaultMaxKarenzDaysPerYear,
+            defaultAzvEnabled: $command->defaultAzvEnabled,
+            defaultRtEnabled: $command->defaultRtEnabled,
+            defaultBuEnabled: $command->defaultBuEnabled,
         );
 
         $this->carrierRepository->save($carrier);

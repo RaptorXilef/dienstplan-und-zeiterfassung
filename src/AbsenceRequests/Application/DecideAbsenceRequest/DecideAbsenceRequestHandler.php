@@ -57,7 +57,7 @@ final readonly class DecideAbsenceRequestHandler
                     decidedAt: $now,
                     decisionReason: $command->decisionReason,
                 );
-                $this->workspaceSupport->applyRequestToWorkspace($request);
+                $this->workspaceSupport->applyRequestToWorkspace($request, $facility);
             } elseif ($command->decision === DecideAbsenceRequestCommand::DECISION_REJECT) {
                 $request->reject(
                     decidedByUserId: $command->actor->getActorUserId(),
@@ -88,11 +88,11 @@ final readonly class DecideAbsenceRequestHandler
                 recipientUserId: $recipientUserId,
                 facilityId: $facility->id,
                 type: $isApproved ? NotificationType::AbsenceRequestApproved : NotificationType::AbsenceRequestRejected,
-                title: sprintf('%s %s (%s)', $request->getType()->label(), $isApproved ? 'genehmigt' : 'abgelehnt', $dateRange),
+                title: sprintf('%s %s (%s)', $request->getEffectiveLabel(), $isApproved ? 'genehmigt' : 'abgelehnt', $dateRange),
                 body: sprintf(
                     '%s hat Ihren Antrag (%s, %s) %s.%s',
                     $command->actor->getDisplayName(),
-                    $request->getType()->label(),
+                    $request->getEffectiveLabel(),
                     $dateRange,
                     $isApproved ? 'genehmigt' : 'abgelehnt',
                     $reasonSuffix,
