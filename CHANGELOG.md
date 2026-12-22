@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.6.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.5.0...v0.6.0) (2026-12-22)
+
+### 🚀 Features
+
+* **absence-requests,reporting:** add timesheet Option A start-date guard, full-year ... ([c8dd9b5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c8dd9b5a62f385d4ce42975c5a5430a255aba0f4))
+* **absence-requests:** refine hub UX, lock duplicate requests, and auto-override absences on ... ([2a27105](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2a27105fd678c64d55efe69d95c232a1588099f5))
+* **absences:** add configurable AZV/RT/BU accounts and requestable custom codes with ... ([d2a72e1](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d2a72e112f1f472acc738fc447813e3125552127))
+* **identity,flextime:** add role-based post-login start pages and 3-tier flextime model ([0821b28](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/0821b28c84d0d3d0b10aeff883dda95ae2a1f0bc))
+* **reporting,time-tracking,schedule:** multi-block audit fixes, open-punch warnings, ... ([7325d8d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/7325d8d6b9755f2244ae87c0d0cac76dc7e219e8))
+* **reporting:** add LOGA-style personal, management year/month calendar with 2-track SVG timeline ([ffe9ef2](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/ffe9ef2ff3f7b7007c031f729cf0f3e52d70253b))
+* **reporting:** fix tracked-time precedence, 1-page A4 timesheet, bulk PDF, and remarks guard ([662ba0e](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/662ba0e1c7b32e62811b4b0c2a3d343b36f78731))
+* **swaps,time-tracking,notifications:** relocate time correction with live day preview, add ... ([6ccab6d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/6ccab6d433ef4ead541e026c7a1238d188d5631b))
+* **time-tracking,staff:** fix hybrid flextime form bugs, add per-segment remote work workflow ... ([7f40e42](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/7f40e4227967f283470d7052332cc2ad04ba98c0))
+* **time-tracking:** add overnight cross-midnight time tracking, 16h shift window, ... ([82d65e8](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/82d65e889f37a253d224f51d3c52c0e162d6850b))
+
+### 🐛 Bug Fixes
+
+* **time-tracking,reporting:** disable auto-break deduction on tracked time and ... ([d40c0a5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/d40c0a567a0265846137402966d3cb67b2ddcd6c))
+
+### 🧹 Chore / Maintenance
+
+* disable auto ftp upload on release ([a1b2837](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/a1b283784057e7d0557c10f743a31af48a4570c7))
+
 ## [0.5.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.4.0...v0.5.0) (2026-12-21)
 
 ### 🚀 Features
