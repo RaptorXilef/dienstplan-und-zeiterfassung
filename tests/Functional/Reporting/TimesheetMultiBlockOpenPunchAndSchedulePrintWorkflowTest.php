@@ -254,7 +254,7 @@ final class TimesheetMultiBlockOpenPunchAndSchedulePrintWorkflowTest extends Dat
         self::assertStringContainsString('10:37', $dashBannerText);
         self::assertStringContainsString('Zeitkorrektur beantragen', $dashBannerText);
         $dashLinkHref = (string) $dashCrawler->filter('[data-open-past-punches-banner] a')->attr('href');
-        self::assertStringContainsString('/requests', $dashLinkHref);
+        self::assertStringContainsString('/schedule/changes', $dashLinkHref);
         self::assertStringContainsString('date=2026-12-16', $dashLinkHref);
         self::assertStringContainsString('#time-correction-form', $dashLinkHref);
 

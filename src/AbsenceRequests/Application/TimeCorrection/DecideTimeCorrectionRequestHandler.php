@@ -134,7 +134,7 @@ final readonly class DecideTimeCorrectionRequestHandler
                     $isApproved ? 'genehmigt' : 'abgelehnt',
                     $reasonSuffix,
                 ),
-                actionUrl: sprintf('/facilities/%s/requests', $facility->id->toString()),
+                actionUrl: sprintf('/facilities/%s/schedule/changes#own-time-corrections', $facility->id->toString()),
             ));
         }
 

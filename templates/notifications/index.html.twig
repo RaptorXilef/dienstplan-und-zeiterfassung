@@ -7,7 +7,7 @@
         <div>
             <h1>Benachrichtigungen</h1>
             <p class="text-muted">
-                Ueberblick ueber Tauschanfragen, Zeitanpassungen und Entscheidungen zu Ihren Antraegen.
+                Ueberblick ueber Tauschanfragen, Zeitanpassungen und Entscheidungen zu Ihren Antraegen. Gelesene Meldungen bleiben sichtbar, bis Sie sie loeschen.
             </p>
         </div>
         {% if unreadCount > 0 %}
@@ -15,7 +15,7 @@
                 <form method="post" action="{{ path('app_notifications_mark_all_read') }}">
                     <input type="hidden" name="_token" value="{{ csrf_token('notification_read_all') }}">
                     <input type="hidden" name="filter" value="{{ filter }}">
-                    <button type="submit" class="btn btn-secondary">Alle als gelesen markieren</button>
+                    <button type="submit" class="btn btn-secondary touch-action">Alle als gelesen markieren</button>
                 </form>
             </div>
         {% endif %}
@@ -24,60 +24,129 @@
     <nav class="facility-subnav" aria-label="Benachrichtigungs-Filter">
         <a
             class="facility-subnav-link"
+            href="{{ path('app_notifications_index', {filter: 'all'}) }}"
+            {% if filter == 'all' %}aria-current="page"{% endif %}
+        >
+            Alle ({{ totalCount }})
+        </a>
+        <a
+            class="facility-subnav-link"
             href="{{ path('app_notifications_index', {filter: 'unread'}) }}"
             {% if filter == 'unread' %}aria-current="page"{% endif %}
         >
             Ungelesen ({{ unreadCount }})
         </a>
-        <a
-            class="facility-subnav-link"
-            href="{{ path('app_notifications_index', {filter: 'all'}) }}"
-            {% if filter == 'all' %}aria-current="page"{% endif %}
-        >
-            Alle
-        </a>
     </nav>
 
-    {% if notifications is empty %}
-        <section class="card empty-state">
-            <h2>{{ filter == 'unread' ? 'Keine ungelesenen Benachrichtigungen' : 'Noch keine Benachrichtigungen' }}</h2>
-            <p class="text-muted">
-                {{ filter == 'unread' ? 'Alle aktuellen Meldungen wurden bereits gelesen.' : 'Sobald Tauschanfragen, Zeitanpassungen oder Entscheidungen eingehen, erscheinen sie hier.' }}
-            </p>
-        </section>
-    {% else %}
-        <div class="notification-list">
-            {% for item in notifications %}
-                <article class="card notification-card{% if not item.isRead %} notification-card-unread{% endif %}">
-                    <div class="card-header">
-                        <div class="notification-card-heading">
-                            <span class="badge badge-{{ item.type.badgeVariant == 'success' ? 'success-soft' : (item.type.badgeVariant == 'danger' ? 'danger-soft' : 'info') }}">
-                                {{ item.type.label }}
-                            </span>
-                            <strong>{{ item.title }}</strong>
-                            {% if not item.isRead %}
-                                <span class="badge badge-warning">Neu</span>
-                            {% endif %}
+    <div data-notifications-inbox>
+        {% if notifications is empty %}
+            <section class="card empty-state">
+                <h2>{{ filter == 'unread' ? 'Keine ungelesenen Benachrichtigungen' : 'Noch keine Benachrichtigungen' }}</h2>
+                <p class="text-muted">
+                    {{ filter == 'unread' ? 'Alle aktuellen Meldungen wurden bereits gelesen.' : 'Sobald Tauschanfragen, Zeitanpassungen oder Entscheidungen eingehen, erscheinen sie hier.' }}
+                </p>
+            </section>
+        {% else %}
+            <section class="card notifications-bulk-toolbar" aria-label="Aktionen fuer Benachrichtigungen">
+                <div class="notifications-bulk-toolbar-group">
+                    <label class="checkbox-field notifications-select-all-label">
+                        <input type="checkbox" data-notifications-select-all>
+                        <span>Alle auswaehlen</span>
+                    </label>
+                    <form id="notifications-bulk-delete-form" method="post" action="{{ path('app_notifications_delete_selected') }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('notification_delete_selected') }}">
+                        <input type="hidden" name="filter" value="{{ filter }}">
+                        <button
+                            type="submit"
+                            class="btn btn-danger touch-action"
+                            data-notifications-delete-selected-btn
+                            disabled
+                        >
+                            Ausgewaehlte loeschen
+                        </button>
+                    </form>
+                </div>
+
+                {% if readCount > 0 %}
+                    <div class="notifications-bulk-toolbar-group">
+                        <button
+                            type="button"
+                            class="btn btn-secondary touch-action"
+                            data-dialog-open="notifications-delete-read-dialog"
+                        >
+                            Alle gelesenen loeschen ({{ readCount }})
+                        </button>
+                    </div>
+                {% endif %}
+            </section>
+
+            <div class="notification-list">
+                {% for item in notifications %}
+                    <article class="card notification-card{% if not item.isRead %} notification-card-unread notification-item-unread{% else %} notification-card-read notification-item-read{% endif %}">
+                        <div class="card-header">
+                            <div class="notification-card-heading">
+                                <label class="notification-checkbox-wrap">
+                                    <input
+                                        type="checkbox"
+                                        name="ids[]"
+                                        value="{{ item.id }}"
+                                        form="notifications-bulk-delete-form"
+                                        data-notification-checkbox
+                                        aria-label="Benachrichtigung {{ item.title }} auswaehlen"
+                                    >
+                                </label>
+                                <span class="badge badge-{{ item.type.badgeVariant == 'success' ? 'success-soft' : (item.type.badgeVariant == 'danger' ? 'danger-soft' : 'info') }}">
+                                    {{ item.type.label }}
+                                </span>
+                                <strong class="notification-card-title">{{ item.title }}</strong>
+                                {% if not item.isRead %}
+                                    <span class="badge badge-warning">Ungelesen</span>
+                                {% else %}
+                                    <span class="badge badge-muted">
+                                        Gelesen{% if item.readAt %} am {{ item.readAt|date('d.m.Y H:i') }}{% endif %}
+                                    </span>
+                                {% endif %}
+                            </div>
+                            <time class="text-muted tabular-nums" datetime="{{ item.createdAt|date('c') }}">{{ item.createdAt|date('d.m.Y H:i') }}</time>
                         </div>
-                        <time class="text-muted" datetime="{{ item.createdAt|date('c') }}">{{ item.createdAt|date('d.m.Y H:i') }}</time>
-                    </div>
 
-                    <p class="notification-card-body">{{ item.body }}</p>
+                        <p class="notification-card-body">{{ item.body }}</p>
 
-                    <div class="inline-form">
-                        {% if item.actionUrl %}
-                            <a class="btn btn-primary" href="{{ item.actionUrl }}">Details oeffnen</a>
-                        {% endif %}
-                        {% if not item.isRead %}
-                            <form method="post" action="{{ path('app_notifications_mark_read', {id: item.id}) }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token('notification_read_' ~ item.id) }}">
+                        <div class="inline-form">
+                            {% if item.actionUrl %}
+                                <a class="btn btn-primary touch-action" href="{{ item.actionUrl }}">Details oeffnen</a>
+                            {% endif %}
+                            {% if not item.isRead %}
+                                <form method="post" action="{{ path('app_notifications_mark_read', {id: item.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('notification_read_' ~ item.id) }}">
+                                    <input type="hidden" name="filter" value="{{ filter }}">
+                                    <button type="submit" class="btn btn-secondary touch-action">Als gelesen markieren</button>
+                                </form>
+                            {% endif %}
+                            <form method="post" action="{{ path('app_notifications_delete', {id: item.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('notification_delete_' ~ item.id) }}">
                                 <input type="hidden" name="filter" value="{{ filter }}">
-                                <button type="submit" class="btn btn-secondary">Als gelesen markieren</button>
+                                <button type="submit" class="btn btn-secondary touch-action">Loeschen</button>
                             </form>
-                        {% endif %}
-                    </div>
-                </article>
-            {% endfor %}
-        </div>
-    {% endif %}
+                        </div>
+                    </article>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <dialog id="notifications-delete-read-dialog" class="app-dialog" aria-labelledby="notifications-delete-read-title">
+            <h2 id="notifications-delete-read-title">Alle gelesenen Benachrichtigungen loeschen?</h2>
+            <p class="text-muted">
+                Es werden alle {{ readCount }} gelesenen Benachrichtigungen dauerhaft entfernt. Ungelesene Meldungen bleiben unveraendert erhalten.
+            </p>
+            <form method="post" action="{{ path('app_notifications_delete_read') }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('notification_delete_read') }}">
+                <input type="hidden" name="filter" value="{{ filter }}">
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-danger touch-action">Gelesene loeschen</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
+                </div>
+            </form>
+        </dialog>
+    </div>
 {% endblock %}

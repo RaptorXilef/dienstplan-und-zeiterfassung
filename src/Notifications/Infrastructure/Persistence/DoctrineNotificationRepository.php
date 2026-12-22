@@ -76,6 +76,21 @@ final readonly class DoctrineNotificationRepository implements NotificationRepos
         return (int) $count;
     }
 
+    public function countReadForUser(UserId $recipientUserId): int
+    {
+        $count = $this->entityManager
+            ->createQueryBuilder()
+            ->select('COUNT(n.id)')
+            ->from(NotificationEntity::class, 'n')
+            ->where('n.recipientUserId = :recipientUserId')
+            ->andWhere('n.isRead = true')
+            ->setParameter('recipientUserId', $recipientUserId->toString())
+            ->getQuery()
+            ->getSingleScalarResult();
+
+        return (int) $count;
+    }
+
     public function markAllReadForUser(UserId $recipientUserId, \DateTimeImmutable $now): int
     {
         $affected = $this->entityManager
@@ -87,6 +102,54 @@ final readonly class DoctrineNotificationRepository implements NotificationRepos
             ->andWhere('n.isRead = false')
             ->setParameter('isRead', true)
             ->setParameter('readAt', $now)
+            ->setParameter('recipientUserId', $recipientUserId->toString())
+            ->getQuery()
+            ->execute();
+
+        return is_int($affected) ? $affected : 0;
+    }
+
+    public function deleteOneForUser(string $id, UserId $recipientUserId): bool
+    {
+        $affected = $this->entityManager
+            ->createQueryBuilder()
+            ->delete(NotificationEntity::class, 'n')
+            ->where('n.id = :id')
+            ->andWhere('n.recipientUserId = :recipientUserId')
+            ->setParameter('id', $id)
+            ->setParameter('recipientUserId', $recipientUserId->toString())
+            ->getQuery()
+            ->execute();
+
+        return is_int($affected) && $affected > 0;
+    }
+
+    public function deleteManyForUser(array $ids, UserId $recipientUserId): int
+    {
+        if ($ids === []) {
+            return 0;
+        }
+
+        $affected = $this->entityManager
+            ->createQueryBuilder()
+            ->delete(NotificationEntity::class, 'n')
+            ->where('n.recipientUserId = :recipientUserId')
+            ->andWhere('n.id IN (:ids)')
+            ->setParameter('recipientUserId', $recipientUserId->toString())
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->execute();
+
+        return is_int($affected) ? $affected : 0;
+    }
+
+    public function deleteAllReadForUser(UserId $recipientUserId): int
+    {
+        $affected = $this->entityManager
+            ->createQueryBuilder()
+            ->delete(NotificationEntity::class, 'n')
+            ->where('n.recipientUserId = :recipientUserId')
+            ->andWhere('n.readAt IS NOT NULL')
             ->setParameter('recipientUserId', $recipientUserId->toString())
             ->getQuery()
             ->execute();

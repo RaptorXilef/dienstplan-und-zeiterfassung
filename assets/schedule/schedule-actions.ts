@@ -10,6 +10,8 @@ interface SelectedShift {
   block1End: string;
   block2Start: string;
   block2End: string;
+  netFormatted: string;
+  breakMinutes: string;
 }
 
 function readSelection(checkbox: HTMLInputElement): SelectedShift {
@@ -23,7 +25,70 @@ function readSelection(checkbox: HTMLInputElement): SelectedShift {
     block1End: checkbox.dataset.block1End ?? '',
     block2Start: checkbox.dataset.block2Start ?? '',
     block2End: checkbox.dataset.block2End ?? '',
+    netFormatted: checkbox.dataset.netFormatted ?? '',
+    breakMinutes: checkbox.dataset.breakMinutes ?? '',
   };
+}
+
+function parseHhMmToMinutes(value: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  const hours = Number.parseInt(match[1] ?? '', 10);
+  const minutes = Number.parseInt(match[2] ?? '', 10);
+  if (Number.isNaN(hours) || Number.isNaN(minutes) || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  return hours * 60 + minutes;
+}
+
+function blockDurationMinutes(start: string, end: string): number {
+  const s = parseHhMmToMinutes(start);
+  const e = parseHhMmToMinutes(end);
+  if (s === null || e === null || e <= s) {
+    return 0;
+  }
+  return e - s;
+}
+
+function computeNetMinutes(shift: SelectedShift): number {
+  const parsedNet = parseHhMmToMinutes(shift.netFormatted);
+  if (parsedNet !== null && parsedNet > 0) {
+    return parsedNet;
+  }
+
+  const gross =
+    blockDurationMinutes(shift.block1Start, shift.block1End) + blockDurationMinutes(shift.block2Start, shift.block2End);
+
+  const explicitBreak = Number.parseInt(shift.breakMinutes, 10);
+  if (!Number.isNaN(explicitBreak) && explicitBreak >= 0 && shift.breakMinutes.trim() !== '') {
+    return Math.max(0, gross - explicitBreak);
+  }
+
+  // Fallback statutory ArbZG break deduction when colleague metrics are hidden in employee view
+  let statutoryBreak = 0;
+  if (gross > 540) {
+    statutoryBreak = Math.min(45, 30 + (gross - 540));
+  } else if (gross > 360) {
+    statutoryBreak = Math.min(30, gross - 360);
+  }
+  return Math.max(0, gross - statutoryBreak);
+}
+
+function formatDurationHours(minutes: number): string {
+  const safe = Math.max(0, Math.round(minutes));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} h`;
+}
+
+function formatShiftBlocksText(shift: SelectedShift): string {
+  const base = `${shift.block1Start}-${shift.block1End}`;
+  if (shift.block2Start !== '' && shift.block2End !== '') {
+    return `${base} + ${shift.block2Start}-${shift.block2End}`;
+  }
+  return base;
 }
 
 function initSchedulePublishDialog(root: HTMLElement): void {
@@ -136,13 +201,25 @@ export function initScheduleActions(root: HTMLElement): void {
   }
 
   if (swapButton && swapDialog) {
-    const timeInputs = swapDialog.querySelectorAll<HTMLInputElement>(
-      '[data-swap-field="initiatorBlock1Start"], [data-swap-field="initiatorBlock1End"], [data-swap-field="partnerBlock1Start"], [data-swap-field="partnerBlock1End"]'
-    );
-    for (const input of timeInputs) {
-      input.addEventListener('blur', () => {
-        input.value = normalizeTimeInput(input.value);
-      });
+    const unequalPanel = swapDialog.querySelector<HTMLElement>('[data-swap-unequal-panel]');
+    const deltaNoticeEl = swapDialog.querySelector<HTMLElement>('[data-swap-delta-notice]');
+    const adjustToggle = swapDialog.querySelector<HTMLInputElement>('[data-swap-adjust-toggle]');
+    const adjustFields = swapDialog.querySelector<HTMLElement>('[data-swap-adjust-fields]');
+    const proposedInputs = Array.from(swapDialog.querySelectorAll<HTMLInputElement>('[data-swap-proposed]'));
+
+    const syncAdjustFieldsVisibility = (): void => {
+      const enabled = Boolean(adjustToggle?.checked) && Boolean(unequalPanel && !unequalPanel.hidden);
+      if (adjustFields) {
+        adjustFields.hidden = !enabled;
+      }
+      for (const input of proposedInputs) {
+        input.disabled = !enabled;
+        input.required = enabled;
+      }
+    };
+
+    if (adjustToggle) {
+      adjustToggle.addEventListener('change', syncAdjustFieldsVisibility);
     }
 
     swapButton.addEventListener('click', () => {
@@ -153,23 +230,46 @@ export function initScheduleActions(root: HTMLElement): void {
         return;
       }
 
+      const ownNet = computeNetMinutes(own);
+      const colleagueNet = computeNetMinutes(colleague);
+      const deltaMinutes = Math.abs(ownNet - colleagueNet);
+
       const summaryEl = swapDialog.querySelector<HTMLElement>('[data-swap-summary]');
       if (summaryEl) {
-        summaryEl.textContent = `Aktuell: Sie am ${own.dateLabel} (${own.block1Start}-${own.block1End}) | ${colleague.staffName} am ${colleague.dateLabel} (${colleague.block1Start}-${colleague.block1End}).`;
+        summaryEl.textContent =
+          deltaMinutes === 0
+            ? 'Beide Schichten haben die gleiche Dauer - direkter 1-Klick-Tausch.'
+            : 'Die ausgewaehlten Schichten sind unterschiedlich lang. Sie koennen die Zeiten optional anpassen.';
       }
 
-      const ownLabelEl = swapDialog.querySelector<HTMLElement>('[data-swap-own-label]');
-      if (ownLabelEl) {
-        ownLabelEl.textContent = own.dateLabel;
-      }
+      const setText = (selector: string, value: string): void => {
+        const el = swapDialog.querySelector<HTMLElement>(selector);
+        if (el) {
+          el.textContent = value;
+        }
+      };
 
-      const partnerLabelEl = swapDialog.querySelector<HTMLElement>('[data-swap-partner-label]');
-      if (partnerLabelEl) {
-        partnerLabelEl.textContent = `${colleague.staffName}, ${colleague.dateLabel}`;
-      }
+      setText('[data-swap-own-date]', own.dateLabel);
+      setText('[data-swap-own-time]', formatShiftBlocksText(own));
+      setText('[data-swap-own-duration]', `Netto: ${formatDurationHours(ownNet)}`);
+
+      setText('[data-swap-partner-heading]', `Dienst von ${colleague.staffName}`);
+      setText('[data-swap-partner-date]', colleague.dateLabel);
+      setText('[data-swap-partner-time]', formatShiftBlocksText(colleague));
+      setText('[data-swap-partner-duration]', `Netto: ${formatDurationHours(colleagueNet)}`);
+
+      setText('[data-swap-own-label]', own.dateLabel);
+      setText('[data-swap-partner-label]', `${colleague.staffName} am ${colleague.dateLabel}`);
 
       const setField = (name: string, value: string): void => {
         const el = swapDialog.querySelector<HTMLInputElement>(`[data-swap-field="${name}"]`);
+        if (el) {
+          el.value = value;
+        }
+      };
+
+      const setProposed = (name: string, value: string): void => {
+        const el = swapDialog.querySelector<HTMLInputElement>(`[data-swap-proposed="${name}"]`);
         if (el) {
           el.value = value;
         }
@@ -182,6 +282,35 @@ export function initScheduleActions(root: HTMLElement): void {
       setField('initiatorBlock1End', colleague.block1End);
       setField('partnerBlock1Start', own.block1Start);
       setField('partnerBlock1End', own.block1End);
+
+      if (deltaMinutes > 0) {
+        if (unequalPanel) {
+          unequalPanel.hidden = false;
+        }
+        if (deltaNoticeEl) {
+          deltaNoticeEl.textContent = `Unterschiedliche Schichtdauer (Differenz: ${formatDurationHours(deltaMinutes)}) - Zeiten koennen optional fuer den Tausch angepasst werden.`;
+        }
+        setProposed('initiatorStart', colleague.block1Start);
+        setProposed('initiatorEnd', colleague.block1End);
+        setProposed('partnerStart', own.block1Start);
+        setProposed('partnerEnd', own.block1End);
+        if (adjustToggle) {
+          adjustToggle.checked = true;
+        }
+      } else {
+        if (unequalPanel) {
+          unequalPanel.hidden = true;
+        }
+        if (adjustToggle) {
+          adjustToggle.checked = false;
+        }
+        setProposed('initiatorStart', '');
+        setProposed('initiatorEnd', '');
+        setProposed('partnerStart', '');
+        setProposed('partnerEnd', '');
+      }
+
+      syncAdjustFieldsVisibility();
 
       if (!swapDialog.open) {
         swapDialog.showModal();

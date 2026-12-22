@@ -628,6 +628,8 @@
                                                             data-block1-end="{{ day.block1.end }}"
                                                             data-block2-start="{{ day.block2 ? (day.block2.start ?? '') : '' }}"
                                                             data-block2-end="{{ day.block2 ? (day.block2.end ?? '') : '' }}"
+                                                            data-net-formatted="{{ day.netFormatted ?? '' }}"
+                                                            data-break-minutes="{{ day.totalBreakMinutes ?? '' }}"
                                                             aria-label="Dienst von {{ row.displayName }} am {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }} auswaehlen"
                                                         >
                                                         <span>Auswaehlen</span>
@@ -1454,6 +1456,22 @@
         <dialog id="direct-shift-swap-dialog" class="app-dialog schedule-dialog" aria-labelledby="direct-swap-title">
             <h2 id="direct-swap-title">Dienst tauschen</h2>
             <p class="text-muted" data-swap-summary></p>
+
+            <div class="swap-comparison-grid" data-swap-comparison>
+                <article class="swap-comparison-card">
+                    <span class="badge badge-muted">Mein Dienst</span>
+                    <strong data-swap-own-date class="tabular-nums"></strong>
+                    <div class="swap-comparison-time tabular-nums" data-swap-own-time></div>
+                    <div class="text-muted tabular-nums" data-swap-own-duration></div>
+                </article>
+                <article class="swap-comparison-card">
+                    <span class="badge badge-info" data-swap-partner-heading>Dienst von Kollegin/Kollege</span>
+                    <strong data-swap-partner-date class="tabular-nums"></strong>
+                    <div class="swap-comparison-time tabular-nums" data-swap-partner-time></div>
+                    <div class="text-muted tabular-nums" data-swap-partner-duration></div>
+                </article>
+            </div>
+
             <form method="post" action="{{ path('app_schedule_changes_submit', {facilityId: schedule.facilityId}) }}" class="form-stack" data-direct-swap-form>
                 <input type="hidden" name="_token" value="{{ csrf_token(shiftChangeCsrfTokenId) }}">
                 <input type="hidden" name="type" value="shift_swap">
@@ -1462,34 +1480,49 @@
                 <input type="hidden" name="partner_staff_id" data-swap-field="partnerStaffId" value="">
                 <input type="hidden" name="work_date" data-swap-field="workDate" value="">
                 <input type="hidden" name="partner_work_date" data-swap-field="partnerWorkDate" value="">
+                <input type="hidden" name="initiator_block1_start" data-swap-field="initiatorBlock1Start" value="">
+                <input type="hidden" name="initiator_block1_end" data-swap-field="initiatorBlock1End" value="">
+                <input type="hidden" name="partner_block1_start" data-swap-field="partnerBlock1Start" value="">
+                <input type="hidden" name="partner_block1_end" data-swap-field="partnerBlock1End" value="">
 
-                <fieldset class="automation-fieldset">
-                    <legend>Ihre neue Dienstzeit (<span data-swap-own-label></span>)</legend>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="direct-swap-init-start">Von (HH:MM)</label>
-                            <input id="direct-swap-init-start" name="initiator_block1_start" type="text" inputmode="numeric" maxlength="5" required data-swap-field="initiatorBlock1Start">
-                        </div>
-                        <div class="form-field">
-                            <label for="direct-swap-init-end">Bis (HH:MM)</label>
-                            <input id="direct-swap-init-end" name="initiator_block1_end" type="text" inputmode="numeric" maxlength="5" required data-swap-field="initiatorBlock1End">
-                        </div>
-                    </div>
-                </fieldset>
+                <div class="swap-unequal-panel" data-swap-unequal-panel hidden>
+                    <div class="banner banner-warning swap-delta-banner" role="status" data-swap-delta-notice></div>
 
-                <fieldset class="automation-fieldset">
-                    <legend>Neue Dienstzeit fuer <span data-swap-partner-label></span></legend>
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="direct-swap-partner-start">Von (HH:MM)</label>
-                            <input id="direct-swap-partner-start" name="partner_block1_start" type="text" inputmode="numeric" maxlength="5" required data-swap-field="partnerBlock1Start">
-                        </div>
-                        <div class="form-field">
-                            <label for="direct-swap-partner-end">Bis (HH:MM)</label>
-                            <input id="direct-swap-partner-end" name="partner_block1_end" type="text" inputmode="numeric" maxlength="5" required data-swap-field="partnerBlock1End">
-                        </div>
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="adjust_times_enabled" value="1" data-swap-adjust-toggle>
+                        <span>Zeiten beim Tausch optional anpassen</span>
+                    </label>
+
+                    <div class="swap-adjust-fields" data-swap-adjust-fields hidden>
+                        <fieldset class="automation-fieldset">
+                            <legend>Meine gewuenschte Arbeitszeit (<span data-swap-own-label></span>)</legend>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="direct-swap-proposed-init-start">Von</label>
+                                    <input id="direct-swap-proposed-init-start" name="proposed_initiator_start_time" type="time" data-swap-proposed="initiatorStart">
+                                </div>
+                                <div class="form-field">
+                                    <label for="direct-swap-proposed-init-end">Bis</label>
+                                    <input id="direct-swap-proposed-init-end" name="proposed_initiator_end_time" type="time" data-swap-proposed="initiatorEnd">
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="automation-fieldset">
+                            <legend>Vorgeschlagene Arbeitszeit fuer <span data-swap-partner-label></span></legend>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label for="direct-swap-proposed-partner-start">Von</label>
+                                    <input id="direct-swap-proposed-partner-start" name="proposed_partner_start_time" type="time" data-swap-proposed="partnerStart">
+                                </div>
+                                <div class="form-field">
+                                    <label for="direct-swap-proposed-partner-end">Bis</label>
+                                    <input id="direct-swap-proposed-partner-end" name="proposed_partner_end_time" type="time" data-swap-proposed="partnerEnd">
+                                </div>
+                            </div>
+                        </fieldset>
                     </div>
-                </fieldset>
+                </div>
 
                 <div class="form-field">
                     <label for="direct-swap-reason">Grund / Nachricht (optional)</label>
@@ -1497,8 +1530,8 @@
                 </div>
 
                 <div class="form-actions">
-                    <button type="submit" class="btn btn-primary">Tauschanfrage senden</button>
-                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    <button type="submit" class="btn btn-primary touch-action">Tauschanfrage senden</button>
+                    <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Abbrechen</button>
                 </div>
             </form>
         </dialog>

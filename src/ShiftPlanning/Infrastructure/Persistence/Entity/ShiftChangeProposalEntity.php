@@ -105,6 +105,27 @@ class ShiftChangeProposalEntity
     #[EncryptedField]
     private ?string $coverageWarningSummary;
 
+    #[ORM\Column(name: 'proposed_initiator_start_time', type: Types::STRING, length: 5, nullable: true)]
+    private ?string $proposedInitiatorStartTime = null;
+
+    #[ORM\Column(name: 'proposed_initiator_end_time', type: Types::STRING, length: 5, nullable: true)]
+    private ?string $proposedInitiatorEndTime = null;
+
+    #[ORM\Column(name: 'proposed_partner_start_time', type: Types::STRING, length: 5, nullable: true)]
+    private ?string $proposedPartnerStartTime = null;
+
+    #[ORM\Column(name: 'proposed_partner_end_time', type: Types::STRING, length: 5, nullable: true)]
+    private ?string $proposedPartnerEndTime = null;
+
+    #[ORM\Column(name: 'time_adjustment_requested', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $timeAdjustmentRequested = false;
+
+    #[ORM\Column(name: 'initiator_original_duration_minutes', type: Types::INTEGER, nullable: true)]
+    private ?int $initiatorOriginalDurationMinutes = null;
+
+    #[ORM\Column(name: 'partner_original_duration_minutes', type: Types::INTEGER, nullable: true)]
+    private ?int $partnerOriginalDurationMinutes = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -127,6 +148,13 @@ class ShiftChangeProposalEntity
         ?string $coverageWarningSummary,
         \DateTimeImmutable $createdAt,
         ?\DateTimeImmutable $partnerWorkDate = null,
+        ?string $proposedInitiatorStartTime = null,
+        ?string $proposedInitiatorEndTime = null,
+        ?string $proposedPartnerStartTime = null,
+        ?string $proposedPartnerEndTime = null,
+        bool $timeAdjustmentRequested = false,
+        ?int $initiatorOriginalDurationMinutes = null,
+        ?int $partnerOriginalDurationMinutes = null,
     ) {
         $this->id = $id;
         $this->facilityId = $facilityId->toString();
@@ -149,6 +177,13 @@ class ShiftChangeProposalEntity
         $this->initiatorAcceptedAt = $createdAt;
         $trimmedWarning = $coverageWarningSummary !== null ? trim($coverageWarningSummary) : '';
         $this->coverageWarningSummary = $trimmedWarning !== '' ? $trimmedWarning : null;
+        $this->proposedInitiatorStartTime = $proposedInitiatorStartTime !== null && trim($proposedInitiatorStartTime) !== '' ? trim($proposedInitiatorStartTime) : null;
+        $this->proposedInitiatorEndTime = $proposedInitiatorEndTime !== null && trim($proposedInitiatorEndTime) !== '' ? trim($proposedInitiatorEndTime) : null;
+        $this->proposedPartnerStartTime = $proposedPartnerStartTime !== null && trim($proposedPartnerStartTime) !== '' ? trim($proposedPartnerStartTime) : null;
+        $this->proposedPartnerEndTime = $proposedPartnerEndTime !== null && trim($proposedPartnerEndTime) !== '' ? trim($proposedPartnerEndTime) : null;
+        $this->timeAdjustmentRequested = $timeAdjustmentRequested;
+        $this->initiatorOriginalDurationMinutes = $initiatorOriginalDurationMinutes;
+        $this->partnerOriginalDurationMinutes = $partnerOriginalDurationMinutes;
         $this->createdAt = $createdAt;
     }
 
@@ -370,6 +405,50 @@ class ShiftChangeProposalEntity
     public function getCoverageWarningSummary(): ?string
     {
         return $this->coverageWarningSummary;
+    }
+
+    public function getProposedInitiatorStartTime(): ?string
+    {
+        return $this->proposedInitiatorStartTime;
+    }
+
+    public function getProposedInitiatorEndTime(): ?string
+    {
+        return $this->proposedInitiatorEndTime;
+    }
+
+    public function getProposedPartnerStartTime(): ?string
+    {
+        return $this->proposedPartnerStartTime;
+    }
+
+    public function getProposedPartnerEndTime(): ?string
+    {
+        return $this->proposedPartnerEndTime;
+    }
+
+    public function hasTimeAdjustmentRequested(): bool
+    {
+        return $this->timeAdjustmentRequested;
+    }
+
+    public function getInitiatorOriginalDurationMinutes(): ?int
+    {
+        return $this->initiatorOriginalDurationMinutes;
+    }
+
+    public function getPartnerOriginalDurationMinutes(): ?int
+    {
+        return $this->partnerOriginalDurationMinutes;
+    }
+
+    public function getDurationDeltaMinutes(): ?int
+    {
+        if ($this->initiatorOriginalDurationMinutes === null || $this->partnerOriginalDurationMinutes === null) {
+            return null;
+        }
+
+        return abs($this->initiatorOriginalDurationMinutes - $this->partnerOriginalDurationMinutes);
     }
 
     public function getCreatedAt(): \DateTimeImmutable

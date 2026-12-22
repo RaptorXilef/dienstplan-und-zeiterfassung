@@ -414,174 +414,73 @@
             {% endif %}
         </section>
 
-        <div class="ar-two-col">
-            <section class="card" id="time-correction-form" aria-labelledby="ar-submit-correction-title">
-                <h2 id="ar-submit-correction-title">Arbeitszeitkorrektur beantragen (Stempeluhr)</h2>
-                {% if not hub.timeTrackingEnabled %}
+        {% if hub.timeTrackingEnabled %}
+            <section class="card" id="remote-work-request-form" aria-labelledby="ar-remote-work-title">
+                <div class="card-header">
+                    <h2 id="ar-remote-work-title">Homeoffice / Telearbeit (Freischaltung fuer Stempeluhr)</h2>
+                    {% if hub.ownRemoteWorkAllowed %}
+                        <span class="badge badge-special">Freigeschaltet</span>
+                    {% elseif hub.hasPendingOwnRemoteWorkRequest %}
+                        <span class="badge badge-warning">Homeoffice-Freischaltung beantragt (wartet auf Leitung)</span>
+                    {% else %}
+                        <span class="badge badge-muted">Nicht freigeschaltet</span>
+                    {% endif %}
+                </div>
+
+                {% if hub.ownRemoteWorkAllowed %}
                     <p class="text-muted">
-                        Die Live-Stempeluhr ist fuer diese Einrichtung aktuell nicht aktiviert.
+                        Homeoffice / Telearbeit ist fuer Ihr Mitarbeiterprofil freigeschaltet. Sie koennen vor jedem Arbeitsblock an der persoenlichen Stempeluhr zwischen "Vor Ort" und "Homeoffice / Telearbeit" waehlen und unter <a href="{{ path('identity_security_index') }}">Konto &amp; Sicherheit</a> Ihren Standard-Arbeitsort festlegen.
+                    </p>
+                {% elseif hub.hasPendingOwnRemoteWorkRequest %}
+                    <p class="text-muted">
+                        Ihr Antrag auf Freischaltung fuer Homeoffice / Telearbeit liegt der Einrichtungsleitung vor. Sie werden nach der Entscheidung automatisch benachrichtigt.
                     </p>
                 {% else %}
                     <p class="text-muted">
-                        Ein- oder Auschecken vergessen? Beantragen Sie hier die korrigierten Arbeitszeiten zur 1-Klick-Freigabe durch die Leitung.
+                        Fuer das Stempeln von Homeoffice- / Telearbeit-Bloecken ist eine einmalige Freischaltung durch die Einrichtungsleitung erforderlich.
                     </p>
                     <form
                         method="post"
-                        action="{{ path('app_absence_requests_time_correction_submit', {facilityId: hub.facilityId}) }}"
+                        action="{{ path('app_absence_requests_remote_work_submit', {facilityId: hub.facilityId}) }}"
                         class="form-stack"
                     >
-                        <input type="hidden" name="_token" value="{{ csrf_token('time_correction_submit_' ~ hub.facilityId) }}">
-
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="tc-work-date">Arbeitstag</label>
-                                <input id="tc-work-date" name="work_date" type="date" required value="{{ prefillDate ?? hub.todayIso }}">
-                            </div>
-                            <div class="form-field">
-                                <label for="tc-break-minutes">Pause (Minuten)</label>
-                                <input id="tc-break-minutes" name="proposed_break_minutes" type="number" min="0" max="240" required value="30">
-                            </div>
-                        </div>
-
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="tc-start-time">Beginn (HH:MM)</label>
-                                <input id="tc-start-time" name="proposed_start_time" type="text" inputmode="numeric" maxlength="5" required placeholder="08:00">
-                            </div>
-                            <div class="form-field">
-                                <label for="tc-end-time">Ende (HH:MM)</label>
-                                <input id="tc-end-time" name="proposed_end_time" type="text" inputmode="numeric" maxlength="5" required placeholder="16:30">
-                            </div>
-                        </div>
-
+                        <input type="hidden" name="_token" value="{{ csrf_token('remote_work_submit_' ~ hub.facilityId) }}">
                         <div class="form-field">
-                            <label for="tc-reason">Begruendung (erforderlich, mind. 5 Zeichen)</label>
-                            <textarea id="tc-reason" name="reason" rows="2" required minlength="5" placeholder="z. B. Auschecken nach Spaetdienst vergessen"></textarea>
+                            <label for="rw-reason">Hinweis / Begruendung fuer die Leitung (optional)</label>
+                            <textarea id="rw-reason" name="reason" rows="2" maxlength="500" placeholder="z. B. Vor- und Nachbereitung / Konzeptionsarbeit im Homeoffice"></textarea>
                         </div>
-
                         <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">Zeitkorrektur beantragen</button>
+                            <button type="submit" class="btn btn-primary">Homeoffice / Telearbeit beantragen</button>
                         </div>
                     </form>
                 {% endif %}
-            </section>
 
-            {% if hub.timeTrackingEnabled %}
-                <section class="card" id="remote-work-request-form" aria-labelledby="ar-remote-work-title">
-                    <div class="card-header">
-                        <h2 id="ar-remote-work-title">Homeoffice / Telearbeit (Freischaltung fuer Stempeluhr)</h2>
-                        {% if hub.ownRemoteWorkAllowed %}
-                            <span class="badge badge-special">Freigeschaltet</span>
-                        {% elseif hub.hasPendingOwnRemoteWorkRequest %}
-                            <span class="badge badge-warning">Homeoffice-Freischaltung beantragt (wartet auf Leitung)</span>
-                        {% else %}
-                            <span class="badge badge-muted">Nicht freigeschaltet</span>
-                        {% endif %}
-                    </div>
-
-                    {% if hub.ownRemoteWorkAllowed %}
-                        <p class="text-muted">
-                            Homeoffice / Telearbeit ist fuer Ihr Mitarbeiterprofil freigeschaltet. Sie koennen vor jedem Arbeitsblock an der persoenlichen Stempeluhr zwischen "Vor Ort" und "Homeoffice / Telearbeit" waehlen und unter <a href="{{ path('identity_security_index') }}">Konto &amp; Sicherheit</a> Ihren Standard-Arbeitsort festlegen.
-                        </p>
-                    {% elseif hub.hasPendingOwnRemoteWorkRequest %}
-                        <p class="text-muted">
-                            Ihr Antrag auf Freischaltung fuer Homeoffice / Telearbeit liegt der Einrichtungsleitung vor. Sie werden nach der Entscheidung automatisch benachrichtigt.
-                        </p>
-                    {% else %}
-                        <p class="text-muted">
-                            Fuer das Stempeln von Homeoffice- / Telearbeit-Bloecken ist eine einmalige Freischaltung durch die Einrichtungsleitung erforderlich.
-                        </p>
-                        <form
-                            method="post"
-                            action="{{ path('app_absence_requests_remote_work_submit', {facilityId: hub.facilityId}) }}"
-                            class="form-stack"
-                        >
-                            <input type="hidden" name="_token" value="{{ csrf_token('remote_work_submit_' ~ hub.facilityId) }}">
-                            <div class="form-field">
-                                <label for="rw-reason">Hinweis / Begruendung fuer die Leitung (optional)</label>
-                                <textarea id="rw-reason" name="reason" rows="2" maxlength="500" placeholder="z. B. Vor- und Nachbereitung / Konzeptionsarbeit im Homeoffice"></textarea>
-                            </div>
-                            <div class="form-actions">
-                                <button type="submit" class="btn btn-primary">Homeoffice / Telearbeit beantragen</button>
-                            </div>
-                        </form>
-                    {% endif %}
-
-                    {% if hub.ownRemoteWorkRequests is not empty %}
-                        <div class="table-wrap">
-                            <table class="data-table responsive-table">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Eingereicht</th>
-                                        <th scope="col">Hinweis</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col">Rueckmeldung</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {% for rw in hub.ownRemoteWorkRequests %}
-                                        <tr>
-                                            <td data-label="Eingereicht" class="tabular-nums">{{ rw.createdAtLabel }}</td>
-                                            <td data-label="Hinweis">{{ rw.reason ?? '-' }}</td>
-                                            <td data-label="Status">
-                                                {% set rwClass = rw.status.value == 'approved' ? 'badge-success-soft' : (rw.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
-                                                <span class="badge {{ rwClass }}">{{ rw.status.label }}</span>
-                                            </td>
-                                            <td data-label="Rueckmeldung">
-                                                {% if rw.decisionReason %}
-                                                    <div>{{ rw.decisionReason }}</div>
-                                                {% endif %}
-                                                {% if rw.decidedByDisplayName %}
-                                                    <div class="text-muted">{{ rw.decidedByDisplayName }}{% if rw.decidedAtLabel %} am {{ rw.decidedAtLabel }}{% endif %}</div>
-                                                {% else %}
-                                                    <span class="text-muted">-</span>
-                                                {% endif %}
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </div>
-                    {% endif %}
-                </section>
-            {% endif %}
-        </div>
-
-        {% if hub.timeTrackingEnabled %}
-            <section class="card" aria-labelledby="ar-own-tc-title">
-                <h2 id="ar-own-tc-title">Meine Arbeitszeitkorrektur-Antraege</h2>
-                {% if hub.ownTimeCorrectionRequests is empty %}
-                    <p class="text-muted">Keine Arbeitszeitkorrektur-Antraege vorhanden.</p>
-                {% else %}
+                {% if hub.ownRemoteWorkRequests is not empty %}
                     <div class="table-wrap">
                         <table class="data-table responsive-table">
                             <thead>
                                 <tr>
-                                    <th scope="col">Datum</th>
-                                    <th scope="col">Beantragte Zeit</th>
-                                    <th scope="col">Pause</th>
-                                    <th scope="col">Begruendung</th>
+                                    <th scope="col">Eingereicht</th>
+                                    <th scope="col">Hinweis</th>
                                     <th scope="col">Status</th>
                                     <th scope="col">Rueckmeldung</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for tc in hub.ownTimeCorrectionRequests %}
+                                {% for rw in hub.ownRemoteWorkRequests %}
                                     <tr>
-                                        <td data-label="Datum" class="tabular-nums">{{ tc.workDateLabel }}</td>
-                                        <td data-label="Beantragte Zeit" class="tabular-nums"><strong>{{ tc.proposedTimeRange }}</strong></td>
-                                        <td data-label="Pause" class="tabular-nums">{{ tc.proposedBreakMinutes }} min</td>
-                                        <td data-label="Begruendung">{{ tc.reason }}</td>
+                                        <td data-label="Eingereicht" class="tabular-nums">{{ rw.createdAtLabel }}</td>
+                                        <td data-label="Hinweis">{{ rw.reason ?? '-' }}</td>
                                         <td data-label="Status">
-                                            {% set tcClass = tc.status.value == 'approved' ? 'badge-success-soft' : (tc.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
-                                            <span class="badge {{ tcClass }}">{{ tc.status.label }}</span>
+                                            {% set rwClass = rw.status.value == 'approved' ? 'badge-success-soft' : (rw.status.value == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
+                                            <span class="badge {{ rwClass }}">{{ rw.status.label }}</span>
                                         </td>
                                         <td data-label="Rueckmeldung">
-                                            {% if tc.decisionReason %}
-                                                <div>{{ tc.decisionReason }}</div>
+                                            {% if rw.decisionReason %}
+                                                <div>{{ rw.decisionReason }}</div>
                                             {% endif %}
-                                            {% if tc.decidedByDisplayName %}
-                                                <div class="text-muted">{{ tc.decidedByDisplayName }}</div>
+                                            {% if rw.decidedByDisplayName %}
+                                                <div class="text-muted">{{ rw.decidedByDisplayName }}{% if rw.decidedAtLabel %} am {{ rw.decidedAtLabel }}{% endif %}</div>
                                             {% else %}
                                                 <span class="text-muted">-</span>
                                             {% endif %}

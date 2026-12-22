@@ -37,6 +37,14 @@ final readonly class ShiftChangeProposalView
         public bool $canCancel,
         public ?string $partnerWorkDateIso = null,
         public ?string $partnerWorkDateFormatted = null,
+        public bool $timeAdjustmentRequested = false,
+        public ?string $proposedInitiatorStartTime = null,
+        public ?string $proposedInitiatorEndTime = null,
+        public ?string $proposedPartnerStartTime = null,
+        public ?string $proposedPartnerEndTime = null,
+        public ?int $initiatorOriginalDurationMinutes = null,
+        public ?int $partnerOriginalDurationMinutes = null,
+        public ?int $durationDeltaMinutes = null,
     ) {
     }
 }

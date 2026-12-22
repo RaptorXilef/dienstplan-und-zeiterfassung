@@ -25,5 +25,16 @@ interface NotificationRepositoryInterface
 
     public function countUnreadForUser(UserId $recipientUserId): int;
 
+    public function countReadForUser(UserId $recipientUserId): int;
+
     public function markAllReadForUser(UserId $recipientUserId, \DateTimeImmutable $now): int;
+
+    public function deleteOneForUser(string $id, UserId $recipientUserId): bool;
+
+    /**
+     * @param list<string> $ids
+     */
+    public function deleteManyForUser(array $ids, UserId $recipientUserId): int;
+
+    public function deleteAllReadForUser(UserId $recipientUserId): int;
 }

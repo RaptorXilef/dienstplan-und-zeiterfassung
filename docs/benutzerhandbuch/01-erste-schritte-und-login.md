@@ -103,7 +103,14 @@ In deinem Posteingang (`/notifications`) laufen unter anderem folgende Ereigniss
 - **Offene Vier-Augen-Bestaetigungen** nach nachtraeglicher Korrektur deiner Stempelzeiten.
 - **Veroeffentlichte oder geaenderte Dienstplaene** (z. B. ueber "Fertigstellen & Senden").
 
-Du kannst jede Meldung direkt ueber den enthaltenen Ziel-Link oeffnen, einzeln als gelesen markieren oder ueber **"Alle als gelesen markieren"** den gesamten Posteingang abhaken.
+Du kannst jede Meldung direkt ueber den enthaltenen Ziel-Link oeffnen, einzeln als gelesen markieren oder ueber **"Alle als gelesen markieren"** alle offenen Meldungen abhaken:
+
+- **Gelesene Meldungen bleiben sichtbar:** Standardmaessig zeigt `/notifications` den Reiter **"Alle"** (ungelesene und gelesene Meldungen gemeinsam, neueste zuerst). Nach dem Klick auf **"Als gelesen markieren"** verschwindet eine Meldung **nicht** mehr aus dem Posteingang, sondern bleibt als ruhig dargestellte Karte mit dem Hinweis **`Gelesen am ...`** sichtbar, waehrend der Zaehler an der **Glocke in der Topbar** weiterhin ausschliesslich **ungelesene** Meldungen zaehlt. Ueber den Reiter **"Ungelesen"** laesst sich die Liste jederzeit auf noch nicht gelesene Eintraege filtern.
+- **Gezieltes Loeschen (Einzeln, Mehrfachauswahl & Alle gelesenen):**
+  - **Einzel-Loeschung:** Jede Karte besitzt einen eigenen **"Loeschen"**-Button (`POST /notifications/{id}/delete`).
+  - **Mehrfachauswahl:** Ueber das Auswahlkaestchen je Meldung sowie **"Alle auswaehlen"** in der Aktionsleiste ueber der Liste lassen sich beliebige Meldungen markieren und per **"Ausgewaehlte loeschen (N)"** (`POST /notifications/delete-selected`) gebuendelt entfernen.
+  - **Alle gelesenen loeschen:** Sobald mindestens eine gelesene Meldung vorhanden ist, oeffnet **"Alle gelesenen loeschen (N)"** einen barrierefreien Bestaetigungsdialog (`#notifications-delete-read-dialog`, `POST /notifications/delete-read`), der saemtliche gelesenen Meldungen entfernt und alle ungelesenen Eintraege unberuehrt laesst.
+  - **Datenschutz & Isolation:** Jede Loeschaktion ist strikt auf dein eigenes Benutzerkonto begrenzt und im Kiosk-PIN-Modus vollstaendig gesperrt (`403`).
 
 ---
 

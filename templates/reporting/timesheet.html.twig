@@ -258,7 +258,7 @@
                                                 <div class="report-subvalue">
                                                     <span class="badge badge-warning">Nicht ausgestempelt</span>
                                                     {% if timesheet.isOwnTimesheet %}
-                                                        <a class="report-link no-print" href="{{ path('app_absence_requests_hub', {facilityId: timesheet.facilityId, tab: 'requests', date: day.isoDate, _fragment: 'time-correction-form'}) }}">Korrektur beantragen</a>
+                                                        <a class="report-link no-print" href="{{ path('app_schedule_changes', {facilityId: timesheet.facilityId, date: day.isoDate, _fragment: 'time-correction-form'}) }}">Korrektur beantragen</a>
                                                     {% elseif timesheet.canEditRemarks %}
                                                         <a class="report-link no-print" href="{{ path('app_time_tracking_overview', {facilityId: timesheet.facilityId, month: '%04d-%02d'|format(timesheet.year, timesheet.month)}) }}">Korrigieren</a>
                                                     {% endif %}
@@ -266,7 +266,7 @@
                                             {% elseif day.isUnpunchedPastWorkday %}
                                                 <div class="report-subvalue no-print">
                                                     {% if timesheet.isOwnTimesheet %}
-                                                        <a class="report-link" href="{{ path('app_absence_requests_hub', {facilityId: timesheet.facilityId, tab: 'requests', date: day.isoDate, _fragment: 'time-correction-form'}) }}">Korrektur beantragen</a>
+                                                        <a class="report-link" href="{{ path('app_schedule_changes', {facilityId: timesheet.facilityId, date: day.isoDate, _fragment: 'time-correction-form'}) }}">Korrektur beantragen</a>
                                                     {% elseif timesheet.canEditRemarks %}
                                                         <a class="report-link" href="{{ path('app_time_tracking_overview', {facilityId: timesheet.facilityId, month: '%04d-%02d'|format(timesheet.year, timesheet.month)}) }}">Korrigieren</a>
                                                     {% endif %}

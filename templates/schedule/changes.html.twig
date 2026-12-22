@@ -1,13 +1,13 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Tausch &amp; Vertretung: {{ hub.facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block title %}Tausch &amp; Zeit anpassen: {{ hub.facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
     {% set facilityId = hub.facility.id.toString %}
 
     <section class="page-header">
         <div>
-            <h1>Diensttausch, Krankheitsvertretung &amp; Schichtverlaengerung</h1>
+            <h1>Diensttausch, Zeit anpassen &amp; Arbeitszeitkorrektur</h1>
             <p class="text-muted">{{ hub.facility.name }} - Planungsjahr {{ hub.facility.planningYear }}</p>
         </div>
         {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
@@ -16,6 +16,241 @@
             </div>
         {% endif %}
     </section>
+
+    {# ----------------------------------------------------------------- #}
+    {# 0. Arbeitszeitkorrektur (Stempeluhr) - auch ohne geladenen Plan   #}
+    {# ----------------------------------------------------------------- #}
+    {% if timeCorrectionOverview.timeTrackingEnabled and timeCorrectionOverview.canDecideAny and timeCorrectionOverview.pendingForManagement is not empty %}
+        <section class="card" id="management-time-corrections" aria-labelledby="tc-mgmt-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="tc-mgmt-title">Offene Arbeitszeitkorrektur-Antraege ({{ timeCorrectionOverview.pendingForManagement|length }})</h2>
+                    <p class="text-muted">Eingereichte Korrekturwuensche zur Stempeluhr fuer schnelle 1-Klick-Freigabe.</p>
+                </div>
+                <span class="badge badge-warning">{{ timeCorrectionOverview.pendingForManagement|length }} offen</span>
+            </div>
+            <div class="change-proposal-list">
+                {% for tc in timeCorrectionOverview.pendingForManagement %}
+                    <article class="change-proposal-card">
+                        <div class="card-header">
+                            <div>
+                                <strong>{{ tc.staffDisplayName }}</strong>
+                                {% if tc.areaName %}
+                                    <span class="badge">{{ tc.areaName }}</span>
+                                {% endif %}
+                                <span class="badge badge-muted">Arbeitszeitkorrektur</span>
+                            </div>
+                            <span class="text-muted tabular-nums">Eingereicht am {{ tc.createdAtLabel }}</span>
+                        </div>
+                        <p>
+                            <strong>Tag:</strong> <span class="tabular-nums">{{ tc.workDateLabel }}</span> |
+                            <strong>Beantragt:</strong> <strong class="tabular-nums">{{ tc.proposedTimeRange }}</strong>
+                            (Pause: <span class="tabular-nums">{{ tc.proposedBreakMinutes }} min</span>)
+                        </p>
+                        <p class="text-muted"><strong>Begruendung:</strong> {{ tc.reason }}</p>
+                        <div class="inline-form">
+                            <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}">
+                                <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
+                                <input type="hidden" name="decision" value="approve">
+                                <input type="hidden" name="return_to" value="schedule_changes">
+                                <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
+                            </form>
+                            <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-tc-{{ tc.id }}">Ablehnen</button>
+                        </div>
+                        <dialog id="reject-tc-{{ tc.id }}" class="app-dialog" aria-labelledby="reject-tc-title-{{ tc.id }}">
+                            <h3 id="reject-tc-title-{{ tc.id }}">Arbeitszeitkorrektur ablehnen</h3>
+                            <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}" class="form-stack">
+                                <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
+                                <input type="hidden" name="decision" value="reject">
+                                <input type="hidden" name="return_to" value="schedule_changes">
+                                <div class="form-field">
+                                    <label for="reject-tc-reason-{{ tc.id }}">Begruendung (optional)</label>
+                                    <input id="reject-tc-reason-{{ tc.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Bitte reale Pausenzeit pruefen">
+                                </div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-danger">Ablehnen</button>
+                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                </div>
+                            </form>
+                        </dialog>
+                    </article>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+
+    {% if timeCorrectionOverview.timeTrackingEnabled and timeCorrectionOverview.canSubmitOwn %}
+        <section class="card" id="time-correction-form" aria-labelledby="tc-submit-title">
+            <div class="card-header">
+                <div>
+                    <h2 id="tc-submit-title">Arbeitszeitkorrektur beantragen (Stempeluhr)</h2>
+                    <p class="text-muted">
+                        Ein- oder Auschecken vergessen oder Pause falsch gestempelt? Waehlen Sie den Arbeitstag, pruefen Sie Ihre aktuellen Stempelzeiten und reichen Sie die Korrektur direkt ein.
+                    </p>
+                </div>
+            </div>
+
+            <form
+                method="post"
+                action="{{ path('app_absence_requests_time_correction_submit', {facilityId: facilityId}) }}"
+                class="form-stack"
+                data-time-correction-form
+                data-preview-url="{{ path('app_schedule_changes_time_correction_day_preview', {facilityId: facilityId}) }}"
+            >
+                <input type="hidden" name="_token" value="{{ csrf_token('time_correction_submit_' ~ facilityId) }}">
+                <input type="hidden" name="return_to" value="schedule_changes">
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="tc-work-date">Arbeitstag</label>
+                        <input id="tc-work-date" name="work_date" type="date" required value="{{ prefillDate }}">
+                    </div>
+                    <div class="form-field">
+                        <label for="tc-break-minutes">Pause (Minuten)</label>
+                        <input
+                            id="tc-break-minutes"
+                            name="proposed_break_minutes"
+                            type="number"
+                            min="0"
+                            max="240"
+                            required
+                            value="{{ initialDayPreview and initialDayPreview.hasStampedData ? initialDayPreview.suggestedBreakMinutes : 30 }}"
+                        >
+                    </div>
+                </div>
+
+                <div
+                    class="tc-day-preview tc-day-preview--{{ initialDayPreview ? initialDayPreview.status : 'no_record' }}"
+                    data-tc-preview-box
+                    role="status"
+                    aria-live="polite"
+                >
+                    <div class="tc-day-preview-head">
+                        <div class="tc-day-preview-title">
+                            {% set previewBadgeClass = initialDayPreview and initialDayPreview.status == 'open_punch' ? 'badge-warning' : (initialDayPreview and initialDayPreview.status == 'checked_out' ? 'badge-success-soft' : 'badge-muted') %}
+                            <span class="badge {{ previewBadgeClass }}" data-tc-preview-badge>
+                                {{ initialDayPreview ? initialDayPreview.statusLabel : 'Keine Stempelung erfasst' }}
+                            </span>
+                            <strong data-tc-preview-summary class="tabular-nums">
+                                {{ initialDayPreview ? initialDayPreview.summaryText : 'Waehlen Sie einen Arbeitstag aus.' }}
+                            </strong>
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-secondary touch-action"
+                            data-tc-apply-btn
+                            data-suggested-start="{{ initialDayPreview ? (initialDayPreview.suggestedStart ?? '') : '' }}"
+                            data-suggested-end="{{ initialDayPreview ? (initialDayPreview.suggestedEnd ?? '') : '' }}"
+                            data-suggested-break="{{ initialDayPreview ? initialDayPreview.suggestedBreakMinutes : 0 }}"
+                            {% if not initialDayPreview or not initialDayPreview.suggestedStart %}hidden{% endif %}
+                        >
+                            Aktuelle Zeiten uebernehmen
+                        </button>
+                    </div>
+
+                    <div class="tc-preview-details" data-tc-preview-details>
+                        {% if initialDayPreview %}
+                            {% if initialDayPreview.workBlocks is not empty %}
+                                <div class="tc-preview-row">
+                                    <span class="text-muted">Gestempelte Arbeitsbloecke:</span>
+                                    <span class="tc-preview-blocks tabular-nums">
+                                        {% for block in initialDayPreview.workBlocks %}
+                                            <span class="tc-preview-pill">
+                                                {{ block.start }}-{{ block.end ?? 'offen' }}{% if block.isRemote %} [HO]{% endif %}
+                                            </span>
+                                        {% endfor %}
+                                    </span>
+                                </div>
+                            {% endif %}
+                            {% if initialDayPreview.breakIntervals is not empty %}
+                                <div class="tc-preview-row">
+                                    <span class="text-muted">Gestempelte Pausen:</span>
+                                    <span class="tc-preview-blocks tabular-nums">
+                                        {% for b in initialDayPreview.breakIntervals %}
+                                            <span class="tc-preview-pill">{{ b.start }}-{{ b.end ?? 'offen' }} ({{ b.durationMinutes }} min)</span>
+                                        {% endfor %}
+                                        <span class="text-muted">Gesamt: {{ initialDayPreview.rawStampedBreakMinutes }} min</span>
+                                    </span>
+                                </div>
+                            {% endif %}
+                            {% if initialDayPreview.plannedShiftSummary %}
+                                <div class="tc-preview-row">
+                                    <span class="text-muted">Geplanter Dienst (freigegeben):</span>
+                                    <strong class="tabular-nums">{{ initialDayPreview.plannedShiftSummary }}</strong>
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-field">
+                        <label for="tc-start-time">Beginn (HH:MM)</label>
+                        <input id="tc-start-time" name="proposed_start_time" type="text" inputmode="numeric" maxlength="5" required placeholder="08:00">
+                    </div>
+                    <div class="form-field">
+                        <label for="tc-end-time">Ende (HH:MM)</label>
+                        <input id="tc-end-time" name="proposed_end_time" type="text" inputmode="numeric" maxlength="5" required placeholder="16:30">
+                    </div>
+                </div>
+
+                <div class="form-field">
+                    <label for="tc-reason">Begruendung (erforderlich, mind. 5 Zeichen)</label>
+                    <textarea id="tc-reason" name="reason" rows="2" required minlength="5" placeholder="z. B. Auschecken nach Spaetdienst vergessen"></textarea>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary touch-action">Zeitkorrektur beantragen</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="card" id="own-time-corrections" aria-labelledby="tc-own-title">
+            <h2 id="tc-own-title">Meine Arbeitszeitkorrektur-Antraege</h2>
+            {% if timeCorrectionOverview.ownRequests is empty %}
+                <p class="text-muted">Keine Arbeitszeitkorrektur-Antraege vorhanden.</p>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="data-table responsive-table">
+                        <thead>
+                            <tr>
+                                <th scope="col">Datum</th>
+                                <th scope="col">Beantragte Zeit</th>
+                                <th scope="col">Pause</th>
+                                <th scope="col">Begruendung</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Rueckmeldung</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for tc in timeCorrectionOverview.ownRequests %}
+                                <tr>
+                                    <td data-label="Datum" class="tabular-nums">{{ tc.workDateLabel }}</td>
+                                    <td data-label="Beantragte Zeit" class="tabular-nums"><strong>{{ tc.proposedTimeRange }}</strong></td>
+                                    <td data-label="Pause" class="tabular-nums">{{ tc.proposedBreakMinutes }} min</td>
+                                    <td data-label="Begruendung">{{ tc.reason }}</td>
+                                    <td data-label="Status">
+                                        {% set tcClass = tc.statusValue == 'approved' ? 'badge-success-soft' : (tc.statusValue == 'rejected' ? 'badge-danger-soft' : 'badge-warning') %}
+                                        <span class="badge {{ tcClass }}">{{ tc.statusLabel }}</span>
+                                    </td>
+                                    <td data-label="Rueckmeldung">
+                                        {% if tc.decisionReason %}
+                                            <div>{{ tc.decisionReason }}</div>
+                                        {% endif %}
+                                        {% if tc.decidedByDisplayName %}
+                                            <div class="text-muted">{{ tc.decidedByDisplayName }}</div>
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+        </section>
+    {% endif %}
 
     {% if not hub.workspaceLoaded %}
         <section class="card empty-state">
@@ -38,16 +273,27 @@
                     {% for item in hub.incomingForPartner %}
                         <article class="change-proposal-card">
                             <div class="card-header">
-                                <div>
+                                <div class="notification-card-heading">
                                     <strong>{{ item.type.label }} am {{ item.workDateFormatted }}{% if item.partnerWorkDateFormatted and item.partnerWorkDateFormatted != item.workDateFormatted %} / {{ item.partnerWorkDateFormatted }}{% endif %} (KW {{ item.isoWeek }})</strong>
                                     <span class="badge badge-warning">{{ item.status.label }}</span>
+                                    {% if item.timeAdjustmentRequested %}
+                                        <span class="badge badge-info">Zeitanpassung</span>
+                                    {% endif %}
+                                    {% if item.durationDeltaMinutes is not null and item.durationDeltaMinutes > 0 %}
+                                        <span class="badge badge-muted tabular-nums">Diff: {{ '%d:%02d h'|format((item.durationDeltaMinutes // 60), (item.durationDeltaMinutes % 60)) }}</span>
+                                    {% endif %}
                                 </div>
                                 <span class="text-muted">Eingereicht am {{ item.createdAtFormatted }}</span>
                             </div>
-                            <p>
-                                <strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong><br>
-                                <strong>{{ item.partnerName }} (Sie):</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
+                            <p class="tabular-nums">
+                                <strong>{{ item.initiatorName }} ({{ item.workDateFormatted }}):</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong><br>
+                                <strong>{{ item.partnerName }} (Sie, {{ item.partnerWorkDateFormatted ?? item.workDateFormatted }}):</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
                             </p>
+                            {% if item.timeAdjustmentRequested %}
+                                <p class="text-muted">
+                                    Hinweis: Fuer diesen Diensttausch wurden angepasste Schichtzeiten vorgeschlagen.
+                                </p>
+                            {% endif %}
                             {% if item.reason %}
                                 <p class="text-muted">Grund: {{ item.reason }}</p>
                             {% endif %}
@@ -101,18 +347,24 @@
                         {% for item in hub.plannerQueue %}
                             <article class="change-proposal-card">
                                 <div class="card-header">
-                                    <div>
-                                        <strong>{{ item.type.label }} am {{ item.workDateFormatted }} (KW {{ item.isoWeek }})</strong>
+                                    <div class="notification-card-heading">
+                                        <strong>{{ item.type.label }} am {{ item.workDateFormatted }}{% if item.partnerWorkDateFormatted and item.partnerWorkDateFormatted != item.workDateFormatted %} / {{ item.partnerWorkDateFormatted }}{% endif %} (KW {{ item.isoWeek }})</strong>
                                         <span class="badge badge-warning">{{ item.status.label }}</span>
+                                        {% if item.timeAdjustmentRequested %}
+                                            <span class="badge badge-info">Zeitanpassung</span>
+                                        {% endif %}
+                                        {% if item.durationDeltaMinutes is not null and item.durationDeltaMinutes > 0 %}
+                                            <span class="badge badge-muted tabular-nums">Diff: {{ '%d:%02d h'|format((item.durationDeltaMinutes // 60), (item.durationDeltaMinutes % 60)) }}</span>
+                                        {% endif %}
                                     </div>
                                     <span class="text-muted">Eingereicht am {{ item.createdAtFormatted }}</span>
                                 </div>
-                                <p>
-                                    <strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong>
+                                <p class="tabular-nums">
+                                    <strong>{{ item.initiatorName }} ({{ item.workDateFormatted }}):</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong>
                                     {% if item.partnerName %}
                                         <br>
                                         {% if item.type.value == 'shift_swap' %}
-                                            <strong>{{ item.partnerName }}:</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
+                                            <strong>{{ item.partnerName }} ({{ item.partnerWorkDateFormatted ?? item.workDateFormatted }}):</strong> {{ item.partnerOriginalSummary ?? 'Kein Dienst' }} &rarr; <strong>{{ item.partnerProposedSummary }}</strong>
                                         {% else %}
                                             <strong>Vertretene Person:</strong> {{ item.partnerName }} ({{ item.partnerOriginalSummary ?? 'Abwesend' }} - Eintrag bleibt unveraendert)
                                         {% endif %}
@@ -329,13 +581,16 @@
                     {% for item in hub.ownProposals %}
                         <article class="change-proposal-card">
                             <div class="card-header">
-                                <div>
-                                    <strong>{{ item.type.label }} am {{ item.workDateFormatted }} (KW {{ item.isoWeek }})</strong>
+                                <div class="notification-card-heading">
+                                    <strong>{{ item.type.label }} am {{ item.workDateFormatted }}{% if item.partnerWorkDateFormatted and item.partnerWorkDateFormatted != item.workDateFormatted %} / {{ item.partnerWorkDateFormatted }}{% endif %} (KW {{ item.isoWeek }})</strong>
                                     <span class="badge">{{ item.status.label }}</span>
+                                    {% if item.timeAdjustmentRequested %}
+                                        <span class="badge badge-info">Zeitanpassung</span>
+                                    {% endif %}
                                 </div>
                                 <span class="text-muted">{{ item.createdAtFormatted }}</span>
                             </div>
-                            <p>
+                            <p class="tabular-nums">
                                 <strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; <strong>{{ item.initiatorProposedSummary }}</strong>
                                 {% if item.partnerName %}
                                     <br>
@@ -378,9 +633,14 @@
                         <tbody>
                             {% for item in hub.historyProposals %}
                                 <tr>
-                                    <td data-label="Datum">{{ item.workDateFormatted }} (KW {{ item.isoWeek }})</td>
-                                    <td data-label="Typ">{{ item.type.label }}</td>
-                                    <td data-label="Beteiligte &amp; Zeiten">
+                                    <td data-label="Datum">{{ item.workDateFormatted }}{% if item.partnerWorkDateFormatted and item.partnerWorkDateFormatted != item.workDateFormatted %} / {{ item.partnerWorkDateFormatted }}{% endif %} (KW {{ item.isoWeek }})</td>
+                                    <td data-label="Typ">
+                                        {{ item.type.label }}
+                                        {% if item.timeAdjustmentRequested %}
+                                            <span class="badge badge-info">Zeitanpassung</span>
+                                        {% endif %}
+                                    </td>
+                                    <td data-label="Beteiligte &amp; Zeiten" class="tabular-nums">
                                         <div><strong>{{ item.initiatorName }}:</strong> {{ item.initiatorOriginalSummary }} &rarr; {{ item.initiatorProposedSummary }}</div>
                                         {% if item.partnerName %}
                                             {% if item.type.value == 'shift_swap' %}

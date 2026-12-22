@@ -110,7 +110,7 @@
                                     <p class="text-muted">Dieser Arbeitstag kann ohne Ausstempelzeit nicht genau abgerechnet werden. Bitte beantrage eine Zeitkorrektur.</p>
                                 </div>
                                 {% if emp.canSubmitRequests %}
-                                    <a class="btn btn-primary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests', date: punch.workDateIso, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
+                                    <a class="btn btn-primary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, date: punch.workDateIso, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
                                 {% endif %}
                             </div>
                         {% endfor %}
@@ -159,7 +159,11 @@
                                     warten auf Bearbeitung.
                                 </span>
                             </div>
-                            <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Zu meinen Antraegen</a>
+                            {% if emp.pendingAbsenceRequestsCount == 0 and emp.pendingTimeCorrectionRequestsCount > 0 %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, _fragment: 'own-time-corrections'}) }}">Zu Tausch &amp; Zeit anpassen</a>
+                            {% else %}
+                                <a class="btn btn-secondary touch-action" href="{{ path('app_absence_requests_hub', {facilityId: dashboard.facilityId, tab: 'requests'}) }}">Zu meinen Antraegen</a>
+                            {% endif %}
                         </div>
                     {% endif %}
                 </div>

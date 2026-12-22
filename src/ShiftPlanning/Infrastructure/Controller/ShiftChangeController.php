@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Infrastructure\Controller;
 
+use App\Contracts\AbsenceRequests\TimeCorrectionOverviewProviderInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\TimeTracking\TimeTrackingDayPreviewProviderInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
@@ -22,6 +24,7 @@ use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalStatus;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -34,6 +37,8 @@ final class ShiftChangeController extends AbstractController
         private readonly CurrentActorProviderInterface $actorProvider,
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly ShiftChangeProposalService $proposalService,
+        private readonly TimeCorrectionOverviewProviderInterface $timeCorrectionOverviewProvider,
+        private readonly TimeTrackingDayPreviewProviderInterface $dayPreviewProvider,
     ) {
     }
 
@@ -53,9 +58,70 @@ final class ShiftChangeController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
+        $timeCorrectionOverview = $this->timeCorrectionOverviewProvider->loadForActor($parsedFacilityId, $actor);
+        $prefillDate = $this->resolveValidIsoDate($rawDate) ?? $hub->defaultDateIso;
+        $initialDayPreview = null;
+        $linkedStaffId = $actor->getLinkedStaffId();
+
+        if ($timeCorrectionOverview->timeTrackingEnabled && $timeCorrectionOverview->canSubmitOwn && $linkedStaffId !== null) {
+            $initialDayPreview = $this->dayPreviewProvider->getOwnDayPreview(
+                facilityId: $parsedFacilityId,
+                staffId: $linkedStaffId,
+                dateIso: $prefillDate,
+            );
+        }
+
         return $this->render('schedule/changes.html.twig', [
             'hub' => $hub,
+            'timeCorrectionOverview' => $timeCorrectionOverview,
+            'prefillDate' => $prefillDate,
+            'initialDayPreview' => $initialDayPreview,
         ]);
+    }
+
+    #[Route('/facilities/{facilityId}/schedule/changes/time-correction/day-preview', name: 'app_schedule_changes_time_correction_day_preview', methods: ['GET'])]
+    public function timeCorrectionDayPreview(string $facilityId, Request $request): JsonResponse
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+        $this->denyAccessUnlessGranted(Permission::AbsenceRequestSubmitOwn->value, $subject);
+
+        if (!$facility->timeTrackingEnabled) {
+            throw $this->createAccessDeniedException('Die Live-Stempeluhr ist fuer diese Einrichtung derzeit nicht aktiviert.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $linkedStaffId = $actor->getLinkedStaffId();
+        if ($linkedStaffId === null) {
+            throw $this->createAccessDeniedException('Ihrem Benutzerkonto ist kein Mitarbeiterdatensatz zugeordnet.');
+        }
+
+        $dateIso = $this->resolveValidIsoDate(trim($request->query->getString('date')));
+        if ($dateIso === null) {
+            return new JsonResponse(
+                ['error' => 'Ungueltiges Datum (erwartet JJJJ-MM-TT).'],
+                Response::HTTP_BAD_REQUEST,
+                ['Cache-Control' => 'no-store, private'],
+            );
+        }
+
+        $preview = $this->dayPreviewProvider->getOwnDayPreview(
+            facilityId: $parsedFacilityId,
+            staffId: $linkedStaffId,
+            dateIso: $dateIso,
+        );
+
+        return new JsonResponse(
+            $preview->toArray(),
+            Response::HTTP_OK,
+            ['Cache-Control' => 'no-store, private'],
+        );
     }
 
     #[Route('/facilities/{facilityId}/schedule/changes/submit', name: 'app_schedule_changes_submit', methods: ['POST'])]
@@ -97,6 +163,11 @@ final class ShiftChangeController extends AbstractController
                 reason: $request->request->getString('reason') ?: null,
                 applyImmediately: $request->request->getBoolean('apply_immediately', false),
                 partnerWorkDateIso: $rawPartnerWorkDate !== '' ? $rawPartnerWorkDate : null,
+                proposedInitiatorStartTime: $request->request->getString('proposed_initiator_start_time') ?: null,
+                proposedInitiatorEndTime: $request->request->getString('proposed_initiator_end_time') ?: null,
+                proposedPartnerStartTime: $request->request->getString('proposed_partner_start_time') ?: null,
+                proposedPartnerEndTime: $request->request->getString('proposed_partner_end_time') ?: null,
+                adjustTimesEnabled: $request->request->getBoolean('adjust_times_enabled', false),
             ));
 
             if ($proposal->getStatus() === ShiftChangeProposalStatus::Approved) {
@@ -271,5 +342,19 @@ final class ShiftChangeController extends AbstractController
         if (!$this->isCsrfTokenValid($tokenId, $token)) {
             throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
         }
+    }
+
+    private function resolveValidIsoDate(string $rawDate): ?string
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawDate) !== 1) {
+            return null;
+        }
+
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $rawDate, new \DateTimeZone('UTC'));
+        if ($parsed === false || $parsed->format('Y-m-d') !== $rawDate) {
+            return null;
+        }
+
+        return $rawDate;
     }
 }

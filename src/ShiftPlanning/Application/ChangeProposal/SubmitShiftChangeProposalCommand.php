@@ -29,6 +29,11 @@ final readonly class SubmitShiftChangeProposalCommand
         public ?string $reason = null,
         public bool $applyImmediately = false,
         public ?string $partnerWorkDateIso = null,
+        public ?string $proposedInitiatorStartTime = null,
+        public ?string $proposedInitiatorEndTime = null,
+        public ?string $proposedPartnerStartTime = null,
+        public ?string $proposedPartnerEndTime = null,
+        public bool $adjustTimesEnabled = false,
     ) {
     }
 }

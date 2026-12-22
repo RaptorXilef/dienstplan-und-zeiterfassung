@@ -220,20 +220,25 @@ Ueber den Button **"Freigabe-Uebersicht"** im Kopf des Wochenplans sowie in der 
 
 ---
 
-## 5. Diensttausch ("Tauschen") & "Zeit anpassen"
+## 5. Diensttausch ("Tauschen"), "Zeit anpassen" & Arbeitszeitkorrektur
 
-### Diensttausch und Zeitanpassung (`/facilities/{facilityId}/schedule/changes`)
+### Diensttausch mit optionaler Zeitanpassung bei unterschiedlichen Schichtlaengen (`/facilities/{facilityId}/schedule/changes`)
 
 Im Datenbank-Modus stehen Mitarbeitenden direkt im Wochenplan zwei Aktions-Buttons zur Verfuegung:
 
-- **"Tauschen" (Diensttausch):**
-  1. Mitarbeitende waehlen den eigenen Dienst und die gewuenschte Tauschpartnerin / den Tauschpartner aus.
-  2. Die angefragte Person erhaelt eine Meldung in der Benachrichtigungs-Glocke (und optional per E-Mail) und kann den Tausch unter `/facilities/{facilityId}/schedule/changes` **annehmen** oder **ablehnen**.
-  3. Erst nach Partner-Zustimmung landet der Vorgang bei Einrichtungsleitung bzw. Planer zur finalen **Freigabe**. Dabei prueft das System sofort, ob durch den Tausch eine Besetzungsregel verletzt wuerde, und zeigt ggf. eine deutliche Warnung an.
-  4. Mit der Freigabe werden beide Schichten automatisch im Wochenplan (und bei bereits freigegebenen Wochen auch direkt im freigegebenen Stand) aktualisiert.
+- **"Tauschen" (Diensttausch - auch bei ungleichen Schichtlaengen, z. B. `6 h` vs. `8 h`):**
+  1. Mitarbeitende markieren genau 1 eigene Schicht sowie 1 Kollegen-Schicht im Wochenplan und klicken auf **"Tauschen"**.
+  2. Im Dialog **`#direct-shift-swap-dialog`** zeigt ein uebersichtlicher **2-Spalten-Vergleich** (`Mein Dienst` vs. `Dienst von <Kollegin/Kollege>`) fuer beide Seiten Datum, Wochentag, genaue Schichtzeit (`HH:MM-HH:MM`) und Netto-Dauer (`tabular-nums`, z. B. `06:00 h` vs. `08:00 h`):
+     - **Gleiche Schichtdauer (`Differenz = 0:00 h`):** Das Zeitanpassungsfeld bleibt automatisch ausgeblendet, sodass der Tausch reibungslos mit **1 Klick** abgeschickt wird.
+     - **Unterschiedliche Schichtdauer (z. B. `07:30-13:30` = `06:00 h` gegen `08:00-16:30` = `08:00 h`):** Ein ruhiger Hinweis nennt die exakte Differenz (`Unterschiedliche Schichtdauer (Differenz: 02:00 h) - Zeiten koennen optional fuer den Tausch angepasst werden.`) und blendet automatisch optionale `<input type="time">`-Felder fuer **beide Seiten** ein (`Meine gewuenschte Arbeitszeit` und `Vorgeschlagene Arbeitszeit fuer <Kollegin/Kollege>`, jeweils mit den getauschten Ausgangszeiten vorbelegt und frei anpassbar, z. B. `08:00-14:00` fuer 6 h und `07:30-16:00` fuer 8 h). Ueber das Haekchen **"Zeiten beim Tausch optional anpassen"** laesst sich die Anpassung bei Bedarf jederzeit wieder deaktivieren, um den Tausch 1-zu-1 unveraendert vorzuschlagen.
+  3. Die angefragte Person erhaelt eine Meldung in der Benachrichtigungs-Glocke (bei angepassten Zeiten klar mit **`inkl. Zeitanpassung`** markiert, optional zusaetzlich per E-Mail) und sieht unter `/facilities/{facilityId}/schedule/changes` transparent das Badge **`Zeitanpassung`**, die Stundendifferenz (`Diff: 2:00 h`) sowie alle alten und vorgeschlagenen Zeiten (`Original -> Neu`), bevor sie **zustimmt** oder **ablehnt**.
+  4. Dienstplaner und Einrichtungsleitung sehen unter **"Tausch & Freigaben"** dieselbe klare Gegenueberstellung samt Besetzungspruefung und koennen offene Tausche ebenfalls direkt bestaetigen oder ablehnen.
+  5. Mit der Zustimmung bzw. Freigabe werden die (ggf. angepassten) Schichtzeiten automatisch fuer beide Mitarbeitenden im Wochenplan und - bei bereits freigegebenen Wochen - unmittelbar im freigegebenen Stand uebernommen (unbeteiligte Tagesereignisse und Notizen bleiben erhalten).
 - **"Zeit anpassen" / Krankheitsvertretung / Schichtverlaengerung:**
-  - Mitarbeitende koennen eine konkrete Aenderung ihrer geplanten Dienstzeit beantragen (z. B. 30 Minuten frueher beginnen und enden).
+  - Mitarbeitende koennen eine konkrete Aenderung ihrer geplanten Dienstzeit beantragen (z. B. 30 Minuten frueher beginnen und enden) oder Krankheitsvertretungen/Schichtverlaengerungen melden.
   - Leitung oder Planer pruefen die Besetzungs-Auswirkung und genehmigen oder lehnen mit Begruendung ab.
+- **Arbeitszeitkorrektur (Stempeluhr):**
+  - Auf derselben Seite **`Tausch & Zeit anpassen`** (`/facilities/{facilityId}/schedule/changes#time-correction-form`) reichen Mitarbeitende bei aktiver Stempeluhr auch ihre **Arbeitszeitkorrekturen** mit Live-Vorschau der gestempelten Tageszeiten und 1-Klick-Uebernahme ein (Details siehe [Kapitel 05 - Stempeluhr, Kiosk & Antraege](05-stempeluhr-kiosk-und-antraege.md)).
 
 ---
 

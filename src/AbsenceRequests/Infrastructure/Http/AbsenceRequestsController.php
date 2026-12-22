@@ -613,6 +613,19 @@ final class AbsenceRequestsController extends AbstractController
             $this->addFlash('error', $exception->getMessage());
         }
 
+        if (trim($request->request->getString('return_to')) === 'schedule_changes') {
+            $workDate = trim($request->request->getString('work_date'));
+            $params = [
+                'facilityId' => $parsedFacilityId->toString(),
+                '_fragment' => 'time-correction-form',
+            ];
+            if ($workDate !== '') {
+                $params['date'] = $workDate;
+            }
+
+            return $this->redirectToRoute('app_schedule_changes', $params);
+        }
+
         return $this->redirectToRoute('app_absence_requests_hub', [
             'facilityId' => $parsedFacilityId->toString(),
             'tab' => LoadAbsenceRequestsHubQuery::TAB_REQUESTS,
@@ -650,6 +663,13 @@ final class AbsenceRequestsController extends AbstractController
             throw new NotFoundHttpException($exception->getMessage(), $exception);
         } catch (AbsenceRequestsValidationException $exception) {
             $this->addFlash('error', $exception->getMessage());
+        }
+
+        if (trim($request->request->getString('return_to')) === 'schedule_changes') {
+            return $this->redirectToRoute('app_schedule_changes', [
+                'facilityId' => $parsedFacilityId->toString(),
+                '_fragment' => 'management-time-corrections',
+            ]);
         }
 
         return $this->redirectToRoute('app_absence_requests_hub', [

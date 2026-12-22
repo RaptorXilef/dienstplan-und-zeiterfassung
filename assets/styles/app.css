@@ -1877,14 +1877,40 @@
     gap: 0.85rem;
   }
 
-  .notification-card {
-    display: grid;
-    gap: 0.6rem;
+  .notifications-bulk-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    padding: 0.85rem 1.1rem;
+  }
 
-    &.notification-card-unread {
-      border-color: var(--border-subtle);
-      border-left: 3px solid var(--accent-primary);
-      background-color: var(--surface-card);
+  .notifications-bulk-toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .notifications-select-all-label {
+    min-height: 2.75rem;
+    margin: 0;
+  }
+
+  .notification-checkbox-wrap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+    cursor: pointer;
+
+    & input[type="checkbox"] {
+      width: 1.1rem;
+      height: 1.1rem;
+      accent-color: var(--accent-primary);
     }
   }
 
@@ -1899,6 +1925,158 @@
   .notification-card-body {
     margin: 0;
     line-height: 1.5;
+  }
+
+  .notification-card {
+    display: grid;
+    gap: 0.6rem;
+
+    &.notification-card-unread,
+    &.notification-item-unread {
+      border-color: var(--status-info-border);
+      border-left: 3px solid var(--accent-primary);
+      background-color: var(--accent-primary-soft);
+
+      & .notification-card-title {
+        color: var(--text-primary);
+        font-weight: 700;
+      }
+    }
+
+    &.notification-card-read,
+    &.notification-item-read {
+      border-color: var(--border-subtle);
+      background-color: var(--surface-card);
+
+      & .notification-card-title {
+        color: var(--text-secondary);
+        font-weight: 600;
+      }
+
+      & .notification-card-body {
+        color: var(--text-muted);
+      }
+    }
+  }
+
+  /* Phase 16G: Time Correction Day Preview & Unequal Shift Swap Comparison */
+  .tc-day-preview {
+    display: grid;
+    gap: 0.65rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-subtle);
+
+    &.tc-day-preview--checked_out {
+      border-color: var(--status-info-border);
+      background-color: var(--status-info-bg);
+    }
+
+    &.tc-day-preview--open_punch {
+      border-color: var(--status-warning-border);
+      background-color: var(--status-warning-bg);
+    }
+
+    &.tc-day-preview--no_record {
+      border-color: var(--border-subtle);
+      background-color: var(--surface-subtle);
+    }
+  }
+
+  .tc-day-preview-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+  }
+
+  .tc-day-preview-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .tc-preview-details {
+    display: grid;
+    gap: 0.4rem;
+    font-size: var(--text-sm);
+  }
+
+  .tc-preview-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .tc-preview-blocks {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .tc-preview-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-card);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .swap-comparison-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .swap-comparison-card {
+    display: grid;
+    gap: 0.3rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-subtle);
+  }
+
+  .swap-comparison-time {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .swap-unequal-panel {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--status-warning-border);
+    background-color: var(--status-warning-bg);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .swap-delta-banner {
+    margin: 0;
+  }
+
+  .swap-adjust-fields {
+    display: grid;
+    gap: 0.75rem;
+
+    &[hidden] {
+      display: none;
+    }
   }
 
   .badge-info {

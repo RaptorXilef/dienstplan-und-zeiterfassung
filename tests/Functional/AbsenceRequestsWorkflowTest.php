@@ -393,9 +393,9 @@ final class AbsenceRequestsWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($draftRow1W29->days[1]->block1);
         self::assertSame(12, $draftRow1W29->days[1]->block1->endHour);
 
-        // 7. Employee 1 submits Work-Time Correction Request (forgotten check-out) -> Leitung approves with 1 click
+        // 7. Employee 1 submits Work-Time Correction Request (forgotten check-out) from /schedule/changes -> Leitung approves with 1 click
         $this->loginUserWithMfa($emp1);
-        $crawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/requests?tab=requests');
+        $crawler = $this->client->request('GET', '/facilities/'.$facility->getIdString().'/schedule/changes');
         self::assertResponseIsSuccessful();
         $tcSubmitToken = $crawler->filter('form[action$="/time-correction/submit"] input[name="_token"]')->attr('value');
 

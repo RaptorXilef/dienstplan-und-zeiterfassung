@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\ShiftPlanning\Application\ChangeProposal;
 
+use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
@@ -23,6 +24,7 @@ use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
@@ -33,6 +35,8 @@ use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\BreakCalculationMode;
+use App\ShiftPlanning\Domain\BreakCalculator;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalStatus;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalType;
 use App\ShiftPlanning\Domain\ChangeProposal\ShiftChangeProposalValidationInput;
@@ -244,13 +248,28 @@ final readonly class ShiftChangeProposalService
             }
         }
 
-        $initiatorRange1 = $this->parseRequiredTimeRange($command->initiatorBlock1Start, $command->initiatorBlock1End, 'Neue Zeit (Block 1)');
+        $proposedInitiatorRange = $this->parseOptionalTimeRange(
+            $command->proposedInitiatorStartTime,
+            $command->proposedInitiatorEndTime,
+            'Gewuenschte Arbeitszeit (Initiator)',
+        );
+        $proposedPartnerRange = $this->parseOptionalTimeRange(
+            $command->proposedPartnerStartTime,
+            $command->proposedPartnerEndTime,
+            'Vorgeschlagene Arbeitszeit (Tauschpartner)',
+        );
+
+        $initiatorRange1 = $proposedInitiatorRange ?? $this->parseRequiredTimeRange(
+            $command->initiatorBlock1Start,
+            $command->initiatorBlock1End,
+            'Neue Zeit (Block 1)',
+        );
         $initiatorRange2 = $this->parseOptionalTimeRange($command->initiatorBlock2Start, $command->initiatorBlock2End, 'Neue Zeit (Block 2)');
 
         $partnerRange1 = null;
         $partnerRange2 = null;
         if ($command->type === ShiftChangeProposalType::ShiftSwap) {
-            $partnerRange1 = $this->parseRequiredTimeRange(
+            $partnerRange1 = $proposedPartnerRange ?? $this->parseRequiredTimeRange(
                 $command->partnerBlock1Start ?? '',
                 $command->partnerBlock1End ?? '',
                 'Neue Zeit Tauschpartner (Block 1)',
@@ -269,6 +288,44 @@ final readonly class ShiftChangeProposalService
 
         $partnerEntry = $partnerStaff !== null ? $this->findDayEntry($snapshot, $partnerStaff->id, $effectivePartnerDate) : null;
         $initiatorEntry = $this->findDayEntry($snapshot, $initiatorStaff->id, $workDate);
+
+        $initiatorOriginalDurationMinutes = $this->calculateEntryNetMinutes($facility, $initiatorStaff, $initiatorEntry);
+        $partnerOriginalDurationMinutes = $partnerStaff !== null
+            ? $this->calculateEntryNetMinutes($facility, $partnerStaff, $partnerEntry)
+            : null;
+
+        $proposedInitiatorStartTime = $proposedInitiatorRange?->start->format();
+        $proposedInitiatorEndTime = $proposedInitiatorRange?->end->format();
+        $proposedPartnerStartTime = $proposedPartnerRange?->start->format();
+        $proposedPartnerEndTime = $proposedPartnerRange?->end->format();
+
+        $timeAdjustmentRequested = $command->type === ShiftChangeProposalType::ShiftSwap
+            && ($proposedInitiatorRange !== null || $proposedPartnerRange !== null);
+        if (!$timeAdjustmentRequested && $command->type === ShiftChangeProposalType::ShiftSwap && $command->adjustTimesEnabled) {
+            $verbatimInitStart = $partnerEntry?->block1 !== null
+                ? sprintf('%02d:%02d', $partnerEntry->block1->startHour, $partnerEntry->block1->startMinute)
+                : null;
+            $verbatimInitEnd = $partnerEntry?->block1 !== null
+                ? sprintf('%02d:%02d', $partnerEntry->block1->endHour, $partnerEntry->block1->endMinute)
+                : null;
+            $verbatimPartnerStart = $initiatorEntry?->block1 !== null
+                ? sprintf('%02d:%02d', $initiatorEntry->block1->startHour, $initiatorEntry->block1->startMinute)
+                : null;
+            $verbatimPartnerEnd = $initiatorEntry?->block1 !== null
+                ? sprintf('%02d:%02d', $initiatorEntry->block1->endHour, $initiatorEntry->block1->endMinute)
+                : null;
+
+            $initDiffers = $verbatimInitStart !== null && ($initiatorRange1->start->format() !== $verbatimInitStart || $initiatorRange1->end->format() !== $verbatimInitEnd);
+            $partnerDiffers = $verbatimPartnerStart !== null && ($partnerRange1->start->format() !== $verbatimPartnerStart || $partnerRange1->end->format() !== $verbatimPartnerEnd);
+
+            if ($initDiffers || $partnerDiffers) {
+                $timeAdjustmentRequested = true;
+                $proposedInitiatorStartTime = $initiatorRange1->start->format();
+                $proposedInitiatorEndTime = $initiatorRange1->end->format();
+                $proposedPartnerStartTime = $partnerRange1->start->format();
+                $proposedPartnerEndTime = $partnerRange1->end->format();
+            }
+        }
 
         $canManageThisProposal = $this->canManageProposal($command->actor, $initiatorStaff, $partnerStaff);
         $applyDirectly = $command->applyImmediately
@@ -344,6 +401,13 @@ final readonly class ShiftChangeProposalService
             coverageWarningSummary: $coverageWarning,
             createdAt: $now,
             partnerWorkDate: $partnerWorkDate,
+            proposedInitiatorStartTime: $proposedInitiatorStartTime,
+            proposedInitiatorEndTime: $proposedInitiatorEndTime,
+            proposedPartnerStartTime: $proposedPartnerStartTime,
+            proposedPartnerEndTime: $proposedPartnerEndTime,
+            timeAdjustmentRequested: $timeAdjustmentRequested,
+            initiatorOriginalDurationMinutes: $initiatorOriginalDurationMinutes,
+            partnerOriginalDurationMinutes: $partnerOriginalDurationMinutes,
         );
 
         if ($applyDirectly) {
@@ -627,6 +691,14 @@ final readonly class ShiftChangeProposalService
             canCancel: $canCancel,
             partnerWorkDateIso: $proposal->getPartnerWorkDateIso(),
             partnerWorkDateFormatted: $proposal->getPartnerWorkDate()?->format('d.m.Y'),
+            timeAdjustmentRequested: $proposal->hasTimeAdjustmentRequested(),
+            proposedInitiatorStartTime: $proposal->getProposedInitiatorStartTime(),
+            proposedInitiatorEndTime: $proposal->getProposedInitiatorEndTime(),
+            proposedPartnerStartTime: $proposal->getProposedPartnerStartTime(),
+            proposedPartnerEndTime: $proposal->getProposedPartnerEndTime(),
+            initiatorOriginalDurationMinutes: $proposal->getInitiatorOriginalDurationMinutes(),
+            partnerOriginalDurationMinutes: $proposal->getPartnerOriginalDurationMinutes(),
+            durationDeltaMinutes: $proposal->getDurationDeltaMinutes(),
         );
     }
 
@@ -658,19 +730,31 @@ final readonly class ShiftChangeProposalService
             $dateText = ($partnerDateLabel !== null && $partnerDateLabel !== $dateLabel)
                 ? sprintf('%s / %s', $dateLabel, $partnerDateLabel)
                 : $dateLabel;
+            $adjustmentTag = $proposal->hasTimeAdjustmentRequested() ? ' inkl. Zeitanpassung' : '';
+            $adjustmentHint = $proposal->hasTimeAdjustmentRequested()
+                ? sprintf(
+                    ' (Zeitanpassung: %s %s -> %s, Sie %s -> %s)',
+                    $initiatorStaff->publicScheduleName(),
+                    $proposal->getInitiatorOriginalSummary(),
+                    $initiatorNew,
+                    $proposal->getPartnerOriginalSummary() ?? 'Kein Dienst',
+                    $partnerNew,
+                )
+                : '';
 
             $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
                 recipientUserId: $partnerUserId,
                 facilityId: $facility->id,
                 type: NotificationType::ShiftSwapRequested,
-                title: sprintf('Neue Tauschanfrage (%s)', $dateText),
+                title: sprintf('Neue Tauschanfrage%s (%s)', $adjustmentTag, $dateText),
                 body: sprintf(
-                    '%s moechte am %s tauschen: %s (%s) / Sie (%s).%s',
+                    '%s moechte am %s tauschen: %s (%s) / Sie (%s).%s%s',
                     $initiatorStaff->publicScheduleName(),
                     $dateText,
                     $initiatorStaff->publicScheduleName(),
                     $initiatorNew,
                     $partnerNew,
+                    $adjustmentHint,
                     $reasonSuffix,
                 ),
                 actionUrl: $actionUrl,
@@ -748,15 +832,17 @@ final readonly class ShiftChangeProposalService
 
         if ($proposal->getType() === ShiftChangeProposalType::ShiftSwap) {
             $type = $approved ? NotificationType::ShiftSwapApproved : NotificationType::ShiftSwapRejected;
+            $adjustmentTag = $proposal->hasTimeAdjustmentRequested() ? ' inkl. Zeitanpassung' : '';
             $title = $approved
-                ? sprintf('Diensttausch angenommen (%s)', $dateText)
-                : sprintf('Diensttausch abgelehnt (%s)', $dateText);
+                ? sprintf('Diensttausch%s angenommen (%s)', $adjustmentTag, $dateText)
+                : sprintf('Diensttausch%s abgelehnt (%s)', $adjustmentTag, $dateText);
             $timesSummary = $partnerNew !== null
                 ? sprintf('Zeiten: Sie %s, Tauschpartner %s', $initiatorNew, $partnerNew)
                 : sprintf('Neue Zeit: %s', $initiatorNew);
             $body = sprintf(
-                '%s hat Ihren Diensttausch fuer %s %s. %s.%s',
+                '%s hat Ihren Diensttausch%s fuer %s %s. %s.%s',
                 $deciderName,
+                $adjustmentTag,
                 $dateText,
                 $approved ? 'angenommen' : 'abgelehnt',
                 $timesSummary,
@@ -997,5 +1083,64 @@ final readonly class ShiftChangeProposalService
             endHour: $range->end->hour,
             endMinute: $range->end->minute,
         );
+    }
+
+    private function calculateEntryNetMinutes(
+        FacilitySummary $facility,
+        StaffMemberRecord $staff,
+        ?DayEntryRecord $entry,
+    ): ?int {
+        if ($entry === null || $entry->block1 === null) {
+            return null;
+        }
+
+        $range1 = $this->blockToTimeRange($entry->block1);
+        if ($range1 === null) {
+            return null;
+        }
+
+        $range2 = $entry->block2 !== null ? $this->blockToTimeRange($entry->block2) : null;
+        $additionalRanges = [];
+        foreach ($entry->additionalBlocks as $extra) {
+            $extraRange = $this->blockToTimeRange($extra);
+            if ($extraRange !== null) {
+                $additionalRanges[] = $extraRange;
+            }
+        }
+
+        $grossMinutes = $range1->duration()->value + ($range2?->duration()->value ?? 0);
+        foreach ($additionalRanges as $extraRange) {
+            $grossMinutes += $extraRange->duration()->value;
+        }
+
+        $breakMode = match ($facility->breakCalculationSetting) {
+            BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
+            BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
+        };
+
+        $breakCalculator = new BreakCalculator($this->absenceCatalog);
+        $breakResult = $breakCalculator->calculate(
+            firstBlock: $range1,
+            secondBlock: $range2,
+            isYouth: $staff->isMinor,
+            mode: $breakMode,
+            note: $entry->dayNote,
+            facilityDayInfo: null,
+            manualCorrection: new Minutes($entry->manualBreakCorrectionMinutes),
+            additionalBlocks: $additionalRanges,
+        );
+
+        return max(0, $grossMinutes - $breakResult->totalBreak->value);
+    }
+
+    private function blockToTimeRange(ShiftBlockRecord $block): ?TimeRange
+    {
+        $start = new TimeOfDay($block->startHour, $block->startMinute);
+        $end = new TimeOfDay($block->endHour, $block->endMinute);
+        if (!$end->isAfter($start)) {
+            return null;
+        }
+
+        return new TimeRange($start, $end);
     }
 }
