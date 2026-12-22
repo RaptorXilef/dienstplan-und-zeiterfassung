@@ -22,6 +22,7 @@ final readonly class TimeCorrectionSummaryDto
         public ?string $decisionReason,
         public ?string $decidedAtLabel,
         public string $createdAtLabel,
+        public bool $proposedEndsNextDay = false,
     ) {
     }
 }

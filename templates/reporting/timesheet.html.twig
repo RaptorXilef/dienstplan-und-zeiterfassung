@@ -254,6 +254,12 @@
                                             {% if day.remark != '' %}
                                                 <span class="timesheet-remark-print">{{ day.remark }}</span>
                                             {% endif %}
+                                            {% if day.continuesNextDay %}
+                                                <div class="report-subvalue"><span class="badge badge-info">Nachtuebergreifend (Folgetag)</span></div>
+                                            {% endif %}
+                                            {% if day.continuesFromPreviousDay %}
+                                                <div class="report-subvalue"><span class="badge badge-info">Nachtuebergreifend (Vortag)</span></div>
+                                            {% endif %}
                                             {% if day.hasOpenPastPunch %}
                                                 <div class="report-subvalue">
                                                     <span class="badge badge-warning">Nicht ausgestempelt</span>

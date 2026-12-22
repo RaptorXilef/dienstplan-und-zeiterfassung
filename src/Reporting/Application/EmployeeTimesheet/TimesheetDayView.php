@@ -66,6 +66,8 @@ final readonly class TimesheetDayView
         public bool $hasOpenPastPunch = false,
         public ?string $openPastPunchStartLabel = null,
         public bool $isUnpunchedPastWorkday = false,
+        public bool $continuesNextDay = false,
+        public bool $continuesFromPreviousDay = false,
     ) {
     }
 }

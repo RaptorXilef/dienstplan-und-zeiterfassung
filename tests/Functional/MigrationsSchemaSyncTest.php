@@ -217,6 +217,10 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($absenceRequestColumns['custom_code']->getNotnull());
         self::assertArrayHasKey('custom_code_label', $absenceRequestColumns);
         self::assertFalse($absenceRequestColumns['custom_code_label']->getNotnull());
+
+        $timeCorrectionColumns = $schemaManager->listTableColumns('time_correction_requests');
+        self::assertArrayHasKey('proposed_ends_next_day', $timeCorrectionColumns);
+        self::assertTrue($timeCorrectionColumns['proposed_ends_next_day']->getNotnull());
         $codeIndexes = $schemaManager->listTableIndexes('schedule_code_templates');
         self::assertArrayHasKey('uniq_schedule_code_carrier_norm', $codeIndexes);
         self::assertTrue($codeIndexes['uniq_schedule_code_carrier_norm']->isUnique());

@@ -89,6 +89,7 @@ final readonly class DecideTimeCorrectionRequestHandler
                     approvedByUserId: $command->actor->getActorUserId(),
                     approvedByDisplayName: $command->actor->getDisplayName(),
                     correctionRequestId: $request->getId(),
+                    proposedEndsNextDay: $request->isProposedEndsNextDay(),
                 ));
             } elseif ($command->decision === DecideTimeCorrectionRequestCommand::DECISION_REJECT) {
                 $request->reject(
@@ -111,13 +112,7 @@ final readonly class DecideTimeCorrectionRequestHandler
                 ?? $request->getRequestedByUserId();
             $isApproved = $command->decision === DecideTimeCorrectionRequestCommand::DECISION_APPROVE;
             $dateLabel = $request->getWorkDate()->format('d.m.Y');
-            $proposedTimes = sprintf(
-                '%02d:%02d-%02d:%02d',
-                $request->getProposedStartHour(),
-                $request->getProposedStartMinute(),
-                $request->getProposedEndHour(),
-                $request->getProposedEndMinute(),
-            );
+            $proposedTimes = $request->getProposedTimeRangeFormatted();
             $trimmedReason = $command->decisionReason !== null ? trim($command->decisionReason) : '';
             $reasonSuffix = $trimmedReason !== '' ? sprintf(' Grund: %s', $trimmedReason) : '';
 

@@ -48,6 +48,13 @@
             </div>
         {% endif %}
 
+        {% if dashboard.restPeriodWarningMessage is not null %}
+            <div class="banner banner-warning" role="alert" data-rest-period-warning>
+                <strong>Ruhezeit-Hinweis:</strong>
+                {{ dashboard.restPeriodWarningMessage }}
+            </div>
+        {% endif %}
+
         <section
             class="card punch-surface kiosk-punch-surface"
             data-time-tracking-clock
@@ -72,6 +79,9 @@
                         <div class="punch-name-row">
                             <h1>{{ dashboard.linkedStaffDisplayName ?? actor.displayName }}</h1>
                             <span class="badge {{ statusBadgeClass }}" data-punch-status-badge>{{ dashboard.todayStatus.label }}</span>
+                            {% if dashboard.isActiveOvernightShift and dashboard.activeOvernightBadgeLabel %}
+                                <span class="badge badge-info" data-active-overnight-badge>{{ dashboard.activeOvernightBadgeLabel }}</span>
+                            {% endif %}
                         </div>
                         <p class="punch-subtitle text-muted">
                             {{ dashboard.facilityName }}

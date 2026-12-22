@@ -120,7 +120,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog);
 
         $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
-            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today)
+            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today, $this->clock->now())
             : [];
         /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
         $openPastPunchDatesByStaff = [];

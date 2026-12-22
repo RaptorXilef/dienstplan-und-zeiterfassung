@@ -69,6 +69,15 @@
             </div>
         {% endif %}
 
+        {% if dashboard.restPeriodWarningMessage is not null %}
+            <div class="banner banner-warning" role="alert" data-rest-period-warning>
+                <div>
+                    <strong>Ruhezeit-Hinweis (ArbZG / JArbSchG):</strong>
+                    {{ dashboard.restPeriodWarningMessage }}
+                </div>
+            </div>
+        {% endif %}
+
         {% if dashboard.pendingConfirmations is not empty %}
             <section class="card tt-pending-card" aria-labelledby="tt-pending-heading">
                 <div class="card-header">
@@ -171,6 +180,9 @@
                         <div class="punch-name-row">
                             <h2>{{ dashboard.linkedStaffDisplayName }}</h2>
                             <span class="badge {{ statusBadgeClass }}">{{ dashboard.todayStatus.label }}</span>
+                            {% if dashboard.isActiveOvernightShift and dashboard.activeOvernightBadgeLabel %}
+                                <span class="badge badge-info" data-active-overnight-badge>{{ dashboard.activeOvernightBadgeLabel }}</span>
+                            {% endif %}
                         </div>
                         {% if dashboard.plannedShiftSummary %}
                             <p class="punch-subtitle text-muted">

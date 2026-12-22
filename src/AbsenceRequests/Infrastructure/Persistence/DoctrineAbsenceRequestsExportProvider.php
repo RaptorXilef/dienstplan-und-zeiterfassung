@@ -146,6 +146,7 @@ final readonly class DoctrineAbsenceRequestsExportProvider implements AbsenceReq
                 'staff_id' => $entity->getStaffIdString(),
                 'work_date' => $entity->getWorkDateIso(),
                 'proposed_time_range' => $entity->getProposedTimeRangeFormatted(),
+                'proposed_ends_next_day' => $entity->isProposedEndsNextDay(),
                 'proposed_break_minutes' => $entity->getProposedBreakMinutes(),
                 'reason' => $entity->getReason(),
                 'status' => $entity->getStatus()->value,

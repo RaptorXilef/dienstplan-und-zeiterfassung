@@ -32,6 +32,7 @@ use App\ShiftPlanning\Domain\AnnualCounters;
 use App\ShiftPlanning\Domain\BreakCalculationMode;
 use App\ShiftPlanning\Domain\BreakCalculator;
 use App\ShiftPlanning\Domain\DailyShiftEntry;
+use App\ShiftPlanning\Domain\DailyWorkTimeCalculator;
 use App\ShiftPlanning\Domain\RollingAccounts;
 use App\ShiftPlanning\Domain\WeeklyBalanceCalculator;
 use App\ShiftPlanning\Domain\WeeklyBalanceResult;
@@ -204,6 +205,8 @@ final readonly class AnnualWorkspaceProjectionService
                 timeTrackingEnabledFromIso: $timeTrackingEnabledFromIso,
                 todayIso: $todayIso,
                 openPastPunchDates: $openPastPunchDatesByStaff[$staffIdKey] ?? [],
+                periodStartIso: $periodStartIso,
+                periodEndIso: $periodEndIso,
             );
         }
 
@@ -262,6 +265,8 @@ final readonly class AnnualWorkspaceProjectionService
         ?string $timeTrackingEnabledFromIso = null,
         ?string $todayIso = null,
         array $openPastPunchDates = [],
+        ?string $periodStartIso = null,
+        ?string $periodEndIso = null,
     ): EmployeeAnnualProjection {
         $resolvedCatalog = $activeCatalog ?? $this->catalog;
         $resolvedWeeklyCalculator = $activeWeeklyCalculator ?? $this->weeklyCalculator;
@@ -372,7 +377,7 @@ final readonly class AnnualWorkspaceProjectionService
                 $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
                 $isTrackedTimeEffectiveForDate = $useTrackedTimeGlobally && $isAfterTrackingStart;
                 $shouldUseTrackedForDay = $isTrackedTimeEffectiveForDate || ($timeTrackingEnabled && $isFlextimeDay && $isAfterTrackingStart);
-                if ($isActiveDay && $shouldUseTrackedForDay && $trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice, $resolvedCatalog)) {
+                if ($isActiveDay && $shouldUseTrackedForDay && $trackedDay !== null && $this->shouldApplyTrackedDay($dayRecord, $facilityNotice, $resolvedCatalog, $trackedDay)) {
                     $allTrackedBlocks = $trackedDay->allEffectiveBlocks();
                     $trackedBlock1 = $allTrackedBlocks[0];
                     $trackedBlock2 = $allTrackedBlocks[1] ?? null;
@@ -619,6 +624,141 @@ final readonly class AnnualWorkspaceProjectionService
                     inactiveReason: $resolvedWeek->dailyInactiveReason[$day],
                     plannedDailyTargetNetMinutes: $resolvedWeek->dailyTargetNetMinutes[$day],
                     isUnpunchedPastWorkday: $isUnpunchedPastWorkday,
+                    continuesNextDay: $appliedTracked !== null && $appliedTracked->continuesNextDay,
+                    continuesFromPreviousDay: $appliedTracked !== null && $appliedTracked->continuesFromPreviousDay,
+                );
+            }
+        }
+
+        // Project tracked-time boundary days inside [periodStartIso .. periodEndIso] that belong to an
+        // adjacent ISO week-year (e.g. 2027-01-01 Friday falls in ISO week 2026-W53) so timesheets and
+        // calendars always show New Year's Eve overnight spillovers (31.12. -> 01.01.).
+        if (
+            ($useTrackedTimeGlobally || $timeTrackingEnabled)
+            && $periodStartIso !== null
+            && $periodEndIso !== null
+            && $trackedDaysByDate !== []
+        ) {
+            foreach ($trackedDaysByDate as $isoDate => $trackedDay) {
+                if ($isoDate < $periodStartIso || $isoDate > $periodEndIso || isset($daysByIsoDate[$isoDate])) {
+                    continue;
+                }
+                $isAfterTrackingStart = $timeTrackingEnabledFromIso === null || $isoDate >= $timeTrackingEnabledFromIso;
+                if (!$isAfterTrackingStart) {
+                    continue;
+                }
+
+                $boundaryDate = \DateTimeImmutable::createFromFormat('!Y-m-d', $isoDate);
+                if ($boundaryDate === false) {
+                    continue;
+                }
+
+                $boundaryIsoWeek = IsoWeek::fromDate($boundaryDate);
+                $boundaryDayOfWeek = (int) $boundaryDate->format('N');
+                $resolvedBoundaryWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($staff, $boundaryIsoWeek->monday());
+                $isActiveDay = $resolvedBoundaryWeek->dailyActive[$boundaryDayOfWeek];
+                if (!$isActiveDay) {
+                    continue;
+                }
+
+                $boundaryWeekRecord = $weeksByYearAndNumber[$boundaryIsoWeek->year][$boundaryIsoWeek->week] ?? null;
+                $boundaryRow = $this->findEmployeeWeekRow($boundaryWeekRecord, $staffIdString);
+                $dayRecord = $boundaryRow?->days[$boundaryDayOfWeek] ?? null;
+                $facilityNotice = $boundaryWeekRecord?->facilityDayNotices[$boundaryDayOfWeek] ?? null;
+                $isFlextimeDay = $this->employmentResolver->isFlextimeDayForEmployee($staff, $dayRecord, $boundaryDate);
+                $shouldUseTrackedForDay = $useTrackedTimeGlobally || $isFlextimeDay;
+                if (!$shouldUseTrackedForDay || !$this->shouldApplyTrackedDay($dayRecord, $facilityNotice, $resolvedCatalog, $trackedDay)) {
+                    continue;
+                }
+
+                $allTrackedBlocks = $trackedDay->allEffectiveBlocks();
+                $trackedBlock1 = $allTrackedBlocks[0];
+                $trackedBlock2 = $allTrackedBlocks[1] ?? null;
+                $trackedAdditionalBlocks = $trackedDay->additionalBlocks();
+                $dayIsMinor = $resolvedBoundaryWeek->dailyIsMinor[$boundaryDayOfWeek];
+
+                $domainEntry = $this->toTrackedDailyShiftEntry(
+                    staff: $staff,
+                    resolvedWeek: $resolvedBoundaryWeek,
+                    dayOfWeek: $boundaryDayOfWeek,
+                    trackedDay: $trackedDay,
+                    trackedBlock1: $trackedBlock1,
+                    trackedBlock2: $trackedBlock2,
+                    trackedAdditionalBlocks: $trackedAdditionalBlocks,
+                    scheduleRecord: $dayRecord,
+                    facilityDayNotice: $facilityNotice,
+                    isMinor: $dayIsMinor,
+                    breakMode: $breakMode,
+                    breakCalculatorOverride: $resolvedBreakCalculator,
+                    isFlextimeDay: $isFlextimeDay,
+                );
+
+                $effectiveDailyTarget = Minutes::fromInt($resolvedBoundaryWeek->dailyTargetNetMinutes[$boundaryDayOfWeek]);
+                $dailyCalculator = new DailyWorkTimeCalculator($resolvedCatalog, $resolvedBreakCalculator);
+                $dayResult = $dailyCalculator->calculate(
+                    entry: $domainEntry,
+                    dailyTarget: $effectiveDailyTarget,
+                    isYouth: $dayIsMinor,
+                    breakMode: $breakMode,
+                );
+
+                $rawNote = $dayRecord?->dayNote;
+                $expandedScheduleNote = ($rawNote !== null && trim($rawNote) !== '')
+                    ? $resolvedCatalog->expandLabel($rawNote)
+                    : '';
+                $resolvedTimesheetRemark = $this->resolveTimesheetRemark(
+                    dayNote: $rawNote,
+                    facilityDayNotice: $facilityNotice,
+                    override: $dayRecord?->timesheetRemarkOverride,
+                    catalogOverride: $resolvedCatalog,
+                );
+
+                $daysByIsoDate[$isoDate] = new ProjectedDay(
+                    date: $boundaryDate,
+                    isoDate: $isoDate,
+                    isoYear: $boundaryIsoWeek->year,
+                    weekNumber: $boundaryIsoWeek->week,
+                    dayOfWeek: $boundaryDayOfWeek,
+                    block1: $trackedBlock1,
+                    block2: $trackedBlock2,
+                    rawDayNote: $rawNote,
+                    facilityDayNotice: $facilityNotice,
+                    timesheetRemarkOverride: $dayRecord?->timesheetRemarkOverride,
+                    expandedScheduleNote: $expandedScheduleNote,
+                    resolvedTimesheetRemark: $resolvedTimesheetRemark,
+                    breakMinutes: $dayResult->breakTime->toInt(),
+                    weeklyHoursReference: $resolvedBoundaryWeek->dailyContracts[$boundaryDayOfWeek]->weeklyHours,
+                    effectiveDailyTarget: $effectiveDailyTarget,
+                    workedTime: $dayResult->workedTime,
+                    netTime: $dayResult->netTime,
+                    manualCorrectionTime: $dayResult->manualCorrectionTime,
+                    dailyDelta: $dayResult->netTime->subtract($effectiveDailyTarget),
+                    absenceCategory: $dayResult->absenceCategory,
+                    hasAnyEntry: true,
+                    trackedTimeUsed: true,
+                    wasRetroactivelyEdited: $trackedDay->wasRetroactivelyEdited,
+                    trackedConfirmationStatus: $trackedDay->confirmationStatus,
+                    physicalPresenceLabel: $trackedDay->physicalPresenceLabel,
+                    spontaneousOvertimeReason: $trackedDay->spontaneousOvertimeReason,
+                    additionalBlocks: $trackedAdditionalBlocks,
+                    employeeTimesheetNote: $dayRecord?->employeeTimesheetNote,
+                    hasRemoteWork: $trackedDay->hasRemoteWork,
+                    remoteWorkMinutes: $trackedDay->remoteWorkMinutes,
+                    plannedBlock1: $dayRecord?->block1,
+                    plannedBlock2: $dayRecord?->block2,
+                    plannedAdditionalBlocks: $dayRecord->additionalBlocks ?? [],
+                    trackedBlocks: $allTrackedBlocks,
+                    trackedBlockWorkLocations: $trackedDay->blockWorkLocations,
+                    trackedBreakBlocks: $trackedDay->breakBlocks,
+                    isFlextimeDay: $isFlextimeDay,
+                    flextimeLabel: $isFlextimeDay ? $this->employmentResolver->resolveFlextimeLabelForDay($staff, $dayRecord, $boundaryDate) : null,
+                    dayEvents: $dayRecord->dayEvents ?? [],
+                    isActiveDay: true,
+                    inactiveReason: null,
+                    plannedDailyTargetNetMinutes: $resolvedBoundaryWeek->dailyTargetNetMinutes[$boundaryDayOfWeek],
+                    isUnpunchedPastWorkday: false,
+                    continuesNextDay: $trackedDay->continuesNextDay,
+                    continuesFromPreviousDay: $trackedDay->continuesFromPreviousDay,
                 );
             }
         }
@@ -759,10 +899,11 @@ final readonly class AnnualWorkspaceProjectionService
         ?DayEntryRecord $scheduleRecord,
         ?string $facilityDayNotice,
         ?AbsenceCodeCatalog $catalogOverride = null,
+        ?TrackedDaySummary $trackedDay = null,
     ): bool {
         $catalog = $catalogOverride ?? $this->catalog;
         if ($catalog->isFacilityFreeDay($facilityDayNotice)) {
-            return false;
+            return $trackedDay !== null && $trackedDay->continuesFromPreviousDay;
         }
 
         return !$catalog->isTrueFullDayAbsence($scheduleRecord?->dayNote);
@@ -843,10 +984,10 @@ final readonly class AnnualWorkspaceProjectionService
     {
         $ranges = [];
         foreach ($blocks as $block) {
-            $ranges[] = new TimeRange(
-                new TimeOfDay($block->startHour, $block->startMinute),
-                new TimeOfDay($block->endHour, $block->endMinute),
-            );
+            $range = $this->toTimeRange($block);
+            if ($range !== null) {
+                $ranges[] = $range;
+            }
         }
 
         return $ranges;
@@ -858,8 +999,13 @@ final readonly class AnnualWorkspaceProjectionService
             return null;
         }
 
+        $start = new TimeOfDay($block->startHour, $block->startMinute);
+        if ($block->endHour === 24 && $block->endMinute === 0) {
+            return TimeRange::untilMidnight($start);
+        }
+
         return new TimeRange(
-            new TimeOfDay($block->startHour, $block->startMinute),
+            $start,
             new TimeOfDay($block->endHour, $block->endMinute),
         );
     }

@@ -75,6 +75,9 @@ final readonly class EmployeeClockDashboardView
         public ?DayWorkTimelineView $dayTimeline = null,
         public ?DayWorkTimelineView $compactDayTimeline = null,
         public array $openPastPunches = [],
+        public bool $isActiveOvernightShift = false,
+        public ?string $activeOvernightBadgeLabel = null,
+        public ?string $restPeriodWarningMessage = null,
     ) {
     }
 }

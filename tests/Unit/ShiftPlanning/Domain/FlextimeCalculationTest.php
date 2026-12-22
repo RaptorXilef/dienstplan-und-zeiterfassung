@@ -262,7 +262,7 @@ final class FlextimeCalculationTest extends TestCase
                 return $this->map;
             }
 
-            public function findOpenBeforeDateForFacility(FacilityId $facilityId, \DateTimeImmutable $beforeDate): array
+            public function findOpenBeforeDateForFacility(FacilityId $facilityId, \DateTimeImmutable $beforeDate, ?\DateTimeImmutable $now = null): array
             {
                 return [];
             }

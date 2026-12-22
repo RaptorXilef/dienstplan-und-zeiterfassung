@@ -137,6 +137,10 @@ final readonly class DailyWorkTimeCalculator
     ): Minutes {
         // Prioritaet 1: Einrichtungsweiter freier Tag / Feiertag
         if ($isFacilityFree) {
+            if ($isTrackedWorkTime && $workedTime->isPositive()) {
+                return $dailyTarget->add($workedTime);
+            }
+
             return $dailyTarget;
         }
 

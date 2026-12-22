@@ -113,6 +113,8 @@ final readonly class RetroactivelyEditTimeRecordHandler
             $block2Location,
             $command->additionalBlocks,
             $previousSegments ?? [],
+            $command->block1EndsNextDay,
+            $command->block2EndsNextDay,
         );
 
         $newBreaks = $this->resolvePreservedBreaks(
@@ -239,8 +241,8 @@ final readonly class RetroactivelyEditTimeRecordHandler
     }
 
     /**
-     * @param list<array{start: string, end: string, workLocation?: ?WorkLocation}> $additionalBlocks
-     * @param list<TimeInterval>                                                    $previousSegments
+     * @param list<array{start: string, end: string, workLocation?: ?WorkLocation, endsNextDay?: bool}> $additionalBlocks
+     * @param list<TimeInterval>                                                                        $previousSegments
      *
      * @return list<TimeInterval>
      */
@@ -255,9 +257,19 @@ final readonly class RetroactivelyEditTimeRecordHandler
         WorkLocation $block2Location = WorkLocation::OnSite,
         array $additionalBlocks = [],
         array $previousSegments = [],
+        bool $block1EndsNextDay = false,
+        bool $block2EndsNextDay = false,
     ): array {
         $segments = [
-            $this->parseTimeInterval($workDateIso, $block1Start, $block1End, $timezone, 'Block 1', $block1Location),
+            $this->parseTimeInterval(
+                $workDateIso,
+                $block1Start,
+                $block1End,
+                $timezone,
+                'Block 1',
+                $block1Location,
+                $block1EndsNextDay,
+            ),
         ];
 
         $trimmedB2Start = $block2Start !== null ? trim($block2Start) : '';
@@ -268,7 +280,15 @@ final readonly class RetroactivelyEditTimeRecordHandler
                 throw new RetroactiveEditValidationException('Fuer Block 2 muessen sowohl Start- als auch Endzeit angegeben werden.');
             }
 
-            $segments[] = $this->parseTimeInterval($workDateIso, $trimmedB2Start, $trimmedB2End, $timezone, 'Block 2', $block2Location);
+            $segments[] = $this->parseTimeInterval(
+                $workDateIso,
+                $trimmedB2Start,
+                $trimmedB2End,
+                $timezone,
+                'Block 2',
+                $block2Location,
+                $block2EndsNextDay,
+            );
         }
 
         foreach ($additionalBlocks as $idx => $extraBlock) {
@@ -283,6 +303,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
             }
             $previousExtra = $previousSegments[$idx + 2] ?? null;
             $location = $extraBlock['workLocation'] ?? ($previousExtra !== null ? $previousExtra->workLocation : WorkLocation::OnSite);
+            $extraEndsNextDay = (bool) ($extraBlock['endsNextDay'] ?? false);
             $segments[] = $this->parseTimeInterval(
                 $workDateIso,
                 $extraStart,
@@ -290,6 +311,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
                 $timezone,
                 sprintf('Block %d', $blockNumber),
                 $location,
+                $extraEndsNextDay,
             );
         }
 
@@ -303,12 +325,20 @@ final readonly class RetroactivelyEditTimeRecordHandler
         \DateTimeZone $timezone,
         string $label,
         WorkLocation $workLocation = WorkLocation::OnSite,
+        bool $endsNextDay = false,
     ): TimeInterval {
         $start = $this->parseDateTime($workDateIso, $rawStart, $timezone, $label.' Beginn');
-        $end = $this->parseDateTime($workDateIso, $rawEnd, $timezone, $label.' Ende');
+        $endDateIso = $endsNextDay
+            ? $start->setTime(0, 0, 0)->modify('+1 day')->format('Y-m-d')
+            : $workDateIso;
+        $end = $this->parseDateTime($endDateIso, $rawEnd, $timezone, $label.' Ende');
 
         if ($end <= $start) {
             throw new RetroactiveEditValidationException(sprintf('%s: Die Endzeit muss nach der Startzeit liegen.', $label));
+        }
+
+        if ($endsNextDay && ($end->getTimestamp() - $start->getTimestamp()) > 86400) {
+            throw new RetroactiveEditValidationException(sprintf('%s: Eine nachtuebergreifende Schicht darf hoechstens 24 Stunden dauern.', $label));
         }
 
         return new TimeInterval($start, $end, $workLocation);

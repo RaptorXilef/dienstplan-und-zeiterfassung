@@ -65,6 +65,7 @@ final readonly class SubmitTimeCorrectionRequestHandler
                 proposedBreakMinutes: $command->proposedBreakMinutes,
                 reason: $command->reason,
                 createdAt: $this->clock->now(),
+                proposedEndsNextDay: $command->proposedEndsNextDay,
             );
         } catch (\InvalidArgumentException $exception) {
             throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);

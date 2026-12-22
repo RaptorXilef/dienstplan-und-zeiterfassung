@@ -282,6 +282,11 @@
                                                     {% if day.hasRemoteWork %}
                                                         <span class="cal-badge cal-badge-ho">HO</span>
                                                     {% endif %}
+                                                    {% if day.continuesNextDay %}
+                                                        <span class="cal-badge cal-badge-status">Nacht (+1)</span>
+                                                    {% elseif day.continuesFromPreviousDay %}
+                                                        <span class="cal-badge cal-badge-status">Vortag</span>
+                                                    {% endif %}
                                                     {% if day.showCompactStatusPill %}
                                                         <span class="cal-badge cal-badge-status">{{ day.statusLabel }}</span>
                                                     {% endif %}
@@ -334,6 +339,12 @@
                                 <span class="cal-dialog-status-pill {{ day.statusCssClass }}">{{ day.statusLabel }}</span>
                                 {% if day.hasRemoteWork %}
                                     <span class="cal-badge cal-badge-ho">Homeoffice</span>
+                                {% endif %}
+                                {% if day.continuesNextDay %}
+                                    <span class="badge badge-info">Nachtuebergreifend (Folgetag)</span>
+                                {% endif %}
+                                {% if day.continuesFromPreviousDay %}
+                                    <span class="badge badge-info">Nachtuebergreifend (Vortag)</span>
                                 {% endif %}
                                 <span class="text-muted tabular-nums">KW {{ day.isoWeek }} / {{ day.isoYear }}</span>
                             </div>

@@ -39,6 +39,10 @@ final readonly class TrackedDaySummary
         public int $remoteWorkMinutes = 0,
         public array $blockWorkLocations = [],
         public array $breakBlocks = [],
+        public bool $continuesNextDay = false,
+        public bool $continuesFromPreviousDay = false,
+        public ?string $overnightSourceDateIso = null,
+        public ?string $overnightTargetDateIso = null,
     ) {
     }
 

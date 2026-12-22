@@ -134,6 +134,7 @@ final readonly class DoctrineTimeCorrectionOverviewProvider implements TimeCorre
             decisionReason: $entity->getDecisionReason(),
             decidedAtLabel: $entity->getDecidedAt()?->format('d.m.Y H:i'),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
+            proposedEndsNextDay: $entity->isProposedEndsNextDay(),
         );
     }
 }

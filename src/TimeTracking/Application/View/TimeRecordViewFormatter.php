@@ -81,13 +81,23 @@ final readonly class TimeRecordViewFormatter
                 $hasRemoteWork = true;
                 $remoteWorkMinutes += $segment->durationMinutes();
             }
+            $endsNextDay = $segment->endAt !== null
+                && $segment->endAt->format('Y-m-d') > $segment->startAt->format('Y-m-d');
             $segmentsDetail[] = [
                 'index' => $segIdx,
                 'start' => $segment->startAt->format('H:i'),
                 'end' => $segment->endAt !== null ? $segment->endAt->format('H:i') : 'offen',
                 'workLocation' => $segment->workLocation,
+                'endsNextDay' => $endsNextDay,
             ];
         }
+
+        $block1EndsNextDay = $firstSegment !== null
+            && $firstSegment->endAt !== null
+            && $firstSegment->endAt->format('Y-m-d') > $firstSegment->startAt->format('Y-m-d');
+        $block2EndsNextDay = $secondSegment !== null
+            && $secondSegment->endAt !== null
+            && $secondSegment->endAt->format('Y-m-d') > $secondSegment->startAt->format('Y-m-d');
 
         return new TimeRecordView(
             id: $record->getId(),
@@ -138,6 +148,8 @@ final readonly class TimeRecordViewFormatter
             remoteWorkMinutes: $remoteWorkMinutes,
             segmentsDetail: $segmentsDetail,
             dayTimeline: $dayTimeline,
+            block1EndsNextDay: $block1EndsNextDay,
+            block2EndsNextDay: $block2EndsNextDay,
         );
     }
 
@@ -185,7 +197,14 @@ final readonly class TimeRecordViewFormatter
         $parts = [];
         foreach ($segments as $segment) {
             $start = $segment->startAt->format('H:i');
-            $end = $segment->endAt !== null ? $segment->endAt->format('H:i') : 'offen';
+            if ($segment->endAt !== null) {
+                $end = $segment->endAt->format('H:i');
+                if ($segment->endAt->format('Y-m-d') > $segment->startAt->format('Y-m-d')) {
+                    $end .= ' (+1)';
+                }
+            } else {
+                $end = 'offen';
+            }
             $parts[] = $start.'-'.$end;
         }
 
@@ -204,7 +223,14 @@ final readonly class TimeRecordViewFormatter
         $parts = [];
         foreach ($segments as $segment) {
             $start = $segment->startAt->format('H:i');
-            $end = $segment->endAt !== null ? $segment->endAt->format('H:i') : 'offen';
+            if ($segment->endAt !== null) {
+                $end = $segment->endAt->format('H:i');
+                if ($segment->endAt->format('Y-m-d') > $segment->startAt->format('Y-m-d')) {
+                    $end .= ' (+1)';
+                }
+            } else {
+                $end = 'offen';
+            }
             $suffix = $segment->workLocation->isRemote() ? ' [HO]' : '';
             $parts[] = $start.'-'.$end.$suffix;
         }

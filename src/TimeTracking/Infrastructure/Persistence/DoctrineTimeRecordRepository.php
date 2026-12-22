@@ -147,7 +147,9 @@ final readonly class DoctrineTimeRecordRepository implements TimeRecordRepositor
         FacilityId $facilityId,
         int $year,
     ): array {
-        $fromDate = new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $year));
+        // Include (year - 1)-12-31 so New Year's Eve overnight shifts (e.g. 31.12. 20:00 -> 01.01. 04:30)
+        // accurately contribute their 00:00-04:30 spillover slice to YYYY-01-01.
+        $fromDate = new \DateTimeImmutable(sprintf('%04d-12-31 00:00:00', $year - 1));
         $toDate = new \DateTimeImmutable(sprintf('%04d-12-31 00:00:00', $year));
 
         /** @var list<TimeRecordEntity> $records */

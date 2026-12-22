@@ -17,6 +17,7 @@ final readonly class SubmitTimeCorrectionRequestCommand
         public int $proposedBreakMinutes,
         public string $reason,
         public AuthenticatedActorInterface $actor,
+        public bool $proposedEndsNextDay = false,
     ) {
     }
 }

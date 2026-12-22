@@ -16,6 +16,9 @@ final readonly class ManagementAlertRecordInput
         public ?string $spontaneousOvertimeReason = null,
         public int $earlyStartMinutes = 0,
         public ?string $earlyStartReason = null,
+        public ?\DateTimeImmutable $firstStartAt = null,
+        public ?\DateTimeImmutable $lastEndAt = null,
+        public bool $isMinor = false,
     ) {
     }
 }

@@ -193,6 +193,87 @@ final readonly class TrackedWorkTimeCalculator
             }
         }
 
-        return $this->breakCalculator->lookupTableBreak(Minutes::fromInt($grossMinutesInt), $isMinor, $breakMode);
+        return $this->calculateTimestampBasedStatutoryBreak($closedSegments, $isMinor, $breakMode);
+    }
+
+    /**
+     * Fallback for multi-block shifts crossing midnight (e.g. 20:00-23:00 + 23:30-04:30)
+     * so legally valid gaps between blocks are credited identically to daytime split shifts.
+     *
+     * @param list<TimeInterval> $closedSegments
+     */
+    private function calculateTimestampBasedStatutoryBreak(
+        array $closedSegments,
+        bool $isMinor,
+        BreakCalculationMode $breakMode,
+    ): Minutes {
+        $sorted = $closedSegments;
+        usort(
+            $sorted,
+            static fn (TimeInterval $a, TimeInterval $b): int => $a->startAt->getTimestamp() <=> $b->startAt->getTimestamp(),
+        );
+
+        $blockThreshold = $isMinor
+            ? BreakCalculator::YOUTH_BLOCK_THRESHOLD_MINUTES
+            : BreakCalculator::ADULT_BLOCK_THRESHOLD_MINUTES;
+        $maxBreak = $isMinor
+            ? BreakCalculator::YOUTH_MAX_BREAK_MINUTES
+            : BreakCalculator::ADULT_MAX_BREAK_MINUTES;
+
+        if (count($sorted) === 2) {
+            $firstDuration = Minutes::fromInt($sorted[0]->durationMinutes());
+            $secondDuration = Minutes::fromInt($sorted[1]->durationMinutes());
+
+            if ($firstDuration->value >= $blockThreshold || $secondDuration->value >= $blockThreshold) {
+                $firstBreak = $this->breakCalculator->lookupTableBreak($firstDuration, $isMinor, $breakMode);
+                $secondBreak = $this->breakCalculator->lookupTableBreak($secondDuration, $isMinor, $breakMode);
+
+                return $firstBreak->add($secondBreak)->min(new Minutes($maxBreak));
+            }
+
+            $totalWorked = $firstDuration->add($secondDuration);
+            $tableBreak = $this->breakCalculator->lookupTableBreak($totalWorked, $isMinor, $breakMode);
+
+            $firstEnd = $sorted[0]->endAt;
+            if ($firstEnd !== null) {
+                $gapSeconds = max(0, $sorted[1]->startAt->getTimestamp() - $firstEnd->getTimestamp());
+                if ($this->breakCalculator->isGapCredited($gapSeconds)) {
+                    $gapMinutes = Minutes::fromInt(intdiv($gapSeconds, 60));
+
+                    return Minutes::zero()->max($tableBreak->subtract($gapMinutes));
+                }
+            }
+
+            return $tableBreak;
+        }
+
+        $totalWorked = Minutes::zero();
+        $intrinsicBlockBreak = Minutes::zero();
+        foreach ($sorted as $segment) {
+            $duration = Minutes::fromInt($segment->durationMinutes());
+            $totalWorked = $totalWorked->add($duration);
+            $intrinsicBlockBreak = $intrinsicBlockBreak->add(
+                $this->breakCalculator->lookupTableBreak($duration, $isMinor, $breakMode),
+            );
+        }
+        $intrinsicBlockBreak = $intrinsicBlockBreak->min(new Minutes($maxBreak));
+
+        $creditedGapMinutes = Minutes::zero();
+        $segmentCount = count($sorted);
+        for ($i = 1; $i < $segmentCount; ++$i) {
+            $prevEnd = $sorted[$i - 1]->endAt;
+            if ($prevEnd === null) {
+                continue;
+            }
+            $gapSeconds = max(0, $sorted[$i]->startAt->getTimestamp() - $prevEnd->getTimestamp());
+            if ($this->breakCalculator->isGapCredited($gapSeconds)) {
+                $creditedGapMinutes = $creditedGapMinutes->add(Minutes::fromInt(intdiv($gapSeconds, 60)));
+            }
+        }
+
+        $dayTableBreak = $this->breakCalculator->lookupTableBreak($totalWorked, $isMinor, $breakMode);
+        $gapReducedDayBreak = Minutes::zero()->max($dayTableBreak->subtract($creditedGapMinutes));
+
+        return $intrinsicBlockBreak->max($gapReducedDayBreak)->min(new Minutes($maxBreak));
     }
 }

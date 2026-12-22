@@ -157,7 +157,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $scheduleCodeCatalog = $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates);
         $activeCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($scheduleCodeCatalog);
         $openByFacility = ($useTrackedTime && $this->trackedWorkTimeProvider !== null)
-            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today)
+            ? $this->trackedWorkTimeProvider->findOpenBeforeDateForFacility($facility->id, $today, $this->clock->now())
             : [];
         /** @var array<string, array<string, true>> $openPastPunchDatesByStaff */
         $openPastPunchDatesByStaff = [];
@@ -555,6 +555,8 @@ final readonly class BuildEmployeeTimesheetHandler
                 hasOpenPastPunch: $openPastPunch !== null,
                 openPastPunchStartLabel: $openPastPunch?->openBlockStartFormatted,
                 isUnpunchedPastWorkday: $isUnpunchedPastWorkday,
+                continuesNextDay: $projected !== null && $projected->continuesNextDay,
+                continuesFromPreviousDay: $projected !== null && $projected->continuesFromPreviousDay,
             );
         }
 
@@ -757,6 +759,12 @@ final readonly class BuildEmployeeTimesheetHandler
                 }
             }
             if ($day->hasOpenPastPunch) {
+                ++$remarkLines;
+            }
+            if ($day->continuesNextDay) {
+                ++$remarkLines;
+            }
+            if ($day->continuesFromPreviousDay) {
                 ++$remarkLines;
             }
             if ($day->manualCorrectionFormatted !== null) {

@@ -50,6 +50,9 @@ class TimeCorrectionRequestEntity
     #[ORM\Column(name: 'proposed_end_minute', type: Types::SMALLINT)]
     private int $proposedEndMinute;
 
+    #[ORM\Column(name: 'proposed_ends_next_day', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $proposedEndsNextDay = false;
+
     #[ORM\Column(name: 'proposed_break_minutes', type: Types::INTEGER)]
     private int $proposedBreakMinutes;
 
@@ -89,16 +92,26 @@ class TimeCorrectionRequestEntity
         int $proposedBreakMinutes,
         string $reason,
         ?\DateTimeImmutable $createdAt = null,
+        bool $proposedEndsNextDay = false,
     ) {
-        $range = new TimeRange(
-            start: new TimeOfDay($proposedStartHour, $proposedStartMinute),
-            end: new TimeOfDay($proposedEndHour, $proposedEndMinute),
-        );
-        if (!$range->isValid()) {
-            throw new \InvalidArgumentException('Die beantragte Endzeit muss nach der Startzeit liegen.');
+        $startTime = new TimeOfDay($proposedStartHour, $proposedStartMinute);
+        $endTime = new TimeOfDay($proposedEndHour, $proposedEndMinute);
+
+        if ($proposedEndsNextDay) {
+            $durationMinutes = (TimeRange::MINUTES_PER_DAY - $startTime->toMinutesSinceMidnight())
+                + $endTime->toMinutesSinceMidnight();
+            if ($durationMinutes <= 0 || $durationMinutes > TimeRange::MINUTES_PER_DAY) {
+                throw new \InvalidArgumentException('Die beantragte Nachtschicht-Dauer muss zwischen 1 Minute und 24 Stunden liegen.');
+            }
+        } else {
+            $range = new TimeRange(start: $startTime, end: $endTime);
+            if (!$range->isValid()) {
+                throw new \InvalidArgumentException('Die beantragte Endzeit muss nach der Startzeit liegen.');
+            }
+            $durationMinutes = $range->duration()->toInt();
         }
 
-        if ($proposedBreakMinutes < 0 || $proposedBreakMinutes >= $range->duration()->toInt()) {
+        if ($proposedBreakMinutes < 0 || $proposedBreakMinutes >= $durationMinutes) {
             throw new \InvalidArgumentException('Die beantragte Pausenzeit muss mindestens 0 Minuten betragen und kuerzer als die Arbeitszeit sein.');
         }
 
@@ -116,6 +129,7 @@ class TimeCorrectionRequestEntity
         $this->proposedStartMinute = $proposedStartMinute;
         $this->proposedEndHour = $proposedEndHour;
         $this->proposedEndMinute = $proposedEndMinute;
+        $this->proposedEndsNextDay = $proposedEndsNextDay;
         $this->proposedBreakMinutes = $proposedBreakMinutes;
         $this->reason = $trimmedReason;
         $this->status = TimeCorrectionRequestStatus::Pending;
@@ -218,14 +232,20 @@ class TimeCorrectionRequestEntity
         return $this->proposedEndMinute;
     }
 
+    public function isProposedEndsNextDay(): bool
+    {
+        return $this->proposedEndsNextDay;
+    }
+
     public function getProposedTimeRangeFormatted(): string
     {
         return sprintf(
-            '%02d:%02d-%02d:%02d',
+            '%02d:%02d-%02d:%02d%s',
             $this->proposedStartHour,
             $this->proposedStartMinute,
             $this->proposedEndHour,
             $this->proposedEndMinute,
+            $this->proposedEndsNextDay ? ' (+1 Tag)' : '',
         );
     }
 

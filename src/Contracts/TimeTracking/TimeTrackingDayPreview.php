@@ -10,13 +10,17 @@ namespace App\Contracts\TimeTracking;
  *     end: ?string,
  *     workLocation: string,
  *     isRemote: bool,
- *     isOpen: bool
+ *     isOpen: bool,
+ *     endsNextDay?: bool,
+ *     fromPreviousDay?: bool
  * }
  * @phpstan-type DayPreviewBreakInterval array{
  *     start: string,
  *     end: ?string,
  *     durationMinutes: int,
- *     isOpen: bool
+ *     isOpen: bool,
+ *     endsNextDay?: bool,
+ *     fromPreviousDay?: bool
  * }
  */
 final readonly class TimeTrackingDayPreview
@@ -47,6 +51,7 @@ final readonly class TimeTrackingDayPreview
         public ?string $suggestedEnd,
         public int $suggestedBreakMinutes,
         public string $summaryText,
+        public bool $suggestedEndsNextDay = false,
     ) {
     }
 
@@ -68,6 +73,7 @@ final readonly class TimeTrackingDayPreview
      *     suggestedStart: ?string,
      *     suggestedEnd: ?string,
      *     suggestedBreakMinutes: int,
+     *     suggestedEndsNextDay: bool,
      *     summaryText: string
      * }
      */
@@ -90,6 +96,7 @@ final readonly class TimeTrackingDayPreview
             'suggestedStart' => $this->suggestedStart,
             'suggestedEnd' => $this->suggestedEnd,
             'suggestedBreakMinutes' => $this->suggestedBreakMinutes,
+            'suggestedEndsNextDay' => $this->suggestedEndsNextDay,
             'summaryText' => $this->summaryText,
         ];
     }

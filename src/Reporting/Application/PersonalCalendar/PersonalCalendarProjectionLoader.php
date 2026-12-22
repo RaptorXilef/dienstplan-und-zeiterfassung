@@ -338,7 +338,14 @@ final readonly class PersonalCalendarProjectionLoader
             $tooltipParts[] = 'Plan: '.$plannedSummary;
         }
         if ($actualSummary !== null) {
-            $tooltipParts[] = 'Ist: '.$actualSummary.($hasRemoteWork ? ' [HO]' : '');
+            $actualTooltip = 'Ist: '.$actualSummary.($hasRemoteWork ? ' [HO]' : '');
+            if ($projected !== null && $projected->continuesNextDay) {
+                $actualTooltip .= ' (Nachtuebergreifend Folgetag)';
+            }
+            if ($projected !== null && $projected->continuesFromPreviousDay) {
+                $actualTooltip .= ' (Nachtuebergreifend Vortag)';
+            }
+            $tooltipParts[] = $actualTooltip;
         }
         foreach ($events as $event) {
             $tooltipParts[] = $event->timeRange !== null
@@ -386,6 +393,8 @@ final readonly class PersonalCalendarProjectionLoader
             events: $events,
             tooltipSummary: implode(' | ', $tooltipParts),
             timeline: $timeline,
+            continuesNextDay: $projected !== null && $projected->continuesNextDay,
+            continuesFromPreviousDay: $projected !== null && $projected->continuesFromPreviousDay,
         );
     }
 

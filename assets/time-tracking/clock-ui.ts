@@ -223,6 +223,7 @@ interface RetroAdditionalBlockInput {
   start: string;
   end: string;
   location: string;
+  endsNextDay: boolean;
 }
 
 function parseAdditionalBlocksJson(raw: string | undefined): RetroAdditionalBlockInput[] {
@@ -244,6 +245,7 @@ function parseAdditionalBlocksJson(raw: string | undefined): RetroAdditionalBloc
         start: typeof record.start === 'string' ? record.start : '',
         end: typeof record.end === 'string' ? record.end : '',
         location: typeof record.location === 'string' ? record.location : 'on_site',
+        endsNextDay: Boolean(record.endsNextDay),
       });
     }
     return items;
@@ -254,6 +256,7 @@ function parseAdditionalBlocksJson(raw: string | undefined): RetroAdditionalBloc
 
 function buildRetroAdditionalBlockRow(
   blockNumber: number,
+  rowIndex: number,
   initial: RetroAdditionalBlockInput,
   onRemove: (rowEl: HTMLElement) => void
 ): HTMLElement {
@@ -303,6 +306,21 @@ function buildRetroAdditionalBlockRow(
   locSelect.value = initial.location === 'remote' ? 'remote' : 'on_site';
   locField.append(locLabel, locSelect);
 
+  const nextDayField = document.createElement('div');
+  nextDayField.className = 'form-field';
+  const nextDayLabel = document.createElement('label');
+  nextDayLabel.className = 'checkbox-label';
+  const nextDayCheckbox = document.createElement('input');
+  nextDayCheckbox.type = 'checkbox';
+  nextDayCheckbox.name = `additional_blocks_ends_next_day[${rowIndex}]`;
+  nextDayCheckbox.value = '1';
+  nextDayCheckbox.checked = initial.endsNextDay;
+  nextDayCheckbox.dataset.retroAdditionalNextDay = '1';
+  const nextDayText = document.createElement('span');
+  nextDayText.textContent = 'Ende am Folgetag';
+  nextDayLabel.append(nextDayCheckbox, nextDayText);
+  nextDayField.append(nextDayLabel);
+
   const removeWrap = document.createElement('div');
   removeWrap.className = 'form-field';
   const removeBtn = document.createElement('button');
@@ -314,7 +332,7 @@ function buildRetroAdditionalBlockRow(
   });
   removeWrap.append(removeBtn);
 
-  row.append(startField, endField, locField, removeWrap);
+  row.append(startField, endField, locField, nextDayField, removeWrap);
   return row;
 }
 
@@ -330,9 +348,11 @@ function initRetroactiveEditDialog(): void {
   const b1StartField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b1Start"]');
   const b1EndField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b1End"]');
   const b1LocationField = dialog.querySelector<HTMLSelectElement>('[data-retro-field="b1Location"]');
+  const b1EndsNextDayField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b1EndsNextDay"]');
   const b2StartField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b2Start"]');
   const b2EndField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b2End"]');
   const b2LocationField = dialog.querySelector<HTMLSelectElement>('[data-retro-field="b2Location"]');
+  const b2EndsNextDayField = dialog.querySelector<HTMLInputElement>('[data-retro-field="b2EndsNextDay"]');
   const breakField = dialog.querySelector<HTMLInputElement>('[data-retro-field="breakMinutes"]');
   const reasonField = dialog.querySelector<HTMLTextAreaElement>('[data-retro-field="reason"]');
   const additionalContainer = dialog.querySelector<HTMLElement>('[data-retro-additional-blocks]');
@@ -355,6 +375,10 @@ function initRetroactiveEditDialog(): void {
       if (labels[2]) {
         labels[2].textContent = `Block ${num} Arbeitsort`;
       }
+      const nextDayInput = row.querySelector<HTMLInputElement>('[data-retro-additional-next-day]');
+      if (nextDayInput) {
+        nextDayInput.name = `additional_blocks_ends_next_day[${idx}]`;
+      }
     });
   };
 
@@ -362,8 +386,9 @@ function initRetroactiveEditDialog(): void {
     if (!additionalContainer) {
       return;
     }
-    const nextNum = additionalContainer.querySelectorAll('[data-retro-additional-row]').length + 3;
-    const row = buildRetroAdditionalBlockRow(nextNum, initial, (rowEl) => {
+    const rowIndex = additionalContainer.querySelectorAll('[data-retro-additional-row]').length;
+    const nextNum = rowIndex + 3;
+    const row = buildRetroAdditionalBlockRow(nextNum, rowIndex, initial, (rowEl) => {
       rowEl.remove();
       renumberAdditionalRows();
     });
@@ -372,7 +397,7 @@ function initRetroactiveEditDialog(): void {
 
   if (addBlockBtn) {
     addBlockBtn.addEventListener('click', () => {
-      appendAdditionalRow({ start: '', end: '', location: 'on_site' });
+      appendAdditionalRow({ start: '', end: '', location: 'on_site', endsNextDay: false });
     });
   }
 
@@ -399,6 +424,9 @@ function initRetroactiveEditDialog(): void {
       if (b1LocationField) {
         b1LocationField.value = trigger.dataset.editB1Location ?? 'on_site';
       }
+      if (b1EndsNextDayField) {
+        b1EndsNextDayField.checked = trigger.dataset.editB1EndsNextDay === '1';
+      }
       if (b2StartField) {
         b2StartField.value = trigger.dataset.editB2Start ?? '';
       }
@@ -407,6 +435,9 @@ function initRetroactiveEditDialog(): void {
       }
       if (b2LocationField) {
         b2LocationField.value = trigger.dataset.editB2Location ?? 'on_site';
+      }
+      if (b2EndsNextDayField) {
+        b2EndsNextDayField.checked = trigger.dataset.editB2EndsNextDay === '1';
       }
       if (additionalContainer) {
         additionalContainer.replaceChildren();

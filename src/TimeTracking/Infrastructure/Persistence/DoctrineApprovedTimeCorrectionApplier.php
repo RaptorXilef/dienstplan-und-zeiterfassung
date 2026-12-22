@@ -9,6 +9,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface;
 use App\Contracts\TimeTracking\ApprovedTimeCorrectionInput;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
@@ -61,7 +62,7 @@ final readonly class DoctrineApprovedTimeCorrectionApplier implements ApplyAppro
             (int) $workDate->format('Y'),
             $facility->planningYear,
         );
-        $isMinor = $staff !== null && $staff->isMinor;
+        $isMinor = $staff !== null && (new StaffEmploymentResolver())->isMinorOnDate($staff, $workDate);
 
         $now = $this->clock->now();
         $timezone = $now->getTimezone();
@@ -70,8 +71,11 @@ final readonly class DoctrineApprovedTimeCorrectionApplier implements ApplyAppro
             sprintf('%s %02d:%02d:00', $input->workDateIso, $input->proposedStartHour, $input->proposedStartMinute),
             $timezone,
         );
+        $endDateIso = $input->proposedEndsNextDay
+            ? $workDate->modify('+1 day')->format('Y-m-d')
+            : $input->workDateIso;
         $endAt = new \DateTimeImmutable(
-            sprintf('%s %02d:%02d:00', $input->workDateIso, $input->proposedEndHour, $input->proposedEndMinute),
+            sprintf('%s %02d:%02d:00', $endDateIso, $input->proposedEndHour, $input->proposedEndMinute),
             $timezone,
         );
 

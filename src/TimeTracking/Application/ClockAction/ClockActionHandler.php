@@ -23,9 +23,12 @@ use App\TimeTracking\Application\TimeTrackingDisabledException;
 use App\TimeTracking\Application\TimeTrackingNotFoundException;
 use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
+use App\TimeTracking\Domain\OvernightShiftPolicy;
 use App\TimeTracking\Domain\PunchAction;
 use App\TimeTracking\Domain\PunchState;
 use App\TimeTracking\Domain\PunchStateMachine;
+use App\TimeTracking\Domain\RestPeriodEvaluator;
+use App\TimeTracking\Domain\RestPeriodViolation;
 use App\TimeTracking\Domain\TimeInterval;
 use App\TimeTracking\Domain\TimeTrackingReasonPresets;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
@@ -44,6 +47,8 @@ final readonly class ClockActionHandler
         private TrackedWorkTimeCalculator $calculator = new TrackedWorkTimeCalculator(),
         private BillingTimeChoiceEvaluator $choiceEvaluator = new BillingTimeChoiceEvaluator(),
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
+        private OvernightShiftPolicy $overnightPolicy = new OvernightShiftPolicy(),
+        private RestPeriodEvaluator $restPeriodEvaluator = new RestPeriodEvaluator(),
     ) {
     }
 
@@ -69,9 +74,11 @@ final readonly class ClockActionHandler
 
         $now = $this->clock->now();
         $today = $this->clock->today()->setTime(0, 0, 0);
-        $todayIso = $today->format('Y-m-d');
 
-        $record = $this->timeRecordRepository->findByFacilityStaffAndDate(
+        // Bind automatically to an active overnight shift from yesterday (<= 16h) after midnight.
+        $activeOvernightRecord = $this->findActiveOvernightRecord($command->facilityId, $linkedStaffId, $today, $now);
+
+        $record = $activeOvernightRecord ?? $this->timeRecordRepository->findByFacilityStaffAndDate(
             $command->facilityId,
             $linkedStaffId,
             $today,
@@ -85,13 +92,16 @@ final readonly class ClockActionHandler
             now: $now,
         );
 
+        $recordWorkDate = $record->getWorkDate();
+        $recordWorkDateIso = $record->getWorkDateIso();
+
         $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
             $command->facilityId,
             $linkedStaffId,
-            $todayIso,
+            $recordWorkDateIso,
         );
 
-        $staffMember = $this->findStaffMember($command->facilityId, $linkedStaffId, $today, $facility->planningYear);
+        $staffMember = $this->findStaffMember($command->facilityId, $linkedStaffId, $recordWorkDate, $facility->planningYear);
         $remoteWorkAllowed = $staffMember !== null && $staffMember->remoteWorkAllowed;
 
         $effectiveWorkLocation = WorkLocation::OnSite;
@@ -244,7 +254,7 @@ final readonly class ClockActionHandler
             breaks: $newPhysicalState->breaks,
         );
 
-        $isMinor = $staffMember !== null && (new StaffEmploymentResolver())->isMinorOnDate($staffMember, $today);
+        $isMinor = $staffMember !== null && (new StaffEmploymentResolver())->isMinorOnDate($staffMember, $recordWorkDate);
         $breakMode = $this->resolveBreakMode($facility->breakCalculationSetting);
         $effectiveOvertimeReason = $spontaneousReason ?? $earlyStartReason;
 
@@ -276,6 +286,114 @@ final readonly class ClockActionHandler
         $this->timeRecordRepository->save($record);
 
         return $record;
+    }
+
+    /**
+     * Evaluates non-blocking Sec. 5 ArbZG (11h) / Sec. 13 JArbSchG (12h) rest-period warnings
+     * immediately after CheckIn (against prior shift end) or CheckOut (against next planned shift).
+     */
+    public function evaluateRestPeriodViolationForAction(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        PunchAction $action,
+        TimeRecordEntity $record,
+    ): ?RestPeriodViolation {
+        if ($action !== PunchAction::CheckIn && $action !== PunchAction::CheckOut) {
+            return null;
+        }
+
+        $facility = $this->facilityDirectory->findSummaryById($facilityId);
+        $now = $this->clock->now();
+        $workDate = $record->getWorkDate();
+        $fallbackYear = $facility->planningYear ?? (int) $workDate->format('Y');
+        $staffMember = $this->findStaffMember($facilityId, $staffId, $workDate, $fallbackYear);
+        $isMinor = $staffMember !== null && (new StaffEmploymentResolver())->isMinorOnDate($staffMember, $workDate);
+
+        if ($action === PunchAction::CheckIn) {
+            $recentRecords = $this->timeRecordRepository->findByFacilityAndStaffInRange(
+                $facilityId,
+                $staffId,
+                $workDate->modify('-2 days'),
+                $workDate,
+            );
+            $latestPriorEnd = null;
+            foreach ($recentRecords as $other) {
+                if ($other->getId() === $record->getId()) {
+                    continue;
+                }
+                $otherEnd = $this->restPeriodEvaluator->latestClosedEndAt(
+                    $other->getPhysicalSegments(),
+                    $other->getSegments(),
+                );
+                if ($otherEnd !== null && $otherEnd <= $now && ($latestPriorEnd === null || $otherEnd > $latestPriorEnd)) {
+                    $latestPriorEnd = $otherEnd;
+                }
+            }
+
+            return $this->restPeriodEvaluator->evaluate(
+                previousEndAt: $latestPriorEnd,
+                nextStartAt: $now,
+                isMinor: $isMinor,
+                context: RestPeriodEvaluator::CONTEXT_CHECK_IN,
+            );
+        }
+
+        // CheckOut: validate rest period until the next published planned shift on checkout day or the following day
+        if ($this->plannedShiftLookup === null) {
+            return null;
+        }
+
+        $checkoutEndAt = $this->restPeriodEvaluator->latestClosedEndAt(
+            $record->getPhysicalSegments(),
+            $record->getSegments(),
+        ) ?? $now;
+        $tz = new \DateTimeZone(OvernightShiftPolicy::DEFAULT_TIMEZONE);
+        $checkoutLocal = $checkoutEndAt->setTimezone($tz);
+        $candidateDates = [
+            $checkoutLocal->format('Y-m-d'),
+            $checkoutLocal->modify('+1 day')->format('Y-m-d'),
+        ];
+
+        foreach ($candidateDates as $candidateIso) {
+            $nextShift = $this->plannedShiftLookup->findForEmployeeOnDate($facilityId, $staffId, $candidateIso);
+            if ($nextShift === null) {
+                continue;
+            }
+            $nextStart = $nextShift->plannedStartDateTime($tz);
+            if ($nextStart <= $checkoutLocal) {
+                continue;
+            }
+
+            return $this->restPeriodEvaluator->evaluate(
+                previousEndAt: $checkoutLocal,
+                nextStartAt: $nextStart,
+                isMinor: $isMinor,
+                context: RestPeriodEvaluator::CONTEXT_PLANNED_SHIFT,
+            );
+        }
+
+        return null;
+    }
+
+    private function findActiveOvernightRecord(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        \DateTimeImmutable $today,
+        \DateTimeImmutable $now,
+    ): ?TimeRecordEntity {
+        foreach ($this->timeRecordRepository->findOpenBeforeDateForStaff($facilityId, $staffId, $today) as $openRecord) {
+            if ($this->overnightPolicy->isActiveOvernightFromIntervals(
+                status: $openRecord->getStatus(),
+                workDate: $openRecord->getWorkDate(),
+                physicalSegments: $openRecord->getPhysicalSegments(),
+                billedSegments: $openRecord->getSegments(),
+                now: $now,
+            )) {
+                return $openRecord;
+            }
+        }
+
+        return null;
     }
 
     private function findStaffMember(

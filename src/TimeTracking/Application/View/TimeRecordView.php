@@ -12,8 +12,8 @@ use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 final readonly class TimeRecordView
 {
     /**
-     * @param list<TimeRecordRevisionView>                                                    $revisions
-     * @param list<array{index: int, start: string, end: string, workLocation: WorkLocation}> $segmentsDetail
+     * @param list<TimeRecordRevisionView>                                                                       $revisions
+     * @param list<array{index: int, start: string, end: string, workLocation: WorkLocation, endsNextDay: bool}> $segmentsDetail
      */
     public function __construct(
         public string $id,
@@ -64,6 +64,8 @@ final readonly class TimeRecordView
         public int $remoteWorkMinutes = 0,
         public array $segmentsDetail = [],
         public ?DayWorkTimelineView $dayTimeline = null,
+        public bool $block1EndsNextDay = false,
+        public bool $block2EndsNextDay = false,
     ) {
     }
 }

@@ -23,6 +23,7 @@ final readonly class ApprovedTimeCorrectionInput
         public UserId $approvedByUserId,
         public string $approvedByDisplayName,
         public string $correctionRequestId,
+        public bool $proposedEndsNextDay = false,
     ) {
     }
 }

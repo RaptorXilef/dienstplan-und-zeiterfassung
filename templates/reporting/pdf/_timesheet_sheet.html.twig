@@ -164,6 +164,12 @@
                             {% if day.remark != '' %}
                                 <span>{{ day.remark }}</span>
                             {% endif %}
+                            {% if day.continuesNextDay %}
+                                <div class="pdf-sub"><span class="pdf-badge pdf-badge-info">Nachtuebergreifend (Folgetag)</span></div>
+                            {% endif %}
+                            {% if day.continuesFromPreviousDay %}
+                                <div class="pdf-sub"><span class="pdf-badge pdf-badge-info">Nachtuebergreifend (Vortag)</span></div>
+                            {% endif %}
                             {% if day.hasOpenPastPunch %}
                                 <div class="pdf-sub"><span class="pdf-badge pdf-badge-warning">Nicht ausgestempelt</span></div>
                             {% endif %}

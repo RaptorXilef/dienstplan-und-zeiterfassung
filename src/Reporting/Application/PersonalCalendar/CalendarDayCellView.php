@@ -49,6 +49,8 @@ final readonly class CalendarDayCellView
         public array $events,
         public string $tooltipSummary,
         public ?DayWorkTimelineView $timeline = null,
+        public bool $continuesNextDay = false,
+        public bool $continuesFromPreviousDay = false,
     ) {
     }
 }

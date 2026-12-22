@@ -6,6 +6,8 @@ interface DayPreviewWorkBlock {
   workLocation: string;
   isRemote: boolean;
   isOpen: boolean;
+  endsNextDay?: boolean;
+  fromPreviousDay?: boolean;
 }
 
 interface DayPreviewBreakInterval {
@@ -13,6 +15,8 @@ interface DayPreviewBreakInterval {
   end: string | null;
   durationMinutes: number;
   isOpen: boolean;
+  endsNextDay?: boolean;
+  fromPreviousDay?: boolean;
 }
 
 interface DayPreviewPayload {
@@ -32,6 +36,7 @@ interface DayPreviewPayload {
   suggestedStart: string | null;
   suggestedEnd: string | null;
   suggestedBreakMinutes: number;
+  suggestedEndsNextDay?: boolean;
   summaryText: string;
 }
 
@@ -74,9 +79,17 @@ function renderPreviewDetails(container: HTMLElement, data: DayPreviewPayload): 
     const blocksWrap = document.createElement('span');
     blocksWrap.className = 'tc-preview-blocks tabular-nums';
     for (const block of data.workBlocks) {
-      const endLabel = block.end ?? 'offen';
+      const endBase = block.end ?? 'offen';
+      const nextDaySuffix = block.endsNextDay ? ' (+1)' : '';
+      const prevDaySuffix = block.fromPreviousDay ? ' (Vortag)' : '';
       const remoteSuffix = block.isRemote ? ' [HO]' : '';
-      blocksWrap.appendChild(createTextElement('span', 'tc-preview-pill', `${block.start}-${endLabel}${remoteSuffix}`));
+      blocksWrap.appendChild(
+        createTextElement(
+          'span',
+          'tc-preview-pill',
+          `${block.start}-${endBase}${nextDaySuffix}${prevDaySuffix}${remoteSuffix}`
+        )
+      );
     }
     row.appendChild(blocksWrap);
     container.appendChild(row);
@@ -90,9 +103,14 @@ function renderPreviewDetails(container: HTMLElement, data: DayPreviewPayload): 
     const breaksWrap = document.createElement('span');
     breaksWrap.className = 'tc-preview-blocks tabular-nums';
     for (const brk of data.breakIntervals) {
-      const endLabel = brk.end ?? 'offen';
+      const endBase = brk.end ?? 'offen';
+      const nextDaySuffix = brk.endsNextDay ? ' (+1)' : '';
       breaksWrap.appendChild(
-        createTextElement('span', 'tc-preview-pill', `${brk.start}-${endLabel} (${brk.durationMinutes} min)`)
+        createTextElement(
+          'span',
+          'tc-preview-pill',
+          `${brk.start}-${endBase}${nextDaySuffix} (${brk.durationMinutes} min)`
+        )
       );
     }
     breaksWrap.appendChild(createTextElement('span', 'text-muted', `Gesamt: ${data.rawStampedBreakMinutes} min`));
@@ -119,6 +137,7 @@ export function initTimeCorrectionPreview(): void {
   const dateInput = form.querySelector<HTMLInputElement>('#tc-work-date');
   const startInput = form.querySelector<HTMLInputElement>('#tc-start-time');
   const endInput = form.querySelector<HTMLInputElement>('#tc-end-time');
+  const endsNextDayInput = form.querySelector<HTMLInputElement>('#tc-ends-next-day');
   const breakInput = form.querySelector<HTMLInputElement>('#tc-break-minutes');
   const reasonInput = form.querySelector<HTMLTextAreaElement>('#tc-reason');
   const previewBox = form.querySelector<HTMLElement>('[data-tc-preview-box]');
@@ -146,6 +165,9 @@ export function initTimeCorrectionPreview(): void {
       }
       if (endInput && suggestedEnd !== '') {
         endInput.value = suggestedEnd;
+      }
+      if (endsNextDayInput) {
+        endsNextDayInput.checked = applyBtn.dataset.suggestedEndsNextDay === '1';
       }
       if (breakInput) {
         breakInput.value = suggestedBreak;
@@ -225,6 +247,7 @@ export function initTimeCorrectionPreview(): void {
           applyBtn.dataset.suggestedStart = payload.suggestedStart ?? '';
           applyBtn.dataset.suggestedEnd = payload.suggestedEnd ?? '';
           applyBtn.dataset.suggestedBreak = String(payload.suggestedBreakMinutes);
+          applyBtn.dataset.suggestedEndsNextDay = payload.suggestedEndsNextDay ? '1' : '0';
           applyBtn.textContent = payload.hasStampedData ? 'Aktuelle Zeiten uebernehmen' : 'Geplante Zeiten uebernehmen';
           applyBtn.hidden = !payload.suggestedStart;
         }

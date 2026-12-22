@@ -7,13 +7,10 @@ namespace App\TimeTracking\Application\Dashboard;
 use App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityDirectoryInterface;
-use App\Contracts\TimeTracking\DashboardPunchStatus;
-use App\Contracts\TimeTracking\OpenPastTimeRecordSummary;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
-use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
@@ -34,10 +31,14 @@ use App\TimeTracking\Domain\BillingTimeChoice;
 use App\TimeTracking\Domain\BillingTimeChoiceEvaluator;
 use App\TimeTracking\Domain\DayWorkTimelineBuilder;
 use App\TimeTracking\Domain\LiveDayWorkSummaryCalculator;
+use App\TimeTracking\Domain\OvernightShiftPolicy;
 use App\TimeTracking\Domain\PunchSessionStatus;
 use App\TimeTracking\Domain\PunchState;
+use App\TimeTracking\Domain\RestPeriodEvaluator;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 use App\TimeTracking\Domain\TrackedWorkTimeCalculator;
+use App\TimeTracking\Infrastructure\Persistence\DoctrineTrackedWorkTimeProvider;
+use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
 final readonly class LoadEmployeeClockDashboardHandler
 {
@@ -56,6 +57,8 @@ final readonly class LoadEmployeeClockDashboardHandler
         private LiveDayWorkSummaryCalculator $liveDaySummaryCalculator = new LiveDayWorkSummaryCalculator(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
         private DayWorkTimelineBuilder $timelineBuilder = new DayWorkTimelineBuilder(),
+        private OvernightShiftPolicy $overnightPolicy = new OvernightShiftPolicy(),
+        private RestPeriodEvaluator $restPeriodEvaluator = new RestPeriodEvaluator(),
     ) {
     }
 
@@ -158,45 +161,23 @@ final readonly class LoadEmployeeClockDashboardHandler
             $today,
         );
         $openPastPunches = [];
+        $activeOvernightEntity = null;
         foreach ($openPastEntities as $openEntity) {
-            $openSegments = $openEntity->getSegments();
-            if ($openSegments === []) {
+            if ($this->overnightPolicy->isActiveOvernightFromIntervals(
+                status: $openEntity->getStatus(),
+                workDate: $openEntity->getWorkDate(),
+                physicalSegments: $openEntity->getPhysicalSegments(),
+                billedSegments: $openEntity->getSegments(),
+                now: $now,
+            )) {
+                $activeOvernightEntity = $openEntity;
                 continue;
             }
-            $firstCheckInFormatted = $openSegments[0]->startAt->format('H:i');
-            $openBlockStartFormatted = $firstCheckInFormatted;
-            $completedBlocks = [];
-            $completedLocations = [];
-            foreach ($openSegments as $openSegment) {
-                if ($openSegment->endAt === null) {
-                    $openBlockStartFormatted = $openSegment->startAt->format('H:i');
-                    continue;
-                }
-                $completedBlocks[] = new ShiftBlockRecord(
-                    startHour: (int) $openSegment->startAt->format('H'),
-                    startMinute: (int) $openSegment->startAt->format('i'),
-                    endHour: (int) $openSegment->endAt->format('H'),
-                    endMinute: (int) $openSegment->endAt->format('i'),
-                );
-                $completedLocations[] = $openSegment->workLocation->value;
+
+            $openSummary = DoctrineTrackedWorkTimeProvider::toOpenPastSummary($openEntity);
+            if ($openSummary !== null) {
+                $openPastPunches[] = $openSummary;
             }
-            $openStatus = match ($openEntity->getStatus()) {
-                PunchSessionStatus::Working => DashboardPunchStatus::Working,
-                PunchSessionStatus::OnBreak => DashboardPunchStatus::OnBreak,
-                PunchSessionStatus::CheckedOut => DashboardPunchStatus::CheckedOut,
-                default => DashboardPunchStatus::NotStarted,
-            };
-            $openPastPunches[] = new OpenPastTimeRecordSummary(
-                recordId: $openEntity->getId(),
-                staffId: $openEntity->getStaffId(),
-                workDateIso: $openEntity->getWorkDateIso(),
-                workDateLabel: $openEntity->getWorkDate()->format('d.m.Y'),
-                status: $openStatus,
-                firstCheckInFormatted: $firstCheckInFormatted,
-                openBlockStartFormatted: $openBlockStartFormatted,
-                completedBlocks: $completedBlocks,
-                completedBlockWorkLocations: $completedLocations,
-            );
         }
 
         $todayEntity = null;
@@ -210,23 +191,42 @@ final readonly class LoadEmployeeClockDashboardHandler
         foreach ($pendingEntities as $entity) {
             $allIds[$entity->getId()] = $entity->getId();
         }
+        if ($activeOvernightEntity !== null) {
+            $allIds[$activeOvernightEntity->getId()] = $activeOvernightEntity->getId();
+        }
 
         $revisionsByRecordId = $this->revisionRepository->findByTimeRecordIds(array_values($allIds));
 
-        $todayStatus = $todayEntity?->getStatus() ?? PunchSessionStatus::NotStarted;
-        $todayView = $todayEntity !== null
+        $isActiveOvernightShift = $activeOvernightEntity !== null;
+        $activeEntity = $activeOvernightEntity ?? $todayEntity;
+        $activeOvernightBadgeLabel = null;
+        if ($activeOvernightEntity !== null) {
+            $shiftStartAt = $this->overnightPolicy->resolveShiftStartAt(
+                $activeOvernightEntity->getPhysicalSegments(),
+                $activeOvernightEntity->getSegments(),
+            );
+            if ($shiftStartAt !== null) {
+                $activeOvernightBadgeLabel = $this->overnightPolicy->formatActiveOvernightBadge(
+                    $activeOvernightEntity->getWorkDate(),
+                    $shiftStartAt,
+                );
+            }
+        }
+
+        $todayStatus = $activeEntity?->getStatus() ?? PunchSessionStatus::NotStarted;
+        $todayView = $activeEntity !== null
             ? $this->formatter->formatRecord(
-                record: $todayEntity,
+                record: $activeEntity,
                 staffDisplayName: $staffLabel,
                 areaId: null,
                 areaName: null,
                 canEdit: false,
-                canRespond: $todayEntity->wasRetroactivelyEdited()
+                canRespond: $activeEntity->wasRetroactivelyEdited()
                     && (
-                        $todayEntity->getConfirmationStatus() === TimeEntryConfirmationStatus::PendingEmployeeConfirmation
-                        || $todayEntity->getConfirmationStatus() === TimeEntryConfirmationStatus::DisputedByEmployee
+                        $activeEntity->getConfirmationStatus() === TimeEntryConfirmationStatus::PendingEmployeeConfirmation
+                        || $activeEntity->getConfirmationStatus() === TimeEntryConfirmationStatus::DisputedByEmployee
                     ),
-                revisions: $revisionsByRecordId[$todayEntity->getId()] ?? [],
+                revisions: $revisionsByRecordId[$activeEntity->getId()] ?? [],
             )
             : null;
 
@@ -265,14 +265,26 @@ final readonly class LoadEmployeeClockDashboardHandler
         $canEndBreak = $canClockOwn && $todayStatus === PunchSessionStatus::OnBreak;
         $canCheckOut = $canClockOwn && $todayStatus === PunchSessionStatus::Working;
 
+        $activeWorkDate = $activeEntity !== null ? $activeEntity->getWorkDate() : $today;
+        $activeWorkDateIso = $activeWorkDate->format('Y-m-d');
+        $activePublishedEntry = $todayPublishedEntry;
+        if ($isActiveOvernightShift) {
+            [, $activePublishedEntry] = $this->resolveStaffAndTodayEntry(
+                $query->facilityId,
+                $linkedStaffId,
+                $activeWorkDate,
+                $facility->planningYear,
+            );
+        }
+
         $plannedShift = $this->plannedShiftLookup?->findForEmployeeOnDate(
             $query->facilityId,
             $linkedStaffId,
-            $todayIso,
+            $activeWorkDateIso,
         );
 
         $isFlextimeDay = $linkedStaffMember !== null
-            && $this->employmentResolver->isFlextimeDayForEmployee($linkedStaffMember, $todayPublishedEntry, $today);
+            && $this->employmentResolver->isFlextimeDayForEmployee($linkedStaffMember, $activePublishedEntry, $activeWorkDate);
         if ($isFlextimeDay) {
             $plannedShift = null;
         }
@@ -280,14 +292,14 @@ final readonly class LoadEmployeeClockDashboardHandler
         $flextimeDailyTargetMinutes = null;
         $flextimeLabel = null;
         if ($isFlextimeDay) {
-            $todayIsoWeek = IsoWeek::fromDate($today);
-            $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($linkedStaffMember, $todayIsoWeek->monday());
-            $todayDayOfWeek = (int) $today->format('N');
-            $flextimeDailyTargetMinutes = $resolvedWeek->dailyTargetNetMinutes[$todayDayOfWeek] ?? 0;
-            $flextimeLabel = $this->employmentResolver->resolveFlextimeLabelForDay($linkedStaffMember, $todayPublishedEntry, $today);
+            $activeIsoWeek = IsoWeek::fromDate($activeWorkDate);
+            $resolvedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($linkedStaffMember, $activeIsoWeek->monday());
+            $activeDayOfWeek = (int) $activeWorkDate->format('N');
+            $flextimeDailyTargetMinutes = $resolvedWeek->dailyTargetNetMinutes[$activeDayOfWeek] ?? 0;
+            $flextimeLabel = $this->employmentResolver->resolveFlextimeLabelForDay($linkedStaffMember, $activePublishedEntry, $activeWorkDate);
         }
 
-        $isMinor = $linkedStaffMember !== null && $this->employmentResolver->isMinorOnDate($linkedStaffMember, $today);
+        $isMinor = $linkedStaffMember !== null && $this->employmentResolver->isMinorOnDate($linkedStaffMember, $activeWorkDate);
 
         $checkInPrompt = null;
         if ($canCheckIn && $todayStatus === PunchSessionStatus::NotStarted && $plannedShift !== null) {
@@ -300,15 +312,15 @@ final readonly class LoadEmployeeClockDashboardHandler
         }
 
         $checkOutPrompt = null;
-        if ($canCheckOut && $todayEntity !== null && $plannedShift !== null) {
-            $physicalSegments = $todayEntity->getPhysicalSegments();
+        if ($canCheckOut && $activeEntity !== null && $plannedShift !== null) {
+            $physicalSegments = $activeEntity->getPhysicalSegments();
             if (count($physicalSegments) === 1) {
-                $previousStartChoice = $todayEntity->getBillingStartChoice() !== null
-                    ? BillingTimeChoice::tryFrom($todayEntity->getBillingStartChoice())
+                $previousStartChoice = $activeEntity->getBillingStartChoice() !== null
+                    ? BillingTimeChoice::tryFrom($activeEntity->getBillingStartChoice())
                     : null;
-                $rawBreakMinutes = $todayEntity->getRawStampedBreakMinutes() > 0
-                    ? $todayEntity->getRawStampedBreakMinutes()
-                    : $todayEntity->getStampedBreakMinutes();
+                $rawBreakMinutes = $activeEntity->getRawStampedBreakMinutes() > 0
+                    ? $activeEntity->getRawStampedBreakMinutes()
+                    : $activeEntity->getStampedBreakMinutes();
 
                 $checkOutPrompt = $this->choiceEvaluator->evaluateCheckOut(
                     plannedShift: $plannedShift,
@@ -324,11 +336,20 @@ final readonly class LoadEmployeeClockDashboardHandler
         }
 
         $todayStatutoryBreakWarningMessage = null;
-        if ($todayEntity !== null && $todayEntity->isStatutoryBreakWarningTriggered()) {
-            $todayStatutoryBreakWarningMessage = $todayEntity->isSpontaneousOvertimeWithoutBreak()
+        if ($activeEntity !== null && $activeEntity->isStatutoryBreakWarningTriggered()) {
+            $todayStatutoryBreakWarningMessage = $activeEntity->isSpontaneousOvertimeWithoutBreak()
                 ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
                 : TrackedWorkTimeCalculator::STATUTORY_BREAK_MISSING_WARNING_MESSAGE;
         }
+
+        $restPeriodWarningMessage = $this->resolveRestPeriodWarningMessage(
+            facilityId: $query->facilityId,
+            staffId: $linkedStaffId,
+            activeEntity: $activeEntity,
+            recentEntities: $recentEntities,
+            isMinor: $isMinor,
+            now: $now,
+        );
 
         $linkedStaffAreaName = null;
         if ($linkedStaffMember?->areaId !== null) {
@@ -352,12 +373,12 @@ final readonly class LoadEmployeeClockDashboardHandler
             BreakCalculationSetting::MinuteExact => BreakCalculationMode::MinuteExact,
             BreakCalculationSetting::FullDeduction => BreakCalculationMode::FullDeduction,
         };
-        $todayPunchState = $todayEntity !== null ? $todayEntity->toPunchState() : PunchState::initial();
-        $todayPhysicalPunchState = $todayEntity !== null ? $todayEntity->toPhysicalPunchState() : PunchState::initial();
-        $overrideBreak = $todayEntity !== null
-            ? ($todayEntity->getRawStampedBreakMinutes() > 0
-                ? $todayEntity->getRawStampedBreakMinutes()
-                : $todayEntity->getStampedBreakMinutes())
+        $todayPunchState = $activeEntity !== null ? $activeEntity->toPunchState() : PunchState::initial();
+        $todayPhysicalPunchState = $activeEntity !== null ? $activeEntity->toPhysicalPunchState() : PunchState::initial();
+        $overrideBreak = $activeEntity !== null
+            ? ($activeEntity->getRawStampedBreakMinutes() > 0
+                ? $activeEntity->getRawStampedBreakMinutes()
+                : $activeEntity->getStampedBreakMinutes())
             : null;
 
         $liveDaySummary = $this->liveDaySummaryCalculator->calculate(
@@ -367,8 +388,8 @@ final readonly class LoadEmployeeClockDashboardHandler
             breakMode: $breakMode,
             breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
             plannedShift: $plannedShift,
-            spontaneousOvertimeWithoutBreak: $todayEntity !== null && $todayEntity->isSpontaneousOvertimeWithoutBreak(),
-            spontaneousOvertimeReason: $todayEntity?->getSpontaneousOvertimeReason() ?? $todayEntity?->getEarlyStartReason(),
+            spontaneousOvertimeWithoutBreak: $activeEntity !== null && $activeEntity->isSpontaneousOvertimeWithoutBreak(),
+            spontaneousOvertimeReason: $activeEntity?->getSpontaneousOvertimeReason() ?? $activeEntity?->getEarlyStartReason(),
             overrideStampedBreakMinutes: $overrideBreak,
             physicalState: $todayPhysicalPunchState,
             isFlextimeDay: $isFlextimeDay,
@@ -376,14 +397,16 @@ final readonly class LoadEmployeeClockDashboardHandler
             flextimeLabel: $flextimeLabel,
         );
 
-        $sameDayBillingBounds = $this->buildSameDayAdjustmentBounds(
-            canClockOwn: $canClockOwn,
-            todayStatus: $todayStatus,
-            billedState: $todayPunchState,
-            physicalState: $todayPhysicalPunchState,
-            confirmationStatus: $todayEntity?->getConfirmationStatus(),
-            now: $now,
-        );
+        $sameDayBillingBounds = $isActiveOvernightShift
+            ? null
+            : $this->buildSameDayAdjustmentBounds(
+                canClockOwn: $canClockOwn,
+                todayStatus: $todayStatus,
+                billedState: $todayPunchState,
+                physicalState: $todayPhysicalPunchState,
+                confirmationStatus: $activeEntity?->getConfirmationStatus(),
+                now: $now,
+            );
 
         $remoteWorkAllowed = $linkedStaffMember !== null && $linkedStaffMember->remoteWorkAllowed;
         $defaultWorkLocation = $remoteWorkAllowed
@@ -438,7 +461,7 @@ final readonly class LoadEmployeeClockDashboardHandler
             canCheckOut: $canCheckOut,
             pendingConfirmations: $pendingViews,
             recentRecords: $recentViews,
-            plannedShiftSummary: $plannedShift?->formatSummary() ?? $todayEntity?->getPlannedShiftSummary(),
+            plannedShiftSummary: $plannedShift?->formatSummary() ?? $activeEntity?->getPlannedShiftSummary(),
             checkInPrompt: $checkInPrompt,
             checkOutPrompt: $checkOutPrompt,
             breakGracePeriodMinutes: $facility->breakGracePeriodMinutes,
@@ -460,7 +483,113 @@ final readonly class LoadEmployeeClockDashboardHandler
             dayTimeline: $dayTimeline,
             compactDayTimeline: $compactDayTimeline,
             openPastPunches: $openPastPunches,
+            isActiveOvernightShift: $isActiveOvernightShift,
+            activeOvernightBadgeLabel: $activeOvernightBadgeLabel,
+            restPeriodWarningMessage: $restPeriodWarningMessage,
         );
+    }
+
+    /**
+     * @param list<TimeRecordEntity> $recentEntities
+     */
+    private function resolveRestPeriodWarningMessage(
+        FacilityId $facilityId,
+        StaffId $staffId,
+        ?TimeRecordEntity $activeEntity,
+        array $recentEntities,
+        bool $isMinor,
+        \DateTimeImmutable $now,
+    ): ?string {
+        // 1. If employee already started a shift today, check elapsed rest since prior shift end.
+        if ($activeEntity !== null) {
+            $activeStartAt = $this->restPeriodEvaluator->earliestStartAt(
+                $activeEntity->getPhysicalSegments(),
+                $activeEntity->getSegments(),
+            );
+            if ($activeStartAt !== null) {
+                $latestPriorEnd = null;
+                foreach ($recentEntities as $candidate) {
+                    if ($candidate->getId() === $activeEntity->getId()) {
+                        continue;
+                    }
+                    $candEnd = $this->restPeriodEvaluator->latestClosedEndAt(
+                        $candidate->getPhysicalSegments(),
+                        $candidate->getSegments(),
+                    );
+                    if ($candEnd !== null && $candEnd <= $activeStartAt && ($latestPriorEnd === null || $candEnd > $latestPriorEnd)) {
+                        $latestPriorEnd = $candEnd;
+                    }
+                }
+                $violation = $this->restPeriodEvaluator->evaluate(
+                    previousEndAt: $latestPriorEnd,
+                    nextStartAt: $activeStartAt,
+                    isMinor: $isMinor,
+                    context: RestPeriodEvaluator::CONTEXT_CHECK_IN,
+                );
+                if ($violation !== null) {
+                    return $violation->message;
+                }
+            }
+        }
+
+        // 2. Check latest closed shift (e.g. overnight checkout at 04:30) against next published planned shift.
+        if ($this->plannedShiftLookup === null) {
+            return null;
+        }
+
+        $latestClosedEnd = null;
+        foreach ($recentEntities as $candidate) {
+            if ($candidate->getStatus() !== PunchSessionStatus::CheckedOut) {
+                continue;
+            }
+            $candEnd = $this->restPeriodEvaluator->latestClosedEndAt(
+                $candidate->getPhysicalSegments(),
+                $candidate->getSegments(),
+            );
+            if ($candEnd !== null && ($latestClosedEnd === null || $candEnd > $latestClosedEnd)) {
+                $latestClosedEnd = $candEnd;
+            }
+        }
+
+        if ($latestClosedEnd === null) {
+            return null;
+        }
+
+        $tz = new \DateTimeZone(OvernightShiftPolicy::DEFAULT_TIMEZONE);
+        $endLocal = $latestClosedEnd->setTimezone($tz);
+        $nowLocal = $now->setTimezone($tz);
+        // Only warn for recent checkouts (within last 24h)
+        if ($nowLocal->getTimestamp() - $endLocal->getTimestamp() > 86400) {
+            return null;
+        }
+
+        $candidateDates = [
+            $endLocal->format('Y-m-d'),
+            $endLocal->modify('+1 day')->format('Y-m-d'),
+        ];
+
+        foreach ($candidateDates as $candidateIso) {
+            $nextShift = $this->plannedShiftLookup->findForEmployeeOnDate($facilityId, $staffId, $candidateIso);
+            if ($nextShift === null) {
+                continue;
+            }
+            $nextStart = $nextShift->plannedStartDateTime($tz);
+            if ($nextStart <= $endLocal) {
+                continue;
+            }
+            $violation = $this->restPeriodEvaluator->evaluate(
+                previousEndAt: $endLocal,
+                nextStartAt: $nextStart,
+                isMinor: $isMinor,
+                context: RestPeriodEvaluator::CONTEXT_PLANNED_SHIFT,
+            );
+            if ($violation !== null) {
+                return $violation->message;
+            }
+            break;
+        }
+
+        return null;
     }
 
     private function buildSameDayAdjustmentBounds(

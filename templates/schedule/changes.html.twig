@@ -142,6 +142,7 @@
                             data-suggested-start="{{ initialDayPreview ? (initialDayPreview.suggestedStart ?? '') : '' }}"
                             data-suggested-end="{{ initialDayPreview ? (initialDayPreview.suggestedEnd ?? '') : '' }}"
                             data-suggested-break="{{ initialDayPreview ? initialDayPreview.suggestedBreakMinutes : 0 }}"
+                            data-suggested-ends-next-day="{{ initialDayPreview and initialDayPreview.suggestedEndsNextDay ? '1' : '0' }}"
                             {% if not initialDayPreview or not initialDayPreview.suggestedStart %}hidden{% endif %}
                         >
                             Aktuelle Zeiten uebernehmen
@@ -156,7 +157,7 @@
                                     <span class="tc-preview-blocks tabular-nums">
                                         {% for block in initialDayPreview.workBlocks %}
                                             <span class="tc-preview-pill">
-                                                {{ block.start }}-{{ block.end ?? 'offen' }}{% if block.isRemote %} [HO]{% endif %}
+                                                {{ block.start }}-{{ block.end ?? 'offen' }}{% if block.endsNextDay|default(false) %} (+1){% endif %}{% if block.fromPreviousDay|default(false) %} (Vortag){% endif %}{% if block.isRemote %} [HO]{% endif %}
                                             </span>
                                         {% endfor %}
                                     </span>
@@ -167,7 +168,7 @@
                                     <span class="text-muted">Gestempelte Pausen:</span>
                                     <span class="tc-preview-blocks tabular-nums">
                                         {% for b in initialDayPreview.breakIntervals %}
-                                            <span class="tc-preview-pill">{{ b.start }}-{{ b.end ?? 'offen' }} ({{ b.durationMinutes }} min)</span>
+                                            <span class="tc-preview-pill">{{ b.start }}-{{ b.end ?? 'offen' }}{% if b.endsNextDay|default(false) %} (+1){% endif %} ({{ b.durationMinutes }} min)</span>
                                         {% endfor %}
                                         <span class="text-muted">Gesamt: {{ initialDayPreview.rawStampedBreakMinutes }} min</span>
                                     </span>
@@ -192,6 +193,13 @@
                         <label for="tc-end-time">Ende (HH:MM)</label>
                         <input id="tc-end-time" name="proposed_end_time" type="text" inputmode="numeric" maxlength="5" required placeholder="16:30">
                     </div>
+                </div>
+
+                <div class="form-field">
+                    <label class="checkbox-label">
+                        <input id="tc-ends-next-day" name="proposed_ends_next_day" type="checkbox" value="1">
+                        <span>Ende am Folgetag (Nachtschicht)</span>
+                    </label>
                 </div>
 
                 <div class="form-field">

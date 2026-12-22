@@ -81,24 +81,70 @@ final readonly class DayWorkTimelineBuilder
             }
         }
 
+        $anchorDateIso = $segments !== []
+            ? $segments[0]->startAt->format('Y-m-d')
+            : ($plannedShift->date ?? $now?->format('Y-m-d'));
+
+        $crossMidnightNowLabel = (
+            $now !== null
+            && $anchorDateIso !== null
+            && $now->format('Y-m-d') > $anchorDateIso
+        ) ? $now->format('H:i').' (+1)' : null;
+
         $timelineSegments = [];
         foreach ($segments as $segment) {
+            $startDateIso = $segment->startAt->format('Y-m-d');
+            if ($startDateIso > $anchorDateIso) {
+                continue;
+            }
+
+            $startMinutes = $this->minutesOfDay($segment->startAt);
+            if ($segment->endAt !== null) {
+                $crossesMidnight = $segment->endAt->format('Y-m-d') > $startDateIso;
+                $endMinutes = $crossesMidnight ? 1440 : $this->minutesOfDay($segment->endAt);
+                $endLabel = $segment->endAt->format('H:i').($crossesMidnight ? ' (+1)' : '');
+            } elseif ($crossMidnightNowLabel !== null) {
+                $endMinutes = 1440;
+                $endLabel = $crossMidnightNowLabel;
+            } else {
+                $endMinutes = null;
+                $endLabel = null;
+            }
+
             $timelineSegments[] = new TimelineSegment(
-                startMinutes: $this->minutesOfDay($segment->startAt),
-                endMinutes: $segment->endAt !== null ? $this->minutesOfDay($segment->endAt) : null,
+                startMinutes: $startMinutes,
+                endMinutes: $endMinutes,
                 workLocation: $segment->workLocation,
                 startLabel: $segment->startAt->format('H:i'),
-                endLabel: $segment->endAt?->format('H:i'),
+                endLabel: $endLabel,
             );
         }
 
         $timelineBreaks = [];
         foreach ($breaks as $breakInterval) {
+            $startDateIso = $breakInterval->startAt->format('Y-m-d');
+            if ($anchorDateIso !== null && $startDateIso > $anchorDateIso) {
+                continue;
+            }
+
+            $startMinutes = $this->minutesOfDay($breakInterval->startAt);
+            if ($breakInterval->endAt !== null) {
+                $crossesMidnight = $breakInterval->endAt->format('Y-m-d') > $startDateIso;
+                $endMinutes = $crossesMidnight ? 1440 : $this->minutesOfDay($breakInterval->endAt);
+                $endLabel = $breakInterval->endAt->format('H:i').($crossesMidnight ? ' (+1)' : '');
+            } elseif ($crossMidnightNowLabel !== null) {
+                $endMinutes = 1440;
+                $endLabel = $crossMidnightNowLabel;
+            } else {
+                $endMinutes = null;
+                $endLabel = null;
+            }
+
             $timelineBreaks[] = new TimelineSegment(
-                startMinutes: $this->minutesOfDay($breakInterval->startAt),
-                endMinutes: $breakInterval->endAt !== null ? $this->minutesOfDay($breakInterval->endAt) : null,
+                startMinutes: $startMinutes,
+                endMinutes: $endMinutes,
                 startLabel: $breakInterval->startAt->format('H:i'),
-                endLabel: $breakInterval->endAt?->format('H:i'),
+                endLabel: $endLabel,
             );
         }
 
@@ -106,7 +152,7 @@ final readonly class DayWorkTimelineBuilder
             plannedBlocks: $plannedBlocks,
             segments: $timelineSegments,
             breaks: $timelineBreaks,
-            now: $now,
+            now: $crossMidnightNowLabel !== null ? null : $now,
             isFlextimeDay: $isFlextimeDay,
             flextimeDailyTargetNetMinutes: $flextimeDailyTargetNetMinutes,
             flextimeLabel: $flextimeLabel,

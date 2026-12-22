@@ -18,9 +18,14 @@ interface TrackedWorkTimeProviderInterface
 
     /**
      * Returns open (unclosed) past punch sessions strictly before $beforeDate,
+     * excluding active overnight shifts within the 16-hour active window when $now is provided,
      * keyed by staffId string -> ISO date string (YYYY-MM-DD).
      *
      * @return array<string, array<string, OpenPastTimeRecordSummary>>
      */
-    public function findOpenBeforeDateForFacility(FacilityId $facilityId, \DateTimeImmutable $beforeDate): array;
+    public function findOpenBeforeDateForFacility(
+        FacilityId $facilityId,
+        \DateTimeImmutable $beforeDate,
+        ?\DateTimeImmutable $now = null,
+    ): array;
 }

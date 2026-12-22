@@ -22,9 +22,8 @@ final readonly class BillingTimeChoiceEvaluator
             return null;
         }
 
-        $plannedStartMinutes = $plannedShift->block1StartHour * 60 + $plannedShift->block1StartMinute;
-        $physicalStartMinutes = $this->minutesOfDay($physicalCheckIn);
-        $deviationMinutes = $physicalStartMinutes - $plannedStartMinutes;
+        $plannedStart = $plannedShift->plannedStartDateTime($physicalCheckIn->getTimezone());
+        $deviationMinutes = intdiv($physicalCheckIn->getTimestamp() - $plannedStart->getTimestamp(), 60);
         $absoluteDeviation = abs($deviationMinutes);
 
         $plannedStartFormatted = $plannedShift->formatBlock1Start();
@@ -70,13 +69,8 @@ final readonly class BillingTimeChoiceEvaluator
         $plannedStart = $plannedShift->plannedStartDateTime($tz);
         $plannedEnd = $plannedShift->plannedEndDateTime($tz);
 
-        $plannedStartMinutes = $this->minutesOfDay($plannedStart);
-        $plannedEndMinutes = $this->minutesOfDay($plannedEnd);
-        $physicalStartMinutes = $this->minutesOfDay($physicalCheckIn);
-        $physicalEndMinutes = $this->minutesOfDay($physicalCheckOut);
-
-        $startAbsDev = abs($physicalStartMinutes - $plannedStartMinutes);
-        $endDeviation = $physicalEndMinutes - $plannedEndMinutes;
+        $startAbsDev = abs(intdiv($physicalCheckIn->getTimestamp() - $plannedStart->getTimestamp(), 60));
+        $endDeviation = intdiv($physicalCheckOut->getTimestamp() - $plannedEnd->getTimestamp(), 60);
         $endAbsDev = abs($endDeviation);
 
         $effectiveThreshold = max(0, $thresholdMinutes);
@@ -161,7 +155,7 @@ final readonly class BillingTimeChoiceEvaluator
             $startDt = $spec['start'] === BillingTimeChoice::Planned ? $plannedStart : $physicalCheckIn;
             $endDt = $spec['end'] === BillingTimeChoice::Planned ? $plannedEnd : $physicalCheckOut;
 
-            $grossMinutes = $this->minutesOfDay($endDt) - $this->minutesOfDay($startDt);
+            $grossMinutes = intdiv($endDt->getTimestamp() - $startDt->getTimestamp(), 60);
             if ($grossMinutes <= 0) {
                 continue;
             }
@@ -181,6 +175,7 @@ final readonly class BillingTimeChoiceEvaluator
 
             $startFmt = $startDt->format('H:i');
             $endFmt = $endDt->format('H:i');
+            $nextDaySuffix = $endDt->format('Y-m-d') !== $startDt->format('Y-m-d') ? ' (+1)' : '';
 
             $options[] = new CheckOutBillingOption(
                 key: $spec['start']->value.':'.$spec['end']->value,
@@ -188,7 +183,7 @@ final readonly class BillingTimeChoiceEvaluator
                 endChoice: $spec['end'],
                 startFormatted: $startFmt,
                 endFormatted: $endFmt,
-                rangeLabel: $startFmt.' - '.$endFmt,
+                rangeLabel: $startFmt.' - '.$endFmt.$nextDaySuffix,
                 description: $spec['description'],
                 grossMinutes: $grossMinutes,
                 exceedsPlannedShift: $exceedsPlanned,
@@ -262,10 +257,5 @@ final readonly class BillingTimeChoiceEvaluator
         }
 
         return new TimeInterval($start, $end, $workLocation);
-    }
-
-    private function minutesOfDay(\DateTimeImmutable $dateTime): int
-    {
-        return ((int) $dateTime->format('H')) * 60 + ((int) $dateTime->format('i'));
     }
 }

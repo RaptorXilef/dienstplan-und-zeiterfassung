@@ -632,6 +632,7 @@ final class AbsenceRequestsController extends AbstractController
                 proposedBreakMinutes: $request->request->getInt('proposed_break_minutes', 0),
                 reason: $request->request->getString('reason'),
                 actor: $actor,
+                proposedEndsNextDay: $request->request->getBoolean('proposed_ends_next_day', false),
             ));
 
             $this->addFlash('success', 'Ihr Arbeitszeitkorrektur-Antrag wurde zur Pruefung eingereicht.');

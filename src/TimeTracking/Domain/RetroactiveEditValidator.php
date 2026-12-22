@@ -31,6 +31,9 @@ final readonly class RetroactiveEditValidator
             throw new RetroactiveEditValidationException('Mindestens ein abgeschlossener Arbeitszeitblock (Beginn und Ende) ist erforderlich.');
         }
 
+        $workDateObj = \DateTimeImmutable::createFromFormat('!Y-m-d', $input->workDate);
+        $nextDateIso = $workDateObj !== false ? $workDateObj->modify('+1 day')->format('Y-m-d') : $input->workDate;
+
         $grossMinutes = 0;
         $previousEnd = null;
         foreach ($input->newSegments as $segment) {
@@ -44,6 +47,10 @@ final readonly class RetroactiveEditValidator
 
             if ($segment->startAt->format('Y-m-d') !== $input->workDate) {
                 throw new RetroactiveEditValidationException('Alle Arbeitszeitbloecke muessen zum ausgewaehlten Arbeitstag gehoeren.');
+            }
+
+            if ($segment->endAt->format('Y-m-d') > $nextDateIso) {
+                throw new RetroactiveEditValidationException('Eine nachtuebergreifende Schicht darf hoechstens am unmittelbaren Folgetag enden.');
             }
 
             if ($previousEnd !== null && $segment->startAt < $previousEnd) {

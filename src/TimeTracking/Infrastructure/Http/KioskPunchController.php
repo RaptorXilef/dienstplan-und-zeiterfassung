@@ -190,7 +190,24 @@ final class KioskPunchController extends AbstractController
 
             $this->addFlash('success', sprintf('%s wurde erfolgreich erfasst.', $action->label()));
             if ($action === PunchAction::CheckOut && $record->isStatutoryBreakWarningTriggered()) {
-                $this->addFlash('warning', TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
+                $this->addFlash(
+                    'warning',
+                    $record->isSpontaneousOvertimeWithoutBreak()
+                        ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
+                        : TrackedWorkTimeCalculator::STATUTORY_BREAK_MISSING_WARNING_MESSAGE,
+                );
+            }
+            $linkedStaffId = $actor->getLinkedStaffId();
+            if ($linkedStaffId !== null) {
+                $restViolation = $this->clockActionHandler->evaluateRestPeriodViolationForAction(
+                    facilityId: $facility->id,
+                    staffId: $linkedStaffId,
+                    action: $action,
+                    record: $record,
+                );
+                if ($restViolation !== null) {
+                    $this->addFlash('warning', $restViolation->message);
+                }
             }
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

@@ -8,6 +8,7 @@ use App\Contracts\AbsenceRequests\RemoteWorkRequestStatusProviderInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\PlannedShiftLookupInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
+use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\ClockInterface;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
@@ -19,6 +20,8 @@ use App\TimeTracking\Application\View\TimeRecordViewFormatter;
 use App\TimeTracking\Domain\DayWorkTimelineBuilder;
 use App\TimeTracking\Domain\ManagementAlertEvaluator;
 use App\TimeTracking\Domain\ManagementAlertRecordInput;
+use App\TimeTracking\Domain\OvernightShiftPolicy;
+use App\TimeTracking\Domain\RestPeriodEvaluator;
 use App\TimeTracking\Domain\TimeEntryConfirmationStatus;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
@@ -52,6 +55,9 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
         private TimeRecordViewFormatter $formatter = new TimeRecordViewFormatter(),
         private ManagementAlertEvaluator $alertEvaluator = new ManagementAlertEvaluator(),
         private DayWorkTimelineBuilder $timelineBuilder = new DayWorkTimelineBuilder(),
+        private OvernightShiftPolicy $overnightPolicy = new OvernightShiftPolicy(),
+        private RestPeriodEvaluator $restPeriodEvaluator = new RestPeriodEvaluator(),
+        private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
     ) {
     }
 
@@ -207,10 +213,11 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             );
         }
 
+        $now = $this->clock->now();
         $managementAlerts = [];
         if ($isEnabled) {
             $today = $this->clock->today()->setTime(0, 0, 0);
-            $alertWindowStart = $today->modify(sprintf('-%d days', max(1, $facility->alertWindowDays)));
+            $alertWindowStart = $today->modify(sprintf('-%d days', max(1, $facility->alertWindowDays) + 2));
             $alertWindowRecords = $this->timeRecordRepository->findByFacilityInRange(
                 $query->facilityId,
                 $alertWindowStart,
@@ -232,6 +239,11 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                 }
 
                 $alertAreaName = $alertStaffAreaId !== null ? ($areaNamesById[$alertStaffAreaId->toString()] ?? null) : null;
+                $alertPhysicalSegments = $alertRecord->getPhysicalSegments();
+                $alertBilledSegments = $alertRecord->getSegments();
+                $alertIsMinor = $alertStaff !== null
+                    && $this->employmentResolver->isMinorOnDate($alertStaff, $alertRecord->getWorkDate());
+
                 $alertInputs[] = new ManagementAlertRecordInput(
                     staffId: $alertStaffIdStr,
                     staffDisplayName: $alertStaff !== null ? $alertStaff->displayName : $alertStaffIdStr,
@@ -242,6 +254,9 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                     spontaneousOvertimeReason: $alertRecord->getSpontaneousOvertimeReason(),
                     earlyStartMinutes: $alertRecord->getEarlyStartMinutes(),
                     earlyStartReason: $alertRecord->getEarlyStartReason(),
+                    firstStartAt: $this->restPeriodEvaluator->earliestStartAt($alertPhysicalSegments, $alertBilledSegments),
+                    lastEndAt: $this->restPeriodEvaluator->latestClosedEndAt($alertPhysicalSegments, $alertBilledSegments),
+                    isMinor: $alertIsMinor,
                 );
             }
 
@@ -259,6 +274,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             : 0;
 
         $openPastRecords = [];
+        $activeOvernightRecords = [];
         if ($isEnabled) {
             $todayDate = $this->clock->today()->setTime(0, 0, 0);
             foreach ($this->timeRecordRepository->findOpenBeforeDateByFacility($query->facilityId, $todayDate) as $openRecord) {
@@ -279,7 +295,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                 $canEditOpenRecord = $openStaff !== null
                     && $this->accessPolicy->canEditRetroactiveForStaff($query->actor, $facility, $openStaffAreaId);
 
-                $openPastRecords[] = $this->formatter->formatRecord(
+                $formattedOpen = $this->formatter->formatRecord(
                     record: $openRecord,
                     staffDisplayName: $openStaffName,
                     areaId: $openAreaIdStr,
@@ -288,6 +304,18 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
                     canRespond: false,
                     revisions: [],
                 );
+
+                if ($this->overnightPolicy->isActiveOvernightFromIntervals(
+                    status: $openRecord->getStatus(),
+                    workDate: $openRecord->getWorkDate(),
+                    physicalSegments: $openRecord->getPhysicalSegments(),
+                    billedSegments: $openRecord->getSegments(),
+                    now: $now,
+                )) {
+                    $activeOvernightRecords[] = $formattedOpen;
+                } else {
+                    $openPastRecords[] = $formattedOpen;
+                }
             }
         }
 
@@ -318,6 +346,7 @@ final readonly class LoadFacilityTimeTrackingOverviewHandler
             spontaneousOvertimeAlertThresholdMinutes: $facility->spontaneousOvertimeAlertThresholdMinutes,
             pendingRemoteWorkRequestCount: $pendingRemoteWorkRequestCount,
             openPastRecords: $openPastRecords,
+            activeOvernightRecords: $activeOvernightRecords,
         );
     }
 }

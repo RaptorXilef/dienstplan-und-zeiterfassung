@@ -199,7 +199,24 @@ final class TimeTrackingController extends AbstractController
 
             $this->addFlash('success', sprintf('Aktion "%s" wurde erfolgreich gespeichert.', $action->label()));
             if ($action === PunchAction::CheckOut && $record->isStatutoryBreakWarningTriggered()) {
-                $this->addFlash('warning', TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE);
+                $this->addFlash(
+                    'warning',
+                    $record->isSpontaneousOvertimeWithoutBreak()
+                        ? TrackedWorkTimeCalculator::STATUTORY_BREAK_WARNING_MESSAGE
+                        : TrackedWorkTimeCalculator::STATUTORY_BREAK_MISSING_WARNING_MESSAGE,
+                );
+            }
+            $linkedStaffId = $actor->getLinkedStaffId();
+            if ($linkedStaffId !== null) {
+                $restViolation = $this->clockActionHandler->evaluateRestPeriodViolationForAction(
+                    facilityId: $parsedFacilityId,
+                    staffId: $linkedStaffId,
+                    action: $action,
+                    record: $record,
+                );
+                if ($restViolation !== null) {
+                    $this->addFlash('warning', $restViolation->message);
+                }
             }
         } catch (TimeTrackingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
@@ -355,10 +372,13 @@ final class TimeTrackingController extends AbstractController
         $block2End = trim($request->request->getString('block2_end'));
         $block1Location = WorkLocation::tryFrom(trim($request->request->getString('block1_work_location')));
         $block2Location = WorkLocation::tryFrom(trim($request->request->getString('block2_work_location')));
+        $block1EndsNextDay = $request->request->getBoolean('block1_ends_next_day', false);
+        $block2EndsNextDay = $request->request->getBoolean('block2_ends_next_day', false);
         $additionalBlocks = $this->parseAdditionalRetroBlocks(
             $request->request->all('additional_blocks_start'),
             $request->request->all('additional_blocks_end'),
             $request->request->all('additional_blocks_location'),
+            $request->request->all('additional_blocks_ends_next_day'),
         );
         $stampedBreakMinutes = $request->request->getInt('stamped_break_minutes', 0);
         $reason = $request->request->getString('reason');
@@ -378,6 +398,8 @@ final class TimeTrackingController extends AbstractController
                 block1WorkLocation: $block1Location,
                 block2WorkLocation: $block2Location,
                 additionalBlocks: $additionalBlocks,
+                block1EndsNextDay: $block1EndsNextDay,
+                block2EndsNextDay: $block2EndsNextDay,
             ));
 
             $this->addFlash(
@@ -458,27 +480,35 @@ final class TimeTrackingController extends AbstractController
      * @param array<mixed, mixed> $starts
      * @param array<mixed, mixed> $ends
      * @param array<mixed, mixed> $locations
+     * @param array<mixed, mixed> $endsNextDayFlags
      *
-     * @return list<array{start: string, end: string, workLocation: ?WorkLocation}>
+     * @return list<array{start: string, end: string, workLocation: ?WorkLocation, endsNextDay: bool}>
      */
-    private function parseAdditionalRetroBlocks(array $starts, array $ends, array $locations): array
-    {
+    private function parseAdditionalRetroBlocks(
+        array $starts,
+        array $ends,
+        array $locations,
+        array $endsNextDayFlags = [],
+    ): array {
         $maxCount = max(count($starts), count($ends));
         $result = [];
         for ($i = 0; $i < $maxCount; ++$i) {
             $rawStart = $starts[$i] ?? '';
             $rawEnd = $ends[$i] ?? '';
             $rawLoc = $locations[$i] ?? '';
+            $rawNextDay = $endsNextDayFlags[$i] ?? null;
             $start = is_string($rawStart) ? trim($rawStart) : '';
             $end = is_string($rawEnd) ? trim($rawEnd) : '';
             if ($start === '' && $end === '') {
                 continue;
             }
             $location = is_string($rawLoc) ? WorkLocation::tryFrom(trim($rawLoc)) : null;
+            $endsNextDay = in_array($rawNextDay, ['1', 1, true, 'true', 'on'], true);
             $result[] = [
                 'start' => $start,
                 'end' => $end,
                 'workLocation' => $location,
+                'endsNextDay' => $endsNextDay,
             ];
         }
 
