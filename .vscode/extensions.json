@@ -21,9 +21,10 @@
     "christian-kohler.path-intellisense",
     "formulahendry.auto-rename-tag",
     "joy-yu.css-snippets",
-    "kainiklas.composer-intellisense",
+    // "kainiklas.composer-intellisense", jetzt: devsense.composer-php-vscode
     "karlito40.fix-irregular-whitespace",
-    "muath-ye.composer-intelephense",
+    // "muath-ye.composer-intelephense", jetzt devsense.composer-php-vscode
+    "devsense.composer-php-vscode",
     "nhoizey.gremlins",
     "solnurkarim.html-to-css-autocompletion",
     "stkb.rewrap", // Zeilenumbrüche fixen
@@ -54,9 +55,6 @@
     "mechatroner.rainbow-csv",
     "mrmlnc.vscode-apache",
     "tomoki1207.pdf",
-    "yo1dog.cursor-align",
-
-    // Deutsch/German
     "ms-ceintl.vscode-language-pack-de",
     "nobuhito.printcode",
 
@@ -66,7 +64,6 @@
     "vira.vsc-vira-theme",
 
     // Unsortiert
-    "devsense.composer-php-vscode",
     "repreng.csv",
     "jmkrivocapich.drawfolderstructure",
     "kisstkondoros.vscode-gutter-preview",
@@ -77,7 +74,11 @@
     "neontoolkit.vscode-neon-toolkit",
     "rhevorn.confetti",
     "dansysanalyst.pest-snippets",
-    "idleberg.nsis"
+    "idleberg.nsis",
+    "google.google-antigravity",
+    "esbenp.prettier-vscode",
+    "clarkyu.vscode-sql-beautify",
+    "redhat.vscode-yaml"
   ],
   // List of extensions recommended by VS Code that should not be recommended for users of this workspace.
   "unwantedRecommendations": ["htmlhint.vscode-htmlhint", "mikebovenlander.formate"]

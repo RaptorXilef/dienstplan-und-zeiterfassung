@@ -48,6 +48,7 @@
 
 ## Console und Terminal
 
+- **Serena MCP (LSP) fuer PHP & TypeScript:** Nutze fuer Klassen-, Interface-, Methoden-, Referenz- und Implementierungssuchen in `src/`, `tests/` und `assets/` bevorzugt die Serena-LSP-Funktionen (`s.lsp` via `serena_repl`: `get_symbols_overview`, `find_symbol`, `find_referencing_symbols`, `find_implementations`) statt ganze Dateien einzulesen.
 - **Integrierte Tools bevorzugen:** Nutze fuer das Auflisten von Verzeichnissen, Lesen von Dateien und Durchsuchen von Code ausschliesslich deine integrierten Such- und Lese-Tools (`find_by_name`, `view_file`, `grep_search`) - niemals Terminal-Befehle wie `Get-ChildItem`, `Select-String`, `Get-Content`, `cmd /c`, `dir`, `findstr`, `cat`, `ls` oder `node -e`. *(Ausnahme: Nur wenn du gezielt auf Dateien oder Ordner zugreifen musst, die in der `.gitignore` stehen.)*
 - **Keine Befehlsverkettung:** Fuehre im Terminal immer nur **einen einzelnen Befehl pro Aufruf** aus. Verkette Befehle niemals mit `;`, `&&`, `||` oder Pipes (`|`), damit die Sicherheits-Allowlist zuverlaessig greift.
 - **Erlaubte & gesperrte Terminal-Befehle:** Die aktiven Allow-/Deny-Regeln fuer Antigravity sind in `docs/antigravity-terminal-rules.md` dokumentiert. Nutze bevorzugt die dort freigegebenen Projekt-Skripte (`composer ...`, `npm run ...`) und halte diese Doku bei neuen Skripten aktuell.
