@@ -18,7 +18,8 @@
     "bmewburn.vscode-intelephense-client", // PHP-IntelliSense, Go-to-Definition & Typ-Pruefung (PHP 8.3)
     "xdebug.php-debug", // Breakpoints & Debugging lokal mit XAMPP (composer test-debug)
     "recca0120.vscode-phpunit", // Einzelne PHPUnit-Tests direkt aus dem Editor starten
-    "devsense.composer-php-vscode", // composer.json IntelliSense, Packagist-Versionen & CodeLens
+    "devsense.composer-php-vscode", // composer.json IntelliSense, installierte Version, Abandoned-Warnungen & Tasks
+    "pflannery.vscode-versionlens", // Neueste Versionen, Deprecations & OSV.dev-Luecken in composer.json & package.json (CodeLens)
     "faelv.composer-companion", // Explorer-Seitenleiste zum 1-Klick-Starten von Composer-Skripten
     "neilbrayfield.php-docblocker", // Schnelle PHPDoc-Bloecke (z. B. fuer PHPStan Level 6 Typen)
 
@@ -29,6 +30,7 @@
     "christian-kohler.path-intellisense", // Pfad-Autovervollstaendigung fuer Imports und Assets
     "solnurkarim.html-to-css-autocompletion", // CSS-Klassenvorschlaege aus assets/styles/ direkt in HTML/Twig
     "kisstkondoros.vscode-gutter-preview", // Kleine Vorschau fuer Bilder/Icons am Editor-Rand (brand-icons)
+    "codeandstuff.package-json-upgrade", // Zeigt verfuegbare npm-Updates direkt hinter jeder Zeile in package.json (Quick-Fix per Strg+.)
 
     // =========================================================================
     // 4. KONFIGURATION, SERVER & SKRIPTE
@@ -72,6 +74,7 @@
     "htmlhint.vscode-htmlhint", // Nicht genutzt (Twig-Linting laeuft ueber Symfony lint:twig)
     "mikebovenlander.formate", // Veralteter/konkurrierender Formatter
     "kainiklas.composer-intellisense", // Ersetzt durch devsense.composer-php-vscode
-    "muath-ye.composer-intelephense" // Ersetzt durch devsense.composer-php-vscode
+    "muath-ye.composer-intelephense", // Ersetzt durch devsense.composer-php-vscode
+    "ldd-vs-code.better-package-json" // Seit 2021 nicht mehr aktualisiert; ersetzt durch codeandstuff.package-json-upgrade
   ]
 }

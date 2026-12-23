@@ -2,6 +2,22 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "Quality Gate: Komplett (check-all)",
+      "type": "shell",
+      "command": "composer check-all",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Fuehrt das komplette Quality Gate (PHP, Twig, Biome, PHPStan, Deptrac, Tests) aus"
+    },
+    {
+      "label": "Quality Gate: Schnell (check-fast)",
+      "type": "shell",
+      "command": "composer check-fast",
+      "group": "test",
+      "problemMatcher": [],
+      "detail": "Fuehrt die schnelle Qualitaetspruefung fuer Zwischenstaende aus"
+    },
+    {
       "label": "Symfony: Dev-Server starten (PHP 8000)",
       "type": "shell",
       "command": "php -S 127.0.0.1:8000 -t public",

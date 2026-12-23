@@ -1,18 +1,25 @@
 {
-  "editor.formatOnSave": false,
+  // =========================================================================
+  // 1. EDITOR-GRUNDREGELN & CODE-HYGIENE
+  // =========================================================================
+  "editor.formatOnSave": false, // Formatierung bewusst gezielt oder per composer fix-all
+  "editor.formatOnType": false,
+  "editor.formatOnPaste": false,
   "editor.tabSize": 4,
   "editor.insertSpaces": true,
-  "editor.rulers": [120],
+  "editor.rulers": [120], // Zeilenlaengen-Hilfslinie (PHPStan / CS-Fixer / Biome)
   "editor.bracketPairColorization.enabled": true,
-  "editor.linkedEditing": true,
-  "files.eol": "\n",
+  "editor.linkedEditing": true, // Synchrones Bearbeiten passender HTML-/Twig-Tags
+  "editor.codeLens": true, // Benoetigt fuer VersionLens & DEVSENSE Composer-CodeLens
+  "files.eol": "\n", // Einheitlich LF (wie .editorconfig)
   "files.insertFinalNewline": true,
   "files.autoSave": "afterDelay",
   "files.autoSaveDelay": 1000,
-  "gremlins.showInProblemPane": true,
-  "editor.formatOnType": false,
-  "editor.formatOnPaste": false,
+  "gremlins.showInProblemPane": true, // Zeigt unsichtbare/irregulaere Zeichen im Problems-Panel
 
+  // =========================================================================
+  // 2. SPRACHSPEZIFISCHE FORMATTER (PHP-CS-FIXER & BIOME)
+  // =========================================================================
   "[php]": {
     "editor.tabSize": 4,
     "editor.defaultFormatter": "muuvmuuv.vscode-just-php-cs-fixer"
@@ -38,9 +45,26 @@
     "editor.defaultFormatter": "biomejs.biome"
   },
 
-  "intelephense.environment.phpVersion": "8.3.0",
-  "intelephense.files.exclude": ["**/.git/**", "**/node_modules/**", "**/var/**", "**/public/build/**"],
+  // =========================================================================
+  // 3. PHP, INTELEPHENSE, CS-FIXER & XML
+  // =========================================================================
+  "intelephense.environment.phpVersion": "8.3.0", // Produktions-Zielversion (IONOS)
+  "intelephense.format.enable": false, // Formatierung uebernimmt PHP-CS-Fixer
+  "intelephense.files.exclude": [
+    "**/.git/**",
+    "**/.serena/**",
+    "**/.cache/**",
+    "**/node_modules/**",
+    "**/var/**",
+    "**/public/build/**"
+  ],
+  "php.suggest.basic": false, // Doppelte VS-Code-Basisvorschlaege neben Intelephense aus
+  "php-cs-fixer.toolPath": "${workspaceFolder}/vendor/bin/php-cs-fixer.bat",
+  "xml.workspaceIndex.enabled": true, // Fuer phpunit.dist.xml
 
+  // =========================================================================
+  // 4. DATEI-, SUCH- & WATCHER-AUSSCHLUESSE (PERFORMANCE)
+  // =========================================================================
   "files.exclude": {
     "**/.git": true,
     "**/.DS_Store": true,
@@ -53,7 +77,9 @@
     "**/var": true,
     "**/public/build": true,
     "**/public/bundles": true,
-    "**/.phpunit.cache": true
+    "**/.phpunit.cache": true,
+    "**/.serena": true,
+    "**/.cache": true
   },
   "files.watcherExclude": {
     "**/.git/objects/**": true,
@@ -61,22 +87,20 @@
     "**/vendor/**": true,
     "**/var/**": true,
     "**/public/build/**": true,
-    "**/public/bundles/**": true
+    "**/public/bundles/**": true,
+    "**/.serena/**": true,
+    "**/.cache/**": true
   },
 
+  // =========================================================================
+  // 5. DIFF, TERMINAL & PERSOENLICHES UI-THEME
+  // =========================================================================
   "diffEditor.ignoreTrimWhitespace": false,
   "diffEditor.experimental.showMoves": true,
   "diffEditor.codeLens": true,
-
   "terminal.integrated.defaultProfile.windows": "Git Bash",
-
   "workbench.iconTheme": "vira-icons-carbon",
   "workbench.productIconTheme": "viraUIIcons",
   "workbench.colorTheme": "Vira Carbon High Contrast",
-  "viraTheme.accent": "White",
-  "xml.workspaceIndex.enabled": true,
-
-  "php-cs-fixer.toolPath": "${workspaceFolder}/vendor/bin/php-cs-fixer.bat",
-  "intelephense.format.enable": false,
-  "php.suggest.basic": false
+  "viraTheme.accent": "White"
 }
