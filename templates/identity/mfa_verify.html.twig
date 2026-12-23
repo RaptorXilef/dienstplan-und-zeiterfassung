@@ -10,7 +10,7 @@
             <span class="app-brand">Dienstplan &amp; Zeiterfassung</span>
             <div class="app-user-bar">
                 <span class="app-user-meta">{{ user.displayName }}</span>
-                <form method="post" action="{{ path('app_logout') }}">
+                <form method="post" action="{{ path('app_logout') }}" data-idle-logout-form>
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                     <button type="submit" class="btn btn-secondary">Abmelden</button>
                 </form>

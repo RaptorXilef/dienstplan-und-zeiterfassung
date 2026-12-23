@@ -55,7 +55,8 @@ Die Einrichtungs-Einstellungen unter `/facilities/{id}/settings` sind fuer klare
   - **Abweichung durch Traeger erlaubt (oder eigenstaendige Einrichtung):** Die Einrichtungsleitung kann im Auswahlfeld **"Versandumfang bei 'Fertigstellen & Senden'"** zwischen `"Vom Traeger uebernehmen (aktuell: ...)"` (bzw. Datenschutz-Standard) sowie den drei Stufen `"Nur eigener Dienstplan"`, `"Eigener Bereich / Etage"` und `"Gesamte Einrichtung"` waehlen.
   - **Abweichung durch Traeger deaktiviert:** Das Auswahlfeld wird durch einen eindeutigen Schreibschutz-Hinweis ersetzt (`"Festgelegt durch Traeger: <Stufe> (Abweichung durch Traeger deaktiviert)"`); manipulierte POST-Anfragen werden serverseitig abgelehnt und fruehere Einrichtungs-Abweichungen beim Versand strikt ignoriert.
 - **Kein Einzeljahr-Lock mehr:** Das Feld **"Standard-Startjahr (optional)"** dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Dienstplanung, Bereichsplaene, Zeiterfassung, Jahreszusammenfassungen und Jahreswechsel arbeiten jederzeit fortlaufend ueber beliebige Jahre hinweg (`2025`, `2026`, `2027`, ...), ohne dass das Startjahr in den Einstellungen umgestellt werden muss.
-- **Automatische Berechnungsgrundlage & Startdatum `"Stempeluhr aktiv ab"` (Reiter `Zeiterfassung & Kiosk`):** Das fruehere separate Auswahlfeld _"Berechnungsgrundlage fuer Ist-Stunden & Ueberstunden"_ entfiel ersatzlos zugunsten einer eindeutigen automatischen Regel (sichtbar als schreibgeschuetztes Status-Badge) in Verbindung mit dem optionalen Schutz-Startdatum **`Stempeluhr aktiv ab`** (`time_tracking_enabled_from`):
+- **Automatische Berechnungsgrundlage, Startdatum `"Stempeluhr aktiv ab"` & optionaler Kiosk-Idle-Timeout (Reiter `Zeiterfassung & Kiosk`):** Das fruehere separate Auswahlfeld _"Berechnungsgrundlage fuer Ist-Stunden & Ueberstunden"_ entfiel ersatzlos zugunsten einer eindeutigen automatischen Regel (sichtbar als schreibgeschuetztes Status-Badge) in Verbindung mit dem optionalen Schutz-Startdatum **`Stempeluhr aktiv ab`** (`time_tracking_enabled_from`):
+  - **Kiosk-Idle-Timeout (Sekunden, optional):** Im Feld `kiosk_idle_timeout_seconds_override` kann eine Einrichtung (oder der Traeger/Admin) optional eine eigene automatische Abmeldezeit fuer Kiosk-PIN-Sitzungen an der Stempeluhr dieser Einrichtung festlegen. Bleibt das Feld leer, greift automatisch der globale Kiosk-Systemstandard (Standard: `60` Sekunden, gekennzeichnet durch das Badge **`Systemstandard (60 s)`**). Ein eingetragener Wert muss innerhalb der vom Superadmin festgelegten Systemgrenzen (`30` bis `1800` Sekunden im Standard, ggf. bis maximal `14400` Sekunden konfigurierbar) liegen; wird die globale Obergrenze spaeter abgesenkt, wird ein hoeherer gespeicherter Wert zur Laufzeit automatisch auf die gueltige Grenze reduziert.
   - **Live-Stempeluhr aktiv (`Stempeluhr aktiv`):** Ab dem hinterlegten Startdatum **`Stempeluhr aktiv ab`** (oder fuer alle Tage, wenn das Datum bewusst leer gelassen wird) sind echte gestempelte Arbeits- und Pausenzeiten verbindlich fuer Monats-Zeiterfassung, Jahreszusammenfassung, persoenlichen Kalender und Jahreswechsel. Vergangene unbestempelte regulaere Arbeitstage ab diesem Datum erscheinen ehrlich als **`Nicht gestempelt`** (`00:00` Ist, `-Tagessoll`) statt stillschweigend geplante Dienstzeiten gutzuschreiben.
   - **Historischer Saldenschutz (`Stempeluhr aktiv ab`):** Tage streng **vor** dem eingestellten Startdatum werden weiterhin unveraendert nach dem geplanten Dienstplan berechnet, sodass historische Monate und bestehende Ueberstunden-Salden beim erstmaligen Aktivieren der Stempeluhr niemals rueckwirkend zerstoert werden. Wird die Live-Stempeluhr erstmals von `aus` auf `an` geschaltet und kein Datum eingegeben, belegt das System **`Stempeluhr aktiv ab`** automatisch mit dem heutigen Datum (`Europe/Berlin`) vor; Einrichtungsleitung, Traeger und Administration koennen das Datum jederzeit anpassen oder leeren.
   - **Live-Stempeluhr deaktiviert (`Stempeluhr inaktiv`):** Es gelten automatisch die geplanten Dienstzeiten inklusive manueller `Ist-Korrekturen` (Ebene 2).
@@ -172,15 +173,31 @@ Alle Zugangsdaten (Passwoerter, Client Secrets, API-Keys) werden verschluesselt 
 
 ## 8. Globale Sicherheit, Systemwartung & Audit-Log (nur Superadmin)
 
-### Globale TOTP-Sicherheitsparameter (`/admin/security-settings`)
+### Globale Sicherheitsrichtlinie: TOTP & Automatische Abmeldung bei Inaktivitaet (`/admin/security-settings`)
 
-Hier legt der Superadmin die Standardparameter fuer neu eingerichtete Authenticator-Apps fest:
+Unter `/admin/security-settings` legt der Superadmin in einem gemeinsamen Formular sowohl die globalen TOTP-Parameter als auch die verbindlichen Grenzen und Standardwerte fuer den serverseitig durchgesetzten Idle-Timeout fest:
+
+#### 1. Standard-Parameter fuer neue TOTP-Einrichtungen (RFC 6238)
 
 - **Hash-Algorithmus:** `SHA-1` (maximale App-Kompatibilitaet), `SHA-256` oder `SHA-512`.
 - **Codelaenge:** `6` oder `8` Ziffern.
 - **Zeitfenster (Periode):** Standard `30` Sekunden.
 
 Bestehende Nutzer behalten die Parameter, mit denen ihre App eingerichtet wurde; neue TOTP-Setups verwenden automatisch die aktuellen Vorgaben.
+
+#### 2. Automatische Abmeldung bei Inaktivitaet (Idle-Timeout)
+
+Alle Zeiten werden in Sekunden gepflegt und serverseitig gegen feste Sicherheitsgrenzen geprueft (`IdleTimeoutPolicy`):
+
+| Einstellung (Formularfeld)                                                        | Zulaessiger Bereich                   | Systemstandard          | Wirkung                                                                                                                                                                 |
+| :-------------------------------------------------------------------------------- | :------------------------------------ | :---------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Untergrenze Idle-Timeout** (`idle_timeout_min_seconds`)                         | `30` - `1800` s (`<=` Obergrenze)     | **`30` s**              | Kleinster erlaubter Wert fuer persoenliche Sitzungs-Timeouts und Einrichtungs-Kiosk-Overrides.                                                                          |
+| **Obergrenze Idle-Timeout** (`idle_timeout_max_seconds`)                          | `30` - `14400` s (`>=` Untergrenze)   | **`1800` s** (`30 min`) | Groesster erlaubter Wert im gesamten System. Bereits gespeicherte hoehere Benutzer- oder Kiosk-Werte werden zur Laufzeit automatisch auf diese Obergrenze gekappt.      |
+| **Standard-Timeout fuer normale Sitzungen** (`idle_timeout_default_seconds`)      | innerhalb `[Untergrenze, Obergrenze]` | **`900` s** (`15 min`)  | Gilt fuer alle angemeldeten Konten ohne eigene persoenliche Einstellung unter `/account/security`.                                                                      |
+| **Standard-Timeout fuer Kiosk-Stempeluhr** (`kiosk_idle_timeout_default_seconds`) | innerhalb `[Untergrenze, Obergrenze]` | **`60` s**              | Gilt fuer alle Kiosk-PIN-Sitzungen an gemeinsamen Stempelgeraeten ohne Einrichtungs-Ueberschreibung.                                                                    |
+| **Standard-Vorwarnzeit vor Abmeldung** (`idle_warning_default_seconds`)           | `5` - `300` s                         | **`30` s**              | Bestimmt, wie viele Sekunden vor Ablauf der Warndialog erscheint. Zur Laufzeit automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens `5` s) begrenzt. |
+
+Die Karte **"Aktuelle Richtlinie im Ueberblick"** unterhalb des Formulars zeigt die aktuell wirksamen Werte direkt im Ueberblick. Wird eine Grenze oder ein Standardwert geaendert, greift die neue Begrenzung (Clamping) sofort fuer alle aktiven Benutzer- und Kiosk-Sitzungen, ohne bestehende gespeicherte Praeferenzen stillschweigend zu ueberschreiben.
 
 ### Rechtliche Angaben (`/admin/legal`)
 

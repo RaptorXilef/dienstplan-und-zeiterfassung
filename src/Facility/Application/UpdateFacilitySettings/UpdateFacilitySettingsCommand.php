@@ -45,6 +45,8 @@ final readonly class UpdateFacilitySettingsCommand
         public ?int $kioskPinRetentionDays = 30,
         public ?string $kioskCode = null,
         public bool $updateKioskCode = false,
+        public ?int $kioskIdleTimeoutSecondsOverride = null,
+        public bool $updateKioskIdleTimeoutSecondsOverride = false,
         public ?AnnualCutoffDate $annualSummaryCutoffOverride = null,
         public bool $updateAnnualSummaryCutoff = false,
         public ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null,

@@ -26,6 +26,7 @@ use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
+use App\Tests\Support\MutableIdleTimeoutClock;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
@@ -803,18 +804,22 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertResponseRedirects($kioskUrl, 303);
         self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
 
-        // 6. PIN login -> >120s idle timeout -> POST /kiosk/{facilityId}/logout -> /kiosk/{facilityId} (never /login)
+        // 6. PIN login -> >60s idle timeout -> POST /kiosk/{facilityId}/logout -> /kiosk/{facilityId} (never /login)
+        /** @var MutableIdleTimeoutClock $idleClock */
+        $idleClock = static::getContainer()->get(MutableIdleTimeoutClock::class);
+        $idleClock->freeze($baseNow);
         $pinCrawler = $this->client->request('GET', $kioskUrl);
         $this->client->submit($pinCrawler->filter('[data-kiosk-pin-form]')->form([
             'user_id' => $employee->getIdString(),
             'pin' => '2468',
         ]));
         $punchCrawler = $this->client->followRedirect();
-        $clock->setNow($baseNow->modify('+130 seconds'));
+        $idleClock->advanceSeconds(65);
 
         $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
         self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        $idleClock->reset();
 
         // 7. Password login via /kiosk/{facilityId} WITH MFA (TOTP) -> dashboard -> header /logout -> /kiosk/{facilityId}
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
@@ -839,7 +844,8 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
         self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
 
-        // 7b. Kiosk-origin password login expiring via regular 2h SessionIdleTimeoutSubscriber -> /kiosk/{facilityId}
+        // 7b. Kiosk-origin password login expiring via regular SessionIdleTimeoutSubscriber -> /kiosk/{facilityId}?reason=timeout
+        $idleClock->freeze($baseNow);
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
         $this->client->submit($kioskCrawler->filter('[data-kiosk-password-card] form')->form([
             'email' => $employee->getEmail(),
@@ -849,9 +855,10 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         $this->client->followRedirect();
         self::assertResponseIsSuccessful();
 
-        $clock->setNow($baseNow->modify('+3 hours'));
+        $idleClock->advanceSeconds(901);
         $this->client->request('GET', $dashboardUrl);
-        self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
+        self::assertSame($kioskUrl.'?reason=timeout', $this->client->getResponse()->headers->get('Location'));
+        $idleClock->reset();
 
         // 8. Normal /login -> header /logout -> MUST redirect to /login (never stale kiosk origin)
         $loginCrawler = $this->client->request('GET', '/login');

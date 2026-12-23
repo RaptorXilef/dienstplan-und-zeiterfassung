@@ -162,6 +162,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             kioskCardSortOrder: $facility->getKioskCardSortOrder(),
             kioskPinRetentionDays: $facility->getKioskPinRetentionDays(),
             kioskCode: $facility->getKioskCode(),
+            kioskIdleTimeoutSecondsOverride: $facility->getKioskIdleTimeoutSecondsOverride(),
             annualSummaryCutoffDate: $effectiveCutoff,
             annualSummaryCutoffIsOverridden: $facilityCutoffOverride !== null,
             carrierAnnualSummaryCutoffDate: $carrierCutoff,

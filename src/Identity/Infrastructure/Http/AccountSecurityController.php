@@ -8,6 +8,9 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\FictionalEmailCheckerInterface;
 use App\Contracts\Notifications\UserMailPreferences;
+use App\Contracts\Security\IdleTimeoutClockInterface;
+use App\Contracts\Security\IdleTimeoutPolicy;
+use App\Contracts\Security\IdleTimeoutSessionKeys;
 use App\Contracts\Security\PostLoginStartPageResolverInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Identity\Application\AccountSelfService\ChangeOwnEmailCommand;
@@ -80,6 +83,7 @@ final class AccountSecurityController extends AbstractController
         private readonly FictionalEmailCheckerInterface $fictionalEmailChecker,
         private readonly PostLoginStartPageResolverInterface $startPageResolver,
         private readonly PlanningWorkspaceRepositoryInterface $workspaceRepository,
+        private readonly IdleTimeoutClockInterface $idleTimeoutClock,
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
         private readonly KioskPinPolicy $kioskPinPolicy = new KioskPinPolicy(),
     ) {
@@ -97,6 +101,13 @@ final class AccountSecurityController extends AbstractController
         $pendingTotpConfig = $this->mfaSessionState->getPendingTotpConfig($user->getId());
         $flashedRecoveryCodes = $this->mfaSessionState->consumeFlashedRecoveryCodes();
         $systemSecuritySettings = $this->systemSecuritySettingsRepository->get();
+        $idleTimeoutSettings = $systemSecuritySettings->getIdleTimeoutSettings();
+        $effectiveIdleTimeoutSeconds = IdleTimeoutPolicy::resolveEffectiveNormalTimeout($user->getIdleTimeoutSeconds(), $idleTimeoutSettings);
+        $effectiveIdleWarningSeconds = IdleTimeoutPolicy::resolveEffectiveWarning(
+            $user->getIdleWarningSeconds(),
+            $effectiveIdleTimeoutSeconds,
+            $idleTimeoutSettings,
+        );
         $isFictionalLoginEmail = $this->isUserEmailFictional($user);
         $workLocationContext = $this->resolveWorkLocationContext($user);
 
@@ -142,6 +153,11 @@ final class AccountSecurityController extends AbstractController
             'preferredWorkLocation' => $user->getPreferredWorkLocation(),
             'kioskAllowRemoteToggle' => $user->isKioskRemoteToggleAllowed(),
             'workLocationOptions' => WorkLocation::cases(),
+            'idleTimeoutSettings' => $idleTimeoutSettings,
+            'effectiveIdleTimeoutSeconds' => $effectiveIdleTimeoutSeconds,
+            'effectiveIdleWarningSeconds' => $effectiveIdleWarningSeconds,
+            'idleWarningMinSeconds' => IdleTimeoutPolicy::WARNING_MIN_SECONDS,
+            'idleWarningMaxSeconds' => IdleTimeoutPolicy::WARNING_MAX_SECONDS,
         ]);
     }
 
@@ -708,6 +724,81 @@ final class AccountSecurityController extends AbstractController
         $this->addFlash('success', sprintf('Ihre Arbeitsort-Voreinstellung wurde auf "%s" gespeichert.', $workLocation->label()));
 
         return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/session-timeout', name: 'identity_security_session_timeout_save', methods: ['POST'])]
+    public function updateSessionTimeout(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_session_timeout', $request->request->getString('_token'));
+
+        $idleSettings = $this->systemSecuritySettingsRepository->get()->getIdleTimeoutSettings();
+
+        $rawTimeout = trim($request->request->getString('idle_timeout_seconds'));
+        $rawWarning = trim($request->request->getString('idle_warning_seconds'));
+
+        try {
+            $parsedTimeout = $this->parseOptionalIntField($rawTimeout, 'Persoenlicher Idle-Timeout');
+            $parsedWarning = $this->parseOptionalIntField($rawWarning, 'Vorwarnzeit');
+
+            $validatedTimeout = IdleTimeoutPolicy::assertValidUserTimeoutPreference($parsedTimeout, $idleSettings);
+            $validatedWarning = IdleTimeoutPolicy::assertValidUserWarningPreference($parsedWarning);
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $user->setIdleTimeoutPreferences($validatedTimeout, $validatedWarning);
+        $this->userRepository->save($user);
+        $this->refreshSecuritySession($user, $request);
+
+        $effectiveTimeout = IdleTimeoutPolicy::resolveEffectiveNormalTimeout($validatedTimeout, $idleSettings);
+        $effectiveWarning = IdleTimeoutPolicy::resolveEffectiveWarning($validatedWarning, $effectiveTimeout, $idleSettings);
+
+        if ($request->hasSession()) {
+            $request->getSession()->set(
+                IdleTimeoutSessionKeys::NORMAL_EXPIRES_AT,
+                $this->idleTimeoutClock->nowTimestamp() + $effectiveTimeout,
+            );
+        }
+
+        $this->auditLogger->record(
+            actor: $user,
+            action: SecurityAuditAction::IdleTimeoutPreferencesUpdated,
+            targetType: 'user',
+            targetId: $user->getIdString(),
+            metadata: [
+                'idle_timeout_seconds' => $validatedTimeout,
+                'idle_warning_seconds' => $validatedWarning,
+                'effective_timeout_seconds' => $effectiveTimeout,
+                'effective_warning_seconds' => $effectiveWarning,
+            ],
+        );
+
+        $this->addFlash(
+            'success',
+            sprintf(
+                'Ihre automatische Abmeldung wurde gespeichert (effektiv: %d Sekunden, Vorwarnung: %d Sekunden vor Ablauf).',
+                $effectiveTimeout,
+                $effectiveWarning,
+            ),
+        );
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    private function parseOptionalIntField(string $rawValue, string $label): ?int
+    {
+        if ($rawValue === '') {
+            return null;
+        }
+
+        if (preg_match('/^-?\d+$/', $rawValue) !== 1) {
+            throw new \InvalidArgumentException(sprintf('Bitte geben Sie fuer "%s" eine gueltige Ganzzahl in Sekunden ein oder lassen Sie das Feld leer.', $label));
+        }
+
+        return (int) $rawValue;
     }
 
     /**

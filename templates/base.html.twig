@@ -62,6 +62,10 @@
     </div>
     {% if app.user %}
       {% include 'components/_avatar_crop_dialog.html.twig' %}
+      {% set idleContext = idle_timeout_context() %}
+      {% if idleContext is not null %}
+        {% include 'components/_idle_timeout_dialog.html.twig' with { idleContext: idleContext } only %}
+      {% endif %}
     {% endif %}
     {% block javascripts %}
       {{ vite_entry_script_tags('app') }}

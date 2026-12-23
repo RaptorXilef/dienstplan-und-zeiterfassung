@@ -455,6 +455,82 @@
                         {% endif %}
                     </div>
                 </section>
+
+                {% if not setupRequired %}
+                    <section class="card" id="session-idle-timeout-settings">
+                        <div class="card-header">
+                            <div>
+                                <h2>Automatische Abmeldung bei Inaktivitaet</h2>
+                                <p class="text-muted">
+                                    Persoenliche Zeitspanne bis zur automatischen Abmeldung bei Inaktivitaet sowie Vorwarnzeit fuer den Hinweisedialog.
+                                </p>
+                            </div>
+                            <span class="badge badge-info tabular-nums">
+                                Aktiv: {{ effectiveIdleTimeoutSeconds }} s (Warnung: {{ effectiveIdleWarningSeconds }} s)
+                            </span>
+                        </div>
+
+                        <form method="post" action="{{ path('identity_security_session_timeout_save') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_session_timeout') }}">
+
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="account-idle-timeout-seconds">Abmeldung nach Inaktivitaet (Sekunden, optional)</label>
+                                            {% if user.idleTimeoutSeconds is null %}
+                                                <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.normalDefaultSeconds }} s)</span>
+                                            {% endif %}
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Erlaubter Bereich laut Systemrichtlinie: <strong>{{ idleTimeoutSettings.minSeconds }} bis {{ idleTimeoutSettings.maxSeconds }} Sekunden</strong> (Standard: {{ idleTimeoutSettings.normalDefaultSeconds }} Sekunden). Feld leer lassen uebernimmt automatisch den Systemstandard.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="account-idle-timeout-seconds"
+                                            name="idle_timeout_seconds"
+                                            type="number"
+                                            min="{{ idleTimeoutSettings.minSeconds }}"
+                                            max="{{ idleTimeoutSettings.maxSeconds }}"
+                                            placeholder="Systemstandard ({{ idleTimeoutSettings.normalDefaultSeconds }} s)"
+                                            value="{{ user.idleTimeoutSeconds ?? '' }}"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="account-idle-warning-seconds">Vorwarnzeit vor Abmeldung (Sekunden, optional)</label>
+                                            {% if user.idleWarningSeconds is null %}
+                                                <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)</span>
+                                            {% endif %}
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Erlaubter Bereich: <strong>{{ idleWarningMinSeconds }} bis {{ idleWarningMaxSeconds }} Sekunden</strong> (Standard: {{ idleTimeoutSettings.warningDefaultSeconds }} Sekunden). Die Vorwarnzeit wird zur Laufzeit automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens {{ idleWarningMinSeconds }} Sekunden) begrenzt, damit der Warndialog nicht sofort erscheint.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="account-idle-warning-seconds"
+                                            name="idle_warning_seconds"
+                                            type="number"
+                                            min="{{ idleWarningMinSeconds }}"
+                                            max="{{ idleWarningMaxSeconds }}"
+                                            placeholder="Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)"
+                                            value="{{ user.idleWarningSeconds ?? '' }}"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Abmeldezeit speichern</button>
+                            </div>
+                        </form>
+                    </section>
+                {% endif %}
             </section>
 
             {% if not setupRequired %}

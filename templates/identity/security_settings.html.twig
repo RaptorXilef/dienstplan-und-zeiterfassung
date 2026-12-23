@@ -6,10 +6,9 @@
     <div class="settings-container">
         <section class="page-header">
             <div>
-                <h1>Globale Sicherheitsrichtlinie (RFC 6238 TOTP)</h1>
+                <h1>Globale Sicherheitsrichtlinie (TOTP &amp; Automatische Abmeldung)</h1>
                 <p class="text-muted">
-                    Systemweite Standardparameter fuer neue Authenticator-App-Einrichtungen.
-                    Bestehende Benutzer-Einrichtungen behalten ihre individuell gespeicherten Parameter und bleiben gueltig.
+                    Systemweite Standardparameter fuer neue Authenticator-App-Einrichtungen sowie verbindliche Grenzen und Standards fuer die automatische Abmeldung bei Inaktivitaet.
                 </p>
             </div>
             <div class="card-actions">
@@ -17,19 +16,19 @@
             </div>
         </section>
 
-        <section class="card">
-            <div class="card-header">
-                <div>
-                    <h2>Standard-Parameter fuer neue TOTP-Einrichtungen</h2>
-                    <p class="text-muted">Vorgaben fuer alle zukuenftigen Authenticator-App-Aktivierungen im gesamten System.</p>
-                </div>
-                <span class="badge {{ settings.allowUserTotpOverride ? 'badge-success-soft' : 'badge-info' }}">
-                    {{ settings.allowUserTotpOverride ? 'Benutzer-Auswahl erlaubt' : 'Systemweit fest vorgegeben' }}
-                </span>
-            </div>
+        <form method="post" action="{{ path('app_admin_security_settings_update') }}" class="form-stack">
+            <input type="hidden" name="_token" value="{{ csrf_token('admin_security_settings_update') }}">
 
-            <form method="post" action="{{ path('app_admin_security_settings_update') }}" class="form-stack">
-                <input type="hidden" name="_token" value="{{ csrf_token('admin_security_settings_update') }}">
+            <section class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Standard-Parameter fuer neue TOTP-Einrichtungen (RFC 6238)</h2>
+                        <p class="text-muted">Vorgaben fuer alle zukuenftigen Authenticator-App-Aktivierungen im gesamten System.</p>
+                    </div>
+                    <span class="badge {{ settings.allowUserTotpOverride ? 'badge-success-soft' : 'badge-info' }}">
+                        {{ settings.allowUserTotpOverride ? 'Benutzer-Auswahl erlaubt' : 'Systemweit fest vorgegeben' }}
+                    </span>
+                </div>
 
                 <div class="settings-list">
                     <div class="setting-row">
@@ -123,12 +122,138 @@
                         </div>
                     </div>
                 </div>
+            </section>
+
+            <section class="card" id="idle-timeout-settings">
+                <div class="card-header">
+                    <div>
+                        <h2>Automatische Abmeldung bei Inaktivitaet (Idle-Timeout)</h2>
+                        <p class="text-muted">
+                            Verbindliche Grenzen und Standardwerte fuer serverseitig durchgesetzte Sitzungs-Timeouts (normale Anmeldung &amp; Kiosk-Stempeluhr).
+                        </p>
+                    </div>
+                    <span class="badge badge-info tabular-nums">
+                        Grenzen: {{ settings.idleTimeoutMinSeconds }}-{{ settings.idleTimeoutMaxSeconds }} s
+                    </span>
+                </div>
+
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="idle-timeout-min-seconds">Untergrenze Idle-Timeout (Sekunden, {{ idleBounds.minAllowed }}-{{ idleBounds.maxMinAllowed }})</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Kleinster zulaessiger Wert fuer persoenliche Sitzungs-Timeouts und Einrichtungs-Kiosk-Timeouts (muss kleiner oder gleich der Obergrenze sein).
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input
+                                id="idle-timeout-min-seconds"
+                                name="idle_timeout_min_seconds"
+                                type="number"
+                                min="{{ idleBounds.minAllowed }}"
+                                max="{{ idleBounds.maxMinAllowed }}"
+                                required
+                                value="{{ settings.idleTimeoutMinSeconds }}"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="idle-timeout-max-seconds">Obergrenze Idle-Timeout (Sekunden, {{ idleBounds.minAllowed }}-{{ idleBounds.maxAllowed }})</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Groesster zulaessiger Wert im gesamten System. Bereits gespeicherte hoehere Benutzer- oder Kiosk-Werte werden zur Laufzeit automatisch auf diese Obergrenze begrenzt.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input
+                                id="idle-timeout-max-seconds"
+                                name="idle_timeout_max_seconds"
+                                type="number"
+                                min="{{ idleBounds.minAllowed }}"
+                                max="{{ idleBounds.maxAllowed }}"
+                                required
+                                value="{{ settings.idleTimeoutMaxSeconds }}"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="idle-timeout-default-seconds">Standard-Timeout fuer normale Sitzungen (Sekunden)</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Gilt fuer alle angemeldeten Konten ohne eigene persoenliche Einstellung unter Konto &amp; Sicherheit (Standard: 900 Sekunden = 15 Minuten).
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input
+                                id="idle-timeout-default-seconds"
+                                name="idle_timeout_default_seconds"
+                                type="number"
+                                min="{{ idleBounds.minAllowed }}"
+                                max="{{ idleBounds.maxAllowed }}"
+                                required
+                                value="{{ settings.idleTimeoutDefaultSeconds }}"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="kiosk-idle-timeout-default-seconds">Standard-Timeout fuer Kiosk-Stempeluhr (Sekunden)</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Gilt fuer alle Kiosk-PIN-Sitzungen an gemeinsamen Stempelgeraeten ohne Einrichtungs-Ueberschreibung (Standard: 60 Sekunden).
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input
+                                id="kiosk-idle-timeout-default-seconds"
+                                name="kiosk_idle_timeout_default_seconds"
+                                type="number"
+                                min="{{ idleBounds.minAllowed }}"
+                                max="{{ idleBounds.maxAllowed }}"
+                                required
+                                value="{{ settings.kioskIdleTimeoutDefaultSeconds }}"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="idle-warning-default-seconds">Standard-Vorwarnzeit vor Abmeldung (Sekunden, {{ idleBounds.warningMin }}-{{ idleBounds.warningMax }})</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Bestimmt, wie viele Sekunden vor Ablauf der Warndialog erscheint. Wird automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens 5 Sekunden) begrenzt.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input
+                                id="idle-warning-default-seconds"
+                                name="idle_warning_default_seconds"
+                                type="number"
+                                min="{{ idleBounds.warningMin }}"
+                                max="{{ idleBounds.warningMax }}"
+                                required
+                                value="{{ settings.idleWarningDefaultSeconds }}"
+                            >
+                        </div>
+                    </div>
+                </div>
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Sicherheitsrichtlinie speichern</button>
                 </div>
-            </form>
-        </section>
+            </section>
+        </form>
 
         <section class="card">
             <h2>Aktuelle Richtlinie im Ueberblick</h2>
@@ -152,6 +277,22 @@
                 <div>
                     <dt>Benutzer-Auswahl bei Einrichtung</dt>
                     <dd>{{ settings.allowUserTotpOverride ? 'Erlaubt' : 'Durch Systemrichtlinie festgelegt' }}</dd>
+                </div>
+                <div>
+                    <dt>Idle-Timeout-Grenzen</dt>
+                    <dd class="tabular-nums">{{ settings.idleTimeoutMinSeconds }} - {{ settings.idleTimeoutMaxSeconds }} Sekunden</dd>
+                </div>
+                <div>
+                    <dt>Standard (Normale Sitzung)</dt>
+                    <dd class="tabular-nums">{{ settings.idleTimeoutDefaultSeconds }} Sekunden</dd>
+                </div>
+                <div>
+                    <dt>Standard (Kiosk-Stempeluhr)</dt>
+                    <dd class="tabular-nums">{{ settings.kioskIdleTimeoutDefaultSeconds }} Sekunden</dd>
+                </div>
+                <div>
+                    <dt>Standard-Vorwarnzeit</dt>
+                    <dd class="tabular-nums">{{ settings.idleWarningDefaultSeconds }} Sekunden</dd>
                 </div>
             </dl>
         </section>

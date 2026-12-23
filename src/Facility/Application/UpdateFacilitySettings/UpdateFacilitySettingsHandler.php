@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Facility\Application\UpdateFacilitySettings;
 
+use App\Contracts\Security\IdleTimeoutPolicy;
+use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
 use App\Facility\Application\FacilityNotFoundException;
 use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
@@ -17,6 +19,7 @@ final readonly class UpdateFacilitySettingsHandler
         private FacilityRepositoryInterface $facilityRepository,
         private CarrierRepositoryInterface $carrierRepository,
         private FacilityTypeRepositoryInterface $facilityTypeRepository,
+        private ?SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider = null,
     ) {
     }
 
@@ -60,6 +63,11 @@ final readonly class UpdateFacilitySettingsHandler
             }
         }
 
+        if ($command->updateKioskIdleTimeoutSecondsOverride && $command->kioskIdleTimeoutSecondsOverride !== null) {
+            $idleSettings = $this->idleTimeoutSettingsProvider?->getSettings() ?? IdleTimeoutPolicy::defaultSettings();
+            IdleTimeoutPolicy::assertValidFacilityKioskTimeoutOverride($command->kioskIdleTimeoutSecondsOverride, $idleSettings);
+        }
+
         $facility->updateSettings(
             name: $command->name,
             type: $facilityType->getCode(),
@@ -80,6 +88,8 @@ final readonly class UpdateFacilitySettingsHandler
             kioskPinRetentionDays: $command->kioskPinRetentionDays,
             kioskCode: $command->kioskCode,
             updateKioskCode: $command->updateKioskCode,
+            kioskIdleTimeoutSecondsOverride: $command->kioskIdleTimeoutSecondsOverride,
+            updateKioskIdleTimeoutSecondsOverride: $command->updateKioskIdleTimeoutSecondsOverride,
             annualSummaryCutoffOverride: $command->annualSummaryCutoffOverride,
             updateAnnualSummaryCutoff: $command->updateAnnualSummaryCutoff,
             schedulePublishEmailScopeOverride: $command->schedulePublishEmailScopeOverride,

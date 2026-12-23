@@ -1,0 +1,45 @@
+<dialog
+    id="idle-timeout-warning-dialog"
+    class="app-dialog idle-timeout-dialog"
+    aria-labelledby="idle-timeout-dialog-title"
+    data-idle-timeout-root
+    data-idle-scope="{{ idleContext.scope }}"
+    {% if idleContext.facilityId %}data-idle-facility-id="{{ idleContext.facilityId }}"{% endif %}
+    data-idle-status-url="{{ idleContext.statusUrl }}"
+    data-idle-keepalive-url="{{ idleContext.keepaliveUrl }}"
+    data-idle-keepalive-csrf="{{ idleContext.keepaliveCsrfToken }}"
+    data-idle-expires-at-ms="{{ idleContext.expiresAtMs }}"
+    data-idle-server-now-ms="{{ idleContext.serverNowMs }}"
+    data-idle-timeout-seconds="{{ idleContext.timeoutSeconds }}"
+    data-idle-warning-seconds="{{ idleContext.warningSeconds }}"
+    data-idle-redirect-url="{{ idleContext.redirectUrl }}"
+>
+    <h2 id="idle-timeout-dialog-title">Sitzung laeuft in Kuerze ab</h2>
+    <p class="idle-timeout-dialog-message" role="status" aria-live="polite">
+        Aus Sicherheitsgruenden werden Sie in
+        <strong class="tabular-nums" data-idle-dialog-countdown>{{ idleContext.warningSeconds }} Sekunden</strong>
+        automatisch abgemeldet.
+    </p>
+    <p class="text-muted">
+        Waehlen Sie "Eingeloggt bleiben", um weiterzuarbeiten, oder melden Sie sich jetzt direkt ab.
+    </p>
+    <div class="form-actions idle-timeout-dialog-actions">
+        <button
+            type="button"
+            class="btn btn-primary touch-action"
+            data-idle-stay-logged-in
+        >
+            Eingeloggt bleiben
+        </button>
+        <form method="post" action="{{ idleContext.logoutUrl }}" data-idle-logout-form>
+            <input type="hidden" name="{{ idleContext.logoutCsrfFieldName }}" value="{{ idleContext.logoutCsrfToken }}">
+            <button
+                type="submit"
+                class="btn btn-secondary touch-action"
+                data-idle-logout-now
+            >
+                Jetzt abmelden
+            </button>
+        </form>
+    </div>
+</dialog>

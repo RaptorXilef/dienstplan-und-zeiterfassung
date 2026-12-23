@@ -145,6 +145,12 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     #[ORM\Column(name: 'kiosk_allow_remote_toggle', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $kioskAllowRemoteToggle = false;
 
+    #[ORM\Column(name: 'idle_timeout_seconds', type: Types::INTEGER, nullable: true)]
+    private ?int $idleTimeoutSeconds = null;
+
+    #[ORM\Column(name: 'idle_warning_seconds', type: Types::INTEGER, nullable: true)]
+    private ?int $idleWarningSeconds = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -839,11 +845,29 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->preferredStartPage = null;
         $this->preferredWorkLocation = null;
         $this->kioskAllowRemoteToggle = false;
+        $this->idleTimeoutSeconds = null;
+        $this->idleWarningSeconds = null;
     }
 
     public function getPreferredStartPage(): StartPagePreference
     {
         return StartPagePreference::fromNullableString($this->preferredStartPage);
+    }
+
+    public function getIdleTimeoutSeconds(): ?int
+    {
+        return $this->idleTimeoutSeconds;
+    }
+
+    public function getIdleWarningSeconds(): ?int
+    {
+        return $this->idleWarningSeconds;
+    }
+
+    public function setIdleTimeoutPreferences(?int $timeoutSeconds, ?int $warningSeconds): void
+    {
+        $this->idleTimeoutSeconds = $timeoutSeconds;
+        $this->idleWarningSeconds = $warningSeconds;
     }
 
     public function setPreferredStartPage(StartPagePreference $preference): void

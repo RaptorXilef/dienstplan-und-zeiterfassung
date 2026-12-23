@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Security;
 
 use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Security\IdleTimeoutSessionKeys;
 use App\SharedKernel\Domain\FacilityId;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -41,6 +42,7 @@ final readonly class KioskLogoutRedirectSubscriber
         $session->remove(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID);
         $session->remove(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
         $session->remove(KioskSessionKeys::LAST_ACTIVITY_AT);
+        $session->remove(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT);
     }
 
     #[AsEventListener(event: LogoutEvent::class, priority: 128, dispatcher: 'security.event_dispatcher.main')]

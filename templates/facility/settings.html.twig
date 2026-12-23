@@ -1076,6 +1076,41 @@
                                     >
                                 </div>
                             </div>
+
+                            <div class="setting-row">
+                                <input type="hidden" name="kiosk_idle_timeout_override_present" value="1">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="settings-kiosk-idle-timeout" class="label-with-tip">
+                                            <span>Kiosk-Idle-Timeout (Sekunden, optional)</span>
+                                            {% include '_partials/_info_tip.html.twig' with {
+                                                id: 'settings-kiosk-idle-timeout-tip',
+                                                label: 'Kiosk-Idle-Timeout dieser Einrichtung',
+                                                text: 'Legt fest, nach wie vielen Sekunden Inaktivitaet eine Kiosk-PIN-Sitzung an der Stempeluhr dieser Einrichtung automatisch abgemeldet wird. Leer lassen uebernimmt den globalen Systemstandard.'
+                                            } only %}
+                                        </label>
+                                        {% if facility.kioskIdleTimeoutSecondsOverride is null %}
+                                            <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)</span>
+                                        {% else %}
+                                            <span class="badge badge-info tabular-nums">Aktiv: {{ effectiveKioskIdleTimeoutSeconds }} s</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Leer lassen uebernimmt den globalen Kiosk-Standard ({{ idleTimeoutSettings.kioskDefaultSeconds }} Sekunden). Ein eigener Wert muss innerhalb der Systemgrenzen ({{ idleTimeoutSettings.minSeconds }} bis {{ idleTimeoutSettings.maxSeconds }} Sekunden) liegen.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="settings-kiosk-idle-timeout"
+                                        name="kiosk_idle_timeout_seconds_override"
+                                        type="number"
+                                        min="{{ idleTimeoutSettings.minSeconds }}"
+                                        max="{{ idleTimeoutSettings.maxSeconds }}"
+                                        placeholder="Standard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)"
+                                        value="{{ facility.kioskIdleTimeoutSecondsOverride ?? '' }}"
+                                    >
+                                </div>
+                            </div>
                         </div>
 
                         {% if facility.timeTrackingEnabled %}

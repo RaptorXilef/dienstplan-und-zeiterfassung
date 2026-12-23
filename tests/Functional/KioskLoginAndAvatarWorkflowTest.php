@@ -33,6 +33,7 @@ use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableClock;
+use App\Tests\Support\MutableIdleTimeoutClock;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -336,10 +337,13 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             self::assertResponseStatusCodeSame(403, sprintf('Expected 403 Forbidden in Kiosk PIN mode for %s', $blockedUrl));
         }
 
-        // Idle timeout > 120s automatically invalidates session and redirects back to /kiosk/{facilityId}
-        $clock->setNow(new \DateTimeImmutable('2027-01-11 08:04:05', $utc));
+        // Idle timeout > 60s automatically invalidates session and redirects back to /kiosk/{facilityId}?reason=timeout
+        /** @var MutableIdleTimeoutClock $idleClock */
+        $idleClock = static::getContainer()->get(MutableIdleTimeoutClock::class);
+        $idleClock->freeze(time() + 65);
         $this->client->request('GET', $punchUrl);
-        self::assertResponseRedirects($kioskUrl);
+        self::assertResponseRedirects($kioskUrl.'?reason=timeout');
+        $idleClock->reset();
 
         // Log back in at 14:20 (20 min after planned 14:00 end -> triggers Milestone 7C check-out billing choice!)
         $clock->setNow(new \DateTimeImmutable('2027-01-11 14:20:00', $utc));

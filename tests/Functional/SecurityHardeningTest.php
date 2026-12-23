@@ -9,6 +9,7 @@ use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\Security\FacilityExportMode;
 use App\Tests\Support\MutableClock;
+use App\Tests\Support\MutableIdleTimeoutClock;
 
 final class SecurityHardeningTest extends DatabaseWebTestCase
 {
@@ -107,9 +108,9 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
         $this->client->disableReboot();
 
         $utc = new \DateTimeZone('UTC');
-        /** @var MutableClock $clock */
-        $clock = static::getContainer()->get(MutableClock::class);
-        $clock->setNow(new \DateTimeImmutable('2026-06-15 08:00:00', $utc));
+        /** @var MutableIdleTimeoutClock $idleClock */
+        $idleClock = static::getContainer()->get(MutableIdleTimeoutClock::class);
+        $idleClock->freeze(new \DateTimeImmutable('2026-06-15 08:00:00', $utc));
 
         $facility = $this->createFacility('Kita Timeout Test', FacilityType::Kita, 2026);
         $leitung = $this->createUser(
@@ -122,62 +123,69 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
 
         $dashboardPath = sprintf('/facilities/%s/dashboard', $facility->getIdString());
 
-        // Real form login initializes last_activity_at at 08:00:00
-        $this->submitLoginForm($leitung->getEmail(), 'Password12345!');
-        self::assertResponseRedirects();
+        try {
+            // Real form login initializes idle_expires_at at 08:00:00 + 900s (08:15:00)
+            $this->submitLoginForm($leitung->getEmail(), 'Password12345!');
+            self::assertResponseRedirects();
 
-        $this->client->request('GET', $dashboardPath);
-        self::assertResponseIsSuccessful();
+            $this->client->request('GET', $dashboardPath);
+            self::assertResponseIsSuccessful();
 
-        // Advance 1 hour (3600s <= 7200s): session stays active and refreshes last_activity_at to 09:00:00
-        $clock->setNow(new \DateTimeImmutable('2026-06-15 09:00:00', $utc));
-        $this->client->request('GET', $dashboardPath);
-        self::assertResponseIsSuccessful();
+            // Advance 10 minutes (600s < 900s): session stays active and slides deadline to 08:25:00
+            $idleClock->freeze(new \DateTimeImmutable('2026-06-15 08:10:00', $utc));
+            $this->client->request('GET', $dashboardPath);
+            self::assertResponseIsSuccessful();
 
-        // Advance another 1h50m (10:50:00 -> 2h50m since login, but only 1h50m since last activity): still active!
-        $clock->setNow(new \DateTimeImmutable('2026-06-15 10:50:00', $utc));
-        $this->client->request('GET', $dashboardPath);
-        self::assertResponseIsSuccessful();
+            // Advance another 14 minutes (08:24:00 -> 24 min since login, 14 min since last activity): still active!
+            $idleClock->freeze(new \DateTimeImmutable('2026-06-15 08:24:00', $utc));
+            $this->client->request('GET', $dashboardPath);
+            self::assertResponseIsSuccessful();
 
-        // Advance 2h00m01s past 10:50:00 (7201s > 7200s): HTML request redirects to /login with expiry flash
-        $clock->setNow(new \DateTimeImmutable('2026-06-15 12:50:01', $utc));
-        $this->client->request('GET', $dashboardPath);
-        self::assertResponseRedirects('/login');
+            // Advance 15m01s past 08:24:00 (901s >= 900s): HTML request redirects to /login?reason=timeout with warning notice
+            $idleClock->freeze(new \DateTimeImmutable('2026-06-15 08:39:01', $utc));
+            $this->client->request('GET', $dashboardPath);
+            self::assertResponseRedirects('/login?reason=timeout');
 
-        $this->client->followRedirect();
-        self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains(
-            '.flash-warning',
-            'Ihre Sitzung ist aus Sicherheitsgruenden nach laengerer Inaktivitaet abgelaufen. Bitte melden Sie sich erneut an.',
-        );
+            $this->client->followRedirect();
+            self::assertResponseIsSuccessful();
+            self::assertSelectorTextContains(
+                '.flash-warning',
+                'Ihre Sitzung ist aus Sicherheitsgruenden nach laengerer Inaktivitaet abgelaufen. Bitte melden Sie sich erneut an.',
+            );
 
-        // Session is genuinely invalidated: subsequent protected request still redirects to /login
-        $this->client->request('GET', $dashboardPath);
-        self::assertResponseRedirects('/login');
+            // Session is genuinely invalidated: subsequent protected request still redirects to /login
+            $this->client->request('GET', $dashboardPath);
+            self::assertResponseRedirects('/login');
 
-        // Re-login and verify JSON/XHR request after idle timeout receives 401 JSON
-        $clock->setNow(new \DateTimeImmutable('2026-06-15 13:00:00', $utc));
-        $this->submitLoginForm($leitung->getEmail(), 'Password12345!');
-        self::assertResponseRedirects();
+            // Re-login and verify JSON/XHR request after idle timeout receives 401 JSON
+            $idleClock->freeze(new \DateTimeImmutable('2026-06-15 09:00:00', $utc));
+            $this->submitLoginForm($leitung->getEmail(), 'Password12345!');
+            self::assertResponseRedirects();
 
-        $this->client->request('GET', $dashboardPath);
-        self::assertResponseIsSuccessful();
+            $this->client->request('GET', $dashboardPath);
+            self::assertResponseIsSuccessful();
 
-        $clock->setNow(new \DateTimeImmutable('2026-06-15 15:00:01', $utc));
-        $this->client->request(
-            'GET',
-            $dashboardPath,
-            server: ['HTTP_ACCEPT' => 'application/json'],
-        );
-        self::assertResponseStatusCodeSame(401);
+            $idleClock->freeze(new \DateTimeImmutable('2026-06-15 09:15:01', $utc));
+            $this->client->request(
+                'GET',
+                $dashboardPath,
+                server: ['HTTP_ACCEPT' => 'application/json'],
+            );
+            self::assertResponseStatusCodeSame(401);
 
-        /** @var array<string, mixed> $payload */
-        $payload = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
-        self::assertSame(
-            'Ihre Sitzung ist aus Sicherheitsgruenden nach laengerer Inaktivitaet abgelaufen. Bitte melden Sie sich erneut an.',
-            $payload['error'] ?? null,
-        );
-        self::assertSame('/login', $payload['redirect'] ?? null);
+            /** @var array<string, mixed> $payload */
+            $payload = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertFalse($payload['authenticated'] ?? null);
+            self::assertTrue($payload['expired'] ?? null);
+            self::assertSame('/login?reason=timeout', $payload['redirectUrl'] ?? null);
+            self::assertSame(
+                'Ihre Sitzung ist aus Sicherheitsgruenden nach laengerer Inaktivitaet abgelaufen. Bitte melden Sie sich erneut an.',
+                $payload['error'] ?? null,
+            );
+            self::assertSame('/login?reason=timeout', $payload['redirect'] ?? null);
+        } finally {
+            $idleClock->reset();
+        }
     }
 
     public function testStaticTemplateAuditFindsZeroInlineScriptsEventHandlersInlineStylesOrRawFilters(): void

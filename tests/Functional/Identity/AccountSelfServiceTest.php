@@ -299,7 +299,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
 
         $crawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.flash-success', 'Globale TOTP-Sicherheitsrichtlinie wurde gespeichert');
+        self::assertSelectorTextContains('.flash-success', 'Globale Sicherheitsrichtlinie');
         self::assertSelectorTextContains('body', 'SHA-512');
         self::assertSelectorTextContains('body', 'Durch Systemrichtlinie festgelegt');
 

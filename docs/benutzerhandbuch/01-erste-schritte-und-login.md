@@ -32,9 +32,20 @@ Nach erfolgreicher Anmeldung (Passwort-Login, Passkey-Login oder nach Abschluss 
 
 Ueber **Konto & Sicherheit (`/account/security`) -> Reiter "Profil & Kiosk-PIN" -> "Startseite nach dem Login"** kann jedes Konto statt des Rollen-Standards eine persoenliche Wunsch-Startseite aus den fuer das Konto aktuell zulaessigen Zielen speichern. Vor jeder Weiterleitung prueft das System live Rolle, wirksame Rechte, `linkedStaffId` und den Stempeluhr-Status der Einrichtung (Fail-Closed): Wird eine frueher gespeicherte Startseite spaeter unzulaessig (z. B. nach Deaktivierung der Stempeluhr oder Rechteaenderung), faellt die Weiterleitung lautlos und ohne `403`-Fehler auf den Rollen-Standard zurueck. Pflicht-MFA-Ersteinrichtungen (`/account/security`), MFA-Pruefungen (`/mfa/verify`) sowie Kiosk-PIN-Logins (`/kiosk/{facilityId}/punch`) werden dadurch niemals umgangen.
 
-### Automatische Abmeldung bei Inaktivitaet
+### Automatische Abmeldung bei Inaktivitaet (Idle-Timeout & Live-Countdown)
 
-Zum Schutz personenbezogener Personaldaten auf gemeinsam genutzten Kita-PCs meldet dich die Anwendung nach einer festgelegten Zeit ohne Aktivitaet automatisch ab (Standard: 2 Stunden). Melde dich an geteilten Geraeten nach Abschluss deiner Arbeit dennoch immer aktiv ueber **"Abmelden"** ab.
+Zum Schutz personenbezogener Personaldaten auf gemeinsam genutzten Kita-, Hort- und Schul-PCs meldet dich die Anwendung nach einer festgelegten Zeit ohne Aktivitaet automatisch ab (Systemstandard fuer normale Anmeldungen: **15 Minuten** = `900 Sekunden`, anpassbar durch den Superadmin unter `/admin/security-settings` sowie individuell im eigenen Konto):
+
+- **Sichtbarer Live-Countdown in der Topbar:** Rechts in der oberen Leiste erscheint eine ruhige Anzeige (**`Sitzung MM:SS`**; auf schmalen Smartphones unter `640px` kompakt ohne Beschriftung). Naehert sich der Ablauf, wechselt sie innerhalb der Vorwarnzeit automatisch auf **Warnfarbe** (gelb/bernstein) und in den letzten **10 Sekunden** auf **kritisch** (rot).
+- **Warndialog vor der Abmeldung (`<dialog>`):** Erreicht der Countdown deine Vorwarnzeit (Systemstandard: **30 Sekunden** vor Ablauf, automatisch auf hoechstens die Haelfte der aktiven Timeout-Zeit und mindestens `5 Sekunden` begrenzt), oeffnet sich automatisch der Dialog **"Sitzung laeuft in Kuerze ab"** mit sekundenaktuellem Restzeit-Zaehler. Aus Sicherheitsgruenden laesst sich dieser Dialog weder per `Escape` noch durch Klick neben das Fenster schliessen. Du hast zwei touch-freundliche Schaltflaechen (`>= 44px`):
+  - **"Eingeloggt bleiben":** Verlaengert deine Sitzung sofort serverseitig (CSRF-geschuetzt), schliesst den Dialog und setzt den Countdown in allen offenen Tabs zurueck.
+  - **"Jetzt abmelden":** Meldet dich sofort ab und synchronisiert die Abmeldung mit allen anderen offenen Tabs.
+- **Tab-Aufweck-Abgleich (Wakeup-Resync):** Nach einem Browser-Ruhezustand, Laptop-Standby oder beim Zurueckwechseln in den Tab gleicht die Anwendung den Countdown automatisch gegen den Server ab (`GET /session/idle-status`, ohne die Sitzung unbemerkt zu verlaengern). War die Sitzung serverseitig bereits abgelaufen, erfolgt sofort die saubere Weiterleitung zur Anmeldung.
+- **Multi-Tab-Synchronisation:** Arbeitest du in mehreren Browser-Tabs derselben Sitzung, uebertragen alle Tabs echte Aktivitaeten, Verlaengerungen ("Eingeloggt bleiben") und Abmeldungen live untereinander (per `BroadcastChannel` mit `localStorage`-Fallback). Eine echte Nutzung in Tab A haelt daher Tab B synchron mit aktuell; eine Abmeldung oder ein Timeout in Tab A schliesst automatisch auch Tab B.
+- **Klare Timeout-Meldung auf `/login`:** Wurde deine Sitzung wegen Inaktivitaet beendet, leitet dich das System automatisch auf **`/login?reason=timeout`** weiter und zeigt oben einen ruhigen gelben Hinweis (_"Ihre Sitzung ist aus Sicherheitsgruenden nach laengerer Inaktivitaet abgelaufen. Bitte melden Sie sich erneut an."_).
+- **Persoenliche Einstellung unter `/account/security`:** Im Reiter **"Anmeldung & MFA"** kannst du im Abschnitt **"Automatische Abmeldung bei Inaktivitaet"** optional eine eigene Abmeldezeit (innerhalb der vom Superadmin festgelegten Grenzen, Standard `30` bis `1800 Sekunden`) sowie eine eigene Vorwarnzeit (`5` bis `300 Sekunden`, zur Laufzeit auf hoechstens die Haelfte deiner aktiven Timeout-Zeit begrenzt) speichern. Bleibt ein Feld leer, gilt automatisch der globale Systemstandard. Jede Aenderung wirkt sofort auf deine laufende Sitzung und wird im Sicherheits-Audit-Log festgehalten.
+
+Melde dich an geteilten Geraeten nach Abschluss deiner Arbeit dennoch immer aktiv ueber **"Abmelden"** ab.
 
 ### Automatische Seitenaktualisierung & sichere CSRF-Erneuerung auf `/login`
 
@@ -118,7 +129,7 @@ Du kannst jede Meldung direkt ueber den enthaltenen Ziel-Link oeffnen, einzeln a
 
 Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen uebersichtlich aufgeteilt in **vier fokussierte Reiter (Sub-Tabs)** - **`Anmeldung & MFA`**, **`Passwort & E-Mail`**, **`Profil & Kiosk-PIN`** und **`Benachrichtigungen`** (bei Pflicht-MFA-Ersteinrichtung werden die Reiter ausgeblendet, bis der zweite Faktor eingerichtet ist):
 
-- **Anmeldung & MFA:** Verwaltung von Authenticator-App (TOTP), Einmal-Wiederherstellungscodes und WebAuthn-Passkeys.
+- **Anmeldung & MFA:** Verwaltung von Authenticator-App (TOTP), Einmal-Wiederherstellungscodes und WebAuthn-Passkeys sowie - sobald keine Pflicht-MFA-Ersteinrichtung mehr aussteht - persoenliche Einstellungen fuer die **Automatische Abmeldung bei Inaktivitaet** (`POST /account/security/session-timeout`: optionale eigene Abmeldezeit in Sekunden innerhalb der Systemgrenzen und optionale Vorwarnzeit in Sekunden, jeweils mit sofortiger Wirkung auf die aktive Sitzung und Fallback auf den Systemstandard bei leerem Feld).
 - **Passwort & E-Mail:**
   - **Passwort aendern:** Benoetigt dein aktuelles Passwort sowie ein neues Passwort (mindestens 12 Zeichen).
   - **Eigene E-Mail-Adresse aendern:** Aktualisiert deine Login-Adresse (sofern keine zentrale Sperre durch den Traeger greift; bestaetigt durch dein aktuelles Passwort).

@@ -25,6 +25,7 @@ import { initScheduleMatrix } from './schedule/schedule-matrix.ts';
 import { initTimeCorrectionPreview } from './schedule/time-correction-preview.ts';
 import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
+import { initIdleTimeout } from './session/idle-timeout.ts';
 import { initStaffForm } from './staff/staff-form.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
@@ -61,6 +62,10 @@ function initDialogs(): void {
 
   const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog.app-dialog');
   for (const dialog of dialogs) {
+    if (dialog.id === 'idle-timeout-warning-dialog') {
+      continue;
+    }
+
     dialog.addEventListener('click', (event: MouseEvent) => {
       if (event.target === dialog) {
         dialog.close();
@@ -91,6 +96,7 @@ function initWorkspace(): void {
   initKioskLoginUi();
   initAvatarCropper();
   initAuthIdleAutoRefresh();
+  initIdleTimeout();
 
   for (const accountForm of document.querySelectorAll<HTMLFormElement>('[data-account-form]')) {
     initAccountForm(accountForm);

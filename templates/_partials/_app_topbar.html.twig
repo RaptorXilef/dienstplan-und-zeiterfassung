@@ -102,6 +102,16 @@
     </div>
 
     <div class="app-topbar-right">
+        <span
+            class="idle-countdown-pill tabular-nums"
+            data-idle-countdown
+            title="Verbleibende Zeit bis zur automatischen Abmeldung bei Inaktivitaet"
+            hidden
+        >
+            <span class="idle-countdown-label">Sitzung</span>
+            <span class="idle-countdown-value" data-idle-countdown-value>--:--</span>
+        </span>
+
         <a
             class="app-icon-btn notification-bell-link"
             href="{{ path('app_notifications_index') }}"
@@ -168,7 +178,7 @@
                     {% endif %}
                 </a>
                 <div class="app-popover-divider" role="separator"></div>
-                <form method="post" action="{{ path('app_logout') }}">
+                <form method="post" action="{{ path('app_logout') }}" data-idle-logout-form>
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                     <button type="submit" class="app-popover-action app-popover-action--danger">
                         <span class="app-popover-action-inner">

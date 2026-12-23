@@ -50,6 +50,7 @@ final readonly class FacilitySummary
         public string $kioskCardSortOrder = 'alphabetical',
         public ?int $kioskPinRetentionDays = 30,
         public ?string $kioskCode = null,
+        public ?int $kioskIdleTimeoutSecondsOverride = null,
         public AnnualCutoffDate $annualSummaryCutoffDate = new AnnualCutoffDate(),
         public bool $annualSummaryCutoffIsOverridden = false,
         public ?AnnualCutoffDate $carrierAnnualSummaryCutoffDate = null,

@@ -10,8 +10,10 @@ use App\Contracts\Facility\FacilityTypeDirectoryInterface;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\IdleTimeoutPolicy;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\PostLoginStartPageResolverInterface;
+use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\CreateFacility\CreateFacilityCommand;
@@ -76,6 +78,7 @@ final class FacilityController extends AbstractController
         private readonly AddCustomKitaRoleHandler $addCustomKitaRoleHandler,
         private readonly RemoveCustomKitaRoleHandler $removeCustomKitaRoleHandler,
         private readonly ClockInterface $clock,
+        private readonly SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider,
     ) {
     }
 
@@ -299,6 +302,11 @@ final class FacilityController extends AbstractController
             ),
             'minExportPasswordLength' => ExportPasswordPolicy::MIN_LENGTH,
             'canExportData' => $this->isGranted(Permission::FacilityExportData->value, $subject),
+            'idleTimeoutSettings' => $this->idleTimeoutSettingsProvider->getSettings(),
+            'effectiveKioskIdleTimeoutSeconds' => IdleTimeoutPolicy::resolveEffectiveKioskTimeout(
+                $facility->getKioskIdleTimeoutSecondsOverride(),
+                $this->idleTimeoutSettingsProvider->getSettings(),
+            ),
         ]);
     }
 
@@ -374,6 +382,22 @@ final class FacilityController extends AbstractController
         }
         $updateKioskCode = $request->request->has('kiosk_code');
         $kioskCode = $updateKioskCode ? $request->request->getString('kiosk_code') : null;
+
+        $updateKioskIdleTimeoutSecondsOverride = $request->request->has('kiosk_idle_timeout_override_present')
+            || $request->request->has('kiosk_idle_timeout_seconds_override');
+        $kioskIdleTimeoutSecondsOverride = null;
+        if ($updateKioskIdleTimeoutSecondsOverride) {
+            $rawKioskIdleTimeout = trim($request->request->getString('kiosk_idle_timeout_seconds_override'));
+            if ($rawKioskIdleTimeout !== '') {
+                if (preg_match('/^-?\d+$/', $rawKioskIdleTimeout) !== 1) {
+                    $this->addFlash('error', 'Bitte geben Sie fuer den Kiosk-Idle-Timeout eine gueltige Ganzzahl in Sekunden ein oder lassen Sie das Feld leer.');
+
+                    return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
+                }
+
+                $kioskIdleTimeoutSecondsOverride = (int) $rawKioskIdleTimeout;
+            }
+        }
 
         $updateAnnualSummaryCutoff = $request->request->has('annual_summary_cutoff_present')
             || $request->request->has('annual_summary_cutoff_mode')
@@ -492,6 +516,8 @@ final class FacilityController extends AbstractController
                 kioskPinRetentionDays: $kioskPinRetentionDays,
                 kioskCode: $kioskCode,
                 updateKioskCode: $updateKioskCode,
+                kioskIdleTimeoutSecondsOverride: $kioskIdleTimeoutSecondsOverride,
+                updateKioskIdleTimeoutSecondsOverride: $updateKioskIdleTimeoutSecondsOverride,
                 annualSummaryCutoffOverride: $annualSummaryCutoffOverride,
                 updateAnnualSummaryCutoff: $updateAnnualSummaryCutoff,
                 schedulePublishEmailScopeOverride: $schedulePublishEmailScopeOverride,

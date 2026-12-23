@@ -27,6 +27,7 @@ use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\Tests\Support\MutableIdleTimeoutClock;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Psr\Cache\CacheItemPoolInterface;
@@ -56,6 +57,12 @@ abstract class DatabaseWebTestCase extends WebTestCase
         $cachePool = static::getContainer()->get('cache.app');
         if ($cachePool instanceof CacheItemPoolInterface) {
             $cachePool->clear();
+        }
+
+        if (static::getContainer()->has(MutableIdleTimeoutClock::class)) {
+            /** @var MutableIdleTimeoutClock $idleClock */
+            $idleClock = static::getContainer()->get(MutableIdleTimeoutClock::class);
+            $idleClock->reset();
         }
     }
 

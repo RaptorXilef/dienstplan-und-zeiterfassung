@@ -104,6 +104,15 @@
                         </span>
                         <strong class="punch-elapsed-value" data-elapsed-timer></strong>
                     </div>
+                    <div
+                        class="idle-countdown-pill idle-countdown-pill--kiosk tabular-nums"
+                        data-idle-countdown
+                        title="Automatische Kiosk-Abmeldung bei Inaktivitaet"
+                        hidden
+                    >
+                        <span class="idle-countdown-label">Auto-Abmeldung</span>
+                        <span class="idle-countdown-value" data-idle-countdown-value>--:--</span>
+                    </div>
                 </div>
             </header>
 
@@ -238,7 +247,7 @@
                         Zurueck zum Dashboard
                     </a>
                 {% endif %}
-                <form method="post" action="{{ path('app_kiosk_logout', {facilityId: dashboard.facilityId}) }}">
+                <form method="post" action="{{ path('app_kiosk_logout', {facilityId: dashboard.facilityId}) }}" data-idle-logout-form>
                     <input type="hidden" name="_token" value="{{ csrf_token(logoutCsrfTokenId) }}">
                     <button type="submit" class="btn btn-secondary touch-action">
                         Fertig / Abmelden (zurueck zur Auswahl)

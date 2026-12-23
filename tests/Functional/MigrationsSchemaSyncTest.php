@@ -100,6 +100,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
 
         $facilityColumns = $schemaManager->listTableColumns('facility');
         self::assertArrayNotHasKey('storage_mode', $facilityColumns);
+        self::assertArrayHasKey('kiosk_idle_timeout_seconds_override', $facilityColumns);
+        self::assertFalse($facilityColumns['kiosk_idle_timeout_seconds_override']->getNotnull());
         self::assertArrayHasKey('export_zip_password_encrypted', $facilityColumns);
         self::assertFalse($facilityColumns['export_zip_password_encrypted']->getNotnull());
         self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
@@ -137,6 +139,22 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($userColumns['preferred_work_location']->getNotnull());
         self::assertArrayHasKey('kiosk_allow_remote_toggle', $userColumns);
         self::assertTrue($userColumns['kiosk_allow_remote_toggle']->getNotnull());
+        self::assertArrayHasKey('idle_timeout_seconds', $userColumns);
+        self::assertFalse($userColumns['idle_timeout_seconds']->getNotnull());
+        self::assertArrayHasKey('idle_warning_seconds', $userColumns);
+        self::assertFalse($userColumns['idle_warning_seconds']->getNotnull());
+
+        $securitySettingsColumns = $schemaManager->listTableColumns('system_security_settings');
+        foreach ([
+            'idle_timeout_min_seconds',
+            'idle_timeout_max_seconds',
+            'idle_timeout_default_seconds',
+            'kiosk_idle_timeout_default_seconds',
+            'idle_warning_default_seconds',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $securitySettingsColumns);
+            self::assertTrue($securitySettingsColumns[$colName]->getNotnull());
+        }
 
         self::assertTrue($schemaManager->tablesExist(['remote_work_requests']));
         $remoteWorkColumns = $schemaManager->listTableColumns('remote_work_requests');

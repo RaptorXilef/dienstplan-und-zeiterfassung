@@ -72,6 +72,12 @@
             </div>
         </header>
 
+        {% if timeoutNotice is defined and timeoutNotice %}
+            <div class="flash flash-warning" role="status" data-kiosk-timeout-notice>
+                {{ timeoutNotice }}
+            </div>
+        {% endif %}
+
         {% if lockoutMessage %}
             <div class="flash flash-error" role="alert" data-kiosk-lockout>
                 {{ lockoutMessage }}

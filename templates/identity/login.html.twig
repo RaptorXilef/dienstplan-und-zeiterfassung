@@ -30,6 +30,12 @@
             </div>
         {% endif %}
 
+        {% if timeoutNotice is defined and timeoutNotice %}
+            <div class="flash flash-warning" role="status" data-login-timeout-notice>
+                {{ timeoutNotice }}
+            </div>
+        {% endif %}
+
         {% if errorMessage %}
             <div class="flash flash-error" role="alert">
                 {{ errorMessage }}

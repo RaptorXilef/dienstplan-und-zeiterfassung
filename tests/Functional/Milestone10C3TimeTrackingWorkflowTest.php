@@ -8,6 +8,8 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Security\IdleTimeoutClockInterface;
+use App\Contracts\Security\IdleTimeoutSessionKeys;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
@@ -369,7 +371,11 @@ final class Milestone10C3TimeTrackingWorkflowTest extends DatabaseWebTestCase
 
         // At 09:00, employee taps their card again (fresh Kiosk punch-only session timestamp) and adjusts billing start to 07:20
         $testClock->setNow(new \DateTimeImmutable('2026-06-15 09:00:00', $utc));
-        $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $testClock->now()->getTimestamp());
+        /** @var IdleTimeoutClockInterface $idleClock */
+        $idleClock = static::getContainer()->get(IdleTimeoutClockInterface::class);
+        $idleNow = $idleClock->nowTimestamp();
+        $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $idleNow);
+        $session->set(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT, $idleNow + 60);
         $session->save();
 
         // Confirm Kiosk firewall still strictly blocks non-punch routes (403)

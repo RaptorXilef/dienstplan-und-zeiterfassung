@@ -9,6 +9,7 @@ use App\Contracts\Facility\CustomKitaRoleDefinition;
 use App\Contracts\Facility\CustomQualificationDefinition;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Facility\OvertimeCalculationSource;
+use App\Contracts\Security\IdleTimeoutPolicy;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\KeywordColorDefaults;
@@ -137,6 +138,9 @@ class FacilityEntity
 
     #[ORM\Column(name: 'kiosk_code', type: Types::STRING, length: 40, nullable: true)]
     private ?string $kioskCode = null;
+
+    #[ORM\Column(name: 'kiosk_idle_timeout_seconds_override', type: Types::INTEGER, nullable: true)]
+    private ?int $kioskIdleTimeoutSecondsOverride = null;
 
     #[ORM\Column(name: 'annual_summary_cutoff_month', type: Types::SMALLINT, nullable: true)]
     private ?int $annualSummaryCutoffMonth = null;
@@ -529,6 +533,11 @@ class FacilityEntity
         return $this->kioskCode;
     }
 
+    public function getKioskIdleTimeoutSecondsOverride(): ?int
+    {
+        return $this->kioskIdleTimeoutSecondsOverride;
+    }
+
     public function getAnnualSummaryCutoffMonth(): ?int
     {
         return $this->annualSummaryCutoffMonth;
@@ -709,6 +718,8 @@ class FacilityEntity
         ?int $kioskPinRetentionDays = self::DEFAULT_KIOSK_PIN_RETENTION_DAYS,
         ?string $kioskCode = null,
         bool $updateKioskCode = false,
+        ?int $kioskIdleTimeoutSecondsOverride = null,
+        bool $updateKioskIdleTimeoutSecondsOverride = false,
         ?AnnualCutoffDate $annualSummaryCutoffOverride = null,
         bool $updateAnnualSummaryCutoff = false,
         ?SchedulePublishEmailScope $schedulePublishEmailScopeOverride = null,
@@ -807,6 +818,15 @@ class FacilityEntity
         $this->kioskPinRetentionDays = $kioskPinRetentionDays;
         if ($updateKioskCode) {
             $this->kioskCode = $normalizedKioskCode;
+        }
+        if ($updateKioskIdleTimeoutSecondsOverride) {
+            if (
+                $kioskIdleTimeoutSecondsOverride !== null
+                && ($kioskIdleTimeoutSecondsOverride < IdleTimeoutPolicy::MIN_ALLOWED_BOUND || $kioskIdleTimeoutSecondsOverride > IdleTimeoutPolicy::MAX_ALLOWED_BOUND)
+            ) {
+                throw new \InvalidArgumentException(sprintf('Der Kiosk-Idle-Timeout muss zwischen %d und %d Sekunden liegen.', IdleTimeoutPolicy::MIN_ALLOWED_BOUND, IdleTimeoutPolicy::MAX_ALLOWED_BOUND));
+            }
+            $this->kioskIdleTimeoutSecondsOverride = $kioskIdleTimeoutSecondsOverride;
         }
         if ($updateAnnualSummaryCutoff) {
             $this->annualSummaryCutoffMonth = $annualSummaryCutoffOverride?->month;

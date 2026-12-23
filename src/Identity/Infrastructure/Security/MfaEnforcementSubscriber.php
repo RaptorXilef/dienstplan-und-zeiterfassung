@@ -192,12 +192,21 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
 
         return $path === sprintf('/kiosk/%s/punch', $kioskFacilityId)
             || $path === sprintf('/kiosk/%s/logout', $kioskFacilityId)
+            || $path === sprintf('/kiosk/%s/session/idle-status', $kioskFacilityId)
+            || $path === sprintf('/kiosk/%s/session/keepalive', $kioskFacilityId)
             || preg_match(sprintf('#^/kiosk/%s/avatar/[0-9a-f-]+$#i', preg_quote($kioskFacilityId, '#')), $path) === 1;
     }
 
     private function isAllowedDuringMfaChallenge(string $path): bool
     {
-        return in_array($path, ['/mfa/verify', '/mfa/passkey/options', '/mfa/passkey/verify', '/logout'], true);
+        return in_array($path, [
+            '/mfa/verify',
+            '/mfa/passkey/options',
+            '/mfa/passkey/verify',
+            '/session/idle-status',
+            '/session/keepalive',
+            '/logout',
+        ], true);
     }
 
     private function isAllowedDuringMandatorySetup(string $path): bool
@@ -205,6 +214,8 @@ final readonly class MfaEnforcementSubscriber implements EventSubscriberInterfac
         return $path === '/account/security'
             || str_starts_with($path, '/account/security/totp/')
             || str_starts_with($path, '/account/security/passkeys/')
+            || $path === '/session/idle-status'
+            || $path === '/session/keepalive'
             || $path === '/logout';
     }
 

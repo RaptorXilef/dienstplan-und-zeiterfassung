@@ -8,7 +8,11 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Identity\KioskSessionKeys;
+use App\Contracts\Security\IdleTimeoutClockInterface;
+use App\Contracts\Security\IdleTimeoutPolicy;
+use App\Contracts\Security\IdleTimeoutSessionKeys;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Kiosk\KioskPinRateLimiterInterface;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
@@ -23,6 +27,7 @@ use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Persistence\Entity\KioskDeviceEnrollmentEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Security\KioskDeviceCookieManager;
+use App\Identity\Infrastructure\Security\KioskSessionRestrictionSubscriber;
 use App\Identity\Infrastructure\Security\LoginRateLimitSubscriber;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\ClockInterface;
@@ -58,6 +63,8 @@ final class KioskController extends AbstractController
         private readonly SecurityAuditLogger $auditLogger,
         private readonly ClockInterface $clock,
         private readonly IdGeneratorInterface $idGenerator,
+        private readonly IdleTimeoutClockInterface $idleTimeoutClock,
+        private readonly SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider,
         private readonly KioskPinPolicy $pinPolicy = new KioskPinPolicy(),
         private readonly KioskRetentionPolicy $retentionPolicy = new KioskRetentionPolicy(),
         private readonly KioskCardSorter $cardSorter = new KioskCardSorter(),
@@ -340,9 +347,16 @@ JS;
 
         if ($request->hasSession()) {
             $session = $request->getSession();
+            $idleNow = $this->idleTimeoutClock->nowTimestamp();
+            $kioskTimeout = IdleTimeoutPolicy::resolveEffectiveKioskTimeout(
+                $facility->kioskIdleTimeoutSecondsOverride,
+                $this->idleTimeoutSettingsProvider->getSettings(),
+            );
+            $session->remove(IdleTimeoutSessionKeys::NORMAL_EXPIRES_AT);
             $session->set(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID, $facility->id->toString());
             $session->set(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID, $facility->id->toString());
-            $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $now->getTimestamp());
+            $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $idleNow);
+            $session->set(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT, $idleNow + $kioskTimeout);
         }
 
         $response = $this->redirectToRoute('app_kiosk_punch', ['facilityId' => $facility->id->toString()]);
@@ -424,9 +438,16 @@ JS;
 
         if ($request->hasSession()) {
             $session = $request->getSession();
+            $idleNow = $this->idleTimeoutClock->nowTimestamp();
+            $normalTimeout = IdleTimeoutPolicy::resolveEffectiveNormalTimeout(
+                $user->getIdleTimeoutSeconds(),
+                $this->idleTimeoutSettingsProvider->getSettings(),
+            );
             $session->remove(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
             $session->remove(KioskSessionKeys::LAST_ACTIVITY_AT);
+            $session->remove(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT);
             $session->set(KioskSessionKeys::ORIGIN_KIOSK_FACILITY_ID, $facility->id->toString());
+            $session->set(IdleTimeoutSessionKeys::NORMAL_EXPIRES_AT, $idleNow + $normalTimeout);
         }
 
         if ($this->isEligibleForKioskPin($user, $facility)) {
@@ -739,12 +760,17 @@ JS;
         );
         $sortedCards = $this->cardSorter->sort($cards, $activeSort);
 
+        $timeoutNotice = $request->query->getString('reason') === 'timeout'
+            ? KioskSessionRestrictionSubscriber::IDLE_EXPIRED_MESSAGE
+            : null;
+
         $response = $this->render('identity/kiosk_login.html.twig', [
             'facility' => $facility,
             'cards' => $sortedCards,
             'activeSort' => $activeSort,
             'retentionLabel' => $this->retentionPolicy->formatRetentionLabel($this->resolveEffectiveRetentionDays($facility)),
             'lockoutMessage' => $lockoutMessage,
+            'timeoutNotice' => $timeoutNotice,
             'pinMinLength' => KioskPinPolicy::MIN_LENGTH,
             'pinMaxLength' => KioskPinPolicy::MAX_LENGTH,
         ]);

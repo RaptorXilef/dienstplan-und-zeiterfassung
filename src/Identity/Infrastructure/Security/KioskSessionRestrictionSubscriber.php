@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Security;
 
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Identity\KioskSessionKeys;
-use App\SharedKernel\Domain\ClockInterface;
+use App\Contracts\Security\IdleTimeoutClockInterface;
+use App\Contracts\Security\IdleTimeoutPolicy;
+use App\Contracts\Security\IdleTimeoutSessionKeys;
+use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
 use App\SharedKernel\Domain\FacilityId;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -13,7 +17,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpFoundation\Session\FlashBagAwareSessionInterface;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
@@ -29,7 +32,9 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
     public function __construct(
         private Security $security,
         private TokenStorageInterface $tokenStorage,
-        private ClockInterface $clock,
+        private IdleTimeoutClockInterface $idleTimeoutClock,
+        private SystemIdleTimeoutSettingsProviderInterface $settingsProvider,
+        private FacilityDirectoryInterface $facilityDirectory,
         private UrlGeneratorInterface $urlGenerator,
     ) {
     }
@@ -57,7 +62,8 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         }
 
         $request = $event->getRequest();
-        if (preg_match('#^/kiosk/([0-9a-f-]+)/(?:punch|pin-setup|logout)$#i', $request->getPathInfo(), $matches) !== 1) {
+        $path = $request->getPathInfo();
+        if (preg_match('#^/kiosk/([0-9a-f-]+)/(?:punch|pin-setup|logout|session/idle-status|session/keepalive)$#i', $path, $matches) !== 1) {
             return;
         }
 
@@ -67,25 +73,21 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
             return;
         }
 
-        $kioskLoginUrl = $this->urlGenerator->generate('app_kiosk_login', [
-            'facilityId' => $parsedFacilityId->toString(),
-        ]);
+        $isIdleEndpoint = str_ends_with($path, '/session/idle-status') || str_ends_with($path, '/session/keepalive');
 
-        if ($this->isJsonRequest($request)) {
-            $event->setResponse(new JsonResponse([
-                'error' => self::IDLE_EXPIRED_MESSAGE,
-                'redirect' => $kioskLoginUrl,
-            ], Response::HTTP_UNAUTHORIZED));
+        if ($this->isJsonRequest($request) || $isIdleEndpoint) {
+            $kioskTimeoutUrl = $this->urlGenerator->generate('app_kiosk_login', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'reason' => 'timeout',
+            ]);
+            $event->setResponse($this->buildExpiredJsonResponse($kioskTimeoutUrl));
 
             return;
         }
 
-        if ($request->hasSession()) {
-            $session = $request->getSession();
-            if ($session instanceof FlashBagAwareSessionInterface) {
-                $session->getFlashBag()->add('warning', self::IDLE_EXPIRED_MESSAGE);
-            }
-        }
+        $kioskLoginUrl = $this->urlGenerator->generate('app_kiosk_login', [
+            'facilityId' => $parsedFacilityId->toString(),
+        ]);
 
         $event->setResponse(new RedirectResponse($kioskLoginUrl, Response::HTTP_SEE_OTHER));
     }
@@ -123,36 +125,41 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         if ($this->security->getUser() === null) {
             $session->remove(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
             $session->remove(KioskSessionKeys::LAST_ACTIVITY_AT);
+            $session->remove(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT);
 
             return;
         }
 
         $logoutPath = sprintf('/kiosk/%s/logout', $kioskFacilityId);
         $isLogoutRequest = ($path === $logoutPath || $path === '/logout') && $request->isMethod('POST');
+        $isKioskIdleEndpoint = $this->isKioskIdleEndpoint($request, $kioskFacilityId);
 
-        $nowTimestamp = $this->clock->now()->getTimestamp();
-        $lastActivity = $session->get(KioskSessionKeys::LAST_ACTIVITY_AT);
+        $effectiveTimeout = $this->resolveEffectiveKioskTimeout($kioskFacilityId);
+        $nowTimestamp = $this->idleTimeoutClock->nowTimestamp();
+        $expiresAt = $session->get(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT);
+        if (!is_int($expiresAt)) {
+            $legacyLastActivity = $session->get(KioskSessionKeys::LAST_ACTIVITY_AT);
+            if (is_int($legacyLastActivity)) {
+                $expiresAt = $legacyLastActivity + $effectiveTimeout;
+            }
+        }
 
         if (
             !$isLogoutRequest
-            && is_int($lastActivity)
-            && ($nowTimestamp - $lastActivity) > KioskSessionKeys::KIOSK_IDLE_TIMEOUT_SECONDS
+            && is_int($expiresAt)
+            && $nowTimestamp >= $expiresAt
         ) {
             $this->tokenStorage->setToken(null);
             $session->invalidate();
 
-            $kioskLoginUrl = $this->urlGenerator->generate('app_kiosk_login', ['facilityId' => $kioskFacilityId]);
-            if ($this->isJsonRequest($request)) {
-                $event->setResponse(new JsonResponse([
-                    'error' => self::IDLE_EXPIRED_MESSAGE,
-                    'redirect' => $kioskLoginUrl,
-                ], Response::HTTP_UNAUTHORIZED));
+            $kioskLoginUrl = $this->urlGenerator->generate('app_kiosk_login', [
+                'facilityId' => $kioskFacilityId,
+                'reason' => 'timeout',
+            ]);
+            if ($this->isJsonRequest($request) || $isKioskIdleEndpoint) {
+                $event->setResponse($this->buildExpiredJsonResponse($kioskLoginUrl));
 
                 return;
-            }
-
-            if ($session instanceof FlashBagAwareSessionInterface) {
-                $session->getFlashBag()->add('warning', self::IDLE_EXPIRED_MESSAGE);
             }
 
             $event->setResponse(new RedirectResponse($kioskLoginUrl));
@@ -162,6 +169,7 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
 
         if ($path === '/') {
             $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $nowTimestamp);
+            $session->set(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT, $nowTimestamp + $effectiveTimeout);
             $event->setResponse(new RedirectResponse(
                 $this->urlGenerator->generate('app_kiosk_punch', ['facilityId' => $kioskFacilityId]),
             ));
@@ -170,17 +178,20 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         }
 
         if ($this->isAllowedKioskRequest($request, $kioskFacilityId)) {
-            if (!$isLogoutRequest) {
+            if (!$isLogoutRequest && !$isKioskIdleEndpoint) {
                 $session->set(KioskSessionKeys::LAST_ACTIVITY_AT, $nowTimestamp);
+                $session->set(IdleTimeoutSessionKeys::KIOSK_EXPIRES_AT, $nowTimestamp + $effectiveTimeout);
             }
 
             return;
         }
 
-        if ($this->isJsonRequest($request)) {
-            $event->setResponse(new JsonResponse([
+        if ($this->isJsonRequest($request) || $path === '/session/idle-status' || $path === '/session/keepalive') {
+            $response = new JsonResponse([
                 'error' => self::FORBIDDEN_MESSAGE,
-            ], Response::HTTP_FORBIDDEN));
+            ], Response::HTTP_FORBIDDEN);
+            $response->headers->set('Cache-Control', 'no-store, private');
+            $event->setResponse($response);
 
             return;
         }
@@ -198,12 +209,57 @@ final readonly class KioskSessionRestrictionSubscriber implements EventSubscribe
         $event->setResponse(new Response($html, Response::HTTP_FORBIDDEN, ['Content-Type' => 'text/html; charset=UTF-8']));
     }
 
+    private function buildExpiredJsonResponse(string $redirectUrl): JsonResponse
+    {
+        $response = new JsonResponse([
+            'authenticated' => false,
+            'expired' => true,
+            'redirectUrl' => $redirectUrl,
+            'error' => self::IDLE_EXPIRED_MESSAGE,
+            'redirect' => $redirectUrl,
+        ], Response::HTTP_UNAUTHORIZED);
+        $response->headers->set('Cache-Control', 'no-store, private');
+
+        return $response;
+    }
+
+    private function resolveEffectiveKioskTimeout(string $facilityId): int
+    {
+        $settings = $this->settingsProvider->getSettings();
+        $override = null;
+
+        try {
+            $summary = $this->facilityDirectory->findSummaryById(FacilityId::fromString($facilityId));
+            $override = $summary?->kioskIdleTimeoutSecondsOverride;
+        } catch (\InvalidArgumentException) {
+            $override = null;
+        }
+
+        return IdleTimeoutPolicy::resolveEffectiveKioskTimeout($override, $settings);
+    }
+
+    private function isKioskIdleEndpoint(Request $request, string $facilityId): bool
+    {
+        $path = $request->getPathInfo();
+        $method = $request->getMethod();
+
+        if ($path === sprintf('/kiosk/%s/session/idle-status', $facilityId) && $method === 'GET') {
+            return true;
+        }
+
+        return $path === sprintf('/kiosk/%s/session/keepalive', $facilityId) && $method === 'POST';
+    }
+
     private function isAllowedKioskRequest(Request $request, string $facilityId): bool
     {
         $path = $request->getPathInfo();
         $method = $request->getMethod();
 
         if ($path === sprintf('/kiosk/%s/punch', $facilityId) && ($method === 'GET' || $method === 'POST')) {
+            return true;
+        }
+
+        if ($this->isKioskIdleEndpoint($request, $facilityId)) {
             return true;
         }
 
