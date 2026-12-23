@@ -1,6 +1,6 @@
-# 01 - Architektur, Vertical Slices & Dual-Storage
+# 01 - Architektur, Vertical Slices & Datenpersistenz
 
-"Dienstplan & Zeiterfassung" ist als **modularer Monolith** auf Basis von **Symfony 7.4 LTS** (Zielplattform PHP `8.3.0` fuer IONOS Shared Hosting, lokale Entwicklung u. a. auf PHP 8.6) umgesetzt. Die Architektur kombiniert **Vertical Slice Architecture (VSA)**, das **KISS-Prinzip** und gezieltes **Domain-Driven Design (DDD)**.
+"Dienstplan & Zeiterfassung" ist als **modularer Monolith** auf Basis von **Symfony 7.4 LTS** (Zielplattform PHP `8.3.0` fuer IONOS Shared Hosting, lokale Entwicklung u. a. auf PHP 8.5/8.6) umgesetzt. Die Architektur kombiniert **Vertical Slice Architecture (VSA)**, das **KISS-Prinzip** und gezieltes **Domain-Driven Design (DDD)**.
 
 ---
 
@@ -17,26 +17,26 @@
 
 ### Globale Bausteine
 
-| Verzeichnis                        | Deptrac-Layer        | Aufgabe                                                                                                                                                                                                                                                                                                                                                                                                   |
-| :--------------------------------- | :------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/SharedKernel/Domain/`         | `SharedKernelDomain` | Frameworkfreie Basis-Value-Objects (`Minutes`, `TimeOfDay`, `TimeRange`, `IsoWeek`, `UuidValueObject`, typisierte IDs wie `FacilityId`, `StaffId`, `UserId`, `AreaId`, `CarrierId`), `ClockInterface`, `IdGeneratorInterface`, `SecurityHeadersPolicy`.                                                                                                                                                   |
-| `src/SharedKernel/Infrastructure/` | `SharedKernel`       | `SystemClock`, `SymfonyUuidV7Generator`, `SecurityHeadersSubscriber`, Twig-Extensions (`FacilitySubnavExtension`, `NotificationBellExtension`).                                                                                                                                                                                                                                                           |
-| `src/Contracts/`                   | `Contracts`          | Einziger erlaubter Kanal fuer **Cross-Slice-Kommunikation**: unveraenderliche DTOs/Records (z. B. `WorkspaceSnapshot`, `StaffMemberRecord`, `FacilitySummary`), Enums (`Permission`, `UserRole`, `MailDriverType`, `NotificationType`) und Port-Interfaces (`PlanningWorkspaceRepositoryInterface`, `NotificationDispatcherInterface`, `SecretEncryptorInterface`, `SecretRotationParticipantInterface`). |
+| Verzeichnis                        | Deptrac-Layer        | Aufgabe                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| :--------------------------------- | :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/SharedKernel/Domain/`         | `SharedKernelDomain` | Frameworkfreie Basis-Value-Objects (`Minutes`, `TimeOfDay`, `TimeRange`, `IsoWeek`, `AnnualCutoffDate`, `FlextimeConfig`, `WorkLocation`, `ScheduleCodeCatalog`, `Timeline\DayWorkTimelineBuilder`, `UuidValueObject`, typisierte IDs wie `FacilityId`, `StaffId`, `UserId`, `AreaId`, `CarrierId`), `ClockInterface`, `IdGeneratorInterface`, `SecurityHeadersPolicy`.                                                                      |
+| `src/SharedKernel/Infrastructure/` | `SharedKernel`       | `SystemClock`, `SymfonyUuidV7Generator`, `SecurityHeadersSubscriber`, `DoctrineEncryptedFieldListener`, `EncryptedTableColumnRotator`, `AvatarImageProcessor`, Twig-Extensions (`AppShellNavigationExtension`, `NotificationBellExtension`).                                                                                                                                                                                                 |
+| `src/Contracts/`                   | `Contracts`          | Einziger erlaubter Kanal fuer **Cross-Slice-Kommunikation**: unveraenderliche DTOs/Records (z. B. `WorkspaceSnapshot`, `StaffMemberRecord`, `FacilitySummary`), Enums (`Permission`, `UserRole`, `MailDriverType`, `NotificationType`) und Port-Interfaces (`PlanningWorkspaceRepositoryInterface`, `NotificationDispatcherInterface`, `SecretEncryptorInterface`, `DatabaseFieldEncryptorInterface`, `SecretRotationParticipantInterface`). |
 
 ### Fachliche Vertical Slices (Bounded Contexts)
 
-| Slice                   | Reiner Domain-Layer?                                 | Verantwortung                                                                                                                                                                                                                                                                                                                                   |
-| :---------------------- | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/Identity/`         | Domain-Klassen unter `Domain/` (Teil von `Identity`) | Benutzerkonten, 6-Stufen-RBAC, Berechtigungsgruppen, Voter, MFA (TOTP + WebAuthn-Passkeys), Kiosk-PIN-Login & Isolation, Passwort-Reset, Step-Up, `/setup`, `/deploy`, `/admin/system`, Audit-Log, 1:1-Avatar-Speicher.                                                                                                                         |
-| `src/Facility/`         | Schlank (CRUD + Regeln)                              | Traeger (`CarrierEntity`), Einrichtungen (`FacilityEntity`), Bereiche/Etagen (`FacilityAreaEntity`), dynamische Einrichtungstypen (`FacilityTypeEntity`), eigene Qualifikations-/Kita-Kataloge, Keyword-Farben, Speichermodus-Wechsel.                                                                                                          |
-| `src/StaffManagement/`  | Nutzt `Contracts\Workspace`                          | Anlage, Bearbeitung, Sortierung, Aktivstatus und Loeschung von Mitarbeitenden inkl. Vertragsphasen, flexibler Arbeitswoche, Qualifikationen und Kita-Zusatzfunktionen.                                                                                                                                                                          |
-| `src/ShiftPlanning/`    | **`ShiftPlanningDomain`**                            | Wochen-Planungsmatrix, Pausen- und Arbeitszeit-Rechenkern (`BreakCalculator`, `DailyWorkTimeCalculator`, `WeeklyBalanceCalculator`, `AbsenceCodeCatalog`), 3+ Bloecke, Tagesereignisse (inkl. Selbst-Eintragung), Diensttausch & Zeitanpassungs-Workflow (`ShiftChangeProposalEntity`), "Rest automatisch ergaenzen", "Fertigstellen & Senden". |
-| `src/WorkspaceStorage/` | Orchestriert Persistenz                              | Dual-Storage-Kern: `DelegatingWorkspaceRepository`, `DatabaseWorkspaceAdapter`, `FileSessionWorkspaceAdapter`, `ZipWorkspaceArchiveCodec` (Schema `1.0`), Moduswechsel DB <-> ZIP, Workspace-Controller.                                                                                                                                        |
-| `src/Reporting/`        | Nur lesende Projektionen                             | Heute-Dashboard, Bereichs-/Etagenplan, Einzel-MA-Zeitraumplan, monatliche Zeiterfassung (inkl. MA-/Leitungs-Bemerkungen), Jahreszusammenfassung und Jahreswechsel-Assistent (`AnnualWorkspaceProjectionService`).                                                                                                                               |
-| `src/Automation/`       | **`AutomationDomain`**                               | Schichttypen, Besetzungsregeln (`CoverageIntervalSplitter`, `StaffingCoverageEvaluator`), Wochenvorlagen, Muster, Rollende Dienste, Tagesereignis-Vorlagen, Fairness-Richtlinien, Mitarbeiter-Planungsprofile und `AutoScheduleSolver`.                                                                                                         |
-| `src/TimeTracking/`     | **`TimeTrackingDomain`**                             | Optionale Live-Stempeluhr, Kiosk-Stempel-Endpunkt, 3-Ebenen-Zeitmodell (`PunchStateMachine`, `BillingTimeChoiceEvaluator`, `TrackedWorkTimeCalculator`), Leitungs-Alarme (`ManagementAlertEvaluator`), nachtraegliche Korrekturen, Vier-Augen-Bestaetigung und Revisionshistorie.                                                               |
-| `src/AbsenceRequests/`  | **`AbsenceRequestsDomain`**                          | Abwesenheitsantraege, Ferien-/Haus-Kontingente (`AbsenceQuotaEvaluator`), datenschutzkonformer Kapazitaetskalender, Krankmeldungs-Assistent (`WorkdayRangeExpander`, `AbsenceScheduleApplier`) und Zeitkorrektur-Antraege.                                                                                                                      |
-| `src/Notifications/`    | **`NotificationsDomain`**                            | In-App-Benachrichtigungsposteingang (`user_notifications`), ungelesene Glocke, 3-Stufen-Mail-Konfiguration (`MailConfigurationResolver`), `FictionalEmailGuard`, 6 Mail-Treiber (SMTP, SMTP OAuth2, Microsoft Graph, Brevo, Resend, Sendmail), `NotificationEmailBridge`, `MailSecretRotationParticipant`.                                      |
+| Slice                   | Reiner Domain-Layer?                                 | Verantwortung                                                                                                                                                                                                                                                                                                                                                                                        |
+| :---------------------- | :--------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/Identity/`         | Domain-Klassen unter `Domain/` (Teil von `Identity`) | Benutzerkonten, 6-Stufen-RBAC, Berechtigungsgruppen, Voter, Kontenlebenszyklus & Cron-Aufbewahrung, MFA (TOTP + WebAuthn-Passkeys), Kiosk-PIN-Login & Hard-Firewall, Passwort-Reset, Step-Up, `/setup`, `/deploy`, `/admin/system`, Audit-Log, 1:1-Avatar-Speicher.                                                                                                                                  |
+| `src/Facility/`         | Schlank (CRUD + Regeln)                              | Traeger (`CarrierEntity`), Einrichtungen (`FacilityEntity`), Bereiche/Etagen (`FacilityAreaEntity`), dynamische Einrichtungstypen (`FacilityTypeEntity`), konfigurierbare Notiz-/Code-Vorlagen (`ScheduleCodeTemplateEntity`), Jahresabschluss-Stichtag, Karenztag-/Konten-Vererbung, Export-Passwoerter, eigene Qualifikations-/Kita-Kataloge, Keyword-Farben.                                      |
+| `src/StaffManagement/`  | Nutzt `Contracts\Workspace`                          | Anlage, Bearbeitung, Sortierung, Aktivstatus und Loeschung von Mitarbeitenden inkl. Vertragsphasen, flexibler Arbeitswoche, 3-Stufen-Gleitzeitmodell, Homeoffice-Freigabe, Qualifikationen und Kita-Zusatzfunktionen.                                                                                                                                                                                |
+| `src/ShiftPlanning/`    | **`ShiftPlanningDomain`**                            | Wochen-Planungsmatrix (inkl. 2-stufigem Entwurf-/Freigabe-Workflow & Jahres-Freigabe-Kalender), Pausen- und Arbeitszeit-Rechenkern (`BreakCalculator`, `DailyWorkTimeCalculator`, `WeeklyBalanceCalculator`, `AbsenceCodeCatalog`), 3+ Bloecke, Tagesereignisse, Diensttausch inkl. Zeitanpassung (`ShiftChangeProposalEntity`), "Rest automatisch ergaenzen", "Freigeben & Benachrichtigen".        |
+| `src/WorkspaceStorage/` | Orchestriert Persistenz & Export                     | Einheitliche Datenbank-Persistenz (`DatabaseWorkspaceAdapter`, `DoctrineOvertimeCreditRepository`, `WorkspaceSnapshotSerializer`) sowie modularer, strikt AES-256-passwortgeschuetzter ZIP-Datenexport (`FacilityDataExporter`, `EncryptedZipArchiveBuilder`, Schema `2.0`).                                                                                                                         |
+| `src/Reporting/`        | Nur lesende Projektionen & PDF                       | Heute-Dashboard, LOGA-Stil Mitarbeiter-Kalender (Jahr/Monat), Bereichs-/Etagenplan, Einzel-MA-Zeitraumplan, 10-Spalten-Monats- & Sammel-Zeiterfassung, Jahreszusammenfassung, Jahreswechsel-Assistent (`AnnualWorkspaceProjectionService`) sowie gehaerteter serverseitiger DIN-A4-PDF-Export (`DompdfDocumentRenderer`).                                                                            |
+| `src/Automation/`       | **`AutomationDomain`**                               | Schichttypen, Besetzungsregeln (`CoverageIntervalSplitter`, `StaffingCoverageEvaluator`), Wochenvorlagen, Muster, Rollende Dienste, Tagesereignis-Vorlagen, Fairness-Richtlinien, Mitarbeiter-Planungsprofile und `AutoScheduleSolver` (inkl. deterministischer Alternativen & Hybrid-Gleitzeit).                                                                                                    |
+| `src/TimeTracking/`     | **`TimeTrackingDomain`**                             | Optionale Live-Stempeluhr, Kiosk-Stempel-Endpunkt, 3-Ebenen-Zeitmodell (`PunchStateMachine`, `BillingTimeChoiceEvaluator`, `TrackedWorkTimeCalculator`), Nachtschichten & Mitternachts-Split (`OvernightShiftPolicy`, `MidnightIntervalSplitter`, `RestPeriodEvaluator`), Leitungs-Alarme (`ManagementAlertEvaluator`), Mehrzeit-Gutschriften, nachtraegliche Korrekturen & Vier-Augen-Bestaetigung. |
+| `src/AbsenceRequests/`  | **`AbsenceRequestsDomain`**                          | 12-Monate-Jahres-Kapazitaetskalender, Abwesenheitsantraege (inkl. `BU` & antragsfaehiger eigener Codes), Ruecknahme-Antraege, sofortige Selbst-Krankmeldungen (`KA`/`KK`/`KO`) inkl. Karenztag-Limit, `"Attest verlangen"` & automatischer Urlaubs-Gutschrift (`AbsenceRangeSplitter`), Homeoffice-Freischaltung, Ferien-/Haus-Kontingente (`AbsenceQuotaEvaluator`) und Zeitkorrektur-Antraege.     |
+| `src/Notifications/`    | **`NotificationsDomain`**                            | Persistenter In-App-Benachrichtigungsposteingang (`user_notifications`), ungelesene Glocke, 3-Stufen-Mail-Konfiguration (`MailConfigurationResolver`), `FictionalEmailGuard`, 6 Mail-Treiber (SMTP, SMTP OAuth2, Microsoft Graph, Brevo, Resend, Sendmail), `NotificationEmailBridge`, `MailSecretRotationParticipant`.                                                                              |
 
 ---
 
@@ -45,48 +45,26 @@
 Die Datei `deptrac.yaml` trennt externe Abhaengigkeiten bewusst in `FrameworkAndOrm` (`Symfony\*`, `Doctrine\*`) und `Vendor` (uebrige Bibliotheken). Daraus ergeben sich vier harte Garantien:
 
 1. **6 strikt frameworkfreie Domain-Layer:**
-   - `SharedKernelDomain` darf ausschliesslich von `Vendor` (Standard-PHP) abhaengen.
-   - `ShiftPlanningDomain` und `NotificationsDomain` duerfen nur von `SharedKernelDomain`, `Contracts` und `Vendor` abhaengen.
-   - `AutomationDomain`, `TimeTrackingDomain` und `AbsenceRequestsDomain` duerfen zusaetzlich den zentralen Zeit-Rechenkern (`ShiftPlanningDomain`) nutzen - niemals aber `Symfony\*` oder `Doctrine\*`.
+
+- `SharedKernelDomain` darf ausschliesslich von `Vendor` (Standard-PHP) abhaengen.
+- `ShiftPlanningDomain` und `NotificationsDomain` duerfen nur von `SharedKernelDomain`, `Contracts` und `Vendor` abhaengen.
+- `AutomationDomain`, `TimeTrackingDomain` und `AbsenceRequestsDomain` duerfen zusaetzlich den zentralen Zeit-Rechenkern (`ShiftPlanningDomain`) nutzen - niemals aber `Symfony\*` oder `Doctrine\*`.
+
 2. **Kein direkter Slice-zu-Slice-Import:** Kein Vertical Slice darf Klassen aus dem `Application/`- oder `Infrastructure/`-Ordner eines anderen Slices importieren.
 3. **Vertragsschicht (`Contracts`):** Jeder fachliche Austausch zwischen Slices (z. B. `ShiftPlanning` loest Benachrichtigungen in `Notifications` aus oder `Reporting` liest Stempelzeiten aus `TimeTracking`) erfolgt ausschliesslich ueber Interfaces und DTOs in `src/Contracts/`.
 4. **Schnittstelle zu Doctrine/Symfony bleibt in der Infrastruktur:** Entities, Repositories, Controller, EventSubscriber und Security-Voter liegen sauber unter `Infrastructure/`.
 
 ---
 
-## 4. Dual-Storage-Architektur (`database` vs. `file_zip`)
+## 4. Einheitliche Datenbank-Persistenz & modularer AES-256-ZIP-Datenexport
 
-Ein zentrales Architekturmerkmal ist die strikte Entkopplung von Planungslogik und Persistenz ueber `PlanningWorkspaceRepositoryInterface`:
+Alle planungsbezogenen Use Cases in `StaffManagement`, `ShiftPlanning`, `Reporting` und `Automation` bleiben ueber das Port-Interface `PlanningWorkspaceRepositoryInterface` (`src/Contracts/Workspace/`) sauber von der Persistenz entkoppelt:
 
-```text
-Application Handler (StaffManagement / ShiftPlanning / Automation / Reporting)
-        |
-        v
-PlanningWorkspaceRepositoryInterface  (src/Contracts/Workspace/)
-        |
-        v
-DelegatingWorkspaceRepository         (prueft FacilityStorageMode der Einrichtung)
-   |                               |
-   | FacilityStorageMode::Database | FacilityStorageMode::FileZip
-   v                               v
-DatabaseWorkspaceAdapter        FileSessionWorkspaceAdapter
-(Doctrine ORM: staff_members,   (Symfony Session + ZipWorkspaceArchiveCodec)
- week_schedules, ...)
-```
-
-### Aufbau des versionierten `.zip`-Formats (Schema `1.0`)
-
-`ZipWorkspaceArchiveCodec` kapselt Export und Import mit strengen Sicherheitspruefungen:
-
-- **Archiv-Inhalt:** Genau zwei Dateien im Root des ZIP-Archivs:
-  - `manifest.json`: `schema_version` (`1.0`), `app_version`, `facility_id`, `planning_year`, `exported_at` (UTC ISO-8601) und `checksum_sha256` ueber den exakten Inhalt von `workspace.json`.
-  - `workspace.json`: Vollstaendig serialisierter `WorkspaceSnapshot` ueber `WorkspaceSnapshotSerializer` und `StaffExtendedProfileCodec` (Bereiche, Mitarbeitende inkl. Vertragsphasen/Qualifikationen/ruhenden Phasen, alle Wochenplaene inkl. 3+ Bloecke & Tagesereignisse, komplette Automatisierungs-Konfiguration).
-- **Sicherheitsgrenzen beim Import (`decode`):**
-  - Maximale gepackte Archivgroesse: **5 MB** (`MAX_ARCHIVE_BYTES`).
-  - Maximale entpackte Groesse je Eintrag: **10 MB** (`MAX_UNCOMPRESSED_BYTES`, Schutz gegen Zip-Bombs).
-  - Strikte Pruefung der erlaubten Dateinamen (Schutz gegen Path-Traversal und fremde Eintraege).
-  - Verifizierung der `schema_version`, der `checksum_sha256` sowie optional der `facility_id` (mit explizitem `rebindFacilityId` fuer kontrollierten Moduswechsel).
-- **DB-exklusive Funktionen:** Slices mit Echtzeit-Mehrbenutzer-Workflows (`TimeTracking`, `AbsenceRequests`, `ShiftChangeProposal`, `Notifications`, Kiosk) verlangen explizit `FacilityStorageMode::Database` und pruefen dies zentral in ihren Access-Policies.
+- **Einheitlicher Datenbank-Betrieb (`DatabaseWorkspaceAdapter`):** Seit Phase 14E laufen alle Einrichtungen durchgaengig im transaktionalen Datenbank-Modus (Doctrine ORM auf MariaDB/MySQL in Produktion/XAMPP bzw. SQLite fuer PHPUnit-Tests). Sensible Freitext-, Plan- und Personalspalten sind zusaetzlich ueber `#[EncryptedField]` und `DoctrineEncryptedFieldListener` selektiv mit AES-256-GCM (`v2:`) verschluesselt (siehe Kapitel 03).
+- **Modularer, strikt AES-256-verschluesselter ZIP-Datenexport (`FacilityDataExporter` + `EncryptedZipArchiveBuilder`, Schema `2.0`):**
+  - Erreichbar unter `/facilities/{facilityId}/export` (Recht `facility.export_data`, standardmaessig nur `SuperAdmin`, `Admin` und `Carrier`; optional delegierbar).
+  - Drei Export-Modi: **Gesamtpaket Einrichtung** (`full_facility`), **Einzelner Mitarbeiter - Zeitraum von-bis** (`single_employee`, DSGVO Art. 15/20 mit zwingendem Einmal-Passwort) und **Jahreszusammenfassungen** (`annual_summaries`).
+  - Jede Datei im ZIP-Archiv (inklusive `manifest.json` mit SHA-256-Pruefsummen und Bytegroessen) ist zwingend per `ZipArchive::EM_AES_256` verschluesselt (Fail-Closed ohne Passwort `>= 12` Zeichen). Authentifizierungs-Secrets verlassen niemals die Datenbank.
 
 ---
 

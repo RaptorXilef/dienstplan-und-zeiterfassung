@@ -5,6 +5,10 @@ on:
   #  types: [published]
   workflow_dispatch:
 
+concurrency:
+  group: deploy-ionos
+  cancel-in-progress: false
+
 jobs:
   deploy:
     name: Build & Deploy (PHP 8.3 + Vite -> IONOS)
@@ -113,6 +117,7 @@ jobs:
             **/CLA.md
             **/CONTRIBUTING.md
             **/.env.prod.local.example
+            **/.serena/**
 
       - name: Run remote database migrations
         env:

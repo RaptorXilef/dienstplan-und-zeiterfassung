@@ -8,9 +8,10 @@ public/bundles/
 !.cache/antigravity/
 !.cache/antigravity/**
 .phpunit.cache/
+.serena/
 coverage/
 
-# Grosse Rohdaten & Excel-Analysen (nur noch die kompakten docs/todo/ lesen)
+# Grosse Rohdaten, Excel-Analysen & abgeschlossene Roadmap-Archive
 data/
 *.xlsx
 *.xlsb
@@ -18,6 +19,7 @@ _Notizen/
 .notizen/
 docs/excel-analyse/
 docs/archiv/
+docs/todo/archiv/
 
 # Snapshots & Lockfiles (nur bei Bedarf manuell erwaehnen)
 composer.lock
