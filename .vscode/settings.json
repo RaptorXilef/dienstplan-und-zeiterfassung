@@ -44,9 +44,14 @@
     "editor.tabSize": 2,
     "editor.defaultFormatter": "biomejs.biome"
   },
+  "[twig]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.defaultFormatter": "mblode.twig-language-2"
+  },
 
   // =========================================================================
-  // 3. PHP, INTELEPHENSE, CS-FIXER & XML
+  // 3. PHP, INTELEPHENSE, CS-FIXER & XML & Twig
   // =========================================================================
   "intelephense.environment.phpVersion": "8.3.0", // Produktions-Zielversion (IONOS)
   "intelephense.format.enable": false, // Formatierung uebernimmt PHP-CS-Fixer
@@ -91,6 +96,10 @@
     "**/.serena/**": true,
     "**/.cache/**": true
   },
+
+  "twig-language-2.craftSnippets": false,
+  "twig-language-2.snippetQuotes": "single",
+  "twig-language-2.ignore": ["**/vendor/**", "**/var/**", "**/public/build/**", "**/public/bundles/**"],
 
   // =========================================================================
   // 5. DIFF, TERMINAL & PERSOENLICHES UI-THEME

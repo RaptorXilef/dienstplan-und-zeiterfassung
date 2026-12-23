@@ -1,70 +1,70 @@
 <!DOCTYPE html>
 <html lang="de">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        {% block head_icons %}
-            <link rel="icon" href="/favicon.ico" sizes="any">
-            <link rel="icon" type="image/png" sizes="16x16" href="/brand-icons/app-favicon-16x16.png">
-            <link rel="icon" type="image/png" sizes="32x32" href="/brand-icons/app-favicon-32x32.png">
-            <link rel="icon" type="image/png" sizes="48x48" href="/brand-icons/app-favicon-48x48.png">
-            <link rel="icon" type="image/png" sizes="96x96" href="/brand-icons/app-favicon-96x96.png">
-            <link rel="icon" type="image/png" sizes="192x192" href="/brand-icons/app-android-chrome-192x192.png">
-            <link rel="icon" type="image/png" sizes="512x512" href="/brand-icons/app-android-chrome-512x512.png">
-            <link rel="apple-touch-icon" sizes="180x180" href="/brand-icons/app-apple-touch-icon.png">
-            <link rel="apple-touch-icon" sizes="167x167" href="/brand-icons/app-apple-touch-icon-167x167.png">
-            <link rel="apple-touch-icon" sizes="152x152" href="/brand-icons/app-apple-touch-icon-152x152.png">
-            <link rel="apple-touch-icon" sizes="120x120" href="/brand-icons/app-apple-touch-icon-120x120.png">
-        {% endblock %}
-        {% block head_meta %}{% endblock %}
-        <title>{% block title %}Dienstplan &amp; Zeiterfassung{% endblock %}</title>
-        {% block stylesheets %}
-            {{ vite_entry_link_tags('app') }}
-        {% endblock %}
-    </head>
-    <body>
-        <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
-        <div class="app-shell" data-app-shell>
-            {% block app_chrome %}
-                {% if app.user %}
-                    {% set shellNav = app_shell_navigation() %}
-                    {% set unreadNotifications = unread_notification_count() %}
-                    {% include '_partials/_app_sidebar.html.twig' with {
-                        shellNav: shellNav,
-                        unreadNotifications: unreadNotifications,
-                    } only %}
-                    {% include '_partials/_app_topbar.html.twig' with {
-                        shellNav: shellNav,
-                        unreadNotifications: unreadNotifications,
-                    } %}
-                {% endif %}
-            {% endblock %}
-            {% block header %}{% endblock %}
-            <main id="main-content" class="app-main">
-                {% for label, messages in app.flashes %}
-                    {% for message in messages %}
-                        <div class="flash flash-{{ label }}" role="{{ label == 'error' ? 'alert' : 'status' }}">{{ message }}</div>
-                    {% endfor %}
-                {% endfor %}
-                {% block body %}{% endblock %}
-            </main>
-            {% block footer %}
-                <footer class="app-footer">
-                    <div class="app-footer-inner">
-                        <span class="app-footer-brand">Dienstplan &amp; Zeiterfassung</span>
-                        <nav class="app-footer-nav" aria-label="Rechtliche Hinweise">
-                            <a class="app-footer-link" href="{{ path('app_legal_impressum') }}">Impressum</a>
-                            <a class="app-footer-link" href="{{ path('app_legal_datenschutz') }}">Datenschutz</a>
-                        </nav>
-                    </div>
-                </footer>
-            {% endblock %}
-        </div>
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    {% block head_icons %}
+      <link rel="icon" href="/favicon.ico" sizes="any">
+      <link rel="icon" type="image/png" sizes="16x16" href="/brand-icons/app-favicon-16x16.png">
+      <link rel="icon" type="image/png" sizes="32x32" href="/brand-icons/app-favicon-32x32.png">
+      <link rel="icon" type="image/png" sizes="48x48" href="/brand-icons/app-favicon-48x48.png">
+      <link rel="icon" type="image/png" sizes="96x96" href="/brand-icons/app-favicon-96x96.png">
+      <link rel="icon" type="image/png" sizes="192x192" href="/brand-icons/app-android-chrome-192x192.png">
+      <link rel="icon" type="image/png" sizes="512x512" href="/brand-icons/app-android-chrome-512x512.png">
+      <link rel="apple-touch-icon" sizes="180x180" href="/brand-icons/app-apple-touch-icon.png">
+      <link rel="apple-touch-icon" sizes="167x167" href="/brand-icons/app-apple-touch-icon-167x167.png">
+      <link rel="apple-touch-icon" sizes="152x152" href="/brand-icons/app-apple-touch-icon-152x152.png">
+      <link rel="apple-touch-icon" sizes="120x120" href="/brand-icons/app-apple-touch-icon-120x120.png">
+    {% endblock %}
+    {% block head_meta %}{% endblock %}
+    <title>{% block title %}Dienstplan &amp; Zeiterfassung{% endblock %}</title>
+    {% block stylesheets %}
+      {{ vite_entry_link_tags('app') }}
+    {% endblock %}
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
+    <div class="app-shell" data-app-shell>
+      {% block app_chrome %}
         {% if app.user %}
-            {% include 'components/_avatar_crop_dialog.html.twig' %}
+          {% set shellNav = app_shell_navigation() %}
+          {% set unreadNotifications = unread_notification_count() %}
+          {% include '_partials/_app_sidebar.html.twig' with {
+              shellNav: shellNav,
+              unreadNotifications: unreadNotifications,
+            } only %}
+          {% include '_partials/_app_topbar.html.twig' with {
+              shellNav: shellNav,
+              unreadNotifications: unreadNotifications,
+            } %}
         {% endif %}
-        {% block javascripts %}
-            {{ vite_entry_script_tags('app') }}
-        {% endblock %}
-    </body>
+      {% endblock %}
+      {% block header %}{% endblock %}
+      <main id="main-content" class="app-main">
+        {% for label, messages in app.flashes %}
+          {% for message in messages %}
+            <div class="flash flash-{{ label }}" role="{{ label == 'error' ? 'alert' : 'status' }}">{{ message }}</div>
+          {% endfor %}
+        {% endfor %}
+        {% block body %}{% endblock %}
+      </main>
+      {% block footer %}
+        <footer class="app-footer">
+          <div class="app-footer-inner">
+            <span class="app-footer-brand">Dienstplan &amp; Zeiterfassung</span>
+            <nav class="app-footer-nav" aria-label="Rechtliche Hinweise">
+              <a class="app-footer-link" href="{{ path('app_legal_impressum') }}">Impressum</a>
+              <a class="app-footer-link" href="{{ path('app_legal_datenschutz') }}">Datenschutz</a>
+            </nav>
+          </div>
+        </footer>
+      {% endblock %}
+    </div>
+    {% if app.user %}
+      {% include 'components/_avatar_crop_dialog.html.twig' %}
+    {% endif %}
+    {% block javascripts %}
+      {{ vite_entry_script_tags('app') }}
+    {% endblock %}
+  </body>
 </html>

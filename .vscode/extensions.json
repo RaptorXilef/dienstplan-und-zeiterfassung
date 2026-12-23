@@ -26,6 +26,7 @@
     // =========================================================================
     // 3. FRONTEND (TWIG / HTML / CSS / TS)
     // =========================================================================
+    "mblode.twig-language-2", // Syntax-Highlighting, Folding & Snippets fuer *.html.twig
     "formulahendry.auto-rename-tag", // Benennt oeffnende & schliessende HTML-/Twig-Tags synchron um
     "christian-kohler.path-intellisense", // Pfad-Autovervollstaendigung fuer Imports und Assets
     "solnurkarim.html-to-css-autocompletion", // CSS-Klassenvorschlaege aus assets/styles/ direkt in HTML/Twig
