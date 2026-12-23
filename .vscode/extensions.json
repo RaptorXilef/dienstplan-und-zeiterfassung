@@ -1,85 +1,77 @@
 {
   // See https://go.microsoft.com/fwlink/?LinkId=827846 to learn about workspace recommendations.
-  // Extension identifier format: ${publisher}.${name}. Example: vscode.csharp
-  // List of extensions which should be recommended for users of this workspace.
+  // Extension identifier format: ${publisher}.${name}
   "recommendations": [
-    // CORE INFRASTRUCTURE
-    "biomejs.biome",
-    "bmewburn.vscode-intelephense-client",
-    "editorconfig.editorconfig",
-    "ms-vscode.powershell",
-    "stylelint.vscode-stylelint",
-    "xdebug.php-debug",
+    // =========================================================================
+    // 1. CORE: FORMATTER, LINTER & CODE-HYGIENE
+    // =========================================================================
+    "biomejs.biome", // Formatierung & Linting fuer TS, CSS und JSON (biome.json)
+    "editorconfig.editorconfig", // Einrueckung, Charset & LF-Zeilenenden (.editorconfig)
+    "muuvmuuv.vscode-just-php-cs-fixer", // PHP-Formatierung nach .php-cs-fixer.dist.php
+    "usernamehw.errorlens", // Zeigt Fehler und Warnungen direkt in der Codezeile
+    "nhoizey.gremlins", // Warnt vor unsichtbaren/irregulaeren Zeichen (aktiv in .code-workspace)
+    "karlito40.fix-irregular-whitespace", // Ersetzt irregulaere Leerzeichen (z. B. nach Web-Copy-Paste) durch normale
 
-    // PHP & COMPOSER
-    "faelv.composer-companion",
-    "neilbrayfield.php-docblocker",
-    "recca0120.vscode-phpunit",
+    // =========================================================================
+    // 2. PHP, SYMFONY, COMPOSER & TESTS
+    // =========================================================================
+    "bmewburn.vscode-intelephense-client", // PHP-IntelliSense, Go-to-Definition & Typ-Pruefung (PHP 8.3)
+    "xdebug.php-debug", // Breakpoints & Debugging lokal mit XAMPP (composer test-debug)
+    "recca0120.vscode-phpunit", // Einzelne PHPUnit-Tests direkt aus dem Editor starten
+    "devsense.composer-php-vscode", // composer.json IntelliSense, Packagist-Versionen & CodeLens
+    "faelv.composer-companion", // Explorer-Seitenleiste zum 1-Klick-Starten von Composer-Skripten
+    "neilbrayfield.php-docblocker", // Schnelle PHPDoc-Bloecke (z. B. fuer PHPStan Level 6 Typen)
 
-    // FRONTEND HELPER
-    "christian-kohler.npm-intellisense",
-    "christian-kohler.path-intellisense",
-    "formulahendry.auto-rename-tag",
-    "joy-yu.css-snippets",
-    // "kainiklas.composer-intellisense", jetzt: devsense.composer-php-vscode
-    "karlito40.fix-irregular-whitespace",
-    // "muath-ye.composer-intelephense", jetzt devsense.composer-php-vscode
-    "devsense.composer-php-vscode",
-    "nhoizey.gremlins",
-    "solnurkarim.html-to-css-autocompletion",
-    "stkb.rewrap", // Zeilenumbrüche fixen
-    "xabikos.javascriptsnippets",
+    // =========================================================================
+    // 3. FRONTEND (TWIG / HTML / CSS / TS)
+    // =========================================================================
+    "formulahendry.auto-rename-tag", // Benennt oeffnende & schliessende HTML-/Twig-Tags synchron um
+    "christian-kohler.path-intellisense", // Pfad-Autovervollstaendigung fuer Imports und Assets
+    "solnurkarim.html-to-css-autocompletion", // CSS-Klassenvorschlaege aus assets/styles/ direkt in HTML/Twig
+    "kisstkondoros.vscode-gutter-preview", // Kleine Vorschau fuer Bilder/Icons am Editor-Rand (brand-icons)
 
-    // GIT & WORKFLOW
-    "breadnaught.vscode-ignore",
-    "eamodio.gitlens",
-    "github.vscode-github-actions",
-    "github.vscode-pull-request-github",
-    "mhutchie.git-graph",
+    // =========================================================================
+    // 4. KONFIGURATION, SERVER & SKRIPTE
+    // =========================================================================
+    "rhevorn.confetti", // Highlighting, Formatierung & Duplicate-Key-Checks (.env*, .htaccess, .editorconfig, .*ignore, INI)
+    "redhat.vscode-yaml", // Schema-Validierung fuer config/*.yaml, deptrac.yaml & GitHub Workflows
+    "redhat.vscode-xml", // Validierung fuer phpunit.dist.xml (aktiv in .code-workspace)
+    "ms-vscode.powershell", // PowerShell-Unterstuetzung unter Windows (Setup- & MCP-Befehle)
 
-    // CODE QUALITY & DOKU
-    "aaron-bond.better-comments", // Bessere Kommentare
-    "DavidAnson.vscode-markdownlint",
-    "fanaticpythoner.better-todo-tree",
-    "oderwat.indent-rainbow",
-    "streetsidesoftware.code-spell-checker-german",
-    "streetsidesoftware.code-spell-checker",
-    "usernamehw.errorlens", // Genial, um Fehler direkt in der Zeile zu sehen!
-    "usernamehw.todo-md", // Aufgaben in Markdown
-    "muuvmuuv.vscode-just-php-cs-fixer",
+    // =========================================================================
+    // 5. GIT & GITHUB WORKFLOW
+    // =========================================================================
+    "eamodio.gitlens", // Inline-Git-Blame, Dateihistorie und Diff-Werkzeuge
+    "mhutchie.git-graph", // Grafische Uebersicht ueber Branches und Commits
+    "github.vscode-github-actions", // CI- und Deploy-Workflows (ci.yml, release.yml) pruefen & starten
+    "github.vscode-pull-request-github", // GitHub Pull Requests und Issues direkt in VS Code
 
-    // UTILS
-    "eriklynd.json-tools",
-    "janisdd.vscode-edit-csv",
-    "ldd-vs-code.better-package-json",
-    "mechatroner.rainbow-csv",
-    "mrmlnc.vscode-apache",
-    "tomoki1207.pdf",
-    "ms-ceintl.vscode-language-pack-de",
-    "nobuhito.printcode",
+    // =========================================================================
+    // 6. DOKUMENTATION, PDF & LESBARKEIT
+    // =========================================================================
+    "yzhang.markdown-all-in-one", // Markdown-Komfort (Tabellen, Shortcuts, Vorschau) fuer docs/
+    "DavidAnson.vscode-markdownlint", // Einheitliche Markdown-Formatierung in docs/
+    "streetsidesoftware.code-spell-checker", // Rechtschreibpruefung (Basis & Englisch)
+    "streetsidesoftware.code-spell-checker-german", // Deutsche Rechtschreibpruefung fuer Handbuecher & UI-Texte
+    "tomoki1207.pdf", // Direkte Vorschau erzeugter Dompdf-Berichte in VS Code
+    "aaron-bond.better-comments", // Farbige Hervorhebung von Hinweis-/Warn-/TODO-Kommentaren
+    "fanaticpythoner.better-todo-tree", // Listet TODO-/FIXME-Stellen projektweit in der Seitenleiste
+    "stkb.rewrap", // Sauberes Umbrechen langer Kommentar- und Doku-Zeilen (Alt+Q)
+    "oderwat.indent-rainbow", // Farbliche Einrueckungshilfe fuer Twig und YAML
+    "jmkrivocapich.drawfolderstructure", // Erzeugt ASCII-Verzeichnisbaeume fuer Doku und Prompts
 
-    // THEME/VSCODE
-    // "lakshits11.monokai-pirokai",
-    "st-pham.php-refactor-tool",
-    "vira.vsc-vira-theme",
-
-    // Unsortiert
-    "repreng.csv",
-    "jmkrivocapich.drawfolderstructure",
-    "kisstkondoros.vscode-gutter-preview",
-    "glenn2223.live-sass",
-    "yzhang.markdown-all-in-one",
-    "mehedidracula.php-namespace-resolver",
-    "redhat.vscode-xml",
-    "neontoolkit.vscode-neon-toolkit",
-    "rhevorn.confetti",
-    "dansysanalyst.pest-snippets",
-    "idleberg.nsis",
-    "google.google-antigravity",
-    "esbenp.prettier-vscode",
-    "clarkyu.vscode-sql-beautify",
-    "redhat.vscode-yaml"
+    // =========================================================================
+    // 7. AI-AGENT & PERSOENLICHE VS-CODE-UI
+    // =========================================================================
+    "google.google-antigravity", // Antigravity KI-Agent-Integration
+    "ms-ceintl.vscode-language-pack-de", // Deutsche Benutzeroberflaeche fuer VS Code
+    "vira.vsc-vira-theme" // Vira Theme & Icon-Pack (referenziert in .code-workspace)
   ],
-  // List of extensions recommended by VS Code that should not be recommended for users of this workspace.
-  "unwantedRecommendations": ["htmlhint.vscode-htmlhint", "mikebovenlander.formate"]
+  "unwantedRecommendations": [
+    "esbenp.prettier-vscode", // Konflikt mit Biome (biome.json ist alleiniger Formatter)
+    "htmlhint.vscode-htmlhint", // Nicht genutzt (Twig-Linting laeuft ueber Symfony lint:twig)
+    "mikebovenlander.formate", // Veralteter/konkurrierender Formatter
+    "kainiklas.composer-intellisense", // Ersetzt durch devsense.composer-php-vscode
+    "muath-ye.composer-intelephense" // Ersetzt durch devsense.composer-php-vscode
+  ]
 }
