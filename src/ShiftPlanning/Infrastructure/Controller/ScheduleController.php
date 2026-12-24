@@ -41,6 +41,7 @@ use App\ShiftPlanning\Application\SaveWeekSchedule\SaveWeekScheduleHandler;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
 use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
+use App\ShiftPlanning\Application\SimpleScheduleViewBuilder;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -63,6 +64,7 @@ final class ScheduleController extends AbstractController
         private readonly PublishMultipleWeeksHandler $publishMultipleHandler,
         private readonly ClockInterface $clock,
         private readonly ScheduleCodeStylesheetBuilder $codeStylesheetBuilder = new ScheduleCodeStylesheetBuilder(),
+        private readonly SimpleScheduleViewBuilder $simpleScheduleBuilder = new SimpleScheduleViewBuilder(),
     ) {
     }
 
@@ -166,6 +168,7 @@ final class ScheduleController extends AbstractController
             'overview' => $overview,
             'activeFilter' => $activeFilter,
             'bulkPublishCsrfTokenId' => $this->bulkPublishCsrfTokenId($parsedFacilityId),
+            'canDownloadWeeklyPdf' => $actor->highestRole() !== UserRole::Mitarbeiter,
         ]);
     }
 
@@ -248,6 +251,26 @@ final class ScheduleController extends AbstractController
         $rawArea = trim($request->query->getString('area'));
         $areaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
 
+        $rawView = strtolower(trim($request->query->getString('view', 'standard')));
+        $viewMode = $rawView === 'simple' ? 'simple' : 'standard';
+        $compactNames = $request->query->getBoolean('compact', false);
+
+        if ($viewMode === 'simple' && $areaId !== null && $actor->highestRole() === UserRole::Planer) {
+            $allowedAreaIds = $actor->getAllowedAreaIds();
+            if ($allowedAreaIds !== []) {
+                $isAllowed = false;
+                foreach ($allowedAreaIds as $allowedAreaId) {
+                    if ($allowedAreaId->equals($areaId)) {
+                        $isAllowed = true;
+                        break;
+                    }
+                }
+                if (!$isAllowed) {
+                    throw $this->createAccessDeniedException('Kein Zugriff auf den ausgewaehlten Bereich.');
+                }
+            }
+        }
+
         $rawDetail = trim($request->query->getString('detail'));
         $requestedDetailLevel = ($rawDetail !== '' && ctype_digit($rawDetail)) ? (int) $rawDetail : null;
         $requestedShowWeekend = $request->query->getBoolean('weekend', false);
@@ -296,8 +319,23 @@ final class ScheduleController extends AbstractController
         $canViewAreaReport = $this->isGranted(Permission::ScheduleViewPublic->value, $subject)
             && (!$isEmployeeViewer || $employeesCanViewTeamSchedule);
 
+        $canDownloadWeeklyPdf = $schedule->workspaceLoaded && !$isEmployeeViewer;
+
+        $simpleSchedule = ($viewMode === 'simple' && $schedule->workspaceLoaded && $schedule->isWeekPublishedForViewer)
+            ? $this->simpleScheduleBuilder->build(
+                schedule: $schedule,
+                actor: $actor,
+                compactNames: $compactNames,
+                customCatalog: $facility?->effectiveScheduleCodeCatalog(),
+            )
+            : null;
+
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
+            'viewMode' => $viewMode,
+            'simpleSchedule' => $simpleSchedule,
+            'compactNames' => $compactNames && !$isEmployeeViewer,
+            'canDownloadWeeklyPdf' => $canDownloadWeeklyPdf,
             'csrfTokenId' => $this->csrfTokenId($parsedFacilityId, $year, $week),
             'publishCsrfTokenId' => $this->publishCsrfTokenId($parsedFacilityId, $year, $week),
             'shiftChangeCsrfTokenId' => 'shift_change_submit_'.$parsedFacilityId->toString(),

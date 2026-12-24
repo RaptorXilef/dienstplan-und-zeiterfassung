@@ -180,3 +180,30 @@
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `04-dienstplanung-und-automatisierung.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/todo/phasen/phase-17.md`
+
+### Phase 17D-2: Ansicht "Schlicht (Aushang)", Dompdf-Wochenplan-PDF & Export-Buttons in der Freigabe-Uebersicht
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (Domain + Application + Dompdf-Templates + Web-Partial + CSS/Print + Tests + Doku-Sync)
+- **Fail-Closed-Domain & Projektion (`src/ShiftPlanning/`):**
+  - Neu `SimpleScheduleCell`, `SimpleScheduleCellFormatter` (reine DSGVO-Neutralisierung: inaktive Tage, Abwesenheits-Badges, Notizen ohne Schichten ausser `oP`/`ohne Pause` sowie ganztaegige/sensible Abwesenheiten mit veralteten Schichtbloecken kippen Fail-Closed auf `Abwesend`; nur geplante `HH:MM - HH:MM`-Zeilen, `Gleitzeit` oder `-`).
+  - Neu `SimpleScheduleViewBuilder` sowie View-DTOs `SimpleScheduleView`, `SimpleScheduleGroupView`, `SimpleScheduleRowView` (Gruppierung nach Bereichen inkl. `Ohne Bereich`, Kurznamen-Option fuer Nicht-Mitarbeitende, Bereichsgrenzen fuer eingeschraenkte `Planer`).
+  - `ScheduleController`: erweitert `app_schedule_week` um `view=standard|simple`, `compact`, `canDownloadWeeklyPdf` sowie Bereichs-`403`-Check im `simple`-Modus und liefert `canDownloadWeeklyPdf` an `releases.html.twig`.
+- **Dompdf-Wochenplan-PDF (`src/Reporting/`):**
+  - Neu `BuildWeeklySchedulePdfQuery` (`mode=normal|simple`, `source=draft|published`), `BuildWeeklySchedulePdfHandler` und View-DTOs (`WeeklySchedulePdfView`, `WeeklySchedulePdfAreaGroupView`, `WeeklySchedulePdfRowView`, `WeeklySchedulePdfCellView`).
+  - `ReportingAccessPolicy`: neu `canExportWeeklySchedulePdf()` (`Planer`, `Leitung`, `Carrier`, `Admin`, `SuperAdmin`; `ROLE_MITARBEITER` -> `403`) und `maxWeeklySchedulePdfDetailLevel()` (`6` mit `schedule.view_sensitive`, `3` mit `staff.view_planning_data`, sonst `1`).
+  - `ReportingController`: neue Route `GET /facilities/{facilityId}/reports/weekly-schedule/{year}/{week}/pdf` (`app_reporting_weekly_schedule_pdf`, DIN A4 Querformat, `Cache-Control: no-store, private`, `X-Content-Type-Options: nosniff`, `dienstplan-kwXX-YYYY-normal.pdf` bzw. `-aushang.pdf`).
+  - `templates/reporting/pdf/weekly_schedule_normal.html.twig` und `weekly_schedule_simple.html.twig` sowie reines CSS 2.1 in `src/Reporting/Infrastructure/Pdf/pdf-document.css` (`.pdf-table-weekly`, `.col-wk-*`, `.pdf-table-weekly-simple`, `.col-wk-simple-*`, `.pdf-weekly-*`).
+- **Web-Templates & Styling (`templates/schedule/`, `assets/styles/`):**
+  - Neu `templates/schedule/_schedule_simple_view.html.twig` (`with_context: false`): Aushang-Ansicht mit Umschalter `Standard | Schlicht (Aushang)`, direktem **`Drucken`**-Button, **`PDF (Aushang)`** und **`PDF (Normal)`** (ohne Pausen, Netto, Soll/Ist, Salden, Zaehler, Notizen oder Einrichtungs-Hinweise).
+  - `templates/schedule/week.html.twig`: Umschalter `Standard | Schlicht (Aushang)` im Seitenkopf sowie Links `PDF (Normal)` und `PDF (Schlicht / Aushang)` unter `Weitere Aktionen`.
+  - `templates/schedule/releases.html.twig`: direkte Buttons `PDF (Normal)` und `PDF (Aushang)` (`source=published`) auf freigegebenen Wochenkarten inkl. Legenden-Eintrag.
+  - `assets/styles/schedule.css` (`.schedule-simple-*`, `.release-week-pdf-*`, 0 Hex-Farben, 0 `!important`) und `assets/styles/print.css` (A4-Querformat-Regeln fuer `.schedule-simple-page`, Ausblendung von `.schedule-simple-toolbar` und `.release-week-pdf-actions`).
+- **Tests:**
+  - Neu `tests/Unit/ShiftPlanning/SimpleScheduleCellFormatterTest.php`
+  - Neu `tests/Functional/ShiftPlanning/ScheduleSimpleViewAndPdfExportTest.php`
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/04-dienstplanung-und-automatisierung.md`
+  - `docs/entwickler/04-frontend-styling-und-csp.md`
+  - `docs/url-uebersicht.md`
+  - `docs/todo/phasen/phase-17.md`

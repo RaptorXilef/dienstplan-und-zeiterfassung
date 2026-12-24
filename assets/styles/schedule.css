@@ -2846,4 +2846,199 @@
       }
     }
   }
+
+  .schedule-simple-page {
+    display: grid;
+    gap: 0.9rem;
+  }
+
+  .schedule-simple-toolbar {
+    display: grid;
+    gap: 0.7rem;
+  }
+
+  .schedule-simple-actions-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 0.75rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .schedule-simple-actions-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .schedule-simple-sheet {
+    display: grid;
+    gap: 1rem;
+  }
+
+  .schedule-simple-sheet-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid var(--border-subtle);
+  }
+
+  .schedule-simple-sheet-title {
+    margin: 0;
+    font-size: 1.15rem;
+    color: var(--text-primary);
+  }
+
+  .schedule-simple-sheet-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.9rem;
+    margin-top: 0.2rem;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+  }
+
+  .schedule-simple-groups {
+    display: grid;
+    gap: 1.1rem;
+  }
+
+  .schedule-simple-area-group {
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  .schedule-simple-area-heading {
+    margin: 0;
+    padding: 0.35rem 0.65rem;
+    border-left: 3px solid var(--accent-primary);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-subtle);
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .schedule-simple-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .schedule-simple-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 0.9rem;
+
+    & th,
+    & td {
+      padding: 0.55rem 0.65rem;
+      border-bottom: 1px solid var(--border-subtle);
+      border-right: 1px solid var(--border-subtle);
+      vertical-align: top;
+      text-align: left;
+    }
+
+    & th:last-child,
+    & td:last-child {
+      border-right: 0;
+    }
+
+    & tbody tr:last-child th,
+    & tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    & thead th {
+      background-color: var(--surface-subtle);
+      color: var(--text-primary);
+      font-weight: 700;
+      font-size: var(--text-sm);
+    }
+  }
+
+  .schedule-simple-col-name {
+    width: 22%;
+  }
+
+  .schedule-simple-name {
+    font-weight: 600;
+    color: var(--text-primary);
+    background-color: var(--surface-card);
+  }
+
+  .schedule-simple-row-own {
+    & th,
+    & td {
+      background-color: color-mix(in srgb, var(--accent-primary-soft) 45%, var(--surface-card));
+    }
+  }
+
+  .schedule-simple-time {
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .schedule-simple-cell-absent {
+    background-color: var(--surface-subtle);
+  }
+
+  .schedule-simple-absent {
+    color: var(--text-muted);
+    font-style: italic;
+  }
+
+  .schedule-simple-empty {
+    color: var(--text-muted);
+  }
+
+  .release-week-pdf-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    padding-top: 0.45rem;
+    border-top: 1px dashed var(--border-subtle);
+  }
+
+  .release-week-pdf-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2rem;
+    padding: 0.2rem 0.55rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+    color: var(--text-secondary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease;
+
+    &:hover {
+      border-color: var(--accent-primary);
+      background-color: var(--accent-primary-soft);
+      color: var(--accent-primary);
+    }
+  }
+
+  @media (max-width: 768px), (pointer: coarse) {
+    .release-week-pdf-link {
+      min-height: 2.75rem;
+      padding: 0.4rem 0.75rem;
+      font-size: 0.84rem;
+    }
+  }
 }

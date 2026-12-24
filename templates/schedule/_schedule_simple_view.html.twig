@@ -1,0 +1,340 @@
+{% set kwPadded = '%02d'|format(schedule.weekNumber) %}
+{% set simpleWeekendParam = schedule.showWeekend ? 1 : null %}
+{% set simpleCompactParam = compactNames ? 1 : null %}
+
+<div class="schedule-page schedule-simple-page schedule-print-sheet" data-simple-schedule-view>
+  <section class="page-header schedule-page-header no-print">
+    <div class="schedule-header-main">
+      <div class="schedule-header-title-row">
+        <h1>{{ isEmployeeViewer ? 'Mein Dienstplan (Aushang)' : 'Wochenplan (Aushang)' }}: {{ schedule.facilityName }}</h1>
+        <span class="schedule-header-kw tabular-nums">
+          KW {{ kwPadded }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
+        </span>
+      </div>
+      {% if not isEmployeeViewer %}
+        <div class="schedule-publication-bar">
+          <span
+            class="schedule-publication-badge"
+            data-week-publication-badge
+            data-status="{{ schedule.publicationStatus.value }}"
+          >
+            {{ schedule.publicationStatus.label }}{% if schedule.publicationStatus.value == 'published' and schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
+          </span>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card-actions schedule-header-actions no-print">
+      <nav class="cal-view-switcher" aria-label="Darstellungsmodus wechseln" data-schedule-view-switcher>
+        <a
+          class="cal-view-switcher-item"
+          data-schedule-view-standard-link
+          href="{{ path('app_schedule_week', {
+            facilityId: schedule.facilityId,
+            year: schedule.year,
+            week: schedule.weekNumber,
+            area: schedule.selectedAreaId,
+            detail: schedule.detailLevel,
+            weekend: simpleWeekendParam,
+          }) }}"
+        >Standard</a>
+        <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Schlicht (Aushang)</span>
+      </nav>
+    </div>
+  </section>
+
+  {% if not schedule.workspaceLoaded %}
+    <section class="card empty-state">
+      <h2>Kein Arbeitsbereich geladen</h2>
+      <p class="text-muted">
+        Fuer das Planungsjahr {{ schedule.year }} liegen aktuell noch keine Daten vor.
+      </p>
+    </section>
+  {% else %}
+    <section class="schedule-toolbar schedule-simple-toolbar no-print" aria-label="Aushang-Steuerung">
+      <div class="schedule-toolbar-primary">
+        <div class="schedule-toolbar-group schedule-toolbar-nav-group">
+          <a
+            class="btn btn-secondary"
+            aria-label="Vorherige Woche: KW {{ schedule.previousWeek }}/{{ schedule.previousYear }}"
+            href="{{ path('app_schedule_week', {
+              facilityId: schedule.facilityId,
+              year: schedule.previousYear,
+              week: schedule.previousWeek,
+              view: 'simple',
+              area: schedule.selectedAreaId,
+              weekend: simpleWeekendParam,
+              compact: simpleCompactParam,
+            }) }}"
+          >&larr; KW {{ schedule.previousWeek }}{% if schedule.previousYear != schedule.year %}/{{ schedule.previousYear }}{% endif %}</a>
+
+          <div class="schedule-filter-field">
+            <label for="schedule-simple-year-select">Jahr</label>
+            <select id="schedule-simple-year-select" data-report-nav-select>
+              {% for y in schedule.availableYears %}
+                <option
+                  value="{{ path('app_schedule_week', {
+                    facilityId: schedule.facilityId,
+                    year: y,
+                    week: min(schedule.weekNumber, 52),
+                    view: 'simple',
+                    area: schedule.selectedAreaId,
+                    weekend: simpleWeekendParam,
+                    compact: simpleCompactParam,
+                  }) }}"
+                  {% if y == schedule.year %}selected{% endif %}
+                >{{ y }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="schedule-filter-field">
+            <label for="schedule-simple-week-select">Kalenderwoche ({{ schedule.year }})</label>
+            <select id="schedule-simple-week-select" data-report-nav-select>
+              {% for w in 1..schedule.weeksInYear %}
+                <option
+                  value="{{ path('app_schedule_week', {
+                    facilityId: schedule.facilityId,
+                    year: schedule.year,
+                    week: w,
+                    view: 'simple',
+                    area: schedule.selectedAreaId,
+                    weekend: simpleWeekendParam,
+                    compact: simpleCompactParam,
+                  }) }}"
+                  {% if w == schedule.weekNumber %}selected{% endif %}
+                >KW {{ w }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <a
+            class="btn btn-secondary schedule-today-btn"
+            aria-label="Zur aktuellen Kalenderwoche (KW {{ todayWeek }}/{{ todayYear }}) wechseln"
+            href="{{ path('app_schedule_week', {
+              facilityId: schedule.facilityId,
+              year: todayYear,
+              week: todayWeek,
+              view: 'simple',
+              area: schedule.selectedAreaId,
+              weekend: simpleWeekendParam,
+              compact: simpleCompactParam,
+            }) }}"
+          >Heute</a>
+
+          <a
+            class="btn btn-secondary"
+            aria-label="Naechste Woche: KW {{ schedule.nextWeek }}/{{ schedule.nextYear }}"
+            href="{{ path('app_schedule_week', {
+              facilityId: schedule.facilityId,
+              year: schedule.nextYear,
+              week: schedule.nextWeek,
+              view: 'simple',
+              area: schedule.selectedAreaId,
+              weekend: simpleWeekendParam,
+              compact: simpleCompactParam,
+            }) }}"
+          >KW {{ schedule.nextWeek }}{% if schedule.nextYear != schedule.year %}/{{ schedule.nextYear }}{% endif %} &rarr;</a>
+        </div>
+
+        {% if not isEmployeeViewer or employeesCanViewTeamSchedule %}
+          {% set simpleAreas = simpleSchedule is not null ? simpleSchedule.areas : schedule.areas %}
+          <form
+            method="get"
+            action="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+            class="schedule-toolbar-group schedule-toolbar-filter-group"
+          >
+            <input type="hidden" name="view" value="simple">
+            {% if schedule.showWeekend %}
+              <input type="hidden" name="weekend" value="1">
+            {% endif %}
+            {% if compactNames %}
+              <input type="hidden" name="compact" value="1">
+            {% endif %}
+            <div class="schedule-filter-field">
+              <label for="schedule-simple-area-select">Bereich / Etage</label>
+              <select id="schedule-simple-area-select" name="area">
+                <option value="">Alle Bereiche</option>
+                {% for area in simpleAreas %}
+                  <option value="{{ area.id }}" {% if schedule.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">Anwenden</button>
+          </form>
+        {% endif %}
+      </div>
+
+      <div class="schedule-simple-actions-bar">
+        <div class="schedule-simple-actions-group">
+          <a
+            class="btn btn-secondary"
+            href="{{ path('app_schedule_week', {
+              facilityId: schedule.facilityId,
+              year: schedule.year,
+              week: schedule.weekNumber,
+              area: schedule.selectedAreaId,
+              detail: schedule.detailLevel,
+              weekend: simpleWeekendParam,
+            }) }}"
+          >Zurueck zur Standardansicht</a>
+
+          {% if not schedule.hasWeekendEntries %}
+            <a
+              class="btn btn-secondary"
+              href="{{ path('app_schedule_week', {
+                facilityId: schedule.facilityId,
+                year: schedule.year,
+                week: schedule.weekNumber,
+                view: 'simple',
+                area: schedule.selectedAreaId,
+                weekend: schedule.showWeekend ? 0 : 1,
+                compact: simpleCompactParam,
+              }) }}"
+            >{{ schedule.showWeekend ? 'Wochenende ausblenden' : 'Wochenende (Sa/So) einblenden' }}</a>
+          {% endif %}
+
+          {% if not isEmployeeViewer %}
+            <a
+              class="btn btn-secondary"
+              href="{{ path('app_schedule_week', {
+                facilityId: schedule.facilityId,
+                year: schedule.year,
+                week: schedule.weekNumber,
+                view: 'simple',
+                area: schedule.selectedAreaId,
+                weekend: simpleWeekendParam,
+                compact: compactNames ? 0 : 1,
+              }) }}"
+            >{{ compactNames ? 'Volle Namen' : 'Kurznamen' }}</a>
+          {% endif %}
+        </div>
+
+        <div class="schedule-simple-actions-group">
+          {% if canPrintSchedule %}
+            <button type="button" class="btn btn-primary" data-print-trigger>Drucken</button>
+          {% endif %}
+          {% if canDownloadWeeklyPdf %}
+            <a
+              class="btn btn-secondary"
+              data-simple-pdf-link
+              href="{{ path('app_reporting_weekly_schedule_pdf', {
+                facilityId: schedule.facilityId,
+                year: schedule.year,
+                week: schedule.weekNumber,
+                mode: 'simple',
+                area: schedule.selectedAreaId,
+                weekend: simpleWeekendParam,
+                compact: simpleCompactParam,
+              }) }}"
+            >PDF (Aushang)</a>
+            <a
+              class="btn btn-secondary"
+              data-normal-pdf-link
+              href="{{ path('app_reporting_weekly_schedule_pdf', {
+                facilityId: schedule.facilityId,
+                year: schedule.year,
+                week: schedule.weekNumber,
+                mode: 'normal',
+                area: schedule.selectedAreaId,
+                detail: schedule.detailLevel,
+                weekend: simpleWeekendParam,
+              }) }}"
+            >PDF (Normal)</a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    {% if not schedule.isWeekPublishedForViewer %}
+      <section class="card empty-state" data-unpublished-week-notice>
+        <h2>Noch kein Dienstplan freigegeben</h2>
+        <p class="text-muted">
+          Fuer diese Woche wurde noch kein Dienstplan freigegeben.
+        </p>
+      </section>
+    {% elseif simpleSchedule is null or simpleSchedule.isEmpty %}
+      <section class="card empty-state">
+        <h2>Keine Eintraege fuer diese Ansicht</h2>
+        <p class="text-muted">
+          Fuer die aktuelle Auswahl wurden keine Mitarbeitenden gefunden.
+        </p>
+      </section>
+    {% else %}
+      <section class="card schedule-simple-sheet" data-simple-schedule-sheet>
+        <header class="schedule-simple-sheet-header" data-schedule-print-header>
+          <div class="schedule-simple-sheet-header-main">
+            <h2 class="schedule-simple-sheet-title">Dienstplan: {{ schedule.facilityName }}</h2>
+            <div class="schedule-simple-sheet-meta tabular-nums">
+              <span>KW {{ kwPadded }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})</span>
+              {% if simpleSchedule.activeAreaName != 'Alle Bereiche' %}
+                <span>Bereich: {{ simpleSchedule.activeAreaName }}</span>
+              {% endif %}
+              <span>Stand: {{ 'now'|date('d.m.Y') }}</span>
+            </div>
+          </div>
+
+          {% if not isEmployeeViewer %}
+            <div
+              class="schedule-print-status schedule-print-status-{{ schedule.publicationStatus.value }}"
+              data-schedule-print-status="{{ schedule.publicationStatus.value }}"
+            >
+              {% if schedule.publicationStatus.value == 'draft' %}
+                ENTWURF - NOCH NICHT FREIGEGEBEN
+              {% elseif schedule.publicationStatus.value == 'modified_after_publish' %}
+                GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN
+              {% else %}
+                FREIGEGEBEN{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
+              {% endif %}
+            </div>
+          {% endif %}
+        </header>
+
+        <div class="schedule-simple-groups">
+          {% for group in simpleSchedule.areaGroups %}
+            <div class="schedule-simple-area-group" data-simple-area-group>
+              <h3 class="schedule-simple-area-heading">{{ group.areaName }}</h3>
+              <div class="schedule-simple-table-wrap">
+                <table class="schedule-simple-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="schedule-simple-col-name">Name</th>
+                      {% for dayMeta in schedule.weekdays %}
+                        <th scope="col" class="schedule-simple-col-day tabular-nums">
+                          {{ dayMeta.shortLabel }} {{ dayMeta.dateLabel }}
+                        </th>
+                      {% endfor %}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for row in group.rows %}
+                      <tr{% if row.isOwnRow %} class="schedule-simple-row-own"{% endif %} data-simple-employee-row>
+                        <th scope="row" class="schedule-simple-name">{{ row.displayName }}</th>
+                        {% for dayMeta in schedule.weekdays %}
+                          {% set cell = row.days[dayMeta.dayOfWeek] %}
+                          <td class="schedule-simple-cell{% if cell.isAbsent %} schedule-simple-cell-absent{% elseif cell.isEmpty %} schedule-simple-cell-empty{% endif %}">
+                            {% if cell.hasShifts %}
+                              {% for line in cell.shiftLines %}
+                                <div class="schedule-simple-time tabular-nums">{{ line }}</div>
+                              {% endfor %}
+                            {% elseif cell.isAbsent %}
+                              <span class="schedule-simple-absent">Abwesend</span>
+                            {% elseif cell.isFlextime %}
+                              <span class="schedule-simple-absent">Gleitzeit</span>
+                            {% else %}
+                              <span class="schedule-simple-empty">-</span>
+                            {% endif %}
+                          </td>
+                        {% endfor %}
+                      </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+  {% endif %}
+</div>

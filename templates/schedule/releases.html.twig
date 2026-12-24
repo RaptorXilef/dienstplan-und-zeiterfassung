@@ -230,6 +230,35 @@
                                                 <span class="release-week-timestamp">Stand: {{ item.publishedAtFormatted }}</span>
                                             {% endif %}
                                         </div>
+
+                                        {% if canDownloadWeeklyPdf and item.status.isPublished %}
+                                            <div class="release-week-pdf-actions no-print" data-release-pdf-actions>
+                                                <a
+                                                    class="release-week-pdf-link"
+                                                    data-release-pdf-normal
+                                                    href="{{ path('app_reporting_weekly_schedule_pdf', {
+                                                        facilityId: overview.facilityId,
+                                                        year: item.year,
+                                                        week: item.weekNumber,
+                                                        mode: 'normal',
+                                                        source: 'published',
+                                                    }) }}"
+                                                    aria-label="KW {{ kwPadded }}/{{ item.year }} als PDF (Normal) herunterladen"
+                                                >PDF (Normal)</a>
+                                                <a
+                                                    class="release-week-pdf-link"
+                                                    data-release-pdf-simple
+                                                    href="{{ path('app_reporting_weekly_schedule_pdf', {
+                                                        facilityId: overview.facilityId,
+                                                        year: item.year,
+                                                        week: item.weekNumber,
+                                                        mode: 'simple',
+                                                        source: 'published',
+                                                    }) }}"
+                                                    aria-label="KW {{ kwPadded }}/{{ item.year }} als PDF (Aushang) herunterladen"
+                                                >PDF (Aushang)</a>
+                                            </div>
+                                        {% endif %}
                                     </article>
                                 {% endfor %}
                             </div>
@@ -346,6 +375,10 @@
                             <li class="schedule-swatch-item">
                                 <span class="badge badge-muted">Sa/So</span>
                                 <span><strong>Wochenend-Event eingeplant:</strong> In dieser Woche bestehen Eintraege fuer Samstag oder Sonntag.</span>
+                            </li>
+                            <li class="schedule-swatch-item">
+                                <span class="badge badge-muted">PDF</span>
+                                <span><strong>PDF (Normal) / PDF (Aushang):</strong> Direkter Export des freigegebenen Wochenstands als ausfuehrlicher Wochenplan oder neutralisierter Aushang (nur Zeiten / Abwesend).</span>
                             </li>
                         </ul>
                     </div>

@@ -8,6 +8,20 @@
 {% endblock %}
 
 {% block body %}
+    {% set canPrintSchedule = schedule.workspaceLoaded and (schedule.canEditAny or schedule.isWeekPublishedForViewer) %}
+    {% if viewMode == 'simple' %}
+        {{ include('schedule/_schedule_simple_view.html.twig', {
+            schedule: schedule,
+            simpleSchedule: simpleSchedule,
+            isEmployeeViewer: isEmployeeViewer,
+            employeesCanViewTeamSchedule: employeesCanViewTeamSchedule,
+            canPrintSchedule: canPrintSchedule,
+            canDownloadWeeklyPdf: canDownloadWeeklyPdf,
+            compactNames: compactNames,
+            todayYear: todayYear,
+            todayWeek: todayWeek,
+        }, with_context: false) }}
+    {% else %}
     {% set ownRow = schedule.ownRow %}
     {% set hasOwnRow = ownRow is not null %}
     {% set showBreakCol = schedule.detailLevel >= 2 or hasOwnRow %}
@@ -16,7 +30,6 @@
     {% set showAccountsCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 5) or hasOwnRow %}
     {% set showCountersCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 6) or hasOwnRow %}
     {% set canShowCalendarSwitcher = (app.user is not null and app.user.linkedStaffId is not null) or schedule.canEditAny or schedule.hasSensitiveAccess %}
-    {% set canPrintSchedule = schedule.workspaceLoaded and (schedule.canEditAny or schedule.isWeekPublishedForViewer) %}
 
     <div
         class="schedule-page schedule-print-sheet{% if not schedule.canEditAny %} schedule-page-readonly{% endif %}"
@@ -72,8 +85,25 @@
             </div>
             {% set showHeaderPrint = isEmployeeViewer and canPrintSchedule %}
             {% set showHeaderFacilityBack = not schedule.workspaceLoaded and (is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER')) %}
-            {% if canShowCalendarSwitcher or showHeaderPrint or showHeaderFacilityBack %}
+            {% if canShowCalendarSwitcher or showHeaderPrint or showHeaderFacilityBack or schedule.workspaceLoaded %}
                 <div class="card-actions schedule-header-actions no-print">
+                    {% if schedule.workspaceLoaded %}
+                        <nav class="cal-view-switcher" aria-label="Darstellungsmodus wechseln" data-schedule-view-switcher>
+                            <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Standard</span>
+                            <a
+                                class="cal-view-switcher-item"
+                                data-schedule-view-simple-link
+                                href="{{ path('app_schedule_week', {
+                                    facilityId: schedule.facilityId,
+                                    year: schedule.year,
+                                    week: schedule.weekNumber,
+                                    view: 'simple',
+                                    area: schedule.selectedAreaId,
+                                    weekend: schedule.showWeekend ? 1 : null,
+                                }) }}"
+                            >Schlicht (Aushang)</a>
+                        </nav>
+                    {% endif %}
                     {% if canShowCalendarSwitcher %}
                         <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
                             <a
@@ -363,6 +393,33 @@
                                     {% endif %}
                                     {% if canPrintSchedule %}
                                         <button type="button" class="schedule-actions-item" data-print-trigger>Drucken</button>
+                                    {% endif %}
+                                    {% if canDownloadWeeklyPdf %}
+                                        <a
+                                            class="schedule-actions-item"
+                                            data-schedule-pdf-normal-link
+                                            href="{{ path('app_reporting_weekly_schedule_pdf', {
+                                                facilityId: schedule.facilityId,
+                                                year: schedule.year,
+                                                week: schedule.weekNumber,
+                                                mode: 'normal',
+                                                area: schedule.selectedAreaId,
+                                                detail: schedule.detailLevel,
+                                                weekend: schedule.showWeekend ? 1 : null,
+                                            }) }}"
+                                        >PDF (Normal)</a>
+                                        <a
+                                            class="schedule-actions-item"
+                                            data-schedule-pdf-simple-link
+                                            href="{{ path('app_reporting_weekly_schedule_pdf', {
+                                                facilityId: schedule.facilityId,
+                                                year: schedule.year,
+                                                week: schedule.weekNumber,
+                                                mode: 'simple',
+                                                area: schedule.selectedAreaId,
+                                                weekend: schedule.showWeekend ? 1 : null,
+                                            }) }}"
+                                        >PDF (Schlicht / Aushang)</a>
                                     {% endif %}
                                     {% if schedule.rows is not empty %}
                                         <a class="schedule-actions-item" href="#schedule-legend" data-schedule-legend-jump>Code-Legende</a>
@@ -1784,5 +1841,6 @@
                 </div>
             </form>
         </dialog>
+    {% endif %}
     {% endif %}
 {% endblock %}

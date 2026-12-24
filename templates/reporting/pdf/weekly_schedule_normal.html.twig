@@ -1,0 +1,172 @@
+{% set showBreakCol = report.detailLevel >= 2 %}
+{% set showHoursCol = report.detailLevel >= 3 %}
+{% set showBalanceCol = report.hasSensitiveAccess and report.detailLevel >= 4 %}
+{% set showAccountsCol = report.hasSensitiveAccess and report.detailLevel >= 5 %}
+{% set showCountersCol = report.hasSensitiveAccess and report.detailLevel >= 6 %}
+
+<table class="pdf-header-table">
+  <tr>
+    <td>
+      <h1 class="pdf-title">Wochenplan - KW {{ '%02d'|format(report.weekNumber) }} / {{ report.year }}</h1>
+      <div class="pdf-subtitle">
+        {{ report.facilityName }} ({{ report.weekRangeLabel }}) | Bereich: {{ report.activeAreaName }}
+      </div>
+    </td>
+    <td class="pdf-header-right">
+      {% if report.publicationStatus.value == 'draft' %}
+        <div><span class="pdf-badge pdf-badge-warning">ENTWURF - NOCH NICHT FREIGEGEBEN</span></div>
+      {% elseif report.publicationStatus.value == 'modified_after_publish' %}
+        <div><span class="pdf-badge pdf-badge-warning">GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN</span></div>
+      {% elseif report.publicationStatus.value == 'published' %}
+        <div>
+          <span class="pdf-badge pdf-badge-success">
+            FREIGEGEBEN{% if report.publishedAtFormatted %} ({{ report.publishedAtFormatted }}){% endif %}
+          </span>
+        </div>
+      {% endif %}
+      <div>Erstellt am: {{ generatedAt }}</div>
+    </td>
+  </tr>
+</table>
+
+{% if report.facilityDayNotices is not empty %}
+  <div class="pdf-notice-box">
+    <strong>Einrichtungs-Hinweise:</strong>
+    {% for day in report.weekdays %}
+      {% if report.facilityDayNotices[day.dayOfWeek] is defined %}
+        <span class="pdf-badge">{{ day.shortLabel }} {{ day.dateLabel }}: {{ report.facilityDayNotices[day.dayOfWeek] }}</span>
+      {% endif %}
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if not report.hasAnyRows %}
+  <p class="pdf-muted">Fuer die aktuelle Auswahl sind keine Mitarbeitenden oder Dienste vorhanden.</p>
+{% else %}
+  {% for group in report.areaGroups %}
+    <div class="pdf-area-group">
+      <h2 class="pdf-section-title">{{ group.areaName }}</h2>
+      <table class="pdf-data-table pdf-table-weekly">
+        <thead>
+          <tr>
+            <th class="col-wk-name">Mitarbeiter/in</th>
+            {% for day in report.weekdays %}
+              <th class="col-wk-day">{{ day.shortLabel }} {{ day.dateLabel }}</th>
+            {% endfor %}
+            {% if showBreakCol %}
+              <th class="col-wk-metric pdf-num">Pause</th>
+            {% endif %}
+            {% if showHoursCol %}
+              <th class="col-wk-hours pdf-num">Ist / Soll</th>
+            {% endif %}
+            {% if showBalanceCol %}
+              <th class="col-wk-metric pdf-num">Saldo</th>
+            {% endif %}
+            {% if showAccountsCol %}
+              <th class="col-wk-accounts">Konten</th>
+            {% endif %}
+            {% if showCountersCol %}
+              <th class="col-wk-counters">Zaehler</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in group.rows %}
+            <tr>
+              <th>{{ row.displayName }}</th>
+              {% for day in report.weekdays %}
+                {% set cell = row.days[day.dayOfWeek] %}
+                <td>
+                  {% if cell.isInactiveDay %}
+                    <div class="pdf-muted">{{ cell.inactiveLabel ?? 'Inaktiv' }}</div>
+                  {% else %}
+                    {% for line in cell.plannedLines %}
+                      <div class="pdf-shift-time">{{ line }}</div>
+                    {% endfor %}
+                    {% if cell.actualLines is not empty %}
+                      <div class="pdf-sub">Ist: {{ cell.actualLines|join(', ') }}</div>
+                    {% endif %}
+                    {% if cell.displayNote %}
+                      <div class="pdf-shift-note">{{ cell.displayNote }}</div>
+                    {% endif %}
+                    {% if cell.absenceBadgeLabel and cell.absenceBadgeLabel != cell.displayNote %}
+                      <div><span class="pdf-badge">{{ cell.absenceBadgeLabel }}</span></div>
+                    {% endif %}
+                    {% if cell.isFlextimeDay and cell.plannedLines is empty and not cell.displayNote %}
+                      <div class="pdf-shift-note">Gleitzeit</div>
+                    {% endif %}
+                    {% for ev in cell.eventLabels %}
+                      <div class="pdf-event-item">{{ ev }}</div>
+                    {% endfor %}
+                    {% if cell.breakMinutes is not null or cell.netFormatted is not null %}
+                      <div class="pdf-sub">
+                        {% if cell.breakMinutes is not null %}P: {{ cell.breakMinutes }}m{% endif %}
+                        {% if cell.breakMinutes is not null and cell.netFormatted is not null %} | {% endif %}
+                        {% if cell.netFormatted is not null %}Netto: {{ cell.netFormatted }}{% endif %}
+                      </div>
+                    {% endif %}
+                    {% if cell.plannedLines is empty and cell.actualLines is empty and not cell.displayNote and not cell.absenceBadgeLabel and cell.eventLabels is empty and not cell.isFlextimeDay %}
+                      <span class="pdf-muted">-</span>
+                    {% endif %}
+                  {% endif %}
+                </td>
+              {% endfor %}
+              {% if showBreakCol %}
+                <td class="pdf-num">{{ row.weeklyBreakMinutes is not null ? row.weeklyBreakMinutes ~ ' min' : '-' }}</td>
+              {% endif %}
+              {% if showHoursCol %}
+                <td class="pdf-num">
+                  {% if row.weeklyActualFormatted is not null and row.weeklyTargetFormatted is not null %}
+                    <div><strong>{{ row.weeklyActualFormatted }}</strong> / {{ row.weeklyTargetFormatted }}</div>
+                    {% if row.weeklyDeltaFormatted is not null %}
+                      <span class="pdf-sub">{{ row.weeklyDeltaFormatted }}</span>
+                    {% endif %}
+                  {% else %}
+                    -
+                  {% endif %}
+                </td>
+              {% endif %}
+              {% if showBalanceCol %}
+                <td class="pdf-num">{{ row.overtimeBalanceFormatted ?? '-' }}</td>
+              {% endif %}
+              {% if showAccountsCol %}
+                <td>
+                  {% if row.remainingLeaveDays is not null %}
+                    <div class="pdf-work-line">U: {{ row.remainingLeaveDays|number_format(2, ',', '.') }}</div>
+                  {% endif %}
+                  {% if report.showAzvInSchedule and row.remainingAzvDays is not null %}
+                    <div class="pdf-work-line">AZV: {{ row.remainingAzvDays|number_format(2, ',', '.') }}</div>
+                  {% endif %}
+                  {% if report.showRtInSchedule and row.remainingRegenerationDays is not null %}
+                    <div class="pdf-work-line">RT: {{ row.remainingRegenerationDays|number_format(2, ',', '.') }}</div>
+                  {% endif %}
+                </td>
+              {% endif %}
+              {% if showCountersCol %}
+                <td>
+                  {% if row.counterK is not null %}
+                    {% if report.showBuInSchedule %}
+                      <div class="pdf-work-line">BU: {{ row.counterBu ?? 0 }}</div>
+                    {% endif %}
+                    <div class="pdf-work-line">K: {{ row.counterK }} | KK: {{ row.counterKk ?? 0 }}</div>
+                    <div class="pdf-work-line">KA: {{ row.counterKa ?? 0 }} | KO: {{ row.counterKo ?? 0 }}</div>
+                  {% else %}
+                    -
+                  {% endif %}
+                </td>
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endfor %}
+
+  <div class="pdf-legend">
+    Detailgrad: Stufe {{ report.detailLevel }}
+    | Stand: {{ report.source == 'published' ? 'Freigegebener Stand' : 'Aktueller Planungsstand' }}
+    {% if not report.hasSensitiveAccess %}
+      | Sensible Abwesenheiten ausserhalb des eigenen Bereichs werden neutralisiert.
+    {% endif %}
+  </div>
+{% endif %}

@@ -1,0 +1,70 @@
+<table class="pdf-header-table">
+  <tr>
+    <td>
+      <h1 class="pdf-title">Dienstplan (Aushang) - KW {{ '%02d'|format(report.weekNumber) }} / {{ report.year }}</h1>
+      <div class="pdf-subtitle">
+        {{ report.facilityName }} ({{ report.weekRangeLabel }})
+        {% if report.activeAreaName != 'Alle Bereiche' %}
+          | Bereich: {{ report.activeAreaName }}
+        {% endif %}
+      </div>
+    </td>
+    <td class="pdf-header-right">
+      {% if report.publicationStatus.value == 'draft' %}
+        <div><span class="pdf-badge pdf-badge-warning">ENTWURF - NOCH NICHT FREIGEGEBEN</span></div>
+      {% elseif report.publicationStatus.value == 'modified_after_publish' %}
+        <div><span class="pdf-badge pdf-badge-warning">GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN</span></div>
+      {% elseif report.publicationStatus.value == 'published' %}
+        <div>
+          <span class="pdf-badge pdf-badge-success">
+            FREIGEGEBEN{% if report.publishedAtFormatted %} ({{ report.publishedAtFormatted }}){% endif %}
+          </span>
+        </div>
+      {% endif %}
+      <div>Stand: {{ generatedAt }}</div>
+    </td>
+  </tr>
+</table>
+
+{% if not report.hasAnyRows %}
+  <p class="pdf-muted">Fuer die aktuelle Auswahl liegen keine Dienste vor.</p>
+{% else %}
+  {% for group in report.areaGroups %}
+    <div class="pdf-area-group">
+      <h2 class="pdf-section-title pdf-weekly-simple-heading">{{ group.areaName }}</h2>
+      <table class="pdf-data-table pdf-table-weekly-simple">
+        <thead>
+          <tr>
+            <th class="col-wk-simple-name">Name</th>
+            {% for day in report.weekdays %}
+              <th class="col-wk-simple-day">{{ day.shortLabel }} {{ day.dateLabel }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in group.rows %}
+            <tr>
+              <th>{{ row.displayName }}</th>
+              {% for day in report.weekdays %}
+                {% set cell = row.days[day.dayOfWeek].simpleCell %}
+                <td>
+                  {% if cell is not null and cell.hasShifts %}
+                    {% for line in cell.shiftLines %}
+                      <div class="pdf-weekly-time">{{ line }}</div>
+                    {% endfor %}
+                  {% elseif cell is not null and cell.isAbsent %}
+                    <span class="pdf-weekly-absent">Abwesend</span>
+                  {% elseif cell is not null and cell.isFlextime %}
+                    <span class="pdf-weekly-absent">Gleitzeit</span>
+                  {% else %}
+                    <span class="pdf-weekly-empty">-</span>
+                  {% endif %}
+                </td>
+              {% endfor %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endfor %}
+{% endif %}

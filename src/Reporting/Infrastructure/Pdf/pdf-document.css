@@ -530,3 +530,85 @@ p {
 .timesheet-density-tight .pdf-signature-table td {
   padding-top: 9pt;
 }
+
+.pdf-table-weekly {
+  font-size: 6.5pt;
+  line-height: 1.22;
+}
+
+.pdf-table-weekly th,
+.pdf-table-weekly td {
+  padding: 2pt 2.4pt;
+}
+
+.col-wk-name {
+  width: 14%;
+}
+
+.col-wk-day {
+  width: 11%;
+}
+
+.col-wk-metric {
+  width: 6.5%;
+}
+
+.col-wk-hours {
+  width: 8.5%;
+}
+
+.col-wk-accounts {
+  width: 8%;
+}
+
+.col-wk-counters {
+  width: 8.5%;
+}
+
+.pdf-weekly-simple-heading {
+  font-size: 8.5pt;
+  margin: 6pt 0 2.5pt 0;
+  padding: 2pt 4pt;
+  background-color: #f1f5f9;
+  border-left: 2pt solid #334155;
+  color: #0f172a;
+}
+
+.pdf-table-weekly-simple {
+  font-size: 7.5pt;
+  line-height: 1.28;
+}
+
+.pdf-table-weekly-simple th,
+.pdf-table-weekly-simple td {
+  border: 0.6pt solid #94a3b8;
+  padding: 3pt 4pt;
+}
+
+.pdf-table-weekly-simple thead th {
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+.col-wk-simple-name {
+  width: 20%;
+}
+
+.col-wk-simple-day {
+  width: 16%;
+}
+
+.pdf-weekly-time {
+  font-weight: bold;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.pdf-weekly-absent {
+  color: #475569;
+  font-style: italic;
+}
+
+.pdf-weekly-empty {
+  color: #94a3b8;
+}

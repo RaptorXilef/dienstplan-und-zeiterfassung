@@ -118,6 +118,35 @@ final readonly class ReportingAccessPolicy
         );
     }
 
+    public function canExportWeeklySchedulePdf(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        return in_array(
+            $actor->highestRole(),
+            [UserRole::Planer, UserRole::Leitung, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
+            true,
+        );
+    }
+
+    public function maxWeeklySchedulePdfDetailLevel(AuthenticatedActorInterface $actor): int
+    {
+        if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {
+            return 6;
+        }
+
+        if ($actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {
+            return 3;
+        }
+
+        return 1;
+    }
+
     public function canEditTimesheetRemarks(
         AuthenticatedActorInterface $actor,
         FacilityId $facilityId,

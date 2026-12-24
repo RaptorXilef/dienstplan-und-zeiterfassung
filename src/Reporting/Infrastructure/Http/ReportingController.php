@@ -38,6 +38,8 @@ use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\Reporting\Application\WeeklySchedulePdf\BuildWeeklySchedulePdfHandler;
+use App\Reporting\Application\WeeklySchedulePdf\BuildWeeklySchedulePdfQuery;
 use App\Reporting\Application\YearRollover\ExecuteYearRolloverCommand;
 use App\Reporting\Application\YearRollover\ExecuteYearRolloverHandler;
 use App\Reporting\Application\YearRollover\PreviewYearRolloverHandler;
@@ -78,6 +80,7 @@ final class ReportingController extends AbstractController
         private readonly ExecuteYearRolloverHandler $executeRolloverHandler,
         private readonly BuildPersonalCalendarYearHandler $calendarYearHandler,
         private readonly BuildPersonalCalendarMonthHandler $calendarMonthHandler,
+        private readonly BuildWeeklySchedulePdfHandler $weeklySchedulePdfHandler,
         private readonly PdfDocumentRendererInterface $pdfRenderer,
         private readonly ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private readonly ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
@@ -805,6 +808,95 @@ final class ReportingController extends AbstractController
         return $this->createPdfDownloadResponse(
             $pdfBinary,
             sprintf('bereichsplan-%04d-kw%02d', $view->year, $view->weekNumber),
+        );
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/weekly-schedule/{year}/{week}/pdf',
+        name: 'app_reporting_weekly_schedule_pdf',
+        requirements: ['year' => '\d{4}', 'week' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function weeklySchedulePdf(string $facilityId, int $year, int $week, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        $subject = FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId);
+        $this->denyAccessUnlessGranted(Permission::ScheduleViewPublic->value, $subject);
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if (!$this->accessPolicy->canExportWeeklySchedulePdf($actor, $parsedFacilityId, $facility?->carrierId)) {
+            throw $this->createAccessDeniedException('Der Wochenplan-PDF-Export ist nur fuer Planung, Leitung, Traeger und Administration verfuegbar.');
+        }
+
+        $rawMode = strtolower(trim($request->query->getString('mode', BuildWeeklySchedulePdfQuery::MODE_NORMAL)));
+        $mode = $rawMode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE
+            ? BuildWeeklySchedulePdfQuery::MODE_SIMPLE
+            : BuildWeeklySchedulePdfQuery::MODE_NORMAL;
+
+        $rawSource = strtolower(trim($request->query->getString('source', BuildWeeklySchedulePdfQuery::SOURCE_DRAFT)));
+        $source = $rawSource === BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
+            ? BuildWeeklySchedulePdfQuery::SOURCE_PUBLISHED
+            : BuildWeeklySchedulePdfQuery::SOURCE_DRAFT;
+
+        $rawArea = trim($request->query->getString('area'));
+        $selectedAreaId = $rawArea !== '' ? $this->parseAreaId($rawArea) : null;
+
+        $rawDetail = trim($request->query->getString('detail'));
+        $requestedDetailLevel = ($rawDetail !== '' && ctype_digit($rawDetail)) ? (int) $rawDetail : null;
+
+        $showWeekend = $request->query->getBoolean('weekend', false);
+        $useShortNames = $request->query->getBoolean('compact', false);
+
+        try {
+            $view = $this->weeklySchedulePdfHandler->handle(new BuildWeeklySchedulePdfQuery(
+                facilityId: $parsedFacilityId,
+                year: $year,
+                weekNumber: $week,
+                actor: $actor,
+                mode: $mode,
+                source: $source,
+                selectedAreaId: $selectedAreaId,
+                requestedDetailLevel: $requestedDetailLevel,
+                showWeekend: $showWeekend,
+                useShortNames: $useShortNames,
+            ));
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (ReportingFacilityNotFoundException|\InvalidArgumentException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        if (!$view->workspaceLoaded) {
+            throw new NotFoundHttpException('Fuer das gewaehlte Jahr liegt kein Arbeitsbereich vor.');
+        }
+
+        $isSimple = $view->isSimpleMode();
+        $template = $isSimple
+            ? 'reporting/pdf/weekly_schedule_simple.html.twig'
+            : 'reporting/pdf/weekly_schedule_normal.html.twig';
+        $documentTitle = $isSimple
+            ? sprintf('Dienstplan (Aushang) KW %02d/%04d - %s', $view->weekNumber, $view->year, $view->facilityName)
+            : sprintf('Wochenplan KW %02d/%04d - %s', $view->weekNumber, $view->year, $view->facilityName);
+
+        $pdfBinary = $this->pdfRenderer->renderTemplate(
+            template: $template,
+            context: [
+                'report' => $view,
+                'generatedAt' => $this->formatGeneratedAt(),
+            ],
+            documentTitle: $documentTitle,
+            orientation: PdfPaperOrientation::Landscape,
+        );
+
+        return $this->createPdfDownloadResponse(
+            $pdfBinary,
+            sprintf(
+                'dienstplan-kw%02d-%04d-%s',
+                $view->weekNumber,
+                $view->year,
+                $isSimple ? 'aushang' : 'normal',
+            ),
         );
     }
 
