@@ -33,6 +33,7 @@ import { initAppShell } from './ui/app-shell.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
 import { initStaffWizard } from './ui/staff-wizard.ts';
+import { initThemeSwitcher } from './ui/theme-switcher.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
 
 function initDialogs(): void {
@@ -80,6 +81,7 @@ function initWorkspace(): void {
   root.dataset.appReady = 'true';
   initDialogs();
   initAppShell();
+  initThemeSwitcher();
   initInfoPopovers();
   initSectionTabs();
   initCutoffControls();

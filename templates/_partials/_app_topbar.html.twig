@@ -178,6 +178,15 @@
                     {% endif %}
                 </a>
                 <div class="app-popover-divider" role="separator"></div>
+                {{ include('_partials/_theme_switcher.html.twig', {
+                  activeTheme: active_theme(),
+                  saveUrl: path('identity_security_theme_save'),
+                  csrfToken: csrf_token('identity_security_theme_save'),
+                  variant: 'popover',
+                  showLabel: true,
+                  label: 'Erscheinungsbild',
+                }, with_context: false) }}
+                <div class="app-popover-divider" role="separator"></div>
                 <form method="post" action="{{ path('app_logout') }}" data-idle-logout-form>
                     <input type="hidden" name="_csrf_token" value="{{ csrf_token('logout') }}">
                     <button type="submit" class="app-popover-action app-popover-action--danger">

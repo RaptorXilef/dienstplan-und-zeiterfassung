@@ -18,6 +18,7 @@ use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\StartPagePreference;
+use App\SharedKernel\Domain\ThemePreference;
 use App\SharedKernel\Domain\UserId;
 use App\SharedKernel\Domain\WorkLocation;
 use Doctrine\DBAL\Types\Types;
@@ -138,6 +139,9 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     #[ORM\Column(name: 'preferred_start_page', type: Types::STRING, length: 64, nullable: true)]
     private ?string $preferredStartPage = null;
+
+    #[ORM\Column(name: 'theme_preference', type: Types::STRING, length: 16, options: ['default' => 'system'])]
+    private string $themePreference = ThemePreference::System->value;
 
     #[ORM\Column(name: 'preferred_work_location', type: Types::STRING, length: 16, nullable: true)]
     private ?string $preferredWorkLocation = null;
@@ -875,6 +879,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->setAvatarFilename(null);
         $this->mailPreferencesJson = null;
         $this->preferredStartPage = null;
+        $this->themePreference = ThemePreference::System->value;
         $this->preferredWorkLocation = null;
         $this->kioskAllowRemoteToggle = false;
         $this->idleTimeoutSeconds = null;
@@ -884,6 +889,16 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function getPreferredStartPage(): StartPagePreference
     {
         return StartPagePreference::fromNullableString($this->preferredStartPage);
+    }
+
+    public function getThemePreference(): ThemePreference
+    {
+        return ThemePreference::fromNullableString($this->themePreference);
+    }
+
+    public function setThemePreference(ThemePreference $preference): void
+    {
+        $this->themePreference = $preference->value;
     }
 
     public function getIdleTimeoutSeconds(): ?int

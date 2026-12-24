@@ -28,6 +28,8 @@
     --surface-sidebar-active: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-sidebar));
     --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 6%, var(--surface-sidebar));
     --focus-ring: color-mix(in srgb, var(--accent-primary) 38%, transparent);
+    --backdrop-scrim: color-mix(in srgb, #0f172a 45%, transparent);
+    --qr-quiet-zone: #ffffff;
 
     /* ~5% Sparing Signal & Status Colors (WCAG AA Contrast >= 4.5:1) */
     --status-success: #2f7a5a;
@@ -137,72 +139,163 @@
     --color-warning-border: var(--status-warning-border);
   }
 
-  /* Dark-Mode-Ready Semantic Architecture (no UI toggle in Phase 15) */
-  [data-theme="dark"] {
-    color-scheme: dark;
+  /* Variant A Dark Mode (strictly scoped to @media screen so @media print always falls back to light tokens) */
+  @media screen {
+    :root[data-theme="light"] {
+      color-scheme: light;
+    }
 
-    --surface-canvas: #0f141b;
-    --surface-card: #161d26;
-    --surface-elevated: #1c2530;
-    --surface-subtle: #1a222d;
-    --surface-sidebar: #131a23;
-    --border-subtle: #263241;
-    --border-strong: #374659;
-    --text-primary: #e6edf5;
-    --text-secondary: #cbd5e1;
-    --text-muted: #94a3b8;
-    --text-on-accent: #ffffff;
+    :root[data-theme="system"] {
+      color-scheme: light dark;
+    }
 
-    --accent-primary: #6498c8;
-    --accent-primary-hover: color-mix(in srgb, var(--accent-primary) 86%, #ffffff);
-    --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 18%, var(--surface-card));
-    --accent-action: #4ba37d;
-    --accent-action-hover: color-mix(in srgb, var(--accent-action) 86%, #ffffff);
-    --accent-action-soft: color-mix(in srgb, var(--accent-action) 18%, var(--surface-card));
-    --surface-sidebar-active: color-mix(in srgb, var(--accent-primary) 20%, var(--surface-sidebar));
-    --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-sidebar));
-    --focus-ring: color-mix(in srgb, var(--accent-primary) 52%, transparent);
+    :root[data-theme="dark"] {
+      color-scheme: dark;
 
-    --status-success: #4ba37d;
-    --status-success-text: #86d3b1;
-    --status-success-bg: color-mix(in srgb, var(--status-success) 18%, var(--surface-card));
-    --status-success-border: color-mix(in srgb, var(--status-success) 42%, var(--surface-card));
+      --surface-canvas: #0f141b;
+      --surface-card: #161d26;
+      --surface-elevated: #1c2530;
+      --surface-subtle: #1a222d;
+      --surface-sidebar: #131a23;
+      --border-subtle: #2b3849;
+      --border-strong: #5a728e;
+      --text-primary: #e6edf5;
+      --text-secondary: #cbd5e1;
+      --text-muted: #9aa9bc;
+      --text-on-accent: #0b1118;
 
-    --status-info: #6498c8;
-    --status-info-text: #9ec5e8;
-    --status-info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-card));
-    --status-info-border: color-mix(in srgb, var(--status-info) 42%, var(--surface-card));
+      --accent-primary: #74a8d8;
+      --accent-primary-hover: color-mix(in srgb, var(--accent-primary) 86%, #ffffff);
+      --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 16%, var(--surface-card));
+      --accent-action: #59b38c;
+      --accent-action-hover: color-mix(in srgb, var(--accent-action) 86%, #ffffff);
+      --accent-action-soft: color-mix(in srgb, var(--accent-action) 18%, var(--surface-card));
+      --surface-sidebar-active: color-mix(in srgb, var(--accent-primary) 18%, var(--surface-sidebar));
+      --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-sidebar));
+      --focus-ring: color-mix(in srgb, var(--accent-primary) 55%, transparent);
+      --backdrop-scrim: color-mix(in srgb, #000000 62%, transparent);
 
-    --status-warning: #e08e4b;
-    --status-warning-text: #f3ba88;
-    --status-warning-bg: color-mix(in srgb, var(--status-warning) 18%, var(--surface-card));
-    --status-warning-border: color-mix(in srgb, var(--status-warning) 44%, var(--surface-card));
+      --status-success: #59b38c;
+      --status-success-text: #92dbbb;
+      --status-success-bg: color-mix(in srgb, var(--status-success) 18%, var(--surface-card));
+      --status-success-border: color-mix(in srgb, var(--status-success) 42%, var(--surface-card));
 
-    --status-danger: #df6670;
-    --status-danger-text: #f4a4ab;
-    --status-danger-bg: color-mix(in srgb, var(--status-danger) 18%, var(--surface-card));
-    --status-danger-border: color-mix(in srgb, var(--status-danger) 44%, var(--surface-card));
+      --status-info: #74a8d8;
+      --status-info-text: #a9cef0;
+      --status-info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-card));
+      --status-info-border: color-mix(in srgb, var(--status-info) 42%, var(--surface-card));
 
-    --status-auto: #6498c8;
-    --status-auto-text: #9ec5e8;
-    --status-auto-bg: color-mix(in srgb, var(--status-auto) 18%, var(--surface-card));
-    --status-auto-border: color-mix(in srgb, var(--status-auto) 42%, var(--surface-card));
+      --status-warning: #e69a5a;
+      --status-warning-text: #f5c498;
+      --status-warning-bg: color-mix(in srgb, var(--status-warning) 18%, var(--surface-card));
+      --status-warning-border: color-mix(in srgb, var(--status-warning) 44%, var(--surface-card));
 
-    --status-special: #968fd4;
-    --status-special-text: #c2bdeb;
-    --status-special-bg: color-mix(in srgb, var(--status-special) 18%, var(--surface-card));
-    --status-special-border: color-mix(in srgb, var(--status-special) 42%, var(--surface-card));
+      --status-danger: #e5737d;
+      --status-danger-text: #f7b0b6;
+      --status-danger-bg: color-mix(in srgb, var(--status-danger) 18%, var(--surface-card));
+      --status-danger-border: color-mix(in srgb, var(--status-danger) 44%, var(--surface-card));
 
-    --status-modified: #e08e4b;
-    --status-modified-text: #f3ba88;
-    --status-modified-bg: color-mix(in srgb, var(--status-modified) 18%, var(--surface-card));
-    --status-modified-border: color-mix(in srgb, var(--status-modified) 44%, var(--surface-card));
+      --status-auto: #74a8d8;
+      --status-auto-text: #a9cef0;
+      --status-auto-bg: color-mix(in srgb, var(--status-auto) 18%, var(--surface-card));
+      --status-auto-border: color-mix(in srgb, var(--status-auto) 42%, var(--surface-card));
 
-    --status-neutral: #94a3b8;
-    --shadow-xs: 0 1px 2px color-mix(in srgb, #000000 28%, transparent);
-    --shadow-sm: 0 2px 6px color-mix(in srgb, #000000 34%, transparent);
-    --shadow-md: 0 8px 24px color-mix(in srgb, #000000 44%, transparent);
-    --shadow-lg: 0 16px 40px color-mix(in srgb, #000000 56%, transparent);
+      --status-special: #a099db;
+      --status-special-text: #ccc7f0;
+      --status-special-bg: color-mix(in srgb, var(--status-special) 18%, var(--surface-card));
+      --status-special-border: color-mix(in srgb, var(--status-special) 42%, var(--surface-card));
+
+      --status-modified: #e69a5a;
+      --status-modified-text: #f5c498;
+      --status-modified-bg: color-mix(in srgb, var(--status-modified) 18%, var(--surface-card));
+      --status-modified-border: color-mix(in srgb, var(--status-modified) 44%, var(--surface-card));
+
+      --status-neutral: #9aa9bc;
+      --color-danger-hover: color-mix(in srgb, var(--status-danger) 86%, #ffffff);
+      --shadow-xs: 0 1px 2px color-mix(in srgb, #000000 28%, transparent);
+      --shadow-sm: 0 2px 6px color-mix(in srgb, #000000 34%, transparent);
+      --shadow-md: 0 8px 24px color-mix(in srgb, #000000 44%, transparent);
+      --shadow-lg: 0 16px 40px color-mix(in srgb, #000000 56%, transparent);
+    }
+  }
+
+  @media screen and (prefers-color-scheme: dark) {
+    :root[data-theme="system"] {
+      color-scheme: dark;
+
+      --surface-canvas: #0f141b;
+      --surface-card: #161d26;
+      --surface-elevated: #1c2530;
+      --surface-subtle: #1a222d;
+      --surface-sidebar: #131a23;
+      --border-subtle: #2b3849;
+      --border-strong: #5a728e;
+      --text-primary: #e6edf5;
+      --text-secondary: #cbd5e1;
+      --text-muted: #9aa9bc;
+      --text-on-accent: #0b1118;
+
+      --accent-primary: #74a8d8;
+      --accent-primary-hover: color-mix(in srgb, var(--accent-primary) 86%, #ffffff);
+      --accent-primary-soft: color-mix(in srgb, var(--accent-primary) 16%, var(--surface-card));
+      --accent-action: #59b38c;
+      --accent-action-hover: color-mix(in srgb, var(--accent-action) 86%, #ffffff);
+      --accent-action-soft: color-mix(in srgb, var(--accent-action) 18%, var(--surface-card));
+      --surface-sidebar-active: color-mix(in srgb, var(--accent-primary) 18%, var(--surface-sidebar));
+      --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-sidebar));
+      --focus-ring: color-mix(in srgb, var(--accent-primary) 55%, transparent);
+      --backdrop-scrim: color-mix(in srgb, #000000 62%, transparent);
+
+      --status-success: #59b38c;
+      --status-success-text: #92dbbb;
+      --status-success-bg: color-mix(in srgb, var(--status-success) 18%, var(--surface-card));
+      --status-success-border: color-mix(in srgb, var(--status-success) 42%, var(--surface-card));
+
+      --status-info: #74a8d8;
+      --status-info-text: #a9cef0;
+      --status-info-bg: color-mix(in srgb, var(--status-info) 18%, var(--surface-card));
+      --status-info-border: color-mix(in srgb, var(--status-info) 42%, var(--surface-card));
+
+      --status-warning: #e69a5a;
+      --status-warning-text: #f5c498;
+      --status-warning-bg: color-mix(in srgb, var(--status-warning) 18%, var(--surface-card));
+      --status-warning-border: color-mix(in srgb, var(--status-warning) 44%, var(--surface-card));
+
+      --status-danger: #e5737d;
+      --status-danger-text: #f7b0b6;
+      --status-danger-bg: color-mix(in srgb, var(--status-danger) 18%, var(--surface-card));
+      --status-danger-border: color-mix(in srgb, var(--status-danger) 44%, var(--surface-card));
+
+      --status-auto: #74a8d8;
+      --status-auto-text: #a9cef0;
+      --status-auto-bg: color-mix(in srgb, var(--status-auto) 18%, var(--surface-card));
+      --status-auto-border: color-mix(in srgb, var(--status-auto) 42%, var(--surface-card));
+
+      --status-special: #a099db;
+      --status-special-text: #ccc7f0;
+      --status-special-bg: color-mix(in srgb, var(--status-special) 18%, var(--surface-card));
+      --status-special-border: color-mix(in srgb, var(--status-special) 42%, var(--surface-card));
+
+      --status-modified: #e69a5a;
+      --status-modified-text: #f5c498;
+      --status-modified-bg: color-mix(in srgb, var(--status-modified) 18%, var(--surface-card));
+      --status-modified-border: color-mix(in srgb, var(--status-modified) 44%, var(--surface-card));
+
+      --status-neutral: #9aa9bc;
+      --color-danger-hover: color-mix(in srgb, var(--status-danger) 86%, #ffffff);
+      --shadow-xs: 0 1px 2px color-mix(in srgb, #000000 28%, transparent);
+      --shadow-sm: 0 2px 6px color-mix(in srgb, #000000 34%, transparent);
+      --shadow-md: 0 8px 24px color-mix(in srgb, #000000 44%, transparent);
+      --shadow-lg: 0 16px 40px color-mix(in srgb, #000000 56%, transparent);
+    }
+  }
+
+  /* Guaranteed Light Print regardless of active screen theme */
+  @media print {
+    :root[data-theme="dark"],
+    :root[data-theme="system"] {
+      color-scheme: light;
+    }
   }
 
   .tabular-nums {

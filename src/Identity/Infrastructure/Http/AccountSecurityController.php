@@ -37,12 +37,14 @@ use App\Identity\Infrastructure\Security\WebAuthnPasskeyService;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\StartPagePreference;
+use App\SharedKernel\Domain\ThemePreference;
 use App\SharedKernel\Domain\WorkLocation;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -147,6 +149,8 @@ final class AccountSecurityController extends AbstractController
             'availableStartPages' => $this->startPageResolver->availablePreferencesFor($user),
             'defaultStartPage' => $this->startPageResolver->resolveDefault($user)->resolvedPreference,
             'effectiveStartPage' => $this->startPageResolver->resolve($user)->resolvedPreference,
+            'themePreference' => $user->getThemePreference(),
+            'themeOptions' => ThemePreference::cases(),
             'workLocationFacilityId' => $workLocationContext['facilityId'],
             'workLocationTimeTrackingEnabled' => $workLocationContext['timeTrackingEnabled'],
             'hasLinkedStaffForWorkLocation' => $workLocationContext['hasLinkedStaff'],
@@ -683,6 +687,91 @@ final class AccountSecurityController extends AbstractController
         return $this->redirectToRoute('identity_security_index');
     }
 
+    #[Route('/account/security/theme', name: 'identity_security_theme_save', methods: ['POST'])]
+    public function updateTheme(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $wantsJson = $this->wantsJsonResponse($request);
+
+        $csrfToken = $request->request->getString('_token');
+        if ($csrfToken === '') {
+            $csrfToken = (string) $request->headers->get('X-CSRF-Token', '');
+        }
+
+        if ($csrfToken === '' || !$this->isCsrfTokenValid('identity_security_theme_save', $csrfToken)) {
+            if ($wantsJson) {
+                return new JsonResponse(
+                    ['error' => 'Ungueltiges CSRF-Token.'],
+                    Response::HTTP_FORBIDDEN,
+                    ['Cache-Control' => 'no-store, private'],
+                );
+            }
+
+            throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
+        }
+
+        $rawTheme = null;
+        if ($request->getContentTypeFormat() === 'json') {
+            $payload = $this->decodeJsonBody($request);
+            if (is_string($payload['theme'] ?? null)) {
+                $rawTheme = $payload['theme'];
+            }
+        } else {
+            $rawTheme = $request->request->getString('theme');
+        }
+
+        $preference = ThemePreference::tryFromInput($rawTheme);
+        if ($preference === null) {
+            if ($wantsJson) {
+                return new JsonResponse(
+                    ['error' => 'Ungueltiger Design-Modus. Erlaubt sind system, light oder dark.'],
+                    Response::HTTP_BAD_REQUEST,
+                    ['Cache-Control' => 'no-store, private'],
+                );
+            }
+
+            throw new BadRequestHttpException('Ungueltiger Design-Modus.');
+        }
+
+        $user->setThemePreference($preference);
+        $this->userRepository->save($user);
+
+        $token = $this->tokenStorage->getToken();
+        if ($token !== null) {
+            $token->setUser($user);
+            $this->tokenStorage->setToken($token);
+        }
+
+        $cookie = Cookie::create(ThemePreference::COOKIE_NAME)
+            ->withValue($preference->value)
+            ->withExpires($this->clock->now()->getTimestamp() + ThemePreference::COOKIE_MAX_AGE_SECONDS)
+            ->withPath('/')
+            ->withSecure($request->isSecure())
+            ->withHttpOnly(false)
+            ->withSameSite(Cookie::SAMESITE_LAX);
+
+        if ($wantsJson) {
+            $response = new JsonResponse(
+                [
+                    'theme' => $preference->value,
+                    'label' => $preference->label(),
+                    'settingsLabel' => $preference->settingsLabel(),
+                ],
+                Response::HTTP_OK,
+                ['Cache-Control' => 'no-store, private'],
+            );
+            $response->headers->setCookie($cookie);
+
+            return $response;
+        }
+
+        $this->addFlash('success', sprintf('Ihr Erscheinungsbild wurde auf "%s" gespeichert.', $preference->settingsLabel()));
+        $response = $this->redirectToRoute('identity_security_index');
+        $response->headers->setCookie($cookie);
+
+        return $response;
+    }
+
     #[Route('/account/security/work-location-preferences', name: 'identity_security_work_location_preferences', methods: ['POST'])]
     public function updateWorkLocationPreferences(Request $request): Response
     {
@@ -910,6 +999,16 @@ final class AccountSecurityController extends AbstractController
         if ($token === '' || !$this->csrfTokenManager->isTokenValid(new CsrfToken($tokenId, $token))) {
             throw new BadRequestHttpException('Ungueltiges CSRF-Token.');
         }
+    }
+
+    private function wantsJsonResponse(Request $request): bool
+    {
+        $accept = strtolower((string) $request->headers->get('Accept', ''));
+        $requestedWith = strtolower((string) $request->headers->get('X-Requested-With', ''));
+
+        return str_contains($accept, 'application/json')
+            || $requestedWith === 'xmlhttprequest'
+            || $request->getContentTypeFormat() === 'json';
     }
 
     /**

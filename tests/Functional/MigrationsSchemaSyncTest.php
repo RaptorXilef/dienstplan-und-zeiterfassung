@@ -148,6 +148,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($userColumns['idle_timeout_seconds']->getNotnull());
         self::assertArrayHasKey('idle_warning_seconds', $userColumns);
         self::assertFalse($userColumns['idle_warning_seconds']->getNotnull());
+        self::assertArrayHasKey('theme_preference', $userColumns);
+        self::assertTrue($userColumns['theme_preference']->getNotnull());
 
         $securitySettingsColumns = $schemaManager->listTableColumns('system_security_settings');
         foreach ([

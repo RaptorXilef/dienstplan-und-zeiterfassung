@@ -1399,8 +1399,18 @@
     background-color: var(--note-tint, var(--status-warning-bg));
   }
 
-  [data-theme="dark"] :is(.schedule-note-input, .schedule-readonly-note, .schedule-legend-chip)[data-note-color] {
-    background-color: color-mix(in srgb, var(--note-tint) 22%, var(--surface-card));
+  @media screen {
+    :root[data-theme="dark"]
+      :is(.schedule-note-input, .schedule-readonly-note, .schedule-legend-chip)[data-note-color] {
+      background-color: color-mix(in srgb, var(--note-tint) 22%, var(--surface-card));
+    }
+  }
+
+  @media screen and (prefers-color-scheme: dark) {
+    :root[data-theme="system"]
+      :is(.schedule-note-input, .schedule-readonly-note, .schedule-legend-chip)[data-note-color] {
+      background-color: color-mix(in srgb, var(--note-tint) 22%, var(--surface-card));
+    }
   }
 
   .schedule-coverage-panel {
@@ -2409,10 +2419,20 @@
     white-space: nowrap;
   }
 
-  [data-theme="dark"] .schedule-code-badge {
-    color: color-mix(in srgb, var(--code-fg, var(--text-primary)) 72%, var(--text-on-accent));
-    background-color: color-mix(in srgb, var(--code-bg, var(--surface-subtle)) 28%, var(--surface-card));
-    border-color: color-mix(in srgb, var(--code-fg, var(--border-strong)) 45%, transparent);
+  @media screen {
+    :root[data-theme="dark"] .schedule-code-badge {
+      color: color-mix(in srgb, var(--code-fg, var(--text-primary)) 72%, var(--text-primary));
+      background-color: color-mix(in srgb, var(--code-bg, var(--surface-subtle)) 28%, var(--surface-card));
+      border-color: color-mix(in srgb, var(--code-fg, var(--border-strong)) 45%, transparent);
+    }
+  }
+
+  @media screen and (prefers-color-scheme: dark) {
+    :root[data-theme="system"] .schedule-code-badge {
+      color: color-mix(in srgb, var(--code-fg, var(--text-primary)) 72%, var(--text-primary));
+      background-color: color-mix(in srgb, var(--code-bg, var(--surface-subtle)) 28%, var(--surface-card));
+      border-color: color-mix(in srgb, var(--code-fg, var(--border-strong)) 45%, transparent);
+    }
   }
 
   .schedule-used-codes-card {

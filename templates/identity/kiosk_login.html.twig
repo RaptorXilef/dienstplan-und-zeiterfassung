@@ -69,6 +69,14 @@
                         </a>
                     </div>
                 {% endif %}
+                {{ include('_partials/_theme_switcher.html.twig', {
+                  activeTheme: active_theme(),
+                  saveUrl: null,
+                  csrfToken: null,
+                  variant: 'kiosk',
+                  showLabel: false,
+                  label: 'Erscheinungsbild',
+                }, with_context: false) }}
             </div>
         </header>
 

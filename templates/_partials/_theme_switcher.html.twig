@@ -1,0 +1,37 @@
+{# Reusable CSP-safe 3-way theme switcher (System | Hell | Dunkel).
+   Expected variables: activeTheme (string), saveUrl (?string), csrfToken (?string),
+   variant (?string), showLabel (?bool), label (?string) #}
+{% set currentTheme = activeTheme is defined and activeTheme ? activeTheme : 'system' %}
+{% set variantClass = variant is defined and variant ? ' theme-switcher--' ~ variant : '' %}
+{% set shouldShowLabel = showLabel is defined ? showLabel : true %}
+{% set switcherLabel = label is defined and label ? label : 'Erscheinungsbild' %}
+{% set options = [
+  {value: 'system', label: 'System', icon: 'monitor', title: 'System (geraeteabhaengig)'},
+  {value: 'light', label: 'Hell', icon: 'sun', title: 'Helles Design'},
+  {value: 'dark', label: 'Dunkel', icon: 'moon', title: 'Dunkles Design'},
+] %}
+<div
+  class="theme-switcher no-print{{ variantClass }}"
+  data-theme-switcher
+  {% if saveUrl is defined and saveUrl %}data-theme-save-url="{{ saveUrl }}"{% endif %}
+  {% if csrfToken is defined and csrfToken %}data-theme-csrf-token="{{ csrfToken }}"{% endif %}
+>
+  {% if shouldShowLabel %}
+    <span class="theme-switcher-label">{{ switcherLabel }}</span>
+  {% endif %}
+  <div class="theme-switcher-group" role="group" aria-label="{{ switcherLabel }}">
+    {% for option in options %}
+      <button
+        type="button"
+        class="theme-switcher-btn"
+        data-theme-option="{{ option.value }}"
+        aria-pressed="{{ currentTheme == option.value ? 'true' : 'false' }}"
+        title="{{ option.title }}"
+      >
+        {{ include('_partials/_nav_icon.html.twig', {icon: option.icon}, with_context: false) }}
+        <span class="theme-switcher-btn-text">{{ option.label }}</span>
+      </button>
+    {% endfor %}
+  </div>
+  <p class="theme-switcher-status" data-theme-status role="status" aria-live="polite" hidden></p>
+</div>

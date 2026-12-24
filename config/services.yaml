@@ -97,6 +97,7 @@ services:
     App\Contracts\Security\IdleTimeoutClockInterface: '@App\SharedKernel\Infrastructure\SystemIdleTimeoutClock'
     App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface: '@App\Identity\Infrastructure\Persistence\DoctrineSystemIdleTimeoutSettingsProvider'
     App\Contracts\Security\IdleTimeoutContextProviderInterface: '@App\Identity\Infrastructure\Security\SessionIdleTimeoutContextProvider'
+    App\Contracts\Security\ThemePreferenceProviderInterface: '@App\Identity\Infrastructure\Security\SecurityThemePreferenceProvider'
 
 when@test:
     parameters:

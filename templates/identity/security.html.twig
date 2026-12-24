@@ -936,6 +936,60 @@
                         </form>
                     </section>
 
+                    <section class="card" aria-labelledby="security-theme-title">
+                        <div class="card-header">
+                            <div>
+                                <h2 id="security-theme-title" class="label-with-tip">
+                                    <span>Erscheinungsbild / Design-Modus</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                      id: 'security-theme-tip',
+                                      label: 'Erscheinungsbild',
+                                      text: 'Kita-Beispiel: Waehlen Sie "System", damit sich die Oberflaeche automatisch an das helle Buero-Geraet oder ein abgedunkeltes Tablet im Ruheraum anpasst. Ausdrucke und PDF-Berichte bleiben fuer beste Lesbarkeit immer hell.',
+                                    }, with_context: false) }}
+                                </h2>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Bestimmt, ob die Oberflaeche fuer Ihr Konto dauerhaft hell, dauerhaft dunkel oder automatisch passend zur Geraeteeinstellung dargestellt wird.
+                                </p>
+                            </div>
+                            <div class="badge-group">
+                                <span class="badge badge-info" data-theme-active-badge>
+                                    Aktiv: {{ themePreference.settingsLabel }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <form method="post" action="{{ path('identity_security_theme_save') }}" class="form-stack">
+                            <input type="hidden" name="_token" value="{{ csrf_token('identity_security_theme_save') }}">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="security-theme-preference">Design-Modus</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Wird direkt in Ihrem Benutzerprofil und als Browser-Voreinstellung gespeichert. Druckansichten und PDF-Exporte erscheinen immer auf weissem Papier.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <select id="security-theme-preference" name="theme" data-theme-select>
+                                            {% for option in themeOptions %}
+                                                <option
+                                                    value="{{ option.value }}"
+                                                    {% if themePreference.value == option.value %}selected{% endif %}
+                                                >
+                                                    {{ option.settingsLabel }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">Erscheinungsbild speichern</button>
+                            </div>
+                        </form>
+                    </section>
+
                     {% if hasLinkedStaffForWorkLocation and workLocationTimeTrackingEnabled and workLocationFacilityId is not null %}
                         <section class="card" aria-labelledby="security-work-location-title">
                             <div class="card-header">

@@ -1015,7 +1015,7 @@
 
   .mfa-qr-image {
     display: block;
-    background-color: var(--surface-card);
+    background-color: var(--qr-quiet-zone);
     padding: 0.5rem;
     border-radius: var(--radius-md);
     border: 1px solid var(--border-subtle);
@@ -3669,7 +3669,7 @@
     box-shadow: var(--shadow-lg);
 
     &::backdrop {
-      background-color: color-mix(in srgb, var(--text-primary) 45%, transparent);
+      background-color: var(--backdrop-scrim);
     }
 
     & .btn-danger {

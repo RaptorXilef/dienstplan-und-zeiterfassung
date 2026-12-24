@@ -109,7 +109,22 @@ Die Anwendung nutzt eine **rollengetrennte App Shell** aus einer einklappbaren *
   - **Kompakter Icon-Rail-Modus (Desktop):** Auf dem Desktop laesst sich die Sidebar ueber den Schalter oben links jederzeit zwischen voller Breite (`256px`) und einem kompakten **Icon-Rail-Modus (`64px`)** umschalten; der Zustand wird im Browser gespeichert. Im eingeklappten Rail-Modus werden die Pfeil-Schalter und Unterlisten ausgeblendet, sodass alle Hauptbereiche uebersichtlich als Symbole sichtbar bleiben und der aktive Bereich klar hervorgehoben ist. Im mobilen Slide-Over-Drawer (`< 1024px`) stehen alle aufklappbaren Untermenues vollstaendig mit touch-freundlichen `>= 44px`-Zielen zur Verfuegung.
 - **Einrichtungs-Kontext & Switcher:** Links in der Topbar sehen Einzel-Einrichtungs-Rollen den Namen ihrer Einrichtung als ruhiges Kontext-Badge. Rollen mit Zugriff auf mehrere Einrichtungen (`Traeger`, `System-Admin`, `Superadmin`) erhalten dort einen interaktiven **Einrichtungs-Switcher** mit schneller Suchfunktion.
 - **Benachrichtigungs-Glocke:** Rechts in der Topbar zeigt das **Glocken-Symbol** mit Zaehler-Badge ungelesene Meldungen an. Ein Klick oeffnet deinen persoenlichen Posteingang unter `/notifications`.
-- **Profilmenue:** Ganz rechts in der Topbar oeffnet ein Klick auf dein Profilbild bzw. deine Initialen ein kompaktes Menue mit Direktlinks zu **"Konto & Sicherheit"** (`/account/security`), **"Benachrichtigungen"** (`/notifications`) sowie dem geschuetzten Button **"Abmelden"**.
+- **Profilmenue:** Ganz rechts in der Topbar oeffnet ein Klick auf dein Profilbild bzw. deine Initialen ein kompaktes Menue mit Direktlinks zu **"Konto & Sicherheit"** (`/account/security`), **"Benachrichtigungen"** (`/notifications`), dem kompakten **3-Wege-Umschalter fuer den Design-Modus ("Erscheinungsbild": `System` / `Hell` / `Dunkel`)** sowie dem geschuetzten Button **"Abmelden"**.
+
+### Erscheinungsbild / Design-Modus (`System`, `Hell`, `Dunkel`)
+
+Du kannst die Oberflaeche jederzeit mit einem Klick an deine Arbeitsumgebung anpassen (z. B. hell im Buero, dunkel auf einem Tablet im Ruheraum). Zur Wahl stehen drei Modi:
+
+- **`System` (Standard, "System (geraeteabhaengig)"):** Folgt automatisch der Hell-/Dunkel-Einstellung deines Betriebssystems oder Browsers.
+- **`Hell`:** Zeigt die Anwendung dauerhaft im ruhigen hellen Design an.
+- **`Dunkel`:** Zeigt die Anwendung dauerhaft im augenschonenden dunklen Design an.
+
+Der Umschalter steht an allen relevanten Einstiegspunkten bereit:
+
+- **Topbar-Profilmenue (eingeloggt):** Ein Klick auf **`System`**, **`Hell`** oder **`Dunkel`** unter **"Erscheinungsbild"** schaltet die Oberflaeche sofort ohne Neuladen um, aktualisiert das Browser-Cookie **`dp_theme`** (fuer flackerfreie Seitenaufrufe) und speichert deine Auswahl dauerhaft in deinem Benutzerkonto (`POST /account/security/theme`), sodass sie beim naechsten Login auf jedem Geraet wieder gilt.
+- **Konto & Sicherheit (`/account/security`):** Im Reiter **"Profil & Kiosk-PIN"** findest du den Abschnitt **"Erscheinungsbild / Design-Modus"** mit Auswahlfeld (`System (geraeteabhaengig)`, `Hell`, `Dunkel`), Status-Badge (`Aktiv: ...`), `(i)`-Kita-Beispiel und Button **"Erscheinungsbild speichern"**.
+- **Anmeldeseite (`/login`) & Kiosk (`/kiosk/{facilityId}`, `/kiosk/{facilityId}/punch`):** Auf der Anmeldeseite sowie auf den Kiosk-Ansichten steht derselbe 3-Wege-Umschalter bereit. Er wirkt dort bewusst **geraetelokal** ausschliesslich ueber das Cookie `dp_theme` (ohne Konto-Speicherung). Im Kiosk-PIN-Modus bleibt das Erscheinungsbild ebenfalls geraetelokal auf dem gemeinsamen Einrichtungsgeraet und uebernimmt nicht die persoenliche Datenbank-Einstellung einzelner Mitarbeitender.
+- **Garantierter Hell-Druck & PDF-Berichte:** Unabhaengig davon, ob du am Bildschirm `Dunkel` oder `System` (dunkel) nutzt, erscheinen Browser-Ausdrucke (`@media print`) und erzeugte PDF-Berichte fuer beste Lesbarkeit und sparsamen Toner-Verbrauch **immer hell auf weissem Papier**. Der TOTP-QR-Code unter `/account/security` behaelt auch im Dunkelmodus eine weisse Ruhezone, damit Smartphone-Apps ihn zuverlaessig scannen koennen.
 
 In deinem Posteingang (`/notifications`) laufen unter anderem folgende Ereignisse zusammen:
 
@@ -148,6 +163,8 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen ue
   - **Startseite nach dem Login (`POST /account/security/start-page`):**
     - Waehle hier aus (mit `(i)`-Kita-Beispiel fuer Leitungen vs. Team-Mitarbeitende), welche Seite unmittelbar nach deinem Login (oder beim Aufruf von `/`) geoeffnet wird - entweder **Rollen-Standard** oder eine der fuer dein Konto aktuell berechtigten Zielseiten (z. B. `Traeger-Verwaltung`, `Einrichtungen`, `Einrichtungs-Dashboard / Mein Tag`, `Wochenplan`, `Freigabe-Uebersicht`, `Stempeluhr`, `Antraege & Freie Zeitraeume`, `Mein Kalender (Jahr / Monat)` fuer verknuepfte Mitarbeiterkonten oder `Berichte & Zeiterfassung`).
     - Nicht berechtigte Ziele werden serverseitig gar nicht erst angeboten und bei manipulierten Anfragen abgewiesen. Aendern sich spaeter Rechte oder Einrichtungseinstellungen, greift beim naechsten Login automatisch wieder der Rollen-Standard (Zero-403-Garantie). Waehrend einer verpflichtenden MFA-Ersteinrichtung (`setupRequired = true`) bleibt diese Einstellung ausgeblendet.
+  - **Erscheinungsbild / Design-Modus (`POST /account/security/theme`):**
+    - Waehle hier fuer dein Konto dauerhaft **`System (geraeteabhaengig)`** (Standard), **`Hell`** oder **`Dunkel`** (inkl. `(i)`-Kita-Beispiel, `"Auswirkung:"`-Hinweis und Live-Badge `Aktiv: ...`). Beim Speichern wird die Einstellung sowohl in deinem Benutzerprofil als auch im Browser-Cookie `dp_theme` hinterlegt; sie synchronisiert sich automatisch mit dem 3-Wege-Umschalter im Topbar-Profilmenue. Ausdrucke und PDF-Exporte bleiben immer hell.
   - **Arbeitsort-Voreinstellung (Stempeluhr & Kiosk, `POST /account/security/work-location-preferences`):**
     - Verfuegbar fuer verknuepfte Mitarbeiterkonten in Einrichtungen mit aktiver Live-Stempeluhr (waehrend einer Pflicht-MFA-Ersteinrichtung ausgeblendet, inkl. `(i)`-Kita-Beispiel und `"Auswirkung:"`-Hinweis):
     - Ist **Homeoffice / Telearbeit** fuer dein Mitarbeiterprofil bereits freigeschaltet, legst du hier deinen **Standard-Arbeitsort auf deiner persoenlichen Stempeluhr** (`Vor Ort` oder `Homeoffice / Telearbeit`) fest. Dieser Wert wird beim Einchecken auf `/facilities/{facilityId}/time-tracking` vorausgewaehlt und laesst sich pro Arbeitsblock jederzeit umstellen.

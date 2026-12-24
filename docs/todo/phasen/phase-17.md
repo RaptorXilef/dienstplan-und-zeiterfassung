@@ -6,7 +6,7 @@
 - [x] **Phase 17B:** Ehrliche, intuitive Sidebar-Menuefuehrung (aufklappbare Untermenues, Oberpunkte als Uebersichtsseiten, direkte Unterpunkte inkl. direkter "Meine Zeiterfassung" fuer Mitarbeitende)
 - [x] **Phase 17C:** Einheitliches, laienverstaendliches Einstellungs- & `(i)`-Hilfe-Konzept (Sortierung, Tabs, klare Wirkungsbeschreibungen & Kita-Praxisbeispiele auf allen Einstellungsseiten)
 - [x] **Phase 17D:** Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan" (Fokus-Wochenkarte fuer Mitarbeitende, entschlackte Planer-Werkzeugleiste, ruhige rahmenfreie Zellen im Variante-A-Design)
-- [ ] **Phase 17E:** Dark Mode (1-Klick-Umschalter im Header, Speicherung im Benutzerprofil + Cookie vor dem Login, 100 % CSP- & FOUC-frei, garantierter Hell-Druck in `@media print` & Dompdf)
+- [x] **Phase 17E:** Dark Mode (1-Klick-Umschalter im Header, Speicherung im Benutzerprofil + Cookie vor dem Login, 100 % CSP- & FOUC-frei, garantierter Hell-Druck in `@media print` & Dompdf)
 
 ---
 
@@ -204,6 +204,40 @@
   - Neu `tests/Functional/ShiftPlanning/ScheduleSimpleViewAndPdfExportTest.php`
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/04-dienstplanung-und-automatisierung.md`
+  - `docs/entwickler/04-frontend-styling-und-csp.md`
+  - `docs/url-uebersicht.md`
+  - `docs/todo/phasen/phase-17.md`
+
+### Phase 17E: Dark Mode (3-Wege-Umschalter, DB-Persistenz, Cookie Zero-FOUC & Garantierter Hell-Druck)
+
+- **Datum:** 2026-12-25
+- **Status:** Abgeschlossen (Domain + Migration + Controller/Twig + CSS/TS + Tests + Doku-Sync; Phase 17A-17E vollstaendig abgeschlossen)
+- **Domain, Contract & Provider (`src/SharedKernel/`, `src/Contracts/`, `src/Identity/`):**
+  - Neu `src/SharedKernel/Domain/ThemePreference.php`: Enum `System` (`system`, Standard), `Light` (`light`), `Dark` (`dark`) mit `COOKIE_NAME = 'dp_theme'`, `COOKIE_MAX_AGE_SECONDS = 31_536_000`, `label()`, `settingsLabel()`, `description()`, `icon()` (`monitor`, `sun`, `moon`), `tryFromInput()` und sicherem Fallback `fromNullableString()` -> `System`.
+  - Neu `src/Contracts/Security/ThemePreferenceProviderInterface.php`, gebunden in `config/services.yaml` auf `src/Identity/Infrastructure/Security/SecurityThemePreferenceProvider.php` (Kiosk-PIN-Sitzungen strikt geraetelokal ueber `dp_theme`-Cookie/System; eingeloggte Nutzer ueber `UserEntity::getThemePreference()`; ausgeloggte, Fehler-, `/setup`- und `/deploy`-Seiten ueber `dp_theme`-Cookie/System).
+  - Neu `src/SharedKernel/Infrastructure/Twig/ThemeExtension.php`: Twig-Funktion `active_theme()` mit fehlertolerantem Fallback auf `system`.
+- **Datenbank & Migration (`migrations/Version20261225100000.php`, `UserEntity.php`):**
+  - Multi-Plattform-Migration (MariaDB/MySQL und SQLite, inkl. `down()`): ergaenzt `app_user` um `theme_preference VARCHAR(16) DEFAULT 'system' NOT NULL`.
+  - `UserEntity`: Spalte `theme_preference` (Default `system`), Getter/Setter sowie Reset auf `system` in `anonymizeForRetention()`.
+- **HTTP-Endpunkt (`src/Identity/Infrastructure/Http/AccountSecurityController.php`):**
+  - Neue Route `POST /account/security/theme` (`identity_security_theme_save`, `updateTheme()`): CSRF-Pruefung (`identity_security_theme_save`, `_token` oder `X-CSRF-Token`), strikte Whitelist-Validierung (`403`/`400` JSON oder `BadRequestHttpException`), Unterstuetzung fuer Form-POST (Redirect + Flash) und JSON-/AJAX-Antworten (`Cache-Control: no-store, private`), DB-Speicherung, Token-User-Aktualisierung sowie Setzen des Cookies `dp_theme` (`Path=/`, `Max-Age=31536000`, `SameSite=Lax`, `Secure` bei HTTPS, `HttpOnly=false`). Im Kiosk-PIN-Modus durch die Hard-Firewall mit `403` gesperrt.
+- **Templates & Icons (`templates/`):**
+  - `<html lang="de" data-theme="{{ active_theme() }}">` in `base.html.twig`, `bundles/TwigBundle/Exception/_error_layout.html.twig` und `identity/deploy.html.twig` (Zero-FOUC ohne Inline-`<script>`).
+  - Neu `_partials/_theme_switcher.html.twig` (`with_context: false`, Varianten `popover`, `auth`, `kiosk`) inkl. neuer SVG-Icons `monitor`, `sun` und `moon` in `_partials/_nav_icon.html.twig`.
+  - Einbindung in `_partials/_app_topbar.html.twig` (Profilmenue mit `saveUrl` + `csrfToken`), `identity/login.html.twig`, `identity/kiosk_login.html.twig` und `time_tracking/kiosk_punch.html.twig` (jeweils geraetelokal ohne `saveUrl`/`csrfToken`, 0 externe Links im Kiosk).
+  - `identity/security.html.twig`: neuer Abschnitt **"Erscheinungsbild / Design-Modus"** im Reiter `Profil & Kiosk-PIN` mit `select[data-theme-select]`, `[data-theme-active-badge]`, `(i)`-Kita-Beispiel und Button **"Erscheinungsbild speichern"**.
+- **CSS & TypeScript (`assets/`):**
+  - `assets/styles/tokens.css`: Dark-Tokenbloecke strikt innerhalb `@media screen` (`:root[data-theme="dark"]`) und `@media screen and (prefers-color-scheme: dark)` (`:root[data-theme="system"]`), `:root[data-theme="light"] { color-scheme: light; }`, `:root[data-theme="system"] { color-scheme: light dark; }`, `--qr-quiet-zone: #ffffff`, `--backdrop-scrim` sowie `@media print`-Light-Reset (`color-scheme: light;`).
+  - `assets/styles/shell.css`: `.theme-switcher*`-Styling inkl. `>= 44px` Touch-Zielen und Backdrop ueber `--backdrop-scrim`.
+  - `assets/styles/app.css`: `.mfa-qr-image` nutzt `--qr-quiet-zone`, `dialog::backdrop` nutzt `--backdrop-scrim`.
+  - `assets/styles/schedule.css`: `[data-note-color]`- und `.schedule-code-badge`-Dark-Mode-Regeln auf `@media screen` (`data-theme="dark"`) und `@media screen and (prefers-color-scheme: dark)` (`data-theme="system"`) erweitert (Textkontrast ueber `--text-primary`).
+  - Neu `assets/ui/theme-switcher.ts` (`initThemeSwitcher()`, registriert in `assets/app.ts`): sofortige `dataset.theme`-Umschaltung, Synchronisation von `aria-pressed`, `select[data-theme-select]` und `[data-theme-active-badge]`, synchrones `dp_theme`-Cookie-Update und asynchroner `fetch`-Persist mit nicht-blockierendem Statushinweis.
+- **Tests:**
+  - Neu `tests/Unit/SharedKernel/ThemePreferenceTest.php`
+  - Neu `tests/Functional/Identity/ThemePreferenceAndDarkModeWorkflowTest.php`
+  - Aktualisiert `tests/Functional/MigrationsSchemaSyncTest.php`
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/url-uebersicht.md`
   - `docs/todo/phasen/phase-17.md`
