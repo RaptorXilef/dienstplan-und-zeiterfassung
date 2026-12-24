@@ -139,7 +139,7 @@ Die dauerhafte Finalisierung abgelaufener Konten (`is_active = false`, `deactiva
 1. **Externer Cron-Dienst (z. B. `cron-job.org`) ueber `POST /cron/account-retention`:**
    - Geschuetzt durch ein eigenes Secret `APP_CRON_TOKEN` (mind. 32 Zeichen, ausschliesslich per HTTP-Header `Authorization: Bearer <TOKEN>` oder `X-Cron-Token: <TOKEN>`; Query-Parameter `?token=...` werden ignoriert/abgelehnt), isolierte Firewall `cron` und Rate-Limiter (max. 10 Fehlversuche / 15 Min. pro IP -> `HTTP 429`).
    - Unterstuetzt `dry_run=1` zum gefahrlosen Einrichtungstest.
-   - Die vollstaendige Schritt-fuer-Schritt-Einrichtung auf Shared Webhosting / VServer + `cron-job.org` steht in [Go-Live-, Sicherheits- & Backup-Checkliste](../go-live-ionos.md#7-automatische-konten-aufbewahrung-per-cron-job-cron-joborg).
+   - Die vollstaendige Schritt-fuer-Schritt-Einrichtung auf Shared Webhosting / VServer + `cron-job.org` steht in [Go-Live-, Sicherheits- & Backup-Checkliste](../go-live.md#7-automatische-konten-aufbewahrung-per-cron-job-cron-joborg).
 2. **Symfony CLI-Befehl (SSH / Server-Cron / Lokal):**
    - `php bin/console app:identity:process-retention --dry-run` (reine Vorschau ohne Schreibzugriff),
    - `php bin/console app:identity:process-retention` (Live-Ausfuehrung).

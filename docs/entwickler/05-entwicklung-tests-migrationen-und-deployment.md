@@ -1,6 +1,6 @@
 # 05 - Entwicklung, Tests, Migrationen & Deployment
 
-Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NPM-Skripte, die Testarchitektur, Regeln fuer Multi-Plattform-Migrationen sowie die CI- und FTPS-Release-Pipeline. Fuer die reine Inbetriebnahme ohne Entwickler-Tooling siehe zusaetzlich [Installation & Setup](../setup-und-installation.md) und [Go-Live-Checkliste](../go-live-ionos.md).
+Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NPM-Skripte, die Testarchitektur, Regeln fuer Multi-Plattform-Migrationen sowie die CI- und FTPS-Release-Pipeline. Fuer die reine Inbetriebnahme ohne Entwickler-Tooling siehe zusaetzlich [Installation & Setup](../setup-und-installation.md) und [Go-Live-Checkliste](../go-live.md).
 
 ---
 

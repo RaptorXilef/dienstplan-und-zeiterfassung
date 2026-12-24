@@ -11,7 +11,7 @@ Die Dokumentation ist in zwei klare Bereiche gegliedert: ein praxisnahes **Benut
 - **[Vollstaendige URL-Uebersicht nach Rollen](url-uebersicht.md)** - Alle Routen der Anwendung (oeffentlich, Admin/Superadmin, Einrichtungsebene und Mitarbeiter Self-Service), abgeglichen mit dem Symfony-Router.
 - **[Rollen, Berechtigungsgruppen & Delegationen](rollen-und-berechtigungsgruppen.md)** - Kurzueberblick ueber das 6-stufige Rollenmodell und fiktive Traeger-Login-Adressen.
 - **[Installation, Datenbank-Setup & Erster Superadmin](setup-und-installation.md)** - Einrichtung mit CLI (XAMPP/SSH) und ohne CLI (`/setup`, `/deploy`, `/admin/system`).
-- **[Go-Live-, Sicherheits- & Backup-Checkliste](go-live-ionos.md)** - Produktiver Betrieb auf Shared Webhosting oder VServer, `.env.prod.local`, GitHub Actions Release und Notfall-Wiederherstellung.
+- **[Go-Live-, Sicherheits- & Backup-Checkliste](go-live.md)** - Produktiver Betrieb auf Shared Webhosting oder VServer, `.env.prod.local`, GitHub Actions Release und Notfall-Wiederherstellung.
 
 ---
 
