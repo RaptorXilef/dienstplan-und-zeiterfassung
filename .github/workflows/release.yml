@@ -1,4 +1,4 @@
-name: Build and Deploy to IONOS
+name: Build and Deploy (FTPS)
 
 on:
   #release:
@@ -6,12 +6,12 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-ionos
+  group: deploy-ftps
   cancel-in-progress: false
 
 jobs:
   deploy:
-    name: Build & Deploy (PHP 8.3 + Vite -> IONOS)
+    name: Build & Deploy (PHP 8.3 + Vite -> FTPS)
     runs-on: ubuntu-latest
 
     env:
@@ -68,7 +68,7 @@ jobs:
           composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts
           php bin/console assets:install public --env=prod
 
-      - name: Deploy auf IONOS per FTPS
+      - name: Deploy auf Zielserver per FTPS
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER }}

@@ -10,7 +10,7 @@ Die Asset-Pipeline besteht aus **Vite 8**, `vite-plugin-symfony` und `pentatrion
 
 - **Konfiguration (`vite.config.ts`):** Definiert genau einen Einstiegspunkt `./assets/app.ts`, der alle benoetigten CSS-Dateien und TypeScript-Module einbindet, sowie die explizite IPv4-Dev-Server-Bindung `server: { host: '127.0.0.1', port: 5173, strictPort: true }`.
 - **Entwicklung (`npm run dev`):** Startet den Vite Dev-Server verbindlich auf IPv4 `http://127.0.0.1:5173` (`strictPort: true`) mit Hot Module Replacement. Durch die explizite IPv4-Bindung bindet Vite unter Windows niemals auf IPv6 `http://[::1]:5173`, was sonst durch die Dev-CSP in `SecurityHeadersPolicy` (`http://localhost:5173`, `http://127.0.0.1:5173` sowie `ws://...`) blockiert wuerde und lokale Stylesheets/Skripte aussperren koennte. In Produktion bleibt die CSP unveraendert strikt (`script-src 'self'`, `style-src 'self'`).
-- **Produktion (`npm run build`):** Erzeugt gebuendelte, gehashte Dateien unter `public/build/` inklusive Vite-Manifest. Auf dem IONOS Shared-Hosting-Server wird daher **kein Node.js** benoetigt.
+- **Produktion (`npm run build`):** Erzeugt gebuendelte, gehashte Dateien unter `public/build/` inklusive Vite-Manifest. Auf dem Zielserver (Shared Webhosting / VServer) wird daher **kein Node.js** benoetigt.
 
 ---
 

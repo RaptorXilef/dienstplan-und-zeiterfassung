@@ -1,17 +1,17 @@
-# IONOS Go-Live-, Sicherheits- & Backup-Checkliste
+# Go-Live-, Sicherheits- & Backup-Checkliste (Shared Webhosting / VServer)
 
-Diese Checkliste begleitet die produktive Inbetriebnahme und den laufenden Betrieb von "Dienstplan & Zeiterfassung" auf IONOS Shared Hosting (ohne SSH-Zwang, ohne Node.js oder Docker auf dem Server).
+Diese Checkliste begleitet die produktive Inbetriebnahme und den laufenden Betrieb von "Dienstplan & Zeiterfassung" auf Shared Webhosting oder VServer (ohne SSH-Zwang, ohne Node.js oder Docker auf dem Server).
 
 ---
 
-## 1. IONOS Hosting-Voraussetzungen
+## 1. Hosting-Voraussetzungen
 
-Pruefe vor dem ersten Deployment im IONOS-Kundenpanel:
+Pruefe vor dem ersten Deployment im Kundenpanel deines Hosters:
 
 - **PHP-Version:** PHP `8.3` fuer die Ziel-Domain aktivieren (entspricht `config.platform.php: 8.3.0`).
 - **Document Root:** Domain-Zielverzeichnis zwingend auf den Unterordner `public/` legen (niemals auf das Projekt-Root!).
-- **SSL/TLS-Zertifikat:** Kostenloses IONOS-SSL-Zertifikat aktivieren. Fuer erzwungene HTTPS-Weiterleitung optional den vorbereiteten Block in `public/.htaccess` einkommentieren.
-- **Datenbank:** MariaDB `10.11+` (oder kompatible MySQL-Version) im IONOS-Panel anlegen und Host, Datenbankname, Benutzer sowie Passwort notieren.
+- **SSL/TLS-Zertifikat:** Kostenloses SSL/TLS-Zertifikat (z. B. Let's Encrypt) aktivieren. Fuer erzwungene HTTPS-Weiterleitung optional den vorbereiteten Block in `public/.htaccess` einkommentieren.
+- **Datenbank:** MariaDB `10.11+` (oder kompatible MySQL-Version) im Hosting-Panel anlegen und Host, Datenbankname, Benutzer sowie Passwort notieren.
 - **Benoetigte PHP-Extensions:** `pdo_mysql`, `zip`, `openssl`, `mbstring`, `intl`, `ctype`, `iconv`.
 - **Log-Hygiene:** In `prod` schreibt Monolog automatisch ueber `rotating_file` nach `var/log/` (max. 14 Tagesdateien fuer Fehler ab Level `error` unter Ausschluss von `404`/`405`, max. 7 fuer `deprecation`), sodass der Shared-Hosting-Speicher nicht volllaeuft.
 
@@ -19,7 +19,7 @@ Pruefe vor dem ersten Deployment im IONOS-Kundenpanel:
 
 ## 2. Sichere `.env.prod.local` Vorlage & Schluesselverwaltung
 
-Lege `.env.prod.local` per FTPS/SFTP direkt im Projekt-Root auf dem IONOS-Server ab (Vorlage: `.env.prod.local.example`). Diese Datei wird niemals in Git eingecheckt und durch `.github/workflows/release.yml` beim Deployment nicht ueberschrieben oder geloescht.
+Lege `.env.prod.local` per FTPS/SFTP direkt im Projekt-Root auf dem Produktivserver ab (Vorlage: `.env.prod.local.example`). Diese Datei wird niemals in Git eingecheckt und durch `.github/workflows/release.yml` beim Deployment nicht ueberschrieben oder geloescht.
 
 ```dotenv
 APP_ENV=prod
@@ -55,14 +55,14 @@ WEBAUTHN_RP_ID=deine-domain.de
 # Automatische Abmeldung nach Inaktivitaet auf geteilten Kita-PCs (Sekunden; 7200 = 2 Stunden; 0 deaktiviert)
 APP_SESSION_IDLE_TIMEOUT=7200
 
-# IONOS MariaDB-Verbindung (Sonderzeichen im Passwort URL-enkodieren!)
+# Produktive MariaDB-Verbindung (Sonderzeichen im Passwort URL-enkodieren!)
 DATABASE_URL="mysql://DB_BENUTZER:DB_PASSWORT@DB_HOST:3306/DB_NAME?serverVersion=10.11.2-MariaDB&charset=utf8mb4"
 ```
 
 Wichtige Hinweise zu den Variablen:
 
-- **`APP_TIMEZONE=Europe/Berlin`:** Setzt beim Booten des Symfony-Kernels verbindlich `date_default_timezone_set()` sowie `SystemClock` auf `Europe/Berlin`, sodass Dienstplaene, Live-Stempeluhr, Kiosk und Audit-Log auch dann exakt in deutscher Ortszeit arbeiten, wenn die IONOS-Standard-`php.ini` auf `UTC` steht.
-- **`TRUSTED_PROXIES=REMOTE_ADDR`:** Ermoeglicht korrekte HTTPS-Erkennung hinter dem IONOS-Reverse-Proxy, sodass `Strict-Transport-Security`, `cookie_secure: auto` und WebAuthn-Passkey-Origins (`https://...`) zuverlaessig funktionieren.
+- **`APP_TIMEZONE=Europe/Berlin`:** Setzt beim Booten des Symfony-Kernels verbindlich `date_default_timezone_set()` sowie `SystemClock` auf `Europe/Berlin`, sodass Dienstplaene, Live-Stempeluhr, Kiosk und Audit-Log auch dann exakt in deutscher Ortszeit arbeiten, wenn die Standard-`php.ini` auf `UTC` steht.
+- **`TRUSTED_PROXIES=REMOTE_ADDR`:** Ermoeglicht korrekte HTTPS-Erkennung hinter dem Reverse-Proxy des Hosters, sodass `Strict-Transport-Security`, `cookie_secure: auto` und WebAuthn-Passkey-Origins (`https://...`) zuverlaessig funktionieren.
 - **`WEBAUTHN_RP_ID`:** Muss exakt zur produktiven Domain ohne Protokoll passen (z. B. `deine-domain.de`).
 - **`APP_ENCRYPTION_KEY`:** Verschluesselt TOTP-Secrets, Mail-Zugangsdaten und gespeicherte Traeger-/Einrichtungs-Export-ZIP-Passwoerter in der Datenbank (AES-256-GCM). Schluessel sicher im Passwortmanager der Organisation ablegen; Aenderungen im laufenden Betrieb nur ueber `/admin/system` (Schluesselrotation mit `APP_ENCRYPTION_KEY_PREVIOUS`).
 
@@ -70,12 +70,12 @@ Wichtige Hinweise zu den Variablen:
 
 ## 3. GitHub Actions Deployment & automatische Migration
 
-In `.github/workflows/release.yml` werden alle Qualitaetspruefungen, Vite-Production-Assets (`public/build/`) und `vendor/` (`--no-dev --optimize-autoloader --classmap-authoritative`) vollstaendig in GitHub Actions gebaut und per FTPS auf IONOS uebertragen.
+In `.github/workflows/release.yml` werden alle Qualitaetspruefungen, Vite-Production-Assets (`public/build/`) und `vendor/` (`--no-dev --optimize-autoloader --classmap-authoritative`) vollstaendig in GitHub Actions gebaut und per FTPS auf den Zielserver uebertragen.
 
 Hinterlege in GitHub unter **Settings -> Secrets and variables -> Actions**:
 
 - **Pflicht-Secrets fuer FTPS-Upload:**
-  - `FTP_SERVER`: FTPS-Host aus dem IONOS-Panel
+  - `FTP_SERVER`: FTPS-Host aus dem Hosting-Panel
   - `FTP_USERNAME`: FTPS-Benutzername
   - `FTP_PASSWORD`: FTPS-Passwort
   - `SERVER_DIR`: Zielpfad auf dem Server (mit abschliessendem `/`, z. B. `/dienstplan/`)
@@ -128,7 +128,7 @@ Pruefe unmittelbar nach der Inbetriebnahme folgende Punkte:
 Ein verlaesslicher Betrieb mit realen Personal- und Arbeitszeitdaten erfordert klare Backup-Routinen:
 
 1. **Regelmaessige Server-/Hoster-Datenbank-Backups (Primaere Wiederherstellungssicherung):**
-   - **IONOS Shared Hosting:** Im IONOS-Kundenpanel die automatischen taeglichen Datenbanksicherungen (MariaDB-Snapshots) pruefen und zusaetzlich vor jedem groesseren Release einen manuellen SQL-Dump (z. B. ueber phpMyAdmin / IONOS Backup) verschluesselt ausserhalb des Webservers ablegen.
+   - **Shared Webhosting:** Im Kundenpanel des Hosters die automatischen taeglichen Datenbanksicherungen (MariaDB-Snapshots) pruefen und zusaetzlich vor jedem groesseren Release einen manuellen SQL-Dump (z. B. ueber phpMyAdmin / Hosting-Backup) verschluesselt ausserhalb des Webservers ablegen.
    - **VPS / Managed Server (mit SSH-Zugang):** Automatisierten taeglichen `mysqldump --single-transaction --routines --triggers` per Cron-Job einrichten, den Dump unmittelbar vor der Ablage symmetrisch/asymmetrisch verschluesseln (z. B. `age` oder `gpg`) und nach dem 3-2-1-Prinzip als verschluesseltes Offsite-Backup (z. B. S3/Object Storage oder zweiter Backup-Server mit Aufbewahrungsrotation) sichern.
    - Einmal pro Quartal eine Test-Wiederherstellung in einer separaten Testdatenbank verifizieren.
 2. **Sichere Aufbewahrung von `APP_ENCRYPTION_KEY` & `.env.prod.local`:**
@@ -149,7 +149,7 @@ Ein verlaesslicher Betrieb mit realen Personal- und Arbeitszeitdaten erfordert k
 
 Die Finalisierung abgelaufener Austrittsdaten (`access_end_date`) und die DSGVO-konforme Anonymisierung nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist laufen bewusst **nicht** waehrend regulaerer Benutzer-Logins, sondern ueber den dedizierten, header-authentifizierten Endpunkt `POST /cron/account-retention`.
 
-### Schritt-fuer-Schritt-Einrichtung auf IONOS + `cron-job.org`
+### Schritt-fuer-Schritt-Einrichtung auf Shared Webhosting / VServer + `cron-job.org`
 
 1. **Eigenes Cron-Token erzeugen:**
 
@@ -158,7 +158,7 @@ Die Finalisierung abgelaufener Austrittsdaten (`access_end_date`) und die DSGVO-
    ```
 
    Verwende zwingend ein **eigenstaendiges** 64-Zeichen-Token (mindestens 32 Zeichen; niemals `APP_SECRET` oder `APP_DEPLOY_TOKEN` wiederverwenden).
-2. **In `.env.prod.local` auf IONOS hinterlegen:**
+2. **In `.env.prod.local` auf dem Produktivserver hinterlegen:**
    Trage das Token per FTPS/SFTP in `.env.prod.local` ein:
 
    ```dotenv

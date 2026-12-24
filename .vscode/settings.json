@@ -53,7 +53,7 @@
   // =========================================================================
   // 3. PHP, INTELEPHENSE, CS-FIXER & XML & Twig
   // =========================================================================
-  "intelephense.environment.phpVersion": "8.3.0", // Produktions-Zielversion (IONOS)
+  "intelephense.environment.phpVersion": "8.3.0", // Produktions-Zielversion (Shared Webhosting / VServer)
   "intelephense.format.enable": false, // Formatierung uebernimmt PHP-CS-Fixer
   "intelephense.files.exclude": [
     "**/.git/**",

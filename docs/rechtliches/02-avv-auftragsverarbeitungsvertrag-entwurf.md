@@ -126,7 +126,7 @@ Es gelten die in `docs/rechtliches/01-tom-technische-und-organisatorische-massna
 
 | Unterauftragsverarbeiter                                                  | Leistung / Zweck                                                                                                | Serverstandort      | Status                |
 | :------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------- | :------------------ | :-------------------- |
-| `[z. B. IONOS SE / Hetzner Online GmbH, Anschrift]`                       | Rechenzentrum, Webserver, Datenbank-Hosting & Infrastruktur-Backups                                             | Deutschland (EU)    | Aktiv                 |
+| `[HOSTING-ANBIETER, Anschrift]`                                           | Rechenzentrum, Webserver, Datenbank-Hosting & Infrastruktur-Backups                                             | Deutschland (EU)    | Aktiv                 |
 | `[OPTIONAL: cron-job.org / FastCron - ENTFAELLT bei eigenem Server-Cron]` | Zeitgesteuerter HTTP-Aufruf des Endpunkts `/cron/account-retention` (ohne Uebertragung personenbezogener Daten) | `[EU / DE PRUEFEN]` | `[Nur falls genutzt]` |
 | `[OPTIONAL: Backup-Storage-Anbieter, z. B. Hetzner Storage Box]`          | Verschluesselte Offsite-Datenbank-Backups                                                                       | Deutschland (EU)    | `[Nur falls genutzt]` |
 

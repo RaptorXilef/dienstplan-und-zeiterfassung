@@ -22,7 +22,7 @@ Voraussetzungen unter Windows:
 - Vorhandenes **Node.js** (im Projekt bereits vorhanden, `>= 26`) und **Git**.
 - **uv** (Python-Paket- und Tool-Runner, Installation siehe Abschnitt 3).
 
-Stelle sicher, dass der lokale Serena-Ordner `.serena/` (Projektkonfiguration und Symbol-Index) niemals committet, nicht durch Such-Tools als Kontextballast eingelesen und niemals auf IONOS ausgerollt wird:
+Stelle sicher, dass der lokale Serena-Ordner `.serena/` (Projektkonfiguration und Symbol-Index) niemals committet, nicht durch Such-Tools als Kontextballast eingelesen und niemals auf den Produktivserver ausgerollt wird:
 
 1. **`.gitignore`:**
 

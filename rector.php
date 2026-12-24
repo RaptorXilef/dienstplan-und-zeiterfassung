@@ -6,7 +6,7 @@
  * Konfigurationsdatei fuer Rector PHP (v2.9+).
  *
  * Automatisiert die Code-Modernisierung und Refactoring-Prozesse, um den
- * PHP 8.3 Standard (IONOS Produktion), Symfony 7.4 LTS und Doctrine ORM 3.3+
+ * PHP 8.3 Standard (Produktion: Shared Webhosting / VServer), Symfony 7.4 LTS und Doctrine ORM 3.3+
  * sicher und ohne Risiko fuer Proxies, DI oder Deptrac-Schichtgrenzen zu pruefen.
  *
  * Path: rector.php
@@ -41,7 +41,7 @@ return RectorConfig::configure()
     ])
 
     // WICHTIG: Zwingt Rector auf PHP 8.3, auch wenn lokal PHP 8.5/8.6 laeuft!
-    // Schuetzt die IONOS-Produktivumgebung vor Fatal Errors durch zu neue Syntax.
+    // Schuetzt die Produktivumgebung (PHP 8.3) vor Fatal Errors durch zu neue Syntax.
     ->withPhpVersion(PhpVersion::PHP_83)
 
     // 2. Regel-Sets fuer hohe Code-Qualitaet auf PHP 8.3, Symfony 7.4, Doctrine ORM 3.3+ und PHPUnit 12

@@ -13,8 +13,8 @@ class LegalSettingsEntity
 {
     public const string SINGLETON_ID = 'default';
     public const string DEFAULT_COUNTRY = 'Deutschland';
-    public const string DEFAULT_HOSTING_PROVIDER_NAME = 'IONOS SE';
-    public const string DEFAULT_HOSTING_PROVIDER_DETAILS = 'IONOS SE, Elgendorfer Str. 57, 56410 Montabaur, Deutschland (Auftragsverarbeitung gemaess Art. 28 DSGVO)';
+    public const string DEFAULT_HOSTING_PROVIDER_NAME = '[Hosting-Anbieter eintragen]';
+    public const string DEFAULT_HOSTING_PROVIDER_DETAILS = '[Name, Anschrift und Standort des Hosting-Anbieters sowie Hinweis zur Auftragsverarbeitung gemaess Art. 28 DSGVO im Superadmin-Bereich unter /admin/legal eintragen]';
     public const string DEFAULT_RETENTION_WORK_TIME_NOTE = 'Personenbezogene Beschaeftigten-, Dienstplan- und Arbeitszeitdaten werden gemaess dem Grundsatz der Speicherbegrenzung (Art. 5 Abs. 1 lit. e DSGVO) nur so lange gespeichert, wie dies fuer die Durchfuehrung des Beschaeftigungsverhaeltnisses und zur Erfuellung gesetzlicher Aufbewahrungspflichten erforderlich ist. Nach Sec. 16 Abs. 2 ArbZG werden Arbeitszeitnachweise ueber die werktaegliche Arbeitszeit hinaus mindestens 2 Jahre aufbewahrt; fuer steuer-, handels- oder sozialversicherungsrechtlich relevante Lohn- und Abrechnungsunterlagen koennen laengere gesetzliche Aufbewahrungsfristen (in der Regel 6 bis 10 Jahre) gelten. Nach Ablauf der jeweiligen Fristen werden die Daten intern geloescht oder anonymisiert.';
 
     #[ORM\Id]

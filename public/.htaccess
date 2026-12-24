@@ -22,7 +22,7 @@ Options -Indexes
 </FilesMatch>
 
 <IfModule mod_rewrite.c>
-    # Required by Apache for RewriteRule on shared hosting (e.g. IONOS).
+    # Required by Apache for RewriteRule on shared webhosting.
     Options +SymLinksIfOwnerMatch
 
     RewriteEngine On
@@ -31,7 +31,7 @@ Options -Indexes
     RewriteCond %{REQUEST_URI} "(^|/)\.(?!well-known(/|$))" [NC]
     RewriteRule ^ - [F,L]
 
-    # Optional: HTTPS-Weiterleitung fuer IONOS Produktion aktivieren (Kommentarzeichen entfernen):
+    # Optional: HTTPS-Weiterleitung fuer die Produktionsumgebung aktivieren (Kommentarzeichen entfernen):
     # Prueft sowohl direktes HTTPS als auch X-Forwarded-Proto hinter einem Reverse Proxy.
     # RewriteCond %{HTTPS} !=on
     # RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]

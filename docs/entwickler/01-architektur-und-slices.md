@@ -1,6 +1,6 @@
 # 01 - Architektur, Vertical Slices & Datenpersistenz
 
-"Dienstplan & Zeiterfassung" ist als **modularer Monolith** auf Basis von **Symfony 7.4 LTS** (Zielplattform PHP `8.3.0` fuer IONOS Shared Hosting, lokale Entwicklung u. a. auf PHP 8.5/8.6) umgesetzt. Die Architektur kombiniert **Vertical Slice Architecture (VSA)**, das **KISS-Prinzip** und gezieltes **Domain-Driven Design (DDD)**.
+"Dienstplan & Zeiterfassung" ist als **modularer Monolith** auf Basis von **Symfony 7.4 LTS** (Zielplattform PHP `8.3.0` fuer Shared Webhosting oder VServer, lokale Entwicklung u. a. auf PHP 8.5/8.6) umgesetzt. Die Architektur kombiniert **Vertical Slice Architecture (VSA)**, das **KISS-Prinzip** und gezieltes **Domain-Driven Design (DDD)**.
 
 ---
 

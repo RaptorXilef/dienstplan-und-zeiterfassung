@@ -3,7 +3,7 @@ doctrine:
         url: '%env(resolve:DATABASE_URL)%'
         profiling_collect_backtrace: '%kernel.debug%'
     orm:
-        # Target platform is IONOS PHP 8.3 (enable_native_lazy_objects requires PHP 8.4+ and throws on PHP 8.3).
+        # Target platform is Shared Webhosting / VServer with PHP 8.3 (enable_native_lazy_objects requires PHP 8.4+ and throws on PHP 8.3).
         enable_lazy_ghost_objects: true
         auto_generate_proxy_classes: true
         validate_xml_mapping: true

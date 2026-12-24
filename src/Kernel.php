@@ -5,11 +5,30 @@ declare(strict_types=1);
 namespace App;
 
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
+use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
+use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
 class Kernel extends BaseKernel
 {
     use MicroKernelTrait;
+
+    protected function build(ContainerBuilder $container): void
+    {
+        parent::build($container);
+
+        $container->addCompilerPass(new class implements CompilerPassInterface {
+            public function process(ContainerBuilder $container): void
+            {
+                // Enable Doctrine ORM's schema editor API globally until doctrine/doctrine-bundle
+                // exposes a native YAML option in doctrine.yaml (prevents ORM 4.0 deprecation in SchemaTool).
+                if ($container->hasDefinition('doctrine.orm.default_configuration')) {
+                    $container->getDefinition('doctrine.orm.default_configuration')
+                        ->addMethodCall('setUseSchemaEditorApi', [true]);
+                }
+            }
+        });
+    }
 
     public function getCacheDir(): string
     {

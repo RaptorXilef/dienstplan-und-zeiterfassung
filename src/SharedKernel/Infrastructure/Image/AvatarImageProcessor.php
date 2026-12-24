@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\SharedKernel\Infrastructure\Image;
 
 /**
- * Unified, IONOS-compatible PHP GD avatar processor.
+ * Unified, shared-hosting-compatible PHP GD avatar processor.
  *
  * Security & normalization pipeline:
  * 1. Enforces raw upload size ceiling (12 MB) before decoding.

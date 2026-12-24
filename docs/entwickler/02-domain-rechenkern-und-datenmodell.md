@@ -257,7 +257,7 @@ Zusaetzliche Bausteine:
 
 ### Regeln fuer Multi-Plattform-Migrationen (MariaDB + SQLite)
 
-Alle Doctrine-Migrationen unter `migrations/` muessen sowohl auf **MariaDB/MySQL** (XAMPP & IONOS Produktion) als auch auf **SQLite** (schnelle PHPUnit-Funktionaltests) fehlerfrei laufen:
+Alle Doctrine-Migrationen unter `migrations/` muessen sowohl auf **MariaDB/MySQL** (XAMPP & Produktivserver) als auch auf **SQLite** (schnelle PHPUnit-Funktionaltests) fehlerfrei laufen:
 
 - Plattform explizit pruefen: `$isSqlite = $this->connection->getDatabasePlatform() instanceof SQLitePlatform;`.
 - Datentypen plattformgerecht waehlen (z. B. `JSON` unter MariaDB vs. `CLOB` unter SQLite; `CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci ENGINE = InnoDB` nur fuer MariaDB; kein `AFTER ...` in SQLite).
@@ -270,7 +270,7 @@ Alle Doctrine-Migrationen unter `migrations/` muessen sowohl auf **MariaDB/MySQL
 
 ## 7. Serverseitige PDF-Erzeugung (`Reporting\Infrastructure\Pdf`, Meilenstein 14H)
 
-Die vier zentralen Berichte koennen neben der Browser-Druckansicht (`assets/styles/print.css`) direkt als echte, einheitlich gelayoutete **DIN-A4-PDF-Dateien** ueber rein lokales PHP-8.3-`dompdf/dompdf` (100 % IONOS-Shared-Hosting-kompatibel ohne Headless-Chrome, Node.js oder externe PDF-APIs) heruntergeladen werden:
+Die vier zentralen Berichte koennen neben der Browser-Druckansicht (`assets/styles/print.css`) direkt als echte, einheitlich gelayoutete **DIN-A4-PDF-Dateien** ueber rein lokales PHP-8.3-`dompdf/dompdf` (100 % Shared-Hosting-kompatibel ohne Headless-Chrome, Node.js oder externe PDF-APIs) heruntergeladen werden:
 
 - **Single Source of Truth (null doppelte Rechenlogik):** Die vier PDF-Endpunkte in `ReportingController` (`timesheetPdf`, `areaSchedulePdf`, `employeePeriodSchedulePdf`, `annualSummaryPdf`) rufen exakt dieselben Application-Handler auf wie die HTML-Ansichten (`BuildEmployeeTimesheetHandler`, `BuildAreaScheduleHandler`, `BuildEmployeePeriodScheduleHandler`, `BuildAnnualSummaryHandler`). Dadurch sind Jahresabschluss-Stichtag (12A), Wochenend-Regeln (12B), Mehrzeit-Gutschriften (13B), Freigabe-Trennung (14A), benutzerdefinierte Notiz-Codes (14C) und DSGVO-Kolleginnen-Maskierung zu 100 % identisch.
 - **Infrastruktur-Komponenten (`src/Reporting/Infrastructure/Pdf/`):**

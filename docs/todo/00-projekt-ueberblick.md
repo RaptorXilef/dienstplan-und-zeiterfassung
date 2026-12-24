@@ -20,7 +20,7 @@ Zielgruppe sind soziale und paedagogische Einrichtungen:
 - **6-stufiges Rollen-, Sicherheits- & Datenschutzkonzept:** Getrennte Rollen (Superadmin, Admin, Traeger, Einrichtungsleitung, Dienstplaner, Mitarbeiter) mit strikter Datentrennung, anpassbaren Berechtigungsgruppen, delegierbaren Einzelrechten, verpflichtender MFA (TOTP / Passkeys) fuer Superadmin & Admin sowie Sicherheits-Audit-Log. Mitarbeitende sehen im Gesamtplan ausschliesslich oeffentliche Einsatzzeiten, niemals fremde Salden, Urlaubsstaende oder Krankheitsgruende.
 - **Flexible Ansichten & Druck:** Ein Datenbestand speist mehrere Ansichten (Gesamtplan, Etagen-/Bereichsplan, Einzel-MA-Zeitraum, Zeiterfassung, Jahresuebersicht) mit konfigurierbaren Detailstufen und druckfreundlichem DIN-A4-Layout.
 - **Planungsautomatisierung, Stempeluhr & Self-Service:** Schichttypen, Vorlagen, wiederkehrende Muster, rollende Dienste, Mindestbesetzungspruefung (z. B. Frueh-/Spaetdienst), optionaler regelbasierter Auto-Scheduler, Diensttausch/Vertretung, optionale Live-Stempeluhr (inkl. Vier-Augen-Bestaetigung) sowie Urlaubs-/Mehrzeit-/Krankmeldungs-Workflows.
-- **Betrieb ohne CLI / SSH (IONOS & Free-Hoster):** Vollstaendige Ersteinrichtung (`/setup`), Wartung mit Step-Up-Auth (`/admin/system`) und Post-Deploy-Migration (`/deploy/migrate` & `/deploy`) per FTP und Browser.
+- **Betrieb ohne CLI / SSH (Shared Webhosting):** Vollstaendige Ersteinrichtung (`/setup`), Wartung mit Step-Up-Auth (`/admin/system`) und Post-Deploy-Migration (`/deploy/migrate` & `/deploy`) per FTP und Browser.
 
 ## 3. Geklaerte Klaerungspunkte (aus der Excel-Analyse abgeschlossen)
 

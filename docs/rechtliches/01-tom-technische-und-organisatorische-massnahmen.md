@@ -13,7 +13,7 @@ Dieses Dokument beschreibt die technischen und organisatorischen Massnahmen zum 
 
 ### 1.1 Zutrittskontrolle (physischer Zugang zu Servern)
 
-- Die Anwendung wird ausschliesslich in Rechenzentren innerhalb der Europaeischen Union / Deutschlands betrieben (`[HOSTING-ANBIETER, z. B. IONOS SE / Hetzner Online GmbH, STANDORT DEUTSCHLAND]`).
+- Die Anwendung wird ausschliesslich in Rechenzentren innerhalb der Europaeischen Union / Deutschlands betrieben (`[HOSTING-ANBIETER, ANSCHRIFT, STANDORT DEUTSCHLAND / EU]`).
 - Der Rechenzentrumsbetreiber gewaehrleistet physische Zutrittskontrollen (Zutrittskontrollsysteme, Sicherheitsschleusen, Videoueberwachung, Protokollierung, Zertifizierung nach ISO/IEC 27001). Die detaillierten Rechenzentrums-TOMs sind Bestandteil des jeweiligen Unterauftragsverarbeitungsvertrags.
 - Administrationsgeraete des Anbieters sind durch Vollfestplattenverschluesselung, Gerate-PIN/Passwort und automatische Bildschirmsperre geschuetzt.
 

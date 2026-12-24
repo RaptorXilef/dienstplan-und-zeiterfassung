@@ -65,7 +65,7 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
         self::assertResponseIsSuccessful();
         $privacyHtml = (string) $this->client->getResponse()->getContent();
         self::assertStringContainsString('DSGVO', $privacyHtml);
-        self::assertStringContainsString('IONOS SE', $privacyHtml);
+        self::assertStringContainsString('[Hosting-Anbieter eintragen]', $privacyHtml);
         self::assertStringContainsString('Art. 28 DSGVO', $privacyHtml);
         self::assertStringContainsString('PHPSESSID', $privacyHtml);
         self::assertStringContainsString('kiosk_device_id', $privacyHtml);
@@ -181,8 +181,8 @@ final class GoLiveHardeningTest extends DatabaseWebTestCase
             'contact_phone' => '+49 30 5550100',
             'registry_info' => 'Amtsgericht Berlin, HRB 99999',
             'data_protection_officer_contact' => "Max Datenschutz\ndsb@mustertraeger.example",
-            'hosting_provider_name' => 'IONOS SE',
-            'hosting_provider_details' => 'IONOS SE, Montabaur (AVV abgeschlossen)',
+            'hosting_provider_name' => 'Musterhoster GmbH',
+            'hosting_provider_details' => 'Musterhoster GmbH, Musterstadt (AVV abgeschlossen)',
             'retention_work_time_note' => 'Arbeitszeitdaten werden mindestens 2 Jahre nach Sec. 16 Abs. 2 ArbZG aufbewahrt.',
             'additional_impressum_note' => 'Aufsichtsbehoerde: Musteramt',
             'additional_privacy_note' => 'Zusatztext <b>nicht als HTML</b> ausfuehren',

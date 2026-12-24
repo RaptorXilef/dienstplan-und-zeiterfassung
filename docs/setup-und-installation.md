@@ -3,7 +3,7 @@
 Diese Anleitung beschreibt die Ersteinrichtung und laufende Wartung von "Dienstplan & Zeiterfassung" fuer zwei Betriebsarten:
 
 1. **Mit Konsole / CLI** (lokale Entwicklung unter XAMPP oder Server mit SSH-Zugang)
-2. **Ohne Konsole / CLI** (Shared Hosting wie IONOS oder Free-Hoster, rein per FTP + Browser)
+2. **Ohne Konsole / CLI** (Shared Webhosting ohne SSH-Zugang, rein per FTP/FTPS + Browser)
 
 ---
 
@@ -21,7 +21,7 @@ DATABASE_URL="mysql://root:@127.0.0.1:3306/dienstplan_zeiterfassung?serverVersio
 
 ```
 
-### Produktion auf IONOS / Shared Hosting (`.env.prod.local`)
+### Produktion auf Shared Webhosting / VServer (`.env.prod.local`)
 
 Lege die Datei `.env.prod.local` per FTP im Projekt-Root ab (Vorlage: `.env.prod.local.example`, niemals in Git einchecken):
 
@@ -88,11 +88,11 @@ php bin/console app:user:create-superadmin
 
 ---
 
-## 3. Variante B: Einrichtung OHNE Konsole / CLI (IONOS / Free-Hoster via FTP + Browser)
+## 3. Variante B: Einrichtung OHNE Konsole / CLI (Shared Webhosting via FTP/FTPS + Browser)
 
 1. **Leere Datenbank anlegen:**
 
-- Erstelle im Kundenpanel deines Hosters (z. B. IONOS) eine neue MariaDB-/MySQL-Datenbank und notiere Host, Datenbankname, Benutzername und Passwort.
+- Erstelle im Kundenpanel deines Hosters eine neue MariaDB-/MySQL-Datenbank und notiere Host, Datenbankname, Benutzername und Passwort.
 
 2. **Dateien & `.env.prod.local` per FTP hochladen:**
 

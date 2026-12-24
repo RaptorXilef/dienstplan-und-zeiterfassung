@@ -5,9 +5,9 @@
 ### Backend
 
 - **Framework:** Symfony 7.4 LTS (`symfony/framework-bundle`, `twig-bundle`, `validator`, `console`, `dotenv`, `yaml`, `security-bundle`, `uid`)
-- **PHP:** Zielplattform `PHP 8.3.0` (`composer.json -> config.platform.php: 8.3.0` fuer IONOS Shared Hosting), lokale Entwicklung unter PHP 8.5.13 / XAMPP
+- **PHP:** Zielplattform `PHP 8.3.0` (`composer.json -> config.platform.php: 8.3.0` fuer Shared Webhosting oder VServer), lokale Entwicklung unter PHP 8.5.13 / XAMPP
 - **Strictness:** Jede PHP-Datei startet mit `declare(strict_types=1);`
-- **Datenbank / ORM:** Doctrine ORM 3.3, Doctrine Bundle 2.18, Doctrine Migrations Bundle, MariaDB/MySQL (lokal XAMPP MariaDB 10.4.32, Produktion IONOS MariaDB, Tests via SQLite + Multi-Plattform-Migrationen)
+- **Datenbank / ORM:** Doctrine ORM 3.3, Doctrine Bundle 2.18, Doctrine Migrations Bundle, MariaDB/MySQL (lokal XAMPP MariaDB 10.4.32, Produktion MariaDB/MySQL, Tests via SQLite + Multi-Plattform-Migrationen)
 - **Security & Extensions:** `ext-zip`, `ext-openssl`, `web-auth/webauthn-lib:^5.3` (Passkeys), `chillerlan/php-qrcode` (SVG-QR-Codes); fuer spaeteren serverseitigen PDF-Export optional `dompdf/dompdf` zusaetzlich zum vorhandenen DIN-A4-Browser-Print-CSS
 
 ### Frontend
@@ -21,7 +21,7 @@
 - **PHP:** PHP-CS-Fixer (`@Symfony`, `declare_strict_types`, `yoda_style: false`), PHPStan Level 6 (`phpstan-symfony`, `phpstan-doctrine`, `phpstan-phpunit`, `phpstan-disallowed-calls`), PHPUnit 12 (mit `bin/phpunit`-Wrapper fuer SQLite/ZIP), Rector 2.9 (Ziel: PHP 8.3)
 - **Architektur-Guard:** Deptrac (`deptrac.yaml`, fest in `composer deptrac` und CI integriert, 0 Verstoesse, 0 Uncovered)
 - **Frontend:** Biome 2.6, `tsc --noEmit`, Knip 6.48 (Unused Code)
-- **Git & Release:** Husky (`pre-commit`, `commit-msg`), Commitlint (Conventional Commits), Release-it, GitHub Actions CI (`ci.yml`) + FTPS-Deployment auf IONOS inkl. optionalem automatischem Post-Deploy-Migrationsaufruf (`release.yml`)
+- **Git & Release:** Husky (`pre-commit`, `commit-msg`), Commitlint (Conventional Commits), Release-it, GitHub Actions CI (`ci.yml`) + FTPS-Deployment auf den Zielserver inkl. optionalem automatischem Post-Deploy-Migrationsaufruf (`release.yml`)
 
 ## 2. Architekturprinzipien (KISS + VSA + gezieltes DDD)
 
@@ -92,7 +92,7 @@ Ein ZIP-Archiv mit strukturierter JSON-Datei (kompakt, pruefbar, abwaertskompati
 - Keine echten personenbezogenen Daten in Tests, Fixtures, Logs oder im Git-Repo.
 - Keine Secrets in committeten `.env*`-Dateien.
 
-## 5. Betrieb ohne CLI / SSH (IONOS Shared Hosting & Free-Hoster)
+## 5. Betrieb ohne CLI / SSH (Shared Webhosting)
 
 - **Kein Konsolenzwang:** Alle Erstinstallations-, Update- und Wartungsaufgaben (DB-Migrationen, ersten Superadmin anlegen, Cache leeren, Schluesselrotation, Notfall-Reset) sind vollstaendig per FTP + Browser bzw. GitHub Actions bedienbar (CLI-Befehle bleiben als optionale Alternative erhalten).
 - **Erst-Setup (`/setup`):** Erkennt fehlende DB-Tabellen oder fehlenden Superadmin, fuehrt Migrationen direkt in PHP aus und legt den ersten Superadmin an. In `prod` durch `APP_SETUP_TOKEN` (per FTP in `.env.prod.local`) geschuetzt; nach erfolgreichem Abschluss dauerhaft gesperrt (`404`).

@@ -154,7 +154,7 @@ E-Mail-Benachrichtigungen und optionales "Passwort vergessen" folgen einer klare
 
 Auf jeder der drei Ebenen steht derselbe Baukasten mit sechs Treibern bereit:
 
-1. **SMTP (Benutzername & Passwort):** Klassischer Versand ueber STARTTLS/SMTPS (z. B. IONOS, Strato, eigener Mailserver).
+1. **SMTP (Benutzername & Passwort):** Klassischer Versand ueber STARTTLS/SMTPS (z. B. Webhosting-Anbieter oder eigener Mailserver).
 2. **SMTP mit OAuth2 (`XOAUTH2`):** Token-basierter SMTP-Versand ueber einen OAuth2-Endpunkt (z. B. Microsoft 365 oder Google Workspace).
 3. **Microsoft Graph API:** Versand ueber `sendMail` mit OAuth2 Client Credentials - ideal, wenn SMTP AUTH in Microsoft 365 abgeschaltet ist.
 4. **Brevo REST API:** Transaktionaler Versand per API-Schluessel.

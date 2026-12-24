@@ -12,7 +12,7 @@ return (new Configuration())
     ->ignoreErrorsOnExtension('ext-exif', [ErrorType::SHADOW_DEPENDENCY])
     // Required at runtime by dompdf/dompdf; only direct PHP symbol reference in tests is DOMElement.
     ->ignoreErrorsOnExtension('ext-dom', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])
-    // Required runtime extension for Symfony transliteration and IONOS hosting compatibility.
+    // Required runtime extension for Symfony transliteration and shared hosting compatibility.
     ->ignoreErrorsOnExtension('ext-iconv', [ErrorType::UNUSED_DEPENDENCY])
     // Runtime .env loader (bin/console, public/index.php); direct class import only in tests/bootstrap.php.
     ->ignoreErrorsOnPackage('symfony/dotenv', [ErrorType::PROD_DEPENDENCY_ONLY_IN_DEV])

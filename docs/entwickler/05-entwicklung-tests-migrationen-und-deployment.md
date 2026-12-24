@@ -1,6 +1,6 @@
 # 05 - Entwicklung, Tests, Migrationen & Deployment
 
-Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NPM-Skripte, die Testarchitektur, Regeln fuer Multi-Plattform-Migrationen sowie die CI- und IONOS-Release-Pipeline. Fuer die reine Inbetriebnahme ohne Entwickler-Tooling siehe zusaetzlich [Installation & Setup](../setup-und-installation.md) und [IONOS Go-Live-Checkliste](../go-live-ionos.md).
+Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NPM-Skripte, die Testarchitektur, Regeln fuer Multi-Plattform-Migrationen sowie die CI- und FTPS-Release-Pipeline. Fuer die reine Inbetriebnahme ohne Entwickler-Tooling siehe zusaetzlich [Installation & Setup](../setup-und-installation.md) und [Go-Live-Checkliste](../go-live-ionos.md).
 
 ---
 
@@ -8,7 +8,7 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 
 ### Voraussetzungen
 
-- **PHP:** Lokale Entwicklung laeuft auf PHP `8.3+` (u. a. PHP `8.6` unter XAMPP); `composer.json` erzwingt ueber `"platform": { "php": "8.3.0" }` strikte PHP-8.3-Kompatibilitaet fuer IONOS Shared Hosting. Benoetigte Extensions: `ctype`, `gd`, `iconv`, `intl`, `mbstring`, `openssl`, `pdo_mysql`, `pdo_sqlite`, `zip`.
+- **PHP:** Lokale Entwicklung laeuft auf PHP `8.3+` (u. a. PHP `8.6` unter XAMPP); `composer.json` erzwingt ueber `"platform": { "php": "8.3.0" }` strikte PHP-8.3-Kompatibilitaet fuer Shared Webhosting oder VServer. Benoetigte Extensions: `ctype`, `gd`, `iconv`, `intl`, `mbstring`, `openssl`, `pdo_mysql`, `pdo_sqlite`, `zip`.
 - **Datenbank:** MariaDB (z. B. XAMPP) fuer den lokalen Betrieb; SQLite (`pdo_sqlite`) fuer die automatisierte PHPUnit-Testsuite.
 - **Node.js & npm:** `node >= 26.0.0`, `npm >= 11.0.0` (laut `package.json`).
 
@@ -90,11 +90,11 @@ Fuer die taegliche Arbeit (und limit-optimiert fuer Antigravity) genuegt standar
 Mit `shipmonk/composer-dependency-analyser ^1.8` (`require-dev`) prueft `composer check-deps` (fest in `composer check-all`, `.github/workflows/ci.yml` und `.github/workflows/release.yml` verankert) alle deklarierten PHP-Pakete und Extensions:
 
 - **Scan-Umfang:** Scannt `migrations/` zusaetzlich als Nicht-Dev-Pfad (`isDev: false`); `scripts/` ist bewusst ausgeschlossen, da dort nur lokale Entwickler-/QA-Skripte liegen.
-- **Dokumentierte Ausnahmen:** Nur laufzeitbedingte Bundles, Plugins und Konfigurationspakete ohne direkte PHP-Symbolimporte in `src/` (z. B. `doctrine/doctrine-migrations-bundle`, `pentatrion/vite-bundle`, `symfony/apache-pack`, `symfony/flex`, `symfony/monolog-bundle`, `symfony/runtime`, `symfony/twig-bundle`, `symfony/validator`, `symfony/yaml`), optionale bzw. indirekt benoetigte Extensions (`ext-exif` mit `function_exists`-Guard, `ext-dom` fuer Dompdf, `ext-iconv` fuer IONOS-Transliteration) sowie `symfony/dotenv` und `symfony/http-client` (direkte Symbolimporte nur in Tests/Bootstrap) sind explizit kommentiert.
+- **Dokumentierte Ausnahmen:** Nur laufzeitbedingte Bundles, Plugins und Konfigurationspakete ohne direkte PHP-Symbolimporte in `src/` (z. B. `doctrine/doctrine-migrations-bundle`, `pentatrion/vite-bundle`, `symfony/apache-pack`, `symfony/flex`, `symfony/monolog-bundle`, `symfony/runtime`, `symfony/twig-bundle`, `symfony/validator`, `symfony/yaml`), optionale bzw. indirekt benoetigte Extensions (`ext-exif` mit `function_exists`-Guard, `ext-dom` fuer Dompdf, `ext-iconv` fuer Symfony-Transliteration) sowie `symfony/dotenv` und `symfony/http-client` (direkte Symbolimporte nur in Tests/Bootstrap) sind explizit kommentiert.
 
 ### Rector-Sicherheitskonfiguration (`rector.php`)
 
-Rector (`rector/rector ^2.9`) ist in `rector.php` bewusst defensiv fuer **PHP 8.3 (IONOS-Zielumgebung)**, **Symfony 7.4 LTS**, **Doctrine ORM 3.3+** und **Deptrac** konfiguriert:
+Rector (`rector/rector ^2.9`) ist in `rector.php` bewusst defensiv fuer **PHP 8.3 (Produktion: Shared Webhosting / VServer)**, **Symfony 7.4 LTS**, **Doctrine ORM 3.3+** und **Deptrac** konfiguriert:
 
 - **Explizite Zielversion:** `->withPhpVersion(PhpVersion::PHP_83)` und `->withPhpSets(php83: true)` verhindern zu neue PHP-8.4+/8.5+/8.6-Syntax, auch wenn lokal auf neueren PHP-Versionen entwickelt wird.
 - **Eingeschraenkte Pfade:** Rector analysiert ausschliesslich `src/` und `tests/` (und ueberspringt `tests/bootstrap.php`), sodass Symfony-Flex-Dateien unter `config/` und `public/` unberuehrt bleiben.
@@ -129,7 +129,7 @@ Die Testsuite basiert auf **PHPUnit 12** und trennt konsequent zwischen schnelle
 
 ### Parallele Testausfuehrung mit ParaTest & Worker-Isolation (`TEST_TOKEN`)
 
-Um die ueber 1.100 PHPUnit-Tests lokal unter Windows/Linux sowie in GitHub Actions deutlich schneller und dennoch 100 % deterministisch auszufuehren, ist **`brianium/paratest`** als reine Dev-Abhaengigkeit (`require-dev`, kein Einfluss auf produktive IONOS-`--no-dev`-Deployments) integriert:
+Um die ueber 1.100 PHPUnit-Tests lokal unter Windows/Linux sowie in GitHub Actions deutlich schneller und dennoch 100 % deterministisch auszufuehren, ist **`brianium/paratest`** als reine Dev-Abhaengigkeit (`require-dev`, kein Einfluss auf produktive `--no-dev`-Deployments) integriert:
 
 - **Skripte & Einsatz:**
   - `composer test`: Startet `bin/paratest --processes=4 --no-coverage` mit `XDEBUG_MODE=off` und ohne `--stop-on-defect`, sodass das Qualitaets-Gate lokal und in GitHub Actions (`.github/workflows/ci.yml` und `.github/workflows/release.yml`) stets die komplette Testsuite verifiziert.
@@ -201,7 +201,7 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
 
 ---
 
-## 5. GitHub Actions CI & IONOS-Deployment
+## 5. GitHub Actions CI & FTPS-Deployment
 
 ### Continuous Integration (`.github/workflows/ci.yml`)
 
@@ -218,14 +218,14 @@ Bei jedem Push und Pull Request auf `main` laufen **drei parallele CI-Jobs** auf
    - Fuehrt `composer audit --no-interaction` und `npm audit --audit-level=high` aus.
    - Laedt die Open-Source-CLI **Gitleaks `v8.24.2`** herunter, verifiziert das Archiv gegen `checksums.txt` per `sha256sum -c` und scannt das Repository mit `gitleaks detect --source . --no-banner --redact`.
 
-### Release & IONOS FTPS-Deployment (`.github/workflows/release.yml`)
+### Release & FTPS-Deployment (`.github/workflows/release.yml`)
 
 Ausgeloest manuell per `workflow_dispatch` (`release`-Trigger ist derzeit auskommentiert):
 
 1. Fuehrt alle Frontend- und PHP-Qualitaetspruefungen erneut aus (inkl. `composer check-css-tokens`, `composer check-deps`, `deptrac`, `lint-twig`, `lint-yaml`, `lint-container`, `check-htaccess`).
 2. Baut die produktiven Vite-Assets (`npm run build` -> `public/build/`).
 3. Installiert Production-Vendor fuer PHP 8.3 ohne Dev-Abhaengigkeiten (`composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts`) und `php bin/console assets:install public --env=prod`.
-4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf IONOS. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `.env.test.local*`, `composer-dependency-analyser.php`, `GEMINI.md`, `deptrac.yaml`, `rector.php` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
+4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf den Zielserver. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `.env.test.local*`, `composer-dependency-analyser.php`, `GEMINI.md`, `deptrac.yaml`, `rector.php` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
 5. **Post-Deploy-Migration:** Sind die GitHub Secrets `DEPLOY_MIGRATE_URL` und `DEPLOY_TOKEN` gesetzt, ruft der Workflow automatisch `POST /deploy/migrate` mit dem Header `X-Deploy-Token` auf, fuehrt alle ausstehenden Migrationen aus und leert den App-Cache. Als manueller Notfall-Fallback steht zusaetzlich `/deploy` im Browser zur Verfuegung.
 
 ### Commit- & Stilkonventionen
