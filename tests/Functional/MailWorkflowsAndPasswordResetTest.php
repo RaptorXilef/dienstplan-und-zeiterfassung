@@ -135,7 +135,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $this->client->request('GET', '/account/security');
         self::assertResponseIsSuccessful();
         self::assertStringContainsString(
-            'Ihr Konto nutzt eine fiktive Traeger-Login-Adresse ohne Postfach',
+            'Ihr Konto nutzt eine fiktive Login-Adresse ohne Postfach (kein E-Mail-Versand)',
             (string) $this->client->getResponse()->getContent(),
         );
 

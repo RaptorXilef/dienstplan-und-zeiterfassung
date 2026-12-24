@@ -40,6 +40,7 @@ final readonly class ChangeOwnPasswordHandler
 
         $newHash = $this->passwordHasher->hashPassword($command->user, $command->newPassword);
         $command->user->setPasswordHash($newHash);
+        $command->user->setMustChangePassword(false);
         $this->userRepository->save($command->user);
 
         $this->auditLogger->record(

@@ -159,30 +159,61 @@
                 </div>
             </div>
 
-            <div class="fictional-email-box" data-role-section="fictional-email" hidden>
-                <div class="label-with-tip">
-                    <strong>Fiktive Traeger-Login-Adresse erzeugen (ohne eigene E-Mail-Adresse)</strong>
-                    {{ include('_partials/_info_tip.html.twig', {
-                        id: 'account-create-fictional-email',
-                        label: 'Fiktive Traeger-Login-Adresse',
-                        text: 'Fuer Mitarbeitende ohne dienstliche oder private E-Mail-Adresse erzeugt diese Hilfe einen eindeutigen Login nach dem Muster [Personalnummer]@[Traegerkuerzel].[Endung] (z. B. 1234@jus.de). Es werden keine E-Mails versendet; Passwort-Resets erfolgen ueber Leitung oder Admin.',
-                    }, with_context: false) }}
+            <div class="settings-list">
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <span class="label-with-tip">
+                                <span>Adressart (E-Mail-Versand)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'account-create-fictional-email',
+                                    label: 'Echte E-Mail-Adresse oder fiktive Login-Adresse',
+                                    text: 'Kita-Beispiel: Hat eine Fachkraft keine eigene dienstliche E-Mail-Adresse, waehlen Sie "Fiktive Login-Adresse (kein E-Mail-Versand)" und erzeugen mit einem Klick z. B. 1234@jus.de (bei Traegerkuerzel) oder anna.meyer@einrichtung.local. Es werden niemals E-Mails versendet; In-App-Benachrichtigungen in der Glocke bleiben aktiv.',
+                                }, with_context: false) }}
+                            </span>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Legt verbindlich fest, ob an diese Adresse E-Mails zugestellt werden duerfen oder ob jeder E-Mail-Versand dauerhaft uebersprungen wird.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <div class="wizard-choice-grid">
+                            <label class="wizard-choice-card">
+                                <input type="radio" name="email_mode" value="real" checked>
+                                <span class="wizard-choice-copy">
+                                    <span class="wizard-choice-title">Echte E-Mail-Adresse</span>
+                                    <span class="wizard-choice-hint">E-Mail-Benachrichtigungen und Passwort-Reset sind moeglich.</span>
+                                </span>
+                            </label>
+                            <label class="wizard-choice-card">
+                                <input type="radio" name="email_mode" value="fictional">
+                                <span class="wizard-choice-copy">
+                                    <span class="wizard-choice-title">Fiktive Login-Adresse (kein E-Mail-Versand)</span>
+                                    <span class="wizard-choice-hint">Reiner Anmeldename ohne Postfach; Glocke bleibt aktiv.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
                 </div>
+            </div>
+
+            <div class="fictional-email-box" data-fictional-email-helper hidden>
+                <strong>Fiktive Login-Adresse automatisch vorschlagen (kein E-Mail-Versand)</strong>
                 <p class="setting-effect">
-                    <strong>Auswirkung:</strong> Erzeugt einen reinen Anmeldenamen ohne echtes E-Mail-Postfach (automatisch vom E-Mail-Versand ausgeschlossen).
+                    <strong>Auswirkung:</strong> Erzeugt einen eindeutigen Anmeldenamen (mit Traegerkuerzel oder <code>einrichtung.local</code>). Fuer dieses Konto werden niemals E-Mails versendet.
                 </p>
                 <div class="inline-form">
-                    <label class="sr-only" for="user-fictional-pnr">Personalnummer fuer fiktive Login-Adresse</label>
+                    <label class="sr-only" for="user-fictional-pnr">Personalnummer oder Name fuer fiktive Login-Adresse</label>
                     <input
                         id="user-fictional-pnr"
                         type="text"
                         maxlength="64"
-                        placeholder="Personalnummer (z. B. 1234)"
+                        placeholder="Personalnummer oder Name (z. B. 1234)"
                         data-fictional-pnr
                     >
                     <span class="text-muted">Vorschau: <code data-fictional-preview>-</code></span>
                     <button type="button" class="btn btn-secondary" data-fictional-apply>
-                        Fiktive Login-Adresse uebernehmen
+                        Vorschlag uebernehmen
                     </button>
                 </div>
             </div>
@@ -191,10 +222,10 @@
                 <div class="setting-row">
                     <div class="setting-row-meta">
                         <div class="setting-row-title">
-                            <label for="user-email">E-Mail-Adresse (Login-Name)</label>
+                            <label for="user-email">E-Mail-Adresse / Login-Name</label>
                         </div>
                         <p class="setting-effect">
-                            <strong>Auswirkung:</strong> Eindeutiger Anmeldename beim Login sowie Zieladresse fuer Benachrichtigungen (bei echten Postfaechern).
+                            <strong>Auswirkung:</strong> <span data-email-mode-hint>Eindeutiger Anmeldename beim Login sowie Zieladresse fuer Benachrichtigungen und Passwort-Reset (bei aktiviertem E-Mail-Ausgang).</span>
                         </p>
                     </div>
                     <div class="setting-row-control">
@@ -226,7 +257,13 @@
                         </p>
                     </div>
                     <div class="setting-row-control">
-                        <input id="user-password" name="password" type="password" required minlength="10">
+                        <div class="form-stack">
+                            <input id="user-password" name="password" type="password" required minlength="10">
+                            <div class="inline-form">
+                                <button type="button" class="btn btn-secondary" data-password-toggle data-password-target="user-password" aria-pressed="false">Anzeigen</button>
+                                <button type="button" class="btn btn-secondary" data-password-generate data-password-target="user-password">Sicheres Passwort erzeugen</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -435,7 +472,12 @@
                             {% set isEffectivelyActive = effectivelyActiveByUserId[user.idString] ?? user.active %}
                             <tr>
                                 <td>{{ user.displayName }}</td>
-                                <td>{{ user.email }}</td>
+                                <td>
+                                    {{ user.email }}
+                                    {% if user.fictionalEmail %}
+                                        <div><span class="badge badge-muted">Kein E-Mail-Versand</span></div>
+                                    {% endif %}
+                                </td>
                                 <td><span class="badge">{{ user.highestRole.label }}</span></td>
                                 <td>
                                     {% if user.facilityIdString %}

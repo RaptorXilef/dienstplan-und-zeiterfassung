@@ -151,6 +151,12 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     #[ORM\Column(name: 'idle_warning_seconds', type: Types::INTEGER, nullable: true)]
     private ?int $idleWarningSeconds = null;
 
+    #[ORM\Column(name: 'is_fictional_email', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $isFictionalEmail = false;
+
+    #[ORM\Column(name: 'must_change_password', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $mustChangePassword = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -172,6 +178,8 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         ?CarrierId $carrierId = null,
         ?PermissionGroupEntity $permissionGroup = null,
         array $delegatedPermissions = [],
+        bool $isFictionalEmail = false,
+        bool $mustChangePassword = false,
     ) {
         $this->id = $id->toString();
         $this->email = self::normalizeEmail($email);
@@ -181,6 +189,8 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $this->assignPermissionGroup($permissionGroup);
         $this->setDelegatedPermissions($delegatedPermissions);
         $this->isActive = $isActive;
+        $this->isFictionalEmail = $isFictionalEmail;
+        $this->mustChangePassword = $mustChangePassword;
         $this->createdAt = $createdAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
@@ -202,6 +212,26 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
     public function getEmail(): string
     {
         return $this->email;
+    }
+
+    public function isFictionalEmail(): bool
+    {
+        return $this->isFictionalEmail;
+    }
+
+    public function setFictionalEmail(bool $isFictionalEmail): void
+    {
+        $this->isFictionalEmail = $isFictionalEmail;
+    }
+
+    public function mustChangePassword(): bool
+    {
+        return $this->mustChangePassword;
+    }
+
+    public function setMustChangePassword(bool $mustChangePassword): void
+    {
+        $this->mustChangePassword = $mustChangePassword;
     }
 
     public function getUserIdentifier(): string
@@ -832,6 +862,8 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
 
         $this->email = self::normalizeEmail($anonymizedEmail);
+        $this->isFictionalEmail = true;
+        $this->mustChangePassword = false;
         $this->setDisplayName($anonymizedDisplayName);
         $this->setPasswordHash($unusablePasswordHash);
         $this->isActive = false;

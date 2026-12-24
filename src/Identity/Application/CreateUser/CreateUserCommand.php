@@ -15,8 +15,9 @@ use App\SharedKernel\Domain\StaffId;
 final readonly class CreateUserCommand
 {
     /**
-     * @param list<AreaId>     $allowedAreaIds
-     * @param list<Permission> $delegatedPermissions
+     * @param list<AreaId>         $allowedAreaIds
+     * @param list<Permission>     $delegatedPermissions
+     * @param array<string, mixed> $auditMetadata
      */
     public function __construct(
         public string $email,
@@ -31,6 +32,9 @@ final readonly class CreateUserCommand
         public ?string $permissionGroupId = null,
         public array $delegatedPermissions = [],
         public ?AuthenticatedActorInterface $actor = null,
+        public bool $isFictionalEmail = false,
+        public bool $mustChangePassword = false,
+        public array $auditMetadata = [],
     ) {
     }
 }

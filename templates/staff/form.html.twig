@@ -1337,6 +1337,225 @@
               </details>
             {% endif %}
 
+            {% if canCreateAccount %}
+              {# Frage 4b: Direktes Benutzerkonto (Login) mit anlegen #}
+              {% set wantsAccount = formValues.create_account == '1' %}
+              {% set isFictionalAccountMode = formValues.account_email_mode == 'fictional' %}
+              <div class="wizard-question-box">
+                <div class="wizard-question-header">
+                  <div class="label-with-tip">
+                    <strong>Direkt ein Benutzerkonto (Login) fuer diese Person anlegen?</strong>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-create-account-tip',
+                      label: 'Direktes Benutzerkonto anlegen',
+                      text: 'Kita-Beispiel: Wenn eine neue Erzieherin direkt eigene Schichten sehen, Urlaub beantragen oder stempeln soll, legen Sie ihr Login-Konto hier in einem Schritt mit an. Sie koennen waehlen, ob sie eine echte E-Mail-Adresse oder eine fiktive Login-Adresse ohne E-Mail-Versand erhaelt.',
+                    }, with_context: false) }}
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Legt beim Speichern zusaetzlich ein fest mit dieser Person verknuepftes Benutzerkonto (Mitarbeiter oder Dienstplaner) fuer diese Einrichtung an.
+                  </p>
+                </div>
+                <div class="wizard-choice-grid">
+                  <label class="wizard-choice-card">
+                    <input
+                      type="radio"
+                      name="create_account"
+                      value="0"
+                      data-wizard-q="create-account"
+                      {% if not wantsAccount %}checked{% endif %}
+                    >
+                    <span class="wizard-choice-copy">
+                      <span class="wizard-choice-title">Nein, nur Mitarbeiter anlegen (Standard)</span>
+                      <span class="wizard-choice-hint">Ein Benutzerkonto kann spaeter jederzeit unter Einrichtungs-Konten ergaenzt werden.</span>
+                    </span>
+                  </label>
+                  <label class="wizard-choice-card">
+                    <input
+                      type="radio"
+                      name="create_account"
+                      value="1"
+                      data-wizard-q="create-account"
+                      {% if wantsAccount %}checked{% endif %}
+                    >
+                    <span class="wizard-choice-copy">
+                      <span class="wizard-choice-title">Ja, Benutzerkonto (Login) direkt mit anlegen</span>
+                      <span class="wizard-choice-hint">Verknuepft Login, Rolle und Erstpasswort direkt mit dem neuen Profil.</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div
+                class="wizard-subpanel"
+                data-wizard-account-panel
+                data-carrier-short-code="{{ onboardingContext.carrierShortCode ?? '' }}"
+                data-carrier-domain-suffix="{{ onboardingContext.carrierDomainSuffix }}"
+                data-fallback-domain="{{ onboardingContext.fallbackLocalDomain }}"
+                {% if not wantsAccount %}hidden{% endif %}
+              >
+                <div class="settings-list">
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-account-role" class="label-with-tip">
+                          <span>Rolle fuer das Benutzerkonto</span>
+                          {{ include('_partials/_info_tip.html.twig', {
+                            id: 'staff-account-role-tip',
+                            label: 'Rolle im Mitarbeiter-Onboarding',
+                            text: 'Kita-Beispiel: "Mitarbeiter" sieht eigene Schichten, Zeiten und Antraege. "Dienstplaner" darf zusaetzlich Dienstplaene erstellen. Hoehere Rollen wie Einrichtungsleitung werden bewusst nur in der Kontoverwaltung vergeben.',
+                          }, with_context: false) }}
+                        </label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Legt die Zugriffsrechte des neuen Kontos fest (im Mitarbeiter-Onboarding auf Mitarbeiter und Dienstplaner begrenzt).
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <select id="staff-account-role" name="account_role" data-wizard-account-role>
+                        {% for roleOpt in onboardingContext.allowedRoles %}
+                          <option value="{{ roleOpt.value }}" {% if formValues.account_role == roleOpt.value %}selected{% endif %}>
+                            {{ roleOpt.label }}
+                          </option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-account-display-name">Anzeigename (Konto)</label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Sichtbarer Name des Benutzerkontos in Navigation, Benachrichtigungen und Protokollen (wird automatisch aus Schritt 1 uebernommen und ist anpassbar).
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input
+                        id="staff-account-display-name"
+                        name="account_display_name"
+                        type="text"
+                        maxlength="160"
+                        value="{{ formValues.account_display_name }}"
+                        data-wizard-account-display-name
+                      >
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <span class="label-with-tip">
+                          <span>Adressart (E-Mail-Versand)</span>
+                          {{ include('_partials/_info_tip.html.twig', {
+                            id: 'staff-account-email-mode-tip',
+                            label: 'Echte E-Mail-Adresse vs. fiktive Login-Adresse',
+                            text: 'Kita-Beispiel: Hat eine Fachkraft keine eigene E-Mail-Adresse, waehlen Sie "Fiktive Login-Adresse (kein E-Mail-Versand)". Dann erzeugt der Vorschlag z. B. 1234@jus.de oder anna.meyer@einrichtung.local. Es werden niemals E-Mails gesendet; die In-App-Glocke funktioniert normal.',
+                          }, with_context: false) }}
+                        </span>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Bei "Fiktive Login-Adresse" wird jeder E-Mail-Versand fuer dieses Konto dauerhaft uebersprungen; In-App-Benachrichtigungen in der Glocke bleiben aktiv.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <div class="wizard-choice-grid">
+                        <label class="wizard-choice-card">
+                          <input
+                            type="radio"
+                            name="account_email_mode"
+                            value="real"
+                            data-wizard-account-email-mode
+                            {% if not isFictionalAccountMode %}checked{% endif %}
+                          >
+                          <span class="wizard-choice-copy">
+                            <span class="wizard-choice-title">Echte E-Mail-Adresse</span>
+                            <span class="wizard-choice-hint">Benachrichtigungen und Passwort-Reset per E-Mail sind moeglich.</span>
+                          </span>
+                        </label>
+                        <label class="wizard-choice-card">
+                          <input
+                            type="radio"
+                            name="account_email_mode"
+                            value="fictional"
+                            data-wizard-account-email-mode
+                            {% if isFictionalAccountMode %}checked{% endif %}
+                          >
+                          <span class="wizard-choice-copy">
+                            <span class="wizard-choice-title">Fiktive Login-Adresse (kein E-Mail-Versand)</span>
+                            <span class="wizard-choice-hint">Reiner Anmeldename ohne Postfach; es werden 0 E-Mails versendet.</span>
+                          </span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="fictional-email-box" data-wizard-fictional-box {% if not isFictionalAccountMode %}hidden{% endif %}>
+                  <strong>Fiktive Login-Adresse erzeugen (kein E-Mail-Versand)</strong>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Schlaegt automatisch eine eindeutige Login-Adresse aus Personalnummer oder Name vor. Fuer dieses Konto werden niemals E-Mails versendet.
+                  </p>
+                  <div class="inline-form">
+                    <span class="text-muted">Vorschau: <code data-wizard-fictional-preview>-</code></span>
+                    <button type="button" class="btn btn-secondary" data-wizard-fictional-apply>
+                      Vorschlag uebernehmen
+                    </button>
+                  </div>
+                </div>
+
+                <div class="settings-list">
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-account-email">E-Mail-Adresse / Login-Name</label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> <span data-wizard-account-email-hint>Eindeutiger Anmeldename beim Login (bei echter Adresse auch Ziel fuer E-Mail-Benachrichtigungen).</span>
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input
+                        id="staff-account-email"
+                        name="account_email"
+                        type="email"
+                        maxlength="180"
+                        value="{{ formValues.account_email }}"
+                        data-wizard-account-email
+                      >
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-account-password">Initiales Passwort (mind. 10 Zeichen)</label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Erstpasswort fuer die erste Anmeldung. Beim ersten Login muss die Person verpflichtend ein eigenes Passwort (mind. 12 Zeichen) vergeben.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <div class="form-stack">
+                        <input
+                          id="staff-account-password"
+                          name="account_password"
+                          type="password"
+                          minlength="10"
+                          autocomplete="new-password"
+                          data-wizard-account-password
+                        >
+                        <div class="inline-form">
+                          <button type="button" class="btn btn-secondary" data-password-toggle data-password-target="staff-account-password" aria-pressed="false">Anzeigen</button>
+                          <button type="button" class="btn btn-secondary" data-password-generate data-password-target="staff-account-password">Sicheres Passwort erzeugen</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            {% endif %}
+
             <div class="wizard-summary-card" aria-live="polite">
               <div>
                 <strong>Zusammenfassung vor dem Speichern</strong>

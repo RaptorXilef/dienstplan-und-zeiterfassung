@@ -298,6 +298,10 @@ final class AccountManagementController extends AbstractController
         $delegatedPermissions = $this->parsePermissions($request->request->all('delegated_permissions'));
         $rawGroupId = trim($request->request->getString('permission_group_id'));
         $permissionGroupId = $rawGroupId !== '' ? $rawGroupId : null;
+        $rawEmailMode = trim($request->request->getString('email_mode'));
+        $isFictionalEmail = $rawEmailMode !== ''
+            ? $rawEmailMode === 'fictional'
+            : $request->request->getBoolean('is_fictional_email', false);
 
         try {
             $this->createUserHandler->handle(new CreateUserCommand(
@@ -312,6 +316,7 @@ final class AccountManagementController extends AbstractController
                 permissionGroupId: $permissionGroupId,
                 delegatedPermissions: $delegatedPermissions,
                 actor: $actor,
+                isFictionalEmail: $isFictionalEmail,
             ));
 
             $this->addFlash('success', 'Benutzerkonto wurde angelegt.');
@@ -368,6 +373,12 @@ final class AccountManagementController extends AbstractController
             $permissionGroupId = $rawGroupId !== '' ? $rawGroupId : null;
             $newPassword = $request->request->getString('password');
             $submittedEmail = $request->request->has('email') ? trim($request->request->getString('email')) : null;
+            $isFictionalEmail = null;
+            if ($request->request->has('email_mode')) {
+                $isFictionalEmail = trim($request->request->getString('email_mode')) === 'fictional';
+            } elseif ($request->request->has('is_fictional_email')) {
+                $isFictionalEmail = $request->request->getBoolean('is_fictional_email', false);
+            }
             $updateLifecycle = $request->request->has('lifecycle_submitted')
                 || $request->request->has('access_end_date')
                 || $request->request->has('scheduled_deletion_at')
@@ -406,6 +417,7 @@ final class AccountManagementController extends AbstractController
                     scheduledDeletionAt: $scheduledDeletionAt,
                     retentionYears: $retentionYears,
                     deactivationReason: $deactivationReason,
+                    isFictionalEmail: $isFictionalEmail,
                 ));
 
                 $this->addFlash('success', 'Benutzerkonto wurde aktualisiert.');

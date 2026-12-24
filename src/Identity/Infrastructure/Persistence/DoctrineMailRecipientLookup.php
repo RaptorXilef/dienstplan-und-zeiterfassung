@@ -35,6 +35,7 @@ final readonly class DoctrineMailRecipientLookup implements MailRecipientLookupI
             carrierId: $user->carrierId(),
             isActive: $user->isEffectivelyActive($now),
             preferences: $user->getMailPreferences(),
+            isFictionalEmail: $user->isFictionalEmail(),
         );
     }
 }

@@ -1,3 +1,5 @@
+import { buildFictionalEmailSuggestion, wirePasswordFieldHelpers } from '../identity/email-mode-helper.ts';
+
 type WizardMode = 'guided' | 'expert';
 
 interface WizardSummaryRow {
@@ -47,6 +49,15 @@ const SERVER_ERROR_STEP_RULES: ReadonlyArray<{ step: number; editTab: string; ke
       'probezeit',
       'ruhende phase',
       'eintrittsdatum',
+      'benutzerkonto',
+      'login-adresse',
+      'e-mail',
+      'email',
+      'passwort',
+      'anzeigename',
+      'rolle',
+      'konto',
+      'onboarding',
     ],
   },
 ];
@@ -194,7 +205,7 @@ function buildSummaryRows(root: HTMLElement): WizardSummaryRow[] {
       ? `${annualLeave} Tage Jahresurlaub (${extraParts.join(', ')})`
       : `${annualLeave} Tage Jahresurlaub`;
 
-  return [
+  const rows: WizardSummaryRow[] = [
     { label: 'Name & Kuerzel', value: nameSummary },
     { label: 'Hauptbereich & Eintritt', value: `${areaText} | ab ${entrySummary}` },
     { label: 'Vertrag', value: contractSummary },
@@ -204,6 +215,34 @@ function buildSummaryRows(root: HTMLElement): WizardSummaryRow[] {
     { label: 'Kita-Zusatzfunktionen', value: kitaRolesSummary },
     { label: 'Urlaub & Startsalden', value: leaveSummary },
   ];
+
+  const accountPanel = root.querySelector<HTMLElement>('[data-wizard-account-panel]');
+  if (accountPanel) {
+    const createAccountChoice = getSelectedRadioValue(root, 'create-account');
+    if (createAccountChoice === '1') {
+      const roleSelect = accountPanel.querySelector<HTMLSelectElement>('[data-wizard-account-role]');
+      const accNameInput = accountPanel.querySelector<HTMLInputElement>('[data-wizard-account-display-name]');
+      const accEmailInput = accountPanel.querySelector<HTMLInputElement>('[data-wizard-account-email]');
+      const emailModeChecked = accountPanel.querySelector<HTMLInputElement>('input[name="account_email_mode"]:checked');
+
+      const roleLabel = roleSelect?.selectedOptions[0]?.textContent?.trim() || 'Mitarbeiter';
+      const accName = accNameInput?.value.trim() || displayName;
+      const accEmail = accEmailInput?.value.trim() || '(noch nicht angegeben)';
+      const emailModeLabel = emailModeChecked?.value === 'fictional' ? 'Fiktiv, kein E-Mail-Versand' : 'Echte E-Mail';
+
+      rows.push({
+        label: 'Login-Konto',
+        value: `Ja: ${roleLabel} | ${accName} | ${accEmail} (${emailModeLabel})`,
+      });
+    } else {
+      rows.push({
+        label: 'Login-Konto',
+        value: 'Nein (nur Mitarbeiterprofil)',
+      });
+    }
+  }
+
+  return rows;
 }
 
 function renderSummary(root: HTMLElement, summaryContainer: HTMLElement): void {
@@ -282,6 +321,124 @@ function initCreateWizard(root: HTMLElement): void {
   const remoteCheckbox = root.querySelector<HTMLInputElement>('#staff-remote-work-allowed');
   const kitaRolesPanel = root.querySelector<HTMLElement>('[data-wizard-kita-roles-panel]');
   const balancesPanel = root.querySelector<HTMLElement>('[data-wizard-balances-panel]');
+  const accountPanel = root.querySelector<HTMLElement>('[data-wizard-account-panel]');
+  const staffDisplayNameInput = root.querySelector<HTMLInputElement>('#staff-display-name');
+  const staffPersonnelNumberInput = root.querySelector<HTMLInputElement>('#staff-personnel-number');
+  const accountDisplayNameInput = accountPanel?.querySelector<HTMLInputElement>('[data-wizard-account-display-name]');
+  const accountEmailInput = accountPanel?.querySelector<HTMLInputElement>('[data-wizard-account-email]');
+  const accountPasswordInput = accountPanel?.querySelector<HTMLInputElement>('[data-wizard-account-password]');
+  const accountEmailHint = accountPanel?.querySelector<HTMLElement>('[data-wizard-account-email-hint]');
+  const fictionalBox = accountPanel?.querySelector<HTMLElement>('[data-wizard-fictional-box]');
+  const fictionalPreview = accountPanel?.querySelector<HTMLElement>('[data-wizard-fictional-preview]');
+  const fictionalApplyButton = accountPanel?.querySelector<HTMLButtonElement>('[data-wizard-fictional-apply]');
+  const accountEmailModeRadios = accountPanel
+    ? Array.from(accountPanel.querySelectorAll<HTMLInputElement>('[data-wizard-account-email-mode]'))
+    : [];
+
+  if (accountPanel) {
+    wirePasswordFieldHelpers(accountPanel);
+  }
+
+  let accountDisplayNameManuallyEdited =
+    Boolean(accountDisplayNameInput && accountDisplayNameInput.value.trim() !== '') &&
+    accountDisplayNameInput?.value.trim() !== (staffDisplayNameInput?.value.trim() ?? '');
+
+  const syncAccountDisplayNamePrefill = (): void => {
+    if (!accountDisplayNameInput || !staffDisplayNameInput || accountDisplayNameManuallyEdited) {
+      return;
+    }
+    accountDisplayNameInput.value = staffDisplayNameInput.value.trim();
+  };
+
+  accountDisplayNameInput?.addEventListener('input', () => {
+    accountDisplayNameManuallyEdited = accountDisplayNameInput.value.trim() !== '';
+  });
+
+  const buildAccountFictionalSuggestion = (): string => {
+    return buildFictionalEmailSuggestion({
+      personnelNumber: staffPersonnelNumberInput?.value ?? '',
+      displayName: staffDisplayNameInput?.value || accountDisplayNameInput?.value || '',
+      carrierShortCode: accountPanel?.dataset.carrierShortCode ?? '',
+      carrierDomainSuffix: accountPanel?.dataset.carrierDomainSuffix ?? 'de',
+      fallbackDomain: accountPanel?.dataset.fallbackDomain ?? 'einrichtung.local',
+    });
+  };
+
+  const syncAccountOnboardingPanel = (): void => {
+    if (!accountPanel) {
+      return;
+    }
+
+    const wantsAccount = getSelectedRadioValue(root, 'create-account') === '1';
+    accountPanel.hidden = !wantsAccount;
+
+    const controls = accountPanel.querySelectorAll<
+      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | HTMLButtonElement
+    >('input, select, textarea, button');
+    for (const control of controls) {
+      control.disabled = !wantsAccount;
+    }
+
+    if (accountDisplayNameInput) {
+      accountDisplayNameInput.required = wantsAccount;
+    }
+    if (accountEmailInput) {
+      accountEmailInput.required = wantsAccount;
+    }
+    if (accountPasswordInput) {
+      accountPasswordInput.required = wantsAccount;
+    }
+
+    if (!wantsAccount) {
+      return;
+    }
+
+    syncAccountDisplayNamePrefill();
+
+    const isFictional = accountEmailModeRadios.some((radio) => radio.checked && radio.value === 'fictional');
+    if (fictionalBox) {
+      fictionalBox.hidden = !isFictional;
+    }
+    if (fictionalPreview) {
+      fictionalPreview.textContent = buildAccountFictionalSuggestion();
+    }
+    if (accountEmailHint) {
+      accountEmailHint.textContent = isFictional
+        ? 'Reiner Anmeldename ohne Postfach. Fuer dieses Konto werden niemals E-Mails versendet; In-App-Benachrichtigungen bleiben aktiv.'
+        : 'Eindeutiger Anmeldename beim Login (bei echter Adresse auch Ziel fuer E-Mail-Benachrichtigungen und Passwort-Reset).';
+    }
+  };
+
+  fictionalApplyButton?.addEventListener('click', () => {
+    if (!accountEmailInput) {
+      return;
+    }
+    accountEmailInput.value = buildAccountFictionalSuggestion();
+    accountEmailInput.dispatchEvent(new Event('input', { bubbles: true }));
+    accountEmailInput.focus();
+  });
+
+  for (const radio of accountEmailModeRadios) {
+    radio.addEventListener('change', () => {
+      syncAccountOnboardingPanel();
+      if (summaryEl && (mode === 'expert' || currentStep === TOTAL_STEPS)) {
+        renderSummary(root, summaryEl);
+      }
+    });
+  }
+
+  staffDisplayNameInput?.addEventListener('input', () => {
+    syncAccountDisplayNamePrefill();
+    if (fictionalPreview) {
+      fictionalPreview.textContent = buildAccountFictionalSuggestion();
+    }
+  });
+
+  staffPersonnelNumberInput?.addEventListener('input', () => {
+    if (fictionalPreview) {
+      fictionalPreview.textContent = buildAccountFictionalSuggestion();
+    }
+  });
 
   const hideStepError = (): void => {
     if (stepErrorEl) {
@@ -298,6 +455,8 @@ function initCreateWizard(root: HTMLElement): void {
   };
 
   const syncQuestionPanels = (): void => {
+    syncAccountOnboardingPanel();
+
     if (mode === 'expert') {
       if (phasesPanel) {
         phasesPanel.hidden = false;

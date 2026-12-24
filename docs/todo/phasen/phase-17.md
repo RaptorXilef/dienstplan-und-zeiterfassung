@@ -133,3 +133,29 @@
   - `docs/benutzerhandbuch/02-admin-traeger-und-einrichtungen.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/todo/phasen/phase-17.md`
+
+### Phase 17C-3: Direktes Login-Konto-Onboarding im Mitarbeiter-Wizard & expliziter Fiktiv-E-Mail-Schalter
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (Code + Migration + Tests + Doku-Sync)
+- **Datenbank & Migration (`migrations/Version20261224170000.php`):**
+  - Multi-Plattform-Migration (MariaDB/MySQL `TINYINT(1)` & SQLite `BOOLEAN`, `DEFAULT 0 NOT NULL`, inkl. `down()`): ergaenzt `app_user` um `is_fictional_email` und `must_change_password` samt automatischem Backfill fuer anonymisierte sowie `.local`- und `.invalid`-Adressen.
+  - `UserEntity::anonymize()` setzt `isFictionalEmail = true` und `mustChangePassword = false`; `ChangeOwnEmailHandler` berechnet `isFictionalEmail` bei eigener E-Mail-Aenderung neu.
+- **Deptrac-konformer Onboarding-Vertrag & RBAC (`src/Contracts/Identity/`, `src/Identity/Infrastructure/Onboarding/`):**
+  - `StaffAccountOnboardingProvisionerInterface`, `StaffAccountOnboardingContext`, `StaffAccountOnboardingDraft`, `AccountOnboardingForbiddenException` (DI-Bindung auf `StaffAccountOnboardingProvisioner` in `config/services.yaml`).
+  - Strikt auf `ROLE_MITARBEITER` und `ROLE_PLANER` sowie aktive `ROLE_SUPER_ADMIN`, `ROLE_ADMIN`, `ROLE_CARRIER` (eigener Traeger) und `ROLE_LEITUNG` (eigene Einrichtung) begrenzt; delegierte `Planer` (`staff.create`) sehen keinen Konto-Abschnitt und erhalten bei manipuliertem POST `HTTP 403`.
+  - Atomare Vorab-Validierung in `StaffController::create()` vor dem Speichern des Mitarbeiters (0 verwaiste Datensaetze, kein Passwort-Echo im Fehlerfall, Audit-Metadaten `source: 'staff_onboarding'`, `isFictionalEmail`, `mustChangePassword`, `linkedStaffId`).
+  - `PasswordChangeEnforcementSubscriber` (`KernelEvents::REQUEST`, Prioritaet `4`) erzwingt nach Erst-Login mit Initialpasswort die Passwortaenderung (mind. 12 Zeichen) unter `/account/security#zugangsdaten` (`ChangeOwnPasswordHandler` und `PasswordResetService` setzen `mustChangePassword = false`).
+- **Zentraler Hard Mail-Skip Guard (`src/Contracts/Notifications/`, `src/Notifications/`, `src/Identity/`):**
+  - `FictionalEmailAccountLookupInterface` -> `DoctrineFictionalEmailAccountLookup`; `MailRecipientProfile::$isFictionalEmail` via `DoctrineMailRecipientLookup`.
+  - `OutboundMailerService` (`sendForScope()` und `sendWithEntity()`), `NotificationMailPolicy::shouldSendEmail()`, `PasswordResetService::requestReset()` und `AccountSecurityController::isUserEmailFictional()` pruefen verbindlich das persistierte Flag `is_fictional_email` (0 SMTP-Fehler, 0 Reset-Tokens, In-App-Glocke bleibt aktiv, auch auf nicht reservierten Domains ohne Traeger).
+- **Frontend, Templates & CSP (`templates/`, `assets/`):**
+  - `templates/staff/form.html.twig` & `assets/ui/staff-wizard.ts`: optionales Login-Konto-Panel in Schritt 4 (auto-vorbefuellter Anzeigename, Rollen-Whitelist, `Echte E-Mail-Adresse` vs. `Fiktive Login-Adresse (kein E-Mail-Versand)`, 1-Klick-Generator, Live-Zusammenfassung inkl. `Login-Konto`, erweiterte Fehler-Sprungregeln).
+  - `templates/identity/users.html.twig`, `user_edit.html.twig`, `security.html.twig`, `assets/identity/account-form.ts` & neu `assets/identity/email-mode-helper.ts`: expliziter `email_mode`-Umschalter auch ohne Traeger (`einrichtung.local`), Badge `Kein E-Mail-Versand`, Info-Hinweis unter `/account/security` (`Benachrichtigungen`) und CSP-konformer `window.crypto.getRandomValues`-Passwortgenerator (`Anzeigen`/`Verbergen` + `Sicheres Passwort erzeugen`, 16 Zeichen).
+- **Tests:**
+  - Neu: `tests/Functional/StaffManagement/StaffAccountOnboardingWorkflowTest.php`.
+  - Aktualisiert: `tests/Unit/Notifications/Domain/Mail/NotificationMailPolicyTest.php`, `tests/Functional/MailWorkflowsAndPasswordResetTest.php`.
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `03-stammdaten-und-arbeitszeitmodelle.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
+  - `docs/entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md`, `04-frontend-styling-und-csp.md`
+  - `docs/todo/phasen/phase-17.md`

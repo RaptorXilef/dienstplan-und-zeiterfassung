@@ -37,6 +37,7 @@ final readonly class UpdateUserCommand
         public ?\DateTimeImmutable $scheduledDeletionAt = null,
         public ?int $retentionYears = null,
         public ?string $deactivationReason = null,
+        public ?bool $isFictionalEmail = null,
     ) {
     }
 }

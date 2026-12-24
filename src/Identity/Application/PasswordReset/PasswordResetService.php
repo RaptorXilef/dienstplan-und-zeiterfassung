@@ -62,7 +62,7 @@ final readonly class PasswordResetService
             ? $this->carrierDirectory->findById($carrierId)
             : null;
 
-        if ($this->fictionalEmailChecker->isFictionalOrNonRoutable(
+        if ($user->isFictionalEmail() || $this->fictionalEmailChecker->isFictionalOrNonRoutable(
             email: $user->getEmail(),
             carrierShortCode: $carrierSummary?->shortCode,
             carrierLoginDomainSuffix: $carrierSummary?->loginDomainSuffix,
@@ -148,6 +148,7 @@ final readonly class PasswordResetService
         }
 
         $user->setPasswordHash($this->passwordHasher->hashPassword($user, $newPassword));
+        $user->setMustChangePassword(false);
         $this->userRepository->save($user);
 
         $tokenEntity->markUsed($now);

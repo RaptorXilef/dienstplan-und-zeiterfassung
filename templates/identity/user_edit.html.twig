@@ -181,12 +181,69 @@
                     </div>
                 </div>
 
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <span class="label-with-tip">
+                                <span>Adressart (E-Mail-Versand)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'account-edit-email-mode',
+                                    label: 'Echte E-Mail-Adresse oder fiktive Login-Adresse',
+                                    text: 'Kita-Beispiel: Wenn fuer eine Fachkraft nur ein Login-Name ohne echtes Postfach genutzt wird, schalten Sie auf "Fiktive Login-Adresse (kein E-Mail-Versand)". Dann werden keine E-Mails versendet, waehrend die In-App-Glocke aktiv bleibt.',
+                                }, with_context: false) }}
+                            </span>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Steuert verbindlich, ob an <code>{{ targetUser.email }}</code> E-Mails versendet werden duerfen oder jeder Versand uebersprungen wird.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <div class="wizard-choice-grid">
+                            <label class="wizard-choice-card">
+                                <input type="radio" name="email_mode" value="real" {% if not targetUser.fictionalEmail %}checked{% endif %}>
+                                <span class="wizard-choice-copy">
+                                    <span class="wizard-choice-title">Echte E-Mail-Adresse</span>
+                                    <span class="wizard-choice-hint">E-Mail-Versand und Passwort-Reset sind moeglich.</span>
+                                </span>
+                            </label>
+                            <label class="wizard-choice-card">
+                                <input type="radio" name="email_mode" value="fictional" {% if targetUser.fictionalEmail %}checked{% endif %}>
+                                <span class="wizard-choice-copy">
+                                    <span class="wizard-choice-title">Fiktive Login-Adresse (kein E-Mail-Versand)</span>
+                                    <span class="wizard-choice-hint">Reiner Anmeldename ohne Postfach; Glocke bleibt aktiv.</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
                 {% if canChangeEmail %}
+                    <div class="fictional-email-box" data-fictional-email-helper {% if not targetUser.fictionalEmail %}hidden{% endif %}>
+                        <strong>Fiktive Login-Adresse vorschlagen (kein E-Mail-Versand)</strong>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Erzeugt eine eindeutige Login-Adresse ohne E-Mail-Versand (mit Traegerkuerzel oder <code>einrichtung.local</code>).
+                        </p>
+                        <div class="inline-form">
+                            <label class="sr-only" for="edit-fictional-pnr">Personalnummer oder Name fuer fiktive Login-Adresse</label>
+                            <input
+                                id="edit-fictional-pnr"
+                                type="text"
+                                maxlength="64"
+                                placeholder="Personalnummer oder Name (z. B. 1234)"
+                                data-fictional-pnr
+                            >
+                            <span class="text-muted">Vorschau: <code data-fictional-preview>-</code></span>
+                            <button type="button" class="btn btn-secondary" data-fictional-apply>
+                                Vorschlag uebernehmen
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="setting-row">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
                                 <label for="edit-email" class="label-with-tip">
-                                    <span>E-Mail-Adresse (Login-Name)</span>
+                                    <span>E-Mail-Adresse / Login-Name</span>
                                     {{ include('_partials/_info_tip.html.twig', {
                                         id: 'account-edit-email',
                                         label: 'E-Mail-Adresse aendern',
@@ -195,11 +252,23 @@
                                 </label>
                             </div>
                             <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Aendert den Anmeldenamen sofort; bestehende TOTP-Secrets, Wiederherstellungscodes und Passkeys bleiben aktiv.
+                                <strong>Auswirkung:</strong> <span data-email-mode-hint>Aendert den Anmeldenamen sofort; bestehende TOTP-Secrets, Wiederherstellungscodes und Passkeys bleiben aktiv.</span>
                             </p>
                         </div>
                         <div class="setting-row-control">
                             <input id="edit-email" name="email" type="email" required maxlength="180" value="{{ targetUser.email }}" data-account-email>
+                        </div>
+                    </div>
+                {% elseif targetUser.fictionalEmail %}
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">Aktuelle Login-Adresse</div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Die Login-Adresse selbst kann nur durch Admin/Superadmin geaendert werden.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <div><code>{{ targetUser.email }}</code> <span class="badge badge-muted">Fiktive Login-Adresse (kein E-Mail-Versand)</span></div>
                         </div>
                     </div>
                 {% endif %}
@@ -228,7 +297,13 @@
                         </p>
                     </div>
                     <div class="setting-row-control">
-                        <input id="edit-password" name="password" type="password" minlength="10" placeholder="Leer lassen fuer unveraendertes Passwort">
+                        <div class="form-stack">
+                            <input id="edit-password" name="password" type="password" minlength="10" placeholder="Leer lassen fuer unveraendertes Passwort">
+                            <div class="inline-form">
+                                <button type="button" class="btn btn-secondary" data-password-toggle data-password-target="edit-password" aria-pressed="false">Anzeigen</button>
+                                <button type="button" class="btn btn-secondary" data-password-generate data-password-target="edit-password">Sicheres Passwort erzeugen</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

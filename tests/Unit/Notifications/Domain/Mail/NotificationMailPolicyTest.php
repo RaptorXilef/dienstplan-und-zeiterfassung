@@ -116,6 +116,22 @@ final class NotificationMailPolicyTest extends TestCase
         self::assertFalse($policy->shouldSendEmail($fictionalCarrierRecipient, MailTriggerType::Notifications, true, 'jus', 'de'));
         self::assertFalse($policy->shouldSendEmail($fictionalCarrierRecipient, MailTriggerType::SchedulePublish, true, 'jus', 'de'));
 
+        // Explicit isFictionalEmail flag blocks delivery even on non-reserved domains without a carrier short code
+        $explicitFictionalRecipient = new MailRecipientProfile(
+            userId: $userId,
+            email: 'max@kita-real.de',
+            displayName: 'Max Fiktiv',
+            facilityId: null,
+            carrierId: null,
+            isActive: true,
+            preferences: $optedInRecipient->preferences,
+            isFictionalEmail: true,
+        );
+        self::assertFalse($policy->shouldSendEmail($explicitFictionalRecipient, MailTriggerType::Notifications, true, null, null));
+        self::assertFalse($policy->shouldSendEmail($explicitFictionalRecipient, MailTriggerType::RequestDecisions, true, null, null));
+        self::assertFalse($policy->shouldSendEmail($explicitFictionalRecipient, MailTriggerType::OwnScheduleChanges, true, null, null));
+        self::assertFalse($policy->shouldSendEmail($explicitFictionalRecipient, MailTriggerType::SchedulePublish, true, null, null));
+
         // User opt-out blocks specific trigger while keeping others enabled
         $optedOutRecipient = new MailRecipientProfile(
             userId: $userId,

@@ -116,6 +116,8 @@ final readonly class CreateUserHandler
             carrierId: $command->role->isCarrierScoped() ? $command->carrierId : null,
             permissionGroup: $permissionGroup,
             delegatedPermissions: $command->delegatedPermissions,
+            isFictionalEmail: $command->isFictionalEmail,
+            mustChangePassword: $command->mustChangePassword,
         );
 
         $user->setPasswordHash($this->passwordHasher->hashPassword($user, $command->plainPassword));
@@ -129,11 +131,14 @@ final readonly class CreateUserHandler
                 targetId: $user->getIdString(),
                 metadata: [
                     'email' => $user->getEmail(),
+                    'isFictionalEmail' => $user->isFictionalEmail(),
+                    'mustChangePassword' => $user->mustChangePassword(),
                     'role' => $user->highestRole()->value,
                     'facilityId' => $user->getFacilityIdString(),
                     'carrierId' => $user->getCarrierIdString(),
                     'permissionGroupId' => $user->getPermissionGroupIdString(),
                     'delegatedPermissions' => Permission::toStrings($user->getDelegatedPermissions()),
+                    ...$command->auditMetadata,
                 ],
             );
         }

@@ -7,6 +7,7 @@ namespace App\Notifications\Infrastructure\Mail;
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Notifications\EffectiveMailConfigStatus;
+use App\Contracts\Notifications\FictionalEmailAccountLookupInterface;
 use App\Contracts\Notifications\MailScopeType;
 use App\Contracts\Notifications\MailSendResult;
 use App\Contracts\Notifications\MailTriggerType;
@@ -33,6 +34,7 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         private FacilityDirectoryInterface $facilityDirectory,
         private CarrierDirectoryInterface $carrierDirectory,
         private LoggerInterface $logger,
+        private ?FictionalEmailAccountLookupInterface $fictionalEmailAccountLookup = null,
     ) {
     }
 
@@ -48,12 +50,12 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
             ? $this->carrierDirectory->findById($effectiveCarrierId)
             : null;
 
-        if ($this->fictionalEmailGuard->isFictionalOrNonRoutable(
+        if ($this->isFictionalRecipient(
             email: $message->toEmail,
             carrierShortCode: $carrierSummary?->shortCode,
             carrierLoginDomainSuffix: $carrierSummary?->loginDomainSuffix,
         )) {
-            return MailSendResult::disabled('Empfaengeradresse ist eine fiktive oder nicht zustellbare Adresse und wurde uebersprungen.');
+            return MailSendResult::disabled('Empfaengeradresse ist als fiktive Login-Adresse ohne E-Mail-Versand markiert oder nicht zustellbar und wurde uebersprungen.');
         }
 
         $resolvedEntity = $this->resolveActiveEntity($facilityId, $effectiveCarrierId);
@@ -106,6 +108,24 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         MailConfigurationEntity $entity,
         OutboundEmailMessage $message,
     ): MailSendResult {
+        $carrierSummary = null;
+        if ($entity->getScopeType() === MailScopeType::Carrier && $entity->getScopeTargetId() !== null) {
+            $carrierSummary = $this->carrierDirectory->findById(CarrierId::fromString($entity->getScopeTargetId()));
+        } elseif ($entity->getScopeType() === MailScopeType::Facility && $entity->getScopeTargetId() !== null) {
+            $facilityCarrierId = $this->facilityDirectory->findSummaryById(FacilityId::fromString($entity->getScopeTargetId()))?->carrierId;
+            if ($facilityCarrierId !== null) {
+                $carrierSummary = $this->carrierDirectory->findById($facilityCarrierId);
+            }
+        }
+
+        if ($this->isFictionalRecipient(
+            email: $message->toEmail,
+            carrierShortCode: $carrierSummary?->shortCode,
+            carrierLoginDomainSuffix: $carrierSummary?->loginDomainSuffix,
+        )) {
+            return MailSendResult::disabled('Empfaengeradresse ist als fiktive Login-Adresse ohne E-Mail-Versand markiert oder nicht zustellbar und wurde uebersprungen.');
+        }
+
         $secretsToScrub = [];
 
         try {
@@ -127,6 +147,22 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
 
             return MailSendResult::failed($entity->getDriver(), $entity->getScopeType(), $safeError);
         }
+    }
+
+    private function isFictionalRecipient(
+        string $email,
+        ?string $carrierShortCode,
+        ?string $carrierLoginDomainSuffix,
+    ): bool {
+        if ($this->fictionalEmailAccountLookup?->isEmailMarkedFictional($email) === true) {
+            return true;
+        }
+
+        return $this->fictionalEmailGuard->isFictionalOrNonRoutable(
+            email: $email,
+            carrierShortCode: $carrierShortCode,
+            carrierLoginDomainSuffix: $carrierLoginDomainSuffix,
+        );
     }
 
     private function resolveCarrierId(?FacilityId $facilityId, ?CarrierId $carrierId): ?CarrierId

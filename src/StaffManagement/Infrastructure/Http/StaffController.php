@@ -7,9 +7,14 @@ namespace App\StaffManagement\Infrastructure\Http;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\AccountOnboardingForbiddenException;
+use App\Contracts\Identity\StaffAccountOnboardingContext;
+use App\Contracts\Identity\StaffAccountOnboardingDraft;
+use App\Contracts\Identity\StaffAccountOnboardingProvisionerInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\ContractPhaseRecord;
 use App\Contracts\Workspace\DailyDistributionMode;
 use App\Contracts\Workspace\EducationStatus;
@@ -48,6 +53,7 @@ use App\StaffManagement\Application\UpdateStaffMember\UpdateStaffMemberHandler;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
@@ -64,6 +70,7 @@ final class StaffController extends AbstractController
         private readonly ToggleStaffActiveHandler $toggleActiveHandler,
         private readonly DeleteStaffMemberHandler $deleteHandler,
         private readonly ReorderStaffMembersHandler $reorderHandler,
+        private readonly StaffAccountOnboardingProvisionerInterface $accountOnboardingProvisioner,
     ) {
     }
 
@@ -121,7 +128,9 @@ final class StaffController extends AbstractController
             return $this->redirectToRoute('app_staff_index', ['id' => $facility->id->toString()]);
         }
 
+        $actor = $this->actorProvider->requireCurrentActor();
         $canManageSensitiveData = $this->isGranted(Permission::StaffViewSensitiveData->value, $subject);
+        $onboardingContext = $this->accountOnboardingProvisioner->getContextForFacility($actor, $facility->id);
         $areas = $this->facilityDirectory->findAreasByFacilityId($facility->id);
         $qualificationOptions = $this->buildQualificationOptions($facility, $snapshot, null);
         $kitaRoleOptions = $this->buildKitaRoleOptions($facility, $snapshot, null);
@@ -132,8 +141,26 @@ final class StaffController extends AbstractController
             $this->assertValidCsrfToken('staff_create_'.$facility->id->toString(), $request->request->getString('_token'));
 
             $formValues = $this->extractFormValues($request, $canManageSensitiveData);
+            $wantsAccount = $formValues['create_account'] === '1';
+            $accountDraft = null;
 
             try {
+                if ($wantsAccount) {
+                    $accountDisplayName = $request->request->has('account_display_name')
+                        ? (string) $formValues['account_display_name']
+                        : (string) $formValues['display_name'];
+                    $accountDraft = new StaffAccountOnboardingDraft(
+                        roleValue: (string) $formValues['account_role'],
+                        displayName: $accountDisplayName,
+                        email: (string) $formValues['account_email'],
+                        isFictionalEmail: $formValues['account_email_mode'] === 'fictional',
+                        plainPassword: $request->request->getString('account_password'),
+                    );
+
+                    // Validate ALL account fields & RBAC BEFORE persisting staff so no orphan staff record is created!
+                    $this->accountOnboardingProvisioner->validateOnboardingAccount($actor, $facility->id, $accountDraft);
+                }
+
                 $qualifications = $this->parseQualifications($formValues['qualifications'], $qualificationOptions);
                 [$educationStatus, $educationSpecialization, $qualification] = $this->deriveLegacyQualificationFields(
                     qualifications: $qualifications,
@@ -142,7 +169,7 @@ final class StaffController extends AbstractController
                     rawLegacyQualification: $formValues['qualification'],
                 );
 
-                $this->createHandler->handle(new CreateStaffMemberCommand(
+                $createdStaff = $this->createHandler->handle(new CreateStaffMemberCommand(
                     facilityId: $facility->id,
                     displayName: $formValues['display_name'],
                     personnelNumber: $formValues['personnel_number'] !== '' ? $formValues['personnel_number'] : null,
@@ -178,9 +205,25 @@ final class StaffController extends AbstractController
                     remoteWorkAllowed: (bool) $formValues['remote_work_allowed'],
                 ));
 
-                $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
+                if ($accountDraft !== null) {
+                    try {
+                        $this->accountOnboardingProvisioner->createLinkedAccountForStaff(
+                            actor: $actor,
+                            facilityId: $facility->id,
+                            staffId: $createdStaff->id,
+                            draft: $accountDraft,
+                        );
+                        $this->addFlash('success', 'Mitarbeiter und Benutzerkonto wurden angelegt.');
+                    } catch (\Throwable) {
+                        $this->addFlash('warning', 'Mitarbeiter wurde angelegt, das Benutzerkonto konnte jedoch nicht automatisch erstellt werden. Bitte legen Sie das Konto unter Einrichtungs-Konten an.');
+                    }
+                } else {
+                    $this->addFlash('success', 'Mitarbeiter wurde angelegt.');
+                }
 
                 return $this->redirectToRoute('app_staff_index', ['id' => $facility->id->toString()]);
+            } catch (AccountOnboardingForbiddenException $exception) {
+                throw new AccessDeniedHttpException($exception->getMessage(), $exception);
             } catch (\InvalidArgumentException|WorkspaceNotLoadedException $exception) {
                 $error = $exception->getMessage();
             }
@@ -198,6 +241,7 @@ final class StaffController extends AbstractController
             csrfTokenId: 'staff_create_'.$facility->id->toString(),
             canManageSensitiveData: $canManageSensitiveData,
             existing: null,
+            onboardingContext: $onboardingContext,
         ));
     }
 
@@ -416,11 +460,13 @@ final class StaffController extends AbstractController
         string $csrfTokenId,
         bool $canManageSensitiveData,
         ?StaffMemberRecord $existing = null,
+        ?StaffAccountOnboardingContext $onboardingContext = null,
     ): array {
         $hasLegacyAzv = $existing !== null && abs($existing->azvDays) > 0.0001;
         $hasLegacyRt = $existing !== null && abs($existing->regenerationDays) > 0.0001;
         $showAzvField = $facility->effectiveAzvEnabled || $hasLegacyAzv;
         $showRtField = $facility->effectiveRtEnabled || $hasLegacyRt;
+        $resolvedOnboardingContext = $onboardingContext ?? StaffAccountOnboardingContext::disallowed();
 
         return [
             'facility' => $facility,
@@ -448,6 +494,8 @@ final class StaffController extends AbstractController
             'showRtField' => $showRtField,
             'azvIsLegacyDisabled' => !$facility->effectiveAzvEnabled && $hasLegacyAzv,
             'rtIsLegacyDisabled' => !$facility->effectiveRtEnabled && $hasLegacyRt,
+            'onboardingContext' => $resolvedOnboardingContext,
+            'canCreateAccount' => !$isEdit && $resolvedOnboardingContext->canCreateAccount,
         ];
     }
 
@@ -581,6 +629,11 @@ final class StaffController extends AbstractController
             'remote_work_allowed' => false,
             'kita_roles' => [],
             'inactive_periods' => [],
+            'create_account' => '0',
+            'account_role' => UserRole::Mitarbeiter->value,
+            'account_display_name' => '',
+            'account_email_mode' => 'real',
+            'account_email' => '',
         ];
     }
 
@@ -924,6 +977,11 @@ final class StaffController extends AbstractController
             'remote_work_allowed' => $request->request->getBoolean('remote_work_allowed', false),
             'kita_roles' => $kitaRoles,
             'inactive_periods' => $inactivePeriods,
+            'create_account' => trim($request->request->getString('create_account', '0')) === '1' ? '1' : '0',
+            'account_role' => trim($request->request->getString('account_role', UserRole::Mitarbeiter->value)),
+            'account_display_name' => trim($request->request->getString('account_display_name')),
+            'account_email_mode' => trim($request->request->getString('account_email_mode', 'real')) === 'fictional' ? 'fictional' : 'real',
+            'account_email' => trim($request->request->getString('account_email')),
         ];
     }
 

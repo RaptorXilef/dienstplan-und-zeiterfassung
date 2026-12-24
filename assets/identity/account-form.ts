@@ -1,3 +1,10 @@
+import {
+  buildFictionalEmailSuggestion,
+  normalizeLoginLocalPart,
+  resolveFictionalLoginDomain,
+  wirePasswordFieldHelpers,
+} from './email-mode-helper.ts';
+
 function setSectionVisible(section: HTMLElement | null, visible: boolean): void {
   if (!section) {
     return;
@@ -16,15 +23,6 @@ function setSectionVisible(section: HTMLElement | null, visible: boolean): void 
     }
     control.disabled = !visible;
   }
-}
-
-function normalizePersonnelLocalPart(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '')
-    .replace(/[^a-z0-9._-]/g, '')
-    .replace(/^[._-]+|[._-]+$/g, '');
 }
 
 function addYearsLeapSafe(isoDate: string, years: number): string | null {
@@ -101,6 +99,8 @@ export function initAccountForm(form: HTMLFormElement): void {
     return;
   }
 
+  wirePasswordFieldHelpers(form);
+
   const carrierSection = form.querySelector<HTMLElement>('[data-role-section="carrier"]');
   const facilitySection = form.querySelector<HTMLElement>('[data-role-section="facility"]');
   const linkedStaffSection = form.querySelector<HTMLElement>('[data-role-section="linked-staff"]');
@@ -109,7 +109,7 @@ export function initAccountForm(form: HTMLFormElement): void {
   const leitungDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="leitung-delegations"]');
   const planerDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="planer-delegations"]');
   const carrierDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="carrier-delegations"]');
-  const fictionalEmailSection = form.querySelector<HTMLElement>('[data-role-section="fictional-email"]');
+  const fictionalEmailSection = form.querySelector<HTMLElement>('[data-fictional-email-helper]');
 
   const carrierSelect = form.querySelector<HTMLSelectElement>('[data-account-carrier]');
   const facilitySelect = form.querySelector<HTMLSelectElement>('[data-account-facility]');
@@ -118,11 +118,14 @@ export function initAccountForm(form: HTMLFormElement): void {
   const areasList = form.querySelector<HTMLElement>('[data-account-areas-list]');
 
   const emailInput = form.querySelector<HTMLInputElement>('[data-account-email]');
+  const displayNameInput = form.querySelector<HTMLInputElement>('input[name="display_name"]');
+  const emailModeRadios = Array.from(form.querySelectorAll<HTMLInputElement>('input[name="email_mode"]'));
+  const emailModeHint = form.querySelector<HTMLElement>('[data-email-mode-hint]');
   const fictionalPnrInput = form.querySelector<HTMLInputElement>('[data-fictional-pnr]');
   const fictionalPreview = form.querySelector<HTMLElement>('[data-fictional-preview]');
   const fictionalApplyButton = form.querySelector<HTMLButtonElement>('[data-fictional-apply]');
 
-  const resolveActiveCarrierDomain = (): { shortCode: string; suffix: string } | null => {
+  const resolveActiveCarrierInfo = (): { shortCode: string; suffix: string } => {
     const role = roleSelect.value;
     let sourceOption: HTMLOptionElement | null = null;
 
@@ -133,43 +136,59 @@ export function initAccountForm(form: HTMLFormElement): void {
     }
 
     const shortCode = (sourceOption?.dataset.carrierShortCode ?? '').trim().toLowerCase();
-    if (shortCode === '') {
-      return null;
-    }
-
     const suffix = (sourceOption?.dataset.carrierDomainSuffix ?? 'de').trim().toLowerCase() || 'de';
     return { shortCode, suffix };
   };
 
+  const isFictionalModeSelected = (): boolean => {
+    const checked = emailModeRadios.find((radio) => radio.checked);
+    return checked?.value === 'fictional';
+  };
+
   const syncFictionalEmailHelper = (): void => {
+    const fictionalMode = isFictionalModeSelected();
+
+    if (emailModeHint) {
+      emailModeHint.textContent = fictionalMode
+        ? 'Reiner Anmeldename ohne E-Mail-Postfach. Es werden niemals E-Mails versendet; In-App-Benachrichtigungen in der Glocke bleiben aktiv.'
+        : 'Eindeutiger Anmeldename beim Login sowie Zieladresse fuer Benachrichtigungen und Passwort-Reset (bei aktiviertem E-Mail-Ausgang).';
+    }
+
     if (!fictionalEmailSection || !fictionalPnrInput || !fictionalPreview) {
       return;
     }
 
-    const domain = resolveActiveCarrierDomain();
-    if (!domain) {
+    if (!fictionalMode) {
       fictionalEmailSection.hidden = true;
       fictionalPnrInput.disabled = true;
       if (fictionalApplyButton) {
         fictionalApplyButton.disabled = true;
       }
-      fictionalPreview.textContent = '-';
       return;
     }
 
     fictionalEmailSection.hidden = false;
     fictionalPnrInput.disabled = false;
-    const localPart = normalizePersonnelLocalPart(fictionalPnrInput.value);
-    if (localPart !== '' && !localPart.includes('..')) {
-      const built = `${localPart}@${domain.shortCode}.${domain.suffix}`;
-      fictionalPreview.textContent = built;
+
+    const { shortCode, suffix } = resolveActiveCarrierInfo();
+    const domain = resolveFictionalLoginDomain(shortCode, suffix, 'einrichtung.local');
+    const typedLocal = normalizeLoginLocalPart(fictionalPnrInput.value);
+    const nameFallback = normalizeLoginLocalPart(displayNameInput?.value ?? '');
+
+    if (typedLocal !== '') {
+      fictionalPreview.textContent = `${typedLocal}@${domain}`;
+      if (fictionalApplyButton) {
+        fictionalApplyButton.disabled = false;
+      }
+    } else if (nameFallback !== '') {
+      fictionalPreview.textContent = `${nameFallback}@${domain}`;
       if (fictionalApplyButton) {
         fictionalApplyButton.disabled = false;
       }
     } else {
-      fictionalPreview.textContent = `[Personalnummer]@${domain.shortCode}.${domain.suffix}`;
+      fictionalPreview.textContent = `[Personalnummer oder Name]@${domain}`;
       if (fictionalApplyButton) {
-        fictionalApplyButton.disabled = true;
+        fictionalApplyButton.disabled = false;
       }
     }
   };
@@ -268,6 +287,11 @@ export function initAccountForm(form: HTMLFormElement): void {
   roleSelect.addEventListener('change', syncByRole);
   carrierSelect?.addEventListener('change', syncFictionalEmailHelper);
   facilitySelect?.addEventListener('change', syncFacilityChildren);
+  displayNameInput?.addEventListener('input', syncFictionalEmailHelper);
+
+  for (const radio of emailModeRadios) {
+    radio.addEventListener('change', syncFictionalEmailHelper);
+  }
 
   linkedStaffSelect?.addEventListener('change', () => {
     if (!fictionalPnrInput) {
@@ -282,15 +306,17 @@ export function initAccountForm(form: HTMLFormElement): void {
   });
 
   const applyFictionalEmail = (): void => {
-    if (!emailInput || !fictionalPnrInput) {
+    if (!emailInput) {
       return;
     }
-    const domain = resolveActiveCarrierDomain();
-    const localPart = normalizePersonnelLocalPart(fictionalPnrInput.value);
-    if (!domain || localPart === '' || localPart.includes('..')) {
-      return;
-    }
-    emailInput.value = `${localPart}@${domain.shortCode}.${domain.suffix}`;
+    const { shortCode, suffix } = resolveActiveCarrierInfo();
+    emailInput.value = buildFictionalEmailSuggestion({
+      personnelNumber: fictionalPnrInput?.value ?? '',
+      displayName: displayNameInput?.value ?? '',
+      carrierShortCode: shortCode,
+      carrierDomainSuffix: suffix,
+      fallbackDomain: 'einrichtung.local',
+    });
     emailInput.dispatchEvent(new Event('input', { bubbles: true }));
     emailInput.focus();
   };

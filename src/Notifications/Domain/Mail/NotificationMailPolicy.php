@@ -51,7 +51,7 @@ final readonly class NotificationMailPolicy
         ?string $carrierShortCode,
         ?string $carrierDomainSuffix,
     ): bool {
-        if (!$recipient->isActive) {
+        if (!$recipient->isActive || $recipient->isFictionalEmail) {
             return false;
         }
 

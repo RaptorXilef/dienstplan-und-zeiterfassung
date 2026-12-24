@@ -135,7 +135,7 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen ue
 
 - **Anmeldung & MFA:** Verwaltung von Authenticator-App (TOTP, `(i)`), Einmal-Wiederherstellungscodes (`(i)`) und WebAuthn-Passkeys (`(i)` inkl. passender Geraete-Bezeichnung) sowie - sobald keine Pflicht-MFA-Ersteinrichtung mehr aussteht - persoenliche Einstellungen fuer die **Automatische Abmeldung bei Inaktivitaet** (`(i)`, `POST /account/security/session-timeout`: optionale eigene Abmeldezeit in Sekunden innerhalb der Systemgrenzen und optionale Vorwarnzeit in Sekunden, jeweils mit sofortiger Wirkung auf die aktive Sitzung und Fallback auf den Systemstandard bei leerem Feld). Weniger haeufig benoetigte Optionen liegen aufgeraeumt in einklappbaren Bereichen: **"Erweiterte App-Einstellungen (Standardwerte passen fuer fast alle Apps)"** (TOTP-Algorithmus & Codelaenge, sofern systemweit freigegeben), **"Gefahrenbereich: Authenticator-App deaktivieren"** (bei aktiver App) sowie **"Erweiterte Einstellung: Vorwarnzeit vor Abmeldung anpassen"** (oeffnet sich automatisch bei gesetzter eigener Vorwarnzeit).
 - **Passwort & E-Mail:**
-  - **Passwort aendern:** Benoetigt dein aktuelles Passwort sowie ein neues Passwort (mindestens 12 Zeichen, inkl. `(i)`-Praxistipp fuer leicht merkbare Passphrasen und `"Auswirkung:"`-Erklaerungen zu jedem Feld).
+  - **Passwort aendern:** Benoetigt dein aktuelles Passwort sowie ein neues Passwort (mindestens 12 Zeichen, inkl. `(i)`-Praxistipp fuer leicht merkbare Passphrasen und `"Auswirkung:"`-Erklaerungen zu jedem Feld). Wurde dein Konto beim Mitarbeiter-Onboarding mit einem Initialpasswort angelegt, oeffnet die Anwendung automatisch diesen Reiter mit dem Hinweis **"Erstpasswort jetzt aendern"**, bis du dein eigenes Passwort vergeben hast.
   - **Eigene E-Mail-Adresse aendern:** Aktualisiert deine Login-Adresse (sofern keine zentrale Sperre durch den Traeger greift; bestaetigt durch dein aktuelles Passwort, mit klarem `"Auswirkung:"`-Hinweis).
 - **Profil & Kiosk-PIN:**
   - **1:1-Profilbild (Avatar):**
@@ -155,7 +155,8 @@ Unter `/account/security` verwaltest du alle persoenlichen Kontoeinstellungen ue
     - Ist Homeoffice / Telearbeit noch nicht fuer dich freigeschaltet, zeigt die Karte stattdessen einen ruhigen Hinweis samt direktem Link **"Homeoffice / Telearbeit beantragen"** an die Einrichtungsleitung.
 - **Benachrichtigungen (Persoenliche E-Mail-Einstellungen / Opt-In):**
   - Wenn deine Einrichtung/dein Traeger E-Mail-Versand nutzt und du eine reale E-Mail-Adresse hinterlegt hast, steuerst du hier granular ueber vier einheitliche Einstellungszeilen (jeweils mit `"Auswirkung:"`-Erklaerung und eigenem **`(i)`-Beispiel** fuer Tauschanfragen, genehmigte Urlaubsantraege, kurzfristige Spaetdienst-Aenderungen und das Opt-In zur Wochenplan-Veroeffentlichung), ueber welche Ereignisse du zusaetzlich zur In-App-Glocke per E-Mail informiert werden moechtest.
-  - Ohne deine Zustimmung (Opt-In) bzw. bei fiktiven Traeger-Login-Adressen werden keine optionalen Benachrichtigungs-E-Mails versendet.
+  - Nutzt dein Konto eine **fiktive Login-Adresse** (mit Traeger-Domain oder explizit als fiktiv markiert, z. B. `einrichtung.local`), erscheint oben im Reiter automatisch der ruhige Info-Hinweis: _"Ihr Konto nutzt eine fiktive Login-Adresse ohne Postfach (kein E-Mail-Versand). In-App-Benachrichtigungen in der Glocke bleiben weiterhin vollstaendig aktiv."_
+  - Ohne deine Zustimmung (Opt-In) bzw. bei fiktiven Login-Adressen werden keine optionalen Benachrichtigungs-E-Mails versendet.
 
 ---
 

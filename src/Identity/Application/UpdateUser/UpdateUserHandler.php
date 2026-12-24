@@ -176,6 +176,10 @@ final readonly class UpdateUserHandler
             $user->changeEmail($normalizedNewEmail);
         }
 
+        if ($command->isFictionalEmail !== null) {
+            $user->setFictionalEmail($command->isFictionalEmail);
+        }
+
         $user->setDisplayName($command->displayName);
         $user->assignRoleAndScope(
             role: $command->role,
@@ -211,6 +215,7 @@ final readonly class UpdateUserHandler
             targetId: $user->getIdString(),
             metadata: [
                 'email' => $user->getEmail(),
+                'isFictionalEmail' => $user->isFictionalEmail(),
                 'role' => $user->highestRole()->value,
                 'facilityId' => $user->getFacilityIdString(),
                 'carrierId' => $user->getCarrierIdString(),

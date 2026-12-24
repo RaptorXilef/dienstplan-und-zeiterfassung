@@ -9,7 +9,7 @@
                 <h1>Kontosicherheit &amp; Zwei-Faktor-Authentifizierung</h1>
                 <p class="text-muted">Schuetzen Sie Ihr Konto mit Authenticator-App (TOTP) und Passkeys und verwalten Sie Zugangsdaten, Profil und Benachrichtigungen.</p>
             </div>
-            {% if not setupRequired %}
+            {% if not setupRequired and not mustChangePassword %}
                 <div class="card-actions">
                     <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                 </div>
@@ -23,6 +23,15 @@
                     <p class="text-muted">
                         Fuer Ihre Rolle ist mindestens eine aktive Zwei-Faktor-Methode (Authenticator-App oder Passkey) vorgeschrieben.
                         Bitte richten Sie jetzt eine Methode ein, um die Anwendung nutzen zu koennen.
+                    </p>
+                </div>
+            </div>
+        {% elseif mustChangePassword %}
+            <div class="banner banner-warning" role="alert">
+                <div>
+                    <strong>Erstpasswort jetzt aendern</strong>
+                    <p class="text-muted">
+                        Fuer Ihr neues Benutzerkonto wurde ein Initialpasswort vergeben. Bitte legen Sie jetzt unter "Passwort &amp; E-Mail" ein eigenes Passwort fest (mindestens {{ minPasswordLength }} Zeichen), bevor Sie die Anwendung nutzen.
                     </p>
                 </div>
             </div>
@@ -90,11 +99,11 @@
                         id="security-tab-btn-mfa"
                         class="section-tab"
                         role="tab"
-                        aria-selected="true"
+                        aria-selected="{{ mustChangePassword ? 'false' : 'true' }}"
                         aria-controls="security-tab-mfa"
                         data-tab-target="security-tab-mfa"
                         data-tab-key="mfa"
-                        tabindex="0"
+                        tabindex="{{ mustChangePassword ? '-1' : '0' }}"
                     >
                         Anmeldung &amp; MFA
                     </button>
@@ -103,11 +112,11 @@
                         id="security-tab-btn-credentials"
                         class="section-tab"
                         role="tab"
-                        aria-selected="false"
+                        aria-selected="{{ mustChangePassword ? 'true' : 'false' }}"
                         aria-controls="security-tab-credentials"
                         data-tab-target="security-tab-credentials"
                         data-tab-key="zugangsdaten"
-                        tabindex="-1"
+                        tabindex="{{ mustChangePassword ? '0' : '-1' }}"
                     >
                         Passwort &amp; E-Mail
                     </button>
@@ -144,6 +153,7 @@
                 id="security-tab-mfa"
                 class="section-tab-panel"
                 {% if not setupRequired %}role="tabpanel" aria-labelledby="security-tab-btn-mfa"{% endif %}
+                {% if not setupRequired and mustChangePassword %}hidden{% endif %}
             >
                 <section class="card">
                     <div class="card-header">
@@ -591,7 +601,7 @@
                     class="section-tab-panel"
                     role="tabpanel"
                     aria-labelledby="security-tab-btn-credentials"
-                    hidden
+                    {% if not mustChangePassword %}hidden{% endif %}
                 >
                     <section class="card">
                         <div class="card-header">
@@ -1058,7 +1068,7 @@
                         {% if isFictionalLoginEmail %}
                             <div class="banner banner-warning" role="status">
                                 <div>
-                                    Ihr Konto nutzt eine fiktive Traeger-Login-Adresse ohne Postfach. Benachrichtigungen erscheinen weiterhin in der Glocke.
+                                    Ihr Konto nutzt eine fiktive Login-Adresse ohne Postfach (kein E-Mail-Versand). In-App-Benachrichtigungen in der Glocke bleiben weiterhin vollstaendig aktiv.
                                 </div>
                             </div>
                         {% endif %}

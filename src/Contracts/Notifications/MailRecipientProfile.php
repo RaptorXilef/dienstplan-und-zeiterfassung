@@ -18,6 +18,7 @@ final readonly class MailRecipientProfile
         public ?CarrierId $carrierId,
         public bool $isActive,
         public UserMailPreferences $preferences,
+        public bool $isFictionalEmail = false,
     ) {
     }
 }

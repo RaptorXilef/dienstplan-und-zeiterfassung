@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Identity\Application\AccountSelfService;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
+use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Notifications\FictionalEmailCheckerInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
@@ -16,6 +19,9 @@ final readonly class ChangeOwnEmailHandler
         private UserRepositoryInterface $userRepository,
         private UserPasswordHasherInterface $passwordHasher,
         private SecurityAuditLogger $auditLogger,
+        private ?FictionalEmailCheckerInterface $fictionalEmailChecker = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
+        private ?CarrierDirectoryInterface $carrierDirectory = null,
     ) {
     }
 
@@ -42,6 +48,20 @@ final readonly class ChangeOwnEmailHandler
         }
 
         $command->user->changeEmail($normalizedEmail);
+        if ($this->fictionalEmailChecker !== null) {
+            $carrierId = $command->user->carrierId();
+            if ($carrierId === null && $command->user->getFacilityId() !== null && $this->facilityDirectory !== null) {
+                $carrierId = $this->facilityDirectory->findSummaryById($command->user->getFacilityId())?->carrierId;
+            }
+            $carrierSummary = $carrierId !== null && $this->carrierDirectory !== null
+                ? $this->carrierDirectory->findById($carrierId)
+                : null;
+            $command->user->setFictionalEmail($this->fictionalEmailChecker->isFictionalOrNonRoutable(
+                email: $normalizedEmail,
+                carrierShortCode: $carrierSummary?->shortCode,
+                carrierLoginDomainSuffix: $carrierSummary?->loginDomainSuffix,
+            ));
+        }
         $this->userRepository->save($command->user);
 
         $this->auditLogger->record(

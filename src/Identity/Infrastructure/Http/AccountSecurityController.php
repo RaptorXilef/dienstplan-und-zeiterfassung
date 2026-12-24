@@ -115,6 +115,7 @@ final class AccountSecurityController extends AbstractController
             'user' => $user,
             'isMfaMandatory' => $isMandatory,
             'setupRequired' => $isMandatory && !$hasAnyMfa,
+            'mustChangePassword' => $user->mustChangePassword(),
             'totpEnabled' => $user->isTotpEnabled(),
             'activeTotpConfig' => $user->getTotpConfig(),
             'systemSecuritySettings' => $systemSecuritySettings,
@@ -853,6 +854,10 @@ final class AccountSecurityController extends AbstractController
 
     private function isUserEmailFictional(UserEntity $user): bool
     {
+        if ($user->isFictionalEmail()) {
+            return true;
+        }
+
         $carrierId = $user->carrierId();
         if ($carrierId === null && $user->getFacilityId() !== null) {
             $carrierId = $this->facilityDirectory->findSummaryById($user->getFacilityId())?->carrierId;
