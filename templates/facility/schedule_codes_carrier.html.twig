@@ -28,7 +28,14 @@
         <section class="card">
             <div class="card-header">
                 <div>
-                    <h2>Neue Traeger-Vorlage anlegen</h2>
+                    <h2 class="label-with-tip">
+                        <span>Neue Traeger-Vorlage anlegen</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'carrier-codes-overview-tip',
+                            label: 'Vererbung von Traeger-Vorlagen',
+                            text: 'Beispiel Traeger-Standard: Legen Sie z. B. "FOBI" oder "TEAM" einmal beim Traeger an - alle Kitas im Verbund erhalten sofort dieselbe Farbe, Bedeutung und Rechenwirkung und koennen den Code nicht versehentlich loeschen.',
+                        }, with_context: false) }}
+                    </h2>
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Traeger-Vorlagen stehen allen zugeordneten Einrichtungen sofort im Wochenplan zur Verfuegung und koennen dort nicht ueberschrieben oder geloescht werden. Wird ein System-Kuerzel (z. B. <code>FOBI</code>) neu definiert, gelten traegerweit die hier festgelegten Farben, Bedeutungen und Wirkungen.
                     </p>
@@ -41,7 +48,7 @@
                 effects: effects,
                 counters: counters,
                 submit_label: 'Traeger-Code anlegen',
-            }, false) }}
+            }, with_context: false) }}
         </section>
     </div>
 
@@ -164,10 +171,21 @@
     </section>
 
     <section class="card" id="system-default-codes">
-        <h2>System-Standards (Referenz)</h2>
-        <p class="text-muted">
-            Diese integrierten Standard-Codes sind immer verfuegbar und bilden die gesetzliche sowie Kita-typische Grundlogik ab.
-        </p>
+        <div class="card-header">
+            <div>
+                <h2 class="label-with-tip">
+                    <span>System-Standards (Referenz)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'carrier-codes-system-tip',
+                        label: 'System-Standards fuer Dienstplan-Codes',
+                        text: 'Diese Kern-Codes (z. B. U, KA, KK, KO, AZV, RT, BU) bilden die gesetzliche und Kita-typische Grundlogik ab und stehen automatisch in jeder Einrichtung zur Verfuegung.',
+                    }, with_context: false) }}
+                </h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Diese integrierten Standard-Codes sind immer verfuegbar und bilden die gesetzliche sowie Kita-typische Grundlogik ab.
+                </p>
+            </div>
+        </div>
         <div class="table-wrap">
             <table class="data-table">
                 <thead>

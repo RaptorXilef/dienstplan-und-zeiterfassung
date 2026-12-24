@@ -3,93 +3,182 @@
 {% block title %}Neue Einrichtung - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
-    <section class="page-header">
-        <div>
-            <h1>Neue Einrichtung anlegen</h1>
-            <p class="text-muted">Mandant fuer Dienstplan und Zeiterfassung anlegen (mit Traeger oder eigenstaendig).</p>
-        </div>
-        <div class="card-actions">
-            <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
-            <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zur Uebersicht</a>
-        </div>
-    </section>
+    <div class="settings-container">
+        <section class="page-header">
+            <div>
+                <h1>Neue Einrichtung anlegen</h1>
+                <p class="text-muted">Mandant fuer Dienstplan und Zeiterfassung anlegen (mit Traeger oder eigenstaendig).</p>
+            </div>
+            <div class="card-actions">
+                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zur Uebersicht</a>
+            </div>
+        </section>
 
-    {% if error %}
-        <div class="flash flash-error" role="alert">{{ error }}</div>
-    {% endif %}
+        {% if error %}
+            <div class="flash flash-error" role="alert">{{ error }}</div>
+        {% endif %}
 
-    <section class="card">
-        <form method="post" action="{{ path('app_facility_create') }}" class="form-stack">
-            <input type="hidden" name="_token" value="{{ csrf_token('facility_create') }}">
-
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="facility-carrier">Traeger (optional)</label>
-                    <select id="facility-carrier" name="carrier_id">
-                        <option value="">Eigenstaendig (ohne Traeger)</option>
-                        {% for carrier in carriers %}
-                            <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>
-                                {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
-                            </option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="form-field">
-                    <label for="facility-name">Name der Einrichtung</label>
-                    <input id="facility-name" name="name" type="text" required maxlength="160" value="{{ formValues.name }}">
+        <section class="card">
+            <div class="card-header">
+                <div>
+                    <h2>Grunddaten der Einrichtung</h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Legt einen neuen Einrichtungs-Mandanten fuer Dienstplanung, Zeiterfassung und Kiosk an; alle Werte lassen sich spaeter in den Einrichtungseinstellungen anpassen.
+                    </p>
                 </div>
             </div>
 
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="facility-type">Einrichtungstyp</label>
-                    <select id="facility-type" name="type">
-                        {% for type in facilityTypes %}
-                            <option value="{{ type.code }}" {% if formValues.type == type.code %}selected{% endif %}>{{ type.name }}</option>
-                        {% endfor %}
-                    </select>
+            <form method="post" action="{{ path('app_facility_create') }}" class="form-stack">
+                <input type="hidden" name="_token" value="{{ csrf_token('facility_create') }}">
+
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="facility-carrier" class="label-with-tip">
+                                    <span>Traeger (optional)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'create-carrier-tip',
+                                        label: 'Traeger-Zuordnung',
+                                        text: 'Beispiel: Wird ein Traeger gewaehlt, erbt die neue Einrichtung automatisch dessen Jahresabschluss-Stichtag, E-Mail-Ausgang, Traeger-Codes, Export-Passwort und Kiosk-PIN-Richtlinie.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Verknuepft die Einrichtung mit einem uebergeordneten Traeger oder betreibt sie vollstaendig eigenstaendig.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="facility-carrier" name="carrier_id">
+                                <option value="">Eigenstaendig (ohne Traeger)</option>
+                                {% for carrier in carriers %}
+                                    <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>
+                                        {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="facility-name">Name der Einrichtung</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erscheint in der Kopfzeile, auf PDF-Dienstplaenen, im Kiosk-Modus und in E-Mail-Benachrichtigungen.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input id="facility-name" name="name" type="text" required maxlength="160" value="{{ formValues.name }}">
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="facility-type" class="label-with-tip">
+                                    <span>Einrichtungstyp</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'create-facility-type-tip',
+                                        label: 'Einrichtungstyp',
+                                        text: 'Beispiel: Kategorisiert die Einrichtung z. B. als Kindertagesstaette, Hort oder Schule fuer eine uebersichtliche Darstellung in der Mandantenliste.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Ordnet die Einrichtung einer der im System gepflegten Einrichtungskategorien zu.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="facility-type" name="type">
+                                {% for type in facilityTypes %}
+                                    <option value="{{ type.code }}" {% if formValues.type == type.code %}selected{% endif %}>{{ type.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="facility-break-mode" class="label-with-tip">
+                                    <span>Pausenberechnung</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'create-break-mode',
+                                        label: 'Pausenberechnung',
+                                        text: 'Beispiel 6:10 Std. Arbeitszeit: Variante 1 (Minutengenau) zieht nur 10 Min. ueber der 6-Stunden-Grenze ab (6:00 Std. netto). Variante 2 (Gesamtabzug/Stufenmodell) zieht sofort die vollen 30 Min. ArbZG-Pause ab (5:40 Std. netto).',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Legt fest, wie gesetzliche ArbZG-/JArbSchG-Mindestpausen im Dienstplan und bei Stempelzeiten automatisch abgezogen werden.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="facility-break-mode" name="break_calculation_mode">
+                                {% for breakMode in breakModes %}
+                                    <option value="{{ breakMode.value }}" {% if formValues.break_calculation_mode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="form-field">
-                    <label for="facility-year">Standard-Startjahr (optional)</label>
-                    <input id="facility-year" name="planning_year" type="number" min="2000" max="2100" required value="{{ formValues.planning_year }}">
-                </div>
-            </div>
+                <details class="settings-advanced">
+                    <summary>Erweiterte Start-Einstellungen (Startjahr &amp; Standard-Detailgrad)</summary>
+                    <div class="settings-advanced-body">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="facility-year" class="label-with-tip">
+                                            <span>Standard-Startjahr (optional)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'create-planning-year-tip',
+                                                label: 'Standard-Startjahr',
+                                                text: 'Beispiel: Bestimmt nur das Startjahr beim ersten Oeffnen. Die Dienstplanung selbst laeuft jahresuebergreifend ueber beliebig viele Jahre.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Waehlt das voreingestellte Planjahr fuer Jahresuebersichten und den ersten Einstieg.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="facility-year" name="planning_year" type="number" min="2000" max="2100" required value="{{ formValues.planning_year }}">
+                                </div>
+                            </div>
 
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="facility-break-mode" class="label-with-tip">
-                        <span>Pausenberechnung</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'create-break-mode',
-                            label: 'Pausenberechnung',
-                            text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (bzw. 4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle gesetzliche Pause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Sobald eine ArbZG-/JArbSchG-Schwelle ueberschritten wird, wird sofort die volle gesetzliche Mindestpause abgezogen.',
-                        }, false) }}
-                    </label>
-                    <select id="facility-break-mode" name="break_calculation_mode">
-                        {% for breakMode in breakModes %}
-                            <option value="{{ breakMode.value }}" {% if formValues.break_calculation_mode == breakMode.value %}selected{% endif %}>{{ breakMode.label }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="facility-detail-level" class="label-with-tip">
+                                            <span>Standard-Detailgrad (1 bis 6)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'create-detail-level',
+                                                label: 'Standard-Detailgrad (1 bis 6)',
+                                                text: 'Beispiel Wochenplan: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = inkl. Wochenstunden, 3 = inkl. Soll/Ist/Saldo, 4 = inkl. Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT, 6 = Vollansicht inkl. Krankheitszaehler (serverseitig nach Rolle begrenzt).',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Bestimmt die voreingestellte Spaltenansicht im Wochenplan (Nutzende koennen im Plan jederzeit umschalten).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
 
-                <div class="form-field">
-                    <label for="facility-detail-level" class="label-with-tip">
-                        <span>Standard-Detailgrad (1 bis 6)</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'create-detail-level',
-                            label: 'Standard-Detailgrad (1 bis 6)',
-                            text: 'Legt die Standard-Spaltenansicht im Wochenplan fest: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Sensible Stufen werden serverseitig automatisch durch die Benutzerrolle begrenzt.',
-                        }, false) }}
-                    </label>
-                    <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Einrichtung anlegen</button>
                 </div>
-            </div>
-
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary">Einrichtung anlegen</button>
-            </div>
-        </form>
-    </section>
+            </form>
+        </section>
+    </div>
 {% endblock %}

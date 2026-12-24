@@ -32,7 +32,14 @@
             <section class="card">
                 <div class="card-header">
                     <div>
-                        <h2>Betreiber- &amp; Kontaktangaben</h2>
+                        <h2 class="label-with-tip">
+                            <span>Betreiber- &amp; Kontaktangaben</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: 'legal-settings-visibility',
+                                label: 'Sichtbarkeit von Impressum und Datenschutz',
+                                text: 'Beispiel: Diese Angaben sind ohne Anmeldung ueber die Links "Impressum" und "Datenschutz" auf der Login-Seite, bei "Passwort vergessen", im Kiosk-Modus und im Seitenfuss abrufbar.',
+                            }, with_context: false) }}
+                        </h2>
                         <p class="setting-effect">
                             <strong>Auswirkung:</strong> Erscheinen als Verantwortlicher bzw. Diensteanbieter im oeffentlichen Impressum und in der Datenschutzerklaerung.
                         </p>
@@ -43,7 +50,14 @@
                     <div class="setting-row">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="legal-organization-name">Betreiber / Traegername</label>
+                                <label for="legal-organization-name" class="label-with-tip">
+                                    <span>Betreiber / Traegername</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'legal-org-name',
+                                        label: 'Betreiber / Traegername',
+                                        text: 'Beispiel: Tragen Sie den vollstaendigen rechtlichen Namen des Betreibers ein (z. B. "Kita-Verbund Musterstadt gGmbH" oder "Gemeinde Musterdorf"), nicht nur eine Kurzform.',
+                                    }, with_context: false) }}
+                                </label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Vollstaendige rechtliche Bezeichnung der Organisation (Sec. 5 DDG).
@@ -222,7 +236,14 @@
                     <div class="setting-row setting-row-stacked">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="legal-dpo-contact">Datenschutzbeauftragter (optional: Name, Anschrift, E-Mail)</label>
+                                <label for="legal-dpo-contact" class="label-with-tip">
+                                    <span>Datenschutzbeauftragter (optional: Name, Anschrift, E-Mail)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'legal-dpo-contact',
+                                        label: 'Datenschutzbeauftragter',
+                                        text: 'Beispiel Traeger/Kommune: Oeffentliche Stellen und groessere Kita-Traeger (ab 20 regelmaessig datenverarbeitenden Personen) benennen hier die Kontaktdaten ihres Datenschutzbeauftragten.',
+                                    }, with_context: false) }}
+                                </label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Erscheint als eigener Abschnitt in der Datenschutzerklaerung, sofern ausgefuellt.
@@ -262,7 +283,14 @@
                     <div class="setting-row setting-row-stacked">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="legal-hosting-details">Hosting-Anbieter Details &amp; AVV-Hinweis (Art. 28 DSGVO)</label>
+                                <label for="legal-hosting-details" class="label-with-tip">
+                                    <span>Hosting-Anbieter Details &amp; AVV-Hinweis (Art. 28 DSGVO)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'legal-hosting-details',
+                                        label: 'Hosting-Details und AVV-Hinweis',
+                                        text: 'Beispiel: Nennen Sie das Rechenzentrumsland (z. B. Deutschland / EU) und den abgeschlossenen Auftragsverarbeitungsvertrag (AVV nach Art. 28 DSGVO) mit Ihrem Hosting-Dienstleister.',
+                                    }, with_context: false) }}
+                                </label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Erlaeutert Serverstandort und Auftragsverarbeitungsvertrag in der Datenschutzerklaerung.
@@ -281,7 +309,14 @@
                     <div class="setting-row setting-row-stacked">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="legal-retention-note">Hinweis zu internen Aufbewahrungs- und Loeschfristen (DSGVO &amp; Sec. 16 Abs. 2 ArbZG)</label>
+                                <label for="legal-retention-note" class="label-with-tip">
+                                    <span>Hinweis zu internen Aufbewahrungs- und Loeschfristen (DSGVO &amp; Sec. 16 Abs. 2 ArbZG)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'legal-retention-note',
+                                        label: 'Aufbewahrungs- und Loeschfristen',
+                                        text: 'Beispiel: Arbeitszeitnachweise muessen laut Sec. 16 Abs. 2 ArbZG mindestens 2 Jahre aufbewahrt werden; viele Traeger nutzen fuer steuer- und lohnrelevante Unterlagen 8 bis 10 Jahre.',
+                                    }, with_context: false) }}
+                                </label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Informiert Mitarbeitende ueber gesetzliche Speicherfristen fuer Dienstplaene und Arbeitszeitnachweise.
@@ -296,45 +331,55 @@
                             >{{ settings.retentionWorkTimeNote }}</textarea>
                         </div>
                     </div>
-
-                    <div class="setting-row setting-row-stacked">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="legal-additional-impressum">Optionaler Zusatztext fuer das Impressum</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Wird am Ende von <code>/impressum</code> als zusaetzlicher Absatz ausgegeben.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <textarea
-                                id="legal-additional-impressum"
-                                name="additional_impressum_note"
-                                rows="3"
-                                maxlength="4000"
-                            >{{ settings.additionalImpressumNote ?? '' }}</textarea>
-                        </div>
-                    </div>
-
-                    <div class="setting-row setting-row-stacked">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="legal-additional-privacy">Optionaler Zusatztext fuer die Datenschutzerklaerung</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Wird am Ende von <code>/datenschutz</code> als zusaetzlicher Absatz ausgegeben.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <textarea
-                                id="legal-additional-privacy"
-                                name="additional_privacy_note"
-                                rows="3"
-                                maxlength="6000"
-                            >{{ settings.additionalPrivacyNote ?? '' }}</textarea>
-                        </div>
-                    </div>
                 </div>
+
+                <details
+                    class="settings-advanced"
+                    {% if settings.additionalImpressumNote or settings.additionalPrivacyNote %} open{% endif %}
+                >
+                    <summary>Erweiterte Zusatztexte (Impressum &amp; Datenschutzerklaerung)</summary>
+                    <div class="settings-advanced-body">
+                        <div class="settings-list">
+                            <div class="setting-row setting-row-stacked">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="legal-additional-impressum">Optionaler Zusatztext fuer das Impressum</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Wird am Ende von <code>/impressum</code> als zusaetzlicher Absatz ausgegeben.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <textarea
+                                        id="legal-additional-impressum"
+                                        name="additional_impressum_note"
+                                        rows="3"
+                                        maxlength="4000"
+                                    >{{ settings.additionalImpressumNote ?? '' }}</textarea>
+                                </div>
+                            </div>
+
+                            <div class="setting-row setting-row-stacked">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="legal-additional-privacy">Optionaler Zusatztext fuer die Datenschutzerklaerung</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Wird am Ende von <code>/datenschutz</code> als zusaetzlicher Absatz ausgegeben.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <textarea
+                                        id="legal-additional-privacy"
+                                        name="additional_privacy_note"
+                                        rows="3"
+                                        maxlength="6000"
+                                    >{{ settings.additionalPrivacyNote ?? '' }}</textarea>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
             </section>
 
             <div class="settings-save-bar">

@@ -17,33 +17,81 @@
     </section>
 
     <section class="card">
-        <h2>Neuen Einrichtungstyp anlegen</h2>
+        <div class="card-header">
+            <div>
+                <h2>Neuen Einrichtungstyp anlegen</h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Stellt den neuen Typ sofort beim Anlegen und Bearbeiten von Einrichtungen zur Auswahl bereit.
+                </p>
+            </div>
+        </div>
         <form method="post" action="{{ path('app_admin_facility_types_create') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('facility_type_create') }}">
 
-            <div class="form-row">
-                <div class="form-field">
-                    <label for="facility-type-name">Anzeigename</label>
-                    <input id="facility-type-name" name="name" type="text" required maxlength="120" placeholder="z. B. Foerderzentrum">
-                </div>
-
-                <div class="form-field">
-                    <label for="facility-type-code" class="label-with-tip">
-                        <span>Technischer Code / Slug (optional)</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'facility-type-code',
-                            label: 'Technischer Code / Slug',
-                            text: 'Eindeutiger Kleinbuchstaben-Schluessel (z. B. foerderzentrum). Wenn das Feld leer bleibt, wird der Code automatisch aus dem Namen erzeugt.',
-                        }, false) }}
-                    </label>
-                    <input id="facility-type-code" name="code" type="text" maxlength="64" pattern="[a-z0-9][a-z0-9_-]*" placeholder="Wird automatisch aus Name erzeugt">
-                </div>
-
-                <div class="form-field">
-                    <label for="facility-type-sort">Sortierreihenfolge</label>
-                    <input id="facility-type-sort" name="sort_order" type="number" min="0" max="9999" value="0">
+            <div class="settings-list">
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="facility-type-name">Anzeigename</label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Erscheint in Auswahlfeldern, Uebersichten und Kopfzeilen von Einrichtungen.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <input id="facility-type-name" name="name" type="text" required maxlength="120" placeholder="z. B. Foerderzentrum">
+                    </div>
                 </div>
             </div>
+
+            <details class="settings-advanced">
+                <summary>Erweiterte Einstellungen (Technischer Code &amp; Sortierreihenfolge)</summary>
+                <div class="settings-advanced-body">
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="facility-type-code" class="label-with-tip">
+                                        <span>Technischer Code / Slug (optional)</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'facility-type-code',
+                                            label: 'Technischer Code / Slug',
+                                            text: 'Beispiel: Eindeutiger Kleinbuchstaben-Schluessel wie "foerderzentrum". Bleibt das Feld leer, wird der Code automatisch aus dem Anzeigenamen erzeugt.',
+                                        }, with_context: false) }}
+                                    </label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Stabiler interner Kennzeichner fuer Exporte und Zuordnungen.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <input id="facility-type-code" name="code" type="text" maxlength="64" pattern="[a-z0-9][a-z0-9_-]*" placeholder="Wird automatisch aus Name erzeugt">
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="facility-type-sort" class="label-with-tip">
+                                        <span>Sortierreihenfolge</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'facility-type-sort-tip',
+                                            label: 'Sortierreihenfolge fuer Einrichtungstypen',
+                                            text: 'Beispiel: Niedrigere Zahlen stehen in Auswahlfeldern weiter oben (z. B. 10 = Kindertagesstaette, 20 = Hort, 30 = Schule).',
+                                        }, with_context: false) }}
+                                    </label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Bestimmt die Anzeigereihenfolge in allen Typ-Auswahllisten.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <input id="facility-type-sort" name="sort_order" type="number" min="0" max="9999" value="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </details>
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Einrichtungstyp anlegen</button>
@@ -52,11 +100,21 @@
     </section>
 
     <section class="card">
-        <h2>Vorhandene Einrichtungstypen</h2>
-        <p class="text-muted">
-            Aktiver Standard-/Fallback-Typ: <strong>{{ defaultType.name }}</strong> (<code>{{ defaultType.code }}</code>).
-            Wird ein anderer Typ geloescht, werden alle betroffenen Einrichtungen automatisch und fehlerfrei auf diesen Fallback-Typ umgestellt.
-        </p>
+        <div class="card-header">
+            <div>
+                <h2 class="label-with-tip">
+                    <span>Vorhandene Einrichtungstypen</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'facility-type-fallback-tip',
+                        label: 'Standard- und Fallback-Typ',
+                        text: 'Beispiel: Ist "Kindertagesstaette" als Standard markiert, bleibt dieser Typ gegen Loeschen geschuetzt und dient als sichere Auffang-Kategorie, falls ein anderer Typ entfernt wird.',
+                    }, with_context: false) }}
+                </h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Aktiver Standard-/Fallback-Typ: <strong>{{ defaultType.name }}</strong> (<code>{{ defaultType.code }}</code>). Wird ein anderer Typ geloescht, werden alle betroffenen Einrichtungen automatisch und fehlerfrei auf diesen Fallback-Typ umgestellt.
+                </p>
+            </div>
+        </div>
 
         <div class="table-wrap">
             <table class="data-table">

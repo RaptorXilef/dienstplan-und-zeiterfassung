@@ -15,6 +15,14 @@
     </section>
 
     <section class="card">
+        <div class="card-header">
+            <div>
+                <h2>Kontodaten, Rolle &amp; Berechtigungen</h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Aenderungen an Rolle, Zuordnung oder Berechtigungen werden beim naechsten Seitenaufruf fuer dieses Konto wirksam.
+                </p>
+            </div>
+        </div>
         <form
             method="post"
             action="{{ path('app_identity_users_edit', {id: targetUser.idString}) }}"
@@ -26,169 +34,238 @@
             <input type="hidden" name="_token" value="{{ csrf_token('identity_user_edit_' ~ targetUser.idString) }}">
             <input type="hidden" name="lifecycle_submitted" value="1">
 
-            <div class="form-field">
-                <label for="edit-role" class="label-with-tip">
-                    <span>1. Rolle</span>
-                    {{ include('_partials/_info_tip.html.twig', {
-                        id: 'account-edit-role',
-                        label: 'Rolle',
-                        text: 'Die gewaehlte Rolle steuert, welche Zuordnungen, Berechtigungsgruppen und optionalen Delegationen angezeigt und gespeichert werden.',
-                    }, false) }}
-                </label>
-                <select id="edit-role" name="role" data-account-role>
-                    {% for role in availableRoles %}
-                        <option value="{{ role.value }}" {% if targetUser.highestRole == role %}selected{% endif %}>{{ role.label }}</option>
-                    {% endfor %}
-                </select>
-            </div>
+            <div class="settings-list">
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="edit-role" class="label-with-tip">
+                                <span>1. Rolle</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'account-edit-role',
+                                    label: 'Rolle',
+                                    text: 'Die gewaehlte Rolle steuert, welche Zuordnungen, Berechtigungsgruppen und optionalen Delegationen angezeigt und gespeichert werden.',
+                                }, with_context: false) }}
+                            </label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Legt die Basis-Zugriffsstufe und Sicherheits-Obergrenze dieses Kontos fest.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <select id="edit-role" name="role" data-account-role>
+                            {% for role in availableRoles %}
+                                <option value="{{ role.value }}" {% if targetUser.highestRole == role %}selected{% endif %}>{{ role.label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
 
-            <div class="form-row">
                 {% if actor.systemAdmin %}
-                    <div class="form-field" data-role-section="carrier">
-                        <label for="edit-carrier" class="label-with-tip">
-                            <span>Traeger</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'account-edit-carrier',
-                                label: 'Traeger',
-                                text: 'Nur fuer die Rolle Traeger erforderlich. Bestimmt, auf welche Einrichtungen das Konto zugreifen darf.',
-                            }, false) }}
-                        </label>
-                        <select id="edit-carrier" name="carrier_id" data-account-carrier>
-                            <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Traeger waehlen</option>
-                            {% for carrier in carriers %}
+                    <div class="setting-row" data-role-section="carrier">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="edit-carrier" class="label-with-tip">
+                                    <span>Traeger</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'account-edit-carrier',
+                                        label: 'Traeger',
+                                        text: 'Nur fuer die Rolle Traeger erforderlich. Bestimmt, auf welche Einrichtungen das Konto zugreifen darf.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Ordnet das Traeger-Konto genau einem Traeger und dessen Einrichtungen zu.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="edit-carrier" name="carrier_id" data-account-carrier>
+                                <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Traeger waehlen</option>
+                                {% for carrier in carriers %}
+                                    <option
+                                        value="{{ carrier.id.toString }}"
+                                        data-carrier-short-code="{{ carrier.shortCode ?? '' }}"
+                                        data-carrier-domain-suffix="{{ carrier.loginDomainSuffix ?? 'de' }}"
+                                        {% if targetUser.carrierIdString == carrier.id.toString %}selected{% endif %}
+                                    >
+                                        {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                {% endif %}
+
+                <div class="setting-row" data-role-section="facility">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="edit-facility" class="label-with-tip">
+                                <span>Einrichtung</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'account-edit-facility',
+                                    label: 'Einrichtung',
+                                    text: 'Gilt fuer Einrichtungsleitung, Dienstplaner und Mitarbeiter.',
+                                }, with_context: false) }}
+                            </label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Begrenzt den Zugriff dieses Kontos auf die gewaehlte Einrichtung.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <select id="edit-facility" name="facility_id" data-account-facility>
+                            {% if actor.systemAdmin %}
+                                <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Einrichtung waehlen</option>
+                            {% endif %}
+                            {% for facility in facilities %}
+                                {% set facilityCarrier = facility.carrierId ? (carriersById[facility.carrierId.toString] ?? null) : null %}
                                 <option
-                                    value="{{ carrier.id.toString }}"
-                                    data-carrier-short-code="{{ carrier.shortCode ?? '' }}"
-                                    data-carrier-domain-suffix="{{ carrier.loginDomainSuffix ?? 'de' }}"
-                                    {% if targetUser.carrierIdString == carrier.id.toString %}selected{% endif %}
+                                    value="{{ facility.id.toString }}"
+                                    data-carrier-short-code="{{ facilityCarrier ? (facilityCarrier.shortCode ?? '') : '' }}"
+                                    data-carrier-domain-suffix="{{ facilityCarrier ? (facilityCarrier.loginDomainSuffix ?? 'de') : 'de' }}"
+                                    {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}
                                 >
-                                    {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                    {{ facility.name }}
                                 </option>
                             {% endfor %}
                         </select>
                     </div>
-                {% endif %}
-
-                <div class="form-field" data-role-section="facility">
-                    <label for="edit-facility" class="label-with-tip">
-                        <span>Einrichtung</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'account-edit-facility',
-                            label: 'Einrichtung',
-                            text: 'Gilt fuer Einrichtungsleitung, Dienstplaner und Mitarbeiter.',
-                        }, false) }}
-                    </label>
-                    <select id="edit-facility" name="facility_id" data-account-facility>
-                        {% if actor.systemAdmin %}
-                            <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Einrichtung waehlen</option>
-                        {% endif %}
-                        {% for facility in facilities %}
-                            {% set facilityCarrier = facility.carrierId ? (carriersById[facility.carrierId.toString] ?? null) : null %}
-                            <option
-                                value="{{ facility.id.toString }}"
-                                data-carrier-short-code="{{ facilityCarrier ? (facilityCarrier.shortCode ?? '') : '' }}"
-                                data-carrier-domain-suffix="{{ facilityCarrier ? (facilityCarrier.loginDomainSuffix ?? 'de') : 'de' }}"
-                                {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}
-                            >
-                                {{ facility.name }}
-                            </option>
-                        {% endfor %}
-                    </select>
                 </div>
 
-                <div class="form-field" data-role-section="linked-staff">
-                    <label for="edit-linked-staff" class="label-with-tip">
-                        <span>Verknuepfter Mitarbeiter (optional)</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'account-edit-linked-staff',
-                            label: 'Verknuepfter Mitarbeiter',
-                            text: 'Verknuepft das Konto mit einer Mitarbeiterzeile der Einrichtung fuer Zeiterfassung, Stempeluhr, Antraege und Diensttausch.',
-                        }, false) }}
-                    </label>
-                    {% set linkedStaffMatched = false %}
-                    <select id="edit-linked-staff" name="linked_staff_id" data-account-linked-staff>
-                        <option value="" data-facility-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
-                        {% for facId, staffList in staffByFacilityId %}
-                            {% for member in staffList %}
-                                {% if targetUser.linkedStaffIdString == member.id %}
-                                    {% set linkedStaffMatched = true %}
-                                {% endif %}
-                                <option
-                                    value="{{ member.id }}"
-                                    data-facility-id="{{ facId }}"
-                                    data-personnel-number="{{ member.personnelNumber ?? '' }}"
-                                    {% if targetUser.linkedStaffIdString == member.id %}selected{% endif %}
-                                >
-                                    {{ member.displayName }}{% if member.personnelNumber %} (PNr. {{ member.personnelNumber }}){% endif %}
-                                </option>
+                <div class="setting-row" data-role-section="linked-staff">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="edit-linked-staff" class="label-with-tip">
+                                <span>Verknuepfter Mitarbeiter (optional)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'account-edit-linked-staff',
+                                    label: 'Verknuepfter Mitarbeiter',
+                                    text: 'Verknuepft das Konto mit einer Mitarbeiterzeile der Einrichtung fuer Zeiterfassung, Stempeluhr, Antraege und Diensttausch.',
+                                }, with_context: false) }}
+                            </label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Verbindet dieses Konto mit den eigenen Schichten, Zeiten und Antraegen einer Fachkraft.
+                        </p>
+                        <p class="form-hint">Leer lassen fuer externe Planer oder reine Verwaltungs-Leitung ohne eigene Schichten/Stempeluhr.</p>
+                    </div>
+                    <div class="setting-row-control">
+                        {% set linkedStaffMatched = false %}
+                        <select id="edit-linked-staff" name="linked_staff_id" data-account-linked-staff>
+                            <option value="" data-facility-id="" data-personnel-number="">Keine Mitarbeiter-Verknuepfung</option>
+                            {% for facId, staffList in staffByFacilityId %}
+                                {% for member in staffList %}
+                                    {% if targetUser.linkedStaffIdString == member.id %}
+                                        {% set linkedStaffMatched = true %}
+                                    {% endif %}
+                                    <option
+                                        value="{{ member.id }}"
+                                        data-facility-id="{{ facId }}"
+                                        data-personnel-number="{{ member.personnelNumber ?? '' }}"
+                                        {% if targetUser.linkedStaffIdString == member.id %}selected{% endif %}
+                                    >
+                                        {{ member.displayName }}{% if member.personnelNumber %} (PNr. {{ member.personnelNumber }}){% endif %}
+                                    </option>
+                                {% endfor %}
                             {% endfor %}
-                        {% endfor %}
-                        {% if targetUser.linkedStaffIdString and not linkedStaffMatched %}
-                            <option
-                                value="{{ targetUser.linkedStaffIdString }}"
-                                data-facility-id="{{ targetUser.facilityIdString ?? '' }}"
-                                data-personnel-number=""
-                                selected
-                            >
-                                Bestehende Verknuepfung ({{ targetUser.linkedStaffIdString }})
-                            </option>
-                        {% endif %}
-                    </select>
-                    <p class="form-hint">Leer lassen fuer externe Planer oder reine Verwaltungs-Leitung ohne eigene Schichten/Stempeluhr.</p>
+                            {% if targetUser.linkedStaffIdString and not linkedStaffMatched %}
+                                <option
+                                    value="{{ targetUser.linkedStaffIdString }}"
+                                    data-facility-id="{{ targetUser.facilityIdString ?? '' }}"
+                                    data-personnel-number=""
+                                    selected
+                                >
+                                    Bestehende Verknuepfung ({{ targetUser.linkedStaffIdString }})
+                                </option>
+                            {% endif %}
+                        </select>
+                    </div>
                 </div>
-            </div>
 
-            <div class="form-row">
                 {% if canChangeEmail %}
-                    <div class="form-field">
-                        <label for="edit-email" class="label-with-tip">
-                            <span>E-Mail-Adresse (Login-Name)</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'account-edit-email',
-                                label: 'E-Mail-Adresse aendern',
-                                text: 'Nur Admins und Superadmins duerfen die Login-E-Mail-Adresse aendern. Die interne Konto-ID bleibt identisch, sodass Authenticator-App (TOTP), Wiederherstellungscodes und WebAuthn-Passkeys ohne Neueinrichtung weiterfunktionieren.',
-                            }, false) }}
-                        </label>
-                        <input id="edit-email" name="email" type="email" required maxlength="180" value="{{ targetUser.email }}" data-account-email>
-                        <p class="form-hint">Bestehende TOTP-Secrets, Wiederherstellungscodes und Passkeys bleiben bei einer E-Mail-Aenderung unveraendert aktiv.</p>
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="edit-email" class="label-with-tip">
+                                    <span>E-Mail-Adresse (Login-Name)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'account-edit-email',
+                                        label: 'E-Mail-Adresse aendern',
+                                        text: 'Nur Admins und Superadmins duerfen die Login-E-Mail-Adresse aendern. Die interne Konto-ID bleibt identisch, sodass Authenticator-App (TOTP), Wiederherstellungscodes und WebAuthn-Passkeys ohne Neueinrichtung weiterfunktionieren.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Aendert den Anmeldenamen sofort; bestehende TOTP-Secrets, Wiederherstellungscodes und Passkeys bleiben aktiv.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input id="edit-email" name="email" type="email" required maxlength="180" value="{{ targetUser.email }}" data-account-email>
+                        </div>
                     </div>
                 {% endif %}
 
-                <div class="form-field">
-                    <label for="edit-display-name">Anzeigename</label>
-                    <input id="edit-display-name" name="display_name" type="text" required maxlength="160" value="{{ targetUser.displayName }}">
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="edit-display-name">Anzeigename</label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Aktualisiert den angezeigten Namen in Kontolisten, Kopfzeile und Protokollen.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <input id="edit-display-name" name="display_name" type="text" required maxlength="160" value="{{ targetUser.displayName }}">
+                    </div>
                 </div>
 
-                <div class="form-field">
-                    <label for="edit-password">Neues Passwort (optional, mind. 10 Zeichen)</label>
-                    <input id="edit-password" name="password" type="password" minlength="10" placeholder="Leer lassen fuer unveraendertes Passwort">
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="edit-password">Neues Passwort (optional, mind. 10 Zeichen)</label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Setzt ein neues Passwort fuer dieses Konto; bleibt das Feld leer, bleibt das bisherige Passwort unveraendert.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <input id="edit-password" name="password" type="password" minlength="10" placeholder="Leer lassen fuer unveraendertes Passwort">
+                    </div>
                 </div>
+
+                {% if actor.systemAdmin and permissionGroups is not empty %}
+                    <div class="setting-row" data-role-section="permission-group">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="edit-permission-group" class="label-with-tip">
+                                    <span>Berechtigungsgruppe (optional)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'account-edit-permission-group',
+                                        label: 'Berechtigungsgruppe',
+                                        text: 'Wiederverwendbare Rechte-Vorlage fuer die gewaehlte Basis-Rolle. Es stehen nur Gruppen zur Auswahl, deren Zielrolle mit der Kontorolle uebereinstimmt.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Weist ein vordefiniertes Rechte-Profil zu oder setzt das Konto auf die Standardrechte seiner Rolle zurueck.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <select id="edit-permission-group" name="permission_group_id" data-account-permission-group>
+                                <option value="" data-target-role="">Standardrechte der Rolle</option>
+                                {% for group in permissionGroups %}
+                                    <option
+                                        value="{{ group.id }}"
+                                        data-target-role="{{ group.targetRole.value }}"
+                                        {% if targetUser.permissionGroupIdString == group.id %}selected{% endif %}
+                                    >
+                                        {{ group.name }} ({{ group.targetRole.label }})
+                                    </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                {% endif %}
             </div>
-
-            {% if actor.systemAdmin and permissionGroups is not empty %}
-                <div class="form-field" data-role-section="permission-group">
-                    <label for="edit-permission-group" class="label-with-tip">
-                        <span>Berechtigungsgruppe (optional)</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'account-edit-permission-group',
-                            label: 'Berechtigungsgruppe',
-                            text: 'Wiederverwendbare Rechte-Vorlage fuer die gewaehlte Basis-Rolle. Es stehen nur Gruppen zur Auswahl, deren Zielrolle mit der Kontorolle uebereinstimmt.',
-                        }, false) }}
-                    </label>
-                    <select id="edit-permission-group" name="permission_group_id" data-account-permission-group>
-                        <option value="" data-target-role="">Standardrechte der Rolle</option>
-                        {% for group in permissionGroups %}
-                            <option
-                                value="{{ group.id }}"
-                                data-target-role="{{ group.targetRole.value }}"
-                                {% if targetUser.permissionGroupIdString == group.id %}selected{% endif %}
-                            >
-                                {{ group.name }} ({{ group.targetRole.label }})
-                            </option>
-                        {% endfor %}
-                    </select>
-                </div>
-            {% endif %}
 
             {% set hasAnyAreas = false %}
             {% for facAreas in areasByFacilityId %}
@@ -197,15 +274,18 @@
                 {% endif %}
             {% endfor %}
             {% if hasAnyAreas %}
-                <fieldset class="form-field" data-role-section="areas">
+                <fieldset class="automation-fieldset" data-role-section="areas">
                     <legend class="label-with-tip">
                         <span>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</span>
                         {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-areas',
                             label: 'Zugewiesene Bereiche',
                             text: 'Schraenkt die Dienstplanung dieses Dienstplaners auf ausgewaehlte Bereiche/Etagen ein. Ohne Auswahl gilt die gesamte Einrichtung.',
-                        }, false) }}
+                        }, with_context: false) }}
                     </legend>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Begrenzt die Sicht- und Planungsrechte dieses Dienstplaners auf die gewaehlten Gruppen/Bereiche.
+                    </p>
                     <div class="checkbox-grid" data-account-areas-list>
                         {% for facId, facAreas in areasByFacilityId %}
                             {% for area in facAreas %}
@@ -221,143 +301,216 @@
 
             {% set currentDelegated = targetUser.delegatedPermissionValues %}
             {% if leitungDelegatablePermissions is not empty %}
-                <fieldset class="form-field" data-role-section="leitung-delegations">
+                {% set hasLeitungDelegated = false %}
+                {% for perm in leitungDelegatablePermissions %}
+                    {% if perm.value in currentDelegated %}
+                        {% set hasLeitungDelegated = true %}
+                    {% endif %}
+                {% endfor %}
+                <fieldset class="automation-fieldset" data-role-section="leitung-delegations">
                     <legend class="label-with-tip">
                         <span>Delegierte Rechte fuer Einrichtungsleitung</span>
                         {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-leitung-delegations',
                             label: 'Delegierte Rechte fuer Einrichtungsleitung',
                             text: 'Optionale Zusatzrechte fuer diese Einrichtungsleitung (z. B. AES-256-verschluesselter Datenexport), die standardmaessig Traegern und Admins vorbehalten sind.',
-                        }, false) }}
+                        }, with_context: false) }}
                     </legend>
-                    <div class="checkbox-grid">
-                        {% for perm in leitungDelegatablePermissions %}
-                            <div class="label-with-tip">
-                                <label class="checkbox-field">
-                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
-                                    {{ perm.label }}
-                                </label>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                    id: 'edit-leitung-perm-' ~ perm.value|replace({'.': '-'}),
-                                    label: perm.label,
-                                    text: perm.description,
-                                }, false) }}
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Erweitert diese Einrichtungsleitung gezielt um einzelne optionale Sonderrechte.
+                    </p>
+                    <details class="settings-advanced"{% if hasLeitungDelegated %} open{% endif %}>
+                        <summary>Optionale Zusatzrechte fuer Einrichtungsleitung ({{ leitungDelegatablePermissions|length }})</summary>
+                        <div class="settings-advanced-body">
+                            <div class="checkbox-grid">
+                                {% for perm in leitungDelegatablePermissions %}
+                                    <div class="label-with-tip">
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                                            {{ perm.label }}
+                                        </label>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'edit-leitung-perm-' ~ perm.value|replace({'.': '-'}),
+                                            label: perm.label,
+                                            text: perm.description,
+                                        }, with_context: false) }}
+                                    </div>
+                                {% endfor %}
                             </div>
-                        {% endfor %}
-                    </div>
+                        </div>
+                    </details>
                 </fieldset>
             {% endif %}
 
             {% if planerDelegatablePermissions is not empty %}
-                <fieldset class="form-field" data-role-section="planer-delegations">
+                {% set hasPlanerDelegated = false %}
+                {% for perm in planerDelegatablePermissions %}
+                    {% if perm.value in currentDelegated %}
+                        {% set hasPlanerDelegated = true %}
+                    {% endif %}
+                {% endfor %}
+                <fieldset class="automation-fieldset" data-role-section="planer-delegations">
                     <legend class="label-with-tip">
                         <span>Delegierte Rechte fuer Dienstplaner</span>
                         {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-planer-delegations',
                             label: 'Delegierte Rechte fuer Dienstplaner',
                             text: 'Optionale Zusatzrechte fuer Dienstplaner (Mitarbeitende anlegen/bearbeiten, Stempelzeiten nachtraeglich korrigieren). Mitarbeitende loeschen bleibt dauerhaft gesperrt.',
-                        }, false) }}
+                        }, with_context: false) }}
                     </legend>
-                    <div class="checkbox-grid">
-                        {% for perm in planerDelegatablePermissions %}
-                            <div class="label-with-tip">
-                                <label class="checkbox-field">
-                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
-                                    {{ perm.label }}
-                                </label>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                    id: 'edit-planer-perm-' ~ perm.value|replace({'.': '-'}),
-                                    label: perm.label,
-                                    text: perm.description,
-                                }, false) }}
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Schaltet gezielt zusaetzliche Verwaltungsaufgaben fuer diesen Dienstplaner frei.
+                    </p>
+                    <details class="settings-advanced"{% if hasPlanerDelegated %} open{% endif %}>
+                        <summary>Optionale Zusatzrechte fuer Dienstplaner ({{ planerDelegatablePermissions|length }})</summary>
+                        <div class="settings-advanced-body">
+                            <div class="checkbox-grid">
+                                {% for perm in planerDelegatablePermissions %}
+                                    <div class="label-with-tip">
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                                            {{ perm.label }}
+                                        </label>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'edit-planer-perm-' ~ perm.value|replace({'.': '-'}),
+                                            label: perm.label,
+                                            text: perm.description,
+                                        }, with_context: false) }}
+                                    </div>
+                                {% endfor %}
                             </div>
-                        {% endfor %}
-                    </div>
+                        </div>
+                    </details>
                 </fieldset>
             {% endif %}
 
             {% if carrierDelegatablePermissions is not empty %}
-                <fieldset class="form-field" data-role-section="carrier-delegations">
+                {% set hasCarrierDelegated = false %}
+                {% for perm in carrierDelegatablePermissions %}
+                    {% if perm.value in currentDelegated %}
+                        {% set hasCarrierDelegated = true %}
+                    {% endif %}
+                {% endfor %}
+                <fieldset class="automation-fieldset" data-role-section="carrier-delegations">
                     <legend class="label-with-tip">
                         <span>Delegierte Schreibrechte fuer Traeger</span>
                         {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-carrier-delegations',
                             label: 'Delegierte Schreibrechte fuer Traeger',
                             text: 'Freischaltbare Schreibrechte fuer Traeger-Konten ueber die Standard-Einsicht hinaus.',
-                        }, false) }}
+                        }, with_context: false) }}
                     </legend>
-                    <div class="checkbox-grid">
-                        {% for perm in carrierDelegatablePermissions %}
-                            <div class="label-with-tip">
-                                <label class="checkbox-field">
-                                    <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
-                                    {{ perm.label }}
-                                </label>
-                                {{ include('_partials/_info_tip.html.twig', {
-                                    id: 'edit-carrier-perm-' ~ perm.value|replace({'.': '-'}),
-                                    label: perm.label,
-                                    text: perm.description,
-                                }, false) }}
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Gewaehrt diesem Traeger-Konto gezielt zusaetzliche Schreibrechte.
+                    </p>
+                    <details class="settings-advanced"{% if hasCarrierDelegated %} open{% endif %}>
+                        <summary>Optionale Schreibrechte fuer Traeger ({{ carrierDelegatablePermissions|length }})</summary>
+                        <div class="settings-advanced-body">
+                            <div class="checkbox-grid">
+                                {% for perm in carrierDelegatablePermissions %}
+                                    <div class="label-with-tip">
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
+                                            {{ perm.label }}
+                                        </label>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'edit-carrier-perm-' ~ perm.value|replace({'.': '-'}),
+                                            label: perm.label,
+                                            text: perm.description,
+                                        }, with_context: false) }}
+                                    </div>
+                                {% endfor %}
                             </div>
-                        {% endfor %}
-                    </div>
+                        </div>
+                    </details>
                 </fieldset>
             {% endif %}
 
-            <fieldset class="form-field">
-                <legend class="label-with-tip">
-                    <span>Offboarding, Austrittsdatum &amp; Aufbewahrungsfrist (DSGVO)</span>
-                    {{ include('_partials/_info_tip.html.twig', {
-                        id: 'account-edit-lifecycle',
-                        label: 'Kontenlebenszyklus',
-                        text: 'Mit einem Austritts-/Enddatum bleibt das Konto bis einschliesslich 23:59 Uhr dieses Tages aktiv (z. B. zum Ausstempeln am letzten Arbeitstag) und wird ab dem Folgetag sofort gesperrt. Nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist anonymisiert der geplante Cron-Job das Konto unter Erhalt historischer Berichte.',
-                    }, false) }}
-                </legend>
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="edit-access-end-date">Austritts-/Enddatum (optional)</label>
-                        <input
-                            id="edit-access-end-date"
-                            name="access_end_date"
-                            type="date"
-                            value="{{ targetUser.accessEndDateIso ?? '' }}"
-                            data-lifecycle-end-date
-                        >
-                        <p class="form-hint">Bis einschliesslich dieses Datums aktiv; ab dem Folgetag automatisch gesperrt.</p>
+            <details
+                class="settings-advanced"
+                {% if targetUser.accessEndDateIso or targetUser.scheduledDeletionAtIso or targetUser.deactivationReason %} open{% endif %}
+            >
+                <summary>Offboarding, Austrittsdatum &amp; Aufbewahrungsfrist (DSGVO)</summary>
+                <div class="settings-advanced-body">
+                    <div class="label-with-tip">
+                        <strong>Kontenlebenszyklus &amp; automatische DSGVO-Anonymisierung</strong>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'account-edit-lifecycle',
+                            label: 'Kontenlebenszyklus',
+                            text: 'Mit einem Austritts-/Enddatum bleibt das Konto bis einschliesslich 23:59 Uhr dieses Tages aktiv (z. B. zum Ausstempeln am letzten Arbeitstag) und wird ab dem Folgetag sofort gesperrt. Nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist anonymisiert der geplante Cron-Job das Konto unter Erhalt historischer Berichte.',
+                        }, with_context: false) }}
                     </div>
-
-                    {% if not targetUser.superAdmin %}
-                        <div class="form-field">
-                            <label for="edit-scheduled-deletion-at">Loesch-/Anonymisierungsdatum (optional)</label>
-                            <input
-                                id="edit-scheduled-deletion-at"
-                                name="scheduled_deletion_at"
-                                type="date"
-                                value="{{ targetUser.scheduledDeletionAtIso ?? '' }}"
-                                data-lifecycle-deletion-date
-                            >
-                            <div class="inline-form">
-                                <button type="button" class="btn btn-secondary" data-retention-preset-years="8">+ 8 Jahre</button>
-                                <button type="button" class="btn btn-secondary" data-retention-preset-years="10">+ 10 Jahre</button>
-                                <button type="button" class="btn btn-secondary" data-retention-clear>Datum leeren</button>
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="edit-access-end-date">Austritts-/Enddatum (optional)</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Konto bleibt bis einschliesslich 23:59 Uhr dieses Tages aktiv und wird ab dem Folgetag automatisch gesperrt.
+                                </p>
                             </div>
-                            <p class="form-hint">Wird ein Austrittsdatum gesetzt und dieses Feld leer gelassen, wird automatisch +10 Jahre berechnet.</p>
+                            <div class="setting-row-control">
+                                <input
+                                    id="edit-access-end-date"
+                                    name="access_end_date"
+                                    type="date"
+                                    value="{{ targetUser.accessEndDateIso ?? '' }}"
+                                    data-lifecycle-end-date
+                                >
+                            </div>
                         </div>
-                    {% endif %}
 
-                    <div class="form-field">
-                        <label for="edit-deactivation-reason">Austritts-/Sperrgrund (optional)</label>
-                        <input
-                            id="edit-deactivation-reason"
-                            name="deactivation_reason"
-                            type="text"
-                            maxlength="255"
-                            value="{{ targetUser.deactivationReason ?? '' }}"
-                            placeholder="z. B. Vertragsende am 31.12.2026"
-                        >
+                        {% if not targetUser.superAdmin %}
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="edit-scheduled-deletion-at">Loesch-/Anonymisierungsdatum (optional)</label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Plant die automatische DSGVO-Anonymisierung durch den Cron-Job (bleibt es bei gesetztem Austrittsdatum leer, werden automatisch +10 Jahre berechnet).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="edit-scheduled-deletion-at"
+                                        name="scheduled_deletion_at"
+                                        type="date"
+                                        value="{{ targetUser.scheduledDeletionAtIso ?? '' }}"
+                                        data-lifecycle-deletion-date
+                                    >
+                                    <div class="inline-form">
+                                        <button type="button" class="btn btn-secondary" data-retention-preset-years="8">+ 8 Jahre</button>
+                                        <button type="button" class="btn btn-secondary" data-retention-preset-years="10">+ 10 Jahre</button>
+                                        <button type="button" class="btn btn-secondary" data-retention-clear>Datum leeren</button>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="edit-deactivation-reason">Austritts-/Sperrgrund (optional)</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Dokumentiert intern fuer Leitung und Admins den Anlass der geplanten oder erfolgten Sperrung.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <input
+                                    id="edit-deactivation-reason"
+                                    name="deactivation_reason"
+                                    type="text"
+                                    maxlength="255"
+                                    value="{{ targetUser.deactivationReason ?? '' }}"
+                                    placeholder="z. B. Vertragsende am 31.12.2026"
+                                >
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </fieldset>
+            </details>
 
             <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Aenderungen speichern</button>
@@ -370,8 +523,8 @@
         <section class="card">
             <h2>Kontostatus sofort aendern</h2>
             {% if targetUserEffectivelyActive %}
-                <p class="text-muted">
-                    Sie koennen den Zugang dieses Kontos sofort sperren. Vor Erreichen des Loeschdatums ist jederzeit eine Reaktivierung moeglich.
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Sperrt den Zugang dieses Kontos sofort. Vor Erreichen des Loeschdatums ist jederzeit eine Reaktivierung moeglich.
                 </p>
                 <form method="post" action="{{ path('app_identity_users_toggle_active', {id: targetUser.idString}) }}" class="inline-form">
                     <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ targetUser.idString) }}">
@@ -379,8 +532,8 @@
                     <button type="submit" class="btn btn-danger">Konto sofort sperren</button>
                 </form>
             {% else %}
-                <p class="text-muted">
-                    Dieses Konto ist aktuell gesperrt. Beim Reaktivieren werden Sperrzeitpunkt und geplantes Loeschdatum zurueckgesetzt (ein abgelaufenes Austrittsdatum wird automatisch geloescht).
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Reaktiviert das gesperrte Konto sofort und setzt Sperrzeitpunkt, geplantes Loeschdatum sowie ein abgelaufenes Austrittsdatum zurueck.
                 </p>
                 <form method="post" action="{{ path('app_identity_users_toggle_active', {id: targetUser.idString}) }}" class="inline-form">
                     <input type="hidden" name="_token" value="{{ csrf_token('identity_user_toggle_' ~ targetUser.idString) }}">

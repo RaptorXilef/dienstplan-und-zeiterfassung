@@ -24,7 +24,14 @@
         <section class="card">
             <div class="card-header">
                 <div>
-                    <h2>Neue eigene Einrichtungs-Vorlage anlegen</h2>
+                    <h2 class="label-with-tip">
+                        <span>Neue eigene Einrichtungs-Vorlage anlegen</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'facility-codes-overview-tip',
+                            label: 'Einrichtungs-Codes vs. Traeger-Vorgaben',
+                            text: 'Beispiel Kita-Alltag: Fuer hausinterne Termine wie "ELTERNG" (Elterngespraech) oder "KONZ" (Konzeptionstag) legen Sie hier eigene Kuerzel an. Traeger-Vorgaben darunter bleiben schreibgeschuetzt erhalten.',
+                        }, with_context: false) }}
+                    </h2>
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Eigene Einrichtungs-Codes erscheinen automatisch in den Vorschlaegen fuer "Notiz / Code", in den Tagesdetails sowie in der dynamischen Wochen-Legende.
                         {% if assignedCarrier is not null %}
@@ -40,7 +47,7 @@
                 effects: effects,
                 counters: counters,
                 submit_label: 'Einrichtungs-Code anlegen',
-            }, false) }}
+            }, with_context: false) }}
         </section>
     </div>
 
@@ -165,7 +172,8 @@
         <div class="card-header">
             <div>
                 <h2>Traeger-Vorgaben</h2>
-                <p class="text-muted">
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong>
                     {% if assignedCarrier is not null %}
                         Zentral vorgegebene Codes des Traegers <strong>{{ assignedCarrier.name }}</strong>. Diese gelten automatisch fuer diese Einrichtung und koennen auf Einrichtungsebene nicht geloescht werden.
                     {% else %}
@@ -240,10 +248,21 @@
     </section>
 
     <section class="card" id="system-default-codes">
-        <h2>System-Standards</h2>
-        <p class="text-muted">
-            Fest integrierte Standard-Codes fuer Urlaub, Krankheit, AZV, Regenerationstage, Fortbildung, Pausenbefreiung und typische Kita-Hinweise.
-        </p>
+        <div class="card-header">
+            <div>
+                <h2 class="label-with-tip">
+                    <span>System-Standards</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'facility-codes-system-tip',
+                        label: 'System-Standards fuer Dienstplan-Codes',
+                        text: 'Diese fest integrierten Kuerzel (Urlaub, Krankheit, AZV, Regenerationstage, Fortbildung usw.) stehen in jeder Einrichtung ohne weitere Einrichtung sofort bereit.',
+                    }, with_context: false) }}
+                </h2>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Fest integrierte Standard-Codes fuer Urlaub, Krankheit, AZV, Regenerationstage, Fortbildung, Pausenbefreiung und typische Kita-Hinweise.
+                </p>
+            </div>
+        </div>
         <div class="table-wrap">
             <table class="data-table">
                 <thead>

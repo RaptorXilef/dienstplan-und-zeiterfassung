@@ -4,7 +4,7 @@
 
 - [x] **Phase 17A:** Automatischer Idle-Timeout (Normal-Login & Kiosk) mit serverseitiger Durchsetzung, sichtbarem Live-Countdown, Tab-Wakeup-Resync, gedrosseltem Aktivitaets-Heartbeat, Multi-Tab-Sync, Vorwarn-`<dialog>`, SuperAdmin-Grenzen/Standards und Benutzereinstellungen
 - [x] **Phase 17B:** Ehrliche, intuitive Sidebar-Menuefuehrung (aufklappbare Untermenues, Oberpunkte als Uebersichtsseiten, direkte Unterpunkte inkl. direkter "Meine Zeiterfassung" fuer Mitarbeitende)
-- [ ] **Phase 17C:** Einheitliches, laienverstaendliches Einstellungs- & `(i)`-Hilfe-Konzept (Sortierung, Tabs, klare Wirkungsbeschreibungen & Kita-Praxisbeispiele auf allen Einstellungsseiten)
+- [x] **Phase 17C:** Einheitliches, laienverstaendliches Einstellungs- & `(i)`-Hilfe-Konzept (Sortierung, Tabs, klare Wirkungsbeschreibungen & Kita-Praxisbeispiele auf allen Einstellungsseiten)
 - [ ] **Phase 17D:** Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan" (Fokus-Wochenkarte fuer Mitarbeitende, entschlackte Planer-Werkzeugleiste, ruhige rahmenfreie Zellen im Variante-A-Design)
 - [ ] **Phase 17E:** Dark Mode (1-Klick-Umschalter im Header, Speicherung im Benutzerprofil + Cookie vor dem Login, 100 % CSP- & FOUC-frei, garantierter Hell-Druck in `@media print` & Dompdf)
 
@@ -105,5 +105,31 @@
   - Neu: `tests/Functional/StaffManagement/StaffWizardAndSettingsUxTest.php` (4-Schritte-Wizard + POST-Persistenz, 4-Tab-Edit + POST-Persistenz, eindeutige `(i)`-IDs und `"Auswirkung:"`-Texte auf `/account/security`, `/facilities/{id}/automation` und `/facilities/{id}/settings`).
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `02-admin-traeger-und-einrichtungen.md`, `03-stammdaten-und-arbeitszeitmodelle.md`, `04-dienstplanung-und-automatisierung.md`
+  - `docs/entwickler/04-frontend-styling-und-csp.md`
+  - `docs/todo/phasen/phase-17.md`
+
+### Phase 17C-2: Harmonisierte Einstellungs-UX fuer Admin-, Traeger-, Konten-, Mail- & Code-Seiten (Teil 2 von 17C - Abschluss)
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (14 Twig-Templates + Functional-Test + Doku-Sync; Phase 17C damit vollstaendig abgeschlossen)
+- **Identitaet, Sicherheit, Rechtliches, Systemwartung & Konten (`templates/identity/`):**
+  - `security_settings.html.twig` (`/admin/security-settings`): `.settings-list`/`.setting-row`, `"Auswirkung:"`-Zeilen, anbieterneutrale Kita-/Buero-`(i)`-Beispiele (`900 s` Leitungsbuero, `60 s` Kita-Flur-Tablet) und 2 `details.settings-advanced`-Sektionen (TOTP-Parameter, Timeout-Grenzen & Vorwarnzeit).
+  - `legal_settings.html.twig` (`/admin/legal`): `.settings-list`/`.setting-row` (inkl. `.setting-row-stacked`), `"Auswirkung:"`-Erklaerungen, `(i)`-Beispiele (Sichtbarkeit, Betreibername, DSB, Hosting/AVV Art. 28 DSGVO, Aufbewahrungsfristen) und `details.settings-advanced` fuer Zusatztexte (auto-offen bei Inhalt).
+  - `system_maintenance.html.twig` (`/admin/system`): `"Auswirkung:"`-Zeilen auf allen 5 Wartungskarten sowie in den Step-Up-Dialogen, `(i)`-Beispiele fuer alle Wartungsbereiche und `details.settings-advanced` fuer die technische Cron-Einrichtung (anbieterneutrales Wording fuer externen HTTPS-Cron-Dienst/Server-Cron & CLI).
+  - `users.html.twig` (`/accounts`): `.settings-list`/`.setting-row` mit `"Auswirkung:"`-Zeilen und Kita-`(i)`-Beispielen (Rollen, fiktive Login-Adresse, Gruppen, Deaktivierungs-Dialog mit Aufbewahrungsfrist-Tipp) sowie einklappbaren `details.settings-advanced`-Delegationsbloecken je Rolle.
+  - `user_edit.html.twig` (`/accounts/{id}/edit`): `.settings-list`/`.setting-row`, `"Auswirkung:"`-Erklaerungen (inkl. Sofort-Sperre/Reaktivierung), `(i)`-Hilfen (inkl. UUID-Stabilitaet bei E-Mail-Aenderung) sowie `details.settings-advanced` fuer optionale Delegationen (auto-offen bei aktiver Delegation) und `Offboarding, Austrittsdatum & Aufbewahrungsfrist (DSGVO)` (auto-offen bei hinterlegtem Datum/Grund).
+  - `permission_groups.html.twig` (`/admin/permission-groups`): `.settings-container`, `.settings-list`/`.setting-row`, `"Auswirkung:"`-Texte, isolierte `with_context: false`-Einbindungen mit eindeutigen `(i)`-IDs (`pg-edit-scope-<id>`, `pg-edit-<id>-<perm>`) sowie `details.settings-advanced` fuer Code/Slug & Beschreibung in bestehenden Gruppen-Karten (auto-offen bei Beschreibung).
+- **Mail-Ausgang (`templates/notifications/mail_settings.html.twig`):**
+  - Einheitliche UX auf allen 3 Ebenen (`/admin/mail-settings`, `/carriers/{carrierId}/mail-settings`, `/facilities/{facilityId}/mail-settings`) mit `.settings-list`/`.setting-row`, `"Auswirkung:"`-Erklaerungen, Vererbungs-/Override-Badges, `(i)`-Beispielen und 3 `details.settings-advanced`-Sektionen (Reply-To, SMTP-Port/Verschluesselung, OAuth2-Scope/Graph-Absenderpostfach; jeweils auto-offen bei gesetzten abweichenden Werten).
+- **Traeger, Einrichtungen, Typen, Codes & Export-Passwort (`templates/facility/`):**
+  - `carriers.html.twig` (`/carriers`): Harmonisierte Neuanlage, Einrichtungs-Zuordnung und Bearbeiten-Dialoge mit `"Auswirkung:"`, Kita-/Traeger-`(i)`-Beispielen und `details.settings-advanced` fuer Login-Domain & Kiosk-PIN-Speicherdauer (im Dialog auto-offen bei gesetzten/abweichenden Werten).
+  - `create.html.twig` (`/facilities/new`): `.settings-container`, `.settings-list`/`.setting-row`, `"Auswirkung:"`, `(i)`-Beispiele (inkl. `6:10 Std.`-Pausenbeispiel & Detailgrad `1-6`) und `details.settings-advanced` fuer Startjahr & Standard-Detailgrad.
+  - `types.html.twig` (`/admin/facility-types`): `"Auswirkung:"`, `(i)`-Beispiele (Slug, Sortierreihenfolge, Fallback-Typ) und `details.settings-advanced` fuer Code & Sortierreihenfolge bei Neuanlage.
+  - `carrier_export_password.html.twig` (`/carriers/{id}/export-password`): `.settings-container`, `.settings-list`/`.setting-row`, `"Auswirkung:"`-Erklaerungen und `(i)`-Tips zur 3-Stufen-Vererbung (inkl. DSGVO-Art.-15/20-Einmal-Passwort-Regel) und AES-256-ZIP-Schutz.
+  - `_schedule_code_form.html.twig`, `schedule_codes_carrier.html.twig`, `schedule_codes_facility.html.twig`: Harmonisierte Formularzeilen mit `"Auswirkung:"`, Kita-/Traeger-`(i)`-Beispielen, eindeutigen `(i)`-IDs per `form_prefix` sowie `details.settings-advanced` fuer Aliase, Sortierreihenfolge & eigene Badge-Farben (auto-offen bei gesetzten Werten).
+- **Tests:**
+  - Neu: `tests/Functional/Admin/AdminAndManagementSettingsUxTest.php` (prueft 15 Admin-/Verwaltungs-Routen inkl. mehrfach angelegter Traeger-/Einrichtungs-Codes und Berechtigungsgruppen auf `200 OK`, `.setting-effect` / `"Auswirkung:"`, `[data-info-tip-trigger]`, `details.settings-advanced`, 0 doppelte HTML-`id`-Attribute, 1:1-`aria-controls`-Zuordnung, strikte CSP-Hygiene ohne Inline-`style`/`<script>` sowie anbieterneutrales Wording).
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/02-admin-traeger-und-einrichtungen.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/todo/phasen/phase-17.md`

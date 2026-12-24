@@ -33,77 +33,13 @@
                 <div class="settings-list">
                     <div class="setting-row">
                         <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="default-totp-algorithm">Standard-Algorithmus</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Bestimmt das Hash-Verfahren fuer neue TOTP-Schluessel. SHA-1 bietet maximale Kompatibilitaet mit aelteren Apps; SHA-256 / SHA-512 werden von modernen Apps (Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzt.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <select id="default-totp-algorithm" name="default_totp_algorithm" required>
-                                {% for algorithm in algorithms %}
-                                    <option
-                                        value="{{ algorithm.value }}"
-                                        {% if settings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
-                                    >
-                                        {{ algorithm.displayLabel }}
-                                    </option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="default-totp-digits">Standard-Codelänge</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Legt fest, ob neue Einmalcodes 6-stellig (hoechste App-Kompatibilitaet) oder 8-stellig erzeugt werden.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <select id="default-totp-digits" name="default_totp_digits" required>
-                                {% for digits in allowedDigits %}
-                                    <option
-                                        value="{{ digits }}"
-                                        {% if settings.defaultTotpDigits == digits %}selected{% endif %}
-                                    >
-                                        {{ digits }} Stellen
-                                    </option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="default-totp-period">Standard-Intervall</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Gilt verbindlich fuer alle neuen TOTP-Einrichtungen (30 Sekunden ist der RFC-6238-Standard).
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <select id="default-totp-period" name="default_totp_period" required>
-                                {% for period in allowedPeriods %}
-                                    <option
-                                        value="{{ period }}"
-                                        {% if settings.defaultTotpPeriod == period %}selected{% endif %}
-                                    >
-                                        {{ period }} Sekunden
-                                    </option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
+                            <div class="setting-row-title label-with-tip">
                                 <span>Benutzer-Auswahl bei TOTP-Einrichtung</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'sec-settings-totp-override',
+                                    label: 'Benutzer-Auswahl bei TOTP-Einrichtung',
+                                    text: 'Beispiel Kita-Team: Bleibt die Option deaktiviert, nutzen alle Leitungen und Planer einheitlich die vorgegebenen Standardwerte ohne Verwirrung bei der Ersteinrichtung.',
+                                }, with_context: false) }}
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Wenn deaktiviert, werden Algorithmus und Codelänge bei der Einrichtung fuer alle Konten verbindlich vorgegeben und koennen von Nutzenden nicht geaendert werden.
@@ -122,6 +58,103 @@
                         </div>
                     </div>
                 </div>
+
+                <details class="settings-advanced">
+                    <summary>Erweiterte TOTP-Parameter (Algorithmus, Codelaenge, Intervall)</summary>
+                    <div class="settings-advanced-body">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="default-totp-algorithm" class="label-with-tip">
+                                            <span>Standard-Algorithmus</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'sec-settings-totp-algorithm',
+                                                label: 'Standard-Algorithmus fuer TOTP',
+                                                text: 'Beispiel: SHA-1 funktioniert zuverlaessig mit allen gaengigen Authenticator-Apps auf Dienst- und Privatgeraeten. Nur aendern, wenn Ihre Organisation ausdruecklich SHA-256 oder SHA-512 vorschreibt.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Bestimmt das Hash-Verfahren fuer neue TOTP-Schluessel. SHA-1 bietet maximale Kompatibilitaet mit aelteren Apps; SHA-256 / SHA-512 werden von modernen Authenticator-Apps und Passwortmanagern unterstuetzt.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="default-totp-algorithm" name="default_totp_algorithm" required>
+                                        {% for algorithm in algorithms %}
+                                            <option
+                                                value="{{ algorithm.value }}"
+                                                {% if settings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
+                                            >
+                                                {{ algorithm.displayLabel }}
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="default-totp-digits" class="label-with-tip">
+                                            <span>Standard-Codelänge</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'sec-settings-totp-digits',
+                                                label: 'Standard-Codelaenge fuer TOTP',
+                                                text: 'Beispiel: 6 Stellen sind der gewohnte Standard im Kita-Alltag und werden von jeder Authenticator-App unterstuetzt. 8 Stellen erschweren die Eingabe geringfuegig und werden nur bei speziellen Sicherheitsvorgaben benoetigt.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Legt fest, ob neue Einmalcodes 6-stellig (hoechste App-Kompatibilitaet) oder 8-stellig erzeugt werden.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="default-totp-digits" name="default_totp_digits" required>
+                                        {% for digits in allowedDigits %}
+                                            <option
+                                                value="{{ digits }}"
+                                                {% if settings.defaultTotpDigits == digits %}selected{% endif %}
+                                            >
+                                                {{ digits }} Stellen
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="default-totp-period" class="label-with-tip">
+                                            <span>Standard-Intervall</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'sec-settings-totp-period',
+                                                label: 'Standard-Intervall fuer TOTP',
+                                                text: 'Beispiel: Bei 30 Sekunden erzeugt die Authenticator-App alle halbe Minute einen neuen Code. Dieser Wert ist weltweiter Standard und sollte normalerweise unveraendert bleiben.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Gilt verbindlich fuer alle neuen TOTP-Einrichtungen (30 Sekunden ist der RFC-6238-Standard).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <select id="default-totp-period" name="default_totp_period" required>
+                                        {% for period in allowedPeriods %}
+                                            <option
+                                                value="{{ period }}"
+                                                {% if settings.defaultTotpPeriod == period %}selected{% endif %}
+                                            >
+                                                {{ period }} Sekunden
+                                            </option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
             </section>
 
             <section class="card" id="idle-timeout-settings">
@@ -141,51 +174,14 @@
                     <div class="setting-row">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="idle-timeout-min-seconds">Untergrenze Idle-Timeout (Sekunden, {{ idleBounds.minAllowed }}-{{ idleBounds.maxMinAllowed }})</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Kleinster zulaessiger Wert fuer persoenliche Sitzungs-Timeouts und Einrichtungs-Kiosk-Timeouts (muss kleiner oder gleich der Obergrenze sein).
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <input
-                                id="idle-timeout-min-seconds"
-                                name="idle_timeout_min_seconds"
-                                type="number"
-                                min="{{ idleBounds.minAllowed }}"
-                                max="{{ idleBounds.maxMinAllowed }}"
-                                required
-                                value="{{ settings.idleTimeoutMinSeconds }}"
-                            >
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="idle-timeout-max-seconds">Obergrenze Idle-Timeout (Sekunden, {{ idleBounds.minAllowed }}-{{ idleBounds.maxAllowed }})</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Groesster zulaessiger Wert im gesamten System. Bereits gespeicherte hoehere Benutzer- oder Kiosk-Werte werden zur Laufzeit automatisch auf diese Obergrenze begrenzt.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <input
-                                id="idle-timeout-max-seconds"
-                                name="idle_timeout_max_seconds"
-                                type="number"
-                                min="{{ idleBounds.minAllowed }}"
-                                max="{{ idleBounds.maxAllowed }}"
-                                required
-                                value="{{ settings.idleTimeoutMaxSeconds }}"
-                            >
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="idle-timeout-default-seconds">Standard-Timeout fuer normale Sitzungen (Sekunden)</label>
+                                <label for="idle-timeout-default-seconds" class="label-with-tip">
+                                    <span>Standard-Timeout fuer normale Sitzungen (Sekunden)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'sec-settings-idle-default',
+                                        label: 'Standard-Timeout fuer normale Sitzungen',
+                                        text: 'Beispiel Leitungsbuero: Bei 900 Sekunden (15 Minuten) wird ein vergessener Dienstplan-Browser am Buero-PC automatisch abgemeldet, wenn 15 Minuten keine Eingabe erfolgt.',
+                                    }, with_context: false) }}
+                                </label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Gilt fuer alle angemeldeten Konten ohne eigene persoenliche Einstellung unter Konto &amp; Sicherheit (Standard: 900 Sekunden = 15 Minuten).
@@ -207,7 +203,14 @@
                     <div class="setting-row">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="kiosk-idle-timeout-default-seconds">Standard-Timeout fuer Kiosk-Stempeluhr (Sekunden)</label>
+                                <label for="kiosk-idle-timeout-default-seconds" class="label-with-tip">
+                                    <span>Standard-Timeout fuer Kiosk-Stempeluhr (Sekunden)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'sec-settings-kiosk-idle-default',
+                                        label: 'Standard-Timeout fuer Kiosk-Stempeluhr',
+                                        text: 'Beispiel Kita-Flur-Tablet: Bei 60 Sekunden schliesst sich die Stempeluhr-Sitzung einer Fachkraft kurz nach dem Ein- oder Ausstempeln automatisch, damit niemand fremde Zeiten sieht.',
+                                    }, with_context: false) }}
+                                </label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Gilt fuer alle Kiosk-PIN-Sitzungen an gemeinsamen Stempelgeraeten ohne Einrichtungs-Ueberschreibung (Standard: 60 Sekunden).
@@ -225,29 +228,101 @@
                             >
                         </div>
                     </div>
+                </div>
 
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="idle-warning-default-seconds">Standard-Vorwarnzeit vor Abmeldung (Sekunden, {{ idleBounds.warningMin }}-{{ idleBounds.warningMax }})</label>
+                <details class="settings-advanced">
+                    <summary>Erweiterte Timeout-Grenzen &amp; Vorwarnzeit</summary>
+                    <div class="settings-advanced-body">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="idle-timeout-min-seconds" class="label-with-tip">
+                                            <span>Untergrenze Idle-Timeout (Sekunden, {{ idleBounds.minAllowed }}-{{ idleBounds.maxMinAllowed }})</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'sec-settings-idle-min',
+                                                label: 'Untergrenze Idle-Timeout',
+                                                text: 'Beispiel: Steht die Untergrenze auf 30 Sekunden, kann niemand versehentlich ein unbedienbar kurzes Timeout von z. B. 5 Sekunden einstellen.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Kleinster zulaessiger Wert fuer persoenliche Sitzungs-Timeouts und Einrichtungs-Kiosk-Timeouts (muss kleiner oder gleich der Obergrenze sein).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="idle-timeout-min-seconds"
+                                        name="idle_timeout_min_seconds"
+                                        type="number"
+                                        min="{{ idleBounds.minAllowed }}"
+                                        max="{{ idleBounds.maxMinAllowed }}"
+                                        required
+                                        value="{{ settings.idleTimeoutMinSeconds }}"
+                                    >
+                                </div>
                             </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Bestimmt, wie viele Sekunden vor Ablauf der Warndialog erscheint. Wird automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens 5 Sekunden) begrenzt.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <input
-                                id="idle-warning-default-seconds"
-                                name="idle_warning_default_seconds"
-                                type="number"
-                                min="{{ idleBounds.warningMin }}"
-                                max="{{ idleBounds.warningMax }}"
-                                required
-                                value="{{ settings.idleWarningDefaultSeconds }}"
-                            >
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="idle-timeout-max-seconds" class="label-with-tip">
+                                            <span>Obergrenze Idle-Timeout (Sekunden, {{ idleBounds.minAllowed }}-{{ idleBounds.maxAllowed }})</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'sec-settings-idle-max',
+                                                label: 'Obergrenze Idle-Timeout',
+                                                text: 'Beispiel: Mit einer Obergrenze von 3600 Sekunden (60 Minuten) bleibt sichergestellt, dass keine Sitzung ueber Nacht angemeldet bleibt - selbst wenn jemand einen hoeheren Wert eingetragen hat.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Groesster zulaessiger Wert im gesamten System. Bereits gespeicherte hoehere Benutzer- oder Kiosk-Werte werden zur Laufzeit automatisch auf diese Obergrenze begrenzt.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="idle-timeout-max-seconds"
+                                        name="idle_timeout_max_seconds"
+                                        type="number"
+                                        min="{{ idleBounds.minAllowed }}"
+                                        max="{{ idleBounds.maxAllowed }}"
+                                        required
+                                        value="{{ settings.idleTimeoutMaxSeconds }}"
+                                    >
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="idle-warning-default-seconds" class="label-with-tip">
+                                            <span>Standard-Vorwarnzeit vor Abmeldung (Sekunden, {{ idleBounds.warningMin }}-{{ idleBounds.warningMax }})</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'sec-settings-idle-warning',
+                                                label: 'Standard-Vorwarnzeit vor Abmeldung',
+                                                text: 'Beispiel: Bei 60 Sekunden erscheint eine Minute vor Ablauf ein Hinweisdialog mit Countdown, ueber den die Sitzung per Klick verlaengert werden kann.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Bestimmt, wie viele Sekunden vor Ablauf der Warndialog erscheint. Wird automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens 5 Sekunden) begrenzt.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="idle-warning-default-seconds"
+                                        name="idle_warning_default_seconds"
+                                        type="number"
+                                        min="{{ idleBounds.warningMin }}"
+                                        max="{{ idleBounds.warningMax }}"
+                                        required
+                                        value="{{ settings.idleWarningDefaultSeconds }}"
+                                    >
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
+                </details>
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Sicherheitsrichtlinie speichern</button>

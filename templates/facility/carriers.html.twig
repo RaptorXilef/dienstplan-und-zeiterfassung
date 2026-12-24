@@ -16,72 +16,58 @@
 
     <div class="settings-grid">
         <section class="card">
-            <h2>Neuen Traeger anlegen</h2>
+            <div class="card-header">
+                <div>
+                    <h2>Neuen Traeger anlegen</h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Legt einen uebergeordneten Traeger an, dessen Stichtag, Karenz-Limit, Dienstplan-E-Mail-Standard und optionale Abwesenheitskonten automatisch fuer zugeordnete Einrichtungen gelten.
+                    </p>
+                </div>
+            </div>
             <form method="post" action="{{ path('app_carrier_create') }}" class="form-stack">
                 <input type="hidden" name="_token" value="{{ csrf_token('carrier_create') }}">
-                <div class="form-field">
-                    <label for="carrier-name">Name des Traegers</label>
-                    <input id="carrier-name" name="name" type="text" required maxlength="160" placeholder="z. B. Traegerverbund Nord">
-                </div>
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="carrier-short-code" class="label-with-tip">
-                            <span>Traegerkuerzel (optional)</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'carrier-short-code',
-                                label: 'Traegerkuerzel',
-                                text: 'Kurzes eindeutiges Kuerzel (2-20 Kleinbuchstaben/Ziffern/Bindestrich, z. B. "jus"). Ermoeglicht beim Anlegen von Konten ohne echte E-Mail-Adresse fiktive Login-Adressen nach dem Muster [Personalnummer]@[Kuerzel].[Endung], z. B. 1234@jus.de. Es werden keine E-Mails versendet.',
-                            }, false) }}
-                        </label>
-                        <input id="carrier-short-code" name="short_code" type="text" maxlength="20" pattern="[a-z0-9][a-z0-9-]{0,18}[a-z0-9]" placeholder="z. B. jus">
+
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="carrier-name">Name des Traegers</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erscheint in der Einrichtungsverwaltung, im Kontenformular und in traegerweiten Uebersichten.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input id="carrier-name" name="name" type="text" required maxlength="160" placeholder="z. B. Traegerverbund Nord">
+                        </div>
                     </div>
 
-                    <div class="form-field">
-                        <label for="carrier-domain-suffix" class="label-with-tip">
-                            <span>Domain-Endung (optional)</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'carrier-domain-suffix',
-                                label: 'Domain-Endung',
-                                text: 'Endung fuer fiktive Login-Adressen (Standard: "de", 2-10 Buchstaben, z. B. "de", "org", "local"). Ergibt zusammen mit dem Traegerkuerzel z. B. 1234@jus.de.',
-                            }, false) }}
-                        </label>
-                        <input id="carrier-domain-suffix" name="login_domain_suffix" type="text" maxlength="16" pattern="[a-zA-Z]{2,10}" placeholder="de">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="carrier-max-karenz-days" class="label-with-tip">
+                                    <span>Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'carrier-max-karenz-days-tip',
+                                        label: 'Max. Karenztage pro Kalenderjahr',
+                                        text: 'Beispiel Kita-Traeger: Bei 3 Tagen duerfen Mitarbeitende bis zu 3 einzelne Krankheitstage ohne Attest (KO) melden; ab dem 4. Tag verlangt der Planer ein Attest (KA). Bei 0 ist ein Attest ab dem 1. Tag Pflicht.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Gilt als Standard-Limit fuer alle Einrichtungen dieses Traegers (kann pro Einrichtung ueberschrieben werden).
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input id="carrier-max-karenz-days" name="default_max_karenz_days_per_year" type="number" min="0" max="30" required value="3">
+                        </div>
                     </div>
                 </div>
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="carrier-kiosk-retention-days" class="label-with-tip">
-                            <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'carrier-kiosk-retention',
-                                label: 'Kiosk-PIN-Speicherdauer',
-                                text: 'Legt fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser eines Einrichtungs-Kioskgeraets gespeichert bleiben (Standard: 30 Tage). Bei "Unbegrenzt" laufen gemerkte Karten erst ab, wenn sie aktiv entfernt oder widerrufen werden.',
-                            }, false) }}
-                        </label>
-                        <input id="carrier-kiosk-retention-days" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="30">
-                    </div>
-                    <div class="form-field">
-                        <label class="checkbox-field">
-                            <input id="carrier-kiosk-retention-unlimited" name="kiosk_pin_retention_unlimited" type="checkbox" value="1">
-                            Unbegrenzt (kein automatischer Ablauf)
-                        </label>
-                    </div>
-                </div>
-                <div class="form-field">
-                    <label for="carrier-max-karenz-days" class="label-with-tip">
-                        <span>Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</span>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'carrier-max-karenz-days-tip',
-                            label: 'Max. Karenztage pro Kalenderjahr',
-                            text: 'Standard-Limit fuer Krankmeldungen ohne Attest (KO) pro Mitarbeitendem und Kalenderjahr (Standard: 3 Tage; 0 = Karenztage deaktiviert, Attest ab dem 1. Tag). Einzelne Einrichtungen koennen diesen Wert bei Bedarf ueberschreiben.',
-                        }, false) }}
-                    </label>
-                    <input id="carrier-max-karenz-days" name="default_max_karenz_days_per_year" type="number" min="0" max="30" required value="3">
-                </div>
+
                 <fieldset class="automation-fieldset" data-cutoff-group>
                     <legend>Jahresabschluss-Stichtag (Standard fuer Einrichtungen)</legend>
-                    <p class="text-muted">
-                        Definiert den Abrechnungszeitraum fuer Jahreszusammenfassung und Jahreswechsel (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer Kita-Jahr 01.08. - 31.07.). Einzelne Einrichtungen koennen diesen Stichtag bei Bedarf ueberschreiben.
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Definiert den Abrechnungszeitraum fuer Jahreszusammenfassung und Jahreswechsel (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer Kita-Jahr 01.08. - 31.07.). Einzelne Einrichtungen koennen diesen Stichtag bei Bedarf ueberschreiben.
                     </p>
                     <div class="card-actions">
                         <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12">31.12. (Kalenderjahr)</button>
@@ -103,43 +89,66 @@
                         </div>
                     </div>
                 </fieldset>
+
                 <fieldset class="automation-fieldset">
                     <legend>Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</legend>
                     <input type="hidden" name="allow_facility_schedule_email_scope_override_present" value="1">
-                    <div class="form-field">
-                        <label for="carrier-schedule-publish-email-scope" class="label-with-tip">
-                            <span>Standard-Versandumfang fuer Dienstplan-E-Mails</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'carrier-schedule-publish-email-scope-tip',
-                                label: 'Versandumfang bei Dienstplan Freigeben & Benachrichtigen',
-                                text: 'Legt fest, welchen Ausschnitt des Wochenplans aktive Mitarbeitende mit E-Mail-Opt-In beim Veroeffentlichen per 1-zu-1-Einzel-E-Mail erhalten. Datenschutz-Standard ist "Nur eigener Dienstplan". Bei Bereichs- oder Einrichtungsuebersicht werden Kolleginnen ausschliesslich mit Kurznamen, ohne private Notizen, ohne Salden und bei allen Abwesenheiten neutral als "Abwesend" ausgegeben.',
-                            }, false) }}
-                        </label>
-                        <select id="carrier-schedule-publish-email-scope" name="schedule_publish_email_scope">
-                            {% for scope in schedulePublishEmailScopes %}
-                                <option value="{{ scope.value }}" {% if scope.value == 'own_only' %}selected{% endif %}>{{ scope.label }}</option>
-                            {% endfor %}
-                        </select>
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="carrier-schedule-publish-email-scope" class="label-with-tip">
+                                        <span>Standard-Versandumfang fuer Dienstplan-E-Mails</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'carrier-schedule-publish-email-scope-tip',
+                                            label: 'Versandumfang bei Dienstplan Freigeben & Benachrichtigen',
+                                            text: 'Beispiel Datenschutz: Standard "Nur eigener Dienstplan" zeigt jeder Fachkraft per 1-zu-1-E-Mail nur die eigenen Schichten. Bei Bereichs- oder Einrichtungsuebersicht erscheinen Kolleginnen nur mit Kurznamen, ohne Salden/Notizen und mit neutralem Status "Abwesend".',
+                                        }, with_context: false) }}
+                                    </label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Bestimmt, welchen Planausschnitt aktive Mitarbeitende mit E-Mail-Opt-In bei der Wochenfreigabe als 1-zu-1-Einzel-E-Mail erhalten.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <select id="carrier-schedule-publish-email-scope" name="schedule_publish_email_scope">
+                                    {% for scope in schedulePublishEmailScopes %}
+                                        <option value="{{ scope.value }}" {% if scope.value == 'own_only' %}selected{% endif %}>{{ scope.label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <span>Einrichtungs-Abweichung erlauben</span>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Wenn deaktiviert, gilt der obige Versandumfang verbindlich fuer alle Einrichtungen dieses Traegers.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <label class="checkbox-field">
+                                    <input
+                                        id="carrier-allow-facility-email-scope-override"
+                                        name="allow_facility_schedule_email_scope_override"
+                                        type="checkbox"
+                                        value="1"
+                                        checked
+                                    >
+                                    <span>Einrichtungsleitung darf den Versandumfang pro Einrichtung optional abweichend festlegen</span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
-                    <label class="checkbox-field">
-                        <input
-                            id="carrier-allow-facility-email-scope-override"
-                            name="allow_facility_schedule_email_scope_override"
-                            type="checkbox"
-                            value="1"
-                            checked
-                        >
-                        Einrichtungsleitung darf den Versandumfang pro Einrichtung optional abweichend festlegen
-                    </label>
-                    <p class="text-muted">
-                        Datenschutz-Hinweis: E-Mails werden immer strikt als 1-zu-1-Einzel-E-Mails versendet (keine sichtbaren Adressen von Kolleginnen). In Bereichs- und Einrichtungsuebersichten erscheinen Kolleginnen ausschliesslich mit Kurznamen, ohne Salden, ohne private Notizen und mit neutralem Status "Abwesend" fuer alle Abwesenheiten (Urlaub, Krankheit, AZV usw.).
-                    </p>
                 </fieldset>
+
                 <fieldset class="automation-fieldset">
                     <legend>Optionale Abwesenheitskonten (Standard fuer Einrichtungen)</legend>
                     <input type="hidden" name="default_optional_absences_present" value="1">
-                    <p class="text-muted">
-                        Steuert, welche optionalen Konten und Antragsarten standardmaessig fuer Einrichtungen dieses Traegers aktiv sind. Kernarten (Urlaub, Mehrzeitabbau, Krankheitsarten KA/KK/KO) bleiben immer aktiv. Bestehende Altbestaende und historische Eintraege bleiben jederzeit vollstaendig geschuetzt.
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Steuert, welche optionalen Konten und Antragsarten standardmaessig fuer Einrichtungen dieses Traegers aktiv sind. Kernarten (Urlaub, Mehrzeitabbau, Krankheitsarten KA/KK/KO) bleiben immer aktiv; bestehende Altbestaende bleiben geschuetzt.
                     </p>
                     <label class="checkbox-field">
                         <input id="carrier-default-azv" name="default_azv_enabled" type="checkbox" value="1" checked>
@@ -154,6 +163,81 @@
                         <span>BU (Bildungsurlaub) standardmaessig aktiv</span>
                     </label>
                 </fieldset>
+
+                <details class="settings-advanced">
+                    <summary>Erweiterte Login-Domain &amp; Kiosk-PIN-Richtlinie (optional)</summary>
+                    <div class="settings-advanced-body">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="carrier-short-code" class="label-with-tip">
+                                            <span>Traegerkuerzel (optional)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'carrier-short-code',
+                                                label: 'Traegerkuerzel',
+                                                text: 'Beispiel Kita ohne Dienst-Mail: Mit Kuerzel "jus" koennen fuer Mitarbeitende ohne eigene E-Mail fiktive Login-Adressen wie 1234@jus.de erzeugt werden. Es werden dorthin niemals E-Mails versendet.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ermoeglicht fiktive Login-Adressen nach dem Muster <code>[Personalnummer]@[Kuerzel].[Endung]</code> beim Anlegen von Konten.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="carrier-short-code" name="short_code" type="text" maxlength="20" pattern="[a-z0-9][a-z0-9-]{0,18}[a-z0-9]" placeholder="z. B. jus">
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="carrier-domain-suffix" class="label-with-tip">
+                                            <span>Domain-Endung (optional)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'carrier-domain-suffix',
+                                                label: 'Domain-Endung',
+                                                text: 'Endung fuer fiktive Login-Adressen (Standard: "de", 2-10 Buchstaben, z. B. "de", "org", "local"). Ergibt zusammen mit dem Traegerkuerzel z. B. 1234@jus.de.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ergaenzt das Traegerkuerzel zur vollstaendigen fiktiven Login-Domain (Standard: <code>de</code>).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="carrier-domain-suffix" name="login_domain_suffix" type="text" maxlength="16" pattern="[a-zA-Z]{2,10}" placeholder="de">
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="carrier-kiosk-retention-days" class="label-with-tip">
+                                            <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'carrier-kiosk-retention',
+                                                label: 'Kiosk-PIN-Speicherdauer',
+                                                text: 'Beispiel Kita-Tablet: Bei 30 Tagen muessen gemerkte Mitarbeiter-PIN-Karten im Kiosk-Browser nach einem Monat neu freigeschaltet werden. Bei "Unbegrenzt" bleiben sie bis zum manuellen Widerruf gespeichert.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Steuert, wie lange freigeschaltete Mitarbeiter-PIN-Karten auf Kiosk-Geraeten der Einrichtungen gespeichert bleiben.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="carrier-kiosk-retention-days" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="30">
+                                    <label class="checkbox-field">
+                                        <input id="carrier-kiosk-retention-unlimited" name="kiosk_pin_retention_unlimited" type="checkbox" value="1">
+                                        <span>Unbegrenzt (kein automatischer Ablauf)</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Traeger anlegen</button>
                 </div>
@@ -161,28 +245,56 @@
         </section>
 
         <section class="card">
-            <h2>Einrichtung einem Traeger zuordnen</h2>
+            <div class="card-header">
+                <div>
+                    <h2>Einrichtung einem Traeger zuordnen</h2>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Weist eine bestehende Einrichtung einem Traeger zu (inkl. Vererbung von Traeger-Vorgaben) oder loest die Zuordnung fuer den eigenstaendigen Betrieb.
+                    </p>
+                </div>
+            </div>
             {% if facilities is empty %}
                 <p class="text-muted">Noch keine Einrichtungen vorhanden.</p>
             {% else %}
                 <form method="post" action="{{ path('app_carrier_assign_facility') }}" class="form-stack">
                     <input type="hidden" name="_token" value="{{ csrf_token('carrier_assign_facility') }}">
-                    <div class="form-field">
-                        <label for="assign-facility">Einrichtung</label>
-                        <select id="assign-facility" name="facility_id" required>
-                            {% for facility in facilities %}
-                                <option value="{{ facility.idString }}">{{ facility.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="form-field">
-                        <label for="assign-carrier">Traeger</label>
-                        <select id="assign-carrier" name="carrier_id">
-                            <option value="">Kein Traeger (Eigenstaendige Einrichtung)</option>
-                            {% for carrier in carriers %}
-                                <option value="{{ carrier.idString }}">{{ carrier.name }}</option>
-                            {% endfor %}
-                        </select>
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="assign-facility">Einrichtung</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Waehlt die Einrichtung aus, deren Traeger-Zuordnung geaendert werden soll.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <select id="assign-facility" name="facility_id" required>
+                                    {% for facility in facilities %}
+                                        <option value="{{ facility.idString }}">{{ facility.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="assign-carrier">Traeger</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Bestimmt, welche Traeger-Richtlinien (E-Mail, Stichtag, Codes, Export-Passwort) zukuenftig geerbt werden.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <select id="assign-carrier" name="carrier_id">
+                                    <option value="">Kein Traeger (Eigenstaendige Einrichtung)</option>
+                                    {% for carrier in carriers %}
+                                        <option value="{{ carrier.idString }}">{{ carrier.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
                     </div>
                     <div class="form-actions">
                         <button type="submit" class="btn btn-secondary">Zuordnung speichern</button>
@@ -327,50 +439,56 @@
                 <input type="hidden" name="default_max_karenz_days_present" value="1">
                 <input type="hidden" name="default_optional_absences_present" value="1">
 
-                <div class="form-field">
-                    <label for="rename-carrier-{{ carrier.idString }}">Name des Traegers</label>
-                    <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
-                </div>
+                <div class="settings-list">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="rename-carrier-{{ carrier.idString }}">Name des Traegers</label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Aendert den Anzeigenamen des Traegers sofort in allen verbundenen Ansichten.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input id="rename-carrier-{{ carrier.idString }}" name="name" type="text" required maxlength="160" value="{{ carrier.name }}">
+                        </div>
+                    </div>
 
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="short-code-carrier-{{ carrier.idString }}">Traegerkuerzel (optional)</label>
-                        <input id="short-code-carrier-{{ carrier.idString }}" name="short_code" type="text" maxlength="20" value="{{ carrier.shortCode ?? '' }}" placeholder="z. B. jus">
+                    <div class="setting-row">
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <label for="max-karenz-carrier-{{ carrier.idString }}" class="label-with-tip">
+                                    <span>Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'carrier-edit-max-karenz-' ~ carrier.idString,
+                                        label: 'Max. Karenztage ohne Attest',
+                                        text: 'Beispiel: Bei 3 Tagen koennen Mitarbeitende bis zu 3 einzelne Krankheitstage pro Jahr als KO (ohne Attest) melden; 0 bedeutet Attestpflicht ab dem 1. Tag.',
+                                    }, with_context: false) }}
+                                </label>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Gilt fuer alle Einrichtungen dieses Traegers ohne eigene Einrichtungs-Ueberschreibung.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <input
+                                id="max-karenz-carrier-{{ carrier.idString }}"
+                                name="default_max_karenz_days_per_year"
+                                type="number"
+                                min="0"
+                                max="30"
+                                required
+                                value="{{ carrier.defaultMaxKarenzDaysPerYear }}"
+                            >
+                        </div>
                     </div>
-                    <div class="form-field">
-                        <label for="suffix-carrier-{{ carrier.idString }}">Domain-Endung (optional)</label>
-                        <input id="suffix-carrier-{{ carrier.idString }}" name="login_domain_suffix" type="text" maxlength="16" value="{{ carrier.loginDomainSuffix ?? '' }}" placeholder="de">
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="retention-carrier-{{ carrier.idString }}">Kiosk-PIN-Speicherdauer (Tage)</label>
-                        <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30">
-                    </div>
-                    <div class="form-field">
-                        <label class="checkbox-field">
-                            <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
-                            Unbegrenzt (kein automatischer Ablauf)
-                        </label>
-                    </div>
-                </div>
-
-                <div class="form-field">
-                    <label for="max-karenz-carrier-{{ carrier.idString }}">Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</label>
-                    <input
-                        id="max-karenz-carrier-{{ carrier.idString }}"
-                        name="default_max_karenz_days_per_year"
-                        type="number"
-                        min="0"
-                        max="30"
-                        required
-                        value="{{ carrier.defaultMaxKarenzDaysPerYear }}"
-                    >
                 </div>
 
                 <fieldset class="automation-fieldset">
                     <legend>Jahresabschluss-Stichtag</legend>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Bestimmt das Ende des Abrechnungsjahres (z. B. 31.12. Kalenderjahr oder 31.07. Kita-Jahr) fuer alle Einrichtungen ohne eigene Vorgabe.
+                    </p>
                     <div class="card-actions">
                         <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="12" title="Auf 31.12. (Kalenderjahr) setzen">31.12. (Kalenderjahr)</button>
                         <button type="button" class="btn btn-secondary" data-cutoff-preset-day="31" data-cutoff-preset-month="7" title="Auf 31.07. (Kita-Jahr) setzen">31.07. (Kita-Jahr)</button>
@@ -393,33 +511,71 @@
                 </fieldset>
 
                 <fieldset class="automation-fieldset">
-                    <legend>Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</legend>
-                    <div class="form-field">
-                        <label for="email-scope-carrier-{{ carrier.idString }}">Standard-Versandumfang</label>
-                        <select
-                            id="email-scope-carrier-{{ carrier.idString }}"
-                            name="schedule_publish_email_scope"
-                        >
-                            {% for scope in schedulePublishEmailScopes %}
-                                <option value="{{ scope.value }}" {% if carrier.schedulePublishEmailScope == scope %}selected{% endif %}>{{ scope.label }}</option>
-                            {% endfor %}
-                        </select>
+                    <legend class="label-with-tip">
+                        <span>Versandumfang bei Dienstplan "Freigeben &amp; Benachrichtigen"</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'carrier-edit-email-scope-' ~ carrier.idString,
+                            label: 'Versandumfang Dienstplan-E-Mails',
+                            text: 'Steuert, ob Mitarbeitende per 1-zu-1-E-Mail nur den eigenen Plan oder auch eine datenschutzkonforme Bereichs-/Einrichtungsuebersicht (ohne Salden/Notizen, Abwesenheiten neutral als "Abwesend") erhalten.',
+                        }, with_context: false) }}
+                    </legend>
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="email-scope-carrier-{{ carrier.idString }}">Standard-Versandumfang</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Gilt fuer Wochenplan-Benachrichtigungen aller Einrichtungen dieses Traegers.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <select
+                                    id="email-scope-carrier-{{ carrier.idString }}"
+                                    name="schedule_publish_email_scope"
+                                >
+                                    {% for scope in schedulePublishEmailScopes %}
+                                        <option value="{{ scope.value }}" {% if carrier.schedulePublishEmailScope == scope %}selected{% endif %}>{{ scope.label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <span>Einrichtungs-Abweichung</span>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Erlaubt oder sperrt eigene Versand-Einstellungen auf Einrichtungsebene.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <label class="checkbox-field">
+                                    <input
+                                        name="allow_facility_schedule_email_scope_override"
+                                        type="checkbox"
+                                        value="1"
+                                        {% if carrier.allowFacilityScheduleEmailScopeOverride %}checked{% endif %}
+                                    >
+                                    <span>Einrichtungsleitung darf abweichend festlegen</span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
-                    <label class="checkbox-field">
-                        <input
-                            name="allow_facility_schedule_email_scope_override"
-                            type="checkbox"
-                            value="1"
-                            {% if carrier.allowFacilityScheduleEmailScopeOverride %}checked{% endif %}
-                        >
-                        Einrichtungsleitung darf abweichend festlegen
-                    </label>
                 </fieldset>
 
                 <fieldset class="automation-fieldset">
-                    <legend>Optionale Abwesenheitskonten (Standard fuer Einrichtungen)</legend>
-                    <p class="text-muted">
-                        Einrichtungen koennen diese Vorgaben bei Bedarf einzeln ueberschreiben. Historische Eintraege und bestehende Restansprueche bleiben immer geschuetzt.
+                    <legend class="label-with-tip">
+                        <span>Optionale Abwesenheitskonten (Standard fuer Einrichtungen)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'carrier-edit-absences-' ~ carrier.idString,
+                            label: 'Optionale Abwesenheitskonten',
+                            text: 'Beispiel: Wenn Ihr Traeger keine Regenerationstage (RT) fuehrt, koennen Sie RT hier zentral abwaehlen. Bereits gebuchte historische Tage bleiben immer unveraendert erhalten.',
+                        }, with_context: false) }}
+                    </legend>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Einrichtungen koennen diese Vorgaben bei Bedarf einzeln ueberschreiben. Historische Eintraege und bestehende Restansprueche bleiben immer geschuetzt.
                     </p>
                     <label class="checkbox-field">
                         <input
@@ -452,6 +608,83 @@
                         <span>BU (Bildungsurlaub) standardmaessig aktiv</span>
                     </label>
                 </fieldset>
+
+                <details
+                    class="settings-advanced"
+                    {% if carrier.shortCode or carrier.loginDomainSuffix or carrier.kioskPinRetentionDays is null or carrier.kioskPinRetentionDays != 30 %} open{% endif %}
+                >
+                    <summary>Erweiterte Login-Domain &amp; Kiosk-PIN-Richtlinie</summary>
+                    <div class="settings-advanced-body">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="short-code-carrier-{{ carrier.idString }}" class="label-with-tip">
+                                            <span>Traegerkuerzel (optional)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'carrier-edit-short-code-' ~ carrier.idString,
+                                                label: 'Traegerkuerzel bearbeiten',
+                                                text: 'Kurzes Kuerzel fuer fiktive Login-Adressen ohne Postfach (z. B. "jus" fuer 1234@jus.de).',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Definiert den Domain-Teil fuer neu erzeugte fiktive Login-Adressen.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="short-code-carrier-{{ carrier.idString }}" name="short_code" type="text" maxlength="20" value="{{ carrier.shortCode ?? '' }}" placeholder="z. B. jus">
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="suffix-carrier-{{ carrier.idString }}" class="label-with-tip">
+                                            <span>Domain-Endung (optional)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'carrier-edit-domain-suffix-' ~ carrier.idString,
+                                                label: 'Domain-Endung bearbeiten',
+                                                text: 'Zwei bis zehn Buchstaben (Standard: "de"). Wird nur fuer fiktive Login-Adressen verwendet.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ergaenzt das Kuerzel zur fiktiven Login-Domain (Standard: <code>de</code>).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="suffix-carrier-{{ carrier.idString }}" name="login_domain_suffix" type="text" maxlength="16" value="{{ carrier.loginDomainSuffix ?? '' }}" placeholder="de">
+                                </div>
+                            </div>
+
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="retention-carrier-{{ carrier.idString }}" class="label-with-tip">
+                                            <span>Kiosk-PIN-Speicherdauer (Tage)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'carrier-edit-kiosk-retention-' ~ carrier.idString,
+                                                label: 'Kiosk-PIN-Speicherdauer bearbeiten',
+                                                text: 'Zeitraum in Tagen, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Kiosk-Browser gespeichert bleiben (Standard: 30 Tage).',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Steuert den automatischen Ablauf gemerkter Kiosk-PIN-Karten fuer alle Einrichtungen des Traegers.
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input id="retention-carrier-{{ carrier.idString }}" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="{{ carrier.kioskPinRetentionDays ?? 30 }}" placeholder="30">
+                                    <label class="checkbox-field">
+                                        <input name="kiosk_pin_retention_unlimited" type="checkbox" value="1" {% if carrier.kioskPinRetentionDays is null %}checked{% endif %}>
+                                        <span>Unbegrenzt (kein automatischer Ablauf)</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
 
                 <div class="form-actions">
                     <button type="submit" class="btn btn-primary">Speichern</button>

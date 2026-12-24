@@ -165,12 +165,19 @@
                         <article class="automation-item-card">
                             <div class="card-header">
                                 <div>
-                                    <h3>{{ group.name }} <code>{{ group.code }}</code></h3>
+                                    <h3 class="label-with-tip">
+                                        <span>{{ group.name }}</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'pg-edit-scope-' ~ group.id,
+                                            label: 'Wirkung der Berechtigungsgruppe ' ~ group.name,
+                                            text: 'Aenderungen an dieser Gruppe gelten nach dem Speichern automatisch fuer alle Benutzerkonten mit der Zielrolle ' ~ group.targetRole.label ~ ', denen diese Gruppe zugeordnet ist.',
+                                        }, with_context: false) }}
+                                    </h3>
                                     <div class="badge-group">
                                         <span class="badge badge-muted">Zielrolle: {{ group.targetRole.label }}</span>
                                         {% if group.systemDefault %}
                                             <span class="badge-inherited">
-                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
                                                 System-Standard
                                             </span>
                                         {% endif %}
@@ -184,17 +191,56 @@
                             <form method="post" action="{{ path('app_admin_permission_groups_update', {id: group.id}) }}" class="form-stack">
                                 <input type="hidden" name="_token" value="{{ csrf_token('permission_group_update_' ~ group.id) }}">
 
-                                <div class="form-row">
-                                    <div class="form-field">
-                                        <label for="group-name-{{ group.id }}">Name</label>
-                                        <input id="group-name-{{ group.id }}" name="name" type="text" required maxlength="160" value="{{ group.name }}">
-                                    </div>
-
-                                    <div class="form-field">
-                                        <label for="group-desc-{{ group.id }}">Beschreibung</label>
-                                        <input id="group-desc-{{ group.id }}" name="description" type="text" maxlength="500" value="{{ group.description ?? '' }}">
+                                <div class="settings-list">
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="group-name-{{ group.id }}">Name</label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Aktualisiert den Anzeigenamen dieser Berechtigungsgruppe in der Kontoverwaltung.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input id="group-name-{{ group.id }}" name="name" type="text" required maxlength="160" value="{{ group.name }}">
+                                        </div>
                                     </div>
                                 </div>
+
+                                <details class="settings-advanced"{% if group.description %} open{% endif %}>
+                                    <summary>Erweiterte Angaben (Technischer Code &amp; Beschreibung)</summary>
+                                    <div class="settings-advanced-body">
+                                        <div class="settings-list">
+                                            <div class="setting-row">
+                                                <div class="setting-row-meta">
+                                                    <div class="setting-row-title">
+                                                        <span>Technischer Code / Slug</span>
+                                                    </div>
+                                                    <p class="setting-effect">
+                                                        <strong>Auswirkung:</strong> Stabiler System-Schluessel fuer Audit-Log und interne Zuordnung (nachtraeglich unveraenderlich).
+                                                    </p>
+                                                </div>
+                                                <div class="setting-row-control">
+                                                    <code>{{ group.code }}</code>
+                                                </div>
+                                            </div>
+
+                                            <div class="setting-row">
+                                                <div class="setting-row-meta">
+                                                    <div class="setting-row-title">
+                                                        <label for="group-desc-{{ group.id }}">Beschreibung (optional)</label>
+                                                    </div>
+                                                    <p class="setting-effect">
+                                                        <strong>Auswirkung:</strong> Interne Erlaeuterung fuer Admins zum vorgesehenen Einsatz dieser Gruppe.
+                                                    </p>
+                                                </div>
+                                                <div class="setting-row-control">
+                                                    <input id="group-desc-{{ group.id }}" name="description" type="text" maxlength="500" value="{{ group.description ?? '' }}">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
 
                                 <fieldset class="automation-fieldset">
                                     <legend>Zulaessige Berechtigungen fuer {{ group.targetRole.label }}</legend>
@@ -209,7 +255,7 @@
                                                     id: 'pg-edit-' ~ group.id ~ '-' ~ perm.value|replace({'.': '-'}),
                                                     label: perm.label,
                                                     text: perm.description,
-                                                }, false) }}
+                                                }, with_context: false) }}
                                             </div>
                                         {% endfor %}
                                     </div>

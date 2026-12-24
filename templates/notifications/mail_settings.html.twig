@@ -243,10 +243,24 @@
 
                 <fieldset class="automation-fieldset">
                     <legend>Absender-Angaben</legend>
-                    <div class="form-stack">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="mail-from-email">Absender-E-Mail (From)</label>
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="mail-from-email" class="label-with-tip">
+                                        <span>Absender-E-Mail (From)</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'mail-from-email-tip',
+                                            label: 'Absender-E-Mail',
+                                            text: 'Beispiel Kita: Nutzen Sie ein echtes Postfach Ihrer Domain wie dienstplan@kita-beispiel.de, damit E-Mails nicht im Spam-Ordner der Mitarbeitenden landen.',
+                                        }, with_context: false) }}
+                                    </label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Erscheint als technische Absender-Adresse bei allen Benachrichtigungen dieser Ebene und muss zum gewaehlten Postfach passen.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
                                 <input
                                     id="mail-from-email"
                                     name="from_email"
@@ -257,8 +271,18 @@
                                     value="{{ config is not null ? config.fromEmail : '' }}"
                                 >
                             </div>
-                            <div class="form-field">
-                                <label for="mail-from-name">Absendername</label>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="mail-from-name">Absendername</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Wird Mitarbeitenden im Posteingang als lesbarer Absendername angezeigt (z. B. "Kita Sonnenblume - Dienstplan").
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
                                 <input
                                     id="mail-from-name"
                                     name="from_name"
@@ -270,18 +294,42 @@
                                 >
                             </div>
                         </div>
-                        <div class="form-field">
-                            <label for="mail-reply-to">Antwort-Adresse / Reply-To (optional)</label>
-                            <input
-                                id="mail-reply-to"
-                                name="reply_to_email"
-                                type="email"
-                                maxlength="180"
-                                placeholder="leitung@ihre-domain.de"
-                                value="{{ config is not null and config.replyToEmail ? config.replyToEmail : '' }}"
-                            >
-                        </div>
                     </div>
+
+                    <details class="settings-advanced"{% if config is not null and config.replyToEmail %} open{% endif %}>
+                        <summary>Erweiterte Absender-Optionen (Antwort-Adresse / Reply-To)</summary>
+                        <div class="settings-advanced-body">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="mail-reply-to" class="label-with-tip">
+                                                <span>Antwort-Adresse / Reply-To (optional)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'mail-reply-to-tip',
+                                                    label: 'Antwort-Adresse (Reply-To)',
+                                                    text: 'Beispiel: Wenn ueber noreply@traeger-beispiel.de versendet wird, landen Rueckfragen von Mitarbeitenden trotzdem direkt im Leitungsbuero (leitung@kita-beispiel.de).',
+                                                }, with_context: false) }}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Leitet Antworten auf System-E-Mails gezielt an ein gewuenschtes Postfach um; bleibt das Feld leer, wird die normale Absender-E-Mail genutzt.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="mail-reply-to"
+                                            name="reply_to_email"
+                                            type="email"
+                                            maxlength="180"
+                                            placeholder="leitung@ihre-domain.de"
+                                            value="{{ config is not null and config.replyToEmail ? config.replyToEmail : '' }}"
+                                        >
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
                 </fieldset>
 
                 {# SMTP & SMTP+OAuth2 shared host/port/encryption/username #}
@@ -291,50 +339,38 @@
                     {% if selectedDriver not in ['smtp', 'smtp_oauth2'] %}hidden{% endif %}
                 >
                     <legend>SMTP-Server</legend>
-                    <div class="form-stack">
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="mail-smtp-host">SMTP-Host</label>
+                    <div class="settings-list">
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="mail-smtp-host">SMTP-Host</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Adresse Ihres Postausgangsservers (erhalten Sie von Ihrer IT oder Ihrem Mail-Anbieter).
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
                                 <input
                                     id="mail-smtp-host"
                                     name="smtp_host"
                                     type="text"
                                     maxlength="255"
-                                    placeholder="smtp.example.org oder smtp.office365.com"
+                                    placeholder="smtp.example.org"
                                     value="{{ transportSettings.smtpHost ?? '' }}"
                                 >
                             </div>
-                            <div class="form-field">
-                                <label for="mail-smtp-port">SMTP-Port</label>
-                                <input
-                                    id="mail-smtp-port"
-                                    name="smtp_port"
-                                    type="number"
-                                    min="1"
-                                    max="65535"
-                                    placeholder="587"
-                                    value="{{ transportSettings.smtpPort ?? 587 }}"
-                                >
-                            </div>
                         </div>
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="mail-smtp-encryption" class="label-with-tip">
-                                    <span>Verschluesselung</span>
-                                    {{ include('_partials/_info_tip.html.twig', {
-                                        id: 'mail-smtp-encryption-tip',
-                                        label: 'SMTP-Verschluesselung',
-                                        text: 'STARTTLS (Port 587) ist der empfohlene Standard. SMTPS/SSL (Port 465) baut direkt TLS auf. "Keine" sollte nur fuer lokale Relay-Server im geschuetzten Netz genutzt werden.',
-                                    }, false) }}
-                                </label>
-                                <select id="mail-smtp-encryption" name="smtp_encryption">
-                                    <option value="tls" {% if transportSettings.smtpEncryption == 'tls' %}selected{% endif %}>STARTTLS (tls - Port 587)</option>
-                                    <option value="ssl" {% if transportSettings.smtpEncryption == 'ssl' %}selected{% endif %}>SMTPS / implizites TLS (ssl - Port 465)</option>
-                                    <option value="none" {% if transportSettings.smtpEncryption == 'none' %}selected{% endif %}>Keine (nur lokales Relay)</option>
-                                </select>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title">
+                                    <label for="mail-smtp-username">SMTP-Benutzername / Postfach</label>
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Anmeldename am SMTP-Server (meist identisch mit der Absender-E-Mail-Adresse).
+                                </p>
                             </div>
-                            <div class="form-field">
-                                <label for="mail-smtp-username">SMTP-Benutzername / Postfach</label>
+                            <div class="setting-row-control">
                                 <input
                                     id="mail-smtp-username"
                                     name="smtp_username"
@@ -347,6 +383,63 @@
                             </div>
                         </div>
                     </div>
+
+                    <details
+                        class="settings-advanced"
+                        {% if (transportSettings.smtpPort ?? 587) != 587 or (transportSettings.smtpEncryption ?? 'tls') != 'tls' %} open{% endif %}
+                    >
+                        <summary>Erweiterte SMTP-Verbindungsparameter (Port &amp; Verschluesselung)</summary>
+                        <div class="settings-advanced-body">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="mail-smtp-port">SMTP-Port</label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Technischer Netzwerk-Port fuer den Versand (Standard 587 fuer STARTTLS oder 465 fuer SMTPS).
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <input
+                                            id="mail-smtp-port"
+                                            name="smtp_port"
+                                            type="number"
+                                            min="1"
+                                            max="65535"
+                                            placeholder="587"
+                                            value="{{ transportSettings.smtpPort ?? 587 }}"
+                                        >
+                                    </div>
+                                </div>
+
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <label for="mail-smtp-encryption" class="label-with-tip">
+                                                <span>Verschluesselung</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'mail-smtp-encryption-tip',
+                                                    label: 'SMTP-Verschluesselung',
+                                                    text: 'STARTTLS (Port 587) ist der empfohlene Standard. SMTPS/SSL (Port 465) baut direkt TLS auf. "Keine" sollte nur fuer lokale Relay-Server im geschuetzten Netz genutzt werden.',
+                                                }, with_context: false) }}
+                                            </label>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Sichert die Transportverbindung zwischen Anwendung und Postausgangsserver.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <select id="mail-smtp-encryption" name="smtp_encryption">
+                                            <option value="tls" {% if transportSettings.smtpEncryption == 'tls' %}selected{% endif %}>STARTTLS (tls - Port 587)</option>
+                                            <option value="ssl" {% if transportSettings.smtpEncryption == 'ssl' %}selected{% endif %}>SMTPS / implizites TLS (ssl - Port 465)</option>
+                                            <option value="none" {% if transportSettings.smtpEncryption == 'none' %}selected{% endif %}>Keine (nur lokales Relay)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </details>
                 </fieldset>
 
                 {# SMTP classic password #}
@@ -395,39 +488,19 @@
                     </legend>
                     <div class="form-stack">
                         <div
-                            class="form-row mail-driver-section"
+                            class="form-field mail-driver-section"
                             data-driver-section="microsoft_graph"
                             {% if selectedDriver != 'microsoft_graph' %}hidden{% endif %}
                         >
-                            <div class="form-field">
-                                <label for="mail-oauth-tenant-id">Azure / Entra Tenant-ID</label>
-                                <input
-                                    id="mail-oauth-tenant-id"
-                                    name="oauth_tenant_id"
-                                    type="text"
-                                    maxlength="128"
-                                    placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-                                    value="{{ transportSettings.oauthTenantId ?? '' }}"
-                                >
-                            </div>
-                            <div class="form-field">
-                                <label for="mail-graph-sender-user" class="label-with-tip">
-                                    <span>Graph-Absenderpostfach (optional)</span>
-                                    {{ include('_partials/_info_tip.html.twig', {
-                                        id: 'mail-graph-sender-tip',
-                                        label: 'Graph-Absenderpostfach',
-                                        text: 'Exchange-Online-Postfach (UPN / E-Mail), ueber das Microsoft Graph sendMail aufruft. Wenn leer, wird die obige Absender-E-Mail (From) verwendet.',
-                                    }, false) }}
-                                </label>
-                                <input
-                                    id="mail-graph-sender-user"
-                                    name="graph_sender_user"
-                                    type="email"
-                                    maxlength="180"
-                                    placeholder="Optional (Standard: Absender-E-Mail)"
-                                    value="{{ transportSettings.graphSenderUser ?? '' }}"
-                                >
-                            </div>
+                            <label for="mail-oauth-tenant-id">Azure / Entra Tenant-ID</label>
+                            <input
+                                id="mail-oauth-tenant-id"
+                                name="oauth_tenant_id"
+                                type="text"
+                                maxlength="128"
+                                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+                                value="{{ transportSettings.oauthTenantId ?? '' }}"
+                            >
                         </div>
 
                         <div class="form-field">
@@ -437,7 +510,7 @@
                                     id: 'mail-oauth-token-url-tip',
                                     label: 'OAuth2 Token-URL',
                                     text: 'Pflichtfeld fuer SMTP + OAuth2 (z. B. https://oauth2.googleapis.com/token oder https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token). Bei Microsoft Graph optional (wird sonst automatisch aus der Tenant-ID gebildet).',
-                                }, false) }}
+                                }, with_context: false) }}
                             </label>
                             <input
                                 id="mail-oauth-token-url"
@@ -449,29 +522,16 @@
                             >
                         </div>
 
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="mail-oauth-client-id">OAuth2 Client-ID</label>
-                                <input
-                                    id="mail-oauth-client-id"
-                                    name="oauth_client_id"
-                                    type="text"
-                                    maxlength="255"
-                                    autocomplete="off"
-                                    value="{{ transportSettings.oauthClientId ?? '' }}"
-                                >
-                            </div>
-                            <div class="form-field">
-                                <label for="mail-oauth-scope">OAuth2 Scope (optional)</label>
-                                <input
-                                    id="mail-oauth-scope"
-                                    name="oauth_scope"
-                                    type="text"
-                                    maxlength="255"
-                                    placeholder="https://graph.microsoft.com/.default"
-                                    value="{{ transportSettings.oauthScope ?? '' }}"
-                                >
-                            </div>
+                        <div class="form-field">
+                            <label for="mail-oauth-client-id">OAuth2 Client-ID</label>
+                            <input
+                                id="mail-oauth-client-id"
+                                name="oauth_client_id"
+                                type="text"
+                                maxlength="255"
+                                autocomplete="off"
+                                value="{{ transportSettings.oauthClientId ?? '' }}"
+                            >
                         </div>
 
                         <div class="form-field">
@@ -517,6 +577,69 @@
                                 </label>
                             {% endif %}
                         </div>
+
+                        <details
+                            class="settings-advanced"
+                            {% if transportSettings.graphSenderUser or transportSettings.oauthScope %} open{% endif %}
+                        >
+                            <summary>Erweiterte OAuth2-Optionen (Scope &amp; abweichendes Absenderpostfach)</summary>
+                            <div class="settings-advanced-body">
+                                <div class="settings-list">
+                                    <div
+                                        class="setting-row mail-driver-section"
+                                        data-driver-section="microsoft_graph"
+                                        {% if selectedDriver != 'microsoft_graph' %}hidden{% endif %}
+                                    >
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="mail-graph-sender-user" class="label-with-tip">
+                                                    <span>Graph-Absenderpostfach (optional)</span>
+                                                    {{ include('_partials/_info_tip.html.twig', {
+                                                        id: 'mail-graph-sender-tip',
+                                                        label: 'Graph-Absenderpostfach',
+                                                        text: 'Exchange-Online-Postfach (UPN / E-Mail), ueber das Microsoft Graph sendMail aufruft. Wenn leer, wird die obige Absender-E-Mail (From) verwendet.',
+                                                    }, with_context: false) }}
+                                                </label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Nur noetig, falls das technische Graph-Postfach von der obigen Absender-E-Mail abweicht.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="mail-graph-sender-user"
+                                                name="graph_sender_user"
+                                                type="email"
+                                                maxlength="180"
+                                                placeholder="Optional (Standard: Absender-E-Mail)"
+                                                value="{{ transportSettings.graphSenderUser ?? '' }}"
+                                            >
+                                        </div>
+                                    </div>
+
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="mail-oauth-scope">OAuth2 Scope (optional)</label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Ueberschreibt den Standard-Berechtigungsumfang beim Token-Abruf (nur bei abweichenden Tenant-Vorgaben erforderlich).
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="mail-oauth-scope"
+                                                name="oauth_scope"
+                                                type="text"
+                                                maxlength="255"
+                                                placeholder="https://graph.microsoft.com/.default"
+                                                value="{{ transportSettings.oauthScope ?? '' }}"
+                                            >
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
                     </div>
                 </fieldset>
 

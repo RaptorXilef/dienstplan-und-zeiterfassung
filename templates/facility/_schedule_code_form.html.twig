@@ -16,189 +16,368 @@
     <input type="hidden" name="use_custom_text_color_present" value="1">
     <input type="hidden" name="use_custom_bg_color_present" value="1">
 
-    <div class="form-row">
-        <div class="form-field">
-            <label for="{{ prefix }}-code">Kuerzel (1-32 Zeichen, ohne "|")</label>
-            <input
-                id="{{ prefix }}-code"
-                name="code"
-                type="text"
-                required
-                maxlength="32"
-                placeholder="z. B. FOBI, TEAM, DB"
-                value="{{ item ? item.code : '' }}"
-                data-code-input
-            >
-        </div>
-
-        <div class="form-field">
-            <label for="{{ prefix }}-full-name">Voller Name / Bedeutung (fuer Legende &amp; Tooltip)</label>
-            <input
-                id="{{ prefix }}-full-name"
-                name="full_name"
-                type="text"
-                required
-                maxlength="100"
-                placeholder="z. B. Fortbildung extern, Team-Nachmittag"
-                value="{{ item ? item.fullName : '' }}"
-                data-full-name-input
-            >
-        </div>
-    </div>
-
-    <div class="form-row">
-        <div class="form-field">
-            <label for="{{ prefix }}-aliases">Aliase (optional, kommagetrennt)</label>
-            <input
-                id="{{ prefix }}-aliases"
-                name="aliases"
-                type="text"
-                maxlength="255"
-                placeholder="z. B. Fortbildung, Weiterbildung"
-                value="{{ item ? item.aliasesCsv : '' }}"
-            >
-        </div>
-
-        <div class="form-field">
-            <label for="{{ prefix }}-sort-order">Sortierreihenfolge</label>
-            <input
-                id="{{ prefix }}-sort-order"
-                name="sort_order"
-                type="number"
-                min="0"
-                max="9999"
-                value="{{ item ? item.sortOrder : 0 }}"
-            >
-        </div>
-    </div>
-
-    <div class="form-field">
-        <label for="{{ prefix }}-effect">Rechenwirkung im Dienstplan &amp; Saldo</label>
-        <select id="{{ prefix }}-effect" name="effect" required data-effect-select>
-            {% for eff in effects %}
-                <option
-                    value="{{ eff.value }}"
-                    {% if item is not null and item.effect == eff %}selected{% elseif item is null and eff.value == 'hint_only' %}selected{% endif %}
-                >{{ eff.label }}</option>
-            {% endfor %}
-        </select>
-    </div>
-
-    <div class="form-row">
-        <div class="form-field">
-            <label for="{{ prefix }}-counter">Zaehler / Konto</label>
-            <select id="{{ prefix }}-counter" name="counter" data-counter-select>
-                {% for cnt in counters %}
-                    <option
-                        value="{{ cnt.value }}"
-                        {% if item is not null and item.counter == cnt %}selected{% elseif item is null and cnt.value == 'none' %}selected{% endif %}
-                    >{{ cnt.label }}</option>
-                {% endfor %}
-            </select>
-        </div>
-
-        <div class="form-field">
-            <label for="{{ prefix }}-factor">Anteil / Faktor (fuer Anteilige Abwesenheit oder Konto)</label>
-            <select id="{{ prefix }}-factor" name="factor" data-factor-select>
-                {% set factorOptions = {'1.0': '1,0 (voller Tag)', '0.75': '0,75 (dreiviertel Tag)', '0.5': '0,5 (halber Tag)', '0.25': '0,25 (viertel Tag)', '0.0': '0,0 (kein Anteil)'} %}
-                {% for fVal, fLabel in factorOptions %}
-                    {% set fFloat = fVal + 0 %}
-                    <option value="{{ fVal }}" {% if (currentFactor - fFloat)|abs < 0.01 %}selected{% endif %}>{{ fLabel }}</option>
-                {% endfor %}
-            </select>
-        </div>
-    </div>
-
-    <label class="checkbox-field">
-        <input
-            id="{{ prefix }}-sensitive"
-            name="is_sensitive"
-            type="checkbox"
-            value="1"
-            {% if item is not null and item.isSensitive %}checked{% endif %}
-        >
-        <span>Sensibel / DSGVO-geschuetzt (wird fuer Kolleginnen und Kollegen im Gesamtplan &amp; in E-Mails neutral als "Abwesend" maskiert und nie in deren Legende angezeigt)</span>
-    </label>
-
-    <label class="checkbox-field">
-        <input
-            id="{{ prefix }}-requestable-hub"
-            name="requestable_on_absence_hub"
-            type="checkbox"
-            value="1"
-            {% if item is not null and item.requestableOnAbsenceHub %}checked{% endif %}
-        >
-        <span>Auf der Antragsseite als Button anbieten (Mitarbeitende koennen diesen Code direkt im Jahreskalender beantragen; wird nach Genehmigung im Dienstplan eingetragen)</span>
-    </label>
-
-    <label class="checkbox-field">
-        <input
-            id="{{ prefix }}-show-annual-summary"
-            name="show_in_annual_summary"
-            type="checkbox"
-            value="1"
-            {% if item is not null and item.showInAnnualSummary %}checked{% endif %}
-        >
-        <span>Als optionalen Jahreszaehler in der Jahreszusammenfassung anzeigen (ohne eigenes Vorjahres-Uebertragskonto; zaehlt die gebuchten Tage in HTML- &amp; PDF-Jahresuebersicht)</span>
-    </label>
-
-    <div class="form-row">
-        <div class="form-field schedule-code-color-field">
-            <label class="checkbox-field">
+    <div class="settings-list">
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title">
+                    <label for="{{ prefix }}-code" class="label-with-tip">
+                        <span>Kuerzel (1-32 Zeichen, ohne "|")</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: prefix ~ '-code-tip',
+                            label: 'Kuerzel fuer Dienstplan-Code',
+                            text: 'Beispiel Kita: Kurze, gut lesbare Kuerzel wie "FOBI" (Fortbildung), "TEAM" (Team-Nachmittag) oder "KONZ" (Konzeptionstag) passen kompakt in die Dienstplan-Zelle.',
+                        }, with_context: false) }}
+                    </label>
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Erscheint als kompaktes Badge in der Wochenplan-Zelle und in den Eingabevorschlaegen.
+                </p>
+            </div>
+            <div class="setting-row-control">
                 <input
-                    id="{{ prefix }}-use-text-color"
-                    name="use_custom_text_color"
-                    type="checkbox"
-                    value="1"
-                    data-use-text-color
-                    {% if item is not null and item.textColorHex is not null %}checked{% endif %}
+                    id="{{ prefix }}-code"
+                    name="code"
+                    type="text"
+                    required
+                    maxlength="32"
+                    placeholder="z. B. FOBI, TEAM, DB"
+                    value="{{ item ? item.code : '' }}"
+                    data-code-input
                 >
-                <span>Eigene Schriftfarbe verwenden</span>
-            </label>
-            <div class="schedule-code-color-controls">
-                <input
-                    id="{{ prefix }}-text-color"
-                    name="text_color_hex"
-                    type="color"
-                    value="{{ item and item.textColorHex ? item.textColorHex : '#1d4ed8' }}"
-                    aria-label="Schriftfarbe auswaehlen"
-                    data-text-color-input
-                >
-                <code class="schedule-code-hex-label" data-text-color-label>
-                    {{ item and item.textColorHex ? item.textColorHex : 'Standard' }}
-                </code>
-                <button type="button" class="btn btn-secondary btn-compact" data-reset-text-color>Zuruecksetzen</button>
             </div>
         </div>
 
-        <div class="form-field schedule-code-color-field">
-            <label class="checkbox-field">
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title">
+                    <label for="{{ prefix }}-full-name">Voller Name / Bedeutung (fuer Legende &amp; Tooltip)</label>
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Erklaert das Kuerzel in der Wochen-Legende, in PDF-Ausdrucken und beim Ueberfahren mit der Maus.
+                </p>
+            </div>
+            <div class="setting-row-control">
                 <input
-                    id="{{ prefix }}-use-bg-color"
-                    name="use_custom_bg_color"
-                    type="checkbox"
-                    value="1"
-                    data-use-bg-color
-                    {% if item is not null and item.badgeBackgroundHex is not null %}checked{% endif %}
+                    id="{{ prefix }}-full-name"
+                    name="full_name"
+                    type="text"
+                    required
+                    maxlength="100"
+                    placeholder="z. B. Fortbildung extern, Team-Nachmittag"
+                    value="{{ item ? item.fullName : '' }}"
+                    data-full-name-input
                 >
-                <span>Eigene Badge-Hintergrundfarbe verwenden</span>
-            </label>
-            <div class="schedule-code-color-controls">
-                <input
-                    id="{{ prefix }}-bg-color"
-                    name="badge_background_hex"
-                    type="color"
-                    value="{{ item and item.badgeBackgroundHex ? item.badgeBackgroundHex : '#dbeafe' }}"
-                    aria-label="Badge-Hintergrundfarbe auswaehlen"
-                    data-bg-color-input
-                >
-                <code class="schedule-code-hex-label" data-bg-color-label>
-                    {{ item and item.badgeBackgroundHex ? item.badgeBackgroundHex : 'Standard' }}
-                </code>
-                <button type="button" class="btn btn-secondary btn-compact" data-reset-bg-color>Zuruecksetzen</button>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title">
+                    <label for="{{ prefix }}-effect" class="label-with-tip">
+                        <span>Rechenwirkung im Dienstplan &amp; Saldo</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: prefix ~ '-effect-tip',
+                            label: 'Rechenwirkung im Dienstplan',
+                            text: 'Beispiel: "Nur Hinweis" aendert keine Stunden (z. B. Dienstberatung waehrend der Schicht). "Bezahlte Abwesenheit" schreibt die Tages-Sollzeit gut (z. B. Fortbildung oder Sonderurlaub).',
+                        }, with_context: false) }}
+                    </label>
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Steuert, ob der Code nur ein Hinweis bleibt oder Arbeitszeit bzw. Abwesenheitsgutschriften im Stundensaldo ausloest.
+                </p>
+            </div>
+            <div class="setting-row-control">
+                <select id="{{ prefix }}-effect" name="effect" required data-effect-select>
+                    {% for eff in effects %}
+                        <option
+                            value="{{ eff.value }}"
+                            {% if item is not null and item.effect == eff %}selected{% elseif item is null and eff.value == 'hint_only' %}selected{% endif %}
+                        >{{ eff.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title">
+                    <label for="{{ prefix }}-counter" class="label-with-tip">
+                        <span>Zaehler / Konto</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: prefix ~ '-counter-tip',
+                            label: 'Zaehler oder Abwesenheitskonto',
+                            text: 'Beispiel: Verknuepfen Sie einen eigenen Code nur dann mit einem Konto (z. B. Urlaub, AZV, RT, BU), wenn die Buchung automatisch vom jeweiligen Jahresanspruch abgezogen werden soll.',
+                        }, with_context: false) }}
+                    </label>
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Verknuepft den Code optional mit einem bestehenden Urlaubs-, AZV-, RT- oder Krankheitszaehler.
+                </p>
+            </div>
+            <div class="setting-row-control">
+                <select id="{{ prefix }}-counter" name="counter" data-counter-select>
+                    {% for cnt in counters %}
+                        <option
+                            value="{{ cnt.value }}"
+                            {% if item is not null and item.counter == cnt %}selected{% elseif item is null and cnt.value == 'none' %}selected{% endif %}
+                        >{{ cnt.label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title">
+                    <label for="{{ prefix }}-factor" class="label-with-tip">
+                        <span>Anteil / Faktor (fuer Anteilige Abwesenheit oder Konto)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: prefix ~ '-factor-tip',
+                            label: 'Anteil oder Faktor',
+                            text: 'Beispiel: 0,5 fuer einen halben Fortbildungs- oder Urlaubstag; 1,0 fuer einen vollen Arbeitstag.',
+                        }, with_context: false) }}
+                    </label>
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Bestimmt, welcher Tagesanteil gutgeschrieben oder vom verknuepften Konto abgebucht wird.
+                </p>
+            </div>
+            <div class="setting-row-control">
+                <select id="{{ prefix }}-factor" name="factor" data-factor-select>
+                    {% set factorOptions = {'1.0': '1,0 (voller Tag)', '0.75': '0,75 (dreiviertel Tag)', '0.5': '0,5 (halber Tag)', '0.25': '0,25 (viertel Tag)', '0.0': '0,0 (kein Anteil)'} %}
+                    {% for fVal, fLabel in factorOptions %}
+                        {% set fFloat = fVal + 0 %}
+                        <option value="{{ fVal }}" {% if (currentFactor - fFloat)|abs < 0.01 %}selected{% endif %}>{{ fLabel }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title label-with-tip">
+                    <span>Datenschutz (Sensibel / DSGVO)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: prefix ~ '-sensitive-tip',
+                        label: 'Sensible Codes (DSGVO)',
+                        text: 'Beispiel: Aktivieren Sie dies fuer gesundheitsbezogene oder vertrauliche Gruende (z. B. Wiedereingliederung). Kolleginnen sehen im Gesamtplan und in E-Mails dann nur "Abwesend".',
+                    }, with_context: false) }}
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Maskiert den Code fuer andere Mitarbeitende im Gesamtplan und in E-Mails neutral als "Abwesend" und blendet ihn aus deren Legende aus.
+                </p>
+            </div>
+            <div class="setting-row-control">
+                <label class="checkbox-field">
+                    <input
+                        id="{{ prefix }}-sensitive"
+                        name="is_sensitive"
+                        type="checkbox"
+                        value="1"
+                        {% if item is not null and item.isSensitive %}checked{% endif %}
+                    >
+                    <span>Sensibel / DSGVO-geschuetzt</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title label-with-tip">
+                    <span>Antragsseite (Jahreskalender)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: prefix ~ '-requestable-tip',
+                        label: 'Als Antrag auf der Antragsseite anbieten',
+                        text: 'Beispiel: Wenn aktiviert, koennen Fachkraefte z. B. "FOBI" direkt selbst im Abwesenheits-Hub beantragen und die Leitung genehmigt per Klick.',
+                    }, with_context: false) }}
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Zeigt den Code Mitarbeitenden als auswaehlbaren Antrags-Button im Jahreskalender an; nach Genehmigung erfolgt der Eintrag im Dienstplan.
+                </p>
+            </div>
+            <div class="setting-row-control">
+                <label class="checkbox-field">
+                    <input
+                        id="{{ prefix }}-requestable-hub"
+                        name="requestable_on_absence_hub"
+                        type="checkbox"
+                        value="1"
+                        {% if item is not null and item.requestableOnAbsenceHub %}checked{% endif %}
+                    >
+                    <span>Auf der Antragsseite als Button anbieten</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="setting-row">
+            <div class="setting-row-meta">
+                <div class="setting-row-title label-with-tip">
+                    <span>Optionaler Jahreszaehler</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: prefix ~ '-annual-summary-tip',
+                        label: 'Optionaler Jahreszaehler',
+                        text: 'Beispiel: Nuetzlich fuer Fortbildungstage (FOBI), um am Jahresende in HTML- und PDF-Auswertungen direkt die Summe der Tage zu sehen - ohne eigenes Vorjahres-Uebertragskonto.',
+                    }, with_context: false) }}
+                </div>
+                <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Zaehlt gebuchte Tage dieses Codes automatisch in der HTML- und PDF-Jahreszusammenfassung mit.
+                </p>
+            </div>
+            <div class="setting-row-control">
+                <label class="checkbox-field">
+                    <input
+                        id="{{ prefix }}-show-annual-summary"
+                        name="show_in_annual_summary"
+                        type="checkbox"
+                        value="1"
+                        {% if item is not null and item.showInAnnualSummary %}checked{% endif %}
+                    >
+                    <span>Als optionalen Jahreszaehler in der Jahreszusammenfassung anzeigen</span>
+                </label>
             </div>
         </div>
     </div>
+
+    <details
+        class="settings-advanced"
+        {% if item is not null and (item.aliases is not empty or item.sortOrder > 0 or item.textColorHex is not null or item.badgeBackgroundHex is not null) %} open{% endif %}
+    >
+        <summary>Erweiterte Optionen (Aliase, Sortierreihenfolge &amp; eigene Badge-Farben)</summary>
+        <div class="settings-advanced-body">
+            <div class="settings-list">
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="{{ prefix }}-aliases" class="label-with-tip">
+                                <span>Aliase (optional, kommagetrennt)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: prefix ~ '-aliases-tip',
+                                    label: 'Aliase fuer automatische Erkennung',
+                                    text: 'Beispiel: Wenn fuer "FOBI" die Aliase "Fortbildung, Weiterbildung" hinterlegt sind, erkennt der Planer auch ausgeschriebene Notizen automatisch als diesen Code.',
+                                }, with_context: false) }}
+                            </label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Alternative Schreibweisen, die im Notizfeld automatisch diesem Code zugeordnet werden.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <input
+                            id="{{ prefix }}-aliases"
+                            name="aliases"
+                            type="text"
+                            maxlength="255"
+                            placeholder="z. B. Fortbildung, Weiterbildung"
+                            value="{{ item ? item.aliasesCsv : '' }}"
+                        >
+                    </div>
+                </div>
+
+                <div class="setting-row">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                            <label for="{{ prefix }}-sort-order" class="label-with-tip">
+                                <span>Sortierreihenfolge</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: prefix ~ '-sort-order-tip',
+                                    label: 'Sortierreihenfolge',
+                                    text: 'Beispiel: Niedrigere Werte (z. B. 10) erscheinen in Vorschlagslisten und Legenden vor hoeheren Werten (z. B. 50).',
+                                }, with_context: false) }}
+                            </label>
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Legt die Reihenfolge dieses Codes in Legenden und Vorschlagslisten fest.
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <input
+                            id="{{ prefix }}-sort-order"
+                            name="sort_order"
+                            type="number"
+                            min="0"
+                            max="9999"
+                            value="{{ item ? item.sortOrder : 0 }}"
+                        >
+                    </div>
+                </div>
+
+                <div class="setting-row setting-row-stacked">
+                    <div class="setting-row-meta">
+                        <div class="setting-row-title label-with-tip">
+                            <span>Eigene Badge-Farben (optional)</span>
+                            {{ include('_partials/_info_tip.html.twig', {
+                                id: prefix ~ '-colors-tip',
+                                label: 'Eigene Badge-Farben',
+                                text: 'Beispiel: Waehlen Sie kontrastreiche Farben (dunkle Schrift auf hellem Hintergrund), damit das Kuerzel sowohl am Bildschirm als auch im PDF-Ausdruck gut lesbar bleibt.',
+                            }, with_context: false) }}
+                        </div>
+                        <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Passt Schrift- und Hintergrundfarbe des Badges im Wochenplan und im PDF-Ausdruck an (Vorschau unten).
+                        </p>
+                    </div>
+                    <div class="setting-row-control">
+                        <div class="form-row">
+                            <div class="form-field schedule-code-color-field">
+                                <label class="checkbox-field">
+                                    <input
+                                        id="{{ prefix }}-use-text-color"
+                                        name="use_custom_text_color"
+                                        type="checkbox"
+                                        value="1"
+                                        data-use-text-color
+                                        {% if item is not null and item.textColorHex is not null %}checked{% endif %}
+                                    >
+                                    <span>Eigene Schriftfarbe verwenden</span>
+                                </label>
+                                <div class="schedule-code-color-controls">
+                                    <input
+                                        id="{{ prefix }}-text-color"
+                                        name="text_color_hex"
+                                        type="color"
+                                        value="{{ item and item.textColorHex ? item.textColorHex : '#1d4ed8' }}"
+                                        aria-label="Schriftfarbe auswaehlen"
+                                        data-text-color-input
+                                    >
+                                    <code class="schedule-code-hex-label" data-text-color-label>
+                                        {{ item and item.textColorHex ? item.textColorHex : 'Standard' }}
+                                    </code>
+                                    <button type="button" class="btn btn-secondary btn-compact" data-reset-text-color>Zuruecksetzen</button>
+                                </div>
+                            </div>
+
+                            <div class="form-field schedule-code-color-field">
+                                <label class="checkbox-field">
+                                    <input
+                                        id="{{ prefix }}-use-bg-color"
+                                        name="use_custom_bg_color"
+                                        type="checkbox"
+                                        value="1"
+                                        data-use-bg-color
+                                        {% if item is not null and item.badgeBackgroundHex is not null %}checked{% endif %}
+                                    >
+                                    <span>Eigene Badge-Hintergrundfarbe verwenden</span>
+                                </label>
+                                <div class="schedule-code-color-controls">
+                                    <input
+                                        id="{{ prefix }}-bg-color"
+                                        name="badge_background_hex"
+                                        type="color"
+                                        value="{{ item and item.badgeBackgroundHex ? item.badgeBackgroundHex : '#dbeafe' }}"
+                                        aria-label="Badge-Hintergrundfarbe auswaehlen"
+                                        data-bg-color-input
+                                    >
+                                    <code class="schedule-code-hex-label" data-bg-color-label>
+                                        {{ item and item.badgeBackgroundHex ? item.badgeBackgroundHex : 'Standard' }}
+                                    </code>
+                                    <button type="button" class="btn btn-secondary btn-compact" data-reset-bg-color>Zuruecksetzen</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </details>
 
     <div class="schedule-code-preview-box" aria-live="polite">
         <span class="text-muted">Live-Vorschau:</span>

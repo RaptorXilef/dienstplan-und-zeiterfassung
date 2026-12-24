@@ -132,7 +132,14 @@
 
         <article class="card">
             <div class="card-header">
-                <h2>Verschluesselung &amp; MFA-Status</h2>
+                <h2 class="label-with-tip">
+                    <span>Verschluesselung &amp; MFA-Status</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'sys-maint-key-status',
+                        label: 'Verschluesselungsschluessel und MFA-Status',
+                        text: 'Beispiel Produktivbetrieb: Ein eigener APP_ENCRYPTION_KEY in .env.prod.local trennt die Datenbank-Verschluesselung sauber vom Session-Secret (APP_SECRET) und erlaubt geplante Schluesselrotationen.',
+                    }, with_context: false) }}
+                </h2>
                 <span class="badge {{ usesDedicatedEncryptionKey ? 'badge-success-soft' : 'badge-warning' }}">
                     {{ usesDedicatedEncryptionKey ? 'APP_ENCRYPTION_KEY aktiv' : 'Fallback: APP_SECRET' }}
                 </span>
@@ -183,13 +190,20 @@
     <section class="settings-grid">
         <article class="card {{ migrationStatus.hasPendingMigrations ? 'card-accent-warning' : 'card-accent-success' }}">
             <div class="card-header">
-                <h2>1. Datenbank-Migrationen</h2>
+                <h2 class="label-with-tip">
+                    <span>1. Datenbank-Migrationen</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'sys-maint-migrations',
+                        label: 'Datenbank-Migrationen ausfuehren',
+                        text: 'Beispiel nach Update: Wenn nach einem neuen Programm-Upload offene Migrationen angezeigt werden, aktualisieren Sie hier die Tabellenstruktur direkt im Browser ohne Kommandozeile.',
+                    }, with_context: false) }}
+                </h2>
                 <span class="badge {{ migrationStatus.hasPendingMigrations ? 'badge-warning' : 'badge-success-soft' }}">
                     {{ migrationStatus.hasPendingMigrations ? pendingMigrationCount ~ ' offen' : 'Aktuell' }}
                 </span>
             </div>
-            <p class="text-muted">
-                Fuehrt alle ausstehenden Doctrine-Migrationen direkt in PHP bis zur neuesten Version aus (ohne Shell-Zugriff).
+            <p class="setting-effect">
+                <strong>Auswirkung:</strong> Fuehrt alle ausstehenden Doctrine-Migrationen direkt in PHP bis zur neuesten Version aus (ohne Shell-Zugriff), nachdem Sie die Aktion per Step-Up bestaetigt haben.
             </p>
             {% if migrationStatus.hasPendingMigrations %}
                 <ul class="setup-version-list">
@@ -211,12 +225,18 @@
 
         <article class="card card-accent-primary">
             <div class="card-header">
-                <h2>2. Anwendungs-Cache leeren</h2>
+                <h2 class="label-with-tip">
+                    <span>2. Anwendungs-Cache leeren</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'sys-maint-cache',
+                        label: 'Anwendungs-Cache leeren',
+                        text: 'Beispiel: Nach Aenderungen an Server-Konfigurationsdateien (.env.prod.local) oder einem Update sorgt das Leeren dafuer, dass alle Vorlagen und Einstellungen frisch geladen werden.',
+                    }, with_context: false) }}
+                </h2>
                 <span class="badge badge-muted">PSR-6 &amp; Twig</span>
             </div>
-            <p class="text-muted">
-                Leert die Symfony-Cache-Pools sowie zwischengespeicherte Twig-Templates sicher im laufenden Betrieb -
-                hilfreich nach FTP-Updates oder Aenderungen an <code>.env.prod.local</code>.
+            <p class="setting-effect">
+                <strong>Auswirkung:</strong> Leert die Symfony-Cache-Pools sowie zwischengespeicherte Twig-Templates sicher im laufenden Betrieb - ohne Datenverlust und ohne laufende Sitzungen abzumelden.
             </p>
             <div class="card-actions">
                 <button type="button" class="btn btn-secondary" data-dialog-open="dialog-step-up-cache">
@@ -227,7 +247,14 @@
 
         <article class="card {{ (encryptionDryRun is not null and (encryptionDryRun.rotatedCount > 0 or encryptionDryRun.legacyPlaintextCount > 0)) ? 'card-accent-warning' : 'card-accent-success' }}">
             <div class="card-header">
-                <h2>3. Verschluesselung &amp; Schluesselrotation</h2>
+                <h2 class="label-with-tip">
+                    <span>3. Verschluesselung &amp; Schluesselrotation</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'sys-maint-encryption',
+                        label: 'Verschluesselung und Schluesselrotation',
+                        text: 'Beispiel: Bei einem Schluesselwechsel zuerst einen Dry-Run starten, um alle Datensaetze gefahrlos zu pruefen, bevor die eigentliche Umverschluesselung in der Datenbank erfolgt.',
+                    }, with_context: false) }}
+                </h2>
                 <span class="badge {{ encryptionDryRun is not null and encryptionDryRun.rotatedCount > 0 ? 'badge-warning' : 'badge-success-soft' }}">
                     {% if encryptionDryRun is not null %}
                         {{ encryptionDryRun.rotatedCount }} offen
@@ -236,10 +263,8 @@
                     {% endif %}
                 </span>
             </div>
-            <p class="text-muted">
-                Verschluesselt TOTP-Secrets, E-Mail-Zugangsdaten, Export-ZIP-Passwoerter sowie selektiv geschuetzte
-                Datenbankfelder atomar auf den aktiven <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM <code>v2:</code>) um
-                oder verschluesselt bestehende Klartext-Altdaten nach.
+            <p class="setting-effect">
+                <strong>Auswirkung:</strong> Verschluesselt TOTP-Secrets, E-Mail-Zugangsdaten, Export-ZIP-Passwoerter sowie selektiv geschuetzte Datenbankfelder atomar auf den aktiven <code>APP_ENCRYPTION_KEY</code> (AES-256-GCM <code>v2:</code>) um oder verschluesselt bestehende Klartext-Altdaten nach.
             </p>
             {% if encryptionDryRun is not null %}
                 <p class="text-muted">
@@ -262,12 +287,18 @@
 
         <article class="card card-accent-danger">
             <div class="card-header">
-                <h2>4. Notfall-MFA-Reset</h2>
+                <h2 class="label-with-tip">
+                    <span>4. Notfall-MFA-Reset</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                        id: 'sys-maint-breach-reset',
+                        label: 'Notfall-MFA-Reset',
+                        text: 'Beispiel Sicherheitsvorfall: Nur einsetzen, wenn ein Server-Backup oder Schluessel kompromittiert wurde. Betroffene Konten muessen danach beim naechsten Login ihre Authenticator-App neu koppeln.',
+                    }, with_context: false) }}
+                </h2>
                 <span class="badge badge-danger-soft">Incident Response</span>
             </div>
-            <p class="text-muted">
-                Loescht im Sicherheitsvorfall (z. B. kompromittierte Server-Secrets) gespeicherte TOTP-Secrets und
-                Wiederherstellungscodes. Passkeys bleiben standardmaessig erhalten und koennen optional einbezogen werden.
+            <p class="setting-effect">
+                <strong>Auswirkung:</strong> Loescht gespeicherte TOTP-Secrets und Wiederherstellungscodes der gewaehlten Kontengruppe unwiderruflich. Passkeys bleiben standardmaessig erhalten und koennen optional einbezogen werden.
             </p>
             <div class="card-actions">
                 <button type="button" class="btn btn-danger" data-dialog-open="dialog-step-up-breach-reset">
@@ -279,18 +310,33 @@
 
     <section class="card {{ cronTokenConfigured ? 'card-accent-primary' : 'card-accent-warning' }}" aria-labelledby="retention-cron-heading">
         <div class="card-header">
-            <h2 id="retention-cron-heading">5. Konten-Aufbewahrung &amp; Cron-Status</h2>
+            <h2 id="retention-cron-heading" class="label-with-tip">
+                <span>5. Konten-Aufbewahrung &amp; Cron-Status</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                    id: 'sys-maint-retention-cron',
+                    label: 'Konten-Aufbewahrung und Cron-Status',
+                    text: 'Beispiel Ausscheiden einer Fachkraft: Nach dem hinterlegten Austrittsdatum sperrt der geplante Lauf das Konto automatisch; nach Ablauf der 8- bis 10-jaehrigen Aufbewahrungsfrist erfolgt die DSGVO-Anonymisierung.',
+                }, with_context: false) }}
+            </h2>
             <span class="badge {{ cronTokenConfigured ? 'badge-success-soft' : 'badge-warning' }}">
                 {{ cronTokenConfigured ? 'APP_CRON_TOKEN aktiv' : 'APP_CRON_TOKEN nicht gesetzt' }}
             </span>
         </div>
-        <p class="text-muted">
-            Die automatische Finalisierung abgelaufener Austrittsdaten und die DSGVO-Anonymisierung nach 8-10 Jahren laufen
-            ausschliesslich ueber geplante Cron-Aufrufe (<code>POST /cron/account-retention</code> per
-            <code>Authorization: Bearer &lt;APP_CRON_TOKEN&gt;</code> oder <code>X-Cron-Token</code>, z. B. ueber
-            <code>cron-job.org</code>, oder per CLI <code>php bin/console app:identity:process-retention</code>) - niemals
-            waehrend normaler Benutzer-Logins.
+        <p class="setting-effect">
+            <strong>Auswirkung:</strong> Finalisiert abgelaufene Austrittsdaten (automatische Kontosperre) und fuehrt faellige DSGVO-Anonymisierungen kontrolliert per geplantem Cron-Lauf oder manuellem Ausloeser aus - niemals waehrend normaler Benutzer-Logins.
         </p>
+
+        <details class="settings-advanced">
+            <summary>Technische Cron-Einrichtung (HTTP-Endpoint &amp; CLI)</summary>
+            <div class="settings-advanced-body">
+                <p class="text-muted">
+                    Automatischer Aufruf per HTTP ueber <code>POST /cron/account-retention</code> mit Header
+                    <code>Authorization: Bearer &lt;APP_CRON_TOKEN&gt;</code> oder <code>X-Cron-Token</code>
+                    (z. B. ueber einen externen HTTPS-Cron-Dienst oder Server-Cron) oder direkt per CLI:
+                    <code>php bin/console app:identity:process-retention</code>.
+                </p>
+            </div>
+        </details>
 
         <dl class="meta-list">
             <div>
@@ -363,8 +409,8 @@
     {# Dialog 1: Run pending migrations #}
     <dialog id="dialog-step-up-migrations" class="app-dialog" aria-labelledby="dialog-migrations-title">
         <h2 id="dialog-migrations-title">Datenbank-Migrationen ausfuehren</h2>
-        <p class="text-muted">
-            Es werden alle ausstehenden Migrationen bis <code>latest</code> ausgefuehrt.
+        <p class="setting-effect">
+            <strong>Auswirkung:</strong> Fuehrt alle ausstehenden Migrationen bis <code>latest</code> verbindlich auf der aktiven Datenbank aus.
         </p>
         <form method="post" action="{{ path('app_admin_system_migrations_run') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('admin_system_migrations_run') }}">
@@ -388,8 +434,8 @@
     {# Dialog 2: Clear application cache #}
     <dialog id="dialog-step-up-cache" class="app-dialog" aria-labelledby="dialog-cache-title">
         <h2 id="dialog-cache-title">Anwendungs-Cache leeren</h2>
-        <p class="text-muted">
-            Leert PSR-6-Cache-Pools und kompilierte Twig-Templates, ohne laufende Anfragen zu unterbrechen.
+        <p class="setting-effect">
+            <strong>Auswirkung:</strong> Leert PSR-6-Cache-Pools und kompilierte Twig-Templates sofort, ohne laufende Anfragen zu unterbrechen.
         </p>
         <form method="post" action="{{ path('app_admin_system_cache_clear') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('admin_system_cache_clear') }}">
@@ -413,8 +459,8 @@
     {# Dialog 3: Rotate encryption key #}
     <dialog id="dialog-step-up-rotate" class="app-dialog" aria-labelledby="dialog-rotate-title">
         <h2 id="dialog-rotate-title">Verschluesselungsschluessel rotieren</h2>
-        <p class="text-muted">
-            Alle gespeicherten Secrets und sensiblen Datenbankfelder werden zuerst vollstaendig validiert und erst anschliessend transaktional neu verschluesselt.
+        <p class="setting-effect">
+            <strong>Auswirkung:</strong> Validiert zuerst alle gespeicherten Secrets und sensiblen Datenbankfelder vollstaendig und verschluesselt sie erst danach transaktional neu.
         </p>
         <form method="post" action="{{ path('app_admin_system_encryption_key_rotate') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('admin_system_encryption_key_rotate') }}">
@@ -453,9 +499,8 @@
     {# Dialog 3b: Encrypt remaining legacy plaintext database fields #}
     <dialog id="dialog-step-up-encrypt-legacy" class="app-dialog" aria-labelledby="dialog-encrypt-legacy-title">
         <h2 id="dialog-encrypt-legacy-title">Klartext-Altdaten jetzt nachverschluesseln</h2>
-        <p class="text-muted">
-            Verschluesselt alle noch im Klartext gespeicherten sensiblen Datenbankfelder (vor Meilenstein 14F) atomar
-            mit dem aktiven <code>APP_ENCRYPTION_KEY</code> in das AES-256-GCM-Format (<code>v2:</code>).
+        <p class="setting-effect">
+            <strong>Auswirkung:</strong> Verschluesselt alle noch im Klartext gespeicherten sensiblen Datenbankfelder (vor Meilenstein 14F) atomar mit dem aktiven <code>APP_ENCRYPTION_KEY</code> in das AES-256-GCM-Format (<code>v2:</code>).
         </p>
         <form method="post" action="{{ path('app_admin_system_encrypt_legacy_fields') }}" class="form-stack">
             <input type="hidden" name="_token" value="{{ csrf_token('admin_system_encrypt_legacy_fields') }}">
