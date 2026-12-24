@@ -86,3 +86,24 @@
   - Neuer CI-Job `security-audit` (`composer audit`, `npm audit --audit-level=high`, Gitleaks `v8.24.2` mit SHA-256-Pruefung).
 - **Doku-Sync & Roadmap-Anker:**
   - `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md`, `docs/todo/phasen/phase-17.md` sowie neu `docs/todo/phasen/phase-18.md` (Welle 2A, 2B & 3 nach Phase 17E).
+
+### Phase 17C-1: Gefuehrter Mitarbeiter-Wizard, Edit-Tabs & harmonisierte Einstellungen (Teil 1 von 17C)
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (Code + Wizard + Tests + Doku-Sync; Phase 17C bleibt offen bis Teil 17C-2 abgeschlossen ist)
+- **Gefuehrter 4-Schritte-Onboarding-Wizard & Edit-Tabs (`templates/staff/form.html.twig`, `assets/ui/staff-wizard.ts`, `assets/staff/staff-form.ts`, `assets/app.ts`):**
+  - Neuanlage (`/facilities/{id}/staff/new`): Single-`<form>` progressive Enhancement mit `Gefuehrter Modus` (4 Schritte: `Wer ist die Person?`, `Wie arbeitet die Person?`, `Qualifikation & Schutz`, `Urlaub, Salden & Pruefung`), 6 Klartext-Entscheidungsfragen (`even-hours`, `flextime`, `remote-work`, `non-facility`, `kita-roles`, `start-balances`), 1-Klick-Umschaltung auf `Alle Felder (Expertenansicht)`, bidirektionaler Synchronisation (ohne Deaktivieren von `[data-wizard-balances-panel]`, damit `0.0`/`0`-Defaults immer im POST landen), reiner `createElement`/`DocumentFragment`/`textContent`-Live-Zusammenfassung (`0` `innerHTML`), Schritt-Validierung (`checkValidity()` + `openEnclosingDetails()`), `invalid`-Submit-Sprung sowie serverseitiger Keyword-Fehlernavigation (`detectErrorTarget()`).
+  - Bearbeiten (`/facilities/{id}/staff/{staffId}/edit`): 4 WAI-ARIA-Reiter (`Stammdaten & Arbeitsschutz`, `Vertrag & Arbeitsmodell`, `Qualifikationen & Funktionen` mit Zaehler-Badge, `Urlaub, Salden & Phasen`) inkl. gemeinsamer `.settings-save-bar` und automatischem Reiter-Wechsel bei Validierungsfehlern.
+  - `assets/staff/staff-form.ts`: Progressive Freischaltung fuer `#staff-nf-enabled` / `[data-non-facility-fields]` via `setSectionDisabled()`.
+- **Harmonisierte `"Auswirkung:"`-Erklaerungen, `(i)`-Kita-Beispiele & einklappbare Expertenbereiche:**
+  - `templates/identity/security.html.twig` (`/account/security`): Durchgaengige `"Auswirkung:"`-Texte, laienverstaendliche `(i)`-Tipps auf allen 4 Reitern (inkl. 4 E-Mail-Optionen) und 3 `details.settings-advanced`-Sektionen (TOTP-App-Optionen, Gefahrenbereich TOTP deaktivieren, Vorwarnzeit).
+  - `templates/automation/index.html.twig` (`/facilities/{id}/automation`): Durchgaengige `"Auswirkung:"`-Texte, `(i)`-Kita-Beispiele in allen 5 Reitern und 4 `details.settings-advanced`-Sektionen (Schichttyp-Sortierung, Ereignis-Kurzcode/Sortierung, Monatsgrenzen/Schichttyp-Codes, Feinsteuerung pro Schichttyp).
+  - `templates/facility/settings.html.twig` (`/facilities/{id}/settings`): Ergaenzte `(i)`-Praxisbeispiele und `"Auswirkung:"`-Hinweise sowie 2 `details.settings-advanced`-Sektionen (Leitungs-Alarm-Schwellenwerte, Kiosk-Idle-Timeout-Override).
+- **Wiederverwendbares Variante-A-CSS (`assets/styles/app.css`):**
+  - `.settings-advanced` / `.settings-advanced-body` sowie `.wizard-*`-Komponenten (`0` Hex-Farben, `0` `!important`, `>= 44px` Touch-Ziele, responsive Breakpoints `767px` / `639px`).
+- **Tests:**
+  - Neu: `tests/Functional/StaffManagement/StaffWizardAndSettingsUxTest.php` (4-Schritte-Wizard + POST-Persistenz, 4-Tab-Edit + POST-Persistenz, eindeutige `(i)`-IDs und `"Auswirkung:"`-Texte auf `/account/security`, `/facilities/{id}/automation` und `/facilities/{id}/settings`).
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `02-admin-traeger-und-einrichtungen.md`, `03-stammdaten-und-arbeitszeitmodelle.md`, `04-dienstplanung-und-automatisierung.md`
+  - `docs/entwickler/04-frontend-styling-und-csp.md`
+  - `docs/todo/phasen/phase-17.md`

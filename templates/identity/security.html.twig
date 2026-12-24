@@ -148,7 +148,14 @@
                 <section class="card">
                     <div class="card-header">
                         <div>
-                            <h2>Authenticator-App (TOTP)</h2>
+                            <h2 class="label-with-tip">
+                                <span>Authenticator-App (TOTP)</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'security-totp-tip',
+                                    label: 'Authenticator-App (TOTP)',
+                                    text: 'Wie beim Online-Banking: Eine App auf dem Smartphone (z. B. FreeOTP, Aegis, Microsoft oder Google Authenticator) erzeugt alle 30 Sekunden einen Einmalcode. Schuetzt Ihr Konto selbst dann, wenn jemand Ihr Passwort erraet.',
+                                }, false) }}
+                            </h2>
                             <p class="text-muted">Zeitbasierte Einmalcodes nach RFC 6238 ueber eine gaengige Authenticator-App.</p>
                         </div>
                         <span class="badge {{ totpEnabled ? 'badge-success-soft' : 'badge-muted' }}">
@@ -165,52 +172,57 @@
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_start') }}">
 
                             {% if systemSecuritySettings.allowUserTotpOverride %}
-                                <div class="settings-list">
-                                    <div class="setting-row">
-                                        <div class="setting-row-meta">
-                                            <div class="setting-row-title">
-                                                <label for="totp-setup-algorithm">Algorithmus</label>
+                                <details class="settings-advanced">
+                                    <summary>Erweiterte App-Einstellungen (Standardwerte passen fuer fast alle Apps)</summary>
+                                    <div class="settings-advanced-body">
+                                        <div class="settings-list">
+                                            <div class="setting-row">
+                                                <div class="setting-row-meta">
+                                                    <div class="setting-row-title">
+                                                        <label for="totp-setup-algorithm">Algorithmus</label>
+                                                    </div>
+                                                    <p class="setting-effect">
+                                                        <strong>Auswirkung:</strong> Aeltere Apps nutzen meist SHA-1; moderne Apps (Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzen auch SHA-256 und SHA-512.
+                                                    </p>
+                                                </div>
+                                                <div class="setting-row-control">
+                                                    <select id="totp-setup-algorithm" name="totp_algorithm">
+                                                        {% for algorithm in totpAlgorithms %}
+                                                            <option
+                                                                value="{{ algorithm.value }}"
+                                                                {% if systemSecuritySettings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
+                                                            >
+                                                                {{ algorithm.displayLabel }}
+                                                            </option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
                                             </div>
-                                            <p class="setting-effect">
-                                                <strong>Auswirkung:</strong> Aeltere Apps nutzen meist SHA-1; moderne Apps (Aegis, 2FAS, Bitwarden, KeePassXC, Proton Pass) unterstuetzen auch SHA-256 und SHA-512.
-                                            </p>
-                                        </div>
-                                        <div class="setting-row-control">
-                                            <select id="totp-setup-algorithm" name="totp_algorithm">
-                                                {% for algorithm in totpAlgorithms %}
-                                                    <option
-                                                        value="{{ algorithm.value }}"
-                                                        {% if systemSecuritySettings.defaultTotpAlgorithm == algorithm %}selected{% endif %}
-                                                    >
-                                                        {{ algorithm.displayLabel }}
-                                                    </option>
-                                                {% endfor %}
-                                            </select>
+                                            <div class="setting-row">
+                                                <div class="setting-row-meta">
+                                                    <div class="setting-row-title">
+                                                        <label for="totp-setup-digits">Codelänge</label>
+                                                    </div>
+                                                    <p class="setting-effect">
+                                                        <strong>Auswirkung:</strong> Intervall gemaess Systemrichtlinie: <strong>{{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</strong>.
+                                                    </p>
+                                                </div>
+                                                <div class="setting-row-control">
+                                                    <select id="totp-setup-digits" name="totp_digits">
+                                                        {% for digits in allowedTotpDigits %}
+                                                            <option
+                                                                value="{{ digits }}"
+                                                                {% if systemSecuritySettings.defaultTotpDigits == digits %}selected{% endif %}
+                                                            >
+                                                                {{ digits }} Stellen
+                                                            </option>
+                                                        {% endfor %}
+                                                    </select>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
-                                    <div class="setting-row">
-                                        <div class="setting-row-meta">
-                                            <div class="setting-row-title">
-                                                <label for="totp-setup-digits">Codelänge</label>
-                                            </div>
-                                            <p class="setting-effect">
-                                                <strong>Auswirkung:</strong> Intervall gemaess Systemrichtlinie: <strong>{{ systemSecuritySettings.defaultTotpPeriod }} Sekunden</strong>.
-                                            </p>
-                                        </div>
-                                        <div class="setting-row-control">
-                                            <select id="totp-setup-digits" name="totp_digits">
-                                                {% for digits in allowedTotpDigits %}
-                                                    <option
-                                                        value="{{ digits }}"
-                                                        {% if systemSecuritySettings.defaultTotpDigits == digits %}selected{% endif %}
-                                                    >
-                                                        {{ digits }} Stellen
-                                                    </option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                    </div>
-                                </div>
+                                </details>
                             {% else %}
                                 <div class="mfa-params-box" data-totp-policy-summary>
                                     <ul class="mfa-params-list">
@@ -295,7 +307,14 @@
                         </div>
 
                         <div class="mfa-subaction">
-                            <h3>Wiederherstellungscodes neu erzeugen</h3>
+                            <h3 class="label-with-tip">
+                                <span>Wiederherstellungscodes neu erzeugen</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'security-recovery-codes-tip',
+                                    label: 'Wiederherstellungscodes',
+                                    text: 'Ihr Notfall-Schluessel, falls das Smartphone verloren geht oder der Akku leer ist. Jeder Code funktioniert genau einmal - am besten ausgedruckt sicher zu Hause abheften.',
+                                }, false) }}
+                            </h3>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Alle bisherigen Wiederherstellungscodes werden sofort ungueltig und durch 8 neue Einmal-Codes ersetzt.
                             </p>
@@ -311,41 +330,53 @@
                             </form>
                         </div>
 
-                        <div class="mfa-subaction">
-                            <h3>Authenticator-App deaktivieren</h3>
-                            {% if not canDisableTotp %}
-                                <p class="text-muted">
-                                    Fuer Ihre Rolle muss mindestens eine MFA-Methode aktiv bleiben. Registrieren Sie zuerst mindestens einen Passkey,
-                                    bevor Sie die Authenticator-App deaktivieren koennen.
+                        <details class="settings-advanced mfa-subaction">
+                            <summary>Gefahrenbereich: Authenticator-App deaktivieren</summary>
+                            <div class="settings-advanced-body">
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Entfernt die Authenticator-App als zweiten Anmeldefaktor und loescht Ihre bisherigen Wiederherstellungscodes.
                                 </p>
-                            {% endif %}
-                            <form method="post" action="{{ path('identity_security_totp_disable') }}" class="form-stack">
-                                <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_disable') }}">
-                                <div class="form-field">
-                                    <label for="disable-totp-password">Aktuelles Passwort zur Bestaetigung</label>
-                                    <input
-                                        id="disable-totp-password"
-                                        name="current_password"
-                                        type="password"
-                                        autocomplete="current-password"
-                                        required
-                                        {% if not canDisableTotp %}disabled{% endif %}
-                                    >
-                                </div>
-                                <div class="form-actions">
-                                    <button type="submit" class="btn btn-danger" {% if not canDisableTotp %}disabled{% endif %}>
-                                        Authenticator-App deaktivieren
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
+                                {% if not canDisableTotp %}
+                                    <p class="text-muted">
+                                        Fuer Ihre Rolle muss mindestens eine MFA-Methode aktiv bleiben. Registrieren Sie zuerst mindestens einen Passkey,
+                                        bevor Sie die Authenticator-App deaktivieren koennen.
+                                    </p>
+                                {% endif %}
+                                <form method="post" action="{{ path('identity_security_totp_disable') }}" class="form-stack">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('identity_security_totp_disable') }}">
+                                    <div class="form-field">
+                                        <label for="disable-totp-password">Aktuelles Passwort zur Bestaetigung</label>
+                                        <input
+                                            id="disable-totp-password"
+                                            name="current_password"
+                                            type="password"
+                                            autocomplete="current-password"
+                                            required
+                                            {% if not canDisableTotp %}disabled{% endif %}
+                                        >
+                                    </div>
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-danger" {% if not canDisableTotp %}disabled{% endif %}>
+                                            Authenticator-App deaktivieren
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </details>
                     {% endif %}
                 </section>
 
                 <section class="card" data-passkey-section>
                     <div class="card-header">
                         <div>
-                            <h2>WebAuthn Passkeys</h2>
+                            <h2 class="label-with-tip">
+                                <span>WebAuthn Passkeys</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'security-passkeys-tip',
+                                    label: 'WebAuthn Passkeys',
+                                    text: 'Mit Fingerabdruck, Gesichtserkennung oder Geraete-PIN anmelden - schneller und sicherer als ein Passwort. Praxis-Beispiel: Windows Hello am Kita-Buero-PC oder Face ID am Dienst-iPhone.',
+                                }, false) }}
+                            </h2>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Passkeys (z. B. Windows Hello, Touch ID, Face ID oder FIDO2-Sicherheitsschluessel) ermoeglichen eine passwortlose Anmeldung sowie die Bestaetigung als zweiter Faktor.
                             </p>
@@ -356,7 +387,14 @@
                         <div class="setting-row">
                             <div class="setting-row-meta">
                                 <div class="setting-row-title">
-                                    <label for="passkey-label">Bezeichnung fuer den neuen Passkey</label>
+                                    <label for="passkey-label" class="label-with-tip">
+                                        <span>Bezeichnung fuer den neuen Passkey</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'security-passkey-label-tip',
+                                            label: 'Bezeichnung fuer den Passkey',
+                                            text: 'Vergeben Sie einen eindeutigen Namen (z. B. "Leitungs-Laptop" oder "Dienst-Handy"), damit Sie verlorene Geraete spaeter gezielt entfernen koennen.',
+                                        }, false) }}
+                                    </label>
                                 </div>
                                 <p class="setting-effect">
                                     <strong>Auswirkung:</strong> Hilft Ihnen spaeter, registrierte Geraete und Sicherheitsschluessel eindeutig zuzuordnen.
@@ -460,7 +498,14 @@
                     <section class="card" id="session-idle-timeout-settings">
                         <div class="card-header">
                             <div>
-                                <h2>Automatische Abmeldung bei Inaktivitaet</h2>
+                                <h2 class="label-with-tip">
+                                    <span>Automatische Abmeldung bei Inaktivitaet</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'security-idle-timeout-tip',
+                                        label: 'Automatische Abmeldung bei Inaktivitaet',
+                                        text: 'Kita-Beispiel: Wenn Sie im Buero kurz zu einem Elterngespraech gehen und den PC offen lassen, meldet sich das System nach dieser Zeit automatisch ab, damit niemand fremde Daten sieht.',
+                                    }, false) }}
+                                </h2>
                                 <p class="text-muted">
                                     Persoenliche Zeitspanne bis zur automatischen Abmeldung bei Inaktivitaet sowie Vorwarnzeit fuer den Hinweisedialog.
                                 </p>
@@ -498,32 +543,39 @@
                                         >
                                     </div>
                                 </div>
+                            </div>
 
-                                <div class="setting-row">
-                                    <div class="setting-row-meta">
-                                        <div class="setting-row-title">
-                                            <label for="account-idle-warning-seconds">Vorwarnzeit vor Abmeldung (Sekunden, optional)</label>
-                                            {% if user.idleWarningSeconds is null %}
-                                                <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)</span>
-                                            {% endif %}
+                            <details class="settings-advanced" {% if user.idleWarningSeconds is not null %}open{% endif %}>
+                                <summary>Erweiterte Einstellung: Vorwarnzeit vor Abmeldung anpassen</summary>
+                                <div class="settings-advanced-body">
+                                    <div class="settings-list">
+                                        <div class="setting-row">
+                                            <div class="setting-row-meta">
+                                                <div class="setting-row-title">
+                                                    <label for="account-idle-warning-seconds">Vorwarnzeit vor Abmeldung (Sekunden, optional)</label>
+                                                    {% if user.idleWarningSeconds is null %}
+                                                        <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)</span>
+                                                    {% endif %}
+                                                </div>
+                                                <p class="setting-effect">
+                                                    <strong>Auswirkung:</strong> Erlaubter Bereich: <strong>{{ idleWarningMinSeconds }} bis {{ idleWarningMaxSeconds }} Sekunden</strong> (Standard: {{ idleTimeoutSettings.warningDefaultSeconds }} Sekunden). Die Vorwarnzeit wird zur Laufzeit automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens {{ idleWarningMinSeconds }} Sekunden) begrenzt, damit der Warndialog nicht sofort erscheint.
+                                                </p>
+                                            </div>
+                                            <div class="setting-row-control">
+                                                <input
+                                                    id="account-idle-warning-seconds"
+                                                    name="idle_warning_seconds"
+                                                    type="number"
+                                                    min="{{ idleWarningMinSeconds }}"
+                                                    max="{{ idleWarningMaxSeconds }}"
+                                                    placeholder="Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)"
+                                                    value="{{ user.idleWarningSeconds ?? '' }}"
+                                                >
+                                            </div>
                                         </div>
-                                        <p class="setting-effect">
-                                            <strong>Auswirkung:</strong> Erlaubter Bereich: <strong>{{ idleWarningMinSeconds }} bis {{ idleWarningMaxSeconds }} Sekunden</strong> (Standard: {{ idleTimeoutSettings.warningDefaultSeconds }} Sekunden). Die Vorwarnzeit wird zur Laufzeit automatisch auf hoechstens die Haelfte des aktiven Timeouts (mindestens {{ idleWarningMinSeconds }} Sekunden) begrenzt, damit der Warndialog nicht sofort erscheint.
-                                        </p>
-                                    </div>
-                                    <div class="setting-row-control">
-                                        <input
-                                            id="account-idle-warning-seconds"
-                                            name="idle_warning_seconds"
-                                            type="number"
-                                            min="{{ idleWarningMinSeconds }}"
-                                            max="{{ idleWarningMaxSeconds }}"
-                                            placeholder="Systemstandard ({{ idleTimeoutSettings.warningDefaultSeconds }} s)"
-                                            value="{{ user.idleWarningSeconds ?? '' }}"
-                                        >
                                     </div>
                                 </div>
-                            </div>
+                            </details>
 
                             <div class="form-actions">
                                 <button type="submit" class="btn btn-primary">Abmeldezeit speichern</button>
@@ -576,7 +628,14 @@
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
                                         <div class="setting-row-title">
-                                            <label for="change-pw-new">Neues Passwort (mindestens {{ minPasswordLength }} Zeichen)</label>
+                                            <label for="change-pw-new" class="label-with-tip">
+                                                <span>Neues Passwort (mindestens {{ minPasswordLength }} Zeichen)</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'security-password-tip',
+                                                    label: 'Tipps fuer ein sicheres Passwort',
+                                                    text: 'Praxis-Tipp: Vier zufaellige Woerter mit Sonderzeichen (z. B. "Sonne-Kaffee-Schaukel-2026!") sind viel leichter zu merken und sicherer als kurze Zeichenfolgen.',
+                                                }, false) }}
+                                            </label>
                                         </div>
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Verwenden Sie ein eigenes, nur fuer diese Anwendung genutztes Passwort.
@@ -655,7 +714,14 @@
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
                                         <div class="setting-row-title">
-                                            <label for="change-email-new">Neue E-Mail-Adresse</label>
+                                            <label for="change-email-new" class="label-with-tip">
+                                                <span>Neue E-Mail-Adresse</span>
+                                                {{ include('_partials/_info_tip.html.twig', {
+                                                    id: 'security-email-tip',
+                                                    label: 'Neue E-Mail-Adresse',
+                                                    text: 'Aendert Ihren Anmeldenamen und das Ziel fuer Passwort-Reset-Links sowie E-Mail-Benachrichtigungen. Bei fiktiven Traeger-Adressen ohne Postfach bleiben alle Hinweise in der App-Glocke.',
+                                                }, false) }}
+                                            </label>
                                         </div>
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Wird ab sofort fuer Login, Passwort-Reset und E-Mail-Hinweise verwendet.
@@ -707,7 +773,14 @@
                     <section class="card">
                         <div class="card-header">
                             <div>
-                                <h2>Kiosk-PIN &amp; Gemerkte Geraete</h2>
+                                <h2 class="label-with-tip">
+                                    <span>Kiosk-PIN &amp; Gemerkte Geraete</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'security-kiosk-pin-tip',
+                                        label: 'Kiosk-PIN',
+                                        text: 'Kita-Beispiel: Eine kurze 4-8-stellige Zahl nur fuer das gemeinsame Stempel-Tablet im Flur. Damit koennen Sie schnell stempeln - niemand sieht mit dieser PIN Ihren Urlaub oder Ihr Stundenkonto.',
+                                    }, false) }}
+                                </h2>
                                 <p class="setting-effect">
                                     <strong>Auswirkung:</strong> Mit einer optionalen Kiosk-PIN melden Sie sich auf freigeschalteten Einrichtungs-Geraeten ausschliesslich fuer die Stempeluhr an (kein Zugriff auf Dienstplaene oder Einstellungen).
                                 </p>
@@ -798,7 +871,14 @@
                     <section class="card">
                         <div class="card-header">
                             <div>
-                                <h2>Startseite nach dem Login</h2>
+                                <h2 class="label-with-tip">
+                                    <span>Startseite nach dem Login</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'security-start-page-tip',
+                                        label: 'Startseite nach dem Login',
+                                        text: 'Kita-Beispiel: Leitungen waehlen oft "Dashboard" fuer den Tagesueberblick; Team-Mitarbeitende waehlen haeufig direkt "Meine Stempeluhr" oder "Mein Dienstplan".',
+                                    }, false) }}
+                                </h2>
                                 <p class="setting-effect">
                                     <strong>Auswirkung:</strong> Legt fest, welche Seite unmittelbar nach Ihrer Anmeldung (oder beim Aufruf von <code>/</code>) geoeffnet wird. Falls eine gewaehlte Seite spaeter durch Rollen- oder Rechteaenderungen nicht mehr zulaessig ist, greift automatisch wieder Ihr Rollen-Standard (<strong>{{ defaultStartPage.label }}</strong>).
                                 </p>
@@ -850,7 +930,14 @@
                         <section class="card" aria-labelledby="security-work-location-title">
                             <div class="card-header">
                                 <div>
-                                    <h2 id="security-work-location-title">Arbeitsort-Voreinstellung (Stempeluhr &amp; Kiosk)</h2>
+                                    <h2 id="security-work-location-title" class="label-with-tip">
+                                        <span>Arbeitsort-Voreinstellung (Stempeluhr &amp; Kiosk)</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'security-work-location-tip',
+                                            label: 'Arbeitsort-Voreinstellung',
+                                            text: 'Kita-Beispiel: Wenn Sie haeufig im Homeoffice arbeiten (z. B. fuer Konzeptarbeit oder Verwaltung), waehlen Sie hier Homeoffice vor. Am gemeinsamen Kiosk im Flur startet die Stempeluhr aus Sicherheit trotzdem immer auf "Vor Ort".',
+                                        }, false) }}
+                                    </h2>
                                     {% if remoteWorkAllowed %}
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Bestimmt Ihren vorausgewaehlten Arbeitsort beim Einchecken an der persoenlichen Stempeluhr. Sie koennen vor jedem einzelnen Arbeitsblock frei zwischen "Vor Ort" und "Homeoffice / Telearbeit" wechseln.
@@ -982,8 +1069,13 @@
                             <div class="settings-list">
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
-                                        <div class="setting-row-title">
+                                        <div class="setting-row-title label-with-tip">
                                             <span>Allgemeine Benachrichtigungen per E-Mail</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'security-mail-general-tip',
+                                                label: 'Allgemeine Benachrichtigungen per E-Mail',
+                                                text: 'Beispiel: Eine Kollegin schlaegt einen Schichttausch fuer kommenden Donnerstag vor oder eine vergessene Stempelung wartet auf Bestaetigung.',
+                                            }, false) }}
                                         </div>
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Sendet zusaetzliche E-Mails bei Tauschanfragen, Zeitanpassungen und offenen Zeitkorrekturen.
@@ -1004,8 +1096,13 @@
 
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
-                                        <div class="setting-row-title">
+                                        <div class="setting-row-title label-with-tip">
                                             <span>Entscheidungen zu Antraegen</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'security-mail-decisions-tip',
+                                                label: 'Entscheidungen zu Antraegen',
+                                                text: 'Beispiel: Sobald die Einrichtungsleitung Ihren Urlaubsantrag oder eine Zeitkorrektur genehmigt, erhalten Sie direkt eine kurze Bestaetigung per E-Mail.',
+                                            }, false) }}
                                         </div>
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Informiert Sie per E-Mail, sobald Urlaubs-, Tausch-, Zeitanpassungs- oder Korrekturantraege genehmigt oder abgelehnt wurden.
@@ -1026,8 +1123,13 @@
 
                                 <div class="setting-row">
                                     <div class="setting-row-meta">
-                                        <div class="setting-row-title">
+                                        <div class="setting-row-title label-with-tip">
                                             <span>Aenderungen am eigenen Dienstplan</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'security-mail-schedule-change-tip',
+                                                label: 'Aenderungen am eigenen Dienstplan',
+                                                text: 'Beispiel: Ihr bereits freigegebener Spaetdienst am Freitag wird kurzfristig wegen Krankheitsvertretung verschoben - Sie werden sofort informiert.',
+                                            }, false) }}
                                         </div>
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Benachrichtigt Sie per E-Mail, wenn eine bereits freigegebene Schicht in Ihrem eigenen Plan geaendert wird.

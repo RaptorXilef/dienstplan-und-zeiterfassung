@@ -32,6 +32,7 @@ import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
 import { initAppShell } from './ui/app-shell.ts';
 import { initInfoPopovers } from './ui/info-popover.ts';
 import { initSectionTabs } from './ui/section-tabs.ts';
+import { initStaffWizard } from './ui/staff-wizard.ts';
 import { initFacilityExportForm } from './workspace/facility-export.ts';
 
 function initDialogs(): void {
@@ -124,6 +125,7 @@ function initWorkspace(): void {
   const staffFormRoot = document.querySelector<HTMLElement>('[data-staff-form]');
   if (staffFormRoot) {
     initStaffForm(staffFormRoot);
+    initStaffWizard();
   }
 
   const myEventsForm = document.querySelector<HTMLFormElement>('[data-my-events-form]');

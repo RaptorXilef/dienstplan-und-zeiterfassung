@@ -47,9 +47,44 @@ Unter `/facilities/{id}/staff` siehst du alle Mitarbeitenden des aktuellen Planu
 
 Fuer jeden Mitarbeitenden pflegst du:
 
-- **Anzeigename** (erscheint im Dienstplan und auf Berichten) und optionale **Personalnummer** (auch nutzbar fuer fiktive Traeger-Login-Adressen).
-- **Stammbereich / Etage** (fuer Gruppierung, Besetzungsregeln und Bereichsplan).
-- **Startwerte fuer das Planungsjahr:** Ueberstunden-Startsaldo (in Stunden/Minuten, positiv oder negativ), Jahresurlaubsanspruch (Tage) inkl. Resturlaub aus dem Vorjahr, AZV-Tage und Regenerationstage (RT). Diese Werte werden beim [Jahreswechsel](06-berichte-zeiterfassung-und-jahreswechsel.md) automatisch fuer das Folgejahr uebernommen.
+- **Anzeigename** (erscheint im Dienstplan und auf Berichten), optionaler **oeffentlicher Anzeigename / Plan-Kuerzel** (z. B. `"Anna M."` oder `"AM"` fuer den Datenschutz im Team-Dienstplan) und optionale **Personalnummer** (auch nutzbar fuer fiktive Traeger-Login-Adressen).
+- **Stammbereich / Etage** (fuer Gruppierung, Besetzungsregeln und Bereichsplan) sowie optionale zusaetzliche Einsatzbereiche (Springer).
+- **Startwerte fuer das Planungsjahr:** Ueberstunden-Startsaldo (in Minuten, positiv oder negativ), Jahresurlaubsanspruch (Tage) inkl. Resturlaub aus dem Vorjahr, AZV-Tage und Regenerationstage (RT). Diese Werte werden beim [Jahreswechsel](06-berichte-zeiterfassung-und-jahreswechsel.md) automatisch fuer das Folgejahr uebernommen.
+
+### Gefuehrter Modus (4-Schritte-Onboarding-Wizard) beim Anlegen (`/facilities/{id}/staff/new`)
+
+Beim Anlegen eines neuen Mitarbeitenden startet das Formular standardmaessig im **Gefuehrten Modus** (`Gefuehrter Modus`). Kurze Ja/Nein-Fragen in Klartext blenden ausschliesslich die jeweils benoetigten Detailfelder ein; saemtliche Felder bleiben dabei in einem einzigen Formular gebuendelt, sodass zu jedem Zeitpunkt verlustfrei umgeschaltet werden kann.
+
+- **1-Klick-Umschaltung auf Expertenansicht:** Ueber den Umschalter oben rechts (`Gefuehrter Modus` | `Alle Felder (Expertenansicht)`) wechselst du jederzeit ohne Datenverlust zwischen der schrittweisen Fuehrung und der gewohnten Vollansicht aller Formularfelder. Beim Zurueckwechseln uebernimmt der gefuehrte Modus automatisch deine eingestellten Werte (z. B. Gleitzeit-Modus, Homeoffice, Nicht-Einrichtungstage, angelegte Vertragsphasen oder Kita-Zusatzfunktionen).
+- **Schritt 1 - Wer ist die Person?**
+  - Erfasst die Pflicht- und Kerndaten: **Name**, **Oeffentlicher Anzeigename / Plan-Kuerzel** (mit `(i)`-Datenschutzbeispiel fuer die Kita), **Hauptbereich / Etage** und **Eintrittsdatum (optional)**.
+  - Optionale Felder (**Personalnummer**, **Springer-Bereiche**, **Austrittsdatum**, **Aktiv-Status**) liegen platzsparend im ausklappbaren Bereich **"Weitere Stammdaten (optional: Personalnummer, Springer-Bereiche, Austritt, Aktiv-Status)"** (oeffnet sich automatisch, sobald eines dieser Felder befuellt ist).
+- **Schritt 2 - Wie arbeitet die Person?**
+  - Pflichtangaben **Wochenarbeitstage (1 bis 5)** und **Wochenstunden (1 bis 60)** sowie vier klartextliche Entscheidungsfragen (mit `(i)`-Kita-Praxisbeispielen und `"Auswirkung:"`-Hinweis):
+    1. **Gleichmaessige Tagesstunden vs. Vertragsphasen** (`"Arbeitet die Person an allen Arbeitstagen gleich viele Stunden?"`): `"Ja, gleichmaessig (Standard)"` oder `"Nein, individuelle Tage oder Phasen"` (blendet zeitlich befristete Vertragsphasen und ungleichmaessige Tagesstunden ein).
+    2. **Arbeitszeitmodell / Gleitzeit** (`"Wie ist das Arbeitszeitmodell?"`): `"Feste Gruppendienste"`, `"Reine Gleitzeit"` oder `"Gemischt (Teil-Gleitzeit)"` (blendet bei Hybrid die 1-5 kombinierbaren Gleitzeit-Bausteine ein).
+    3. **Homeoffice** (`"Darf die Person im Homeoffice arbeiten bzw. stempeln?"`): `"Nein, nur vor Ort"` oder `"Ja, Homeoffice erlaubt"`.
+    4. **Nicht-Einrichtungstage** (`"Gibt es feste oder wechselnde Nicht-Einrichtungstage (z. B. Frei-Tag oder IT-Tag bei weniger als 5 Tagen/Woche)?"`): `"Nein (Standard)"` oder `"Ja, Regel festlegen"` (blendet Modus, Tagesart, Bezeichnung, Tage/Woche, Stunden und Wochentage ein).
+- **Schritt 3 - Qualifikation, Funktionen & Arbeitsschutz**
+  - Mehrfach-Zuordnung von **Qualifikationen & Fachrichtungen** (mit `(i)`-Kita-Beispiel), **Fachkraft-Status** (`(i)`), **Schluesselberechtigung**, vertrauliches **Geburtsdatum** fuer den automatischen JArbSchG-/ArbZG-Wechsel (`(i)`, nur fuer Leitung/Admin sichtbar) und **Jugendschutz-Fallback (`< 18 Jahre`)**.
+  - Entscheidungsfrage **"Hat die Person Kita-Zusatzfunktionen (z. B. Ersthelfer, Brandschutzhelfer)?"** (`"Nein, aktuell keine"` | `"Ja, Funktionen zuordnen"`): Blendet bei `"Ja"` die Mehrfachauswahl samt optionalem Ablauf-/Auffrischungsdatum ein.
+- **Schritt 4 - Urlaub, Salden & Pruefung**
+  - Integrierter **anteiliger Urlaubsrechner** (uebernimmt das Eintrittsdatum aus Schritt 1 automatisch), **Jahresurlaub (Tage)** und optional vertraulicher **Zusatzurlaub (Tage)** (nur Leitung/Admin).
+  - Entscheidungsfrage **"Bringt die Person Startsalden oder Sonderkonten (Resturlaub, Ueberstunden, AZV/RT) mit?"** (`"Nein, alles startet bei 0 (Standard)"` | `"Ja, Startwerte eintragen"`): Bei `"Nein"` bleiben die Standardwerte (`0.0` / `0`) erhalten und werden immer sauber mitgespeichert; bei `"Ja"` erscheinen **Resturlaub Vorjahr**, **Ueberstunden-Uebertrag (Minuten)** sowie die aktivierten Sonderkonten **AZV-Tage** und **Regenerationstage (RT)** (inkl. Bestandsschutz-Hinweis bei deaktiviertem Konto mit Altbestand).
+  - Fuer Leitung/Admin steht zusaetzlich der einklappbare Bereich **"Befristung, Probezeit & ruhende Phasen (vertraulich, optional)"** bereit (oeffnet sich automatisch bei vorhandenen Werten).
+  - **Live-Zusammenfassung vor dem Speichern:** Fasst acht Eckdaten live zusammen (**Name & Kuerzel**, **Hauptbereich & Eintritt**, **Vertrag**, **Arbeitszeitmodell**, **Nicht-Einrichtungstage**, **Qualifikation & Fachkraft**, **Kita-Zusatzfunktionen**, **Urlaub & Startsalden**), sodass du alle Angaben vor dem Klick auf **"Mitarbeiter speichern"** pruefen oder per Klick auf den jeweiligen Schritt direkt korrigieren kannst.
+- **Automatische Fehler-Navigation:** Bei fehlenden Pflichtangaben springt der Wizard mit inline eingeblendetem Fehlerhinweis direkt zum betroffenen Schritt und klappt umschliessende Expertenbereiche automatisch auf. Das gilt ebenso nach einer serverseitigen Validierungsmeldung.
+
+### Harmonisiertes Reiter-Layout beim Bearbeiten (`/facilities/{id}/staff/{staffId}/edit`)
+
+Beim Bearbeiten bestehender Mitarbeitender sind alle Angaben in **vier uebersichtliche In-Page-Reiter (Sub-Tabs)** mit gemeinsamen `"Auswirkung:"`-Beschreibungen, laienverstaendlichen **`(i)`-Kita-Beispielen** und einer gemeinsamen Speicherleiste (`"Speichert alle Aenderungen ueber alle vier Mitarbeiter-Reiter gemeinsam."`) gegliedert:
+
+1. **`Stammdaten & Arbeitsschutz`:** Name, oeffentlicher Anzeigename / Plan-Kuerzel (`(i)`), Hauptbereich / Etage, Aktiv-Status, vertrauliches Geburtsdatum (`(i)`, ArbZG/JArbSchG) und Jugendschutz-Fallback; einklappbar darunter **"Weitere Stammdaten, Springer-Bereiche & Fristen (optional)"** (Personalnummer, Springer-Bereiche, Befristung, Probezeit).
+2. **`Vertrag & Arbeitsmodell`:** Basis-Vertrag (Wochenarbeitstage, Wochenstunden), **3-Stufen-Gleitzeitmodell** (`(i)`) inkl. Hybrid-Bausteinen, **Homeoffice / Telearbeit erlaubt** sowie **Flexible 3-/4-Tage-Woche & Externe Arbeitstage** (`(i)`).
+3. **`Qualifikationen & Funktionen`** (mit Zaehler-Badge fuer die Summe der zugeordneten Qualifikationen und Kita-Zusatzfunktionen): Mehrfach-Qualifikationen (`(i)`), Fachkraft-Status (`(i)`), Schluesselberechtigung sowie Kita-Zusatzfunktionen inkl. Ablaufdatum (`(i)`).
+4. **`Urlaub, Salden & Phasen`:** Ein-/Austrittsdatum, anteiliger Urlaubsrechner, Jahresurlaub, vertraulicher Zusatzurlaub, Resturlaub Vorjahr, Ueberstunden-Uebertrag, AZV- und RT-Tage (`(i)`), sowie einklappbare Bereiche fuer **"Zeitlich befristete Vertragsphasen & Tagesstunden-Verteilung (N)"** (`(i)`) und (vertraulich) **"Ruhende Phasen (Elternzeit, Mutterschutz, Beschaeftigungsverbot) (N)"**.
+
+Tritt beim Speichern ein Validierungsfehler auf, oeffnet die Anwendung automatisch den jeweils zugehoerigen Reiter.
 
 ---
 

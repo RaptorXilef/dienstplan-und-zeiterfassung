@@ -130,7 +130,14 @@
                             <div class="setting-row">
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
-                                        <label for="settings-type">Einrichtungstyp</label>
+                                        <label for="settings-type" class="label-with-tip">
+                                            <span>Einrichtungstyp</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'settings-facility-type-tip',
+                                                label: 'Einrichtungstyp',
+                                                text: 'Praxis-Beispiel: Kita = U3/Ue3-Gruppen mit Frueh-/Spaetdienst, Hort = Nachmittags- und Ferienbetreuung, Schule = Schulbetrieb. Beeinflusst Standard-Vorlagen und Uebersichten.',
+                                            }, false) }}
+                                        </label>
                                     </div>
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Steuert fachliche Standard-Vorlagen (z. B. Kita, Hort, Schule) fuer Berichte und Uebersichten.
@@ -153,7 +160,7 @@
                                             {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-planning-year',
                                                 label: 'Standard-Startjahr',
-                                                text: 'Dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Die Dienstplanung und alle Berichte funktionieren jederzeit fortlaufend ueber beliebige Jahre hinweg (z. B. 2025, 2026, 2027), ohne dieses Feld umstellen zu muessen.',
+                                                text: 'Dient nur als Referenz- bzw. Ersatz-Jahr fuer neue Arbeitsbereiche. Beispiel: Wenn Sie bereits KW 1/2027 planen, bleibt dieses Feld einfach stehen - die Wochenplanung laeuft jahresuebergreifend weiter.',
                                             }, false) }}
                                         </label>
                                     </div>
@@ -174,7 +181,7 @@
                                             {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-break-mode',
                                                 label: 'Pausenberechnung',
-                                                text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle Mindestpause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Bei Ueberschreiten der gesetzlichen Schwelle wird sofort die volle Mindestpause nach ArbZG/JArbSchG abgezogen.',
+                                                text: 'Beispiel bei 6:10 Std. Arbeit: Variante 1 (Minutengenau) zieht nur 10 Min. ab -> 6:00 Std. netto, bis die volle Pause erreicht ist. Variante 2 (Stufenmodell) zieht ab 6:01 Std. sofort die vollen 30 Min. ab -> 5:40 Std. netto (analog 4:30 Std. bei Jugendlichen nach JArbSchG).',
                                             }, false) }}
                                         </label>
                                     </div>
@@ -199,7 +206,7 @@
                                             {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-detail-level',
                                                 label: 'Standard-Detailgrad (1 bis 6)',
-                                                text: 'Bestimmt den Standard-Detailgrad im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Hoehere Stufen werden je nach Rolle serverseitig begrenzt.',
+                                                text: 'Empfehlung fuer Leitungen: 3-4, fuer eine kompakte Aushang-Ansicht: 1. Stufen im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler.',
                                             }, false) }}
                                         </label>
                                     </div>
@@ -444,7 +451,14 @@
                             <div class="setting-row">
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
-                                        <label for="settings-azv-enabled-mode">AZV (Arbeitszeitverkuerzung)</label>
+                                        <label for="settings-azv-enabled-mode" class="label-with-tip">
+                                            <span>AZV (Arbeitszeitverkuerzung)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'settings-azv-tip',
+                                                label: 'AZV (Arbeitszeitverkuerzung)',
+                                                text: 'Tarifliche freie Tage zur Arbeitszeitverkuerzung (z. B. nach Haustarif oder kirchlichen Arbeitsvertragsrichtlinien). Wenn Ihr Tarif kein AZV kennt, einfach auf "Deaktiviert" stellen.',
+                                            }, false) }}
+                                        </label>
                                         {% if facilityAzvEnabledOverride is not null %}
                                             <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                         {% elseif assignedCarrier is not null %}
@@ -478,7 +492,14 @@
                             <div class="setting-row">
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
-                                        <label for="settings-rt-enabled-mode">RT (Regenerationstage)</label>
+                                        <label for="settings-rt-enabled-mode" class="label-with-tip">
+                                            <span>RT (Regenerationstage)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'settings-rt-tip',
+                                                label: 'RT (Regenerationstage)',
+                                                text: 'Kita-Tarif-Beispiel (TVoeD SuE): Bis zu 2 bezahlte Regenerationstage pro Kalenderjahr fuer paedagogische Fachkraefte. Bei Nicht-Nutzung im Tarif einfach deaktivieren.',
+                                            }, false) }}
+                                        </label>
                                         {% if facilityRtEnabledOverride is not null %}
                                             <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                         {% elseif assignedCarrier is not null %}
@@ -512,7 +533,14 @@
                             <div class="setting-row">
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
-                                        <label for="settings-bu-enabled-mode">BU (Bildungsurlaub)</label>
+                                        <label for="settings-bu-enabled-mode" class="label-with-tip">
+                                            <span>BU (Bildungsurlaub)</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'settings-bu-tip',
+                                                label: 'BU (Bildungsurlaub)',
+                                                text: 'Gesetzlicher Bildungsurlaub fuer anerkannte Weiterbildungen (je nach Bundesland meist bis zu 5 Tage/Jahr). Historisch gebuchte Tage bleiben auch nach Deaktivierung sichtbar.',
+                                            }, false) }}
+                                        </label>
                                         {% if facilityBuEnabledOverride is not null %}
                                             <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                         {% elseif assignedCarrier is not null %}
@@ -821,11 +849,11 @@
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
                                         <label for="settings-break-grace-period" class="label-with-tip">
-                                            <span>Pausen-Karenzzeit (Minuten, 0-30)</span>
+                                            <span>Pausen-Toleranz (Wegezeit, Minuten, 0-30)</span>
                                             {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-break-grace',
-                                                label: 'Pausen-Karenzzeit',
-                                                text: 'Toleranz in Minuten fuer kurze Wegezeiten bei Pausen-Stempelungen. Eine gestempelte Pause, die die Vorgabe um hoechstens diese Karenzzeit ueber- oder unterschreitet, wird kulant geglaettet.',
+                                                label: 'Pausen-Toleranz fuer Wegezeiten',
+                                                text: 'Kita-Beispiel bei 2 Min. Toleranz: Kehrt jemand nach 32 Min. statt 30 Min. aus dem Pausenraum zurueck (oder stempelt bei 28 Min.), wird die kleine Wegezeit kulant auf 30 Min. geglaettet.',
                                             }, false) }}
                                         </label>
                                     </div>
@@ -845,94 +873,101 @@
                                     >
                                 </div>
                             </div>
-
-                            <div class="setting-row">
-                                <div class="setting-row-meta">
-                                    <div class="setting-row-title">
-                                        <label for="settings-alert-window-days" class="label-with-tip">
-                                            <span>Alarm-Zeitfenster (Tage, 7-365)</span>
-                                            {{ include('_partials/_info_tip.html.twig', {
-                                                id: 'settings-alert-window',
-                                                label: 'Alarm-Zeitfenster in Tagen',
-                                                text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.',
-                                            }, false) }}
-                                        </label>
-                                    </div>
-                                    <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Rollierender Betrachtungszeitraum rueckwirkend ab heute fuer Pausen- und Mehrzeit-Alarme der Leitung.
-                                    </p>
-                                </div>
-                                <div class="setting-row-control">
-                                    <input
-                                        id="settings-alert-window-days"
-                                        name="alert_window_days"
-                                        type="number"
-                                        min="7"
-                                        max="365"
-                                        required
-                                        value="{{ facility.alertWindowDays }}"
-                                    >
-                                </div>
-                            </div>
-
-                            <div class="setting-row">
-                                <div class="setting-row-meta">
-                                    <div class="setting-row-title">
-                                        <label for="settings-break-warning-alert-count" class="label-with-tip">
-                                            <span>Schwelle fuer Pausen-Hinweise (1-50)</span>
-                                            {{ include('_partials/_info_tip.html.twig', {
-                                                id: 'settings-break-warning-count',
-                                                label: 'Schwelle fuer Pausen-Hinweise',
-                                                text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.',
-                                            }, false) }}
-                                        </label>
-                                    </div>
-                                    <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Loest ab dieser Anzahl an Tagen mit Pausen-Warnung im Zeitfenster einen Leitungs-Hinweis auf Dashboard und Team-Stempeluhr aus.
-                                    </p>
-                                </div>
-                                <div class="setting-row-control">
-                                    <input
-                                        id="settings-break-warning-alert-count"
-                                        name="break_warning_alert_threshold_count"
-                                        type="number"
-                                        min="1"
-                                        max="50"
-                                        required
-                                        value="{{ facility.breakWarningAlertThresholdCount }}"
-                                    >
-                                </div>
-                            </div>
-
-                            <div class="setting-row">
-                                <div class="setting-row-meta">
-                                    <div class="setting-row-title">
-                                        <label for="settings-spontaneous-overtime-alert-minutes" class="label-with-tip">
-                                            <span>Schwelle fuer spontane Mehrzeit (Minuten, 15-1200)</span>
-                                            {{ include('_partials/_info_tip.html.twig', {
-                                                id: 'settings-spontaneous-overtime',
-                                                label: 'Schwelle fuer spontane Mehrzeit in Minuten',
-                                                text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.',
-                                            }, false) }}
-                                        </label>
-                                    </div>
-                                    <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Warnt die Leitung, sobald ungeplante Mehrzeit innerhalb des Alarm-Zeitfensters diese Minuten-Summe erreicht.
-                                    </p>
-                                </div>
-                                <div class="setting-row-control">
-                                    <input
-                                        id="settings-spontaneous-overtime-alert-minutes"
-                                        name="spontaneous_overtime_alert_threshold_minutes"
-                                        type="number"
-                                        min="15"
-                                        max="1200"
-                                        required
-                                        value="{{ facility.spontaneousOvertimeAlertThresholdMinutes }}"
-                                    >
-                                </div>
-                            </div>
                         </div>
+
+                        <details class="settings-advanced">
+                            <summary>Erweiterte Schwellenwerte &amp; Leitungs-Alarme (Standardwerte meist ausreichend)</summary>
+                            <div class="settings-advanced-body">
+                                <div class="settings-list">
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="settings-alert-window-days" class="label-with-tip">
+                                                    <span>Alarm-Zeitfenster (Tage, 7-365)</span>
+                                                    {{ include('_partials/_info_tip.html.twig', {
+                                                        id: 'settings-alert-window',
+                                                        label: 'Alarm-Zeitfenster in Tagen',
+                                                        text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.',
+                                                    }, false) }}
+                                                </label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Rollierender Betrachtungszeitraum rueckwirkend ab heute fuer Pausen- und Mehrzeit-Alarme der Leitung.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="settings-alert-window-days"
+                                                name="alert_window_days"
+                                                type="number"
+                                                min="7"
+                                                max="365"
+                                                required
+                                                value="{{ facility.alertWindowDays }}"
+                                            >
+                                        </div>
+                                    </div>
+
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="settings-break-warning-alert-count" class="label-with-tip">
+                                                    <span>Schwelle fuer Pausen-Hinweise (1-50)</span>
+                                                    {{ include('_partials/_info_tip.html.twig', {
+                                                        id: 'settings-break-warning-count',
+                                                        label: 'Schwelle fuer Pausen-Hinweise',
+                                                        text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.',
+                                                    }, false) }}
+                                                </label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Loest ab dieser Anzahl an Tagen mit Pausen-Warnung im Zeitfenster einen Leitungs-Hinweis auf Dashboard und Team-Stempeluhr aus.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="settings-break-warning-alert-count"
+                                                name="break_warning_alert_threshold_count"
+                                                type="number"
+                                                min="1"
+                                                max="50"
+                                                required
+                                                value="{{ facility.breakWarningAlertThresholdCount }}"
+                                            >
+                                        </div>
+                                    </div>
+
+                                    <div class="setting-row">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="settings-spontaneous-overtime-alert-minutes" class="label-with-tip">
+                                                    <span>Schwelle fuer spontane Mehrzeit (Minuten, 15-1200)</span>
+                                                    {{ include('_partials/_info_tip.html.twig', {
+                                                        id: 'settings-spontaneous-overtime',
+                                                        label: 'Schwelle fuer spontane Mehrzeit in Minuten',
+                                                        text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.',
+                                                    }, false) }}
+                                                </label>
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Warnt die Leitung, sobald ungeplante Mehrzeit innerhalb des Alarm-Zeitfensters diese Minuten-Summe erreicht.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="settings-spontaneous-overtime-alert-minutes"
+                                                name="spontaneous_overtime_alert_threshold_minutes"
+                                                type="number"
+                                                min="15"
+                                                max="1200"
+                                                required
+                                                value="{{ facility.spontaneousOvertimeAlertThresholdMinutes }}"
+                                            >
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </details>
                     </section>
 
                     <section class="card">
@@ -1077,41 +1112,49 @@
                                 </div>
                             </div>
 
-                            <div class="setting-row">
-                                <input type="hidden" name="kiosk_idle_timeout_override_present" value="1">
-                                <div class="setting-row-meta">
-                                    <div class="setting-row-title">
-                                        <label for="settings-kiosk-idle-timeout" class="label-with-tip">
-                                            <span>Kiosk-Idle-Timeout (Sekunden, optional)</span>
-                                            {{ include('_partials/_info_tip.html.twig', {
-                                                id: 'settings-kiosk-idle-timeout-tip',
-                                                label: 'Kiosk-Idle-Timeout dieser Einrichtung',
-                                                text: 'Legt fest, nach wie vielen Sekunden Inaktivitaet eine Kiosk-PIN-Sitzung an der Stempeluhr dieser Einrichtung automatisch abgemeldet wird. Leer lassen uebernimmt den globalen Systemstandard.',
-                                            }, false) }}
-                                        </label>
-                                        {% if facility.kioskIdleTimeoutSecondsOverride is null %}
-                                            <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)</span>
-                                        {% else %}
-                                            <span class="badge badge-info tabular-nums">Aktiv: {{ effectiveKioskIdleTimeoutSeconds }} s</span>
-                                        {% endif %}
+                        </div>
+
+                        <details class="settings-advanced" {% if facility.kioskIdleTimeoutSecondsOverride is not null %}open{% endif %}>
+                            <summary>Erweiterte Kiosk-Sitzungseinstellungen (Automatische Abmeldung)</summary>
+                            <div class="settings-advanced-body">
+                                <div class="settings-list">
+                                    <div class="setting-row">
+                                        <input type="hidden" name="kiosk_idle_timeout_override_present" value="1">
+                                        <div class="setting-row-meta">
+                                            <div class="setting-row-title">
+                                                <label for="settings-kiosk-idle-timeout" class="label-with-tip">
+                                                    <span>Automatische Abmeldung am Kiosk (Sekunden, optional)</span>
+                                                    {{ include('_partials/_info_tip.html.twig', {
+                                                        id: 'settings-kiosk-idle-timeout-tip',
+                                                        label: 'Automatische Abmeldung am Kiosk',
+                                                        text: 'Kita-Beispiel: 60 Sekunden sorgen am gemeinsamen Flur-Tablet dafuer, dass niemand versehentlich unter der PIN der vorherigen Person stempelt. Leer lassen uebernimmt den globalen Systemstandard.',
+                                                    }, false) }}
+                                                </label>
+                                                {% if facility.kioskIdleTimeoutSecondsOverride is null %}
+                                                    <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)</span>
+                                                {% else %}
+                                                    <span class="badge badge-info tabular-nums">Aktiv: {{ effectiveKioskIdleTimeoutSeconds }} s</span>
+                                                {% endif %}
+                                            </div>
+                                            <p class="setting-effect">
+                                                <strong>Auswirkung:</strong> Leer lassen uebernimmt den globalen Kiosk-Standard ({{ idleTimeoutSettings.kioskDefaultSeconds }} Sekunden). Ein eigener Wert muss innerhalb der Systemgrenzen ({{ idleTimeoutSettings.minSeconds }} bis {{ idleTimeoutSettings.maxSeconds }} Sekunden) liegen.
+                                            </p>
+                                        </div>
+                                        <div class="setting-row-control">
+                                            <input
+                                                id="settings-kiosk-idle-timeout"
+                                                name="kiosk_idle_timeout_seconds_override"
+                                                type="number"
+                                                min="{{ idleTimeoutSettings.minSeconds }}"
+                                                max="{{ idleTimeoutSettings.maxSeconds }}"
+                                                placeholder="Standard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)"
+                                                value="{{ facility.kioskIdleTimeoutSecondsOverride ?? '' }}"
+                                            >
+                                        </div>
                                     </div>
-                                    <p class="setting-effect">
-                                        <strong>Auswirkung:</strong> Leer lassen uebernimmt den globalen Kiosk-Standard ({{ idleTimeoutSettings.kioskDefaultSeconds }} Sekunden). Ein eigener Wert muss innerhalb der Systemgrenzen ({{ idleTimeoutSettings.minSeconds }} bis {{ idleTimeoutSettings.maxSeconds }} Sekunden) liegen.
-                                    </p>
-                                </div>
-                                <div class="setting-row-control">
-                                    <input
-                                        id="settings-kiosk-idle-timeout"
-                                        name="kiosk_idle_timeout_seconds_override"
-                                        type="number"
-                                        min="{{ idleTimeoutSettings.minSeconds }}"
-                                        max="{{ idleTimeoutSettings.maxSeconds }}"
-                                        placeholder="Standard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)"
-                                        value="{{ facility.kioskIdleTimeoutSecondsOverride ?? '' }}"
-                                    >
                                 </div>
                             </div>
-                        </div>
+                        </details>
 
                         {% if facility.timeTrackingEnabled %}
                             {% set kioskUrl = url('app_kiosk_login', {facilityId: facility.idString}) %}
@@ -1164,9 +1207,16 @@
                 <section class="card">
                     <div class="card-header">
                         <div>
-                            <h2>Bereiche / Etagen</h2>
-                            <p class="text-muted">
-                                Gliedern Sie Ihre Einrichtung in Gruppen, Bereiche oder Etagen fuer Wochenplan, Bereichsplan und Besetzungsregeln.
+                            <h2 class="label-with-tip">
+                                <span>Bereiche / Etagen</span>
+                                {{ include('_partials/_info_tip.html.twig', {
+                                    id: 'settings-areas-tip',
+                                    label: 'Bereiche und Etagen',
+                                    text: 'Kita-Beispiel: Legen Sie z. B. "EG / Krippe", "OG / Elementar" und "Hort" an. Jeder Mitarbeitende bekommt einen Hauptbereich und kann optional als Springer fuer weitere Bereiche freigegeben werden.',
+                                }, false) }}
+                            </h2>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Dient als Gruppierung fuer Wochenplan, Bereichsplan, Besetzungsregeln und bereichsbezogene Planer-Rechte (z. B. Krippe, Elementar, Hort).
                             </p>
                         </div>
                     </div>
@@ -1236,6 +1286,9 @@
                                     text: 'Die Option "Zaehlt standardmaessig als Fachkraft" legt fest, ob diese Qualifikation bei der automatischen Fachkraft-Erkennung in Besetzungsregeln positiv gezaehlt wird (z. B. Nein fuer Betriebsrat, Ja fuer Musikpaedagoge).',
                                 }, false) }}
                             </h3>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erweitert die Qualifikations-Auswahl im Mitarbeiter-Formular um eigene Berufs- oder Rollenbezeichnungen dieser Einrichtung.
+                            </p>
 
                             <div>
                                 <p class="text-muted">Standard-Qualifikationen (fest integriert):</p>
@@ -1307,6 +1360,9 @@
                                     text: 'Zusaetzliche Funktionen und Beauftragungen (mit optionalem Ablauf-/Auffrischungsdatum im Mitarbeiter-Formular). Ablaufende Nachweise eigener Funktionen erscheinen automatisch in der Dashboard-Warnung fuer die Leitung.',
                                 }, false) }}
                             </h3>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erweitert die Zusatzfunktionen (inkl. optionaler Ablaufdatum-Ueberwachung auf dem Leitungs-Dashboard) um eigene Beauftragungen.
+                            </p>
 
                             <div>
                                 <p class="text-muted">Standard-Zusatzfunktionen (fest integriert):</p>
@@ -1370,7 +1426,7 @@
                                 {{ include('_partials/_info_tip.html.twig', {
                                     id: 'settings-export-zip-password',
                                     label: 'Export-ZIP-Passwort',
-                                    text: 'Schuetzt alle heruntergeladenen ZIP-Datenexporte dieser Einrichtung (Gesamtpaket & Jahreszusammenfassungen) mit AES-256-Verschluesselung. Ein hier hinterlegtes Einrichtungs-Passwort ueberschreibt das Traeger-Standard-Passwort. Fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20) wird aus Sicherheitsgruenden immer ein frisches Einmal-Passwort verlangt.',
+                                    text: 'Praxis-Beispiel: Wird fuer das verschluesselte Jahres-Archiv fuer den Traeger genutzt und ueberschreibt das Traeger-Standard-Passwort. Fuer Einzel-DSGVO-Auskunft (Art. 15/20) fragt das System aus Sicherheit immer ein neues Einmal-Passwort ab.',
                                 }, false) }}
                             </h2>
                             <p class="setting-effect">

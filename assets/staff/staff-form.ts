@@ -263,4 +263,21 @@ export function initStaffForm(root: HTMLElement): void {
     });
   }
   syncFlextimePanel();
+
+  // Non-facility days toggle (progressive disclosure for Frei-Tag / IT-Tag settings)
+  const nfCheckbox = root.querySelector<HTMLInputElement>('#staff-nf-enabled');
+  const nfFields = root.querySelector<HTMLElement>('[data-non-facility-fields]');
+  const syncNonFacilityFields = (): void => {
+    if (!nfCheckbox || !nfFields) {
+      return;
+    }
+    const enabled = nfCheckbox.checked;
+    nfFields.hidden = !enabled;
+    setSectionDisabled(nfFields, !enabled);
+  };
+
+  if (nfCheckbox && nfFields) {
+    nfCheckbox.addEventListener('change', syncNonFacilityFields);
+    syncNonFacilityFields();
+  }
 }

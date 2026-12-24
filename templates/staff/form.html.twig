@@ -3,832 +3,2588 @@
 {% block title %}{{ isEdit ? 'Mitarbeiter bearbeiten' : 'Mitarbeiter anlegen' }}: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+  <div class="settings-container">
     <section class="page-header">
-        <div>
-            <h1>{{ isEdit ? 'Mitarbeiter bearbeiten' : 'Neuen Mitarbeiter anlegen' }}</h1>
-            <p class="text-muted">{{ facility.name }} - Planungsjahr {{ facility.planningYear }}</p>
-        </div>
-        <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
+      <div>
+        <h1>{{ isEdit ? 'Mitarbeiter bearbeiten' : 'Neuen Mitarbeiter anlegen' }}</h1>
+        <p class="text-muted">{{ facility.name }} - Planungsjahr {{ facility.planningYear }}</p>
+      </div>
+      <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zur Liste</a>
     </section>
 
-    <section class="card" data-staff-form data-planning-year="{{ facility.planningYear }}">
+    {% if not isEdit %}
+      {% set hasContractPhases = formValues.contract_phases is not empty %}
+      {% set hasKitaRoles = formValues.kita_roles is not empty %}
+      {% set hasStartBalances = (formValues.carryover_leave_days not in ['', '0', '0.0', '0,0']) or (formValues.overtime_carryover_minutes not in ['', '0']) or (showAzvField and formValues.azv_days not in ['', '0', '0.0', '0,0']) or (showRtField and formValues.regeneration_days not in ['', '0', '0.0', '0,0']) %}
+      {% set hasOptionalStep1 = formValues.personnel_number != '' or formValues.secondary_area_ids is not empty or formValues.exit_date != '' or not formValues.is_active %}
+      {% set hasOptionalStep4Sensitive = canManageSensitiveData and (formValues.contract_end_date != '' or formValues.probation_end_date != '' or formValues.inactive_periods is not empty) %}
+
+      <section
+        class="card"
+        data-staff-form
+        data-staff-wizard
+        data-planning-year="{{ facility.planningYear }}"
+      >
         {% if error %}
-            <div class="flash flash-error" role="alert">{{ error }}</div>
+          <div class="flash flash-error" role="alert" data-staff-server-error>{{ error }}</div>
         {% endif %}
 
+        <div class="wizard-header-bar">
+          <div class="wizard-header-copy">
+            <h2>Gefuehrte Anlage in 4 Schritten</h2>
+            <p class="text-muted">Beantworten Sie kurze Fragen in Klartext - nur benoetigte Felder werden eingeblendet.</p>
+          </div>
+          <div class="wizard-mode-switch" role="group" aria-label="Formular-Ansicht">
+            <button type="button" class="wizard-mode-btn" data-wizard-mode="guided" aria-pressed="true">
+              Gefuehrter Modus
+            </button>
+            <button type="button" class="wizard-mode-btn" data-wizard-mode="expert" aria-pressed="false">
+              Alle Felder (Expertenansicht)
+            </button>
+          </div>
+        </div>
+
+        <nav class="wizard-stepper" aria-label="Onboarding-Schritte" data-wizard-stepper>
+          <button type="button" class="wizard-step-btn" data-wizard-step-btn="1" aria-current="step">
+            <span class="wizard-step-num">1</span>
+            <span class="wizard-step-label">Wer ist die Person?</span>
+          </button>
+          <button type="button" class="wizard-step-btn" data-wizard-step-btn="2">
+            <span class="wizard-step-num">2</span>
+            <span class="wizard-step-label">Wie arbeitet die Person?</span>
+          </button>
+          <button type="button" class="wizard-step-btn" data-wizard-step-btn="3">
+            <span class="wizard-step-num">3</span>
+            <span class="wizard-step-label">Qualifikation &amp; Schutz</span>
+          </button>
+          <button type="button" class="wizard-step-btn" data-wizard-step-btn="4">
+            <span class="wizard-step-num">4</span>
+            <span class="wizard-step-label">Urlaub, Salden &amp; Pruefung</span>
+          </button>
+        </nav>
+
+        <div class="wizard-inline-error" role="alert" data-wizard-step-error hidden></div>
+
         <form method="post" class="form-stack">
-            <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
-            <input type="hidden" name="counts_as_qualified_specialist_present" value="1">
+          <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+          <input type="hidden" name="counts_as_qualified_specialist_present" value="1">
 
-            <fieldset class="automation-fieldset">
-                <legend>Stammdaten &amp; Qualifikation</legend>
+          {# ============================================================= #}
+          {# SCHRITT 1: Wer ist die Person? #}
+          {# ============================================================= #}
+          <section class="wizard-step-panel" data-wizard-step="1" aria-labelledby="wizard-step-1-heading">
+            <div class="wizard-step-intro">
+              <h2 id="wizard-step-1-heading">Schritt 1: Wer ist die Person?</h2>
+              <p class="text-muted">Grunddaten fuer Dienstplan, Bereichszuordnung und Eintrittsdatum.</p>
+            </div>
 
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="staff-display-name">Name</label>
-                        <input id="staff-display-name" name="display_name" type="text" required maxlength="160" value="{{ formValues.display_name }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="staff-short-name" class="label-with-tip">
-                            <span>Oeffentlicher Anzeigename / Plan-Kuerzel (optional)</span>
-                            {{ include('_partials/_info_tip.html.twig', {
-                                id: 'staff-short-name-tip',
-                                label: 'Oeffentlicher Anzeigename / Plan-Kuerzel',
-                                text: 'Wird anderen Mitarbeitenden im Gesamtplan statt des vollen Namens angezeigt (z. B. "A.M." oder "Anna"). Bleibt das Feld leer, wird der normale Name angezeigt.',
-                            }, false) }}
-                        </label>
-                        <input id="staff-short-name" name="short_name" type="text" maxlength="32" placeholder="z. B. A. Meyer oder AM" value="{{ formValues.short_name }}">
-                    </div>
-                    <div class="form-field">
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-display-name">Name</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Erscheint fuer Leitung, Planung und auf den persoenlichen Stundenzetteln.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="staff-display-name" name="display_name" type="text" required maxlength="160" placeholder="z. B. Anna Meyer" value="{{ formValues.display_name }}">
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-short-name" class="label-with-tip">
+                      <span>Oeffentlicher Anzeigename / Plan-Kuerzel (optional)</span>
+                      {{ include('_partials/_info_tip.html.twig', {
+                        id: 'staff-short-name-tip',
+                        label: 'Oeffentlicher Anzeigename / Plan-Kuerzel',
+                        text: 'Datenschutz-Beispiel fuer die Kita: Im Gesamtplan fuer das Team steht z. B. "Anna M." oder "AM" statt des vollen Namens. Bleibt das Feld leer, wird der normale Name angezeigt.',
+                      }, false) }}
+                    </label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Schuetzt den vollen Nachnamen im Team-Dienstplan fuer Kolleginnen und Kollegen.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="staff-short-name" name="short_name" type="text" maxlength="32" placeholder="z. B. Anna M. oder AM" value="{{ formValues.short_name }}">
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-area">Hauptbereich / Etage</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Ordnet die Person im Wochenplan, Bereichsplan und in den Besetzungsregeln ihrer Stammgruppe zu.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <select id="staff-area" name="area_id">
+                    <option value="">Ohne Zuordnung</option>
+                    {% for area in areas %}
+                      <option value="{{ area.id.toString }}" {% if formValues.area_id == area.id.toString %}selected{% endif %}>{{ area.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-entry-date">Eintrittsdatum (optional)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Bei unterjaehrigem Eintritt werden Tage vor dem Eintritt nicht als Fehlzeit gezaehlt und der anteilige Urlaubsrechner in Schritt 4 rechnet automatisch mit.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="staff-entry-date" name="entry_date" type="date" data-pro-rata-entry value="{{ formValues.entry_date }}">
+                </div>
+              </div>
+            </div>
+
+            <details class="settings-advanced" {% if hasOptionalStep1 %}open{% endif %}>
+              <summary>Weitere Stammdaten (optional: Personalnummer, Springer-Bereiche, Austritt, Aktiv-Status)</summary>
+              <div class="settings-advanced-body">
+                <div class="settings-list">
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
                         <label for="staff-personnel-number">Personalnummer (optional)</label>
-                        <input id="staff-personnel-number" name="personnel_number" type="text" maxlength="64" value="{{ formValues.personnel_number }}">
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Hilft bei der Zuordnung fuer Traeger-Exporte und Lohnbuchhaltung; fuer andere Mitarbeitende unsichtbar.
+                      </p>
                     </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="staff-area">Hauptbereich / Etage</label>
-                        <select id="staff-area" name="area_id">
-                            <option value="">Ohne Zuordnung</option>
-                            {% for area in areas %}
-                                <option value="{{ area.id.toString }}" {% if formValues.area_id == area.id.toString %}selected{% endif %}>{{ area.name }}</option>
-                            {% endfor %}
-                        </select>
+                    <div class="setting-row-control">
+                      <input id="staff-personnel-number" name="personnel_number" type="text" maxlength="64" value="{{ formValues.personnel_number }}">
                     </div>
-                </div>
+                  </div>
 
-                <div class="form-stack">
-                    <div class="label-with-tip">
-                        <strong>Qualifikationen &amp; Fachrichtungen (Mehrfachauswahl moeglich)</strong>
-                        {{ include('_partials/_info_tip.html.twig', {
-                            id: 'staff-multi-qualifications',
-                            label: 'Qualifikationen und Fachrichtungen',
-                            text: 'Sie koennen einem Mitarbeiter mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zuordnen (z. B. Facherzieher Integration, Facherzieher Sprache und Betriebsrat). Eigene Optionen koennen unter Einstellungen -> Eigene Qualifikationen & Kita-Zusatzfunktionen ergaenzt werden.',
-                        }, false) }}
-                    </div>
-
-                    <div class="form-stack" data-qualification-list>
-                        {% for idx, qualRow in formValues.qualifications %}
-                            <div class="card" data-qualification-row>
-                                <div class="form-row">
-                                    <div class="form-field">
-                                        <label>Bildungsstand / Qualifikation</label>
-                                        <select name="qualifications[{{ idx }}][code]" data-qualification-select>
-                                            {% for opt in qualificationOptions %}
-                                                <option
-                                                    value="{{ opt.code }}"
-                                                    data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
-                                                    {% if qualRow.code == opt.code %}selected{% endif %}
-                                                >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="form-field">
-                                        <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
-                                        <input type="text" name="qualifications[{{ idx }}][specialization]" maxlength="80" value="{{ qualRow.specialization }}">
-                                    </div>
-                                </div>
-                                <div>
-                                    <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
-                                </div>
-                            </div>
+                  {% if areas is not empty %}
+                    <div class="setting-row setting-row-stacked">
+                      <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                          <span>Zusaetzliche Einsatzbereiche (Springer, optional)</span>
+                        </div>
+                        <p class="setting-effect">
+                          <strong>Auswirkung:</strong> Erlaubt dem Auto-Planer und der Planung, die Person bei Bedarf auch in diesen Bereichen als Springer einzuplanen.
+                        </p>
+                      </div>
+                      <div class="checkbox-grid">
+                        {% for area in areas %}
+                          <label class="checkbox-field">
+                            <input
+                              type="checkbox"
+                              name="secondary_area_ids[]"
+                              value="{{ area.id.toString }}"
+                              {% if area.id.toString in formValues.secondary_area_ids %}checked{% endif %}
+                            >
+                            <span>{{ area.name }}</span>
+                          </label>
                         {% endfor %}
+                      </div>
+                    </div>
+                  {% endif %}
+
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-exit-date">Austrittsdatum (optional)</label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Begrenzt Sollstunden und Urlaubsrechnung automatisch auf das Ende des Beschaeftigungsverhaeltnisses.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-exit-date" name="exit_date" type="date" data-pro-rata-exit value="{{ formValues.exit_date }}">
+                    </div>
+                  </div>
+
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-is-active">Status im Dienstplan</label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Aktive Mitarbeitende erscheinen im laufenden Wochenplan und koennen geplant werden.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <label class="checkbox-field">
+                        <input id="staff-is-active" type="checkbox" name="is_active" value="1" {% if formValues.is_active %}checked{% endif %}>
+                        <span>Mitarbeiter aktiv</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </section>
+
+          {# ============================================================= #}
+          {# SCHRITT 2: Wie arbeitet die Person? #}
+          {# ============================================================= #}
+          <section class="wizard-step-panel" data-wizard-step="2" aria-labelledby="wizard-step-2-heading">
+            <div class="wizard-step-intro">
+              <h2 id="wizard-step-2-heading">Schritt 2: Wie arbeitet die Person?</h2>
+              <p class="text-muted">Wochenstunden, Arbeitstage, Gleitzeit-Modell, Homeoffice und eventuelle Frei- oder IT-Tage.</p>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-weekly-work-days">Wochenarbeitstage (1 bis 5)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Bestimmt die Anzahl der regulaeren Arbeitstage pro Woche (z. B. 5 bei Vollzeit oder 4 bei einer 4-Tage-Woche).
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="staff-weekly-work-days" name="weekly_work_days" type="number" min="1" max="5" required value="{{ formValues.weekly_work_days }}">
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-weekly-hours">Wochenstunden (1 bis 60)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Grundlage fuer das taegliche und woechentliche Soll (z. B. 39,0 Std. Vollzeit oder 30,0 Std. Teilzeit).
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}">
+                </div>
+              </div>
+            </div>
+
+            {# Frage 2a: Gleichmaessige Tagesstunden vs. Vertragsphasen #}
+            <div class="wizard-question-box" data-wizard-only-guided>
+              <div class="wizard-question-header">
+                <div class="label-with-tip">
+                  <strong>Arbeitet die Person an allen Arbeitstagen gleich viele Stunden?</strong>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'staff-contract-phases-tip',
+                    label: 'Tagesstunden-Verteilung und Vertragsphasen',
+                    text: 'Kita-Beispiel: Bei 30 Std. auf 5 Tage sind es gleichmaessig 6 Std./Tag ("Ja"). Wenn jemand z. B. Mo-Do 6 Std. und Fr 8 Std. arbeitet oder im Mai die Stunden aendert, waehlen Sie "Nein" und tragen eine Vertragsphase ein.',
+                  }, false) }}
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Bei "Ja" werden die Wochenstunden automatisch gleichmaessig auf die Arbeitstage verteilt.
+                </p>
+              </div>
+              <div class="wizard-choice-grid">
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_even_hours" value="yes" data-wizard-q="even-hours" {% if not hasContractPhases %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Ja, gleichmaessig (Standard)</span>
+                    <span class="wizard-choice-hint">Alle Arbeitstage haben dasselbe Tages-Soll.</span>
+                  </span>
+                </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_even_hours" value="no" data-wizard-q="even-hours" {% if hasContractPhases %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Nein, individuelle Tage oder Phasen</span>
+                    <span class="wizard-choice-hint">z. B. Mo-Do 6 Std., Fr 8 Std. oder Stundenwechsel im Jahr.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="wizard-subpanel" data-wizard-phases-panel>
+              <div>
+                <strong>Zeitlich befristete Vertragsphasen &amp; Tagesstunden-Verteilung</strong>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Hinterlegen Sie Stundenwechsel im laufenden Jahr (z. B. 01.01.-30.04.: 35h, 01.05.-31.12.: 30h) oder ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h).
+                </p>
+              </div>
+
+              <div class="form-stack" data-phase-list>
+                {% for idx, phase in formValues.contract_phases %}
+                  <div class="card" data-phase-row>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Gueltig ab</label>
+                        <input type="date" name="contract_phases[{{ idx }}][valid_from]" value="{{ phase.valid_from }}">
+                      </div>
+                      <div class="form-field">
+                        <label>Gueltig bis</label>
+                        <input type="date" name="contract_phases[{{ idx }}][valid_to]" value="{{ phase.valid_to }}">
+                      </div>
+                      <div class="form-field">
+                        <label>Wochenstunden</label>
+                        <input type="text" name="contract_phases[{{ idx }}][weekly_hours]" value="{{ phase.weekly_hours }}">
+                      </div>
+                      <div class="form-field">
+                        <label>Arbeitstage (1-5)</label>
+                        <input type="number" min="1" max="5" name="contract_phases[{{ idx }}][weekly_work_days]" value="{{ phase.weekly_work_days }}">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Verteilungsmodus</label>
+                        <select name="contract_phases[{{ idx }}][distribution_mode]">
+                          {% for distMode in distributionModes %}
+                            <option value="{{ distMode.value }}" {% if phase.distribution_mode == distMode.value %}selected{% endif %}>{{ distMode.label }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Flexibles Kontingent (z. B. 6, 6, 6, 6, 8)</label>
+                        <input type="text" name="contract_phases[{{ idx }}][flexible_pool]" value="{{ phase.flexible_pool }}">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <div class="form-field">
+                          <label>{{ dayLabel }} (fest, Std.)</label>
+                          <input type="text" name="contract_phases[{{ idx }}][fixed_weekday_hours][{{ dayNum }}]" value="{{ phase.fixed_weekday_hours[dayNum] ?? '' }}">
+                        </div>
+                      {% endfor %}
+                    </div>
+                    <div>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Vertragsphase entfernen</button>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div>
+                <button type="button" class="btn btn-secondary" data-add-phase>Vertragsphase hinzufuegen</button>
+              </div>
+
+              <template data-phase-template>
+                <div class="card" data-phase-row>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Gueltig ab</label>
+                      <input type="date" name="contract_phases[__INDEX__][valid_from]" value="{{ facility.planningYear }}-01-01">
+                    </div>
+                    <div class="form-field">
+                      <label>Gueltig bis</label>
+                      <input type="date" name="contract_phases[__INDEX__][valid_to]" value="{{ facility.planningYear }}-12-31">
+                    </div>
+                    <div class="form-field">
+                      <label>Wochenstunden</label>
+                      <input type="text" name="contract_phases[__INDEX__][weekly_hours]" value="30.0">
+                    </div>
+                    <div class="form-field">
+                      <label>Arbeitstage (1-5)</label>
+                      <input type="number" min="1" max="5" name="contract_phases[__INDEX__][weekly_work_days]" value="5">
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Verteilungsmodus</label>
+                      <select name="contract_phases[__INDEX__][distribution_mode]">
+                        {% for distMode in distributionModes %}
+                          <option value="{{ distMode.value }}">{{ distMode.label }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Flexibles Kontingent (z. B. 6, 6, 6, 6, 8)</label>
+                      <input type="text" name="contract_phases[__INDEX__][flexible_pool]" value="">
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    {% for dayNum, dayLabel in weekdays %}
+                      <div class="form-field">
+                        <label>{{ dayLabel }} (fest, Std.)</label>
+                        <input type="text" name="contract_phases[__INDEX__][fixed_weekday_hours][{{ dayNum }}]" value="">
+                      </div>
+                    {% endfor %}
+                  </div>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-remove-row>Vertragsphase entfernen</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            {# Frage 2c: Arbeitszeitmodell / Gleitzeit #}
+            <div class="wizard-question-box" data-wizard-only-guided>
+              <div class="wizard-question-header">
+                <div class="label-with-tip">
+                  <strong>Wie ist das Arbeitszeitmodell?</strong>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'staff-flextime-mode-tip',
+                    label: '3-Stufen-Gleitzeitmodell',
+                    text: 'Kita-Beispiel: Gruppenerziehende haben meist "Feste Gruppendienste". Leitung oder Verwaltung nutzen oft "Reine Gleitzeit". Wer z. B. 4 Tage in der Gruppe und 1 Tag frei einteilbar im Buero/IT arbeitet, nutzt "Gemischt (Teil-Gleitzeit)".',
+                  }, false) }}
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Bestimmt, ob der Auto-Planer feste Gruppenschichten plant oder freie Gleitzeittage ohne Gruppenbindung beruecksichtigt.
+                </p>
+              </div>
+              <div class="wizard-choice-grid">
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_flextime" value="fixed_schedule" data-wizard-q="flextime" {% if formValues.flextime_mode == 'fixed_schedule' %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Feste Gruppendienste</span>
+                    <span class="wizard-choice-hint">Standard fuer den Gruppendienst in Kita/Hort.</span>
+                  </span>
+                </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_flextime" value="full_flextime" data-wizard-q="flextime" {% if formValues.flextime_mode == 'full_flextime' %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Reine Gleitzeit</span>
+                    <span class="wizard-choice-hint">z. B. Leitung, Verwaltung, Buero, IT ohne Gruppenschicht.</span>
+                  </span>
+                </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_flextime" value="hybrid_flextime" data-wizard-q="flextime" {% if formValues.flextime_mode == 'hybrid_flextime' %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Gemischt (Teil-Gleitzeit)</span>
+                    <span class="wizard-choice-hint">Feste Schichten plus 1-5 Gleitzeittage pro Woche.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-flextime-mode">Gleitzeit-Modell (Auswahl)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Ein <strong>Gleitzeittag</strong> behaelt das volle Tages-Soll ohne Kita-Gruppenbesetzung (im Unterschied zum <strong>Frei-Tag</strong> mit 00:00 h Soll).
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <select id="staff-flextime-mode" name="flextime_mode" data-flextime-mode-select>
+                    {% for ftMode in flextimeModes %}
+                      <option value="{{ ftMode.value }}" {% if formValues.flextime_mode == ftMode.value %}selected{% endif %}>
+                        {{ ftMode.label }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <datalist id="flextime-label-suggestions">
+              {% for suggestion in flextimeLabelSuggestions %}
+                <option value="{{ suggestion }}"></option>
+              {% endfor %}
+            </datalist>
+
+            <div
+              class="wizard-subpanel"
+              data-flextime-hybrid-panel
+              {% if formValues.flextime_mode != 'hybrid_flextime' %}hidden{% endif %}
+            >
+              <p class="setting-effect">
+                <strong>Gleitzeit-Bausteine (1-5 kombinierbare Regeln):</strong>
+                Feste Wochentage werden immer exakt auf diesem Wochentag reserviert; flexible Regeln werden vom Auto-Planer auf die Tage mit der groessten Besetzungsreserve gelegt.
+              </p>
+
+              <div class="form-stack" data-flextime-rule-list>
+                {% for idx, flexRule in formValues.flextime_rules %}
+                  <div class="card" data-flextime-rule-row>
+                    <input type="hidden" name="flextime_rules[{{ idx }}][id]" value="{{ flexRule.id }}">
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Regel-Typ</label>
+                        <select name="flextime_rules[{{ idx }}][type]" data-flextime-rule-type>
+                          {% for ruleType in flextimeRuleTypes %}
+                            <option value="{{ ruleType.value }}" {% if flexRule.type == ruleType.value %}selected{% endif %}>
+                              {{ ruleType.label }}
+                            </option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Bezeichnung / Taetigkeit</label>
+                        <input
+                          type="text"
+                          name="flextime_rules[{{ idx }}][label]"
+                          list="flextime-label-suggestions"
+                          maxlength="60"
+                          placeholder="z. B. Homeoffice, IT, Buero, MPA"
+                          value="{{ flexRule.label }}"
+                        >
+                      </div>
+                    </div>
+
+                    <div
+                      class="form-row"
+                      data-flextime-fixed-fields
+                      {% if flexRule.type != 'fixed_weekday' %}hidden{% endif %}
+                    >
+                      <div class="form-field">
+                        <label>Fester Wochentag</label>
+                        <select name="flextime_rules[{{ idx }}][fixed_weekday]">
+                          {% for dayNum, dayLabel in weekdays %}
+                            <option value="{{ dayNum }}" {% if flexRule.fixed_weekday == ('' ~ dayNum) %}selected{% endif %}>
+                              {{ dayLabel }}
+                            </option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div
+                      class="form-row"
+                      data-flextime-flexible-fields
+                      {% if flexRule.type != 'flexible_choice' %}hidden{% endif %}
+                    >
+                      <div class="form-field">
+                        <label>Anzahl Tage pro Woche (1-4)</label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="4"
+                          name="flextime_rules[{{ idx }}][days_per_week]"
+                          value="{{ flexRule.days_per_week }}"
+                        >
+                      </div>
+                      <div class="form-field">
+                        <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
+                        <div class="checkbox-grid">
+                          {% for dayNum, dayLabel in weekdays %}
+                            <label class="checkbox-field">
+                              <input
+                                type="checkbox"
+                                name="flextime_rules[{{ idx }}][allowed_weekdays][]"
+                                value="{{ dayNum }}"
+                                {% if dayNum in flexRule.allowed_weekdays %}checked{% endif %}
+                              >
+                              <span>{{ dayLabel }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
                     </div>
 
                     <div>
-                        <button type="button" class="btn btn-secondary" data-add-qualification>+ Qualifikation hinzufuegen</button>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
                     </div>
+                  </div>
+                {% endfor %}
+              </div>
 
-                    <template data-qualification-template>
-                        <div class="card" data-qualification-row>
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label>Bildungsstand / Qualifikation</label>
-                                    <select name="qualifications[__INDEX__][code]" data-qualification-select>
-                                        {% for opt in qualificationOptions %}
-                                            <option
-                                                value="{{ opt.code }}"
-                                                data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
-                                            >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-field">
-                                    <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
-                                    <input type="text" name="qualifications[__INDEX__][specialization]" maxlength="80" value="">
-                                </div>
-                            </div>
-                            <div>
-                                <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
-                            </div>
-                        </div>
-                    </template>
-                </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary" data-add-flextime-rule>Gleitzeit-Baustein hinzufuegen</button>
+              </div>
 
-                <div class="form-row">
-                    <label class="checkbox-field">
-                        <input
-                            id="staff-counts-specialist"
-                            type="checkbox"
-                            name="counts_as_qualified_specialist"
-                            value="1"
-                            data-specialist-checkbox
-                            {% if formValues.counts_as_qualified_specialist is same as(true) %}checked{% endif %}
-                        >
-                        <span>Zaehlt als gueltige Fachkraft (Besetzungspruefung)</span>
-                    </label>
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="is_key_holder" value="1" {% if formValues.is_key_holder %}checked{% endif %}>
-                        <span>Schluesselberechtigung (Frueh-/Spaetdienst)</span>
-                    </label>
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="is_minor" value="1" {% if formValues.is_minor %}checked{% endif %}>
-                        <span>Jugendlich (&lt; 18 Jahre, Fallback ohne Geburtsdatum)</span>
-                    </label>
-                    <label class="checkbox-field">
-                        <input type="checkbox" name="is_active" value="1" {% if formValues.is_active %}checked{% endif %}>
-                        <span>Mitarbeiter aktiv</span>
-                    </label>
-                </div>
-
-                {% if areas is not empty %}
+              <template data-flextime-rule-template>
+                <div class="card" data-flextime-rule-row>
+                  <input type="hidden" name="flextime_rules[__INDEX__][id]" value="rule-__INDEX__">
+                  <div class="form-row">
                     <div class="form-field">
-                        <label>Zusaetzliche Einsatzbereiche (Springer, optional)</label>
-                        <div class="checkbox-grid">
-                            {% for area in areas %}
-                                <label class="checkbox-field">
-                                    <input
-                                        type="checkbox"
-                                        name="secondary_area_ids[]"
-                                        value="{{ area.id.toString }}"
-                                        {% if area.id.toString in formValues.secondary_area_ids %}checked{% endif %}
-                                    >
-                                    <span>{{ area.name }}</span>
-                                </label>
-                            {% endfor %}
-                        </div>
-                    </div>
-                {% endif %}
-            </fieldset>
-
-            <fieldset class="automation-fieldset">
-                <legend>Basis-Vertrag, Ein-/Austritt &amp; Konten-Startwerte</legend>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="staff-weekly-work-days">Wochenarbeitstage (1 bis 5)</label>
-                        <input id="staff-weekly-work-days" name="weekly_work_days" type="number" min="1" max="5" required value="{{ formValues.weekly_work_days }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="staff-weekly-hours">Wochenstunden (1 bis 60)</label>
-                        <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="staff-entry-date">Eintrittsdatum (optional)</label>
-                        <input id="staff-entry-date" name="entry_date" type="date" data-pro-rata-entry value="{{ formValues.entry_date }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="staff-exit-date">Austrittsdatum (optional)</label>
-                        <input id="staff-exit-date" name="exit_date" type="date" data-pro-rata-exit value="{{ formValues.exit_date }}">
-                    </div>
-                </div>
-
-                <div class="banner" data-pro-rata-calculator>
-                    <div class="form-stack">
-                        <strong>Anteiliger Urlaubsrechner (Planungsjahr {{ facility.planningYear }})</strong>
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label for="pro-rata-full-leave">Voller Jahresurlaub (Basis fuer Zwoelftelung)</label>
-                                <input id="pro-rata-full-leave" type="text" value="30.0" data-pro-rata-full>
-                            </div>
-                            <div class="form-field">
-                                <div data-pro-rata-output class="text-muted">
-                                    12/12 volle Monate -> Vorschlag: 30,00 Tage
-                                </div>
-                                <div class="text-muted" data-pro-rata-hint>
-                                    Zwoelftelung nach vollen Beschaeftigungsmonaten (TVoeD Sec. 26 / BUrlG Sec. 5 - Wartezeit, Aufrundung und Austritt in der 2. Jahreshaelfte pruefen).
-                                </div>
-                            </div>
-                        </div>
-                        <div>
-                            <button type="button" class="btn btn-secondary" data-pro-rata-apply>Vorschlag uebernehmen</button>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="staff-annual-leave">Jahresurlaub (Tage)</label>
-                        <input id="staff-annual-leave" name="annual_leave_days" type="text" required data-pro-rata-target value="{{ formValues.annual_leave_days }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="staff-carryover-leave">Resturlaub Vorjahr (Tage)</label>
-                        <input id="staff-carryover-leave" name="carryover_leave_days" type="text" required value="{{ formValues.carryover_leave_days }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="staff-overtime-carryover">Ueberstunden-Uebertrag (Minuten)</label>
-                        <input id="staff-overtime-carryover" name="overtime_carryover_minutes" type="number" required value="{{ formValues.overtime_carryover_minutes }}">
-                    </div>
-                </div>
-
-                {% if showAzvField or showRtField %}
-                    <div class="form-row">
-                        {% if showAzvField %}
-                            <div class="form-field">
-                                <label for="staff-azv-days">
-                                    AZV-Tage
-                                    {% if azvIsLegacyDisabled %}
-                                        <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
-                                    {% endif %}
-                                </label>
-                                <input id="staff-azv-days" name="azv_days" type="text" required value="{{ formValues.azv_days }}">
-                            </div>
-                        {% endif %}
-                        {% if showRtField %}
-                            <div class="form-field">
-                                <label for="staff-regeneration-days">
-                                    Regenerationstage (RT)
-                                    {% if rtIsLegacyDisabled %}
-                                        <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
-                                    {% endif %}
-                                </label>
-                                <input id="staff-regeneration-days" name="regeneration_days" type="text" required value="{{ formValues.regeneration_days }}">
-                            </div>
-                        {% endif %}
-                    </div>
-                {% endif %}
-            </fieldset>
-
-            <fieldset class="automation-fieldset">
-                <legend>Zeitlich befristete Vertragsphasen &amp; Tagesstunden-Verteilung (optional)</legend>
-                <p class="text-muted">
-                    Hinterlegen Sie Stundenwechsel im laufenden Jahr (z. B. 01.01.-30.04.: 35h, 01.05.-31.12.: 30h) oder ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h).
-                </p>
-
-                <div class="form-stack" data-phase-list>
-                    {% for idx, phase in formValues.contract_phases %}
-                        <div class="card" data-phase-row>
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label>Gueltig ab</label>
-                                    <input type="date" name="contract_phases[{{ idx }}][valid_from]" value="{{ phase.valid_from }}">
-                                </div>
-                                <div class="form-field">
-                                    <label>Gueltig bis</label>
-                                    <input type="date" name="contract_phases[{{ idx }}][valid_to]" value="{{ phase.valid_to }}">
-                                </div>
-                                <div class="form-field">
-                                    <label>Wochenstunden</label>
-                                    <input type="text" name="contract_phases[{{ idx }}][weekly_hours]" value="{{ phase.weekly_hours }}">
-                                </div>
-                                <div class="form-field">
-                                    <label>Arbeitstage (1-5)</label>
-                                    <input type="number" min="1" max="5" name="contract_phases[{{ idx }}][weekly_work_days]" value="{{ phase.weekly_work_days }}">
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label>Verteilungsmodus</label>
-                                    <select name="contract_phases[{{ idx }}][distribution_mode]">
-                                        {% for distMode in distributionModes %}
-                                            <option value="{{ distMode.value }}" {% if phase.distribution_mode == distMode.value %}selected{% endif %}>{{ distMode.label }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-field">
-                                    <label>Flexibles Kontingent (z. B. 6, 6, 6, 6, 8)</label>
-                                    <input type="text" name="contract_phases[{{ idx }}][flexible_pool]" value="{{ phase.flexible_pool }}">
-                                </div>
-                            </div>
-                            <div class="form-row">
-                                {% for dayNum, dayLabel in weekdays %}
-                                    <div class="form-field">
-                                        <label>{{ dayLabel }} (fest, Std.)</label>
-                                        <input type="text" name="contract_phases[{{ idx }}][fixed_weekday_hours][{{ dayNum }}]" value="{{ phase.fixed_weekday_hours[dayNum] ?? '' }}">
-                                    </div>
-                                {% endfor %}
-                            </div>
-                            <div>
-                                <button type="button" class="btn btn-secondary" data-remove-row>Vertragsphase entfernen</button>
-                            </div>
-                        </div>
-                    {% endfor %}
-                </div>
-
-                <div>
-                    <button type="button" class="btn btn-secondary" data-add-phase>Vertragsphase hinzufuegen</button>
-                </div>
-
-                <template data-phase-template>
-                    <div class="card" data-phase-row>
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label>Gueltig ab</label>
-                                <input type="date" name="contract_phases[__INDEX__][valid_from]" value="{{ facility.planningYear }}-01-01">
-                            </div>
-                            <div class="form-field">
-                                <label>Gueltig bis</label>
-                                <input type="date" name="contract_phases[__INDEX__][valid_to]" value="{{ facility.planningYear }}-12-31">
-                            </div>
-                            <div class="form-field">
-                                <label>Wochenstunden</label>
-                                <input type="text" name="contract_phases[__INDEX__][weekly_hours]" value="30.0">
-                            </div>
-                            <div class="form-field">
-                                <label>Arbeitstage (1-5)</label>
-                                <input type="number" min="1" max="5" name="contract_phases[__INDEX__][weekly_work_days]" value="5">
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label>Verteilungsmodus</label>
-                                <select name="contract_phases[__INDEX__][distribution_mode]">
-                                    {% for distMode in distributionModes %}
-                                        <option value="{{ distMode.value }}">{{ distMode.label }}</option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-field">
-                                <label>Flexibles Kontingent (z. B. 6, 6, 6, 6, 8)</label>
-                                <input type="text" name="contract_phases[__INDEX__][flexible_pool]" value="">
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            {% for dayNum, dayLabel in weekdays %}
-                                <div class="form-field">
-                                    <label>{{ dayLabel }} (fest, Std.)</label>
-                                    <input type="text" name="contract_phases[__INDEX__][fixed_weekday_hours][{{ dayNum }}]" value="">
-                                </div>
-                            {% endfor %}
-                        </div>
-                        <div>
-                            <button type="button" class="btn btn-secondary" data-remove-row>Vertragsphase entfernen</button>
-                        </div>
-                    </div>
-                </template>
-            </fieldset>
-
-            <fieldset class="automation-fieldset">
-                <legend>Arbeitszeit- / Gleitzeit-Modus (3-Stufen-Modell)</legend>
-
-                <div class="settings-list">
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="staff-flextime-mode">Gleitzeit-Modell</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Das Tages-Soll kommt immer aus den oben hinterlegten Vertragsstunden bzw. Vertragsphasen.
-                                <strong>Reine Gleitzeit</strong> plant keine festen Kita-Schichten und rechnet Stempelzeiten automatisch gegen das Tages-Soll ab (z. B. Leitung, Traeger, Buero, IT).
-                                <strong>Hybrid / Teil-Gleitzeit</strong> kombiniert feste Schichten mit 1-5 Gleitzeittagen (feste Wochentage oder optimal durch den Auto-Planer platziert).
-                                <em>Abgrenzung:</em> Ein <strong>Frei-Tag</strong> hat 00:00 h Soll, ein <strong>Gleitzeittag</strong> behaelt das volle Tages-Soll ohne Kita-Gruppenbesetzung.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <select id="staff-flextime-mode" name="flextime_mode" data-flextime-mode-select>
-                                {% for ftMode in flextimeModes %}
-                                    <option value="{{ ftMode.value }}" {% if formValues.flextime_mode == ftMode.value %}selected{% endif %}>
-                                        {{ ftMode.label }}
-                                    </option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                    </div>
-
-                    <div class="setting-row">
-                        <div class="setting-row-meta">
-                            <div class="setting-row-title">
-                                <label for="staff-remote-work-allowed">Homeoffice / Telearbeit erlaubt</label>
-                            </div>
-                            <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Erlaubt dem Mitarbeitenden, einzelne Arbeitsbloecke an der persoenlichen Stempeluhr als "Homeoffice / Telearbeit" zu stempeln und unter Konto &amp; Sicherheit einen Standard-Arbeitsort festzulegen. Ohne Freigabe sind Homeoffice-Buchungen serverseitig gesperrt.
-                            </p>
-                        </div>
-                        <div class="setting-row-control">
-                            <label class="checkbox-field">
-                                <input
-                                    id="staff-remote-work-allowed"
-                                    type="checkbox"
-                                    name="remote_work_allowed"
-                                    value="1"
-                                    {% if formValues.remote_work_allowed %}checked{% endif %}
-                                >
-                                <span>Freigegeben</span>
-                            </label>
-                        </div>
-                    </div>
-                </div>
-
-                <datalist id="flextime-label-suggestions">
-                    {% for suggestion in flextimeLabelSuggestions %}
-                        <option value="{{ suggestion }}"></option>
-                    {% endfor %}
-                </datalist>
-
-                <div
-                    class="form-stack"
-                    data-flextime-hybrid-panel
-                    {% if formValues.flextime_mode != 'hybrid_flextime' %}hidden{% endif %}
-                >
-                    <p class="setting-effect">
-                        <strong>Gleitzeit-Bausteine (1-5 kombinierbare Regeln):</strong>
-                        Feste Wochentage werden immer exakt auf diesem Wochentag reserviert; flexible Regeln werden vom Auto-Planer auf die Tage mit der groessten Besetzungsreserve gelegt.
-                    </p>
-
-                    <div class="form-stack" data-flextime-rule-list>
-                        {% for idx, flexRule in formValues.flextime_rules %}
-                            <div class="card" data-flextime-rule-row>
-                                <input type="hidden" name="flextime_rules[{{ idx }}][id]" value="{{ flexRule.id }}">
-                                <div class="form-row">
-                                    <div class="form-field">
-                                        <label>Regel-Typ</label>
-                                        <select name="flextime_rules[{{ idx }}][type]" data-flextime-rule-type>
-                                            {% for ruleType in flextimeRuleTypes %}
-                                                <option value="{{ ruleType.value }}" {% if flexRule.type == ruleType.value %}selected{% endif %}>
-                                                    {{ ruleType.label }}
-                                                </option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="form-field">
-                                        <label>Bezeichnung / Taetigkeit</label>
-                                        <input
-                                            type="text"
-                                            name="flextime_rules[{{ idx }}][label]"
-                                            list="flextime-label-suggestions"
-                                            maxlength="60"
-                                            placeholder="z. B. Homeoffice, IT, Buero, MPA"
-                                            value="{{ flexRule.label }}"
-                                        >
-                                    </div>
-                                </div>
-
-                                <div
-                                    class="form-row"
-                                    data-flextime-fixed-fields
-                                    {% if flexRule.type != 'fixed_weekday' %}hidden{% endif %}
-                                >
-                                    <div class="form-field">
-                                        <label>Fester Wochentag</label>
-                                        <select name="flextime_rules[{{ idx }}][fixed_weekday]">
-                                            {% for dayNum, dayLabel in weekdays %}
-                                                <option value="{{ dayNum }}" {% if flexRule.fixed_weekday == ('' ~ dayNum) %}selected{% endif %}>
-                                                    {{ dayLabel }}
-                                                </option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                </div>
-
-                                <div
-                                    class="form-row"
-                                    data-flextime-flexible-fields
-                                    {% if flexRule.type != 'flexible_choice' %}hidden{% endif %}
-                                >
-                                    <div class="form-field">
-                                        <label>Anzahl Tage pro Woche (1-4)</label>
-                                        <input
-                                            type="number"
-                                            min="1"
-                                            max="4"
-                                            name="flextime_rules[{{ idx }}][days_per_week]"
-                                            value="{{ flexRule.days_per_week }}"
-                                        >
-                                    </div>
-                                    <div class="form-field">
-                                        <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
-                                        <div class="checkbox-grid">
-                                            {% for dayNum, dayLabel in weekdays %}
-                                                <label class="checkbox-field">
-                                                    <input
-                                                        type="checkbox"
-                                                        name="flextime_rules[{{ idx }}][allowed_weekdays][]"
-                                                        value="{{ dayNum }}"
-                                                        {% if dayNum in flexRule.allowed_weekdays %}checked{% endif %}
-                                                    >
-                                                    <span>{{ dayLabel }}</span>
-                                                </label>
-                                            {% endfor %}
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
-                                </div>
-                            </div>
+                      <label>Regel-Typ</label>
+                      <select name="flextime_rules[__INDEX__][type]" data-flextime-rule-type>
+                        {% for ruleType in flextimeRuleTypes %}
+                          <option value="{{ ruleType.value }}">{{ ruleType.label }}</option>
                         {% endfor %}
+                      </select>
                     </div>
-
-                    <div class="form-actions">
-                        <button type="button" class="btn btn-secondary" data-add-flextime-rule>Gleitzeit-Baustein hinzufuegen</button>
+                    <div class="form-field">
+                      <label>Bezeichnung / Taetigkeit</label>
+                      <input
+                        type="text"
+                        name="flextime_rules[__INDEX__][label]"
+                        list="flextime-label-suggestions"
+                        maxlength="60"
+                        placeholder="z. B. Homeoffice, IT, Buero, MPA"
+                        value=""
+                      >
                     </div>
+                  </div>
 
-                    <template data-flextime-rule-template>
-                        <div class="card" data-flextime-rule-row>
-                            <input type="hidden" name="flextime_rules[__INDEX__][id]" value="rule-__INDEX__">
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label>Regel-Typ</label>
-                                    <select name="flextime_rules[__INDEX__][type]" data-flextime-rule-type>
-                                        {% for ruleType in flextimeRuleTypes %}
-                                            <option value="{{ ruleType.value }}">{{ ruleType.label }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-field">
-                                    <label>Bezeichnung / Taetigkeit</label>
-                                    <input
-                                        type="text"
-                                        name="flextime_rules[__INDEX__][label]"
-                                        list="flextime-label-suggestions"
-                                        maxlength="60"
-                                        placeholder="z. B. Homeoffice, IT, Buero, MPA"
-                                        value=""
-                                    >
-                                </div>
-                            </div>
+                  <div class="form-row" data-flextime-fixed-fields>
+                    <div class="form-field">
+                      <label>Fester Wochentag</label>
+                      <select name="flextime_rules[__INDEX__][fixed_weekday]">
+                        {% for dayNum, dayLabel in weekdays %}
+                          <option value="{{ dayNum }}" {% if dayNum == 3 %}selected{% endif %}>{{ dayLabel }}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                  </div>
 
-                            <div class="form-row" data-flextime-fixed-fields>
-                                <div class="form-field">
-                                    <label>Fester Wochentag</label>
-                                    <select name="flextime_rules[__INDEX__][fixed_weekday]">
-                                        {% for dayNum, dayLabel in weekdays %}
-                                            <option value="{{ dayNum }}" {% if dayNum == 3 %}selected{% endif %}>{{ dayLabel }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                            </div>
+                  <div class="form-row" data-flextime-flexible-fields hidden>
+                    <div class="form-field">
+                      <label>Anzahl Tage pro Woche (1-4)</label>
+                      <input type="number" min="1" max="4" name="flextime_rules[__INDEX__][days_per_week]" value="1">
+                    </div>
+                    <div class="form-field">
+                      <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
+                      <div class="checkbox-grid">
+                        {% for dayNum, dayLabel in weekdays %}
+                          <label class="checkbox-field">
+                            <input
+                              type="checkbox"
+                              name="flextime_rules[__INDEX__][allowed_weekdays][]"
+                              value="{{ dayNum }}"
+                              {% if dayNum in [2, 3, 4] %}checked{% endif %}
+                            >
+                            <span>{{ dayLabel }}</span>
+                          </label>
+                        {% endfor %}
+                      </div>
+                    </div>
+                  </div>
 
-                            <div class="form-row" data-flextime-flexible-fields hidden>
-                                <div class="form-field">
-                                    <label>Anzahl Tage pro Woche (1-4)</label>
-                                    <input type="number" min="1" max="4" name="flextime_rules[__INDEX__][days_per_week]" value="1">
-                                </div>
-                                <div class="form-field">
-                                    <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
-                                    <div class="checkbox-grid">
-                                        {% for dayNum, dayLabel in weekdays %}
-                                            <label class="checkbox-field">
-                                                <input
-                                                    type="checkbox"
-                                                    name="flextime_rules[__INDEX__][allowed_weekdays][]"
-                                                    value="{{ dayNum }}"
-                                                    {% if dayNum in [2, 3, 4] %}checked{% endif %}
-                                                >
-                                                <span>{{ dayLabel }}</span>
-                                            </label>
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div>
-                                <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
-                            </div>
-                        </div>
-                    </template>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
+                  </div>
                 </div>
-            </fieldset>
+              </template>
+            </div>
 
-            <fieldset class="automation-fieldset">
-                <legend>Flexible 3-/4-Tage-Woche &amp; Externe Arbeitstage (z. B. IT-Tag)</legend>
-
-                <label class="checkbox-field">
-                    <input type="checkbox" name="non_facility_enabled" value="1" {% if formValues.non_facility_enabled %}checked{% endif %}>
-                    <span>Regel fuer freie oder externe Nicht-Einrichtungstage aktivieren</span>
+            {# Frage 2d: Homeoffice #}
+            <div class="wizard-question-box" data-wizard-only-guided>
+              <div class="wizard-question-header">
+                <strong>Darf die Person im Homeoffice arbeiten bzw. stempeln?</strong>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Schaltet an der persoenlichen Stempeluhr die Auswahl "Homeoffice / Telearbeit" frei. Ohne Freigabe sind Homeoffice-Buchungen serverseitig gesperrt.
+                </p>
+              </div>
+              <div class="wizard-choice-grid">
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_remote_work" value="no" data-wizard-q="remote-work" {% if not formValues.remote_work_allowed %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Nein, nur vor Ort</span>
+                    <span class="wizard-choice-hint">Standard fuer reine Praesenz-Taetigkeit.</span>
+                  </span>
                 </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_remote_work" value="yes" data-wizard-q="remote-work" {% if formValues.remote_work_allowed %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Ja, Homeoffice erlaubt</span>
+                    <span class="wizard-choice-hint">z. B. fuer MPA, Konzeptarbeit, Leitung oder Verwaltung.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
 
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-remote-work-allowed">Homeoffice / Telearbeit freigegeben</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Erlaubt Homeoffice-Stempelungen und die persoenliche Arbeitsort-Voreinstellung.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <label class="checkbox-field">
+                    <input
+                      id="staff-remote-work-allowed"
+                      type="checkbox"
+                      name="remote_work_allowed"
+                      value="1"
+                      {% if formValues.remote_work_allowed %}checked{% endif %}
+                    >
+                    <span>Freigegeben</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {# Frage 2b: Nicht-Einrichtungstage (Frei-Tag / IT-Tag) #}
+            <div class="wizard-question-box" data-wizard-only-guided>
+              <div class="wizard-question-header">
+                <div class="label-with-tip">
+                  <strong>Gibt es feste oder wechselnde Nicht-Einrichtungstage (z. B. Frei-Tag oder IT-Tag bei weniger als 5 Tagen/Woche)?</strong>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'staff-non-facility-tip',
+                    label: 'Nicht-Einrichtungstage (Frei-Tag oder externer Arbeitstag)',
+                    text: 'Kita-Beispiel: Eine 4-Tage-Kraft hat immer mittwochs "Frei" (0 Std. Soll) oder eine Fachkraft arbeitet 1 Tag pro Woche extern beim Traeger (z. B. IT-Tag mit 8 Std. Soll). Der Auto-Planer haelt diesen Tag frei.',
+                  }, false) }}
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Reserviert freie Tage (00:00 h Soll) oder externe Arbeitstage im Wochenplan und Auto-Planer.
+                </p>
+              </div>
+              <div class="wizard-choice-grid">
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_non_facility" value="no" data-wizard-q="non-facility" {% if not formValues.non_facility_enabled %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Nein (Standard)</span>
+                    <span class="wizard-choice-hint">Keine feste Frei-Tag- oder externe Tagesregel noetig.</span>
+                  </span>
+                </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_non_facility" value="yes" data-wizard-q="non-facility" {% if formValues.non_facility_enabled %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Ja, Regel festlegen</span>
+                    <span class="wizard-choice-hint">Fester oder automatisch gewaehlter Frei- bzw. externer Tag.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-stack">
+              <label class="checkbox-field">
+                <input id="staff-nf-enabled" type="checkbox" name="non_facility_enabled" value="1" {% if formValues.non_facility_enabled %}checked{% endif %}>
+                <span>Regel fuer freie oder externe Nicht-Einrichtungstage aktivieren</span>
+              </label>
+
+              <div class="wizard-subpanel" data-non-facility-fields>
                 <div class="form-row">
-                    <div class="form-field">
-                        <label for="nf-mode">Auswahlmodus</label>
-                        <select id="nf-mode" name="non_facility_mode">
-                            {% for nfMode in nonFacilityModes %}
-                                <option value="{{ nfMode.value }}" {% if formValues.non_facility_mode == nfMode.value %}selected{% endif %}>{{ nfMode.label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="form-field">
-                        <label for="nf-kind">Art des Tages</label>
-                        <select id="nf-kind" name="non_facility_kind">
-                            {% for nfKind in nonFacilityKinds %}
-                                <option value="{{ nfKind.value }}" {% if formValues.non_facility_kind == nfKind.value %}selected{% endif %}>{{ nfKind.label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    <div class="form-field">
-                        <label for="nf-label">Bezeichnung (z. B. Frei oder IT-Tag)</label>
-                        <input id="nf-label" name="non_facility_label" type="text" maxlength="48" value="{{ formValues.non_facility_label }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="nf-days">Tage pro Woche (0-4)</label>
-                        <input id="nf-days" name="non_facility_days_per_week" type="number" min="0" max="4" value="{{ formValues.non_facility_days_per_week }}">
-                    </div>
-                    <div class="form-field">
-                        <label for="nf-hours">Stunden externer Tag (leer = Tages-Soll)</label>
-                        <input id="nf-hours" name="non_facility_external_hours" type="text" placeholder="z. B. 8.0" value="{{ formValues.non_facility_external_hours }}">
-                    </div>
+                  <div class="form-field">
+                    <label for="nf-mode">Auswahlmodus</label>
+                    <select id="nf-mode" name="non_facility_mode">
+                      {% for nfMode in nonFacilityModes %}
+                        <option value="{{ nfMode.value }}" {% if formValues.non_facility_mode == nfMode.value %}selected{% endif %}>{{ nfMode.label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-kind">Art des Tages</label>
+                    <select id="nf-kind" name="non_facility_kind">
+                      {% for nfKind in nonFacilityKinds %}
+                        <option value="{{ nfKind.value }}" {% if formValues.non_facility_kind == nfKind.value %}selected{% endif %}>{{ nfKind.label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-label">Bezeichnung (z. B. Frei oder IT-Tag)</label>
+                    <input id="nf-label" name="non_facility_label" type="text" maxlength="48" value="{{ formValues.non_facility_label }}">
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-days">Tage pro Woche (0-4)</label>
+                    <input id="nf-days" name="non_facility_days_per_week" type="number" min="0" max="4" value="{{ formValues.non_facility_days_per_week }}">
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-hours">Stunden externer Tag (leer = Tages-Soll)</label>
+                    <input id="nf-hours" name="non_facility_external_hours" type="text" placeholder="z. B. 8.0" value="{{ formValues.non_facility_external_hours }}">
+                  </div>
                 </div>
 
                 <div class="form-row">
-                    <div class="form-field">
-                        <label>Feste Wochentage (fuer Modus "Fest")</label>
-                        <div class="checkbox-grid">
-                            {% for dayNum, dayLabel in weekdays %}
-                                <label class="checkbox-field">
-                                    <input
-                                        type="checkbox"
-                                        name="non_facility_fixed_weekdays[]"
-                                        value="{{ dayNum }}"
-                                        {% if dayNum in formValues.non_facility_fixed_weekdays %}checked{% endif %}
-                                    >
-                                    <span>{{ dayLabel }}</span>
-                                </label>
-                            {% endfor %}
-                        </div>
+                  <div class="form-field">
+                    <label>Feste Wochentage (fuer Modus "Fest")</label>
+                    <div class="checkbox-grid">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <label class="checkbox-field">
+                          <input
+                            type="checkbox"
+                            name="non_facility_fixed_weekdays[]"
+                            value="{{ dayNum }}"
+                            {% if dayNum in formValues.non_facility_fixed_weekdays %}checked{% endif %}
+                          >
+                          <span>{{ dayLabel }}</span>
+                        </label>
+                      {% endfor %}
                     </div>
-                    <div class="form-field">
-                        <label>Moegliche Wochentage (fuer "Automatisch aus Auswahl")</label>
-                        <div class="checkbox-grid">
-                            {% for dayNum, dayLabel in weekdays %}
-                                <label class="checkbox-field">
-                                    <input
-                                        type="checkbox"
-                                        name="non_facility_candidate_weekdays[]"
-                                        value="{{ dayNum }}"
-                                        {% if dayNum in formValues.non_facility_candidate_weekdays %}checked{% endif %}
-                                    >
-                                    <span>{{ dayLabel }}</span>
-                                </label>
-                            {% endfor %}
-                        </div>
+                  </div>
+                  <div class="form-field">
+                    <label>Moegliche Wochentage (fuer "Automatisch aus Auswahl")</label>
+                    <div class="checkbox-grid">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <label class="checkbox-field">
+                          <input
+                            type="checkbox"
+                            name="non_facility_candidate_weekdays[]"
+                            value="{{ dayNum }}"
+                            {% if dayNum in formValues.non_facility_candidate_weekdays %}checked{% endif %}
+                          >
+                          <span>{{ dayLabel }}</span>
+                        </label>
+                      {% endfor %}
                     </div>
+                  </div>
                 </div>
-            </fieldset>
+              </div>
+            </div>
+          </section>
 
-            <fieldset class="automation-fieldset">
-                <legend class="label-with-tip">
-                    <span>Kita-Zusatzfunktionen (optional)</span>
+          {# ============================================================= #}
+          {# SCHRITT 3: Qualifikation, Funktionen & Arbeitsschutz #}
+          {# ============================================================= #}
+          <section class="wizard-step-panel" data-wizard-step="3" aria-labelledby="wizard-step-3-heading">
+            <div class="wizard-step-intro">
+              <h2 id="wizard-step-3-heading">Schritt 3: Qualifikation, Funktionen &amp; Arbeitsschutz</h2>
+              <p class="text-muted">Fachkraft-Anerkennung, Schluesselberechtigung, Jugendschutz (JArbSchG) und Kita-Zusatzfunktionen.</p>
+            </div>
+
+            <div class="form-stack">
+              <div class="label-with-tip">
+                <strong>Qualifikationen &amp; Fachrichtungen (Mehrfachauswahl moeglich)</strong>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'staff-multi-qualifications',
+                  label: 'Qualifikationen und Fachrichtungen',
+                  text: 'Kita-Beispiel: Eine Person kann gleichzeitig "Staatlich anerkannter Erzieher", Fachrichtung "Integration" und "Sprache" erhalten. Eigene Optionen koennen unter Einstellungen -> Kataloge ergaenzt werden.',
+                }, false) }}
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Steuert die automatische Fachkraft-Erkennung und Qualifikations-Uebersichten.
+              </p>
+
+              <div class="form-stack" data-qualification-list>
+                {% for idx, qualRow in formValues.qualifications %}
+                  <div class="card" data-qualification-row>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Bildungsstand / Qualifikation</label>
+                        <select name="qualifications[{{ idx }}][code]" data-qualification-select>
+                          {% for opt in qualificationOptions %}
+                            <option
+                              value="{{ opt.code }}"
+                              data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
+                              {% if qualRow.code == opt.code %}selected{% endif %}
+                            >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
+                        <input type="text" name="qualifications[{{ idx }}][specialization]" maxlength="80" value="{{ qualRow.specialization }}">
+                      </div>
+                    </div>
+                    <div>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div>
+                <button type="button" class="btn btn-secondary" data-add-qualification>+ Qualifikation hinzufuegen</button>
+              </div>
+
+              <template data-qualification-template>
+                <div class="card" data-qualification-row>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Bildungsstand / Qualifikation</label>
+                      <select name="qualifications[__INDEX__][code]" data-qualification-select>
+                        {% for opt in qualificationOptions %}
+                          <option
+                            value="{{ opt.code }}"
+                            data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
+                          >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
+                      <input type="text" name="qualifications[__INDEX__][specialization]" maxlength="80" value="">
+                    </div>
+                  </div>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title label-with-tip">
+                    <label for="staff-counts-specialist">Fachkraft-Status</label>
                     {{ include('_partials/_info_tip.html.twig', {
-                        id: 'staff-kita-roles',
-                        label: 'Kita-Zusatzfunktionen',
-                        text: 'Ordnen Sie Standard-Funktionen (z. B. Ersthelfer, Brandschutzhelfer) sowie eigene Einrichtungs-Funktionen (z. B. Hygienebeauftragter) inklusive optionalem Ablaufdatum zu. Bald ablaufende Nachweise erscheinen automatisch auf dem Leitungs-Dashboard.',
+                      id: 'staff-specialist-tip',
+                      label: 'Zaehlt als gueltige Fachkraft',
+                      text: 'Kita-Beispiel: Wird bei den Besetzungsregeln ("mind. 1 Fachkraft im Fruehdienst") automatisch mitgezaehlt. Bei Azubis oder FSJ meist deaktiviert, bei Erzieherinnen und Erziehern aktiv.',
                     }, false) }}
-                </legend>
-                <div class="form-stack" data-kita-role-list>
-                    {% for idx, roleRow in formValues.kita_roles %}
-                        <div class="card" data-kita-role-row>
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label>Zusatzfunktion</label>
-                                    <select name="kita_roles[{{ idx }}][code]">
-                                        {% for opt in kitaRoleOptions %}
-                                            <option value="{{ opt.code }}" {% if roleRow.code == opt.code %}selected{% endif %}>
-                                                {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
-                                            </option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-field">
-                                    <label>Gueltig / Auffrischung bis (optional)</label>
-                                    <input type="date" name="kita_roles[{{ idx }}][valid_until]" value="{{ roleRow.valid_until }}">
-                                </div>
-                            </div>
-                            <div>
-                                <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
-                            </div>
-                        </div>
-                    {% endfor %}
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Bestimmt, ob diese Person bei der Live-Besetzungspruefung als qualifizierte Fachkraft zaehlt.
+                  </p>
                 </div>
-
-                <div>
-                    <button type="button" class="btn btn-secondary" data-add-kita-role>+ Zusatzfunktion hinzufuegen</button>
+                <div class="setting-row-control">
+                  <label class="checkbox-field">
+                    <input
+                      id="staff-counts-specialist"
+                      type="checkbox"
+                      name="counts_as_qualified_specialist"
+                      value="1"
+                      data-specialist-checkbox
+                      {% if formValues.counts_as_qualified_specialist is same as(true) %}checked{% endif %}
+                    >
+                    <span>Zaehlt als gueltige Fachkraft (Besetzungspruefung)</span>
+                  </label>
                 </div>
+              </div>
 
-                <template data-kita-role-template>
-                    <div class="card" data-kita-role-row>
-                        <div class="form-row">
-                            <div class="form-field">
-                                <label>Zusatzfunktion</label>
-                                <select name="kita_roles[__INDEX__][code]">
-                                    {% for opt in kitaRoleOptions %}
-                                        <option value="{{ opt.code }}">
-                                            {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                            </div>
-                            <div class="form-field">
-                                <label>Gueltig / Auffrischung bis (optional)</label>
-                                <input type="date" name="kita_roles[__INDEX__][valid_until]" value="">
-                            </div>
-                        </div>
-                        <div>
-                            <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
-                        </div>
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-is-key-holder">Schluesselberechtigung</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Erforderlich fuer Frueh- und Spaetdienste, wenn die Besetzungsregel einen Hausschluessel verlangt.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <label class="checkbox-field">
+                    <input id="staff-is-key-holder" type="checkbox" name="is_key_holder" value="1" {% if formValues.is_key_holder %}checked{% endif %}>
+                    <span>Schluesselberechtigung (Frueh-/Spaetdienst)</span>
+                  </label>
+                </div>
+              </div>
+
+              {% if canManageSensitiveData %}
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-birth-date" class="label-with-tip">
+                        <span>Geburtsdatum (vertraulich, fuer Jugendschutz)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'staff-birth-date-tip',
+                          label: 'Geburtsdatum und JArbSchG',
+                          text: 'Kita-Beispiel: Bei einer 17-jaehrigen FSJ-Kraft oder Auszubildenden prueft das System automatisch JArbSchG (max. 8 Std./Tag, 12 Std. Ruhezeit, fruehere Pausen) und schaltet exakt am 18. Geburtstag auf ArbZG um. Nur fuer Leitung/Admin sichtbar.',
+                        }, false) }}
+                      </label>
                     </div>
-                </template>
-            </fieldset>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Steuert Jugendarbeitsschutz (JArbSchG) und Erwachsenen-Arbeitszeitrecht (ArbZG) ab dem 18. Geburtstag tagesgenau.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-birth-date" name="birth_date" type="date" value="{{ formValues.birth_date }}">
+                  </div>
+                </div>
+              {% endif %}
+
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-is-minor">Jugendschutz-Fallback (&lt; 18 Jahre)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Greift nur, wenn kein Geburtsdatum hinterlegt ist.
+                    {% if not canManageSensitiveData %}
+                      Geburtsdatum wird aus Datenschutzgruenden nur von Leitung/Admin gepflegt.
+                    {% endif %}
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <label class="checkbox-field">
+                    <input id="staff-is-minor" type="checkbox" name="is_minor" value="1" {% if formValues.is_minor %}checked{% endif %}>
+                    <span>Jugendlich (&lt; 18 Jahre, Fallback ohne Geburtsdatum)</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {# Frage 3a: Kita-Zusatzfunktionen #}
+            <div class="wizard-question-box" data-wizard-only-guided>
+              <div class="wizard-question-header">
+                <div class="label-with-tip">
+                  <strong>Hat die Person Kita-Zusatzfunktionen (z. B. Ersthelfer, Brandschutzhelfer)?</strong>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'staff-kita-roles',
+                    label: 'Kita-Zusatzfunktionen',
+                    text: 'Ordnen Sie Standard-Funktionen (z. B. Ersthelfer, Brandschutzhelfer) sowie eigene Einrichtungs-Funktionen inklusive optionalem Ablaufdatum zu. Bald ablaufende Nachweise erscheinen automatisch auf dem Leitungs-Dashboard.',
+                  }, false) }}
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Ermoeglicht automatische Erinnerungen auf dem Dashboard, bevor Erste-Hilfe- oder Brandschutznachweise ablaufen.
+                </p>
+              </div>
+              <div class="wizard-choice-grid">
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_kita_roles" value="no" data-wizard-q="kita-roles" {% if not hasKitaRoles %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Nein, aktuell keine</span>
+                    <span class="wizard-choice-hint">Kann jederzeit spaeter beim Bearbeiten ergaenzt werden.</span>
+                  </span>
+                </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_kita_roles" value="yes" data-wizard-q="kita-roles" {% if hasKitaRoles %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Ja, Funktionen zuordnen</span>
+                    <span class="wizard-choice-hint">z. B. Ersthelfer mit Auffrischungsdatum.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div class="wizard-subpanel" data-wizard-kita-roles-panel>
+              <strong>Kita-Zusatzfunktionen</strong>
+              <div class="form-stack" data-kita-role-list>
+                {% for idx, roleRow in formValues.kita_roles %}
+                  <div class="card" data-kita-role-row>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Zusatzfunktion</label>
+                        <select name="kita_roles[{{ idx }}][code]">
+                          {% for opt in kitaRoleOptions %}
+                            <option value="{{ opt.code }}" {% if roleRow.code == opt.code %}selected{% endif %}>
+                              {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
+                            </option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Gueltig / Auffrischung bis (optional)</label>
+                        <input type="date" name="kita_roles[{{ idx }}][valid_until]" value="{{ roleRow.valid_until }}">
+                      </div>
+                    </div>
+                    <div>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div>
+                <button type="button" class="btn btn-secondary" data-add-kita-role>+ Zusatzfunktion hinzufuegen</button>
+              </div>
+
+              <template data-kita-role-template>
+                <div class="card" data-kita-role-row>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Zusatzfunktion</label>
+                      <select name="kita_roles[__INDEX__][code]">
+                        {% for opt in kitaRoleOptions %}
+                          <option value="{{ opt.code }}">
+                            {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
+                          </option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Gueltig / Auffrischung bis (optional)</label>
+                      <input type="date" name="kita_roles[__INDEX__][valid_until]" value="">
+                    </div>
+                  </div>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </section>
+
+          {# ============================================================= #}
+          {# SCHRITT 4: Urlaub, Startsalden & Pruefung #}
+          {# ============================================================= #}
+          <section class="wizard-step-panel" data-wizard-step="4" aria-labelledby="wizard-step-4-heading">
+            <div class="wizard-step-intro">
+              <h2 id="wizard-step-4-heading">Schritt 4: Urlaub, Startsalden &amp; Pruefung</h2>
+              <p class="text-muted">Jahresurlaub festlegen, optionale Uebertraege angeben und alle Angaben vor dem Speichern pruefen.</p>
+            </div>
+
+            <div class="banner" data-pro-rata-calculator>
+              <div class="form-stack">
+                <strong>Anteiliger Urlaubsrechner (Planungsjahr {{ facility.planningYear }})</strong>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="pro-rata-full-leave">Voller Jahresurlaub (Basis fuer Zwoelftelung)</label>
+                    <input id="pro-rata-full-leave" type="text" value="30.0" data-pro-rata-full>
+                  </div>
+                  <div class="form-field">
+                    <div data-pro-rata-output class="text-muted">
+                      12/12 volle Monate -> Vorschlag: 30,00 Tage
+                    </div>
+                    <div class="text-muted" data-pro-rata-hint>
+                      Zwoelftelung nach vollen Beschaeftigungsmonaten (Eintrittsdatum aus Schritt 1 wird automatisch genutzt; TVoeD Sec. 26 / BUrlG Sec. 5 pruefen).
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <button type="button" class="btn btn-secondary" data-pro-rata-apply>Vorschlag uebernehmen</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="staff-annual-leave">Jahresurlaub (Tage)</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Urlaubsanspruch fuer das laufende Planungsjahr (Standard im TVoeD bei 5 Tagen: 30,0 Tage; bei 4 Tagen anteilig z. B. 24,0 Tage).
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="staff-annual-leave" name="annual_leave_days" type="text" required data-pro-rata-target value="{{ formValues.annual_leave_days }}">
+                </div>
+              </div>
+
+              {% if canManageSensitiveData %}
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-additional-leave">Zusatzurlaub (Tage, vertraulich, optional)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Zusaetzlicher Jahresurlaub (z. B. bei Schwerbehinderung nach SGB IX); nur fuer Leitung/Admin sichtbar.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-additional-leave" name="additional_leave_days" type="text" value="{{ formValues.additional_leave_days }}">
+                  </div>
+                </div>
+              {% endif %}
+            </div>
+
+            {# Frage 4a: Startsalden / Sonderkonten #}
+            <div class="wizard-question-box" data-wizard-only-guided>
+              <div class="wizard-question-header">
+                <div class="label-with-tip">
+                  <strong>Bringt die Person Startsalden oder Sonderkonten (Resturlaub, Ueberstunden, AZV/RT) mit?</strong>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'staff-balances-tip',
+                    label: 'Startsalden und Sonderkonten (AZV / RT)',
+                    text: 'Kita-Beispiel: Bei einer Neueinstellung starten alle Werte meist bei 0 ("Nein"). Wenn Sie bestehende Mitarbeitende aus einer Excel-Liste uebernehmen oder im TVoeD SuE 2 Regenerationstage (RT) vergeben, waehlen Sie "Ja".',
+                  }, false) }}
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Bei "Nein" starten Resturlaub, Ueberstunden-Uebertrag und Sonderkonten sauber bei 0.
+                </p>
+              </div>
+              <div class="wizard-choice-grid">
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_start_balances" value="no" data-wizard-q="start-balances" {% if not hasStartBalances %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Nein, alles startet bei 0 (Standard)</span>
+                    <span class="wizard-choice-hint">Ideal fuer Neueinstellungen ohne Vorjahres-Uebertrag.</span>
+                  </span>
+                </label>
+                <label class="wizard-choice-card">
+                  <input type="radio" name="wizard_ui_start_balances" value="yes" data-wizard-q="start-balances" {% if hasStartBalances %}checked{% endif %}>
+                  <span class="wizard-choice-copy">
+                    <span class="wizard-choice-title">Ja, Startwerte eintragen</span>
+                    <span class="wizard-choice-hint">Resturlaub, Ueberstunden-Uebertrag, AZV- oder RT-Tage.</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {# WICHTIG: Niemals disabled setzen, damit Default-Werte 0.0 / 0 immer im POST landen! #}
+            <div class="wizard-subpanel" data-wizard-balances-panel>
+              <div class="settings-list">
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-carryover-leave">Resturlaub Vorjahr (Tage)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Wird zusaetzlich zum Jahresurlaub gutgeschrieben und zuerst verbraucht.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-carryover-leave" name="carryover_leave_days" type="text" required value="{{ formValues.carryover_leave_days }}">
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-overtime-carryover">Ueberstunden-Uebertrag (Minuten)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Startsaldo fuer das Stundenkonto in Minuten (z. B. 120 fuer +2:00 Std. oder -60 fuer -1:00 Std.).
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-overtime-carryover" name="overtime_carryover_minutes" type="number" required value="{{ formValues.overtime_carryover_minutes }}">
+                  </div>
+                </div>
+
+                {% if showAzvField %}
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-azv-days">AZV-Tage</label>
+                        {% if azvIsLegacyDisabled %}
+                          <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
+                        {% endif %}
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Tarifliche Arbeitszeitverkuerzungstage fuer dieses Planungsjahr.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-azv-days" name="azv_days" type="text" required value="{{ formValues.azv_days }}">
+                    </div>
+                  </div>
+                {% endif %}
+
+                {% if showRtField %}
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-regeneration-days">Regenerationstage (RT)</label>
+                        {% if rtIsLegacyDisabled %}
+                          <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
+                        {% endif %}
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Tarifliche Regenerationstage (z. B. 2,0 Tage/Jahr im TVoeD SuE).
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-regeneration-days" name="regeneration_days" type="text" required value="{{ formValues.regeneration_days }}">
+                    </div>
+                  </div>
+                {% endif %}
+              </div>
+            </div>
 
             {% if canManageSensitiveData %}
-                <fieldset class="automation-fieldset">
-                    <legend>Vertrauliche Leitungsdaten (nicht sichtbar fuer Planer/Mitarbeitende)</legend>
-
-                    <div class="form-row">
-                        <div class="form-field">
-                            <label for="staff-birth-date">Geburtsdatum (steuert ArbZG/JArbSchG ab dem 18. Geburtstag tagesgenau)</label>
-                            <input id="staff-birth-date" name="birth_date" type="date" value="{{ formValues.birth_date }}">
+              <details class="settings-advanced" {% if hasOptionalStep4Sensitive %}open{% endif %}>
+                <summary>Befristung, Probezeit &amp; ruhende Phasen (vertraulich, optional)</summary>
+                <div class="settings-advanced-body">
+                  <div class="settings-list">
+                    <div class="setting-row">
+                      <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                          <label for="staff-contract-end">Befristung / Vertragsende (optional)</label>
                         </div>
-                        <div class="form-field">
-                            <label for="staff-additional-leave">Zusatzurlaub (Tage, z. B. Schwerbehinderung)</label>
-                            <input id="staff-additional-leave" name="additional_leave_days" type="text" value="{{ formValues.additional_leave_days }}">
-                        </div>
+                        <p class="setting-effect">
+                          <strong>Auswirkung:</strong> Erinnert die Leitung rechtzeitig vor Ablauf befristeter Vertraege auf dem Dashboard.
+                        </p>
+                      </div>
+                      <div class="setting-row-control">
+                        <input id="staff-contract-end" name="contract_end_date" type="date" value="{{ formValues.contract_end_date }}">
+                      </div>
                     </div>
 
-                    <div class="form-row">
+                    <div class="setting-row">
+                      <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                          <label for="staff-probation-end">Ende der Probezeit (optional)</label>
+                        </div>
+                        <p class="setting-effect">
+                          <strong>Auswirkung:</strong> Optionaler Frist-Hinweis fuer die Leitung auf dem Dashboard.
+                        </p>
+                      </div>
+                      <div class="setting-row-control">
+                        <input id="staff-probation-end" name="probation_end_date" type="date" value="{{ formValues.probation_end_date }}">
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="form-stack" data-inactive-list>
+                    <strong>Ruhende Phasen (Elternzeit, Mutterschutz, Beschaeftigungsverbot)</strong>
+                    {% for idx, period in formValues.inactive_periods %}
+                      <div class="card" data-inactive-row>
+                        <div class="form-row">
+                          <div class="form-field">
+                            <label>Art</label>
+                            <select name="inactive_periods[{{ idx }}][type]">
+                              {% for pType in inactivePeriodTypes %}
+                                <option value="{{ pType.value }}" {% if period.type == pType.value %}selected{% endif %}>{{ pType.label }}</option>
+                              {% endfor %}
+                            </select>
+                          </div>
+                          <div class="form-field">
+                            <label>Von</label>
+                            <input type="date" name="inactive_periods[{{ idx }}][from_date]" value="{{ period.from_date }}">
+                          </div>
+                          <div class="form-field">
+                            <label>Bis</label>
+                            <input type="date" name="inactive_periods[{{ idx }}][to_date]" value="{{ period.to_date }}">
+                          </div>
+                          <div class="form-field">
+                            <label>Notiz (optional)</label>
+                            <input type="text" maxlength="160" name="inactive_periods[{{ idx }}][note]" value="{{ period.note }}">
+                          </div>
+                        </div>
+                        <div>
+                          <button type="button" class="btn btn-secondary" data-remove-row>Phase entfernen</button>
+                        </div>
+                      </div>
+                    {% endfor %}
+                  </div>
+
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-add-inactive>Ruhende Phase hinzufuegen</button>
+                  </div>
+
+                  <template data-inactive-template>
+                    <div class="card" data-inactive-row>
+                      <div class="form-row">
                         <div class="form-field">
-                            <label for="staff-contract-end">Befristung / Vertragsende (optional)</label>
-                            <input id="staff-contract-end" name="contract_end_date" type="date" value="{{ formValues.contract_end_date }}">
+                          <label>Art</label>
+                          <select name="inactive_periods[__INDEX__][type]">
+                            {% for pType in inactivePeriodTypes %}
+                              <option value="{{ pType.value }}">{{ pType.label }}</option>
+                            {% endfor %}
+                          </select>
                         </div>
                         <div class="form-field">
-                            <label for="staff-probation-end">Ende der Probezeit (optional)</label>
-                            <input id="staff-probation-end" name="probation_end_date" type="date" value="{{ formValues.probation_end_date }}">
+                          <label>Von</label>
+                          <input type="date" name="inactive_periods[__INDEX__][from_date]" value="">
                         </div>
+                        <div class="form-field">
+                          <label>Bis</label>
+                          <input type="date" name="inactive_periods[__INDEX__][to_date]" value="">
+                        </div>
+                        <div class="form-field">
+                          <label>Notiz (optional)</label>
+                          <input type="text" maxlength="160" name="inactive_periods[__INDEX__][note]" value="">
+                        </div>
+                      </div>
+                      <div>
+                        <button type="button" class="btn btn-secondary" data-remove-row>Phase entfernen</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </details>
+            {% endif %}
+
+            <div class="wizard-summary-card" aria-live="polite">
+              <div>
+                <strong>Zusammenfassung vor dem Speichern</strong>
+                <p class="text-muted">Pruefen Sie die wichtigsten Eckdaten - Sie koennen jederzeit zu einem Schritt zurueckspringen.</p>
+              </div>
+              <dl class="wizard-summary-list" data-wizard-summary>
+                <div class="wizard-summary-item">
+                  <dt>Hinweis</dt>
+                  <dd>Die Live-Zusammenfassung aktualisiert sich automatisch mit Ihren Eingaben.</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          <div class="wizard-footer" data-wizard-footer>
+            <div class="wizard-footer-group">
+              <button type="button" class="btn btn-secondary" data-wizard-prev hidden>Zurueck</button>
+              <span class="wizard-step-counter" data-wizard-counter hidden>Schritt 1 von 4</span>
+            </div>
+            <div class="wizard-footer-group">
+              <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Abbrechen</a>
+              <button type="button" class="btn btn-primary" data-wizard-next hidden>Weiter</button>
+              <button type="submit" class="btn btn-primary" data-wizard-submit>Mitarbeiter speichern</button>
+            </div>
+          </div>
+        </form>
+      </section>
+    {% else %}
+      {# ================================================================= #}
+      {# EDIT-MODUS: Tabbed Staff Edit (/facilities/{id}/staff/{id}/edit) #}
+      {# ================================================================= #}
+      {% set hasEditOptionalMaster = formValues.personnel_number != '' or formValues.secondary_area_ids is not empty or (canManageSensitiveData and (formValues.contract_end_date != '' or formValues.probation_end_date != '')) %}
+
+      <div
+        class="section-tabs-root"
+        data-staff-form
+        data-staff-tabs
+        data-section-tabs="staff-edit"
+        data-planning-year="{{ facility.planningYear }}"
+      >
+        {% if error %}
+          <div class="flash flash-error" role="alert" data-staff-server-error>{{ error }}</div>
+        {% endif %}
+
+        <div class="section-tabs" role="tablist" aria-label="Mitarbeiter-Bereiche">
+          <button
+            type="button"
+            id="staff-edit-tab-btn-master"
+            class="section-tab"
+            role="tab"
+            aria-selected="true"
+            aria-controls="staff-edit-tab-master"
+            data-tab-target="staff-edit-tab-master"
+            data-tab-key="stammdaten"
+            tabindex="0"
+          >
+            Stammdaten &amp; Arbeitsschutz
+          </button>
+          <button
+            type="button"
+            id="staff-edit-tab-btn-contract"
+            class="section-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="staff-edit-tab-contract"
+            data-tab-target="staff-edit-tab-contract"
+            data-tab-key="vertrag"
+            tabindex="-1"
+          >
+            Vertrag &amp; Arbeitsmodell
+          </button>
+          <button
+            type="button"
+            id="staff-edit-tab-btn-qualifications"
+            class="section-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="staff-edit-tab-qualifications"
+            data-tab-target="staff-edit-tab-qualifications"
+            data-tab-key="qualifikationen"
+            tabindex="-1"
+          >
+            <span>Qualifikationen &amp; Funktionen</span>
+            <span class="section-tab-count">{{ formValues.qualifications|length + formValues.kita_roles|length }}</span>
+          </button>
+          <button
+            type="button"
+            id="staff-edit-tab-btn-leave"
+            class="section-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="staff-edit-tab-leave"
+            data-tab-target="staff-edit-tab-leave"
+            data-tab-key="urlaub"
+            tabindex="-1"
+          >
+            Urlaub, Salden &amp; Phasen
+          </button>
+        </div>
+
+        <form method="post" class="form-stack">
+          <input type="hidden" name="_token" value="{{ csrf_token(csrfTokenId) }}">
+          <input type="hidden" name="counts_as_qualified_specialist_present" value="1">
+
+          {# ------------------------------------------------------------- #}
+          {# TAB 1: Stammdaten & Arbeitsschutz #}
+          {# ------------------------------------------------------------- #}
+          <section
+            id="staff-edit-tab-master"
+            class="section-tab-panel"
+            role="tabpanel"
+            aria-labelledby="staff-edit-tab-btn-master"
+          >
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Stammdaten &amp; Arbeitsschutz</h2>
+                  <p class="text-muted">Name, Team-Kuerzel, Hauptbereich, Aktiv-Status und Jugendschutz-Angaben.</p>
+                </div>
+              </div>
+
+              <div class="settings-list">
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-display-name">Name</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Erscheint fuer Leitung, Planung und auf den persoenlichen Stundenzetteln.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-display-name" name="display_name" type="text" required maxlength="160" value="{{ formValues.display_name }}">
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-short-name" class="label-with-tip">
+                        <span>Oeffentlicher Anzeigename / Plan-Kuerzel (optional)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'staff-edit-short-name-tip',
+                          label: 'Oeffentlicher Anzeigename / Plan-Kuerzel',
+                          text: 'Wird anderen Mitarbeitenden im Gesamtplan statt des vollen Namens angezeigt (z. B. "A.M." oder "Anna"). Bleibt das Feld leer, wird der normale Name angezeigt.',
+                        }, false) }}
+                      </label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Schuetzt den vollen Nachnamen im Team-Dienstplan fuer Kolleginnen und Kollegen.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-short-name" name="short_name" type="text" maxlength="32" placeholder="z. B. A. Meyer oder AM" value="{{ formValues.short_name }}">
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-area">Hauptbereich / Etage</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Ordnet die Person im Wochenplan, Bereichsplan und in den Besetzungsregeln ihrer Stammgruppe zu.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <select id="staff-area" name="area_id">
+                      <option value="">Ohne Zuordnung</option>
+                      {% for area in areas %}
+                        <option value="{{ area.id.toString }}" {% if formValues.area_id == area.id.toString %}selected{% endif %}>{{ area.name }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-is-active">Status im Dienstplan</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Inaktive Mitarbeitende werden im laufenden Dienstplan ausgeblendet, historische Daten bleiben erhalten.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <label class="checkbox-field">
+                      <input id="staff-is-active" type="checkbox" name="is_active" value="1" {% if formValues.is_active %}checked{% endif %}>
+                      <span>Mitarbeiter aktiv</span>
+                    </label>
+                  </div>
+                </div>
+
+                {% if canManageSensitiveData %}
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-birth-date" class="label-with-tip">
+                          <span>Geburtsdatum (vertraulich, ArbZG/JArbSchG)</span>
+                          {{ include('_partials/_info_tip.html.twig', {
+                            id: 'staff-edit-birth-date-tip',
+                            label: 'Geburtsdatum und Jugendarbeitsschutz',
+                            text: 'Steuert ArbZG/JArbSchG ab dem 18. Geburtstag tagesgenau (bei Jugendlichen max. 8 Std. Netto, 12 Std. Ruhezeit, strengere Pausen). Nicht sichtbar fuer Planer oder Mitarbeitende.',
+                          }, false) }}
+                        </label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Aktiviert fuer unter 18-Jaehrige automatisch die strengeren JArbSchG-Pruefungen und schaltet am 18. Geburtstag auf ArbZG um.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-birth-date" name="birth_date" type="date" value="{{ formValues.birth_date }}">
+                    </div>
+                  </div>
+                {% endif %}
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-is-minor">Jugendschutz-Fallback (&lt; 18 Jahre)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Greift nur, wenn kein Geburtsdatum hinterlegt ist.
+                      {% if not canManageSensitiveData %}
+                        Geburtsdatum wird aus Datenschutzgruenden nur von Leitung/Admin gepflegt.
+                      {% endif %}
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <label class="checkbox-field">
+                      <input id="staff-is-minor" type="checkbox" name="is_minor" value="1" {% if formValues.is_minor %}checked{% endif %}>
+                      <span>Jugendlich (&lt; 18 Jahre, Fallback ohne Geburtsdatum)</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <details class="settings-advanced" {% if hasEditOptionalMaster %}open{% endif %}>
+                <summary>Weitere Stammdaten, Springer-Bereiche &amp; Fristen (optional)</summary>
+                <div class="settings-advanced-body">
+                  <div class="settings-list">
+                    <div class="setting-row">
+                      <div class="setting-row-meta">
+                        <div class="setting-row-title">
+                          <label for="staff-personnel-number">Personalnummer (optional)</label>
+                        </div>
+                        <p class="setting-effect">
+                          <strong>Auswirkung:</strong> Interne Kennung fuer Traeger-Exporte und Buchhaltung; fuer andere Mitarbeitende unsichtbar.
+                        </p>
+                      </div>
+                      <div class="setting-row-control">
+                        <input id="staff-personnel-number" name="personnel_number" type="text" maxlength="64" value="{{ formValues.personnel_number }}">
+                      </div>
                     </div>
 
-                    <div class="form-stack" data-inactive-list>
-                        <strong>Ruhende Phasen (Elternzeit, Mutterschutz, Beschaeftigungsverbot)</strong>
-                        {% for idx, period in formValues.inactive_periods %}
-                            <div class="card" data-inactive-row>
-                                <div class="form-row">
-                                    <div class="form-field">
-                                        <label>Art</label>
-                                        <select name="inactive_periods[{{ idx }}][type]">
-                                            {% for pType in inactivePeriodTypes %}
-                                                <option value="{{ pType.value }}" {% if period.type == pType.value %}selected{% endif %}>{{ pType.label }}</option>
-                                            {% endfor %}
-                                        </select>
-                                    </div>
-                                    <div class="form-field">
-                                        <label>Von</label>
-                                        <input type="date" name="inactive_periods[{{ idx }}][from_date]" value="{{ period.from_date }}">
-                                    </div>
-                                    <div class="form-field">
-                                        <label>Bis</label>
-                                        <input type="date" name="inactive_periods[{{ idx }}][to_date]" value="{{ period.to_date }}">
-                                    </div>
-                                    <div class="form-field">
-                                        <label>Notiz (optional)</label>
-                                        <input type="text" maxlength="160" name="inactive_periods[{{ idx }}][note]" value="{{ period.note }}">
-                                    </div>
-                                </div>
-                                <div>
-                                    <button type="button" class="btn btn-secondary" data-remove-row>Phase entfernen</button>
-                                </div>
-                            </div>
-                        {% endfor %}
+                    {% if areas is not empty %}
+                      <div class="setting-row setting-row-stacked">
+                        <div class="setting-row-meta">
+                          <div class="setting-row-title">
+                            <span>Zusaetzliche Einsatzbereiche (Springer, optional)</span>
+                          </div>
+                          <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Erlaubt Springer-Einsaetze in weiteren Bereichen fuer Wochenplan und Auto-Planer.
+                          </p>
+                        </div>
+                        <div class="checkbox-grid">
+                          {% for area in areas %}
+                            <label class="checkbox-field">
+                              <input
+                                type="checkbox"
+                                name="secondary_area_ids[]"
+                                value="{{ area.id.toString }}"
+                                {% if area.id.toString in formValues.secondary_area_ids %}checked{% endif %}
+                              >
+                              <span>{{ area.name }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
+                    {% endif %}
+
+                    {% if canManageSensitiveData %}
+                      <div class="setting-row">
+                        <div class="setting-row-meta">
+                          <div class="setting-row-title">
+                            <label for="staff-contract-end">Befristung / Vertragsende (vertraulich, optional)</label>
+                          </div>
+                          <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Zeigt der Leitung rechtzeitig vor Ablauf der Befristung eine Erinnerung auf dem Dashboard.
+                          </p>
+                        </div>
+                        <div class="setting-row-control">
+                          <input id="staff-contract-end" name="contract_end_date" type="date" value="{{ formValues.contract_end_date }}">
+                        </div>
+                      </div>
+
+                      <div class="setting-row">
+                        <div class="setting-row-meta">
+                          <div class="setting-row-title">
+                            <label for="staff-probation-end">Ende der Probezeit (vertraulich, optional)</label>
+                          </div>
+                          <p class="setting-effect">
+                            <strong>Auswirkung:</strong> Optionaler Frist-Hinweis fuer die Leitung auf dem Dashboard.
+                          </p>
+                        </div>
+                        <div class="setting-row-control">
+                          <input id="staff-probation-end" name="probation_end_date" type="date" value="{{ formValues.probation_end_date }}">
+                        </div>
+                      </div>
+                    {% endif %}
+                  </div>
+                </div>
+              </details>
+            </section>
+          </section>
+
+          {# ------------------------------------------------------------- #}
+          {# TAB 2: Vertrag & Arbeitsmodell #}
+          {# ------------------------------------------------------------- #}
+          <section
+            id="staff-edit-tab-contract"
+            class="section-tab-panel"
+            role="tabpanel"
+            aria-labelledby="staff-edit-tab-btn-contract"
+            hidden
+          >
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Basis-Vertrag &amp; 3-Stufen-Gleitzeit</h2>
+                  <p class="text-muted">Regulaere Wochenstunden, Arbeitstage, Gleitzeit-Bausteine und Homeoffice-Freigabe.</p>
+                </div>
+              </div>
+
+              <div class="settings-list">
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-weekly-work-days">Wochenarbeitstage (1 bis 5)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Anzahl der regulaeren Arbeitstage pro Woche (z. B. 5 bei Vollzeit oder 4 bei Teilzeit).
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-weekly-work-days" name="weekly_work_days" type="number" min="1" max="5" required value="{{ formValues.weekly_work_days }}">
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-weekly-hours">Wochenstunden (1 bis 60)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Bestimmt das wochentaegliche und woechentliche Soll (sofern keine abweichende Vertragsphase aktiv ist).
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-weekly-hours" name="weekly_hours" type="text" required value="{{ formValues.weekly_hours }}">
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-flextime-mode" class="label-with-tip">
+                        <span>Gleitzeit-Modell (3-Stufen-Modell)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                          id: 'staff-edit-flextime-mode-tip',
+                          label: '3-Stufen-Gleitzeitmodell',
+                          text: 'Feste Schichten = Standard im Gruppendienst. Reine Gleitzeit = keine festen Schichten (z. B. Leitung, Buero, IT). Hybrid = feste Schichten plus 1-5 Gleitzeittage pro Woche.',
+                        }, false) }}
+                      </label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Das Tages-Soll kommt immer aus den Vertragsstunden bzw. Vertragsphasen. Ein <strong>Gleitzeittag</strong> behaelt das volle Tages-Soll ohne Gruppenbesetzung (im Unterschied zum <strong>Frei-Tag</strong> mit 00:00 h Soll).
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <select id="staff-flextime-mode" name="flextime_mode" data-flextime-mode-select>
+                      {% for ftMode in flextimeModes %}
+                        <option value="{{ ftMode.value }}" {% if formValues.flextime_mode == ftMode.value %}selected{% endif %}>
+                          {{ ftMode.label }}
+                        </option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-remote-work-allowed">Homeoffice / Telearbeit erlaubt</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Erlaubt Homeoffice-Stempelungen an der persoenlichen Stempeluhr und die persoenliche Arbeitsort-Voreinstellung. Ohne Freigabe sind Homeoffice-Buchungen serverseitig gesperrt.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <label class="checkbox-field">
+                      <input
+                        id="staff-remote-work-allowed"
+                        type="checkbox"
+                        name="remote_work_allowed"
+                        value="1"
+                        {% if formValues.remote_work_allowed %}checked{% endif %}
+                      >
+                      <span>Freigegeben</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <datalist id="flextime-label-suggestions">
+                {% for suggestion in flextimeLabelSuggestions %}
+                  <option value="{{ suggestion }}"></option>
+                {% endfor %}
+              </datalist>
+
+              <div
+                class="wizard-subpanel"
+                data-flextime-hybrid-panel
+                {% if formValues.flextime_mode != 'hybrid_flextime' %}hidden{% endif %}
+              >
+                <p class="setting-effect">
+                  <strong>Gleitzeit-Bausteine (1-5 kombinierbare Regeln):</strong>
+                  Feste Wochentage werden immer exakt auf diesem Wochentag reserviert; flexible Regeln werden vom Auto-Planer auf die Tage mit der groessten Besetzungsreserve gelegt.
+                </p>
+
+                <div class="form-stack" data-flextime-rule-list>
+                  {% for idx, flexRule in formValues.flextime_rules %}
+                    <div class="card" data-flextime-rule-row>
+                      <input type="hidden" name="flextime_rules[{{ idx }}][id]" value="{{ flexRule.id }}">
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label>Regel-Typ</label>
+                          <select name="flextime_rules[{{ idx }}][type]" data-flextime-rule-type>
+                            {% for ruleType in flextimeRuleTypes %}
+                              <option value="{{ ruleType.value }}" {% if flexRule.type == ruleType.value %}selected{% endif %}>
+                                {{ ruleType.label }}
+                              </option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                        <div class="form-field">
+                          <label>Bezeichnung / Taetigkeit</label>
+                          <input
+                            type="text"
+                            name="flextime_rules[{{ idx }}][label]"
+                            list="flextime-label-suggestions"
+                            maxlength="60"
+                            placeholder="z. B. Homeoffice, IT, Buero, MPA"
+                            value="{{ flexRule.label }}"
+                          >
+                        </div>
+                      </div>
+
+                      <div
+                        class="form-row"
+                        data-flextime-fixed-fields
+                        {% if flexRule.type != 'fixed_weekday' %}hidden{% endif %}
+                      >
+                        <div class="form-field">
+                          <label>Fester Wochentag</label>
+                          <select name="flextime_rules[{{ idx }}][fixed_weekday]">
+                            {% for dayNum, dayLabel in weekdays %}
+                              <option value="{{ dayNum }}" {% if flexRule.fixed_weekday == ('' ~ dayNum) %}selected{% endif %}>
+                                {{ dayLabel }}
+                              </option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div
+                        class="form-row"
+                        data-flextime-flexible-fields
+                        {% if flexRule.type != 'flexible_choice' %}hidden{% endif %}
+                      >
+                        <div class="form-field">
+                          <label>Anzahl Tage pro Woche (1-4)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="4"
+                            name="flextime_rules[{{ idx }}][days_per_week]"
+                            value="{{ flexRule.days_per_week }}"
+                          >
+                        </div>
+                        <div class="form-field">
+                          <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
+                          <div class="checkbox-grid">
+                            {% for dayNum, dayLabel in weekdays %}
+                              <label class="checkbox-field">
+                                <input
+                                  type="checkbox"
+                                  name="flextime_rules[{{ idx }}][allowed_weekdays][]"
+                                  value="{{ dayNum }}"
+                                  {% if dayNum in flexRule.allowed_weekdays %}checked{% endif %}
+                                >
+                                <span>{{ dayLabel }}</span>
+                              </label>
+                            {% endfor %}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
+                      </div>
+                    </div>
+                  {% endfor %}
+                </div>
+
+                <div class="form-actions">
+                  <button type="button" class="btn btn-secondary" data-add-flextime-rule>Gleitzeit-Baustein hinzufuegen</button>
+                </div>
+
+                <template data-flextime-rule-template>
+                  <div class="card" data-flextime-rule-row>
+                    <input type="hidden" name="flextime_rules[__INDEX__][id]" value="rule-__INDEX__">
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Regel-Typ</label>
+                        <select name="flextime_rules[__INDEX__][type]" data-flextime-rule-type>
+                          {% for ruleType in flextimeRuleTypes %}
+                            <option value="{{ ruleType.value }}">{{ ruleType.label }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Bezeichnung / Taetigkeit</label>
+                        <input
+                          type="text"
+                          name="flextime_rules[__INDEX__][label]"
+                          list="flextime-label-suggestions"
+                          maxlength="60"
+                          placeholder="z. B. Homeoffice, IT, Buero, MPA"
+                          value=""
+                        >
+                      </div>
+                    </div>
+
+                    <div class="form-row" data-flextime-fixed-fields>
+                      <div class="form-field">
+                        <label>Fester Wochentag</label>
+                        <select name="flextime_rules[__INDEX__][fixed_weekday]">
+                          {% for dayNum, dayLabel in weekdays %}
+                            <option value="{{ dayNum }}" {% if dayNum == 3 %}selected{% endif %}>{{ dayLabel }}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="form-row" data-flextime-flexible-fields hidden>
+                      <div class="form-field">
+                        <label>Anzahl Tage pro Woche (1-4)</label>
+                        <input type="number" min="1" max="4" name="flextime_rules[__INDEX__][days_per_week]" value="1">
+                      </div>
+                      <div class="form-field">
+                        <label>Erlaubte Wochentage (Auto-Planer waehlt optimal)</label>
+                        <div class="checkbox-grid">
+                          {% for dayNum, dayLabel in weekdays %}
+                            <label class="checkbox-field">
+                              <input
+                                type="checkbox"
+                                name="flextime_rules[__INDEX__][allowed_weekdays][]"
+                                value="{{ dayNum }}"
+                                {% if dayNum in [2, 3, 4] %}checked{% endif %}
+                              >
+                              <span>{{ dayLabel }}</span>
+                            </label>
+                          {% endfor %}
+                        </div>
+                      </div>
                     </div>
 
                     <div>
-                        <button type="button" class="btn btn-secondary" data-add-inactive>Ruhende Phase hinzufuegen</button>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Baustein entfernen</button>
+                    </div>
+                  </div>
+                </template>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="label-with-tip">
+                    <span>Flexible 3-/4-Tage-Woche &amp; Externe Arbeitstage</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-edit-non-facility-tip',
+                      label: 'Nicht-Einrichtungstage (Frei-Tag / IT-Tag)',
+                      text: 'Kita-Beispiel: Eine 4-Tage-Kraft hat jeden Mittwoch "Frei" (0 Std. Soll) oder arbeitet 1 Tag extern (z. B. IT-Tag beim Traeger mit 8 Std. Soll). Der Auto-Planer haelt diesen Tag frei.',
+                    }, false) }}
+                  </h2>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Reserviert feste oder automatisch platzierte Frei- bzw. externe Arbeitstage im Wochenplan und Auto-Planer.
+                  </p>
+                </div>
+              </div>
+
+              <label class="checkbox-field">
+                <input id="staff-nf-enabled" type="checkbox" name="non_facility_enabled" value="1" {% if formValues.non_facility_enabled %}checked{% endif %}>
+                <span>Regel fuer freie oder externe Nicht-Einrichtungstage aktivieren</span>
+              </label>
+
+              <div class="wizard-subpanel" data-non-facility-fields>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label for="nf-mode">Auswahlmodus</label>
+                    <select id="nf-mode" name="non_facility_mode">
+                      {% for nfMode in nonFacilityModes %}
+                        <option value="{{ nfMode.value }}" {% if formValues.non_facility_mode == nfMode.value %}selected{% endif %}>{{ nfMode.label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-kind">Art des Tages</label>
+                    <select id="nf-kind" name="non_facility_kind">
+                      {% for nfKind in nonFacilityKinds %}
+                        <option value="{{ nfKind.value }}" {% if formValues.non_facility_kind == nfKind.value %}selected{% endif %}>{{ nfKind.label }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-label">Bezeichnung (z. B. Frei oder IT-Tag)</label>
+                    <input id="nf-label" name="non_facility_label" type="text" maxlength="48" value="{{ formValues.non_facility_label }}">
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-days">Tage pro Woche (0-4)</label>
+                    <input id="nf-days" name="non_facility_days_per_week" type="number" min="0" max="4" value="{{ formValues.non_facility_days_per_week }}">
+                  </div>
+                  <div class="form-field">
+                    <label for="nf-hours">Stunden externer Tag (leer = Tages-Soll)</label>
+                    <input id="nf-hours" name="non_facility_external_hours" type="text" placeholder="z. B. 8.0" value="{{ formValues.non_facility_external_hours }}">
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="form-field">
+                    <label>Feste Wochentage (fuer Modus "Fest")</label>
+                    <div class="checkbox-grid">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <label class="checkbox-field">
+                          <input
+                            type="checkbox"
+                            name="non_facility_fixed_weekdays[]"
+                            value="{{ dayNum }}"
+                            {% if dayNum in formValues.non_facility_fixed_weekdays %}checked{% endif %}
+                          >
+                          <span>{{ dayLabel }}</span>
+                        </label>
+                      {% endfor %}
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label>Moegliche Wochentage (fuer "Automatisch aus Auswahl")</label>
+                    <div class="checkbox-grid">
+                      {% for dayNum, dayLabel in weekdays %}
+                        <label class="checkbox-field">
+                          <input
+                            type="checkbox"
+                            name="non_facility_candidate_weekdays[]"
+                            value="{{ dayNum }}"
+                            {% if dayNum in formValues.non_facility_candidate_weekdays %}checked{% endif %}
+                          >
+                          <span>{{ dayLabel }}</span>
+                        </label>
+                      {% endfor %}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          {# ------------------------------------------------------------- #}
+          {# TAB 3: Qualifikationen & Funktionen #}
+          {# ------------------------------------------------------------- #}
+          <section
+            id="staff-edit-tab-qualifications"
+            class="section-tab-panel"
+            role="tabpanel"
+            aria-labelledby="staff-edit-tab-btn-qualifications"
+            hidden
+          >
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="label-with-tip">
+                    <span>Qualifikationen &amp; Fachkraft-Status</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-edit-multi-qualifications',
+                      label: 'Qualifikationen und Fachrichtungen',
+                      text: 'Sie koennen einem Mitarbeiter mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zuordnen (z. B. Facherzieher Integration, Facherzieher Sprache und Betriebsrat). Eigene Optionen koennen unter Einstellungen -> Kataloge ergaenzt werden.',
+                    }, false) }}
+                  </h2>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Steuert Fachkraft-Anerkennung und Schluesselberechtigung fuer die Besetzungspruefung.
+                  </p>
+                </div>
+              </div>
+
+              <div class="form-stack" data-qualification-list>
+                {% for idx, qualRow in formValues.qualifications %}
+                  <div class="card" data-qualification-row>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Bildungsstand / Qualifikation</label>
+                        <select name="qualifications[{{ idx }}][code]" data-qualification-select>
+                          {% for opt in qualificationOptions %}
+                            <option
+                              value="{{ opt.code }}"
+                              data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
+                              {% if qualRow.code == opt.code %}selected{% endif %}
+                            >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
+                        <input type="text" name="qualifications[{{ idx }}][specialization]" maxlength="80" value="{{ qualRow.specialization }}">
+                      </div>
+                    </div>
+                    <div>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div>
+                <button type="button" class="btn btn-secondary" data-add-qualification>+ Qualifikation hinzufuegen</button>
+              </div>
+
+              <template data-qualification-template>
+                <div class="card" data-qualification-row>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Bildungsstand / Qualifikation</label>
+                      <select name="qualifications[__INDEX__][code]" data-qualification-select>
+                        {% for opt in qualificationOptions %}
+                          <option
+                            value="{{ opt.code }}"
+                            data-default-specialist="{{ opt.defaultSpecialist ? '1' : '0' }}"
+                          >{{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Fachrichtung (optional, z. B. Integration oder Sprache)</label>
+                      <input type="text" name="qualifications[__INDEX__][specialization]" maxlength="80" value="">
+                    </div>
+                  </div>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-remove-row>Qualifikation entfernen</button>
+                  </div>
+                </div>
+              </template>
+
+              <div class="settings-list">
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title label-with-tip">
+                      <label for="staff-counts-specialist">Fachkraft-Status</label>
+                      {{ include('_partials/_info_tip.html.twig', {
+                        id: 'staff-edit-specialist-tip',
+                        label: 'Zaehlt als gueltige Fachkraft',
+                        text: 'Wird bei den Besetzungsregeln ("mind. 1 qualifizierte Fachkraft") mitgezaehlt. Aenderungen an den Qualifikationen oben schlagen diesen Haken automatisch vor.',
+                      }, false) }}
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Bestimmt, ob diese Person bei der Live-Besetzungspruefung als qualifizierte Fachkraft zaehlt.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <label class="checkbox-field">
+                      <input
+                        id="staff-counts-specialist"
+                        type="checkbox"
+                        name="counts_as_qualified_specialist"
+                        value="1"
+                        data-specialist-checkbox
+                        {% if formValues.counts_as_qualified_specialist is same as(true) %}checked{% endif %}
+                      >
+                      <span>Zaehlt als gueltige Fachkraft (Besetzungspruefung)</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-is-key-holder">Schluesselberechtigung</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Erforderlich fuer Frueh- und Spaetdienste, wenn die Besetzungsregel einen Hausschluessel verlangt.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <label class="checkbox-field">
+                      <input id="staff-is-key-holder" type="checkbox" name="is_key_holder" value="1" {% if formValues.is_key_holder %}checked{% endif %}>
+                      <span>Schluesselberechtigung (Frueh-/Spaetdienst)</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="label-with-tip">
+                    <span>Kita-Zusatzfunktionen (optional)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-edit-kita-roles',
+                      label: 'Kita-Zusatzfunktionen',
+                      text: 'Ordnen Sie Standard-Funktionen (z. B. Ersthelfer, Brandschutzhelfer) sowie eigene Einrichtungs-Funktionen inklusive optionalem Ablaufdatum zu. Bald ablaufende Nachweise erscheinen automatisch auf dem Leitungs-Dashboard.',
+                    }, false) }}
+                  </h2>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Ueberwacht Ablauf- und Auffrischungsdaten fuer Ersthelfer, Brandschutz oder Sicherheitsbeauftragte.
+                  </p>
+                </div>
+              </div>
+
+              <div class="form-stack" data-kita-role-list>
+                {% for idx, roleRow in formValues.kita_roles %}
+                  <div class="card" data-kita-role-row>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label>Zusatzfunktion</label>
+                        <select name="kita_roles[{{ idx }}][code]">
+                          {% for opt in kitaRoleOptions %}
+                            <option value="{{ opt.code }}" {% if roleRow.code == opt.code %}selected{% endif %}>
+                              {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
+                            </option>
+                          {% endfor %}
+                        </select>
+                      </div>
+                      <div class="form-field">
+                        <label>Gueltig / Auffrischung bis (optional)</label>
+                        <input type="date" name="kita_roles[{{ idx }}][valid_until]" value="{{ roleRow.valid_until }}">
+                      </div>
+                    </div>
+                    <div>
+                      <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+
+              <div>
+                <button type="button" class="btn btn-secondary" data-add-kita-role>+ Zusatzfunktion hinzufuegen</button>
+              </div>
+
+              <template data-kita-role-template>
+                <div class="card" data-kita-role-row>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Zusatzfunktion</label>
+                      <select name="kita_roles[__INDEX__][code]">
+                        {% for opt in kitaRoleOptions %}
+                          <option value="{{ opt.code }}">
+                            {{ opt.label }}{% if opt.isCustom %} (Eigen){% endif %}
+                          </option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="form-field">
+                      <label>Gueltig / Auffrischung bis (optional)</label>
+                      <input type="date" name="kita_roles[__INDEX__][valid_until]" value="">
+                    </div>
+                  </div>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-remove-row>Zusatzfunktion entfernen</button>
+                  </div>
+                </div>
+              </template>
+            </section>
+          </section>
+
+          {# ------------------------------------------------------------- #}
+          {# TAB 4: Urlaub, Salden & Phasen #}
+          {# ------------------------------------------------------------- #}
+          <section
+            id="staff-edit-tab-leave"
+            class="section-tab-panel"
+            role="tabpanel"
+            aria-labelledby="staff-edit-tab-btn-leave"
+            hidden
+          >
+            <section class="card">
+              <div class="card-header">
+                <div>
+                  <h2 class="label-with-tip">
+                    <span>Ein-/Austritt, Urlaub &amp; Konten-Startwerte</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-edit-balances-tip',
+                      label: 'Urlaub und Konten-Startwerte',
+                      text: 'Hier legen Sie Eintritts-/Austrittsdaten, den Jahresurlaub sowie eventuelle Uebertraege aus dem Vorjahr (Resturlaub, Ueberstunden-Uebertrag) und Sonderkonten (AZV / RT) fest.',
+                    }, false) }}
+                  </h2>
+                  <p class="text-muted">Steuert Jahresurlaub, Vorjahres-Uebertraege und den anteiligen Urlaubsrechner.</p>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="staff-entry-date">Eintrittsdatum (optional)</label>
+                  <input id="staff-entry-date" name="entry_date" type="date" data-pro-rata-entry value="{{ formValues.entry_date }}">
+                </div>
+                <div class="form-field">
+                  <label for="staff-exit-date">Austrittsdatum (optional)</label>
+                  <input id="staff-exit-date" name="exit_date" type="date" data-pro-rata-exit value="{{ formValues.exit_date }}">
+                </div>
+              </div>
+
+              <div class="banner" data-pro-rata-calculator>
+                <div class="form-stack">
+                  <strong>Anteiliger Urlaubsrechner (Planungsjahr {{ facility.planningYear }})</strong>
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label for="pro-rata-full-leave">Voller Jahresurlaub (Basis fuer Zwoelftelung)</label>
+                      <input id="pro-rata-full-leave" type="text" value="30.0" data-pro-rata-full>
+                    </div>
+                    <div class="form-field">
+                      <div data-pro-rata-output class="text-muted">
+                        12/12 volle Monate -> Vorschlag: 30,00 Tage
+                      </div>
+                      <div class="text-muted" data-pro-rata-hint>
+                        Zwoelftelung nach vollen Beschaeftigungsmonaten (TVoeD Sec. 26 / BUrlG Sec. 5 - Wartezeit, Aufrundung und Austritt in der 2. Jahreshaelfte pruefen).
+                      </div>
+                    </div>
+                  </div>
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-pro-rata-apply>Vorschlag uebernehmen</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-list">
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-annual-leave">Jahresurlaub (Tage)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Urlaubsanspruch fuer das laufende Planungsjahr.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-annual-leave" name="annual_leave_days" type="text" required data-pro-rata-target value="{{ formValues.annual_leave_days }}">
+                  </div>
+                </div>
+
+                {% if canManageSensitiveData %}
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-additional-leave">Zusatzurlaub (Tage, vertraulich, z. B. Schwerbehinderung)</label>
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Wird zum Urlaubsanspruch addiert; nur fuer Leitung/Admin sichtbar.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-additional-leave" name="additional_leave_days" type="text" value="{{ formValues.additional_leave_days }}">
+                    </div>
+                  </div>
+                {% endif %}
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-carryover-leave">Resturlaub Vorjahr (Tage)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Uebertragener Resturlaub aus dem vorherigen Jahr.
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-carryover-leave" name="carryover_leave_days" type="text" required value="{{ formValues.carryover_leave_days }}">
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-row-meta">
+                    <div class="setting-row-title">
+                      <label for="staff-overtime-carryover">Ueberstunden-Uebertrag (Minuten)</label>
+                    </div>
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Startsaldo fuer das Stundenkonto in Minuten (positiv oder negativ).
+                    </p>
+                  </div>
+                  <div class="setting-row-control">
+                    <input id="staff-overtime-carryover" name="overtime_carryover_minutes" type="number" required value="{{ formValues.overtime_carryover_minutes }}">
+                  </div>
+                </div>
+
+                {% if showAzvField %}
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-azv-days">AZV-Tage</label>
+                        {% if azvIsLegacyDisabled %}
+                          <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
+                        {% endif %}
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Tarifliche Arbeitszeitverkuerzungstage fuer dieses Planungsjahr.
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-azv-days" name="azv_days" type="text" required value="{{ formValues.azv_days }}">
+                    </div>
+                  </div>
+                {% endif %}
+
+                {% if showRtField %}
+                  <div class="setting-row">
+                    <div class="setting-row-meta">
+                      <div class="setting-row-title">
+                        <label for="staff-regeneration-days">Regenerationstage (RT)</label>
+                        {% if rtIsLegacyDisabled %}
+                          <span class="badge badge-muted">Konto deaktiviert - Altbestand bleibt erhalten</span>
+                        {% endif %}
+                      </div>
+                      <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Tarifliche Regenerationstage (z. B. 2,0 Tage/Jahr im TVoeD SuE).
+                      </p>
+                    </div>
+                    <div class="setting-row-control">
+                      <input id="staff-regeneration-days" name="regeneration_days" type="text" required value="{{ formValues.regeneration_days }}">
+                    </div>
+                  </div>
+                {% endif %}
+              </div>
+
+              <details class="settings-advanced" {% if formValues.contract_phases is not empty %}open{% endif %}>
+                <summary>Zeitlich befristete Vertragsphasen &amp; Tagesstunden-Verteilung ({{ formValues.contract_phases|length }})</summary>
+                <div class="settings-advanced-body">
+                  <div class="label-with-tip">
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Hinterlegen Sie Stundenwechsel im laufenden Jahr (z. B. 01.01.-30.04.: 35h, 01.05.-31.12.: 30h) oder ungleichmaessige Tagesstunden (z. B. 4x 6h + 1x 8h).
+                    </p>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'staff-edit-contract-phases-tip',
+                      label: 'Vertragsphasen und Tagesstunden',
+                      text: 'Ohne Eintraege gelten die Basis-Wochenstunden gleichmaessig fuer das gesamte Jahr. Vertragsphasen duerfen sich zeitlich nicht ueberlappen.',
+                    }, false) }}
+                  </div>
+
+                  <div class="form-stack" data-phase-list>
+                    {% for idx, phase in formValues.contract_phases %}
+                      <div class="card" data-phase-row>
+                        <div class="form-row">
+                          <div class="form-field">
+                            <label>Gueltig ab</label>
+                            <input type="date" name="contract_phases[{{ idx }}][valid_from]" value="{{ phase.valid_from }}">
+                          </div>
+                          <div class="form-field">
+                            <label>Gueltig bis</label>
+                            <input type="date" name="contract_phases[{{ idx }}][valid_to]" value="{{ phase.valid_to }}">
+                          </div>
+                          <div class="form-field">
+                            <label>Wochenstunden</label>
+                            <input type="text" name="contract_phases[{{ idx }}][weekly_hours]" value="{{ phase.weekly_hours }}">
+                          </div>
+                          <div class="form-field">
+                            <label>Arbeitstage (1-5)</label>
+                            <input type="number" min="1" max="5" name="contract_phases[{{ idx }}][weekly_work_days]" value="{{ phase.weekly_work_days }}">
+                          </div>
+                        </div>
+                        <div class="form-row">
+                          <div class="form-field">
+                            <label>Verteilungsmodus</label>
+                            <select name="contract_phases[{{ idx }}][distribution_mode]">
+                              {% for distMode in distributionModes %}
+                                <option value="{{ distMode.value }}" {% if phase.distribution_mode == distMode.value %}selected{% endif %}>{{ distMode.label }}</option>
+                              {% endfor %}
+                            </select>
+                          </div>
+                          <div class="form-field">
+                            <label>Flexibles Kontingent (z. B. 6, 6, 6, 6, 8)</label>
+                            <input type="text" name="contract_phases[{{ idx }}][flexible_pool]" value="{{ phase.flexible_pool }}">
+                          </div>
+                        </div>
+                        <div class="form-row">
+                          {% for dayNum, dayLabel in weekdays %}
+                            <div class="form-field">
+                              <label>{{ dayLabel }} (fest, Std.)</label>
+                              <input type="text" name="contract_phases[{{ idx }}][fixed_weekday_hours][{{ dayNum }}]" value="{{ phase.fixed_weekday_hours[dayNum] ?? '' }}">
+                            </div>
+                          {% endfor %}
+                        </div>
+                        <div>
+                          <button type="button" class="btn btn-secondary" data-remove-row>Vertragsphase entfernen</button>
+                        </div>
+                      </div>
+                    {% endfor %}
+                  </div>
+
+                  <div>
+                    <button type="button" class="btn btn-secondary" data-add-phase>Vertragsphase hinzufuegen</button>
+                  </div>
+
+                  <template data-phase-template>
+                    <div class="card" data-phase-row>
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label>Gueltig ab</label>
+                          <input type="date" name="contract_phases[__INDEX__][valid_from]" value="{{ facility.planningYear }}-01-01">
+                        </div>
+                        <div class="form-field">
+                          <label>Gueltig bis</label>
+                          <input type="date" name="contract_phases[__INDEX__][valid_to]" value="{{ facility.planningYear }}-12-31">
+                        </div>
+                        <div class="form-field">
+                          <label>Wochenstunden</label>
+                          <input type="text" name="contract_phases[__INDEX__][weekly_hours]" value="30.0">
+                        </div>
+                        <div class="form-field">
+                          <label>Arbeitstage (1-5)</label>
+                          <input type="number" min="1" max="5" name="contract_phases[__INDEX__][weekly_work_days]" value="5">
+                        </div>
+                      </div>
+                      <div class="form-row">
+                        <div class="form-field">
+                          <label>Verteilungsmodus</label>
+                          <select name="contract_phases[__INDEX__][distribution_mode]">
+                            {% for distMode in distributionModes %}
+                              <option value="{{ distMode.value }}">{{ distMode.label }}</option>
+                            {% endfor %}
+                          </select>
+                        </div>
+                        <div class="form-field">
+                          <label>Flexibles Kontingent (z. B. 6, 6, 6, 6, 8)</label>
+                          <input type="text" name="contract_phases[__INDEX__][flexible_pool]" value="">
+                        </div>
+                      </div>
+                      <div class="form-row">
+                        {% for dayNum, dayLabel in weekdays %}
+                          <div class="form-field">
+                            <label>{{ dayLabel }} (fest, Std.)</label>
+                            <input type="text" name="contract_phases[__INDEX__][fixed_weekday_hours][{{ dayNum }}]" value="">
+                          </div>
+                        {% endfor %}
+                      </div>
+                      <div>
+                        <button type="button" class="btn btn-secondary" data-remove-row>Vertragsphase entfernen</button>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </details>
+
+              {% if canManageSensitiveData %}
+                <details class="settings-advanced" {% if formValues.inactive_periods is not empty %}open{% endif %}>
+                  <summary>Ruhende Phasen (Elternzeit, Mutterschutz, Beschaeftigungsverbot) ({{ formValues.inactive_periods|length }})</summary>
+                  <div class="settings-advanced-body">
+                    <p class="setting-effect">
+                      <strong>Auswirkung:</strong> Waehrend ruhender Phasen fallen keine Sollstunden an; diese Angaben sind nur fuer Leitung/Admin sichtbar.
+                    </p>
+                    <div class="form-stack" data-inactive-list>
+                      {% for idx, period in formValues.inactive_periods %}
+                        <div class="card" data-inactive-row>
+                          <div class="form-row">
+                            <div class="form-field">
+                              <label>Art</label>
+                              <select name="inactive_periods[{{ idx }}][type]">
+                                {% for pType in inactivePeriodTypes %}
+                                  <option value="{{ pType.value }}" {% if period.type == pType.value %}selected{% endif %}>{{ pType.label }}</option>
+                                {% endfor %}
+                              </select>
+                            </div>
+                            <div class="form-field">
+                              <label>Von</label>
+                              <input type="date" name="inactive_periods[{{ idx }}][from_date]" value="{{ period.from_date }}">
+                            </div>
+                            <div class="form-field">
+                              <label>Bis</label>
+                              <input type="date" name="inactive_periods[{{ idx }}][to_date]" value="{{ period.to_date }}">
+                            </div>
+                            <div class="form-field">
+                              <label>Notiz (optional)</label>
+                              <input type="text" maxlength="160" name="inactive_periods[{{ idx }}][note]" value="{{ period.note }}">
+                            </div>
+                          </div>
+                          <div>
+                            <button type="button" class="btn btn-secondary" data-remove-row>Phase entfernen</button>
+                          </div>
+                        </div>
+                      {% endfor %}
+                    </div>
+
+                    <div>
+                      <button type="button" class="btn btn-secondary" data-add-inactive>Ruhende Phase hinzufuegen</button>
                     </div>
 
                     <template data-inactive-template>
-                        <div class="card" data-inactive-row>
-                            <div class="form-row">
-                                <div class="form-field">
-                                    <label>Art</label>
-                                    <select name="inactive_periods[__INDEX__][type]">
-                                        {% for pType in inactivePeriodTypes %}
-                                            <option value="{{ pType.value }}">{{ pType.label }}</option>
-                                        {% endfor %}
-                                    </select>
-                                </div>
-                                <div class="form-field">
-                                    <label>Von</label>
-                                    <input type="date" name="inactive_periods[__INDEX__][from_date]" value="">
-                                </div>
-                                <div class="form-field">
-                                    <label>Bis</label>
-                                    <input type="date" name="inactive_periods[__INDEX__][to_date]" value="">
-                                </div>
-                                <div class="form-field">
-                                    <label>Notiz (optional)</label>
-                                    <input type="text" maxlength="160" name="inactive_periods[__INDEX__][note]" value="">
-                                </div>
-                            </div>
-                            <div>
-                                <button type="button" class="btn btn-secondary" data-remove-row>Phase entfernen</button>
-                            </div>
+                      <div class="card" data-inactive-row>
+                        <div class="form-row">
+                          <div class="form-field">
+                            <label>Art</label>
+                            <select name="inactive_periods[__INDEX__][type]">
+                              {% for pType in inactivePeriodTypes %}
+                                <option value="{{ pType.value }}">{{ pType.label }}</option>
+                              {% endfor %}
+                            </select>
+                          </div>
+                          <div class="form-field">
+                            <label>Von</label>
+                            <input type="date" name="inactive_periods[__INDEX__][from_date]" value="">
+                          </div>
+                          <div class="form-field">
+                            <label>Bis</label>
+                            <input type="date" name="inactive_periods[__INDEX__][to_date]" value="">
+                          </div>
+                          <div class="form-field">
+                            <label>Notiz (optional)</label>
+                            <input type="text" maxlength="160" name="inactive_periods[__INDEX__][note]" value="">
+                          </div>
                         </div>
+                        <div>
+                          <button type="button" class="btn btn-secondary" data-remove-row>Phase entfernen</button>
+                        </div>
+                      </div>
                     </template>
-                </fieldset>
-            {% endif %}
+                  </div>
+                </details>
+              {% endif %}
+            </section>
+          </section>
 
+          <div class="settings-save-bar">
+            <span class="setting-effect">
+              Speichert alle Aenderungen ueber alle vier Mitarbeiter-Reiter gemeinsam.
+            </span>
             <div class="form-actions">
-                <button type="submit" class="btn btn-primary">{{ isEdit ? 'Aenderungen speichern' : 'Mitarbeiter speichern' }}</button>
-                <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Abbrechen</a>
+              <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Abbrechen</a>
+              <button type="submit" class="btn btn-primary">Aenderungen speichern</button>
             </div>
+          </div>
         </form>
-    </section>
+      </div>
+    {% endif %}
+  </div>
 {% endblock %}
