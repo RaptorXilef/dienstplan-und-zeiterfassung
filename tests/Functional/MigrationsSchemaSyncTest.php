@@ -36,6 +36,14 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         $migrationRunner = static::getContainer()->get(MigrationRunnerInterface::class);
         $result = $migrationRunner->migrateToLatest();
 
+        // MariaDB/MySQL DDL triggers implicit commits while existing transactional migrations
+        // leave DBAL's internal transactionNestingLevel > 0, which causes subsequent ORM flushes
+        // to fail with "SAVEPOINT DOCTRINE_N does not exist". Closing resets nesting level to 0
+        // and reconnects lazily on the next query (safe for MariaDB/MySQL and file-based SQLite).
+        if ($connection->getTransactionNestingLevel() > 0) {
+            $connection->close();
+        }
+
         self::assertGreaterThan(0, $result->executedCount, 'Expected migrations to execute on an empty database.');
 
         $statusAfter = $migrationRunner->getStatus();

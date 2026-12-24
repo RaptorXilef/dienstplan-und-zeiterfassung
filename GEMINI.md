@@ -2,14 +2,14 @@
 
 ## Tech-Stack & Architektur
 
-- Backend: Symfony 7.4 LTS mit PHP 8.3 Kompatibilitaet (`config.platform.php: 8.3.0` fuer IONOS Webhosting, lokale Entwicklung auf PHP 8.5/8.6). Jede PHP-Datei beginnt zwingend mit `declare(strict_types=1);`.
+- Backend: Symfony 7.4 LTS mit PHP 8.3 Kompatibilitaet (`config.platform.php: 8.3.0` fuer Shared Webhosting oder VServer, lokale Entwicklung auf PHP 8.5/8.6). Jede PHP-Datei beginnt zwingend mit `declare(strict_types=1);`.
 - Frontend: Vite 8 + `pentatrion/vite-bundle` + `vite-plugin-symfony` mit striktem TypeScript unter `assets/` (`erasableSyntaxOnly: true`, kein `any`, kein React/Vue/SCSS).
 - Styling (Web): Natives CSS mit `@layer base, layout, components, modals;`, CSS-Nesting und `color-mix()`. Kein `!important`, keine absteigende Selektor-Spezifitaet und **0 hartcodierte Hex-Farben** in Komponenten-Stylesheets (ausschliesslich semantische Variante-A-Tokens aus `assets/styles/tokens.css`).
 - Styling (PDF / Dompdf): `src/Reporting/Infrastructure/Pdf/pdf-document.css` nutzt reines CSS 2.1 **ohne** `var()`, `color-mix()` oder `@layer`.
 - Architekturprinzipien: KISS-Prinzip, Vertical Slice Architecture (VSA) und gezieltes Domain-Driven Design (DDD).
 - Vertical Slices unter `src/` nach Fachbereich gliedern (z. B. `src/StaffManagement/`, `src/ShiftPlanning/`, `src/TimeTracking/`, `src/Reporting/`, `src/WorkspaceStorage/`). Jeder Slice buendelt seine Use-Cases, DTOs, Controller und Validierung nah beieinander; Cross-Slice-Kommunikation laeuft strikt ueber `src/Contracts/` (durch `deptrac.yaml` erzwungen).
 - DDD nur dort einsetzen, wo echte Geschaeftsregeln stecken (z. B. Vertragsstunden, Schichten, Pausen, Ruhezeiten, Abwesenheiten, Soll-/Ist-Abgleich). Kein Over-Engineering fuer einfache CRUD-Masken.
-- Datenbank-Persistenz & modularer Datenexport: Geschaeftslogik bleibt strikt von der Persistenz entkoppelt (Ports/Interfaces). Der produktive Betrieb laeuft einheitlich im Datenbank-Modus (Doctrine ORM / MariaDB oder MySQL auf IONOS, SQLite lokal fuer Tests; Multi-Plattform-Migrationen muessen immer MariaDB/MySQL **und** SQLite unterstuetzen). Zusaetzlich bietet `WorkspaceStorage` einen modularen, strikt AES-256-passwortgeschuetzten ZIP-Datenexport (Gesamtpaket Einrichtung, Einzelmitarbeiter-DSGVO-Auskunft Art. 15/20 mit Einmal-Passwort-Zwang, Jahreszusammenfassungen inkl. SHA-256-`manifest.json`, ohne Zugangsdaten/Secrets).
+- Datenbank-Persistenz & modularer Datenexport: Geschaeftslogik bleibt strikt von der Persistenz entkoppelt (Ports/Interfaces). Der produktive Betrieb laeuft einheitlich im Datenbank-Modus (Doctrine ORM / MariaDB oder MySQL im Produktivbetrieb, SQLite lokal fuer Tests; Multi-Plattform-Migrationen muessen immer MariaDB/MySQL **und** SQLite unterstuetzen). Zusaetzlich bietet `WorkspaceStorage` einen modularen, strikt AES-256-passwortgeschuetzten ZIP-Datenexport (Gesamtpaket Einrichtung, Einzelmitarbeiter-DSGVO-Auskunft Art. 15/20 mit Einmal-Passwort-Zwang, Jahreszusammenfassungen inkl. SHA-256-`manifest.json`, ohne Zugangsdaten/Secrets).
 
 ## Sicherheit, Datenschutz & UX
 
@@ -24,9 +24,9 @@
 - Keine Secrets, Passwoerter oder Server-Zugangsdaten in `.env`, `.env.dev` oder `.env.test` ablegen. Produktionswerte liegen ausschliesslich in `.env.prod.local` auf dem Server oder in GitHub Secrets.
 - Intuitive Nutzbarkeit fuer Kita, Hort und Schule: Klare Tastatur- und Mausbedienung, Touch-Ziele `>= 44px`, eindeutige Status- und Konflikthinweise, druck- und exportfreundliche Mitarbeiter-Zeiterfassung.
 
-## Hosting & Deployment (IONOS Webhosting)
+## Hosting & Deployment
 
-- Zielumgebung ist Shared Webhosting bei IONOS mit PHP 8.3 (kein Node.js auf dem Server, kein Docker auf dem Server).
+- Zielumgebung ist Shared Webhosting oder VServer mit PHP 8.3+ und MariaDB/MySQL (kein Node.js auf dem Server, kein Docker auf dem Server).
 - Vite-Assets (`public/build/`) und Production-Vendor (`composer install --no-dev --optimize-autoloader`) werden vollstaendig in GitHub Actions gebaut und manuell per `workflow_dispatch` via FTPS ausgerollt.
 - Der Document Root zeigt auf `public/`. Bestehende `.env.prod.local` auf dem Server darf durch Deployments niemals ueberschrieben oder geloescht werden.
 
