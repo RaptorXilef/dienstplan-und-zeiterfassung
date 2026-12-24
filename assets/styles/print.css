@@ -679,6 +679,11 @@
 
   .schedule-page-header,
   .schedule-header-actions,
+  .schedule-actions-menu,
+  .schedule-my-week-section,
+  .schedule-personal-strip,
+  .schedule-team-section-header,
+  .schedule-today-badge,
   .schedule-direct-actions-bar,
   .schedule-coverage-warning-banner,
   .schedule-coverage-panel,
@@ -689,6 +694,10 @@
   .shift-select-label,
   .schedule-cell-top-row {
     display: none;
+  }
+
+  .schedule-col-today {
+    background-color: #ffffff;
   }
 
   .schedule-print-header {

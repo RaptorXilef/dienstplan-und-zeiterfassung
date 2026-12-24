@@ -1,6 +1,6 @@
 {% extends 'base.html.twig' %}
 
-{% block title %}Wochenplan KW {{ schedule.weekNumber }}/{{ schedule.year }}: {{ schedule.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+{% block title %}{{ isEmployeeViewer ? 'Mein Dienstplan' : 'Wochenplan' }} KW {{ schedule.weekNumber }}/{{ schedule.year }}: {{ schedule.facilityName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block stylesheets %}
     {{ parent() }}
@@ -8,12 +8,15 @@
 {% endblock %}
 
 {% block body %}
-    {% set hasOwnRow = schedule.hasAnyOwnRow %}
+    {% set ownRow = schedule.ownRow %}
+    {% set hasOwnRow = ownRow is not null %}
     {% set showBreakCol = schedule.detailLevel >= 2 or hasOwnRow %}
     {% set showHoursCol = schedule.detailLevel >= 3 or hasOwnRow %}
     {% set showBalanceCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 4) or hasOwnRow %}
     {% set showAccountsCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 5) or hasOwnRow %}
     {% set showCountersCol = (schedule.hasSensitiveAccess and schedule.detailLevel >= 6) or hasOwnRow %}
+    {% set canShowCalendarSwitcher = (app.user is not null and app.user.linkedStaffId is not null) or schedule.canEditAny or schedule.hasSensitiveAccess %}
+    {% set canPrintSchedule = schedule.workspaceLoaded and (schedule.canEditAny or schedule.isWeekPublishedForViewer) %}
 
     <div
         class="schedule-page schedule-print-sheet{% if not schedule.canEditAny %} schedule-page-readonly{% endif %}"
@@ -43,7 +46,7 @@
         <section class="page-header schedule-page-header">
             <div class="schedule-header-main">
                 <div class="schedule-header-title-row">
-                    <h1>Wochenplan: {{ schedule.facilityName }}</h1>
+                    <h1>{{ isEmployeeViewer ? 'Mein Dienstplan' : 'Wochenplan' }}: {{ schedule.facilityName }}</h1>
                     <span class="schedule-header-kw tabular-nums">
                         KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
                     </span>
@@ -67,9 +70,9 @@
                     </div>
                 {% endif %}
             </div>
-            {% set canShowCalendarSwitcher = (app.user is not null and app.user.linkedStaffId is not null) or schedule.canEditAny or schedule.hasSensitiveAccess %}
-            {% set canPrintSchedule = schedule.workspaceLoaded and (schedule.canEditAny or schedule.isWeekPublishedForViewer) %}
-            {% if canPrintSchedule or canShowCalendarSwitcher or canSubmitOwnDayEvents or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% set showHeaderPrint = isEmployeeViewer and canPrintSchedule %}
+            {% set showHeaderFacilityBack = not schedule.workspaceLoaded and (is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER')) %}
+            {% if canShowCalendarSwitcher or showHeaderPrint or showHeaderFacilityBack %}
                 <div class="card-actions schedule-header-actions no-print">
                     {% if canShowCalendarSwitcher %}
                         <nav class="cal-view-switcher" aria-label="Kalenderansicht wechseln">
@@ -84,16 +87,10 @@
                             <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Woche</span>
                         </nav>
                     {% endif %}
-                    {% if canPrintSchedule %}
+                    {% if showHeaderPrint %}
                         <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
                     {% endif %}
-                    {% if schedule.canEditAny %}
-                        <a class="btn btn-secondary" href="{{ path('app_schedule_releases', {facilityId: schedule.facilityId, year: schedule.year}) }}">Freigabe-Uebersicht</a>
-                    {% endif %}
-                    {% if canSubmitOwnDayEvents %}
-                        <a class="btn btn-secondary" href="{{ path('app_schedule_my_events', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}">Meine Ereignisse</a>
-                    {% endif %}
-                    {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                    {% if showHeaderFacilityBack %}
                         <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                     {% endif %}
                 </div>
@@ -111,172 +108,318 @@
             </section>
         {% else %}
             <section class="schedule-toolbar no-print" aria-label="Wochenplan-Steuerung">
-                <div class="schedule-toolbar-nav-row">
-                    <div class="schedule-toolbar-group">
-                    <a
-                        class="btn btn-secondary"
-                        data-nav-link
-                        aria-label="Vorherige Woche: KW {{ schedule.previousWeek }}/{{ schedule.previousYear }}"
-                        href="{{ path('app_schedule_week', {
-                            facilityId: schedule.facilityId,
-                            year: schedule.previousYear,
-                            week: schedule.previousWeek,
-                            area: schedule.selectedAreaId,
-                            detail: schedule.detailLevel,
-                        }) }}"
-                    >&larr; KW {{ schedule.previousWeek }}{% if schedule.previousYear != schedule.year %}/{{ schedule.previousYear }}{% endif %}</a>
+                <div class="schedule-toolbar-primary">
+                    <div class="schedule-toolbar-group schedule-toolbar-nav-group">
+                        <a
+                            class="btn btn-secondary"
+                            data-nav-link
+                            aria-label="Vorherige Woche: KW {{ schedule.previousWeek }}/{{ schedule.previousYear }}"
+                            href="{{ path('app_schedule_week', {
+                                facilityId: schedule.facilityId,
+                                year: schedule.previousYear,
+                                week: schedule.previousWeek,
+                                area: schedule.selectedAreaId,
+                                detail: schedule.detailLevel,
+                            }) }}"
+                        >&larr; KW {{ schedule.previousWeek }}{% if schedule.previousYear != schedule.year %}/{{ schedule.previousYear }}{% endif %}</a>
 
-                    <div class="schedule-filter-field">
-                        <label for="schedule-year-select">Jahr</label>
-                        <select
-                            id="schedule-year-select"
-                            data-year-select
-                        >
-                            {% for y in schedule.availableYears %}
-                                <option
-                                    value="{{ y }}"
-                                    data-year-url="{{ path('app_schedule_week', {
-                                        facilityId: schedule.facilityId,
-                                        year: y,
-                                        week: min(schedule.weekNumber, 52),
-                                        area: schedule.selectedAreaId,
-                                        detail: schedule.detailLevel,
-                                    }) }}"
-                                    {% if y == schedule.year %}selected{% endif %}
-                                >{{ y }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div class="schedule-filter-field">
-                        <label for="schedule-week-select">Kalenderwoche ({{ schedule.year }})</label>
-                        <select
-                            id="schedule-week-select"
-                            data-week-select
-                            data-base-url="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: 1}) }}"
-                        >
-                            {% for w in 1..schedule.weeksInYear %}
-                                <option
-                                    value="{{ w }}"
-                                    data-week-url="{{ path('app_schedule_week', {
-                                        facilityId: schedule.facilityId,
-                                        year: schedule.year,
-                                        week: w,
-                                        area: schedule.selectedAreaId,
-                                        detail: schedule.detailLevel,
-                                    }) }}"
-                                    {% if w == schedule.weekNumber %}selected{% endif %}
-                                >KW {{ w }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <a
-                        class="btn btn-secondary"
-                        data-nav-link
-                        aria-label="Naechste Woche: KW {{ schedule.nextWeek }}/{{ schedule.nextYear }}"
-                        href="{{ path('app_schedule_week', {
-                            facilityId: schedule.facilityId,
-                            year: schedule.nextYear,
-                            week: schedule.nextWeek,
-                            area: schedule.selectedAreaId,
-                            detail: schedule.detailLevel,
-                        }) }}"
-                    >KW {{ schedule.nextWeek }}{% if schedule.nextYear != schedule.year %}/{{ schedule.nextYear }}{% endif %} &rarr;</a>
-                </div>
-
-                <form
-                    method="get"
-                    action="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
-                    class="schedule-toolbar-group"
-                    data-filter-form
-                >
-                    <div class="schedule-filter-field">
-                        <label for="schedule-area-select">Bereich / Etage</label>
-                        <select id="schedule-area-select" name="area" data-auto-submit>
-                            <option value="">Alle Bereiche</option>
-                            {% for area in schedule.areas %}
-                                <option value="{{ area.id }}" {% if schedule.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <div class="schedule-filter-field">
-                        <label for="schedule-detail-select">Detailgrad</label>
-                        <select id="schedule-detail-select" name="detail" data-auto-submit>
-                            {% for level, label in schedule.availableDetailLevels %}
-                                <option value="{{ level }}" {% if schedule.detailLevel == level %}selected{% endif %}>{{ label }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-
-                    <button type="submit" class="btn btn-secondary">Anwenden</button>
-
-                    <button
-                        type="button"
-                        class="btn btn-secondary schedule-weekend-toggle-btn"
-                        data-weekend-toggle
-                        aria-pressed="{{ schedule.showWeekend ? 'true' : 'false' }}"
-                        {% if schedule.hasWeekendEntries %}disabled title="Diese Woche enthaelt Wochenend-Eintraege und zeigt Sa/So automatisch an."{% endif %}
-                    >
-                        {% if schedule.hasWeekendEntries %}
-                            Wochenende (Sa/So) aktiv
-                        {% elseif schedule.showWeekend %}
-                            Wochenende ausblenden
-                        {% else %}
-                            Wochenende (Sa/So) einblenden
-                        {% endif %}
-                    </button>
-                </form>
-                </div>
-
-                {% if schedule.canEditAny %}
-                    <div class="schedule-toolbar-row schedule-save-release-row" data-toolbar-save-release-row role="group" aria-label="Speichern und Freigeben">
-                        <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
-                        <button type="button" class="btn btn-secondary schedule-publish-btn" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
-                        <span class="badge badge-muted" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
-                        <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
-                    </div>
-
-                    <div class="schedule-toolbar-row schedule-automation-row" data-toolbar-automation-row role="group" aria-label="Automatisierung">
-                        {% if schedule.rows is not empty %}
-                            <button
-                                type="button"
-                                class="btn btn-secondary"
-                                data-schedule-fill-remaining
-                                {% if schedule.autoGeneratedCellCount > 0 %}hidden{% endif %}
-                            >Rest automatisch ergaenzen</button>
-                            <button
-                                type="button"
-                                class="btn btn-secondary"
-                                data-schedule-reroll-auto
-                                {% if schedule.autoGeneratedCellCount == 0 %}hidden{% endif %}
-                            >Rest neu auswuerfeln</button>
-                            <button
-                                type="button"
-                                class="btn btn-secondary"
-                                data-schedule-discard-auto
-                                {% if schedule.autoGeneratedCellCount == 0 %}hidden{% endif %}
-                            >Auto-Dienste verwerfen</button>
-                            <span
-                                class="schedule-auto-meta-pill"
-                                data-schedule-auto-info
-                                {% if schedule.autoGeneratedCellCount == 0 %}hidden{% endif %}
-                            >{{ schedule.autoGeneratedCellCount }} automatisch ergaenzte Dienste im Entwurf (Vorschlag #1)</span>
-                            <label
-                                class="checkbox-field schedule-weekend-optin"
-                                data-weekend-optin-wrap
-                                title="Standardmaessig bleiben Samstag und Sonntag rein manuell. Nur wenn aktiviert, plant die Automatik fuer diese Woche auch Sa/So mit."
-                                {% if not schedule.showWeekend %}hidden{% endif %}
+                        <div class="schedule-filter-field">
+                            <label for="schedule-year-select">Jahr</label>
+                            <select
+                                id="schedule-year-select"
+                                data-year-select
                             >
-                                <input type="checkbox" name="include_weekend" value="1" data-schedule-fill-include-weekend>
-                                <span>Wochenende (Sa/So) ausnahmsweise automatisch mitplanen</span>
-                            </label>
+                                {% for y in schedule.availableYears %}
+                                    <option
+                                        value="{{ y }}"
+                                        data-year-url="{{ path('app_schedule_week', {
+                                            facilityId: schedule.facilityId,
+                                            year: y,
+                                            week: min(schedule.weekNumber, 52),
+                                            area: schedule.selectedAreaId,
+                                            detail: schedule.detailLevel,
+                                        }) }}"
+                                        {% if y == schedule.year %}selected{% endif %}
+                                    >{{ y }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="schedule-filter-field">
+                            <label for="schedule-week-select">Kalenderwoche ({{ schedule.year }})</label>
+                            <select
+                                id="schedule-week-select"
+                                data-week-select
+                                data-base-url="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: 1}) }}"
+                            >
+                                {% for w in 1..schedule.weeksInYear %}
+                                    <option
+                                        value="{{ w }}"
+                                        data-week-url="{{ path('app_schedule_week', {
+                                            facilityId: schedule.facilityId,
+                                            year: schedule.year,
+                                            week: w,
+                                            area: schedule.selectedAreaId,
+                                            detail: schedule.detailLevel,
+                                        }) }}"
+                                        {% if w == schedule.weekNumber %}selected{% endif %}
+                                    >KW {{ w }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <a
+                            class="btn btn-secondary schedule-today-btn"
+                            data-schedule-today-link
+                            aria-label="Zur aktuellen Kalenderwoche (KW {{ todayWeek }}/{{ todayYear }}) wechseln"
+                            href="{{ path('app_schedule_week', {
+                                facilityId: schedule.facilityId,
+                                year: todayYear,
+                                week: todayWeek,
+                                area: schedule.selectedAreaId,
+                                detail: schedule.detailLevel,
+                            }) }}"
+                        >Heute</a>
+
+                        <a
+                            class="btn btn-secondary"
+                            data-nav-link
+                            aria-label="Naechste Woche: KW {{ schedule.nextWeek }}/{{ schedule.nextYear }}"
+                            href="{{ path('app_schedule_week', {
+                                facilityId: schedule.facilityId,
+                                year: schedule.nextYear,
+                                week: schedule.nextWeek,
+                                area: schedule.selectedAreaId,
+                                detail: schedule.detailLevel,
+                            }) }}"
+                        >KW {{ schedule.nextWeek }}{% if schedule.nextYear != schedule.year %}/{{ schedule.nextYear }}{% endif %} &rarr;</a>
+                    </div>
+
+                    {% if not isEmployeeViewer or employeesCanViewTeamSchedule %}
+                        <form
+                            method="get"
+                            action="{{ path('app_schedule_week', {facilityId: schedule.facilityId, year: schedule.year, week: schedule.weekNumber}) }}"
+                            class="schedule-toolbar-group schedule-toolbar-filter-group"
+                            data-filter-form
+                        >
+                            <div class="schedule-filter-field">
+                                <label for="schedule-area-select">Bereich / Etage</label>
+                                <select id="schedule-area-select" name="area" data-auto-submit>
+                                    <option value="">Alle Bereiche</option>
+                                    {% for area in schedule.areas %}
+                                        <option value="{{ area.id }}" {% if schedule.selectedAreaId == area.id %}selected{% endif %}>{{ area.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            {% if not isEmployeeViewer or schedule.availableDetailLevels|length > 1 %}
+                                <div class="schedule-filter-field">
+                                    <label for="schedule-detail-select">Detailgrad</label>
+                                    <select id="schedule-detail-select" name="detail" data-auto-submit>
+                                        {% for level, label in schedule.availableDetailLevels %}
+                                            <option value="{{ level }}" {% if schedule.detailLevel == level %}selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            {% endif %}
+
+                            <button type="submit" class="btn btn-secondary schedule-filter-submit-btn">Anwenden</button>
+                        </form>
+                    {% endif %}
+
+                    {% if isEmployeeViewer %}
+                        <div class="schedule-toolbar-group schedule-toolbar-employee-controls">
+                            <button
+                                type="button"
+                                class="btn btn-secondary schedule-weekend-toggle-btn"
+                                data-weekend-toggle
+                                aria-pressed="{{ schedule.showWeekend ? 'true' : 'false' }}"
+                                {% if schedule.hasWeekendEntries %}disabled title="Diese Woche enthaelt Wochenend-Eintraege und zeigt Sa/So automatisch an."{% endif %}
+                            >
+                                {% if schedule.hasWeekendEntries %}
+                                    Wochenende (Sa/So) aktiv
+                                {% elseif schedule.showWeekend %}
+                                    Wochenende ausblenden
+                                {% else %}
+                                    Wochenende (Sa/So) einblenden
+                                {% endif %}
+                            </button>
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if not isEmployeeViewer %}
+                    <div class="schedule-toolbar-secondary">
+                        {% if schedule.canEditAny %}
+                            <div class="schedule-save-release-row" data-toolbar-save-release-row role="group" aria-label="Speichern und Freigeben">
+                                <button type="button" class="btn btn-primary" data-schedule-save>Woche speichern</button>
+                                <button type="button" class="btn btn-secondary schedule-publish-btn" data-schedule-publish-open>Freigeben &amp; Benachrichtigen</button>
+                                <span class="badge badge-muted schedule-email-scope-hint" data-publish-email-scope-badge>{{ schedule.schedulePublishEmailScope.publishBadgeHint }}</span>
+                                <span class="schedule-status-pill" data-save-status data-state="idle">Bereit</span>
+                            </div>
                         {% endif %}
-                        <a class="btn btn-secondary" href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}">Auto-Planer</a>
+
+                        <details class="schedule-actions-menu" data-schedule-actions-menu>
+                            <summary
+                                class="btn btn-secondary schedule-actions-trigger"
+                                aria-expanded="false"
+                                data-schedule-actions-trigger
+                            >
+                                <span>Weitere Aktionen</span>
+                                <svg class="schedule-actions-chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                                    <path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </summary>
+
+                            <div class="schedule-actions-popover" role="region" aria-label="Weitere Aktionen fuer den Wochenplan">
+                                {% if schedule.canEditAny %}
+                                    <div class="schedule-actions-group">
+                                        <div class="schedule-actions-group-label">Automatisierung &amp; Vorlagen</div>
+                                        <div class="schedule-automation-row" data-toolbar-automation-row role="group" aria-label="Automatisierung">
+                                            {% if schedule.rows is not empty %}
+                                                <button
+                                                    type="button"
+                                                    class="schedule-actions-item"
+                                                    data-schedule-fill-remaining
+                                                    {% if schedule.autoGeneratedCellCount > 0 %}hidden{% endif %}
+                                                >Rest automatisch ergaenzen</button>
+                                                <button
+                                                    type="button"
+                                                    class="schedule-actions-item"
+                                                    data-schedule-reroll-auto
+                                                    {% if schedule.autoGeneratedCellCount == 0 %}hidden{% endif %}
+                                                >Rest neu auswuerfeln</button>
+                                                <button
+                                                    type="button"
+                                                    class="schedule-actions-item"
+                                                    data-schedule-discard-auto
+                                                    {% if schedule.autoGeneratedCellCount == 0 %}hidden{% endif %}
+                                                >Auto-Dienste verwerfen</button>
+                                                <span
+                                                    class="schedule-auto-meta-pill"
+                                                    data-schedule-auto-info
+                                                    {% if schedule.autoGeneratedCellCount == 0 %}hidden{% endif %}
+                                                >{{ schedule.autoGeneratedCellCount }} automatisch ergaenzte Dienste im Entwurf (Vorschlag #1)</span>
+                                                <label
+                                                    class="checkbox-field schedule-weekend-optin"
+                                                    data-weekend-optin-wrap
+                                                    title="Standardmaessig bleiben Samstag und Sonntag rein manuell. Nur wenn aktiviert, plant die Automatik fuer diese Woche auch Sa/So mit."
+                                                    {% if not schedule.showWeekend %}hidden{% endif %}
+                                                >
+                                                    <input type="checkbox" name="include_weekend" value="1" data-schedule-fill-include-weekend>
+                                                    <span>Wochenende (Sa/So) ausnahmsweise automatisch mitplanen</span>
+                                                </label>
+                                            {% endif %}
+                                            <a
+                                                class="schedule-actions-item"
+                                                href="{{ path('app_automation_auto_schedule', {facilityId: schedule.facilityId, week: schedule.weekNumber}) }}"
+                                            >Auto-Planer</a>
+                                        </div>
+                                        {% if canViewAutomation %}
+                                            <a
+                                                class="schedule-actions-item"
+                                                href="{{ path('app_automation_index', {
+                                                    facilityId: schedule.facilityId,
+                                                    week: schedule.weekNumber,
+                                                    _fragment: 'week-templates',
+                                                }) }}"
+                                            >Wochenvorlagen &amp; Muster</a>
+                                        {% endif %}
+                                    </div>
+                                {% endif %}
+
+                                <div class="schedule-actions-group">
+                                    <div class="schedule-actions-group-label">Ansicht &amp; Ausgaben</div>
+                                    <button
+                                        type="button"
+                                        class="schedule-actions-item schedule-weekend-toggle-btn"
+                                        data-weekend-toggle
+                                        aria-pressed="{{ schedule.showWeekend ? 'true' : 'false' }}"
+                                        {% if schedule.hasWeekendEntries %}disabled title="Diese Woche enthaelt Wochenend-Eintraege und zeigt Sa/So automatisch an."{% endif %}
+                                    >
+                                        {% if schedule.hasWeekendEntries %}
+                                            Wochenende (Sa/So) aktiv
+                                        {% elseif schedule.showWeekend %}
+                                            Wochenende ausblenden
+                                        {% else %}
+                                            Wochenende (Sa/So) einblenden
+                                        {% endif %}
+                                    </button>
+                                    {% if schedule.canEditAny %}
+                                        <a
+                                            class="schedule-actions-item"
+                                            href="{{ path('app_schedule_releases', {facilityId: schedule.facilityId, year: schedule.year}) }}"
+                                        >Freigabe-Uebersicht</a>
+                                    {% endif %}
+                                    {% if canViewAreaReport %}
+                                        <a
+                                            class="schedule-actions-item"
+                                            href="{{ path('app_reporting_areas', {
+                                                facilityId: schedule.facilityId,
+                                                year: schedule.year,
+                                                week: schedule.weekNumber,
+                                            }) }}"
+                                        >Bereichsplan</a>
+                                    {% endif %}
+                                    {% if canPrintSchedule %}
+                                        <button type="button" class="schedule-actions-item" data-print-trigger>Drucken</button>
+                                    {% endif %}
+                                    {% if schedule.rows is not empty %}
+                                        <a class="schedule-actions-item" href="#schedule-legend" data-schedule-legend-jump>Code-Legende</a>
+                                    {% endif %}
+                                    {% if canSubmitOwnDayEvents %}
+                                        <a
+                                            class="schedule-actions-item"
+                                            href="{{ path('app_schedule_my_events', {
+                                                facilityId: schedule.facilityId,
+                                                year: schedule.year,
+                                                week: schedule.weekNumber,
+                                            }) }}"
+                                        >Meine Ereignisse</a>
+                                    {% endif %}
+                                    {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                                        <a class="schedule-actions-item" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </details>
                     </div>
                 {% endif %}
             </section>
+
+            {% if not isEmployeeViewer and hasOwnRow %}
+                {% set ownTodayDay = null %}
+                {% for dayMeta in schedule.weekdays %}
+                    {% if dayMeta.dateIso == todayIso %}
+                        {% set ownTodayDay = ownRow.days[dayMeta.dayOfWeek] %}
+                    {% endif %}
+                {% endfor %}
+                <section class="schedule-personal-strip no-print" data-planner-personal-strip aria-label="Eigener Dienst in KW {{ schedule.weekNumber }}">
+                    <div class="schedule-personal-strip-info tabular-nums">
+                        <strong>Mein Dienst (KW {{ schedule.weekNumber }}):</strong>
+                        {% if ownTodayDay is not null %}
+                            <span class="schedule-personal-strip-today">
+                                Heute:
+                                {% if ownTodayDay.block1 is not null and (ownTodayDay.block1.start or ownTodayDay.block1.end) %}
+                                    <strong>{{ ownTodayDay.block1.start ?? '' }} - {{ ownTodayDay.block1.end ?? '' }}</strong>
+                                {% elseif ownTodayDay.absenceBadge is not null %}
+                                    <strong>{{ ownTodayDay.absenceBadge.label }}</strong>
+                                {% elseif ownTodayDay.dayNote %}
+                                    <strong>{{ ownTodayDay.dayNote }}</strong>
+                                {% else %}
+                                    <span>Frei</span>
+                                {% endif %}
+                            </span>
+                        {% endif %}
+                        {% if ownRow.weeklyActualFormatted is not null and ownRow.weeklyTargetFormatted is not null %}
+                            <span class="text-muted">Woche: {{ ownRow.weeklyActualFormatted }} / {{ ownRow.weeklyTargetFormatted }}</span>
+                        {% endif %}
+                    </div>
+                    {% if canViewTimeTracking %}
+                        <a class="btn btn-secondary schedule-personal-strip-link" href="{{ path('app_time_tracking_dashboard', {facilityId: schedule.facilityId}) }}">Stempeluhr</a>
+                    {% endif %}
+                </section>
+            {% endif %}
 
             {% if schedule.coverageReport is not null %}
                 {% set cov = schedule.coverageReport %}
@@ -384,16 +527,33 @@
                 </details>
             {% endif %}
 
+            {% if isEmployeeViewer and schedule.isWeekPublishedForViewer and hasOwnRow %}
+                {{ include('schedule/_employee_week_cards.html.twig', {
+                    schedule: schedule,
+                    ownRow: ownRow,
+                    todayIso: todayIso,
+                    canViewTimeTracking: canViewTimeTracking,
+                    canViewShiftChanges: canViewShiftChanges,
+                    canSubmitOwnDayEvents: canSubmitOwnDayEvents,
+                }, with_context: false) }}
+            {% endif %}
+
             {% if canUseDirectShiftActions %}
                 <section class="card schedule-direct-actions-bar" data-shift-actions-bar aria-label="Direkt-Aktionen fuer ausgewaehlte Dienste">
                     <div class="schedule-direct-actions-info">
                         <strong>Direkt-Aktionen:</strong>
                         <span class="text-muted" data-shift-actions-status>
-                            Waehlen Sie eine eigene Schicht fuer "Zeit anpassen" oder eine eigene + eine Kollegen-Schicht fuer "Tauschen".
+                            {% if isEmployeeViewer and not employeesCanViewTeamSchedule %}
+                                Waehlen Sie eine eigene Schicht fuer "Zeit anpassen".
+                            {% else %}
+                                Waehlen Sie eine eigene Schicht fuer "Zeit anpassen" oder eine eigene + eine Kollegen-Schicht fuer "Tauschen".
+                            {% endif %}
                         </span>
                     </div>
                     <div class="inline-form">
-                        <button type="button" class="btn btn-primary" data-shift-swap-open disabled>Tauschen</button>
+                        {% if not isEmployeeViewer or employeesCanViewTeamSchedule %}
+                            <button type="button" class="btn btn-primary" data-shift-swap-open disabled>Tauschen</button>
+                        {% endif %}
                         <button type="button" class="btn btn-secondary" data-shift-adjust-open disabled>Zeit anpassen</button>
                         <button type="button" class="btn btn-secondary" data-shift-select-clear hidden>Auswahl loeschen</button>
                     </div>
@@ -451,6 +611,24 @@
                     </div>
                 </header>
 
+                {% if isEmployeeViewer %}
+                    <div
+                        class="schedule-team-section-header no-print"
+                        {% if employeesCanViewTeamSchedule %}data-team-schedule-section{% else %}data-own-schedule-table-section{% endif %}
+                    >
+                        <h2 class="schedule-section-heading">
+                            {{ employeesCanViewTeamSchedule ? 'Team-Uebersicht' : 'Meine Wochenuebersicht (Detailtabelle)' }}
+                        </h2>
+                        <span class="text-muted schedule-section-subtext">
+                            {% if employeesCanViewTeamSchedule %}
+                                Dienstzeiten des Teams (sensible Daten und Abwesenheitsgruende sind geschuetzt)
+                            {% else %}
+                                Ihre persoenliche Detailansicht fuer Druck und Zeitanpassungen
+                            {% endif %}
+                        </span>
+                    </div>
+                {% endif %}
+
                 <section class="schedule-matrix-card">
                     <div class="schedule-matrix-scroll">
                         <table class="schedule-table">
@@ -458,12 +636,21 @@
                                 <tr>
                                     <th class="schedule-sticky-col" scope="col">Mitarbeitende</th>
                                     {% for day in schedule.weekdays %}
+                                        {% set isTodayCol = day.dateIso == todayIso %}
                                         <th
                                             scope="col"
-                                            class="{% if day.isWeekend %}schedule-weekend-col schedule-weekend-header{% endif %}"
+                                            class="{% if day.isWeekend %}schedule-weekend-col schedule-weekend-header{% endif %}{% if isTodayCol %} schedule-col-today{% endif %}"
                                             {% if day.isWeekend %}data-weekend-col{% endif %}
+                                            {% if isTodayCol %}data-today-col="1"{% endif %}
                                             {% if day.isWeekend and not schedule.showWeekend %}hidden{% endif %}
-                                        >{{ day.shortLabel }} {{ day.dateLabel }}</th>
+                                        >
+                                            <span class="schedule-th-day-wrap">
+                                                <span>{{ day.shortLabel }} {{ day.dateLabel }}</span>
+                                                {% if isTodayCol %}
+                                                    <span class="schedule-today-badge">Heute</span>
+                                                {% endif %}
+                                            </span>
+                                        </th>
                                     {% endfor %}
                                     {% if showBreakCol %}
                                         <th class="schedule-metric-col" scope="col">Pause</th>
@@ -493,8 +680,9 @@
                                     {% for day in schedule.weekdays %}
                                         {% set noticeValue = schedule.facilityDayNotices[day.dayOfWeek] ?? '' %}
                                         {% set isNoticeChanged = day.dayOfWeek in schedule.changedNoticeDays %}
+                                        {% set isTodayNoticeCol = day.dateIso == todayIso %}
                                         <td
-                                            class="{% if day.isWeekend %}schedule-weekend-col{% endif %}{% if isNoticeChanged %} {{ schedule.publicationStatus.value == 'draft' ? 'cell-unpublished-draft' : 'cell-unpublished-change' }}{% endif %}"
+                                            class="{% if day.isWeekend %}schedule-weekend-col{% endif %}{% if isTodayNoticeCol %} schedule-col-today{% endif %}{% if isNoticeChanged %} {{ schedule.publicationStatus.value == 'draft' ? 'cell-unpublished-draft' : 'cell-unpublished-change' }}{% endif %}"
                                             {% if day.isWeekend %}data-weekend-col{% endif %}
                                             {% if day.isWeekend and not schedule.showWeekend %}hidden{% endif %}
                                             data-notice-cell-day="{{ day.dayOfWeek }}"
@@ -584,9 +772,11 @@
                                             {% set d = dayMeta.dayOfWeek %}
                                             {% set day = row.days[d] %}
                                             {% set badge = day.absenceBadge %}
+                                            {% set isTodayCell = dayMeta.dateIso == todayIso %}
                                             <td
-                                                class="schedule-day-cell{% if dayMeta.isWeekend %} schedule-weekend-col{% endif %}{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}{% if day.isFlextimeDay %} schedule-cell-flextime{% endif %}{% if day.unpublishedDiffKind == 'draft' %} cell-unpublished-draft{% elseif day.unpublishedDiffKind == 'changed' %} cell-unpublished-change{% endif %}{% if day.autoGenerated %} cell-auto-generated{% endif %}"
+                                                class="schedule-day-cell{% if dayMeta.isWeekend %} schedule-weekend-col{% endif %}{% if isTodayCell %} schedule-col-today{% endif %}{% if badge is not null %} schedule-cell-absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} schedule-cell-inactive{% endif %}{% if day.isExternalWorkDay %} schedule-cell-external{% endif %}{% if day.isFlextimeDay %} schedule-cell-flextime{% endif %}{% if day.unpublishedDiffKind == 'draft' %} cell-unpublished-draft{% elseif day.unpublishedDiffKind == 'changed' %} cell-unpublished-change{% endif %}{% if day.autoGenerated %} cell-auto-generated{% endif %}"
                                                 {% if dayMeta.isWeekend %}data-weekend-col{% endif %}
+                                                {% if isTodayCell %}data-today-col="1"{% endif %}
                                                 {% if dayMeta.isWeekend and not schedule.showWeekend %}hidden{% endif %}
                                                 {% if day.unpublishedDiffKind %}data-unpublished-diff="{{ day.unpublishedDiffKind }}" title="{{ day.unpublishedDiffTooltip }}"{% endif %}
                                                 data-day-cell
@@ -1033,7 +1223,7 @@
                     </ul>
                 </section>
 
-                <details class="card schedule-legend-card no-print" open data-schedule-legend>
+                <details id="schedule-legend" class="card schedule-legend-card no-print" open data-schedule-legend>
                     <summary class="schedule-legend-summary">
                         <strong>Legende: Abkuerzungen, Status- &amp; Zellfarben</strong>
                         <span class="text-muted">Ein-/ausklappbare Uebersicht fuer den Wochenplan</span>

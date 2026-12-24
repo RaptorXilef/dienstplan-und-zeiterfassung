@@ -116,7 +116,65 @@ function initSchedulePublishDialog(root: HTMLElement): void {
   });
 }
 
+function initScheduleActionsMenu(root: HTMLElement): void {
+  const menu = root.querySelector<HTMLDetailsElement>('[data-schedule-actions-menu]');
+  if (!menu) {
+    return;
+  }
+
+  const trigger = menu.querySelector<HTMLElement>('[data-schedule-actions-trigger]');
+
+  const syncAriaExpanded = (): void => {
+    if (trigger) {
+      trigger.setAttribute('aria-expanded', menu.open ? 'true' : 'false');
+    }
+  };
+
+  menu.addEventListener('toggle', syncAriaExpanded);
+  syncAriaExpanded();
+
+  document.addEventListener('click', (event: MouseEvent) => {
+    if (!menu.open) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof Node && !menu.contains(target)) {
+      menu.open = false;
+    }
+  });
+
+  document.addEventListener('keydown', (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !menu.open) {
+      return;
+    }
+    event.preventDefault();
+    menu.open = false;
+    trigger?.focus();
+  });
+
+  const legendJump = menu.querySelector<HTMLAnchorElement>('[data-schedule-legend-jump]');
+  if (legendJump) {
+    legendJump.addEventListener('click', (event: MouseEvent) => {
+      const legendEl = document.getElementById('schedule-legend');
+      if (legendEl instanceof HTMLDetailsElement) {
+        event.preventDefault();
+        legendEl.open = true;
+        menu.open = false;
+        legendEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  }
+
+  const printTrigger = menu.querySelector<HTMLButtonElement>('[data-print-trigger]');
+  if (printTrigger) {
+    printTrigger.addEventListener('click', () => {
+      menu.open = false;
+    });
+  }
+}
+
 export function initScheduleActions(root: HTMLElement): void {
+  initScheduleActionsMenu(root);
   initSchedulePublishDialog(root);
 
   const bar = root.querySelector<HTMLElement>('[data-shift-actions-bar]');

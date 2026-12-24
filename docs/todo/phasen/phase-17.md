@@ -5,7 +5,7 @@
 - [x] **Phase 17A:** Automatischer Idle-Timeout (Normal-Login & Kiosk) mit serverseitiger Durchsetzung, sichtbarem Live-Countdown, Tab-Wakeup-Resync, gedrosseltem Aktivitaets-Heartbeat, Multi-Tab-Sync, Vorwarn-`<dialog>`, SuperAdmin-Grenzen/Standards und Benutzereinstellungen
 - [x] **Phase 17B:** Ehrliche, intuitive Sidebar-Menuefuehrung (aufklappbare Untermenues, Oberpunkte als Uebersichtsseiten, direkte Unterpunkte inkl. direkter "Meine Zeiterfassung" fuer Mitarbeitende)
 - [x] **Phase 17C:** Einheitliches, laienverstaendliches Einstellungs- & `(i)`-Hilfe-Konzept (Sortierung, Tabs, klare Wirkungsbeschreibungen & Kita-Praxisbeispiele auf allen Einstellungsseiten)
-- [ ] **Phase 17D:** Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan" (Fokus-Wochenkarte fuer Mitarbeitende, entschlackte Planer-Werkzeugleiste, ruhige rahmenfreie Zellen im Variante-A-Design)
+- [x] **Phase 17D:** Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan" (Fokus-Wochenkarte fuer Mitarbeitende, entschlackte Planer-Werkzeugleiste, ruhige rahmenfreie Zellen im Variante-A-Design)
 - [ ] **Phase 17E:** Dark Mode (1-Klick-Umschalter im Header, Speicherung im Benutzerprofil + Cookie vor dem Login, 100 % CSP- & FOUC-frei, garantierter Hell-Druck in `@media print` & Dompdf)
 
 ---
@@ -158,4 +158,25 @@
 - **Doku-Sync:**
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `03-stammdaten-und-arbeitszeitmodelle.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md`, `04-frontend-styling-und-csp.md`
+  - `docs/todo/phasen/phase-17.md`
+
+### Phase 17D: Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan"
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (Templates + Backend-View-Flags + CSS/TS + Tests + Doku-Sync)
+- **Backend-View-Helper & Controller-Flags (`src/ShiftPlanning/`):**
+  - `src/ShiftPlanning/Application/View/WeekScheduleView.php`: neue Methode `ownRow(): ?EmployeeWeekView`; `hasAnyOwnRow()` delegiert sauber auf `$this->ownRow() !== null`.
+  - `src/ShiftPlanning/Infrastructure/Controller/ScheduleController.php`: uebergibt explizite View-Flags (`todayIso` in `Europe/Berlin`, `todayYear`, `todayWeek`, `isEmployeeViewer`, `employeesCanViewTeamSchedule`, `canViewTimeTracking`, `canViewShiftChanges`, `canViewAreaReport`) an `schedule/week.html.twig`.
+- **Templates (`templates/schedule/`):**
+  - Neu `templates/schedule/_employee_week_cards.html.twig` (`with_context: false`): fokussierter **7-Tage-Kartenstreifen (`Meine Woche`)** fuer Mitarbeitende bei freigegebenen Wochen mit Wochen-Kennzahlen (`Geplant / Soll`, `Saldo`, `Pause`), rechtegeprueften Schnellzugriffen (`Stempeluhr`, `Tausch & Zeit anpassen`, `Meine Ereignisse`), hervorgehobener `Heute`-Karte (`data-is-today="1"`, `[data-today-marker]`), Schichtzeiten (`Block 1`, `B2`, `+N Bloecke`) bzw. `Frei`, Abwesenheits-/Gleitzeit-/Code-Badges, Tagesereignissen und Fusszeile.
+  - `templates/schedule/week.html.twig`: unterscheidet `Wochenplan` vs. `Mein Dienstplan`, ersetzt die 3-zeilige Planer-Werkzeugleiste durch eine **entschlackte 2-Zonen-Toolbar** (Primaerzeile inkl. `Heute`-Sprunglink, Bereichsfilter & Detailgrad 1-6; Sekundaerzeile mit `Woche speichern`, `Freigeben & Benachrichtigen`, Status-Pill & aufklappbarem Menue **`Weitere Aktionen`** in den Gruppen `Automatisierung & Vorlagen` und `Ansicht & Ausgaben`), rendert fuer Planer/Leitung mit verknuepftem Datensatz einen kompakten persoenlichen Streifen (`[data-planner-personal-strip]`), markiert die aktuelle Tagesspalte (`schedule-col-today`, `Heute`-Badge) und trennt fuer Mitarbeitende sauber zwischen **`Team-Uebersicht`** (`[data-team-schedule-section]`, datenschutzmaskiert) und **`Meine Wochenuebersicht (Detailtabelle)`** (`[data-own-schedule-table-section]`, ohne `Tauschen`-Button und ohne Kolleginnendaten).
+- **CSS, Print-Safety & CSP-sicheres TypeScript (`assets/`):**
+  - `assets/styles/schedule.css` (100 % Variante-A-Tokens, 0 Hex-Farben, 0 `!important`): 2-Zonen-Toolbar & `.schedule-actions-*`-Popover (mobil statisch vollbreit, `>= 44px` Touch-Ziele), `.schedule-personal-strip*`, ruhige rahmenfreie Matrix (`border-right: 0`, weicher Sticky-Schatten, `1px`-Trennlinie vor Summenspalten, rahmenfreie Inputs auf `--surface-subtle` mit Hover-/Fokus-Kontur, `.schedule-readonly-time`-Pill, `.schedule-col-today`/`.schedule-today-badge`), `.schedule-my-week-section` & responsives `.my-week-grid` (`1 -> 2 @640px -> 4 @900px -> 7 @1280px`).
+  - `assets/styles/print.css`: blendet `.schedule-actions-menu`, `.schedule-my-week-section`, `.schedule-personal-strip`, `.schedule-team-section-header` und `.schedule-today-badge` im Druck aus und setzt `.schedule-col-today` auf `#ffffff` zurueck.
+  - `assets/schedule/schedule-actions.ts`: `initScheduleActionsMenu()` (`aria-expanded`-Sync auf `toggle`, Klick-ausserhalb- & `Escape`-Close mit Fokus-Rueckkehr, `[data-schedule-legend-jump]` oeffnet/scrollt `#schedule-legend`, Schliessen bei `[data-print-trigger]`).
+- **Tests:**
+  - Neu `tests/Functional/ShiftPlanning/ScheduleRedesignUxTest.php`: deckt Mitarbeiteransicht mit aktivierter Team-Sicht (7-Tage-Karten + Datenschutzmaskierung in `Team-Uebersicht`), Mitarbeiteransicht mit deaktivierter Team-Sicht (0 Kolleginnendaten, kein `Stempeluhr`-Link bei deaktivierter Zeiterfassung) sowie Planer-/Leitungsansicht (kompakter Streifen, 2-Zonen-Toolbar, `Weitere Aktionen`-Menue, `Heute`-Spalte, Detailgrade 1 und 6) ab.
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `04-dienstplanung-und-automatisierung.md`
+  - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/todo/phasen/phase-17.md`

@@ -274,9 +274,27 @@ final class ScheduleController extends AbstractController
             || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject);
 
         $linkedStaffId = $actor->getLinkedStaffId();
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $employeesCanViewTeamSchedule = $facility === null || $facility->employeesCanViewTeamSchedule;
+
         $canUseDirectShiftActions = $schedule->workspaceLoaded
             && $linkedStaffId !== null
             && in_array($actor->highestRole(), [UserRole::Mitarbeiter, UserRole::Planer, UserRole::Leitung], true);
+
+        $todayBerlin = $this->clock->now()->setTimezone(new \DateTimeZone('Europe/Berlin'));
+        $todayIso = $todayBerlin->format('Y-m-d');
+        $todayWeek = IsoWeek::fromDate($todayBerlin);
+
+        $canViewTimeTracking = $linkedStaffId !== null
+            && $facility !== null
+            && $facility->timeTrackingEnabled
+            && $this->isGranted(Permission::TimeTrackingClockOwn->value, $subject);
+
+        $canViewShiftChanges = $linkedStaffId !== null
+            && $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject);
+
+        $canViewAreaReport = $this->isGranted(Permission::ScheduleViewPublic->value, $subject)
+            && (!$isEmployeeViewer || $employeesCanViewTeamSchedule);
 
         return $this->render('schedule/week.html.twig', [
             'schedule' => $schedule,
@@ -290,6 +308,14 @@ final class ScheduleController extends AbstractController
             'canViewRequests' => $canViewRequests,
             'canSubmitOwnDayEvents' => $this->isGranted(Permission::DayEventSubmitOwn->value, $subject),
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'todayIso' => $todayIso,
+            'todayYear' => $todayWeek->year,
+            'todayWeek' => $todayWeek->week,
+            'isEmployeeViewer' => $isEmployeeViewer,
+            'employeesCanViewTeamSchedule' => $employeesCanViewTeamSchedule,
+            'canViewTimeTracking' => $canViewTimeTracking,
+            'canViewShiftChanges' => $canViewShiftChanges,
+            'canViewAreaReport' => $canViewAreaReport,
         ]);
     }
 

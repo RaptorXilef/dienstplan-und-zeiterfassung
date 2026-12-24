@@ -98,25 +98,25 @@
 
   .schedule-toolbar {
     display: grid;
-    gap: 0.6rem;
-    padding: 0.7rem 0.95rem;
+    gap: var(--space-3);
+    padding: 0.75rem 1rem;
     background-color: var(--surface-card);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-xs);
 
     & .btn {
-      padding: 0.38rem 0.72rem;
+      padding: 0.4rem 0.75rem;
       font-size: var(--text-sm);
     }
   }
 
-  .schedule-toolbar-nav-row {
+  .schedule-toolbar-primary {
     display: flex;
     flex-wrap: wrap;
     align-items: end;
     justify-content: space-between;
-    gap: 0.65rem 0.85rem;
+    gap: var(--space-3) var(--space-4);
   }
 
   .schedule-toolbar-group {
@@ -126,17 +126,37 @@
     gap: 0.5rem;
   }
 
-  .schedule-toolbar-row {
+  .schedule-toolbar-secondary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .schedule-today-btn {
+    border-color: var(--status-info-border);
+    color: var(--accent-primary);
+    font-weight: 600;
+
+    &:hover {
+      background-color: var(--accent-primary-soft);
+      border-color: var(--accent-primary);
+    }
+  }
+
+  .schedule-save-release-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem 0.65rem;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--border-subtle);
+    flex: 1 1 auto;
   }
 
-  .schedule-save-release-row {
-    justify-content: flex-start;
+  .schedule-email-scope-hint {
+    font-size: var(--text-xs);
   }
 
   .schedule-publish-btn {
@@ -150,12 +170,431 @@
     }
   }
 
+  .schedule-actions-menu {
+    position: relative;
+    margin-inline-start: auto;
+  }
+
+  .schedule-actions-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.375rem;
+    list-style: none;
+    cursor: pointer;
+
+    &::marker,
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  .schedule-actions-chevron {
+    flex-shrink: 0;
+    transition: transform 140ms ease;
+  }
+
+  .schedule-actions-menu[open] > .schedule-actions-trigger .schedule-actions-chevron {
+    transform: rotate(180deg);
+  }
+
+  .schedule-actions-popover {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.4rem);
+    z-index: var(--z-popover);
+    width: min(21rem, calc(100vw - 2rem));
+    padding: var(--space-3);
+    background-color: var(--surface-elevated);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md);
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .schedule-actions-group {
+    display: grid;
+    gap: 0.25rem;
+
+    & + .schedule-actions-group {
+      padding-top: var(--space-2);
+      border-top: 1px solid var(--border-subtle);
+    }
+  }
+
+  .schedule-actions-group-label {
+    padding: 0.1rem 0.5rem;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
   .schedule-automation-row {
-    justify-content: flex-start;
+    display: grid;
+    gap: 0.25rem;
 
     & button[hidden] {
       display: none;
     }
+  }
+
+  .schedule-actions-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.45rem 0.65rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background-color: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color 110ms ease,
+      color 110ms ease;
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--accent-primary-soft);
+      color: var(--accent-primary);
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .schedule-personal-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+    padding: 0.55rem 0.95rem;
+    background-color: var(--accent-primary-soft);
+    border: 1px solid var(--status-info-border);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+  }
+
+  .schedule-personal-strip-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem 0.85rem;
+  }
+
+  .schedule-personal-strip-today {
+    color: var(--text-secondary);
+  }
+
+  .schedule-personal-strip-link {
+    padding: 0.3rem 0.68rem;
+    font-size: var(--text-xs);
+  }
+
+  .schedule-my-week-section {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xs);
+  }
+
+  .my-week-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .my-week-header-main {
+    display: grid;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+
+  .my-week-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.65rem;
+  }
+
+  .my-week-heading {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .my-week-kw-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.16rem 0.55rem;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-subtle);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .my-week-summary-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .my-week-summary-pill {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    padding: 0.24rem 0.62rem;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-subtle);
+    color: var(--text-primary);
+    font-size: var(--text-xs);
+  }
+
+  .my-week-summary-label {
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .my-week-summary-pill--positive {
+    border-color: var(--status-success-border);
+    background-color: var(--status-success-bg);
+    color: var(--status-success-text);
+  }
+
+  .my-week-summary-pill--negative {
+    border-color: var(--status-danger-border);
+    background-color: var(--status-danger-bg);
+    color: var(--status-danger-text);
+  }
+
+  .my-week-summary-pill--neutral {
+    border-color: var(--status-neutral-border);
+    background-color: var(--status-neutral-bg);
+    color: var(--status-neutral-text);
+  }
+
+  .my-week-quick-links {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+
+    & .btn {
+      min-height: 2.75rem;
+    }
+  }
+
+  .my-week-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .my-week-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-card);
+    transition:
+      border-color 120ms ease,
+      box-shadow 120ms ease;
+  }
+
+  .my-week-card--weekend,
+  .my-week-card--free {
+    background-color: var(--surface-subtle);
+  }
+
+  .my-week-card--inactive {
+    background-color: color-mix(in srgb, var(--status-neutral) 8%, var(--surface-card));
+  }
+
+  .my-week-card--absence-sick {
+    background-color: color-mix(in srgb, var(--status-danger) 6%, var(--surface-card));
+    border-color: var(--status-danger-border);
+  }
+
+  .my-week-card--absence-vacation,
+  .my-week-card--absence-azv,
+  .my-week-card--absence-rt {
+    background-color: color-mix(in srgb, var(--status-success) 6%, var(--surface-card));
+    border-color: var(--status-success-border);
+  }
+
+  .my-week-card--absence-overtime_reduction {
+    background-color: color-mix(in srgb, var(--status-special) 6%, var(--surface-card));
+    border-color: var(--status-special-border);
+  }
+
+  .my-week-card--today {
+    border-color: var(--accent-primary);
+    background-color: color-mix(in srgb, var(--accent-primary) 5%, var(--surface-card));
+    box-shadow:
+      0 0 0 1px var(--accent-primary),
+      var(--shadow-xs);
+  }
+
+  .my-week-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .my-week-card-date {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+  }
+
+  .my-week-weekday {
+    font-weight: 700;
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+  }
+
+  .my-week-datelabel {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+
+  .my-week-today-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.45rem;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary);
+    color: var(--text-on-accent);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  .my-week-facility-notice {
+    padding: 0.18rem 0.42rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--accent-primary-soft);
+    color: var(--status-info-text);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .my-week-card-body {
+    display: grid;
+    gap: 0.35rem;
+    align-content: start;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .my-week-shift-time {
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+  }
+
+  .my-week-free-label {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 0.18rem 0.55rem;
+    border-radius: var(--radius-full);
+    background-color: var(--status-neutral-bg);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .my-week-note {
+    width: fit-content;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .my-week-card-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem 0.45rem;
+    margin-top: auto;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--border-subtle);
+    font-size: 0.74rem;
+    color: var(--text-muted);
+  }
+
+  .my-week-area-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.42rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  .my-week-card-metrics {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  .schedule-team-section-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+    padding-top: var(--space-1);
+  }
+
+  .schedule-section-heading {
+    margin: 0;
+    font-size: var(--text-lg);
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+
+  .schedule-section-subtext {
+    font-size: var(--text-xs);
   }
 
   .schedule-filter-field {
@@ -286,9 +725,9 @@
 
     & th,
     & td {
-      padding: 0.46rem 0.52rem;
+      padding: 0.55rem 0.6rem;
       border-bottom: 1px solid var(--border-subtle);
-      border-right: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+      border-right: 0;
       vertical-align: top;
       transition: background-color 110ms ease;
     }
@@ -298,16 +737,34 @@
       top: 0;
       z-index: calc(var(--z-sticky) - 5);
       background-color: var(--surface-subtle);
-      color: var(--text-primary);
+      color: var(--text-secondary);
       font-weight: 700;
       font-size: 0.8rem;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
       text-align: left;
-      padding-block: 0.58rem;
-      border-bottom: 1px solid var(--border-strong);
-      box-shadow: 0 2px 4px color-mix(in srgb, var(--text-primary) 5%, transparent);
+      padding-block: 0.68rem;
+      border-bottom: 1px solid var(--border-subtle);
+      box-shadow: 0 1px 0 var(--border-subtle);
     }
+  }
+
+  .schedule-th-day-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .schedule-today-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.06rem 0.42rem;
+    border-radius: var(--radius-full);
+    background-color: var(--accent-primary);
+    color: var(--text-on-accent);
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1.3;
   }
 
   .schedule-sticky-col {
@@ -317,8 +774,8 @@
     min-width: 13rem;
     max-width: 15.5rem;
     background-color: var(--surface-card);
-    border-right: 1px solid var(--border-strong);
-    box-shadow: 3px 0 8px -2px color-mix(in srgb, var(--text-primary) 8%, transparent);
+    border-right: 0;
+    box-shadow: 4px 0 12px -4px color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
   :where(.schedule-employee-row:hover > td) {
@@ -330,22 +787,23 @@
   }
 
   .schedule-facility-notice-row td {
-    background-color: color-mix(in srgb, var(--accent-primary) 4%, var(--surface-subtle));
+    background-color: color-mix(in srgb, var(--accent-primary) 3%, var(--surface-subtle));
   }
 
   .schedule-facility-notice-row .schedule-sticky-col {
-    background-color: color-mix(in srgb, var(--accent-primary) 6%, var(--surface-subtle));
+    background-color: color-mix(in srgb, var(--accent-primary) 5%, var(--surface-subtle));
   }
 
   .schedule-facility-notice-input {
     width: 100%;
     padding: 0.3rem 0.45rem;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.82rem;
     background-color: var(--surface-card);
     color: var(--text-primary);
+    transition: border-color 120ms ease;
 
     &:hover {
       border-color: var(--border-strong);
@@ -373,8 +831,8 @@
     z-index: var(--z-sticky);
     background-color: var(--surface-subtle);
     box-shadow:
-      inset 0 -1px 0 var(--border-strong),
-      3px 0 8px -2px color-mix(in srgb, var(--text-primary) 8%, transparent);
+      inset 0 -1px 0 var(--border-subtle),
+      4px 0 12px -4px color-mix(in srgb, var(--text-primary) 8%, transparent);
   }
 
   .schedule-emp-header {
@@ -428,12 +886,21 @@
     color: var(--accent-primary);
   }
 
+  .schedule-table thead th.schedule-col-today {
+    background-color: color-mix(in srgb, var(--accent-primary) 10%, var(--surface-subtle));
+    color: var(--accent-primary);
+  }
+
   .schedule-weekend-col {
     background-color: color-mix(in srgb, var(--status-neutral) 5%, var(--surface-subtle));
 
     &[hidden] {
       display: none;
     }
+  }
+
+  .schedule-col-today {
+    background-color: color-mix(in srgb, var(--accent-primary) 4%, var(--surface-card));
   }
 
   .schedule-weekend-optin {
@@ -631,22 +1098,24 @@
   .schedule-time-input {
     width: 100%;
     min-width: 3.6rem;
-    padding: 0.25rem 0.3rem;
-    border: 1px solid var(--border-subtle);
+    padding: 0.28rem 0.32rem;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.84rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     text-align: center;
-    background-color: var(--surface-card);
+    background-color: var(--surface-subtle);
     color: var(--text-primary);
     transition:
+      background-color 120ms ease,
       border-color 120ms ease,
       box-shadow 120ms ease;
 
     &:hover {
       border-color: var(--border-strong);
+      background-color: var(--surface-card);
     }
 
     &:focus,
@@ -654,6 +1123,7 @@
       outline: 2px solid var(--focus-ring);
       outline-offset: 1px;
       border-color: var(--accent-primary);
+      background-color: var(--surface-card);
     }
   }
 
@@ -714,14 +1184,16 @@
   .schedule-note-input {
     width: 100%;
     min-width: 0;
-    padding: 0.24rem 0.38rem;
-    border: 1px solid var(--border-subtle);
+    padding: 0.26rem 0.4rem;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     font: inherit;
     font-size: 0.78rem;
-    background-color: var(--note-tint, var(--surface-card));
+    background-color: var(--note-tint, var(--surface-subtle));
     color: var(--text-primary);
-    transition: border-color 120ms ease;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
 
     &:hover {
       border-color: var(--border-strong);
@@ -730,6 +1202,7 @@
     &:focus,
     &:focus-visible {
       border-color: var(--accent-primary);
+      background-color: var(--note-tint, var(--surface-card));
     }
   }
 
@@ -792,8 +1265,15 @@
   }
 
   .schedule-readonly-time {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 0.16rem 0.5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--surface-subtle);
     font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     color: var(--text-primary);
     letter-spacing: -0.01em;
   }
@@ -844,7 +1324,7 @@
 
   .schedule-table thead th[data-weekend-col] + .schedule-metric-col,
   .schedule-table tbody td.schedule-day-cell + .schedule-metric-col {
-    border-left: 2px solid var(--border-subtle);
+    border-left: 1px solid var(--border-subtle);
   }
 
   .schedule-table tbody tr:last-child > th,
@@ -1657,13 +2137,29 @@
     }
   }
 
+  @media (min-width: 640px) {
+    .my-week-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
   @media (min-width: 900px) {
+    .my-week-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
     .release-months-stack {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .release-weeks-grid {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .my-week-grid {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
     }
   }
 
@@ -1680,6 +2176,8 @@
     .release-filter-pill,
     .schedule-detail-btn,
     .schedule-filter-field select,
+    .schedule-actions-trigger,
+    .schedule-actions-item,
     .release-week-checkbox-label {
       min-height: 2.75rem;
     }
@@ -1693,6 +2191,35 @@
   @media (max-width: 640px) {
     .schedule-save-release-row .schedule-status-pill {
       margin-inline-start: 0;
+    }
+
+    .schedule-actions-menu {
+      width: 100%;
+      margin-inline-start: 0;
+    }
+
+    .schedule-actions-trigger {
+      width: 100%;
+      justify-content: space-between;
+    }
+
+    .schedule-actions-popover {
+      position: static;
+      width: 100%;
+      margin-top: var(--space-2);
+      box-shadow: none;
+    }
+
+    .schedule-my-week-section {
+      padding: var(--space-3);
+    }
+
+    .my-week-quick-links {
+      width: 100%;
+
+      & .btn {
+        flex: 1 1 auto;
+      }
     }
 
     .schedule-sticky-col {

@@ -81,13 +81,18 @@ final readonly class WeekScheduleView
 
     public function hasAnyOwnRow(): bool
     {
+        return $this->ownRow() !== null;
+    }
+
+    public function ownRow(): ?EmployeeWeekView
+    {
         foreach ($this->rows as $row) {
             if ($row->isOwnRow) {
-                return true;
+                return $row;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**

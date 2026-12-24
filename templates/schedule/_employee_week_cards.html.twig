@@ -1,0 +1,208 @@
+<section
+  class="schedule-my-week-section no-print"
+  data-my-week-cards
+  aria-label="Mein Dienstplan fuer KW {{ schedule.weekNumber }}/{{ schedule.year }}"
+>
+  <header class="my-week-header">
+    <div class="my-week-header-main">
+      <div class="my-week-title-row">
+        <h2 class="my-week-heading">Meine Woche</h2>
+        <span class="my-week-kw-pill tabular-nums">
+          KW {{ schedule.weekNumber }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})
+        </span>
+        {% if ownRow.areaName %}
+          <span class="badge">{{ ownRow.areaName }}</span>
+        {% endif %}
+      </div>
+
+      <div class="my-week-summary-pills tabular-nums" aria-label="Persoenliche Wochenzusammenfassung">
+        {% if ownRow.weeklyActualFormatted is not null and ownRow.weeklyTargetFormatted is not null %}
+          <span class="my-week-summary-pill">
+            <span class="my-week-summary-label">Geplant / Soll:</span>
+            <strong>{{ ownRow.weeklyActualFormatted }}</strong>
+            <span class="text-muted">/ {{ ownRow.weeklyTargetFormatted }}</span>
+          </span>
+        {% endif %}
+        {% if ownRow.overtimeBalanceMinutes is not null and ownRow.overtimeBalanceFormatted is not null %}
+          {% set ownBalClass = ownRow.overtimeBalanceMinutes > 0 ? 'my-week-summary-pill--positive' : (ownRow.overtimeBalanceMinutes < 0 ? 'my-week-summary-pill--negative' : 'my-week-summary-pill--neutral') %}
+          <span class="my-week-summary-pill {{ ownBalClass }}">
+            <span class="my-week-summary-label">Saldo:</span>
+            <strong>{{ ownRow.overtimeBalanceFormatted }}</strong>
+          </span>
+        {% endif %}
+        {% if ownRow.weeklyBreakMinutes is not null %}
+          <span class="my-week-summary-pill">
+            <span class="my-week-summary-label">Pause:</span>
+            <strong>{{ ownRow.weeklyBreakMinutes }} min</strong>
+          </span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if canViewTimeTracking or canViewShiftChanges or canSubmitOwnDayEvents %}
+      <div class="my-week-quick-links" aria-label="Schnellzugriffe">
+        {% if canViewTimeTracking %}
+          <a
+            class="btn btn-primary"
+            href="{{ path('app_time_tracking_dashboard', {facilityId: schedule.facilityId}) }}"
+          >Stempeluhr</a>
+        {% endif %}
+        {% if canViewShiftChanges %}
+          <a
+            class="btn btn-secondary"
+            href="{{ path('app_schedule_changes', {facilityId: schedule.facilityId}) }}"
+          >Tausch &amp; Zeit anpassen</a>
+        {% endif %}
+        {% if canSubmitOwnDayEvents %}
+          <a
+            class="btn btn-secondary"
+            href="{{ path('app_schedule_my_events', {
+              facilityId: schedule.facilityId,
+              year: schedule.year,
+              week: schedule.weekNumber,
+            }) }}"
+          >Meine Ereignisse</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </header>
+
+  <div class="my-week-grid">
+    {% for dayMeta in schedule.weekdays %}
+      {% set d = dayMeta.dayOfWeek %}
+      {% set day = ownRow.days[d] %}
+      {% set isToday = dayMeta.dateIso == todayIso %}
+      {% set badge = day.absenceBadge %}
+      {% set noticeValue = schedule.facilityDayNotices[d] ?? '' %}
+      {% set hasPlannedShift = day.block1 is not null and (day.block1.start or day.block1.end) %}
+      {% set isFreeDay = not hasPlannedShift and badge is null and not day.isInactiveDay and not day.isFlextimeDay and not day.dayNote %}
+      <article
+        class="my-week-card{% if isToday %} my-week-card--today{% endif %}{% if dayMeta.isWeekend %} my-week-card--weekend{% endif %}{% if badge is not null %} my-week-card--absence-{{ badge.category }}{% endif %}{% if day.isInactiveDay %} my-week-card--inactive{% endif %}{% if isFreeDay %} my-week-card--free{% endif %}"
+        data-my-week-day="{{ d }}"
+        data-date-iso="{{ dayMeta.dateIso }}"
+        {% if isToday %}data-is-today="1"{% endif %}
+      >
+        <div class="my-week-card-header">
+          <div class="my-week-card-date tabular-nums">
+            <span class="my-week-weekday">{{ dayMeta.shortLabel }}</span>
+            <span class="my-week-datelabel">{{ dayMeta.dateLabel }}</span>
+          </div>
+          {% if isToday %}
+            <span class="my-week-today-pill" data-today-marker>Heute</span>
+          {% endif %}
+        </div>
+
+        {% if noticeValue != '' %}
+          <div class="my-week-facility-notice">{{ noticeValue }}</div>
+        {% endif %}
+
+        <div class="my-week-card-body">
+          {% if day.isInactiveDay %}
+            <div class="schedule-inactive-badge">{{ day.inactiveReason ?? 'Inaktiv' }}</div>
+          {% endif %}
+
+          {% if badge is not null %}
+            <div
+              class="schedule-absence-badge schedule-absence-badge-{{ badge.category }}"
+              title="{{ badge.label }}"
+            >
+              <span class="schedule-absence-text">{{ badge.label }}</span>
+            </div>
+          {% endif %}
+
+          {% if day.isFlextimeDay %}
+            <div class="schedule-flextime-badge">
+              {% if day.flextimeLabel %}
+                Gleitzeit: {{ day.flextimeLabel }}
+              {% else %}
+                Gleitzeit
+              {% endif %}
+            </div>
+          {% endif %}
+
+          {% if hasPlannedShift %}
+            <div class="my-week-shift-time tabular-nums">
+              {{ day.block1.start ?? '' }} - {{ day.block1.end ?? '' }}
+            </div>
+            {% if day.block2 is not null and (day.block2.start or day.block2.end) %}
+              <div class="schedule-block2-pill">
+                B2: {{ day.block2.start ?? '' }} - {{ day.block2.end ?? '' }}
+              </div>
+            {% endif %}
+            {% if day.additionalBlocks is not empty %}
+              <div class="schedule-block2-pill">
+                +{{ day.additionalBlocks|length }} {{ day.additionalBlocks|length == 1 ? 'Block' : 'Bloecke' }}: {% for extra in day.additionalBlocks %}{{ extra.start ?? '' }}-{{ extra.end ?? '' }}{% if not loop.last %}, {% endif %}{% endfor %}
+              </div>
+            {% endif %}
+          {% elseif isFreeDay %}
+            <div class="my-week-free-label">Frei</div>
+          {% endif %}
+
+          {% if day.actualSummaryLabel is not null %}
+            <div class="schedule-actual-pill" title="{{ day.actualSummaryTooltip }}">
+              {{ day.actualSummaryLabel }}
+            </div>
+          {% endif %}
+
+          {% if day.codeBadges is not empty %}
+            <div class="schedule-code-badges-list">
+              {% for cb in day.codeBadges %}
+                <span
+                  class="schedule-code-badge schedule-code-badge--{{ cb.cssSlug }}"
+                  title="{{ cb.fullName }}"
+                >{{ cb.code }}</span>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% if day.dayEvents is not empty %}
+            <div class="schedule-events-list">
+              {% for ev in day.dayEvents %}
+                <span
+                  class="schedule-event-pill schedule-event-{{ ev.targetAreaId is not null ? 'transfer' : (ev.countsInGroupCoverage ? 'neutral' : 'non-coverage') }}"
+                  title="{{ ev.note ?? ev.title }}"
+                >
+                  {{ ev.pillLabel }}
+                  {% if ev.enteredByEmployee %}
+                    <span class="schedule-event-ma-tag">MA-Meldung</span>
+                  {% endif %}
+                  {% if ev.privateNote is not null %}
+                    <span class="schedule-event-private-note">({{ ev.privateNote }})</span>
+                  {% endif %}
+                </span>
+              {% endfor %}
+            </div>
+          {% endif %}
+
+          {% if day.dayNote %}
+            <div
+              class="my-week-note schedule-readonly-note"
+              data-note-group="{{ day.colorKey ?? '' }}"
+              data-note-color="{{ day.colorHex ?? '' }}"
+            >{{ day.dayNote }}</div>
+          {% endif %}
+        </div>
+
+        {% set hasBreakInfo = day.totalBreakMinutes is not null and day.totalBreakMinutes > 0 %}
+        {% set hasNetInfo = day.netFormatted is not null and day.netFormatted != '00:00' %}
+        {% if (hasPlannedShift and ownRow.areaName) or hasBreakInfo or hasNetInfo %}
+          <footer class="my-week-card-footer tabular-nums">
+            {% if hasPlannedShift and ownRow.areaName %}
+              <span class="my-week-area-tag">{{ ownRow.areaName }}</span>
+            {% endif %}
+            {% if hasBreakInfo or hasNetInfo %}
+              <span class="my-week-card-metrics">
+                {% if hasBreakInfo %}
+                  <span>P: {{ day.totalBreakMinutes }}m</span>
+                {% endif %}
+                {% if hasNetInfo %}
+                  <span>Netto: {{ day.netFormatted }}</span>
+                {% endif %}
+              </span>
+            {% endif %}
+          </footer>
+        {% endif %}
+      </article>
+    {% endfor %}
+  </div>
+</section>
