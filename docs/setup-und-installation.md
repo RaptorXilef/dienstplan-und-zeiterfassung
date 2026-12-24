@@ -16,7 +16,7 @@ Die Datei `.env.local` wird nicht in Git eingecheckt. Beispiel fuer XAMPP/MariaD
 ```dotenv
 APP_ENV=dev
 APP_DEBUG=1
-DEFAULT_URI=[https://dienstplan-und-zeiterfassung.local](https://dienstplan-und-zeiterfassung.local)
+DEFAULT_URI=https://dienstplan-und-zeiterfassung.local
 DATABASE_URL="mysql://root:@127.0.0.1:3306/dienstplan_zeiterfassung?serverVersion=10.4.32-MariaDB&charset=utf8mb4"
 
 ```
@@ -30,7 +30,7 @@ APP_ENV=prod
 APP_DEBUG=0
 APP_SECRET=HIER_32_ZEICHEN_HEX_SECRET_EINTRAGEN
 APP_ENCRYPTION_KEY=HIER_64_ZEICHEN_HEX_SCHLUESSEL_EINTRAGEN
-DEFAULT_URI=[https://deine-domain.de](https://deine-domain.de)
+DEFAULT_URI=https://deine-domain.de
 DATABASE_URL="mysql://DB_USER:DB_PASSWORT@DB_HOST:3306/DB_NAME?serverVersion=10.11.2-MariaDB&charset=utf8mb4"
 
 # Nur fuer die Ersteinrichtung im Browser (danach wieder entfernen!):
@@ -60,19 +60,22 @@ Hinweise zu den Schluesseln:
 Stelle sicher, dass der Datenbankserver (z. B. XAMPP MariaDB) laeuft, und fuehre im Projektverzeichnis nacheinander aus:
 
 1. **Datenbank erstellen** (falls sie noch nicht existiert):
+
 ```bash
 php bin/console doctrine:database:create --if-not-exists
 
 ```
 
-2. **Alle Tabellen ueber Migrationen anlegen:**
+1. **Alle Tabellen ueber Migrationen anlegen:**
+
 ```bash
 php bin/console doctrine:migrations:migrate
 
 ```
 
 (Bestaetige die Sicherheitsabfrage mit `yes`.)
-3. **Ersten Superadmin anlegen:**
+
+1. **Ersten Superadmin anlegen:**
 
 ```bash
 php bin/console app:user:create-superadmin
@@ -151,6 +154,7 @@ Wenn ein FTP/FTPS-Update neue Spalten an `app_user` hinzufuegt, schlaegt der reg
      ```bash
      php -r "echo bin2hex(random_bytes(32));"
      ```
+
    - Trage das Token als `APP_DEPLOY_TOKEN=...` per FTP in `.env.prod.local` ein.
    - Solange `APP_DEPLOY_TOKEN` leer oder in `prod` kuerzer als 32 Zeichen ist, bleiben `/deploy` und `/deploy/migrate` vollstaendig deaktiviert (`HTTP 404 Not Found`).
 

@@ -126,6 +126,8 @@
     "check-htaccess": "@php scripts/check-htaccess.php",
     "check-css-tokens": "@php scripts/check-css-tokens.php",
     "check-deps": "@php vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php",
+    "check-secrets": "gitleaks detect --source . --no-banner --redact -v",
+    "check-secrets-staged": "gitleaks protect --staged --no-banner --redact -v",
     "test-mariadb": [
       "Composer\\Config::disableProcessTimeout",
       "@php scripts/test-mariadb.php"

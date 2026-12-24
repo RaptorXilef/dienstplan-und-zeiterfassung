@@ -125,6 +125,7 @@ jobs:
             **/.serena/**
             **/.twig-cs-fixer.dist.php
             **/.twig-cs-fixer.cache
+            **/.gitleaks*
 
       - name: Run remote database migrations
         env:

@@ -1,0 +1,19 @@
+# Verified false positives: synthetic unit/functional test fixtures & RFC 6238 TOTP vectors
+90fe6d41116034cb025e26eb59cf823a15e400f6:tests/Unit/Identity/DatabaseFieldEncryptorTest.php:generic-api-key:16
+90fe6d41116034cb025e26eb59cf823a15e400f6:tests/Unit/Identity/DatabaseFieldEncryptorTest.php:generic-api-key:41
+90fe6d41116034cb025e26eb59cf823a15e400f6:tests/Unit/Identity/DatabaseFieldEncryptorTest.php:generic-api-key:65
+90fe6d41116034cb025e26eb59cf823a15e400f6:tests/Unit/Identity/DatabaseFieldEncryptorTest.php:generic-api-key:92
+90fe6d41116034cb025e26eb59cf823a15e400f6:tests/Unit/Identity/DatabaseFieldEncryptorTest.php:generic-api-key:109
+e02776d6da0a49e8f7f17ded93ecd76c96eb7b80:tests/Functional/MailConfigurationWorkflowTest.php:generic-api-key:202
+0e5d8e1e3326bd10ce802ecd2e295ce132c7c5f6:tests/Functional/Identity/DeployMigrationEndpointTest.php:generic-api-key:20
+2832b5d11ae2266510a2adac27895c1748b59dbc:tests/Unit/Identity/SetupTokenPolicyTest.php:generic-api-key:28
+40b5f9bd612073baf58dbcc6fc7c9e72577dcc89:tests/Unit/Identity/TotpServiceTest.php:generic-api-key:17
+134fbb9cdde7d62320f02f483e6e0ae1b2389843:tests/Unit/Identity/TotpServiceTest.php:generic-api-key:15
+
+# Verified false positives: documentation examples, .example template & local dev secret
+593c5661781ef2539581256eb4abc35d4be52a2d:docs/go-live-ionos.md:generic-api-key:29
+593c5661781ef2539581256eb4abc35d4be52a2d:docs/go-live-ionos.md:generic-api-key:32
+510ff48d0039cccf69090063fb445b5fc7bbe152:docs/setup-und-installation.md:generic-api-key:31
+510ff48d0039cccf69090063fb445b5fc7bbe152:docs/setup-und-installation.md:generic-api-key:32
+40b5f9bd612073baf58dbcc6fc7c9e72577dcc89:.env.prod.local.example:generic-api-key:9
+312294df68ca19e8baff9271e17a94913985a805:.env.dev:generic-api-key:3
