@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.7.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.6.0...v0.7.0) (2026-12-24)
+
+### 🚀 Features
+
+* **navigation:** add expandable 2-level sidebar sub-menus and sync Phase 17B docs ([4043b56](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/4043b568f50ec2fa3e5fd17dc7a31db745278c1b))
+* **onboarding:** add direct staff login onboarding and explicit fictional email mode ([a96f9ed](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/a96f9edec28d0c052dcc5e9a931c84029648a421))
+* **schedule:** add simple noticeboard view and A4-landscape weekly schedule PDF export ([78ee884](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/78ee884b51b4333389230eb5a8ac0b59e2ead7b2))
+* **schedule:** redesign Wochenplan and Mein Dienstplan views (Phase 17D) ([f0c17b5](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f0c17b5c1159e2b18d8667952ecfd0e7a867ac3e))
+* **security:** add configurable server-enforced idle timeout with live countdown and multi-tab sync ([9148958](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/914895839f7573f169e91972617ff73377acb903))
+* **ux:** add guided staff onboarding wizard, edit tabs, and harmonized settings explanations ([8b6a800](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/8b6a800555cd440b83de3d78b1c9c69bb1dddee5))
+* **ux:** harmonize admin, carrier, account, mail, and code settings (Phase 17C-2) ([3aca005](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/3aca00587083b1c29143c05856829478f723cac3))
+
+### 🐛 Bug Fixes
+
+* **ci:** fix rector nullsafe check, mariadb serverVersion, and locked security audits ([2f4a1e3](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2f4a1e3a7d3ce41f03bd7c0ed3db0cd022f1c461))
+* **migrations:** reset DBAL nesting level after MariaDB migrations and neutralize hosting docs ([fab27e4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/fab27e408f311f5a6f5c52113a54c913e6627096))
+
+### 🏗️ Build System
+
+* **qa:** add QA wave 1 guardrails, MariaDB parity, CI audits, and docs sync ([26bbd4b](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/26bbd4b569d63f8542dd6c429af8ccb5273d186c))
+* **twig:** add twig-cs-fixer with 2-space config, clean templates, and update CI/docs ([bc57a81](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/bc57a814ecf117d602e0c439653fcb791edf0fef))
+
+### 📚 Dokumentation
+
+* entfernen vom Wort IONOS ([6fef5b6](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/6fef5b6bbb25ea314edfab103439dfb73431d887))
+* **mcp:** document Serena MCP setup and add LSP usage rule to GEMINI.md ([1cde659](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/1cde659d8c3f15ebb5c16f09b533fa289f2bbd0f))
+* **roadmap:** add phases 19-22 for mail 2.0, org hierarchy, logos, role overview, and e-signatures ([f19edca](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f19edca23fcafaeab6fcbff13faf329332ccbb22))
+* **workflow:** tighten GEMINI.md rules, archive roadmap history, and fix architecture doc ([f1cc3cf](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/f1cc3cf0f2f412b651aa43a69c62fc82d83a9517))
+
+### 🧹 Chore / Maintenance
+
+* **hosting:** enable Doctrine schema editor API and neutralize IONOS references ([56f526a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/56f526a0012ec0b58d15624422354218b363982c))
+* **security:** add .gitleaksignore for verified test fixtures and enable verbose CI scan ([c01785a](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c01785aedbcd181aa3cc585b2015d51323bbf396))
+* **vscode:** add Twig language support and Emmet mapping ([da2373d](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/da2373d2731d4cf2061670ed2c430ac507ed2612))
+* **vscode:** clean up, group, and document workspace extensions ([b4bccc1](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/b4bccc14c580ef5b1e70b74949949e8675e471f4))
+* **vscode:** streamline workspace extensions, settings, and quality-gate tasks ([db24c59](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/db24c59c8b5d31c755873899f85407d868140d6a))
+
 ## [0.6.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.5.0...v0.6.0) (2026-12-22)
 
 ### 🚀 Features
