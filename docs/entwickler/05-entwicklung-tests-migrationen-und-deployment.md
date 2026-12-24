@@ -28,31 +28,35 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 
 ### Composer-Skripte (`composer.json`)
 
-| Befehl                        | Funktion                                                                                                                                                                             |
-| :---------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `composer check-all`          | Zentrale Sammelpruefung (`scripts/check-all.php`): fuehrt alle Frontend- und Backend-Checks sowie ParaTest (8 Prozesse) ohne Frueh-Abbruch aus; Voll-Log in `var/log/check-all.log`. |
-| `composer check-fast`         | Schneller Sammel-Check ohne Vite-Build und ParaTest fuer kurze Lint-/Typ-Zwischenpruefungen.                                                                                         |
-| `composer check-backend`      | Fuehrt ausschliesslich alle Backend-Checks (Composer, `.htaccess`, Symfony, Doctrine, PHPStan, Deptrac, CS-Fixer, Rector, ParaTest) gesammelt aus.                                   |
-| `composer check-htaccess`     | Statische Pruefung aller `.htaccess`-Dateien (`scripts/check-htaccess.php`: BOM, CRLF, Block-Tags, `php_flag`/`php_value`, Regexes & Flags).                                         |
-| `composer fix-all`            | Fuehrt bewusst `rector-fix`, `cs-fix` und `npm run fix:biome` nacheinander aus (niemals automatisch in `check-all`; danach PHP-8.3-Kompatibilitaet pruefen).                         |
-| `composer rector-check`       | Prueft automatisierte PHP-8.3-/Symfony-7.4-/Doctrine-Modernisierungen im Dry-Run gegen `rector.php`.                                                                                 |
-| `composer rector-fix`         | Wendet sichere Rector-Modernisierungen in `src/` und `tests/` an (nur nach Pruefung der Diffs).                                                                                      |
-| `composer cs-fix`             | Formatiert PHP-Code automatisch nach `.php-cs-fixer.dist.php`.                                                                                                                       |
-| `composer cs-check`           | Prueft PHP-Code-Stil im Dry-Run mit Diff (CI-Check).                                                                                                                                 |
-| `composer analyse`            | Statische Analyse mit **PHPStan** auf `src/` und `tests/` (`phpstan.dist.neon` inkl. Doctrine-, Symfony-, PHPUnit- und Disallowed-Calls-Extension).                                  |
-| `composer deptrac`            | Prueft alle VSA- und DDD-Layer-Grenzen gegen `deptrac.yaml`.                                                                                                                         |
-| `composer lint-twig`          | Prueft alle Twig-Templates unter `templates/` auf Syntax-, Filterfehler und Deprecations (`--show-deprecations`).                                                                    |
-| `composer lint-yaml`          | Prueft alle YAML-Dateien unter `config/` sowie `deptrac.yaml` inkl. Symfony-Tags (`--parse-tags`).                                                                                   |
-| `composer lint-container`     | Prueft die vollstaendige Symfony DI-Container-Konfiguration.                                                                                                                         |
-| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite parallel ueber **ParaTest** (`bin/paratest --processes=4 --no-coverage`, `XDEBUG_MODE=off`) aus (auch im CI).                      |
-| `composer test-8`             | Paralleler ParaTest-Lauf mit 8 Prozessen (`bin/paratest --processes=8 --no-coverage`, `XDEBUG_MODE=off`) fuer die lokale Entwicklung.                                                |
-| `composer test-single`        | Klassischer Einzelprozess-Lauf mit PHPUnit 12 (`bin/phpunit --no-coverage`, `XDEBUG_MODE=off`) fuer gezieltes Debugging oder einzelne Testdateien.                                   |
-| `composer test-debug`         | Einzelprozess-PHPUnit mit aktiviertem Xdebug (`XDEBUG_MODE=debug`, `--order-by=defects --stop-on-defect`) fuer IDE-Breakpoints.                                                      |
-| `composer test-coverage`      | Paralleler ParaTest-Coverage-Lauf mit Xdebug (`XDEBUG_MODE=coverage`, `bin/paratest --processes=12`) fuer lokale Coverage-Analysen (bei Bedarf).                                     |
-| `composer db-migrate`         | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                                                                                                  |
-| `composer db-migrate-dry-run` | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).                                                                                      |
-| `composer db-migrate-status`  | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                                                                                                             |
-| `composer cache-clear`        | Leert den Symfony-Cache (`php bin/console cache:clear`).                                                                                                                             |
+| Befehl                        | Funktion                                                                                                                                                                                                                                                                           |
+| :---------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `composer check-all`          | Zentrale Sammelpruefung (`scripts/check-all.php`, **18 Schritte / 18/18 OK**): fuehrt alle Frontend- und Backend-Checks (inkl. `CSS Token Guardrails` und `Composer Dependency Analyser`) sowie ParaTest (8 Prozesse) ohne Frueh-Abbruch aus; Voll-Log in `var/log/check-all.log`. |
+| `composer check-fast`         | Schneller Sammel-Check ohne Vite-Build und ParaTest fuer kurze Lint-/Typ-Zwischenpruefungen.                                                                                                                                                                                       |
+| `composer check-backend`      | Fuehrt ausschliesslich alle Backend-Checks (Composer, Dependency Analyser, `.htaccess`, Symfony, Doctrine, Twig CS Fixer, PHPStan, Deptrac, CS-Fixer, Rector, ParaTest) gesammelt aus.                                                                                             |
+| `composer check-css-tokens`   | Statische CSS-Token-Guardrails fuer `assets/styles/*.css` (`scripts/check-css-tokens.php`: 0 `!important`, 0 Hex-Farben ausserhalb `tokens.css`/Print-Ausnahme, definierte `var(--...)`).                                                                                          |
+| `composer check-deps`         | Prueft `composer.json`-Abhaengigkeiten via `shipmonk/composer-dependency-analyser` (`composer-dependency-analyser.php`: ungenutzte, Schatten- und Dev-/Prod-Fehlzuordnungen).                                                                                                      |
+| `composer check-htaccess`     | Statische Pruefung aller `.htaccess`-Dateien (`scripts/check-htaccess.php`: BOM, CRLF, Block-Tags, `php_flag`/`php_value`, Regexes & Flags).                                                                                                                                       |
+| `composer audit`              | Prueft installierte Composer-Pakete auf bekannte Sicherheitsluecken (Security Advisories; auch ueber `composer check-all -- --audit` sowie im CI-Job `security-audit`).                                                                                                            |
+| `composer fix-all`            | Fuehrt bewusst `rector-fix`, `cs-fix` und `npm run fix:biome` nacheinander aus (niemals automatisch in `check-all`; danach PHP-8.3-Kompatibilitaet pruefen).                                                                                                                       |
+| `composer rector-check`       | Prueft automatisierte PHP-8.3-/Symfony-7.4-/Doctrine-Modernisierungen im Dry-Run gegen `rector.php`.                                                                                                                                                                               |
+| `composer rector-fix`         | Wendet sichere Rector-Modernisierungen in `src/` und `tests/` an (nur nach Pruefung der Diffs).                                                                                                                                                                                    |
+| `composer cs-fix`             | Formatiert PHP-Code automatisch nach `.php-cs-fixer.dist.php`.                                                                                                                                                                                                                     |
+| `composer cs-check`           | Prueft PHP-Code-Stil im Dry-Run mit Diff (CI-Check).                                                                                                                                                                                                                               |
+| `composer analyse`            | Statische Analyse mit **PHPStan** auf `src/` und `tests/` (`phpstan.dist.neon` inkl. Doctrine-, Symfony-, PHPUnit- und Disallowed-Calls-Extension).                                                                                                                                |
+| `composer deptrac`            | Prueft alle VSA- und DDD-Layer-Grenzen gegen `deptrac.yaml`.                                                                                                                                                                                                                       |
+| `composer lint-twig`          | Prueft alle Twig-Templates unter `templates/` auf Syntax-, Filterfehler und Deprecations (`--show-deprecations`).                                                                                                                                                                  |
+| `composer lint-yaml`          | Prueft alle YAML-Dateien unter `config/` sowie `deptrac.yaml` inkl. Symfony-Tags (`--parse-tags`).                                                                                                                                                                                 |
+| `composer lint-container`     | Prueft die vollstaendige Symfony DI-Container-Konfiguration.                                                                                                                                                                                                                       |
+| `composer test`               | Fuehrt die vollstaendige **PHPUnit 12**-Testsuite parallel ueber **ParaTest** (`bin/paratest --processes=4 --no-coverage`, `XDEBUG_MODE=off`) aus (auch im CI).                                                                                                                    |
+| `composer test-8`             | Paralleler ParaTest-Lauf mit 8 Prozessen (`bin/paratest --processes=8 --no-coverage`, `XDEBUG_MODE=off`) fuer die lokale Entwicklung.                                                                                                                                              |
+| `composer test-mariadb`       | Optionaler Fail-Closed MariaDB-Paritaets-Runner (`scripts/test-mariadb.php`): Migrationen, voller `doctrine:schema:validate` und kuratierte 5-Test-Smoke-Suite gegen dedizierte `_tests`-DB.                                                                                       |
+| `composer test-single`        | Klassischer Einzelprozess-Lauf mit PHPUnit 12 (`bin/phpunit --no-coverage`, `XDEBUG_MODE=off`) fuer gezieltes Debugging oder einzelne Testdateien.                                                                                                                                 |
+| `composer test-debug`         | Einzelprozess-PHPUnit mit aktiviertem Xdebug (`XDEBUG_MODE=debug`, `--order-by=defects --stop-on-defect`) fuer IDE-Breakpoints.                                                                                                                                                    |
+| `composer test-coverage`      | Paralleler ParaTest-Coverage-Lauf mit Xdebug (`XDEBUG_MODE=coverage`, `bin/paratest --processes=12`) fuer lokale Coverage-Analysen (bei Bedarf).                                                                                                                                   |
+| `composer db-migrate`         | Fuehrt alle offenen Doctrine-Migrationen nicht-interaktiv aus (`--no-interaction`).                                                                                                                                                                                                |
+| `composer db-migrate-dry-run` | Zeigt auszufuehrende Migrations-SQLs ohne Aenderungen an der DB (`--dry-run --no-interaction`).                                                                                                                                                                                    |
+| `composer db-migrate-status`  | Zeigt aktuellen Migrationsstatus und offene Migrationen.                                                                                                                                                                                                                           |
+| `composer cache-clear`        | Leert den Symfony-Cache (`php bin/console cache:clear`).                                                                                                                                                                                                                           |
 
 ### NPM-Skripte (`package.json`)
 
@@ -73,10 +77,20 @@ Dieses Kapitel dokumentiert das lokale Entwicklungs-Setup, alle Composer- und NP
 Fuer die taegliche Arbeit (und limit-optimiert fuer Antigravity) genuegt standardmaessig **ein einziger Sammelaufruf**:
 
 1. Optional vorab bei Formatierungs-/Refactoring-Bedarf: `composer fix-all` (Diffs auf PHP-8.3-Kompatibilitaet pruefen)
-2. Vollstaendiges Quality Gate: `composer check-all` (bricht bei Fehlern nicht ab, zeigt alle Fehler kompakt gebuendelt und schreibt das volle Log nach `var/log/check-all.log`)
+2. Vollstaendiges Quality Gate: `composer check-all` (**18/18 OK**; bricht bei Fehlern nicht ab, zeigt alle Fehler kompakt gebuendelt und schreibt das volle Log nach `var/log/check-all.log`). Schritte im Komplettlauf:
+   - Frontend (5): Biome, CSS Token Guardrails (`scripts/check-css-tokens.php`), TypeScript (`tsc --noEmit --pretty false`), Knip, Vite Production Build.
+   - Backend (13): Composer validate, Composer Dependency Analyser (`composer check-deps`), Apache `.htaccess` (`scripts/check-htaccess.php`), `lint:yaml`, `lint:twig --show-deprecations`, `lint:container`, `doctrine:schema:validate --skip-sync`, Twig CS Fixer, PHPStan, Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run`, ParaTest (8 Prozesse).
 3. Fuer schnelle Zwischenpruefungen ohne Vite-Build/ParaTest: `composer check-fast`
-4. Zum Abschluss bei lokalen DB-/Code-Updates: `composer db-migrate` und `composer cache-clear`
-5. Vor Releases oder nach `composer update`: `composer check-all -- --audit`
+4. Optional bei Datenbank-, Entity- oder Migrationsaenderungen: `composer test-mariadb` (MariaDB-Paritaet gegen lokale `_tests`-Datenbank)
+5. Zum Abschluss bei lokalen DB-/Code-Updates: `composer db-migrate` und `composer cache-clear`
+6. Vor Releases oder nach `composer update`: `composer check-all -- --audit`
+
+### Composer Dependency Analyser (`composer-dependency-analyser.php`)
+
+Mit `shipmonk/composer-dependency-analyser ^1.8` (`require-dev`) prueft `composer check-deps` (fest in `composer check-all`, `.github/workflows/ci.yml` und `.github/workflows/release.yml` verankert) alle deklarierten PHP-Pakete und Extensions:
+
+- **Scan-Umfang:** Scannt `migrations/` zusaetzlich als Nicht-Dev-Pfad (`isDev: false`); `scripts/` ist bewusst ausgeschlossen, da dort nur lokale Entwickler-/QA-Skripte liegen.
+- **Dokumentierte Ausnahmen:** Nur laufzeitbedingte Bundles, Plugins und Konfigurationspakete ohne direkte PHP-Symbolimporte in `src/` (z. B. `doctrine/doctrine-migrations-bundle`, `pentatrion/vite-bundle`, `symfony/apache-pack`, `symfony/flex`, `symfony/monolog-bundle`, `symfony/runtime`, `symfony/twig-bundle`, `symfony/validator`, `symfony/yaml`), optionale bzw. indirekt benoetigte Extensions (`ext-exif` mit `function_exists`-Guard, `ext-dom` fuer Dompdf, `ext-iconv` fuer IONOS-Transliteration) sowie `symfony/dotenv` und `symfony/http-client` (direkte Symbolimporte nur in Tests/Bootstrap) sind explizit kommentiert.
 
 ### Rector-Sicherheitskonfiguration (`rector.php`)
 
@@ -127,12 +141,49 @@ Um die ueber 1.100 PHPUnit-Tests lokal unter Windows/Linux sowie in GitHub Actio
   - Unter lokalem Windows-XAMPP sind `pdo_sqlite`, `zip` oder `gd` in der Standard-`php.ini` teilweise nicht dauerhaft aktiviert. Beide Wrapper pruefen die geladenen Extensions zur Laufzeit und reichen fehlende DLLs/SOs automatisch per `-d extension=...` (bei `bin/paratest` zusaetzlich ueber `--passthru-php` an jeden Worker) weiter. Auf Linux/CI mit vorinstallierten Extensions bleiben die Wrapper neutral.
 - **Vollstaendige Worker-Isolation ueber `TEST_TOKEN`:**
   - **Symfony Cache-Dir & Container (`src/Kernel.php`):** `Kernel::getCacheDir()` haengt in der `test`-Umgebung den bereinigten `TEST_TOKEN` als Suffix an (`var/cache/test_w<token>` statt gemeinsamem `var/cache/test`). Dadurch erhaelt jeder ParaTest-Worker seinen eigenen kompilierten DI-Container, eigenen Twig- und HTTP-Cache (entscheidend fuer `DeployMigrationEndpointTest` und `SystemMaintenanceWorkflowTest`, die `SymfonyCacheClearer::clear()` ausfuehren), eigenen `cache.app`-Pool (entscheidend fuer `DatabaseWebTestCase::setUp()` und alle Rate-Limiter-Tests), eigenes Avatar-Testverzeichnis (`%kernel.cache_dir%/test_avatars` in `KioskLoginAndAvatarWorkflowTest`) sowie eigene `mock_file`-Sessions.
-  - **SQLite-Datenbank pro Worker (`.env.test` & `config/packages/doctrine.yaml`):** `.env.test` setzt `DATABASE_URL="sqlite:///%kernel.cache_dir%/data_test.db"`. Da DoctrineBundle `dbname_suffix` nur auf `dbname` (MySQL/PostgreSQL), nicht aber auf SQLite-`path`-Parameter anwendet, stellt die Ablage im isolierten `%kernel.cache_dir%` sicher, dass jeder Worker eine eigene SQLite-Datei (`var/cache/test_w<token>/data_test.db`) nutzt. Damit laufen `DatabaseWebTestCase`, `MigrationsSchemaSyncTest`, `BrowserSetupWorkflowTest` und `DeployMigrationEndpointTest` konfliktfrei parallel. `dbname_suffix: '_test%env(default::TEST_TOKEN)%'` bleibt fuer optionale MySQL-/PostgreSQL-Testdatenbanken zusaetzlich aktiv.
+  - **SQLite-Datenbank pro Worker (`.env.test` & `config/packages/doctrine.yaml`):** `.env.test` setzt `DATABASE_URL="sqlite:///%kernel.cache_dir%/data_test.db"`. Da DoctrineBundle `dbname_suffix` nur auf `dbname` (MySQL/PostgreSQL), nicht aber auf SQLite-`path`-Parameter anwendet, stellt die Ablage im isolierten `%kernel.cache_dir%` sicher, dass jeder Worker eine eigene SQLite-Datei (`var/cache/test_w<token>/data_test.db`) nutzt. Damit laufen `DatabaseWebTestCase`, `MigrationsSchemaSyncTest`, `BrowserSetupWorkflowTest` und `DeployMigrationEndpointTest` konfliktfrei parallel. `config/packages/doctrine.yaml` setzt unter `when@test` `dbname_suffix: '%env(default::DOCTRINE_TEST_DBNAME_SUFFIX)%'`, damit optionale MariaDB-Testlaeufe (via `composer test-mariadb`) exakt den geprueften `_tests`-Datenbanknamen verwenden koennen.
   - **Cache-Prefix-Seed (`config/packages/cache.yaml`):** Unter `when@test` setzt `prefix_seed: 'dienstplan_%kernel.cache_dir%'` einen zusaetzlichen worker-eindeutigen Praefix fuer Cache-Schluessel.
   - **Test-Logs (`config/packages/monolog.yaml`):** Unter `when@test` schreibt jeder Worker in seine eigene Logdatei (`%kernel.logs_dir%/%kernel.environment%%env(default::TEST_TOKEN)%.log`), um Dateisperrkonflikte unter Windows auszuschliessen.
   - **PHPUnit-Cache (`phpunit.dist.xml`):** `cacheDirectory=".phpunit.cache"` beschleunigt wiederholte Laeufe und statische Coverage-Analysen; langsames `branchCoverage` / `pathCoverage` bleibt deaktiviert. Alle erzeugten Worker-Verzeichnisse und SQLite-Dateien liegen unter `var/` bzw. `.phpunit.cache/` (in `.gitignore`).
 - **Performance-Tipp fuer Windows (Microsoft Defender Ausschluesse):**
   - Waehrend paralleler ParaTest-Laeufe erzeugen die Worker viele kleine SQLite-, Twig- und Cache-Dateien. Das Hinzufuegen von Ausschlussen im **Microsoft Defender Antivirus** fuer das Projektverzeichnis (mindestens `var/cache/`, `vendor/` und `.phpunit.cache/`) sowie die XAMPP-`php.exe` reduziert I/O-Wartezeiten unter Windows deutlich.
+
+### Lokale MariaDB-Paritaetstests (`composer test-mariadb`, Opt-in)
+
+SQLite bleibt der schnelle Standard-Testtreiber fuer `composer check-all` und ParaTest. Um echte **MariaDB/MySQL-Kompatibilitaet** (Migrationen, Indizes, Feldtypen, Fremdschluessel und `doctrine:schema:validate` ohne `--skip-sync`) lokal gegen XAMPP MariaDB `10.4.32` sowie in CI gegen MariaDB `10.11` zu verifizieren, existiert der eigenstaendige Opt-in-Runner `scripts/test-mariadb.php` (`composer test-mariadb`).
+
+**Lokales XAMPP-Setup (Opt-in):**
+
+1. Vorlage `.env.test.local.example` als gitignorierte Datei `.env.test.local` im Projektstamm kopieren.
+2. Darin die dedizierte Test-Datenbank URL setzen:
+
+   ```dotenv
+   MARIADB_TEST_DATABASE_URL="mysql://root:@127.0.0.1:3306/dienstplan_zeiterfassung_tests?serverVersion=10.4.32-MariaDB&charset=utf8mb4"
+   ```
+
+3. Sicherstellen, dass der lokale MariaDB-Dienst laeuft, und `composer test-mariadb` ausfuehren. Falls `pdo_mysql` im lokalen CLI-PHP nicht vorab geladen ist, startet sich `scripts/test-mariadb.php` unter Windows-XAMPP einmalig sauber mit `-d extension=pdo_mysql` neu und reicht `pdo_mysql`, `pdo_sqlite`, `zip` und `gd` an die Kindprozesse weiter.
+
+**Fail-Closed Sicherheits-Guard (Isolation anderer lokaler XAMPP-Projekte):**
+
+Vor jeder Datenbankverbindung und vor jedem `DROP` erzwingt `scripts/test-mariadb.php` vier harte Sperren (bei Verstoss sofortiger Abbruch mit Exit-Code `1`):
+
+- **Schema:** Ausschliesslich `mysql` oder `mariadb`.
+- **Host:** Ausschliesslich `127.0.0.1` oder `localhost` (niemals entfernte Produktiv-Hosts).
+- **Datenbankname:** Ausschliesslich alphanumerische Zeichen und Unterstrich (`^[a-zA-Z0-9_]+$`), muss zwingend auf `_tests` enden und darf nicht allein `_tests` heissen (z. B. `dienstplan_zeiterfassung_tests`).
+- **Zweite Pruefung vor jedem Reset:** Vor `DROP VIEW` / `DROP TABLE` wird per `SELECT DATABASE()` verifiziert, dass die aktive Verbindung exakt mit dem freigegebenen Zielnamen uebereinstimmt.
+
+Die gemeinsame Hilfsklasse `tests/Support/TestDatabaseCleaner.php` (`withForeignKeysDisabled()`, `dropAllTables()`) abstrahiert das plattformsichere Zuruecksetzen zwischen Tests fuer SQLite (`PRAGMA foreign_keys`) und MySQL/MariaDB (`SET FOREIGN_KEY_CHECKS`).
+
+**Ablauf der 3 Runner-Schritte (`DOCTRINE_TEST_DBNAME_SUFFIX=""`):**
+
+1. **Doctrine Migrations (MariaDB):** `bin/console doctrine:migrations:migrate --no-interaction --no-ansi` auf der frisch geleerten Testdatenbank.
+2. **Doctrine Schema Validate (Full DB Sync):** `bin/console doctrine:schema:validate --no-ansi` (ohne `--skip-sync`).
+3. **MariaDB Parity Smoke Suite (PHPUnit):** Ausfuehrung von 5 zentralen Funktionaltests:
+   - `tests/Functional/MigrationsSchemaSyncTest.php`
+   - `tests/Functional/SelectiveDatabaseFieldEncryptionWorkflowTest.php`
+   - `tests/Functional/Security/IdleTimeoutWorkflowTest.php`
+   - `tests/Functional/ShiftPlanning/ScheduleWorkflowTest.php`
+   - `tests/Functional/TimeTrackingWorkflowTest.php`
 
 ---
 
@@ -154,19 +205,27 @@ Bei jeder Aenderung an Doctrine-Entities unter `src/*/Infrastructure/Persistence
 
 ### Continuous Integration (`.github/workflows/ci.yml`)
 
-Bei jedem Push und Pull Request auf `main` laeuft das vollstaendige Quality Gate auf Ubuntu mit **PHP 8.3** und **Node 26**:
+Bei jedem Push und Pull Request auf `main` laufen **drei parallele CI-Jobs** auf Ubuntu mit **PHP 8.3** und **Node 26**:
 
-- `composer validate --strict`, `composer check-htaccess`, `composer lint-yaml`, `composer lint-twig`, `composer lint-container`, `composer cs-check`, `composer rector-check`, `composer analyse`, `composer deptrac`, `composer test`
-- `npm run chk:biome`, `npm run typecheck`, `npm run chk:unused`, `npm run build`
+1. **`quality` (`PHP 8.3 & Vite Quality Gate`):**
+   - Frontend: `npm run chk:biome`, `composer check-css-tokens`, `npm run typecheck`, `npm run chk:unused`, `npm run build`
+   - Backend & Tests: `composer validate --strict`, `composer check-deps`, `composer check-htaccess`, `composer lint-yaml`, `composer lint-twig`, `composer lint-container`, `composer cs-check`, `composer rector-check`, `composer analyse`, `composer deptrac`, `composer test`
+2. **`mariadb-parity` (`MariaDB 10.11 Parity (Migrations & Smoke Suite)`):**
+   - Startet einen `mariadb:10.11`-Service-Container (`MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "yes"`, Datenbank `dienstplan_zeiterfassung_tests`, Healthcheck via `healthcheck.sh --connect --innodb_initialized`).
+   - Fuehrt `composer test-mariadb` mit `MARIADB_TEST_DATABASE_URL="mysql://root:@127.0.0.1:3306/dienstplan_zeiterfassung_tests?serverVersion=10.11-MariaDB&charset=utf8mb4"` aus (Migrationen, voller `doctrine:schema:validate` und kuratierte 5-Test-Smoke-Suite).
+3. **`security-audit` (`Security Audits & Secret Scan (Gitleaks)`):**
+   - Checkt die volle Git-Historie aus (`fetch-depth: 0`).
+   - Fuehrt `composer audit --no-interaction` und `npm audit --audit-level=high` aus.
+   - Laedt die Open-Source-CLI **Gitleaks `v8.24.2`** herunter, verifiziert das Archiv gegen `checksums.txt` per `sha256sum -c` und scannt das Repository mit `gitleaks detect --source . --no-banner --redact`.
 
 ### Release & IONOS FTPS-Deployment (`.github/workflows/release.yml`)
 
-Ausgeloest bei einem veroeffentlichten GitHub Release oder manuell per `workflow_dispatch`:
+Ausgeloest manuell per `workflow_dispatch` (`release`-Trigger ist derzeit auskommentiert):
 
-1. Fuehrt alle PHP- und Frontend-Qualitaetspruefungen erneut aus (inkl. `deptrac`, `lint-twig`, `lint-yaml`, `lint-container`, `check-htaccess`).
+1. Fuehrt alle Frontend- und PHP-Qualitaetspruefungen erneut aus (inkl. `composer check-css-tokens`, `composer check-deps`, `deptrac`, `lint-twig`, `lint-yaml`, `lint-container`, `check-htaccess`).
 2. Baut die produktiven Vite-Assets (`npm run build` -> `public/build/`).
 3. Installiert Production-Vendor fuer PHP 8.3 ohne Dev-Abhaengigkeiten (`composer install --no-dev --optimize-autoloader --classmap-authoritative --no-interaction --no-scripts`) und `php bin/console assets:install public --env=prod`.
-4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf IONOS. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `GEMINI.md`, `deptrac.yaml`, `rector.php` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
+4. Uebertraegt die Anwendung per **FTPS** (`SamKirkland/FTP-Deploy-Action`, `dangerous-clean-slate: false`) auf IONOS. Bestehende `.env.prod.local`, `var/`, `data/` sowie Dev-/Test-/Skript-Dateien (`scripts/`, `docs/`, `.cache/`, `.env.test.local*`, `composer-dependency-analyser.php`, `GEMINI.md`, `deptrac.yaml`, `rector.php` usw.) bleiben konsequent ausgeschlossen und unberuehrt.
 5. **Post-Deploy-Migration:** Sind die GitHub Secrets `DEPLOY_MIGRATE_URL` und `DEPLOY_TOKEN` gesetzt, ruft der Workflow automatisch `POST /deploy/migrate` mit dem Header `X-Deploy-Token` auf, fuehrt alle ausstehenden Migrationen aus und leert den App-Cache. Als manueller Notfall-Fallback steht zusaetzlich `/deploy` im Browser zur Verfuegung.
 
 ### Commit- & Stilkonventionen

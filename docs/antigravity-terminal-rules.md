@@ -19,10 +19,12 @@ node -v
 npm run dev
 regex:composer cache-clear(\s+.*)?
 regex:composer db-migrate(\s+.*)?
-regex:composer (analyse|audit|check-all|check-backend|check-fast|check-htaccess|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|fix-all|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|test|test-8|test-single|test-debug|test-coverage|twig-cs-check|twig-cs-fix|validate|update --lock --no-interaction)(\s+.*)?
+regex:composer (analyse|audit|check-[a-z0-9-]+|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|fix-all|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|test(-[a-z0-9-]+)?|twig-cs-check|twig-cs-fix|validate|update --lock --no-interaction)(\s+.*)?
 regex:(php\s+)?bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?vendor[/\\]bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?bin[/\\]console (about|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?
+regex:(php\s+)?(vendor[/\\])?bin[/\\]composer-dependency-analyser(\s+.*)?
+regex:php scripts[/\\]check-[a-z0-9-]+\.php(\s+.*)?
 regex:php -(m|v|i)
 regex:npm (test|run (build|build.dir|build.vite|chk.biome|chk.frontend|chk.unused|fix.biome|typecheck|typecheck.strict))(\s+.*)?
 regex:node(\s+--throw-deprecation)?\s+--test(\s+.*)?
@@ -37,7 +39,6 @@ regex:(rg|Get-ChildItem|Get-Content|Select-Object|Select-String|Test-Path)(\s+.*
 ```text
 .cache\antigravity\**
 C:\xampp\htdocs\dienstplan-und-zeiterfassung\.cache\antigravity\**
-
 ```
 
 ### Temporaere Regeln (bei Bedarf wieder entfernen)

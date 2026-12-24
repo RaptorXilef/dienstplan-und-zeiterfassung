@@ -12,6 +12,7 @@ use App\Facility\Infrastructure\Persistence\Entity\FacilityEntity;
 use App\Identity\Application\SystemOperations\MigrationRunnerInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
+use App\Tests\Support\TestDatabaseCleaner;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Doctrine\ORM\Tools\SchemaValidator;
@@ -28,12 +29,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         $connection = $entityManager->getConnection();
         $schemaManager = $connection->createSchemaManager();
 
-        // Start from a completely empty SQLite database (no SchemaTool::createSchema!)
-        $connection->executeStatement('PRAGMA foreign_keys = OFF');
-        foreach ($schemaManager->listTableNames() as $tableName) {
-            $connection->executeStatement(sprintf('DROP TABLE IF EXISTS "%s"', str_replace('"', '""', $tableName)));
-        }
-        $connection->executeStatement('PRAGMA foreign_keys = ON');
+        // Start from a completely empty test database (no SchemaTool::createSchema!)
+        TestDatabaseCleaner::dropAllTables($connection);
 
         /** @var MigrationRunnerInterface $migrationRunner */
         $migrationRunner = static::getContainer()->get(MigrationRunnerInterface::class);

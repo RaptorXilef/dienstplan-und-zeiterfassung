@@ -64,3 +64,25 @@
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
   - `docs/entwickler/04-frontend-styling-und-csp.md`
   - `docs/todo/phasen/phase-17.md`
+
+### Phase 17B-QA (Welle 1): CSS-Token-Guardrails, Dependency-Analyser, MariaDB-Paritaet & CI-Security-Audits
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (Tooling + CI + Tests + Doku-Sync + Phase-18-Anker)
+- **CSS-Token-Guardrails (`scripts/check-css-tokens.php`, `composer check-css-tokens`):**
+  - Statische Pruefung fuer `assets/styles/*.css`: 0 `!important`, 0 hartcodierte Hex-Farben ausserhalb `tokens.css` (Print-Ausnahme `#ffffff`, `#000000`, `#94a3b8` nur in `@media print` in `print.css`), alle `var(--...)` in `tokens.css` oder Runtime-Allowlist (`--code-fg`, `--code-bg`, `--note-tint`), keine neuen `--*`-Definitionen ausserhalb `tokens.css`; Dompdf-CSS bleibt ausgeschlossen.
+- **Composer Dependency Analyser (`composer-dependency-analyser.php`, `composer check-deps`):**
+  - `shipmonk/composer-dependency-analyser ^1.8` (`require-dev`) scannt zusaetzlich `migrations/` (`isDev: false`), schliesst `scripts/` aus und dokumentiert laufzeitbedingte Bundles/Extensions explizit.
+- **Quality Gate erweitert (`scripts/check-all.php`, `composer.json`):**
+  - `composer check-all` umfasst nun **18 Schritte (18/18 OK)** durch Integration von `CSS Token Guardrails` und `Composer Dependency Analyser`.
+- **Fail-Closed MariaDB-Paritaets-Runner (`scripts/test-mariadb.php`, `composer test-mariadb`, `.env.test.local.example`):**
+  - Harter Fail-Closed-Guard (`mysql`/`mariadb`, nur `127.0.0.1`/`localhost`, Datenbankname `^[a-zA-Z0-9_]+$` mit zwingendem Suffix `_tests`, zweite Pruefung per `SELECT DATABASE()` vor jedem `DROP`).
+  - `config/packages/doctrine.yaml` (`when@test`): `dbname_suffix: '%env(default::DOCTRINE_TEST_DBNAME_SUFFIX)%'`.
+  - `tests/Support/TestDatabaseCleaner.php` (`withForeignKeysDisabled()`, `dropAllTables()`) fuer SQLite und MySQL/MariaDB in `DatabaseWebTestCase`, `BrowserSetupWorkflowTest`, `DeployMigrationEndpointTest`, `SystemMaintenanceWorkflowTest` und `MigrationsSchemaSyncTest`.
+  - Runner fuehrt `doctrine:migrations:migrate`, volles `doctrine:schema:validate` und die kuratierte 5-Test-Smoke-Suite aus.
+- **CI & Release-Workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`):**
+  - `quality` und `release.yml` pruefen zusaetzlich `composer check-css-tokens` und `composer check-deps` (FTPS-Exclude fuer `.env.test.local*` und `composer-dependency-analyser.php`).
+  - Neuer CI-Job `mariadb-parity` (`mariadb:10.11`-Service-Container mit `composer test-mariadb`).
+  - Neuer CI-Job `security-audit` (`composer audit`, `npm audit --audit-level=high`, Gitleaks `v8.24.2` mit SHA-256-Pruefung).
+- **Doku-Sync & Roadmap-Anker:**
+  - `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md`, `docs/todo/phasen/phase-17.md` sowie neu `docs/todo/phasen/phase-18.md` (Welle 2A, 2B & 3 nach Phase 17E).

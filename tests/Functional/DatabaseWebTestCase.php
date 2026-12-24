@@ -28,6 +28,7 @@ use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\Tests\Support\MutableIdleTimeoutClock;
+use App\Tests\Support\TestDatabaseCleaner;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Tools\SchemaTool;
 use Psr\Cache\CacheItemPoolInterface;
@@ -51,7 +52,12 @@ abstract class DatabaseWebTestCase extends WebTestCase
 
         $metadata = $this->entityManager->getMetadataFactory()->getAllMetadata();
         $schemaTool = new SchemaTool($this->entityManager);
-        $schemaTool->dropSchema($metadata);
+        TestDatabaseCleaner::withForeignKeysDisabled(
+            $this->entityManager->getConnection(),
+            static function () use ($schemaTool, $metadata): void {
+                $schemaTool->dropSchema($metadata);
+            },
+        );
         $schemaTool->createSchema($metadata);
 
         $cachePool = static::getContainer()->get('cache.app');

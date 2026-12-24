@@ -47,6 +47,12 @@ if ($runFrontend) {
         'name' => 'Biome (JS/TS/CSS/JSON)',
         'cmd' => 'npx biome check --colors=off .',
     ];
+    if (is_file($root.'/scripts/check-css-tokens.php')) {
+        $steps[] = [
+            'name' => 'CSS Token Guardrails',
+            'cmd' => $php.' scripts/check-css-tokens.php',
+        ];
+    }
     $steps[] = [
         'name' => 'TypeScript (tsc --noEmit)',
         'cmd' => 'npx tsc --noEmit --pretty false',
@@ -89,6 +95,12 @@ if ($runBackend) {
         'name' => 'Composer validate',
         'cmd' => 'composer validate --strict --no-interaction',
     ];
+    if (is_file($root.'/composer-dependency-analyser.php') && is_file($root.'/vendor/bin/composer-dependency-analyser')) {
+        $steps[] = [
+            'name' => 'Composer Dependency Analyser',
+            'cmd' => $php.' vendor/bin/composer-dependency-analyser --config=composer-dependency-analyser.php',
+        ];
+    }
     if (is_file($root.'/vendor/bin/parallel-lint')) {
         $lintPaths = array_filter(
             ['src', 'tests', 'config', 'migrations', 'public/index.php', 'scripts'],

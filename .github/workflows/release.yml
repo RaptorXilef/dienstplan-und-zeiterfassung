@@ -40,6 +40,7 @@ jobs:
           composer install --prefer-dist --no-progress --no-interaction
           npm ci
           npm run chk:biome
+          composer check-css-tokens
           npm run typecheck
           npm run chk:unused
           npm run build
@@ -47,6 +48,7 @@ jobs:
       - name: Quality Checks (Backend, Architektur & Tests)
         run: |
           composer validate --strict --no-interaction
+          composer check-deps
           composer check-htaccess
           composer lint-yaml
           composer lint-twig
@@ -117,6 +119,8 @@ jobs:
             **/CLA.md
             **/CONTRIBUTING.md
             **/.env.prod.local.example
+            **/.env.test.local*
+            **/composer-dependency-analyser.php
             **/.serena/**
             **/.twig-cs-fixer.dist.php
             **/.twig-cs-fixer.cache

@@ -183,13 +183,35 @@ In Produktion sendet die Anwendung `script-src 'self'` und `style-src 'self'` oh
 
 ## 5. Frontend-Qualitaetssicherung
 
-Nach jeder Aenderung im Frontend werden folgende Pruefungen einzeln nacheinander ausgefuehrt:
+Nach jeder Aenderung im Frontend werden folgende Pruefungen einzeln nacheinander (oder gebuendelt ueber `npm run chk:frontend` / `composer check-all`) ausgefuehrt:
 
 1. `npm run fix:biome` - Automatische Formatierung und sichere Lint-Fixes (Regeln in `biome.json`).
 2. `npm run chk:biome` - Verifizierung von Code-Stil und Linter-Regeln (`useConst`, `noVar`, `noConsole` etc.).
-3. `npm run typecheck` - Vollstaendige TypeScript-Typpruefung (`tsc --noEmit`).
-4. `npm run chk:unused` - Pruefung auf ungenutzte Dateien, Exports und Abhaengigkeiten via **Knip** (`knip.json`).
-5. `npm run build` - Verifizierung des produktiven Vite-Builds in `public/build/`.
+3. `composer check-css-tokens` - Statische CSS-Token-Guardrails fuer `assets/styles/*.css` (`php scripts/check-css-tokens.php`).
+4. `npm run typecheck` - Vollstaendige TypeScript-Typpruefung (`tsc --noEmit`).
+5. `npm run chk:unused` - Pruefung auf ungenutzte Dateien, Exports und Abhaengigkeiten via **Knip** (`knip.json`).
+6. `npm run build` - Verifizierung des produktiven Vite-Builds in `public/build/`.
+
+### Statischer CSS-Token-Guardrail (`scripts/check-css-tokens.php`)
+
+Das eigenstaendige PHP-Skript `scripts/check-css-tokens.php` (aufrufbar per `composer check-css-tokens` sowie automatisch als fester Schritt in `composer check-all`, `.github/workflows/ci.yml` und `.github/workflows/release.yml`) sichert das Variante-A-Designsystem maschinell fuer alle Dateien unter `assets/styles/*.css` ab. Vor der Pruefung werden CSS-Blockkommentare unter Beibehaltung aller Zeilenumbrueche entfernt, sodass Fehlermeldungen exakte Zeilennummern liefern.
+
+**Erzwungene Regeln:**
+
+- **Regel A (Kein `!important`):** Verbietet `!important`-Deklarationen in saemtlichen Web-CSS-Dateien unter `assets/styles/*.css`.
+- **Regel B (0 hartcodierte Hex-Farben):** Verbietet 3-, 4-, 6- und 8-stellige Hex-Farbwerte in Deklarationswerten ausserhalb von `assets/styles/tokens.css`. Einzige dokumentierte Ausnahme sind die Druck-Kontrastfarben `#ffffff`, `#000000` und `#94a3b8` ausschliesslich innerhalb von `@media print`-Bloecken in `assets/styles/print.css`.
+- **Regel C (Nur definierte `var(--...)`-Referenzen):** Jede `var(--...)`-Verwendung in `assets/styles/*.css` muss entweder in `assets/styles/tokens.css` oder in der dokumentierten Runtime-Allowlist enthalten sein. Tippfehler bei Token-Namen oder verwaiste Referenzen schlagen sofort fehl.
+- **Regel D (Zentrale Token-Definition):** Verbietet das Anlegen neuer `--*`-Custom-Properties ausserhalb von `assets/styles/tokens.css`, damit alle semantischen Tokens an einer Stelle gepflegt bleiben.
+
+**Dokumentierte Runtime-Allowlist (dynamische Custom Properties):**
+
+| Variable      | Quelle zur Laufzeit                                                                                                |
+| :------------ | :----------------------------------------------------------------------------------------------------------------- |
+| `--code-fg`   | `ScheduleCodeStylesheetBuilder` (eigene CSS-Route) sowie Constructable `CSSStyleSheet` in `schedule-code-form.ts`  |
+| `--code-bg`   | `ScheduleCodeStylesheetBuilder` (eigene CSS-Route) sowie Constructable `CSSStyleSheet` in `schedule-code-form.ts`  |
+| `--note-tint` | CSSOM-Zuweisung (`element.style.setProperty('--note-tint', ...)`) fuer Keyword-Farbgruppen in `schedule-matrix.ts` |
+
+**Ausnahme fuer Dompdf:** `src/Reporting/Infrastructure/Pdf/pdf-document.css` bleibt bewusst ausgeschlossen, da Dompdf reines CSS 2.1 ohne `var()`, `color-mix()` oder `@layer` verarbeitet.
 
 ---
 

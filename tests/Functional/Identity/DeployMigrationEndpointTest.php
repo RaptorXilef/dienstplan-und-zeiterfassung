@@ -10,6 +10,7 @@ use App\Identity\Application\CreateUser\CreateUserHandler;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Application\SystemOperations\DeployRateLimiterInterface;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Tests\Support\TestDatabaseCleaner;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -213,7 +214,7 @@ final class DeployMigrationEndpointTest extends WebTestCase
         // Step 2: Drop all tables (simulating unmigrated / incompatible app_user schema while browser still holds session cookie!)
         /** @var Connection $connection */
         $connection = static::getContainer()->get(Connection::class);
-        $this->dropAllTables($connection);
+        TestDatabaseCleaner::dropAllTables($connection);
 
         // Step 3: GET /deploy must succeed despite stale session cookie and must NOT leak migration versions
         $deployCrawler = $client->request('GET', '/deploy');
@@ -282,28 +283,9 @@ final class DeployMigrationEndpointTest extends WebTestCase
 
         /** @var Connection $connection */
         $connection = static::getContainer()->get(Connection::class);
-        $this->dropAllTables($connection);
+        TestDatabaseCleaner::dropAllTables($connection);
 
         return $client;
-    }
-
-    private function dropAllTables(Connection $connection): void
-    {
-        $schemaManager = $connection->createSchemaManager();
-        $tables = $schemaManager->listTableNames();
-
-        if ($tables === []) {
-            return;
-        }
-
-        $connection->executeStatement('PRAGMA foreign_keys = OFF');
-        try {
-            foreach ($tables as $tableName) {
-                $schemaManager->dropTable($tableName);
-            }
-        } finally {
-            $connection->executeStatement('PRAGMA foreign_keys = ON');
-        }
     }
 
     private function setDeployTokenEnv(string $value): void

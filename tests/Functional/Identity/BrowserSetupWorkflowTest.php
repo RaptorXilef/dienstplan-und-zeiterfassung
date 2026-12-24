@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Identity;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Tests\Support\TestDatabaseCleaner;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -172,27 +173,8 @@ final class BrowserSetupWorkflowTest extends WebTestCase
 
         /** @var Connection $connection */
         $connection = static::getContainer()->get(Connection::class);
-        $this->dropAllTables($connection);
+        TestDatabaseCleaner::dropAllTables($connection);
 
         return $client;
-    }
-
-    private function dropAllTables(Connection $connection): void
-    {
-        $schemaManager = $connection->createSchemaManager();
-        $tables = $schemaManager->listTableNames();
-
-        if ($tables === []) {
-            return;
-        }
-
-        $connection->executeStatement('PRAGMA foreign_keys = OFF');
-        try {
-            foreach ($tables as $tableName) {
-                $schemaManager->dropTable($tableName);
-            }
-        } finally {
-            $connection->executeStatement('PRAGMA foreign_keys = ON');
-        }
     }
 }

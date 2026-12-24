@@ -17,6 +17,7 @@ use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Security\OpenSslSecretCipher;
 use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\SoftwareWebAuthnAuthenticator;
+use App\Tests\Support\TestDatabaseCleaner;
 use Symfony\Component\HttpFoundation\Response;
 
 final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
@@ -266,16 +267,7 @@ final class SystemMaintenanceWorkflowTest extends DatabaseWebTestCase
     public function testRunMigrationsWithPasswordAndFreshTotpSucceedsAndAudits(): void
     {
         // Rebuild test DB via real Doctrine migrations so metadata storage matches schema (as in production)
-        $connection = $this->entityManager->getConnection();
-        $schemaManager = $connection->createSchemaManager();
-        $connection->executeStatement('PRAGMA foreign_keys = OFF');
-        try {
-            foreach ($schemaManager->listTableNames() as $tableName) {
-                $schemaManager->dropTable($tableName);
-            }
-        } finally {
-            $connection->executeStatement('PRAGMA foreign_keys = ON');
-        }
+        TestDatabaseCleaner::dropAllTables($this->entityManager->getConnection());
 
         /** @var MigrationRunnerInterface $migrationRunner */
         $migrationRunner = static::getContainer()->get(MigrationRunnerInterface::class);

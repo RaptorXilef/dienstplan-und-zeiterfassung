@@ -28,3 +28,6 @@ symfony.lock
 projekt-kontext.md
 
 *.lnk
+
+!.env.test.local
+!.env.local
