@@ -8,7 +8,12 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 - **Phase 15A bis 15E - Design-System, App Shell, Settings & Mobile (Abgeschlossen):** [archiv/phase-15.md](archiv/phase-15.md)
 - **Phase 16A bis 16J - Startseiten, Gleitzeit, Homeoffice, Kalender, Zeiterfassung, Antraege & Nachtschichten (Abgeschlossen):** [archiv/phase-16.md](archiv/phase-16.md)
 - **Phase 17A bis 17E - Idle-Timeout, Menuefuehrung, Einstellungsseiten, Wochenplan-Redesign & Dark Mode (Aktiv):** [phasen/phase-17.md](phasen/phase-17.md)
-- **Phase 18 (18A bis 18C) - QA Wave 2 & Wave 3: TS Unit Tests, Playwright/WCAG (Light & Dark) & Backend Hardening (Geplant nach Phase 17E):** [phasen/phase-18.md](phasen/phase-18.md)
+- **Phase 18A/18B** (`docs/todo/phasen/phase-18.md`): QA Welle 2 - Native `node --test` TS-Unit-Tests sowie Playwright & `@axe-core` (Light & Dark Mode, CSP, Mobile 360px) direkt nach Phase 17E.
+- **Phase 19** (`docs/todo/phasen/phase-19.md`): Mail-System 2.0 (Double-Opt-In bei Eigen-Aenderung & Fake->Echt, strenger System-Fallback, 1-aus-3-Absenderaufloesung, `mail_outbox` + Rate-Limits, optionaler Mandanten-/Einrichtungs-Cron mit Step-Up & `cron-job.org`-Vorlage, `docs/betrieb-und-cronjobs.md` + Spam-Guide fuer IONOS/Strato/Google/Microsoft/Brevo/Resend).
+- **Phase 20** (`docs/todo/phasen/phase-20.md`): Flexibles Begriffs-System (SuperAdmin-Presets & eigene Bezeichnungen pro Organisation), optionale `Regionalleitung`, Anlage-Hierarchie, gesperrte Organisationswahl bei `/facilities/new`, aktivierbare Freigabekette fuer Einrichtungsleitungen sowie Personalmobilitaet (Versetzung, befristete Abordnung, Rollen-Aufstieg).
+- **Phase 21** (`docs/todo/phasen/phase-21.md`): Organisations- & Einrichtungs-Logos (inkl. Transparenz in Web, Druck & PDF) sowie "Funktionsuebersicht" (Einrichtung, Region, Organisation) mit Filter, optionalem Profilbild, Drucken und PDF-Export.
+- **Phase 22** (`docs/todo/phasen/phase-22.md`): Kostenfreie Digitale Unterschrift (EES + SHA-256-Hash) fuer Zeiterfassungen mit konfigurierbarer Sichtbarkeit je Ebene.
+- **Phase 18C** (`docs/todo/phasen/phase-18.md`): QA Welle 3 (Pre-1.0-Haertung nach Feature-Freeze) - PHPStan Level 6 -> 8, `dead-code-detector`, N+1-Query-Guards, Domain-Coverage >= 90 %, `infection` Mutation-Tests.
 - **Optionale Ideen / Merkblatt:** [09-optionale-ideen.md](09-optionale-ideen.md)
 
 ### Spaetere optionale Ausbaustufen (Backlog)

@@ -1,0 +1,47 @@
+# Phase 21: Organisations- & Einrichtungs-Logos sowie Funktionsuebersicht (Web, Druck & PDF)
+
+**Status:** `[ ]` Geplant (nach Phase 20)
+**Fokus:** Individuelles Branding durch hochladbare Logos mit Transparenz (Organisation + optional Einrichtung) in Web, Druck und PDFs sowie eine filterbare Funktionsuebersicht auf Einrichtungs-, Regional- und Organisationsebene inkl. optionalem Profilbild, Druck und PDF-Export.
+
+---
+
+## Checkliste
+
+- [ ] **21A - Organisations- & Einrichtungs-Logo (sicherer Upload mit Transparenz, Web, Druck & PDF)**
+- [ ] **21B - Neue Seite "Funktionsuebersicht" (Einrichtung, Region, Organisation) inkl. Filter, Profilbild-Schalter, Druck & PDF**
+
+---
+
+## Detailanforderungen
+
+### 21A: Organisations- & Einrichtungs-Logo (inkl. Transparenz)
+
+- **Upload & Sicherheit:**
+  - Je Organisation kann ein Organisations-Logo hinterlegt werden; zusaetzlich kann optional je Einrichtung ein eigenes Einrichtungs-Logo hinterlegt werden.
+  - Unterstuetzte Formate: PNG und WebP (mit vollstaendigem Erhalt von Alpha-Transparenz), streng validierte Dateigroesse und Maximalabmessungen, serverseitiges Re-Encoding via GD (Abwehr von Polyglot-/Schadcode-Dateien, kein unsicheres Roh-SVG).
+  - Sichere, authentifizierte Auslieferung mit `Cache-Control`- und `X-Content-Type-Options: nosniff`-Headern sowie sauberer Loeschfunktion.
+- **Einbindung in Web, Druck & PDFs:**
+  - Ruhige, nicht aufdringliche Anzeige in der Oberflaeche (z. B. Kopf-/Kontextbereich) mit Dark-Mode-kompatiblem Kontrast.
+  - Automatischer Abdruck auf **Wochenplan-Druck**, **Wochenplan-PDF (Normal & Schlicht / Aushang)**, **Monats- und Sammel-Zeiterfassung (PDF & Druck)** sowie der neuen **Funktionsuebersicht (Druck & PDF)** (reines CSS 2.1 in `pdf-document.css` fuer Dompdf).
+  - Klare Kombinationslogik: Sind Organisations- und Einrichtungs-Logo vorhanden, werden beide harmonisch positioniert (z. B. links/rechts im Dokumentkopf); ist nur eines vorhanden, erscheint dieses sauber allein.
+
+### 21B: Neue Seite "Funktionsuebersicht" (3 Ebenen, Druck & PDF)
+
+- **Ebenen & striktes RBAC:**
+  - **Einrichtungs-Ebene:** Fuer Einrichtungsleitung, Dienstplaner (mit Einsichtrecht), Regionalleitung, Organisation, Admin/SuperAdmin - zeigt aktive Mitarbeitende der Einrichtung.
+  - **Regional-Ebene:** Fuer Regionalleitung, Organisation, Admin/SuperAdmin - zeigt uebersichtlich alle zugewiesenen Einrichtungen der Region (inkl. Einrichtungsname je Person).
+  - **Organisations-Ebene:** Fuer Organisation, Admin/SuperAdmin - zeigt organisationsuebergreifend alle Einrichtungen (inkl. Filter nach Region/Einrichtung).
+  - Einbindung in die 2-stufige Sidebar-Navigation (strict zero-visibility fuer unberechtigte Rollen).
+- **Filter & Aufbau:**
+  - Frei waehlbare Mehrfachauswahl (Checkboxen / "Alle" / "Keine"), welche Funktionen angezeigt werden sollen (sowohl Standard- als auch einrichtungsspezifische Zusatzfunktionen wie Sicherheitsbeauftragter, Brandschutzbeauftragter, Ersthelfer, Homeoffice usw.).
+  - Klare visuelle Gliederung: **Jede ausgewaehlte Funktion als eigene Ueberschrift**, darunter alle aktiven Mitarbeitenden mit **vollem Namen** (und auf Regional-/Organisationsebene zusaetzlich Einrichtungsname sowie optionalem Guetigkeits-/Ablaufdatum falls gepflegt).
+  - **Optionaler Schalter "Profilbild anzeigen":** Blendet das gespeicherte Mitarbeiter-Profilbild (oder Initialen-Avatar) wahlweise ein oder aus (gilt konsistent fuer Web, Druck und PDF).
+- **Drucken & PDF-Export:**
+  - Direkter **Drucken**-Button (`@media print`, garantiert im hellen Druckstil ohne Sidebar/Filter-Chrome).
+  - Direkter **"Als PDF speichern"**-Button (Dompdf, reines CSS 2.1, uebernimmt aktive Funktionsauswahl, Profilbild-Option sowie Organisations-/Einrichtungs-Logo).
+
+---
+
+## Umsetzungsprotokoll (append-only)
+
+_(Eintraege werden nach Abschluss der Teilphasen hier angehaengt.)_ .
