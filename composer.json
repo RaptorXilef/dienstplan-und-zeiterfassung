@@ -169,6 +169,10 @@
       "Composer\\Config::disableProcessTimeout",
       "rector process --dry-run"
     ],
+    "rector-check-nocache": [
+      "Composer\\Config::disableProcessTimeout",
+      "rector process --dry-run --clear-cache"
+    ],
     "rector-fix": [
       "Composer\\Config::disableProcessTimeout",
       "rector process"

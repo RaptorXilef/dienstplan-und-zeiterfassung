@@ -52,6 +52,7 @@ jobs:
           composer check-htaccess
           composer lint-yaml
           composer lint-twig
+          composer twig-cs-check
           composer lint-container
           composer cs-check
           composer rector-check
