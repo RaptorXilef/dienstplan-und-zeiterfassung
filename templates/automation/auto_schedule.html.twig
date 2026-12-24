@@ -200,7 +200,7 @@
                 {% set report = draftWeek.coverageReport %}
                 {% set rowsByStaffId = {} %}
                 {% for row in draftWeek.schedule.employeeRows %}
-                    {% set rowsByStaffId = rowsByStaffId|merge({ (row.staffId.toString): row }) %}
+                    {% set rowsByStaffId = rowsByStaffId|merge({(row.staffId.toString): row}) %}
                 {% endfor %}
 
                 <section class="card">

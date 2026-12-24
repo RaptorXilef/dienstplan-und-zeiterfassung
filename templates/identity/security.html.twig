@@ -688,7 +688,7 @@
                     aria-labelledby="security-tab-btn-profile"
                     hidden
                 >
-                    {% include 'components/_avatar_upload_card.html.twig' with {
+                    {{ include('components/_avatar_upload_card.html.twig', {
                         title: 'Profilbild (1:1, optional)',
                         description: 'Optionales quadratisches Profilbild fuer die Einrichtungs-Kiosk-Karten und das eigene Profil (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG; interaktiver 1:1-Zuschnitt im Browser, automatische Verkleinerung ab 2 MB und Speicherung als WebP).',
                         displayName: user.displayName,
@@ -702,7 +702,7 @@
                         uploadCsrfToken: csrf_token('identity_security_avatar_upload'),
                         deleteAction: path('identity_security_avatar_delete'),
                         deleteCsrfToken: csrf_token('identity_security_avatar_delete'),
-                    } only %}
+                    }, false) }}
 
                     <section class="card">
                         <div class="card-header">
@@ -956,11 +956,11 @@
                             <div>
                                 <h2 class="label-with-tip">
                                     <span>E-Mail-Benachrichtigungen</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
+                                    {{ include('_partials/_info_tip.html.twig', {
                                         id: 'security-mail-preferences-overview',
                                         label: 'Persoenliche E-Mail-Benachrichtigungen',
-                                        text: 'E-Mails werden nur zugestellt, wenn sowohl der E-Mail-Ausgang Ihrer Einrichtung bzw. Ihres Traegers den jeweiligen Ausloeser aktiviert hat als auch Ihre persoenliche Einstellung aktiv ist. In-App-Benachrichtigungen in der Glocke bleiben immer erhalten.'
-                                    } only %}
+                                        text: 'E-Mails werden nur zugestellt, wenn sowohl der E-Mail-Ausgang Ihrer Einrichtung bzw. Ihres Traegers den jeweiligen Ausloeser aktiviert hat als auch Ihre persoenliche Einstellung aktiv ist. In-App-Benachrichtigungen in der Glocke bleiben immer erhalten.',
+                                    }, false) }}
                                 </h2>
                                 <p class="text-muted">
                                     Legen Sie fest, welche Benachrichtigungen zusaetzlich zur Glocke an Ihre E-Mail-Adresse (<code>{{ user.email }}</code>) gesendet werden duerfen.
@@ -1050,11 +1050,11 @@
                                     <div class="setting-row-meta">
                                         <div class="setting-row-title label-with-tip">
                                             <span>Freigegebener Wochendienstplan (Opt-In)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'security-mail-schedule-publish-optin',
                                                 label: 'Opt-In fuer freigegebenen Wochendienstplan',
-                                                text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Freigeben & Benachrichtigen" eine E-Mail mit Ihrem Dienstplan dieser Woche.'
-                                            } only %}
+                                                text: 'Standardmaessig deaktiviert (Opt-In). Wenn aktiviert, erhalten Sie beim Klick der Planung auf "Freigeben & Benachrichtigen" eine E-Mail mit Ihrem Dienstplan dieser Woche.',
+                                            }, false) }}
                                         </div>
                                         <p class="setting-effect">
                                             <strong>Auswirkung:</strong> Standardmaessig deaktiviert. Bei aktivem Opt-In erhalten Sie beim Veroeffentlichen einer Woche Ihren Dienstplan per 1-zu-1-E-Mail.

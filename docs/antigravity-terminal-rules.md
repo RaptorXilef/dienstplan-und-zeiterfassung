@@ -19,7 +19,7 @@ node -v
 npm run dev
 regex:composer cache-clear(\s+.*)?
 regex:composer db-migrate(\s+.*)?
-regex:composer (analyse|audit|check-all|check-backend|check-fast|check-htaccess|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|fix-all|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|test|test-8|test-single|test-debug|test-coverage|validate|update --lock --no-interaction)(\s+.*)?
+regex:composer (analyse|audit|check-all|check-backend|check-fast|check-htaccess|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|fix-all|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|test|test-8|test-single|test-debug|test-coverage|twig-cs-check|twig-cs-fix|validate|update --lock --no-interaction)(\s+.*)?
 regex:(php\s+)?bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?vendor[/\\]bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?bin[/\\]console (about|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?

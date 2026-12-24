@@ -41,7 +41,7 @@
                             facilityId: calendar.facilityId,
                             year: calendar.year,
                             month: calendar.year == calendar.todayYear ? calendar.todayMonth : 1,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}"
                     >Monat</a>
                     <a
@@ -49,7 +49,7 @@
                         href="{{ path('app_schedule_week', {
                             facilityId: calendar.facilityId,
                             year: calendar.year == calendar.todayYear ? calendar.todayIsoYear : calendar.year,
-                            week: calendar.year == calendar.todayYear ? calendar.todayIsoWeek : 1
+                            week: calendar.year == calendar.todayYear ? calendar.todayIsoWeek : 1,
                         }) }}"
                     >Woche</a>
                 </nav>
@@ -61,7 +61,7 @@
                         href="{{ path('app_calendar_year', {
                             facilityId: calendar.facilityId,
                             year: calendar.previousYear,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}"
                     >&larr; {{ calendar.previousYear }}</a>
                     <a
@@ -70,7 +70,7 @@
                             facilityId: calendar.facilityId,
                             year: calendar.todayYear,
                             month: calendar.todayMonth,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}#day-{{ calendar.todayIso }}"
                     >Heute</a>
                     <a
@@ -79,7 +79,7 @@
                         href="{{ path('app_calendar_year', {
                             facilityId: calendar.facilityId,
                             year: calendar.nextYear,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}"
                     >{{ calendar.nextYear }} &rarr;</a>
                 </div>
@@ -97,7 +97,7 @@
                                     value="{{ path('app_calendar_year', {
                                         facilityId: calendar.facilityId,
                                         year: calendar.year,
-                                        staffId: member.id
+                                        staffId: member.id,
                                     }) }}"
                                     {% if member.id == calendar.staffId %}selected{% endif %}
                                 >{{ member.displayName }}</option>
@@ -114,7 +114,7 @@
                                 value="{{ path('app_calendar_year', {
                                     facilityId: calendar.facilityId,
                                     year: y,
-                                    staffId: calendar.staffId
+                                    staffId: calendar.staffId,
                                 }) }}"
                                 {% if y == calendar.year %}selected{% endif %}
                             >{{ y }}</option>
@@ -131,7 +131,7 @@
                             facilityId: calendar.facilityId,
                             staffId: calendar.staffId,
                             year: calendar.year,
-                            month: calendar.year == calendar.todayYear ? calendar.todayMonth : 1
+                            month: calendar.year == calendar.todayYear ? calendar.todayMonth : 1,
                         }) }}"
                     >Zeiterfassung / PDF</a>
                 {% endif %}
@@ -140,7 +140,7 @@
                         class="btn btn-secondary btn-sm"
                         href="{{ path('app_absence_requests_hub', {
                             facilityId: calendar.facilityId,
-                            tab: calendar.isOwnCalendar ? 'requests' : 'approvals'
+                            tab: calendar.isOwnCalendar ? 'requests' : 'approvals',
                         }) }}"
                     >Urlaub / Antraege</a>
                 {% endif %}
@@ -248,7 +248,7 @@
                                         facilityId: calendar.facilityId,
                                         year: monthBlock.year,
                                         month: monthBlock.month,
-                                        staffId: calendar.staffId
+                                        staffId: calendar.staffId,
                                     }) }}"
                                 >{{ monthBlock.monthName }} {{ monthBlock.year }}</a>
                             </h2>
@@ -282,7 +282,7 @@
                                         year: monthBlock.year,
                                         month: monthBlock.month,
                                         staffId: calendar.staffId,
-                                        focus: day.isoDate
+                                        focus: day.isoDate,
                                     }) }}#day-{{ day.isoDate }}"
                                     title="{{ day.tooltipSummary }}"
                                     aria-label="{{ day.tooltipSummary }}"

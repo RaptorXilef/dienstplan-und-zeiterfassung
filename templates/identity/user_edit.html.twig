@@ -29,11 +29,11 @@
             <div class="form-field">
                 <label for="edit-role" class="label-with-tip">
                     <span>1. Rolle</span>
-                    {% include '_partials/_info_tip.html.twig' with {
+                    {{ include('_partials/_info_tip.html.twig', {
                         id: 'account-edit-role',
                         label: 'Rolle',
-                        text: 'Die gewaehlte Rolle steuert, welche Zuordnungen, Berechtigungsgruppen und optionalen Delegationen angezeigt und gespeichert werden.'
-                    } only %}
+                        text: 'Die gewaehlte Rolle steuert, welche Zuordnungen, Berechtigungsgruppen und optionalen Delegationen angezeigt und gespeichert werden.',
+                    }, false) }}
                 </label>
                 <select id="edit-role" name="role" data-account-role>
                     {% for role in availableRoles %}
@@ -47,11 +47,11 @@
                     <div class="form-field" data-role-section="carrier">
                         <label for="edit-carrier" class="label-with-tip">
                             <span>Traeger</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'account-edit-carrier',
                                 label: 'Traeger',
-                                text: 'Nur fuer die Rolle Traeger erforderlich. Bestimmt, auf welche Einrichtungen das Konto zugreifen darf.'
-                            } only %}
+                                text: 'Nur fuer die Rolle Traeger erforderlich. Bestimmt, auf welche Einrichtungen das Konto zugreifen darf.',
+                            }, false) }}
                         </label>
                         <select id="edit-carrier" name="carrier_id" data-account-carrier>
                             <option value="" data-carrier-short-code="" data-carrier-domain-suffix="de">Bitte Traeger waehlen</option>
@@ -72,11 +72,11 @@
                 <div class="form-field" data-role-section="facility">
                     <label for="edit-facility" class="label-with-tip">
                         <span>Einrichtung</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-facility',
                             label: 'Einrichtung',
-                            text: 'Gilt fuer Einrichtungsleitung, Dienstplaner und Mitarbeiter.'
-                        } only %}
+                            text: 'Gilt fuer Einrichtungsleitung, Dienstplaner und Mitarbeiter.',
+                        }, false) }}
                     </label>
                     <select id="edit-facility" name="facility_id" data-account-facility>
                         {% if actor.systemAdmin %}
@@ -99,11 +99,11 @@
                 <div class="form-field" data-role-section="linked-staff">
                     <label for="edit-linked-staff" class="label-with-tip">
                         <span>Verknuepfter Mitarbeiter (optional)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-linked-staff',
                             label: 'Verknuepfter Mitarbeiter',
-                            text: 'Verknuepft das Konto mit einer Mitarbeiterzeile der Einrichtung fuer Zeiterfassung, Stempeluhr, Antraege und Diensttausch.'
-                        } only %}
+                            text: 'Verknuepft das Konto mit einer Mitarbeiterzeile der Einrichtung fuer Zeiterfassung, Stempeluhr, Antraege und Diensttausch.',
+                        }, false) }}
                     </label>
                     {% set linkedStaffMatched = false %}
                     <select id="edit-linked-staff" name="linked_staff_id" data-account-linked-staff>
@@ -143,11 +143,11 @@
                     <div class="form-field">
                         <label for="edit-email" class="label-with-tip">
                             <span>E-Mail-Adresse (Login-Name)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'account-edit-email',
                                 label: 'E-Mail-Adresse aendern',
-                                text: 'Nur Admins und Superadmins duerfen die Login-E-Mail-Adresse aendern. Die interne Konto-ID bleibt identisch, sodass Authenticator-App (TOTP), Wiederherstellungscodes und WebAuthn-Passkeys ohne Neueinrichtung weiterfunktionieren.'
-                            } only %}
+                                text: 'Nur Admins und Superadmins duerfen die Login-E-Mail-Adresse aendern. Die interne Konto-ID bleibt identisch, sodass Authenticator-App (TOTP), Wiederherstellungscodes und WebAuthn-Passkeys ohne Neueinrichtung weiterfunktionieren.',
+                            }, false) }}
                         </label>
                         <input id="edit-email" name="email" type="email" required maxlength="180" value="{{ targetUser.email }}" data-account-email>
                         <p class="form-hint">Bestehende TOTP-Secrets, Wiederherstellungscodes und Passkeys bleiben bei einer E-Mail-Aenderung unveraendert aktiv.</p>
@@ -169,11 +169,11 @@
                 <div class="form-field" data-role-section="permission-group">
                     <label for="edit-permission-group" class="label-with-tip">
                         <span>Berechtigungsgruppe (optional)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-permission-group',
                             label: 'Berechtigungsgruppe',
-                            text: 'Wiederverwendbare Rechte-Vorlage fuer die gewaehlte Basis-Rolle. Es stehen nur Gruppen zur Auswahl, deren Zielrolle mit der Kontorolle uebereinstimmt.'
-                        } only %}
+                            text: 'Wiederverwendbare Rechte-Vorlage fuer die gewaehlte Basis-Rolle. Es stehen nur Gruppen zur Auswahl, deren Zielrolle mit der Kontorolle uebereinstimmt.',
+                        }, false) }}
                     </label>
                     <select id="edit-permission-group" name="permission_group_id" data-account-permission-group>
                         <option value="" data-target-role="">Standardrechte der Rolle</option>
@@ -200,11 +200,11 @@
                 <fieldset class="form-field" data-role-section="areas">
                     <legend class="label-with-tip">
                         <span>Zugewiesene Bereiche fuer Dienstplaner (leer = gesamte Einrichtung)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-areas',
                             label: 'Zugewiesene Bereiche',
-                            text: 'Schraenkt die Dienstplanung dieses Dienstplaners auf ausgewaehlte Bereiche/Etagen ein. Ohne Auswahl gilt die gesamte Einrichtung.'
-                        } only %}
+                            text: 'Schraenkt die Dienstplanung dieses Dienstplaners auf ausgewaehlte Bereiche/Etagen ein. Ohne Auswahl gilt die gesamte Einrichtung.',
+                        }, false) }}
                     </legend>
                     <div class="checkbox-grid" data-account-areas-list>
                         {% for facId, facAreas in areasByFacilityId %}
@@ -224,11 +224,11 @@
                 <fieldset class="form-field" data-role-section="leitung-delegations">
                     <legend class="label-with-tip">
                         <span>Delegierte Rechte fuer Einrichtungsleitung</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-leitung-delegations',
                             label: 'Delegierte Rechte fuer Einrichtungsleitung',
-                            text: 'Optionale Zusatzrechte fuer diese Einrichtungsleitung (z. B. AES-256-verschluesselter Datenexport), die standardmaessig Traegern und Admins vorbehalten sind.'
-                        } only %}
+                            text: 'Optionale Zusatzrechte fuer diese Einrichtungsleitung (z. B. AES-256-verschluesselter Datenexport), die standardmaessig Traegern und Admins vorbehalten sind.',
+                        }, false) }}
                     </legend>
                     <div class="checkbox-grid">
                         {% for perm in leitungDelegatablePermissions %}
@@ -237,11 +237,11 @@
                                     <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
                                     {{ perm.label }}
                                 </label>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'edit-leitung-perm-' ~ perm.value|replace({'.': '-'}),
                                     label: perm.label,
-                                    text: perm.description
-                                } only %}
+                                    text: perm.description,
+                                }, false) }}
                             </div>
                         {% endfor %}
                     </div>
@@ -252,11 +252,11 @@
                 <fieldset class="form-field" data-role-section="planer-delegations">
                     <legend class="label-with-tip">
                         <span>Delegierte Rechte fuer Dienstplaner</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-planer-delegations',
                             label: 'Delegierte Rechte fuer Dienstplaner',
-                            text: 'Optionale Zusatzrechte fuer Dienstplaner (Mitarbeitende anlegen/bearbeiten, Stempelzeiten nachtraeglich korrigieren). Mitarbeitende loeschen bleibt dauerhaft gesperrt.'
-                        } only %}
+                            text: 'Optionale Zusatzrechte fuer Dienstplaner (Mitarbeitende anlegen/bearbeiten, Stempelzeiten nachtraeglich korrigieren). Mitarbeitende loeschen bleibt dauerhaft gesperrt.',
+                        }, false) }}
                     </legend>
                     <div class="checkbox-grid">
                         {% for perm in planerDelegatablePermissions %}
@@ -265,11 +265,11 @@
                                     <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
                                     {{ perm.label }}
                                 </label>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'edit-planer-perm-' ~ perm.value|replace({'.': '-'}),
                                     label: perm.label,
-                                    text: perm.description
-                                } only %}
+                                    text: perm.description,
+                                }, false) }}
                             </div>
                         {% endfor %}
                     </div>
@@ -280,11 +280,11 @@
                 <fieldset class="form-field" data-role-section="carrier-delegations">
                     <legend class="label-with-tip">
                         <span>Delegierte Schreibrechte fuer Traeger</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'account-edit-carrier-delegations',
                             label: 'Delegierte Schreibrechte fuer Traeger',
-                            text: 'Freischaltbare Schreibrechte fuer Traeger-Konten ueber die Standard-Einsicht hinaus.'
-                        } only %}
+                            text: 'Freischaltbare Schreibrechte fuer Traeger-Konten ueber die Standard-Einsicht hinaus.',
+                        }, false) }}
                     </legend>
                     <div class="checkbox-grid">
                         {% for perm in carrierDelegatablePermissions %}
@@ -293,11 +293,11 @@
                                     <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}" {% if perm.value in currentDelegated %}checked{% endif %}>
                                     {{ perm.label }}
                                 </label>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'edit-carrier-perm-' ~ perm.value|replace({'.': '-'}),
                                     label: perm.label,
-                                    text: perm.description
-                                } only %}
+                                    text: perm.description,
+                                }, false) }}
                             </div>
                         {% endfor %}
                     </div>
@@ -307,11 +307,11 @@
             <fieldset class="form-field">
                 <legend class="label-with-tip">
                     <span>Offboarding, Austrittsdatum &amp; Aufbewahrungsfrist (DSGVO)</span>
-                    {% include '_partials/_info_tip.html.twig' with {
+                    {{ include('_partials/_info_tip.html.twig', {
                         id: 'account-edit-lifecycle',
                         label: 'Kontenlebenszyklus',
-                        text: 'Mit einem Austritts-/Enddatum bleibt das Konto bis einschliesslich 23:59 Uhr dieses Tages aktiv (z. B. zum Ausstempeln am letzten Arbeitstag) und wird ab dem Folgetag sofort gesperrt. Nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist anonymisiert der geplante Cron-Job das Konto unter Erhalt historischer Berichte.'
-                    } only %}
+                        text: 'Mit einem Austritts-/Enddatum bleibt das Konto bis einschliesslich 23:59 Uhr dieses Tages aktiv (z. B. zum Ausstempeln am letzten Arbeitstag) und wird ab dem Folgetag sofort gesperrt. Nach Ablauf der 8-10-jaehrigen Aufbewahrungsfrist anonymisiert der geplante Cron-Job das Konto unter Erhalt historischer Berichte.',
+                    }, false) }}
                 </legend>
                 <div class="form-row">
                     <div class="form-field">
@@ -392,7 +392,7 @@
         </section>
     {% endif %}
 
-    {% include 'components/_avatar_upload_card.html.twig' with {
+    {{ include('components/_avatar_upload_card.html.twig', {
         title: 'Profilbild (1:1, optional)',
         description: 'Optionales quadratisches Profilbild fuer dieses Benutzerkonto (JPEG, PNG, GIF, WebP, BMP, AVIF, ICO oder SVG; interaktiver 1:1-Zuschnitt im Browser, automatische Verkleinerung ab 2 MB und Speicherung als WebP).',
         displayName: targetUser.displayName,
@@ -406,5 +406,5 @@
         uploadCsrfToken: csrf_token('identity_user_avatar_' ~ targetUser.idString),
         deleteAction: path('app_identity_users_avatar_delete', {id: targetUser.idString}),
         deleteCsrfToken: csrf_token('identity_user_avatar_delete_' ~ targetUser.idString),
-    } only %}
+    }, false) }}
 {% endblock %}

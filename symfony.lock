@@ -260,5 +260,8 @@
             "./config/packages/web_profiler.yaml",
             "./config/routes/web_profiler.yaml"
         ]
+    },
+    "vincentlanglet/twig-cs-fixer": {
+        "version": "4.2.1"
     }
 }

@@ -35,6 +35,7 @@
     "symfony/uid": "7.4.*",
     "symfony/validator": "7.4.*",
     "symfony/yaml": "7.4.*",
+    "twig/twig": "^3.32",
     "web-auth/webauthn-lib": "^5.3"
   },
   "require-dev": {
@@ -52,7 +53,8 @@
     "symfony/css-selector": "7.4.*",
     "symfony/maker-bundle": "^1.61",
     "symfony/stopwatch": "7.4.*",
-    "symfony/web-profiler-bundle": "7.4.*"
+    "symfony/web-profiler-bundle": "7.4.*",
+    "vincentlanglet/twig-cs-fixer": "^4.2"
   },
   "config": {
     "allow-plugins": {
@@ -142,6 +144,8 @@
       "rector process"
     ],
     "lint-twig": "php bin/console lint:twig templates --show-deprecations",
+    "twig-cs-check": "twig-cs-fixer lint templates --no-ansi",
+    "twig-cs-fix": "twig-cs-fixer fix templates --no-ansi",
     "lint-yaml": "php bin/console lint:yaml config deptrac.yaml --parse-tags",
     "lint-container": "php bin/console lint:container",
     "db-migrate": "php bin/console doctrine:migrations:migrate --no-interaction",

@@ -33,14 +33,14 @@
                     </p>
                 </div>
             </div>
-            {% include 'facility/_schedule_code_form.html.twig' with {
+            {{ include('facility/_schedule_code_form.html.twig', {
                 form_action: path('app_facility_schedule_codes_create', {facilityId: facility.idString}),
                 csrf_token_id: csrfTokenId,
                 form_prefix: 'facility-code-create',
                 effects: effects,
                 counters: counters,
                 submit_label: 'Einrichtungs-Code anlegen',
-            } only %}
+            }, false) }}
         </section>
     </div>
 
@@ -126,7 +126,7 @@
 
                                     <dialog id="edit-facility-code-{{ def.id }}" class="app-dialog schedule-dialog" aria-labelledby="edit-facility-code-title-{{ def.id }}">
                                         <h3 id="edit-facility-code-title-{{ def.id }}">Einrichtungs-Code "{{ def.code }}" bearbeiten</h3>
-                                        {% include 'facility/_schedule_code_form.html.twig' with {
+                                        {{ include('facility/_schedule_code_form.html.twig', {
                                             form_action: path('app_facility_schedule_codes_update', {facilityId: facility.idString, templateId: def.id}),
                                             csrf_token_id: csrfTokenId,
                                             form_prefix: 'facility-code-edit-' ~ def.cssSlug,
@@ -135,7 +135,7 @@
                                             counters: counters,
                                             submit_label: 'Aenderungen speichern',
                                             show_cancel_dialog: true,
-                                        } only %}
+                                        }, false) }}
                                     </dialog>
 
                                     <dialog id="delete-facility-code-{{ def.id }}" class="app-dialog" aria-labelledby="delete-facility-code-title-{{ def.id }}">
@@ -214,7 +214,7 @@
                                 <td>
                                     <div class="badge-group">
                                         <span class="badge-inherited">
-                                            {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                            {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                             Vom Traeger vorgegeben - nicht loeschbar
                                         </span>
                                         {% if def.isSensitive %}

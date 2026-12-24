@@ -19,11 +19,11 @@
                 <div>
                     <h2 class="label-with-tip">
                         <span>Neue Berechtigungsgruppe anlegen</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'pg-overview-info',
                             label: 'Wofuer sind Berechtigungsgruppen?',
-                            text: 'Berechtigungsgruppen buendeln ein passendes Rechtepaket fuer eine Basis-Rolle (z. B. "Stellvertretende Leitung" fuer Dienstplaner oder "Traeger - Vollverwaltung" fuer Traeger). So lassen sich Rechte einheitlich auf mehrere Konten uebertragen.'
-                        } only %}
+                            text: 'Berechtigungsgruppen buendeln ein passendes Rechtepaket fuer eine Basis-Rolle (z. B. "Stellvertretende Leitung" fuer Dienstplaner oder "Traeger - Vollverwaltung" fuer Traeger). So lassen sich Rechte einheitlich auf mehrere Konten uebertragen.',
+                        }, false) }}
                     </h2>
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Erstellt ein wiederverwendbares Rechte-Profil, das bei Benutzerkonten der gewaehlten Zielrolle zugewiesen werden kann.
@@ -40,11 +40,11 @@
                             <div class="setting-row-title">
                                 <label for="group-role" class="label-with-tip">
                                     <span>1. Zielrolle zuerst waehlen</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
+                                    {{ include('_partials/_info_tip.html.twig', {
                                         id: 'pg-create-role',
                                         label: 'Zielrolle',
-                                        text: 'Legt fest, fuer welche Basis-Rolle diese Gruppe gilt. Unten werden automatisch nur die Berechtigungen eingeblendet, die fuer diese Rolle sicherheitstechnisch zulaessig sind (z. B. kein Mitarbeitende-Loeschen fuer Dienstplaner).'
-                                    } only %}
+                                        text: 'Legt fest, fuer welche Basis-Rolle diese Gruppe gilt. Unten werden automatisch nur die Berechtigungen eingeblendet, die fuer diese Rolle sicherheitstechnisch zulaessig sind (z. B. kein Mitarbeitende-Loeschen fuer Dienstplaner).',
+                                    }, false) }}
                                 </label>
                             </div>
                             <p class="setting-effect">
@@ -79,11 +79,11 @@
                             <div class="setting-row-title">
                                 <label for="group-code" class="label-with-tip">
                                     <span>Code (eindeutiger Slug)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
+                                    {{ include('_partials/_info_tip.html.twig', {
                                         id: 'pg-create-code',
                                         label: 'Code',
-                                        text: 'Eindeutige technische Kennung aus Kleinbuchstaben, Ziffern, Bindestrichen oder Unterstrichen (z. B. traeger_vollzugriff).'
-                                    } only %}
+                                        text: 'Eindeutige technische Kennung aus Kleinbuchstaben, Ziffern, Bindestrichen oder Unterstrichen (z. B. traeger_vollzugriff).',
+                                    }, false) }}
                                 </label>
                             </div>
                             <p class="setting-effect">
@@ -113,11 +113,11 @@
                 <fieldset class="automation-fieldset">
                     <legend class="label-with-tip">
                         <span>Zulaessige Berechtigungen fuer die gewaehlte Zielrolle</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'pg-create-permissions',
                             label: 'Zulaessige Berechtigungen',
-                            text: 'Es werden nur Berechtigungen innerhalb der Rollen-Obergrenze angeboten und zusaetzlich serverseitig geprueft.'
-                        } only %}
+                            text: 'Es werden nur Berechtigungen innerhalb der Rollen-Obergrenze angeboten und zusaetzlich serverseitig geprueft.',
+                        }, false) }}
                     </legend>
                     <div class="checkbox-grid">
                         {% for perm in allPermissions %}
@@ -130,11 +130,11 @@
                                     <input type="checkbox" name="permissions[]" value="{{ perm.value }}">
                                     <span>{{ perm.label }}</span>
                                 </label>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'pg-create-perm-' ~ perm.value|replace({'.': '-'}),
                                     label: perm.label,
-                                    text: perm.description
-                                } only %}
+                                    text: perm.description,
+                                }, false) }}
                             </div>
                         {% endfor %}
                     </div>
@@ -170,7 +170,7 @@
                                         <span class="badge badge-muted">Zielrolle: {{ group.targetRole.label }}</span>
                                         {% if group.systemDefault %}
                                             <span class="badge-inherited">
-                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                                 System-Standard
                                             </span>
                                         {% endif %}
@@ -205,11 +205,11 @@
                                                     <input type="checkbox" name="permissions[]" value="{{ perm.value }}" {% if perm.value in group.permissionValues %}checked{% endif %}>
                                                     <span>{{ perm.label }}</span>
                                                 </label>
-                                                {% include '_partials/_info_tip.html.twig' with {
+                                                {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'pg-edit-' ~ group.id ~ '-' ~ perm.value|replace({'.': '-'}),
                                                     label: perm.label,
-                                                    text: perm.description
-                                                } only %}
+                                                    text: perm.description,
+                                                }, false) }}
                                             </div>
                                         {% endfor %}
                                     </div>

@@ -150,11 +150,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-year" class="label-with-tip">
                                             <span>Standard-Startjahr (optional)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-planning-year',
                                                 label: 'Standard-Startjahr',
-                                                text: 'Dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Die Dienstplanung und alle Berichte funktionieren jederzeit fortlaufend ueber beliebige Jahre hinweg (z. B. 2025, 2026, 2027), ohne dieses Feld umstellen zu muessen.'
-                                            } only %}
+                                                text: 'Dient nur noch als Referenz- bzw. Fallback-Jahr fuer neue Arbeitsbereiche. Die Dienstplanung und alle Berichte funktionieren jederzeit fortlaufend ueber beliebige Jahre hinweg (z. B. 2025, 2026, 2027), ohne dieses Feld umstellen zu muessen.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -171,11 +171,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-break-mode" class="label-with-tip">
                                             <span>Pausenberechnung</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-break-mode',
                                                 label: 'Pausenberechnung',
-                                                text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle Mindestpause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Bei Ueberschreiten der gesetzlichen Schwelle wird sofort die volle Mindestpause nach ArbZG/JArbSchG abgezogen.'
-                                            } only %}
+                                                text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle Mindestpause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Bei Ueberschreiten der gesetzlichen Schwelle wird sofort die volle Mindestpause nach ArbZG/JArbSchG abgezogen.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -196,11 +196,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-detail-level" class="label-with-tip">
                                             <span>Standard-Detailgrad (1 bis 6)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-detail-level',
                                                 label: 'Standard-Detailgrad (1 bis 6)',
-                                                text: 'Bestimmt den Standard-Detailgrad im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Hoehere Stufen werden je nach Rolle serverseitig begrenzt.'
-                                            } only %}
+                                                text: 'Bestimmt den Standard-Detailgrad im Wochenplan: 1 = Kompakt (nur Dienstzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Hoehere Stufen werden je nach Rolle serverseitig begrenzt.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -250,7 +250,7 @@
                                     <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                 {% elseif assignedCarrier is not null %}
                                     <span class="badge-inherited">
-                                        {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                         Vom Traeger vorgegeben
                                     </span>
                                 {% else %}
@@ -266,11 +266,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-cutoff-mode" class="label-with-tip">
                                             <span>Stichtag-Quelle</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-cutoff-mode-tip',
                                                 label: 'Jahresabschluss-Stichtag',
-                                                text: 'Legt fest, an welchem Stichtag Jahreszusammenfassung, laufende Salden-Perioden und der Jahreswechsel abschliessen (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer das Kita-Jahr 01.08. - 31.07.). Die fortlaufende Wochenplanung ueber Jahresgrenzen hinweg bleibt davon jederzeit unberuehrt.'
-                                            } only %}
+                                                text: 'Legt fest, an welchem Stichtag Jahreszusammenfassung, laufende Salden-Perioden und der Jahreswechsel abschliessen (z. B. 31.12. fuer Kalenderjahr oder 31.07. fuer das Kita-Jahr 01.08. - 31.07.). Die fortlaufende Wochenplanung ueber Jahresgrenzen hinweg bleibt davon jederzeit unberuehrt.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -355,7 +355,7 @@
                                     <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                 {% elseif assignedCarrier is not null %}
                                     <span class="badge-inherited">
-                                        {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                         Vom Traeger vorgegeben
                                     </span>
                                 {% else %}
@@ -371,11 +371,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-karenz-mode" class="label-with-tip">
                                             <span>Karenztag-Limit (Quelle)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-karenz-mode-tip',
                                                 label: 'Karenztage ohne Attest pro Kalenderjahr',
-                                                text: 'Legt fest, wie viele Werktage pro Kalenderjahr Mitarbeitende ueber die direkte Krankmeldung ohne Attest (KO) melden duerfen. Bei 0 Tagen ist KO gesperrt und es muss direkt "Krank (Attest)" (KA) gewaehlt werden.'
-                                            } only %}
+                                                text: 'Legt fest, wie viele Werktage pro Kalenderjahr Mitarbeitende ueber die direkte Krankmeldung ohne Attest (KO) melden duerfen. Bei 0 Tagen ist KO gesperrt und es muss direkt "Krank (Attest)" (KA) gewaehlt werden.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -449,7 +449,7 @@
                                             <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                         {% elseif assignedCarrier is not null %}
                                             <span class="badge-inherited">
-                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                                 Vom Traeger vorgegeben
                                             </span>
                                         {% else %}
@@ -483,7 +483,7 @@
                                             <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                         {% elseif assignedCarrier is not null %}
                                             <span class="badge-inherited">
-                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                                 Vom Traeger vorgegeben
                                             </span>
                                         {% else %}
@@ -517,7 +517,7 @@
                                             <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                         {% elseif assignedCarrier is not null %}
                                             <span class="badge-inherited">
-                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                                 Vom Traeger vorgegeben
                                             </span>
                                         {% else %}
@@ -558,7 +558,7 @@
                                     <span class="badge-override">Einrichtungs-Ueberschreibung</span>
                                 {% elseif assignedCarrier is not null %}
                                     <span class="badge-inherited">
-                                        {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                        {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                         Vom Traeger vorgegeben
                                     </span>
                                 {% else %}
@@ -573,11 +573,11 @@
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title label-with-tip">
                                         <span>Gesamt-Dienstplan fuer Mitarbeitende</span>
-                                        {% include '_partials/_info_tip.html.twig' with {
+                                        {{ include('_partials/_info_tip.html.twig', {
                                             id: 'settings-employees-team-schedule',
                                             label: 'Gesamt-Dienstplan fuer Mitarbeitende',
-                                            text: 'Aktiviert (Standard): Mitarbeitende sehen im Wochen- und Bereichsplan die Dienstzeiten ihrer Kolleginnen und Kollegen - jedoch ausschliesslich unter deren oeffentlichem Anzeigenamen / Plan-Kuerzel und ohne persoenliche Daten, Personalnummer, Qualifikationen, Salden oder Krankheitsgruende. Deaktiviert: Mitarbeitende sehen im Wochen- und Bereichsplan ausschliesslich ihre eigene Zeile.'
-                                        } only %}
+                                            text: 'Aktiviert (Standard): Mitarbeitende sehen im Wochen- und Bereichsplan die Dienstzeiten ihrer Kolleginnen und Kollegen - jedoch ausschliesslich unter deren oeffentlichem Anzeigenamen / Plan-Kuerzel und ohne persoenliche Daten, Personalnummer, Qualifikationen, Salden oder Krankheitsgruende. Deaktiviert: Mitarbeitende sehen im Wochen- und Bereichsplan ausschliesslich ihre eigene Zeile.',
+                                        }, false) }}
                                     </div>
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Wenn deaktiviert, sehen Mitarbeitende im Wochenplan nur ihre eigene Zeile und der Bereichsplan wird fuer Mitarbeitende komplett ausgeblendet.
@@ -604,11 +604,11 @@
                                         <div class="setting-row-title">
                                             <label for="settings-schedule-publish-email-scope" class="label-with-tip">
                                                 <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
-                                                {% include '_partials/_info_tip.html.twig' with {
+                                                {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'settings-schedule-publish-email-scope-tip',
                                                     label: 'Versandumfang bei Freigeben & Benachrichtigen',
-                                                    text: 'Steuert, ob Mitarbeitende mit aktivem E-Mail-Opt-In beim Veroeffentlichen des Wochenplans nur ihren eigenen Dienstplan, zusaetzlich ihren Bereich / ihre Etage oder die gesamte Einrichtung erhalten. Alle E-Mails werden strikt einzeln (1-zu-1) versendet; Kolleginnen erscheinen nur mit Kurznamen, ohne Salden, ohne private Notizen und bei allen Abwesenheiten neutral als "Abwesend".'
-                                                } only %}
+                                                    text: 'Steuert, ob Mitarbeitende mit aktivem E-Mail-Opt-In beim Veroeffentlichen des Wochenplans nur ihren eigenen Dienstplan, zusaetzlich ihren Bereich / ihre Etage oder die gesamte Einrichtung erhalten. Alle E-Mails werden strikt einzeln (1-zu-1) versendet; Kolleginnen erscheinen nur mit Kurznamen, ohne Salden, ohne private Notizen und bei allen Abwesenheiten neutral als "Abwesend".',
+                                                }, false) }}
                                             </label>
                                         </div>
                                         <p class="setting-effect">
@@ -641,7 +641,7 @@
                                         <div class="setting-row-title">
                                             <span>Versandumfang bei "Freigeben &amp; Benachrichtigen"</span>
                                             <span class="badge-inherited">
-                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                                 Vom Traeger vorgegeben
                                             </span>
                                         </div>
@@ -683,11 +683,11 @@
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title label-with-tip">
                                         <span>Live-Stempeluhr &amp; Kiosk</span>
-                                        {% include '_partials/_info_tip.html.twig' with {
+                                        {{ include('_partials/_info_tip.html.twig', {
                                             id: 'settings-tt-enabled',
                                             label: 'Live-Stempeluhr und Kiosk aktivieren',
-                                            text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC).'
-                                        } only %}
+                                            text: 'Aktiviert das taegliche Ein-/Ausstempeln fuer Arbeitszeit und Pausen inkl. Revisionshistorie, Vier-Augen-Bestaetigung sowie der dedizierten Kiosk- / Karten-Login-Seite fuer gemeinsame Geraete (Tablet/PC).',
+                                        }, false) }}
                                     </div>
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Schaltet "Meine Stempeluhr", "Team-Stempeluhr" und die Kiosk-Seite fuer gemeinsame Tablets/PCs in dieser Einrichtung frei.
@@ -713,11 +713,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-time-tracking-enabled-from" class="label-with-tip">
                                             <span>Stempeluhr aktiv ab (Startdatum)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-tt-enabled-from',
                                                 label: 'Stempeluhr aktiv ab',
-                                                text: 'Schuetzt historische Salden vor Einfuehrung der Live-Stempeluhr: Tage streng vor diesem Datum werden weiterhin nach geplanten Dienstzeiten berechnet. Ab diesem Datum zaehlen vergangene unbestempelte regulaere Arbeitstage als "Nicht gestempelt" (00:00 Ist) statt stillschweigend geplante Schichten anzurechnen.'
-                                            } only %}
+                                                text: 'Schuetzt historische Salden vor Einfuehrung der Live-Stempeluhr: Tage streng vor diesem Datum werden weiterhin nach geplanten Dienstzeiten berechnet. Ab diesem Datum zaehlen vergangene unbestempelte regulaere Arbeitstage als "Nicht gestempelt" (00:00 Ist) statt stillschweigend geplante Schichten anzurechnen.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -738,11 +738,11 @@
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title label-with-tip">
                                         <span>Automatische Berechnungsgrundlage fuer Ist-Stunden &amp; Ueberstunden</span>
-                                        {% include '_partials/_info_tip.html.twig' with {
+                                        {{ include('_partials/_info_tip.html.twig', {
                                             id: 'settings-overtime-source',
                                             label: 'Automatische Berechnungsgrundlage fuer Ist-Stunden und Ueberstunden',
-                                            text: 'Bei aktiver Live-Stempeluhr sind echte gestempelte Arbeits- und Pausenzeiten automatisch verbindlich fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden (inkl. HO-, Fobi-, IT- und MPA-Tage mit Stempelung; unbestempelte Arbeits- und Abwesenheitstage folgen den automatischen Fallback-Regeln). Ist die Stempeluhr deaktiviert, gelten die geplanten Dienstzeiten inklusive manueller Ist-Korrekturen.'
-                                        } only %}
+                                            text: 'Bei aktiver Live-Stempeluhr sind echte gestempelte Arbeits- und Pausenzeiten automatisch verbindlich fuer Monats-Zeiterfassung, Jahresuebersicht und Ueberstunden (inkl. HO-, Fobi-, IT- und MPA-Tage mit Stempelung; unbestempelte Arbeits- und Abwesenheitstage folgen den automatischen Fallback-Regeln). Ist die Stempeluhr deaktiviert, gelten die geplanten Dienstzeiten inklusive manueller Ist-Korrekturen.',
+                                        }, false) }}
                                     </div>
                                     <p class="setting-effect">
                                         <strong>Automatische Regel:</strong>
@@ -764,11 +764,11 @@
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title label-with-tip">
                                         <span>Stundenweiser Mehrzeitabbau</span>
-                                        {% include '_partials/_info_tip.html.twig' with {
+                                        {{ include('_partials/_info_tip.html.twig', {
                                             id: 'settings-auto-approve-overtime',
                                             label: 'Stundenweisen Mehrzeitabbau automatisch genehmigen',
-                                            text: 'Wenn aktiv, werden Antraege auf stundenweisen Mehrzeitabbau (z. B. frueher gehen / spaeter kommen) sofort genehmigt und in den Dienstplan uebernommen, sofern keine Abwesenheits-Kontingentregel ueberschritten wird. Ganztaegige Antraege erfordern weiterhin die Freigabe durch die Leitung.'
-                                        } only %}
+                                            text: 'Wenn aktiv, werden Antraege auf stundenweisen Mehrzeitabbau (z. B. frueher gehen / spaeter kommen) sofort genehmigt und in den Dienstplan uebernommen, sofern keine Abwesenheits-Kontingentregel ueberschritten wird. Ganztaegige Antraege erfordern weiterhin die Freigabe durch die Leitung.',
+                                        }, false) }}
                                     </div>
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Genehmigt stundenweise Mehrzeitabbau-Antraege ohne Kontingent-Konflikt automatisch; ganztaegige Antraege benoetigen weiterhin die Leitungs-Freigabe.
@@ -793,11 +793,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-punch-deviation-threshold" class="label-with-tip">
                                             <span>Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen (Minuten, 0-60)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-punch-deviation',
                                                 label: 'Abweichungs-Schwelle fuer Check-in/Check-out-Rueckfragen',
-                                                text: 'Weicht ein Stempelzeitpunkt um mehr als diese Minuten vom geplanten Dienstbeginn oder -ende ab, fragt die Stempeluhr nach, ob die geplante oder die tatsaechliche Zeit abgerechnet werden soll (die physische Anwesenheitszeit bleibt immer dokumentiert).'
-                                            } only %}
+                                                text: 'Weicht ein Stempelzeitpunkt um mehr als diese Minuten vom geplanten Dienstbeginn oder -ende ab, fragt die Stempeluhr nach, ob die geplante oder die tatsaechliche Zeit abgerechnet werden soll (die physische Anwesenheitszeit bleibt immer dokumentiert).',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -822,11 +822,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-break-grace-period" class="label-with-tip">
                                             <span>Pausen-Karenzzeit (Minuten, 0-30)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-break-grace',
                                                 label: 'Pausen-Karenzzeit',
-                                                text: 'Toleranz in Minuten fuer kurze Wegezeiten bei Pausen-Stempelungen. Eine gestempelte Pause, die die Vorgabe um hoechstens diese Karenzzeit ueber- oder unterschreitet, wird kulant geglaettet.'
-                                            } only %}
+                                                text: 'Toleranz in Minuten fuer kurze Wegezeiten bei Pausen-Stempelungen. Eine gestempelte Pause, die die Vorgabe um hoechstens diese Karenzzeit ueber- oder unterschreitet, wird kulant geglaettet.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -851,11 +851,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-alert-window-days" class="label-with-tip">
                                             <span>Alarm-Zeitfenster (Tage, 7-365)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-alert-window',
                                                 label: 'Alarm-Zeitfenster in Tagen',
-                                                text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.'
-                                            } only %}
+                                                text: 'Rollierender Zeitraum (in Tagen rueckwirkend ab heute), in dem Pausen-Hinweise und spontane Mehrzeit fuer Leitungs-Alarme auf dem Dashboard und in der Team-Uebersicht gezaehlt werden.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -880,11 +880,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-break-warning-alert-count" class="label-with-tip">
                                             <span>Schwelle fuer Pausen-Hinweise (1-50)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-break-warning-count',
                                                 label: 'Schwelle fuer Pausen-Hinweise',
-                                                text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.'
-                                            } only %}
+                                                text: 'Ab dieser Anzahl an Tagen mit gesetzlichem Pausen-Hinweis (z. B. fehlende oder zu kurze Pause nach ArbZG) innerhalb des Alarm-Zeitfensters wird ein Hinweis fuer die Leitung angezeigt.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -909,11 +909,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-spontaneous-overtime-alert-minutes" class="label-with-tip">
                                             <span>Schwelle fuer spontane Mehrzeit (Minuten, 15-1200)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-spontaneous-overtime',
                                                 label: 'Schwelle fuer spontane Mehrzeit in Minuten',
-                                                text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.'
-                                            } only %}
+                                                text: 'Summe ungeplanter Mehrzeit (z. B. laengeres Bleiben ohne zusaetzliche Pause) innerhalb des Alarm-Zeitfensters, ab der ein Leitungs-Alarm zur Ueberpruefung und Belastungssteuerung ausgeloest wird.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -949,11 +949,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-kiosk-sort-order" class="label-with-tip">
                                             <span>Kiosk-Karten-Sortierung (Standard)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-kiosk-sort',
                                                 label: 'Kiosk-Karten-Sortierung',
-                                                text: 'Legt die Standard-Sortierung gemerkter Mitarbeiter-Karten auf der Einrichtungs-Kioskseite fest ("Alphabetisch A-Z" oder "Zuletzt angemeldet zuerst"). Auf der Kioskseite selbst kann zusaetzlich direkt umgeschaltet werden.'
-                                            } only %}
+                                                text: 'Legt die Standard-Sortierung gemerkter Mitarbeiter-Karten auf der Einrichtungs-Kioskseite fest ("Alphabetisch A-Z" oder "Zuletzt angemeldet zuerst"). Auf der Kioskseite selbst kann zusaetzlich direkt umgeschaltet werden.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -978,14 +978,14 @@
                                         <div class="setting-row-title">
                                             <span class="label-with-tip">
                                                 <span>Kiosk-PIN-Speicherdauer</span>
-                                                {% include '_partials/_info_tip.html.twig' with {
+                                                {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'settings-kiosk-retention-carrier',
                                                     label: 'Kiosk-PIN-Speicherdauer vom Traeger',
-                                                    text: 'Da diese Einrichtung einem Traeger zugeordnet ist, gilt die zentral beim Traeger hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.'
-                                                } only %}
+                                                    text: 'Da diese Einrichtung einem Traeger zugeordnet ist, gilt die zentral beim Traeger hinterlegte Speicherdauer fuer gemerkte Kiosk-PIN-Karten.',
+                                                }, false) }}
                                             </span>
                                             <span class="badge-inherited">
-                                                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                                 Vom Traeger vorgegeben
                                             </span>
                                         </div>
@@ -1013,11 +1013,11 @@
                                         <div class="setting-row-title">
                                             <label for="settings-kiosk-retention-days" class="label-with-tip">
                                                 <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
-                                                {% include '_partials/_info_tip.html.twig' with {
+                                                {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'settings-kiosk-retention-facility',
                                                     label: 'Kiosk-PIN-Speicherdauer',
-                                                    text: 'Legt fuer eigenstaendige Einrichtungen ohne Traeger fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).'
-                                                } only %}
+                                                    text: 'Legt fuer eigenstaendige Einrichtungen ohne Traeger fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser des Kioskgeraets gemerkt werden (Standard: 30 Tage oder unbegrenzt).',
+                                                }, false) }}
                                             </label>
                                         </div>
                                         <p class="setting-effect">
@@ -1052,11 +1052,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-kiosk-code" class="label-with-tip">
                                             <span>Kiosk-Code (optional, fuer schnellen Einstieg ueber /kiosk)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-kiosk-code-tip',
                                                 label: 'Kiosk-Code fuer /kiosk',
-                                                text: 'Optionales, einrichtungsweit eindeutiges Kuerzel (3 bis 40 Zeichen, nur Kleinbuchstaben a-z, Ziffern 0-9 und Bindestrich -, z. B. kita-sonne oder 1042). Damit gelangen Mitarbeitende ueber /kiosk ohne lange Einrichtungs-UUID direkt zur Kiosk-Seite dieser Einrichtung.'
-                                            } only %}
+                                                text: 'Optionales, einrichtungsweit eindeutiges Kuerzel (3 bis 40 Zeichen, nur Kleinbuchstaben a-z, Ziffern 0-9 und Bindestrich -, z. B. kita-sonne oder 1042). Damit gelangen Mitarbeitende ueber /kiosk ohne lange Einrichtungs-UUID direkt zur Kiosk-Seite dieser Einrichtung.',
+                                            }, false) }}
                                         </label>
                                     </div>
                                     <p class="setting-effect">
@@ -1083,11 +1083,11 @@
                                     <div class="setting-row-title">
                                         <label for="settings-kiosk-idle-timeout" class="label-with-tip">
                                             <span>Kiosk-Idle-Timeout (Sekunden, optional)</span>
-                                            {% include '_partials/_info_tip.html.twig' with {
+                                            {{ include('_partials/_info_tip.html.twig', {
                                                 id: 'settings-kiosk-idle-timeout-tip',
                                                 label: 'Kiosk-Idle-Timeout dieser Einrichtung',
-                                                text: 'Legt fest, nach wie vielen Sekunden Inaktivitaet eine Kiosk-PIN-Sitzung an der Stempeluhr dieser Einrichtung automatisch abgemeldet wird. Leer lassen uebernimmt den globalen Systemstandard.'
-                                            } only %}
+                                                text: 'Legt fest, nach wie vielen Sekunden Inaktivitaet eine Kiosk-PIN-Sitzung an der Stempeluhr dieser Einrichtung automatisch abgemeldet wird. Leer lassen uebernimmt den globalen Systemstandard.',
+                                            }, false) }}
                                         </label>
                                         {% if facility.kioskIdleTimeoutSecondsOverride is null %}
                                             <span class="badge-inherited">Systemstandard ({{ idleTimeoutSettings.kioskDefaultSeconds }} s)</span>
@@ -1214,11 +1214,11 @@
                         <div>
                             <h2 class="label-with-tip">
                                 <span>Eigene Qualifikationen &amp; Kita-Zusatzfunktionen</span>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'settings-custom-staff-catalogs',
                                     label: 'Eigene Qualifikationen und Kita-Zusatzfunktionen',
-                                    text: 'Erweitert die Auswahl im Mitarbeiter-Formular um einrichtungsspezifische Qualifikationen (z. B. Betriebsrat, Musikpaedagoge) und Kita-Zusatzfunktionen (z. B. Hygienebeauftragter, Datenschutzansprechpartner). Mitarbeitende koennen mehrere Qualifikationen und Fachrichtungen gleichzeitig erhalten. Beim Entfernen einer eigenen Option bleiben bestehende Eintraege bei Mitarbeitenden sicher erhalten.'
-                                } only %}
+                                    text: 'Erweitert die Auswahl im Mitarbeiter-Formular um einrichtungsspezifische Qualifikationen (z. B. Betriebsrat, Musikpaedagoge) und Kita-Zusatzfunktionen (z. B. Hygienebeauftragter, Datenschutzansprechpartner). Mitarbeitende koennen mehrere Qualifikationen und Fachrichtungen gleichzeitig erhalten. Beim Entfernen einer eigenen Option bleiben bestehende Eintraege bei Mitarbeitenden sicher erhalten.',
+                                }, false) }}
                             </h2>
                             <p class="text-muted">
                                 Neben den festen Standard-Optionen koennen Sie hier eigene Qualifikationen und Zusatzfunktionen fuer diese Einrichtung pflegen.
@@ -1230,11 +1230,11 @@
                         <div class="form-stack">
                             <h3 class="label-with-tip">
                                 <span>Qualifikationen</span>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'settings-custom-qualifications',
                                     label: 'Eigene Qualifikationen',
-                                    text: 'Die Option "Zaehlt standardmaessig als Fachkraft" legt fest, ob diese Qualifikation bei der automatischen Fachkraft-Erkennung in Besetzungsregeln positiv gezaehlt wird (z. B. Nein fuer Betriebsrat, Ja fuer Musikpaedagoge).'
-                                } only %}
+                                    text: 'Die Option "Zaehlt standardmaessig als Fachkraft" legt fest, ob diese Qualifikation bei der automatischen Fachkraft-Erkennung in Besetzungsregeln positiv gezaehlt wird (z. B. Nein fuer Betriebsrat, Ja fuer Musikpaedagoge).',
+                                }, false) }}
                             </h3>
 
                             <div>
@@ -1301,11 +1301,11 @@
                         <div class="form-stack">
                             <h3 class="label-with-tip">
                                 <span>Kita-Zusatzfunktionen</span>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'settings-custom-kita-roles',
                                     label: 'Eigene Kita-Zusatzfunktionen',
-                                    text: 'Zusaetzliche Funktionen und Beauftragungen (mit optionalem Ablauf-/Auffrischungsdatum im Mitarbeiter-Formular). Ablaufende Nachweise eigener Funktionen erscheinen automatisch in der Dashboard-Warnung fuer die Leitung.'
-                                } only %}
+                                    text: 'Zusaetzliche Funktionen und Beauftragungen (mit optionalem Ablauf-/Auffrischungsdatum im Mitarbeiter-Formular). Ablaufende Nachweise eigener Funktionen erscheinen automatisch in der Dashboard-Warnung fuer die Leitung.',
+                                }, false) }}
                             </h3>
 
                             <div>
@@ -1367,11 +1367,11 @@
                         <div>
                             <h2 class="label-with-tip">
                                 <span>Export-ZIP-Passwort (AES-256)</span>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'settings-export-zip-password',
                                     label: 'Export-ZIP-Passwort',
-                                    text: 'Schuetzt alle heruntergeladenen ZIP-Datenexporte dieser Einrichtung (Gesamtpaket & Jahreszusammenfassungen) mit AES-256-Verschluesselung. Ein hier hinterlegtes Einrichtungs-Passwort ueberschreibt das Traeger-Standard-Passwort. Fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20) wird aus Sicherheitsgruenden immer ein frisches Einmal-Passwort verlangt.'
-                                } only %}
+                                    text: 'Schuetzt alle heruntergeladenen ZIP-Datenexporte dieser Einrichtung (Gesamtpaket & Jahreszusammenfassungen) mit AES-256-Verschluesselung. Ein hier hinterlegtes Einrichtungs-Passwort ueberschreibt das Traeger-Standard-Passwort. Fuer Einzelmitarbeiter-Exporte (DSGVO Art. 15/20) wird aus Sicherheitsgruenden immer ein frisches Einmal-Passwort verlangt.',
+                                }, false) }}
                             </h2>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong>
@@ -1389,7 +1389,7 @@
                                 <span class="badge-override">{{ exportPasswordStatusLabel }}</span>
                             {% elseif hasCarrierExportPassword %}
                                 <span class="badge-inherited">
-                                    {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                    {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                     {{ exportPasswordStatusLabel }}
                                 </span>
                             {% else %}

@@ -1,4 +1,4 @@
-{% include 'reporting/pdf/_timesheet_sheet.html.twig' with {
+{{ include('reporting/pdf/_timesheet_sheet.html.twig', {
     timesheet: timesheet,
-    generatedAt: generatedAt
-} only %}
+    generatedAt: generatedAt,
+}, false) }}

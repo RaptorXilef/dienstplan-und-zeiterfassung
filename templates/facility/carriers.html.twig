@@ -27,11 +27,11 @@
                     <div class="form-field">
                         <label for="carrier-short-code" class="label-with-tip">
                             <span>Traegerkuerzel (optional)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'carrier-short-code',
                                 label: 'Traegerkuerzel',
-                                text: 'Kurzes eindeutiges Kuerzel (2-20 Kleinbuchstaben/Ziffern/Bindestrich, z. B. "jus"). Ermoeglicht beim Anlegen von Konten ohne echte E-Mail-Adresse fiktive Login-Adressen nach dem Muster [Personalnummer]@[Kuerzel].[Endung], z. B. 1234@jus.de. Es werden keine E-Mails versendet.'
-                            } only %}
+                                text: 'Kurzes eindeutiges Kuerzel (2-20 Kleinbuchstaben/Ziffern/Bindestrich, z. B. "jus"). Ermoeglicht beim Anlegen von Konten ohne echte E-Mail-Adresse fiktive Login-Adressen nach dem Muster [Personalnummer]@[Kuerzel].[Endung], z. B. 1234@jus.de. Es werden keine E-Mails versendet.',
+                            }, false) }}
                         </label>
                         <input id="carrier-short-code" name="short_code" type="text" maxlength="20" pattern="[a-z0-9][a-z0-9-]{0,18}[a-z0-9]" placeholder="z. B. jus">
                     </div>
@@ -39,11 +39,11 @@
                     <div class="form-field">
                         <label for="carrier-domain-suffix" class="label-with-tip">
                             <span>Domain-Endung (optional)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'carrier-domain-suffix',
                                 label: 'Domain-Endung',
-                                text: 'Endung fuer fiktive Login-Adressen (Standard: "de", 2-10 Buchstaben, z. B. "de", "org", "local"). Ergibt zusammen mit dem Traegerkuerzel z. B. 1234@jus.de.'
-                            } only %}
+                                text: 'Endung fuer fiktive Login-Adressen (Standard: "de", 2-10 Buchstaben, z. B. "de", "org", "local"). Ergibt zusammen mit dem Traegerkuerzel z. B. 1234@jus.de.',
+                            }, false) }}
                         </label>
                         <input id="carrier-domain-suffix" name="login_domain_suffix" type="text" maxlength="16" pattern="[a-zA-Z]{2,10}" placeholder="de">
                     </div>
@@ -52,11 +52,11 @@
                     <div class="form-field">
                         <label for="carrier-kiosk-retention-days" class="label-with-tip">
                             <span>Kiosk-PIN-Speicherdauer (Tage, 1-3650)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'carrier-kiosk-retention',
                                 label: 'Kiosk-PIN-Speicherdauer',
-                                text: 'Legt fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser eines Einrichtungs-Kioskgeraets gespeichert bleiben (Standard: 30 Tage). Bei "Unbegrenzt" laufen gemerkte Karten erst ab, wenn sie aktiv entfernt oder widerrufen werden.'
-                            } only %}
+                                text: 'Legt fest, wie lange freigeschaltete Mitarbeiter-PIN-Karten im Browser eines Einrichtungs-Kioskgeraets gespeichert bleiben (Standard: 30 Tage). Bei "Unbegrenzt" laufen gemerkte Karten erst ab, wenn sie aktiv entfernt oder widerrufen werden.',
+                            }, false) }}
                         </label>
                         <input id="carrier-kiosk-retention-days" name="kiosk_pin_retention_days" type="number" min="1" max="3650" value="30">
                     </div>
@@ -70,11 +70,11 @@
                 <div class="form-field">
                     <label for="carrier-max-karenz-days" class="label-with-tip">
                         <span>Max. Karenztage ohne Attest (KO) pro Kalenderjahr (0-30)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'carrier-max-karenz-days-tip',
                             label: 'Max. Karenztage pro Kalenderjahr',
-                            text: 'Standard-Limit fuer Krankmeldungen ohne Attest (KO) pro Mitarbeitendem und Kalenderjahr (Standard: 3 Tage; 0 = Karenztage deaktiviert, Attest ab dem 1. Tag). Einzelne Einrichtungen koennen diesen Wert bei Bedarf ueberschreiben.'
-                        } only %}
+                            text: 'Standard-Limit fuer Krankmeldungen ohne Attest (KO) pro Mitarbeitendem und Kalenderjahr (Standard: 3 Tage; 0 = Karenztage deaktiviert, Attest ab dem 1. Tag). Einzelne Einrichtungen koennen diesen Wert bei Bedarf ueberschreiben.',
+                        }, false) }}
                     </label>
                     <input id="carrier-max-karenz-days" name="default_max_karenz_days_per_year" type="number" min="0" max="30" required value="3">
                 </div>
@@ -109,11 +109,11 @@
                     <div class="form-field">
                         <label for="carrier-schedule-publish-email-scope" class="label-with-tip">
                             <span>Standard-Versandumfang fuer Dienstplan-E-Mails</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'carrier-schedule-publish-email-scope-tip',
                                 label: 'Versandumfang bei Dienstplan Freigeben & Benachrichtigen',
-                                text: 'Legt fest, welchen Ausschnitt des Wochenplans aktive Mitarbeitende mit E-Mail-Opt-In beim Veroeffentlichen per 1-zu-1-Einzel-E-Mail erhalten. Datenschutz-Standard ist "Nur eigener Dienstplan". Bei Bereichs- oder Einrichtungsuebersicht werden Kolleginnen ausschliesslich mit Kurznamen, ohne private Notizen, ohne Salden und bei allen Abwesenheiten neutral als "Abwesend" ausgegeben.'
-                            } only %}
+                                text: 'Legt fest, welchen Ausschnitt des Wochenplans aktive Mitarbeitende mit E-Mail-Opt-In beim Veroeffentlichen per 1-zu-1-Einzel-E-Mail erhalten. Datenschutz-Standard ist "Nur eigener Dienstplan". Bei Bereichs- oder Einrichtungsuebersicht werden Kolleginnen ausschliesslich mit Kurznamen, ohne private Notizen, ohne Salden und bei allen Abwesenheiten neutral als "Abwesend" ausgegeben.',
+                            }, false) }}
                         </label>
                         <select id="carrier-schedule-publish-email-scope" name="schedule_publish_email_scope">
                             {% for scope in schedulePublishEmailScopes %}

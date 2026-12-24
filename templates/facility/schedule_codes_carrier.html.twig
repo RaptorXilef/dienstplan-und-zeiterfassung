@@ -34,14 +34,14 @@
                     </p>
                 </div>
             </div>
-            {% include 'facility/_schedule_code_form.html.twig' with {
+            {{ include('facility/_schedule_code_form.html.twig', {
                 form_action: path('app_carrier_schedule_codes_create', {carrierId: carrier.idString}),
                 csrf_token_id: csrfTokenId,
                 form_prefix: 'carrier-code-create',
                 effects: effects,
                 counters: counters,
                 submit_label: 'Traeger-Code anlegen',
-            } only %}
+            }, false) }}
         </section>
     </div>
 
@@ -54,7 +54,7 @@
                 </p>
             </div>
             <span class="badge-inherited">
-                {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                 Vom Traeger vorgegeben
             </span>
         </div>
@@ -128,7 +128,7 @@
 
                                     <dialog id="edit-carrier-code-{{ def.id }}" class="app-dialog schedule-dialog" aria-labelledby="edit-carrier-code-title-{{ def.id }}">
                                         <h3 id="edit-carrier-code-title-{{ def.id }}">Traeger-Code "{{ def.code }}" bearbeiten</h3>
-                                        {% include 'facility/_schedule_code_form.html.twig' with {
+                                        {{ include('facility/_schedule_code_form.html.twig', {
                                             form_action: path('app_carrier_schedule_codes_update', {carrierId: carrier.idString, templateId: def.id}),
                                             csrf_token_id: csrfTokenId,
                                             form_prefix: 'carrier-code-edit-' ~ def.cssSlug,
@@ -137,7 +137,7 @@
                                             counters: counters,
                                             submit_label: 'Aenderungen speichern',
                                             show_cancel_dialog: true,
-                                        } only %}
+                                        }, false) }}
                                     </dialog>
 
                                     <dialog id="delete-carrier-code-{{ def.id }}" class="app-dialog" aria-labelledby="delete-carrier-code-title-{{ def.id }}">

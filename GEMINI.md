@@ -35,8 +35,9 @@
 - Waehrend der Entwicklung gezielt einzelne betroffene Testdateien ueber `composer test-single <pfad>` (inkl. `MigrationsSchemaSyncTest` bei Schema-Aenderungen und `SecurityHardeningTest`) pruefen.
 - Fuer bewusstes Auto-Formatting / Refactoring **vor** dem Abschluss-Check (niemals stillschweigend innerhalb von `check-all`):
   - `composer fix-all` (fuehrt `rector-fix`, `cs-fix` und `npm run fix:biome` aus; danach PHP-8.3-Kompatibilitaet pruefen!)
-- Zum Abschluss **einen einzelnen Sammelbefehl** ausfuehren, der **15/15 OK** liefern muss - **keine PHPStan-Baseline anlegen/erweitern** (`phpstan-baseline.neon` bleibt leer) und **keine Pruefungen aufweichen**:
-  1. `composer check-all` (fuehrt `scripts/check-all.php` aus: Biome, TypeScript `--pretty false`, Knip, Vite-Build, Composer validate, `.htaccess`-Check, `lint:yaml`, `lint:twig --show-deprecations`, `lint:container`, `doctrine:schema:validate --skip-sync`, PHPStan auf `src/` und `tests/` inkl. Extensions, Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run` und ParaTest `--processes=8` ohne Xdebug/Coverage; Voll-Log in `var/log/check-all.log`).
+- Twig-Templates nutzen **2 Leerzeichen Einrueckung** (`.editorconfig`, `.twig-cs-fixer.dist.php`) und werden ueber `composer lint-twig` sowie `composer twig-cs-check` (automatisch Teil von `check-all.php`) geprueft; `composer twig-cs-fix` bleibt bewusst ausserhalb von `composer fix-all`.
+- Zum Abschluss **einen einzelnen Sammelbefehl** ausfuehren, der **16/16 OK** liefern muss - **keine PHPStan-Baseline anlegen/erweitern** (`phpstan-baseline.neon` bleibt leer) und **keine Pruefungen aufweichen**:
+  1. `composer check-all` (fuehrt `scripts/check-all.php` aus: Biome, TypeScript `--pretty false`, Knip, Vite-Build, Composer validate, `.htaccess`-Check, `lint:yaml`, `lint:twig --show-deprecations`, `lint:container`, `doctrine:schema:validate --skip-sync`, Twig CS Fixer, PHPStan auf `src/` und `tests/` inkl. Extensions, Deptrac, PHP-CS-Fixer `--dry-run`, Rector `--dry-run` und ParaTest `--processes=8` ohne Xdebug/Coverage; Voll-Log in `var/log/check-all.log`).
 - Fuer schnelle Zwischenpruefungen ohne Vite-Build und ParaTest: `composer check-fast` (bzw. `composer check-backend`, `composer check-htaccess`, `npm run chk:frontend`).
 - Wenn alle Pruefungen fehlerfrei sind, zum Abschluss einzeln ausfuehren:
   - `composer db-migrate` (falls eine neue Migration erstellt wurde)
@@ -58,7 +59,7 @@
 - Lies niemals Dateien aus `.notizen/` oder `_Notizen`.
 - **3-Teile-Workflow fuer Meilensteine:**
   1. **Teil 1 (Read-Only-Briefing):** Recherche-Modell schreibt eine kompakte Briefing-Datei nach `.cache/antigravity/<phase>-briefing.md`.
-  2. **Teil 2 (Implementierung):** Liest nur `GEMINI.md` und die explizit genannte Briefing-Datei (ignoriert aeltere Dateien in `.cache/antigravity/`) und erledigt ausschliesslich Code, Migration, Tests, `composer check-all` (15/15 OK), `composer db-migrate` und `composer cache-clear`.
+  2. **Teil 2 (Implementierung):** Liest nur `GEMINI.md` und die explizit genannte Briefing-Datei (ignoriert aeltere Dateien in `.cache/antigravity/`) und erledigt ausschliesslich Code, Migration, Tests, `composer check-all` (16/16 OK), `composer db-migrate` und `composer cache-clear`.
   3. **Teil 3 (Doku-Sync):** Aktualisiert alle betroffenen Handbuecher in `docs/` (`benutzerhandbuch/`, `entwickler/`, `url-uebersicht.md`) und haengt die abgeschlossene Phase in `docs/todo/phasen/` an (anhand von `git status` / `git diff`).
 - **Regeln fuer `docs/todo/`:**
   - `docs/todo/archiv/` enthaelt abgeschlossene historische Phasen und darf niemals veraendert oder geloescht werden.

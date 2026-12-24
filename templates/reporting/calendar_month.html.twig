@@ -43,7 +43,7 @@
                         href="{{ path('app_calendar_year', {
                             facilityId: calendar.facilityId,
                             year: calendar.year,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}"
                     >Jahr</a>
                     <span class="cal-view-switcher-item cal-view-switcher-active" aria-current="page">Monat</span>
@@ -52,7 +52,7 @@
                         href="{{ path('app_schedule_week', {
                             facilityId: calendar.facilityId,
                             year: calendar.jumpWeekIsoYear,
-                            week: calendar.jumpWeekNumber
+                            week: calendar.jumpWeekNumber,
                         }) }}"
                     >Woche</a>
                 </nav>
@@ -65,7 +65,7 @@
                             facilityId: calendar.facilityId,
                             year: calendar.previousYear,
                             month: calendar.previousMonth,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}"
                     >&larr; Zurueck</a>
                     <a
@@ -75,7 +75,7 @@
                             year: calendar.todayYear,
                             month: calendar.todayMonth,
                             staffId: calendar.staffId,
-                            focus: calendar.todayIso
+                            focus: calendar.todayIso,
                         }) }}#day-{{ calendar.todayIso }}"
                     >Heute</a>
                     <a
@@ -85,7 +85,7 @@
                             facilityId: calendar.facilityId,
                             year: calendar.nextYear,
                             month: calendar.nextMonth,
-                            staffId: calendar.staffId
+                            staffId: calendar.staffId,
                         }) }}"
                     >Weiter &rarr;</a>
                 </div>
@@ -104,7 +104,7 @@
                                         facilityId: calendar.facilityId,
                                         year: calendar.year,
                                         month: calendar.month,
-                                        staffId: member.id
+                                        staffId: member.id,
                                     }) }}"
                                     {% if member.id == calendar.staffId %}selected{% endif %}
                                 >{{ member.displayName }}</option>
@@ -122,7 +122,7 @@
                                     facilityId: calendar.facilityId,
                                     year: y,
                                     month: calendar.month,
-                                    staffId: calendar.staffId
+                                    staffId: calendar.staffId,
                                 }) }}"
                                 {% if y == calendar.year %}selected{% endif %}
                             >{{ y }}</option>
@@ -139,7 +139,7 @@
                             facilityId: calendar.facilityId,
                             staffId: calendar.staffId,
                             year: calendar.year,
-                            month: calendar.month
+                            month: calendar.month,
                         }) }}"
                     >Zeiterfassung / PDF</a>
                 {% endif %}
@@ -148,7 +148,7 @@
                         class="btn btn-secondary btn-sm"
                         href="{{ path('app_absence_requests_hub', {
                             facilityId: calendar.facilityId,
-                            tab: calendar.isOwnCalendar ? 'requests' : 'approvals'
+                            tab: calendar.isOwnCalendar ? 'requests' : 'approvals',
                         }) }}"
                     >Urlaub / Antraege</a>
                 {% endif %}
@@ -249,7 +249,7 @@
                                 href="{{ path('app_schedule_week', {
                                     facilityId: calendar.facilityId,
                                     year: weekRow.isoYear,
-                                    week: weekRow.isoWeek
+                                    week: weekRow.isoWeek,
                                 }) }}"
                                 title="Wochenplan KW {{ weekRow.isoWeek }}/{{ weekRow.isoYear }} oeffnen"
                             >
@@ -355,11 +355,11 @@
                     <div class="cal-dialog-body">
                         {% if day.timeline is not null %}
                             <div class="cal-dialog-timeline">
-                                {% include 'time_tracking/_day_timeline.html.twig' with {
+                                {{ include('time_tracking/_day_timeline.html.twig', {
                                     timeline: day.timeline,
                                     compact: true,
-                                    showRemoteLegend: day.hasRemoteWork
-                                } only %}
+                                    showRemoteLegend: day.hasRemoteWork,
+                                }, false) }}
                             </div>
                         {% endif %}
 
@@ -475,7 +475,7 @@
                                 href="{{ path('app_schedule_week', {
                                     facilityId: calendar.facilityId,
                                     year: day.isoYear,
-                                    week: day.isoWeek
+                                    week: day.isoWeek,
                                 }) }}"
                             >Woche oeffnen (KW {{ day.isoWeek }})</a>
                             {% if calendar.canAccessAbsenceRequests and calendar.isOwnCalendar %}
@@ -483,7 +483,7 @@
                                     class="btn btn-secondary btn-sm"
                                     href="{{ path('app_absence_requests_hub', {
                                         facilityId: calendar.facilityId,
-                                        tab: 'requests'
+                                        tab: 'requests',
                                     }) }}"
                                 >Antrag stellen</a>
                             {% endif %}
@@ -491,7 +491,7 @@
                                 <a
                                     class="btn btn-secondary btn-sm"
                                     href="{{ path('app_time_tracking_dashboard', {
-                                        facilityId: calendar.facilityId
+                                        facilityId: calendar.facilityId,
                                     }) }}"
                                 >Zur Stempeluhr</a>
                             {% endif %}

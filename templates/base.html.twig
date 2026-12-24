@@ -29,14 +29,14 @@
         {% if app.user %}
           {% set shellNav = app_shell_navigation() %}
           {% set unreadNotifications = unread_notification_count() %}
-          {% include '_partials/_app_sidebar.html.twig' with {
+          {{ include('_partials/_app_sidebar.html.twig', {
               shellNav: shellNav,
               unreadNotifications: unreadNotifications,
-            } only %}
-          {% include '_partials/_app_topbar.html.twig' with {
+            }, false) }}
+          {{ include('_partials/_app_topbar.html.twig', {
               shellNav: shellNav,
               unreadNotifications: unreadNotifications,
-            } %}
+            }) }}
         {% endif %}
       {% endblock %}
       {% block header %}{% endblock %}
@@ -61,10 +61,10 @@
       {% endblock %}
     </div>
     {% if app.user %}
-      {% include 'components/_avatar_crop_dialog.html.twig' %}
+      {{ include('components/_avatar_crop_dialog.html.twig') }}
       {% set idleContext = idle_timeout_context() %}
       {% if idleContext is not null %}
-        {% include 'components/_idle_timeout_dialog.html.twig' with { idleContext: idleContext } only %}
+        {{ include('components/_idle_timeout_dialog.html.twig', {idleContext: idleContext}, false) }}
       {% endif %}
     {% endif %}
     {% block javascripts %}

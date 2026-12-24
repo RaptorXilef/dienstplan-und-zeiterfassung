@@ -5,10 +5,10 @@
 {% else %}
     {% for timesheet in bulk.timesheets %}
         <div class="{{ not loop.last ? 'pdf-page-break' : '' }}">
-            {% include 'reporting/pdf/_timesheet_sheet.html.twig' with {
+            {{ include('reporting/pdf/_timesheet_sheet.html.twig', {
                 timesheet: timesheet,
-                generatedAt: generatedAt
-            } only %}
+                generatedAt: generatedAt,
+            }, false) }}
         </div>
     {% endfor %}
 {% endif %}

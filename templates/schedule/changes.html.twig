@@ -18,7 +18,7 @@
     </section>
 
     {# ----------------------------------------------------------------- #}
-    {# 0. Arbeitszeitkorrektur (Stempeluhr) - auch ohne geladenen Plan   #}
+    {# 0. Arbeitszeitkorrektur (Stempeluhr) - auch ohne geladenen Plan #}
     {# ----------------------------------------------------------------- #}
     {% if timeCorrectionOverview.timeTrackingEnabled and timeCorrectionOverview.canDecideAny and timeCorrectionOverview.pendingForManagement is not empty %}
         <section class="card" id="management-time-corrections" aria-labelledby="tc-mgmt-title">
@@ -267,7 +267,7 @@
         </section>
     {% else %}
         {# ----------------------------------------------------------------- #}
-        {# 1. Offene Diensttausch-Anfragen an mich (Partner-Zustimmung)      #}
+        {# 1. Offene Diensttausch-Anfragen an mich (Partner-Zustimmung) #}
         {# ----------------------------------------------------------------- #}
         {% if hub.incomingForPartner is not empty %}
             <section class="card">
@@ -338,7 +338,7 @@
         {% endif %}
 
         {# ----------------------------------------------------------------- #}
-        {# 2. Offene Vorschlaege fuer Dienstplaner / Leitung                 #}
+        {# 2. Offene Vorschlaege fuer Dienstplaner / Leitung #}
         {# ----------------------------------------------------------------- #}
         {% if hub.isPlannerOrManager %}
             <section class="card">
@@ -415,7 +415,7 @@
         {% endif %}
 
         {# ----------------------------------------------------------------- #}
-        {# 3. Neue Vorschlaege einreichen                                    #}
+        {# 3. Neue Vorschlaege einreichen #}
         {# ----------------------------------------------------------------- #}
         {% if hub.hasLinkedStaff or hub.isPlannerOrManager %}
             <section class="change-forms-grid">
@@ -580,7 +580,7 @@
         {% endif %}
 
         {# ----------------------------------------------------------------- #}
-        {# 4. Eigene Vorschlaege & Verlauf                                   #}
+        {# 4. Eigene Vorschlaege & Verlauf #}
         {# ----------------------------------------------------------------- #}
         {% if hub.ownProposals is not empty %}
             <section class="card">

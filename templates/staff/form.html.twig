@@ -31,11 +31,11 @@
                     <div class="form-field">
                         <label for="staff-short-name" class="label-with-tip">
                             <span>Oeffentlicher Anzeigename / Plan-Kuerzel (optional)</span>
-                            {% include '_partials/_info_tip.html.twig' with {
+                            {{ include('_partials/_info_tip.html.twig', {
                                 id: 'staff-short-name-tip',
                                 label: 'Oeffentlicher Anzeigename / Plan-Kuerzel',
-                                text: 'Wird anderen Mitarbeitenden im Gesamtplan statt des vollen Namens angezeigt (z. B. "A.M." oder "Anna"). Bleibt das Feld leer, wird der normale Name angezeigt.'
-                            } only %}
+                                text: 'Wird anderen Mitarbeitenden im Gesamtplan statt des vollen Namens angezeigt (z. B. "A.M." oder "Anna"). Bleibt das Feld leer, wird der normale Name angezeigt.',
+                            }, false) }}
                         </label>
                         <input id="staff-short-name" name="short_name" type="text" maxlength="32" placeholder="z. B. A. Meyer oder AM" value="{{ formValues.short_name }}">
                     </div>
@@ -60,11 +60,11 @@
                 <div class="form-stack">
                     <div class="label-with-tip">
                         <strong>Qualifikationen &amp; Fachrichtungen (Mehrfachauswahl moeglich)</strong>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'staff-multi-qualifications',
                             label: 'Qualifikationen und Fachrichtungen',
-                            text: 'Sie koennen einem Mitarbeiter mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zuordnen (z. B. Facherzieher Integration, Facherzieher Sprache und Betriebsrat). Eigene Optionen koennen unter Einstellungen -> Eigene Qualifikationen & Kita-Zusatzfunktionen ergaenzt werden.'
-                        } only %}
+                            text: 'Sie koennen einem Mitarbeiter mehrere Qualifikationen und verschiedene Fachrichtungen gleichzeitig zuordnen (z. B. Facherzieher Integration, Facherzieher Sprache und Betriebsrat). Eigene Optionen koennen unter Einstellungen -> Eigene Qualifikationen & Kita-Zusatzfunktionen ergaenzt werden.',
+                        }, false) }}
                     </div>
 
                     <div class="form-stack" data-qualification-list>
@@ -669,11 +669,11 @@
             <fieldset class="automation-fieldset">
                 <legend class="label-with-tip">
                     <span>Kita-Zusatzfunktionen (optional)</span>
-                    {% include '_partials/_info_tip.html.twig' with {
+                    {{ include('_partials/_info_tip.html.twig', {
                         id: 'staff-kita-roles',
                         label: 'Kita-Zusatzfunktionen',
-                        text: 'Ordnen Sie Standard-Funktionen (z. B. Ersthelfer, Brandschutzhelfer) sowie eigene Einrichtungs-Funktionen (z. B. Hygienebeauftragter) inklusive optionalem Ablaufdatum zu. Bald ablaufende Nachweise erscheinen automatisch auf dem Leitungs-Dashboard.'
-                    } only %}
+                        text: 'Ordnen Sie Standard-Funktionen (z. B. Ersthelfer, Brandschutzhelfer) sowie eigene Einrichtungs-Funktionen (z. B. Hygienebeauftragter) inklusive optionalem Ablaufdatum zu. Bald ablaufende Nachweise erscheinen automatisch auf dem Leitungs-Dashboard.',
+                    }, false) }}
                 </legend>
                 <div class="form-stack" data-kita-role-list>
                     {% for idx, roleRow in formValues.kita_roles %}

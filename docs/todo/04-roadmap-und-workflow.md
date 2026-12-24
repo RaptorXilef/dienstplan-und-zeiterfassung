@@ -22,7 +22,7 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 1. **Kontext klein halten:** Pro Meilenstein immer frische Chats nutzen und ausschliesslich `GEMINI.md`, die aktuelle Briefing-Datei unter `.cache/antigravity/` sowie ggf. `docs/todo/phasen/phase-17.md` einbinden.
 2. **3-Teile-Workflow pro Meilenstein:**
    - **Teil 1 (`Helium High`):** Read-Only-Recherche -> `.cache/antigravity/<phase>-briefing.md`
-   - **Teil 2 (`Neon High`):** Ausschliesslich Code, Migration, Tests, `composer check-all` (**15/15 OK**), `composer db-migrate` und `composer cache-clear` (keine Doku-Updates!)
+   - **Teil 2 (`Neon High`):** Ausschliesslich Code, Migration, Tests, `composer check-all` (**16/16 OK**), `composer db-migrate` und `composer cache-clear` (keine Doku-Updates!)
    - **Teil 3 (`Helium High`):** Vollstaendige Synchronisierung aller betroffenen Handbuecher (`docs/benutzerhandbuch/`, `docs/entwickler/`, `docs/url-uebersicht.md`) sowie Anhaengen der erledigten Phase in `docs/todo/phasen/phase-17.md` anhand von `git status` / `git diff`.
 3. **Qualitaetsgate:** Details und Befehle stehen zentral in `GEMINI.md`. Keine PHPStan-Baseline, keine Befehlsverkettung (`&&`/`;`/`|`).
 4. **Commit-Format:** Conventional Commits (`feat(scope): ...`, `fix(...)`, `docs(...)`) mit `[EN]` und `[DE]` Erklaerung, ausschliesslich ASCII-`-` und gerade Anfuehrungszeichen.

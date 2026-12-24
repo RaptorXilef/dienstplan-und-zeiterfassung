@@ -18,11 +18,11 @@
             <div class="card-header">
                 <h2 class="label-with-tip">
                     <span>Aktiver Versandstatus (3-Stufen-Hierarchie)</span>
-                    {% include '_partials/_info_tip.html.twig' with {
+                    {{ include('_partials/_info_tip.html.twig', {
                         id: 'mail-hierarchy-overview',
                         label: '3-Stufen-Hierarchie fuer E-Mail-Ausgang',
-                        text: 'Aufloesungsreihenfolge: 1. Aktiver Einrichtungs-Ausgang (ueberschreibt Traeger), 2. Aktiver Traeger-Ausgang (Standard fuer alle Einrichtungen des Traegers), 3. Globaler System-Fallback (nur wenn vom Superadmin aktiviert und freigegeben). Ist keine Stufe aktiv, bleibt der E-Mail-Versand sauber deaktiviert.'
-                    } only %}
+                        text: 'Aufloesungsreihenfolge: 1. Aktiver Einrichtungs-Ausgang (ueberschreibt Traeger), 2. Aktiver Traeger-Ausgang (Standard fuer alle Einrichtungen des Traegers), 3. Globaler System-Fallback (nur wenn vom Superadmin aktiviert und freigegeben). Ist keine Stufe aktiv, bleibt der E-Mail-Versand sauber deaktiviert.',
+                    }, false) }}
                 </h2>
                 <div class="badge-group" data-mail-status-badges>
                     {% if effectiveStatus.enabled %}
@@ -32,7 +32,7 @@
                         {% elseif effectiveStatus.effectiveScope.value == 'carrier' %}
                             {% if scopeType.value == 'facility' and carrier is not null %}
                                 <span class="badge-inherited">
-                                    {% include '_partials/_nav_icon.html.twig' with {icon: 'lock'} only %}
+                                    {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
                                     Vom Traeger vorgegeben
                                 </span>
                                 <span class="badge badge-info">Erbt von Traeger {{ carrier.name }}</span>
@@ -110,11 +110,11 @@
                 <div class="card-header">
                     <h2 class="label-with-tip">
                         <span>Master-Schalter: Globaler Fallback</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'mail-global-fallback-master',
                             label: 'Master-Schalter Globaler Fallback',
-                            text: 'Wenn ausgeschaltet, duerfen Traeger und Einrichtungen niemals ueber den globalen System-Ausgang versenden - selbst wenn unten Zugangsdaten gespeichert sind. Ideal, wenn jeder Traeger zwingend seinen eigenen Mailserver verwenden muss.'
-                        } only %}
+                            text: 'Wenn ausgeschaltet, duerfen Traeger und Einrichtungen niemals ueber den globalen System-Ausgang versenden - selbst wenn unten Zugangsdaten gespeichert sind. Ideal, wenn jeder Traeger zwingend seinen eigenen Mailserver verwenden muss.',
+                        }, false) }}
                     </h2>
                     <span class="badge {{ effectiveStatus.globalFallbackAllowed ? 'badge-success-soft' : 'badge-danger-soft' }}">
                         {{ effectiveStatus.globalFallbackAllowed ? 'Fallback erlaubt' : 'Fallback gesperrt' }}
@@ -171,11 +171,11 @@
                         <div class="setting-row-meta">
                             <div class="setting-row-title label-with-tip">
                                 <span>Ausgang aktivieren</span>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'mail-is-active-tip',
                                     label: 'Ausgang aktivieren',
-                                    text: 'Sie koennen Zugangsdaten zuerst inaktiv speichern, ueber "Test-Mail senden" pruefen und erst danach produktiv aktivieren.'
-                                } only %}
+                                    text: 'Sie koennen Zugangsdaten zuerst inaktiv speichern, ueber "Test-Mail senden" pruefen und erst danach produktiv aktivieren.',
+                                }, false) }}
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong>
@@ -215,11 +215,11 @@
                             <div class="setting-row-title">
                                 <label for="mail-driver" class="label-with-tip">
                                     <span>Versand-Treiber (Provider)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
+                                    {{ include('_partials/_info_tip.html.twig', {
                                         id: 'mail-driver-tip',
                                         label: 'Versand-Treiber',
-                                        text: 'Waehlen Sie die Versand-Schnittstelle Ihres Mailproviders: SMTP (klassisch), SMTP + OAuth2 (XOAUTH2), Microsoft Graph API (Microsoft 365 ohne SMTP AUTH), Brevo API, Resend API oder lokales Sendmail. IMAP/POP3 sind reine Abruf-Protokolle und werden fuer den Versand nicht benoetigt.'
-                                    } only %}
+                                        text: 'Waehlen Sie die Versand-Schnittstelle Ihres Mailproviders: SMTP (klassisch), SMTP + OAuth2 (XOAUTH2), Microsoft Graph API (Microsoft 365 ohne SMTP AUTH), Brevo API, Resend API oder lokales Sendmail. IMAP/POP3 sind reine Abruf-Protokolle und werden fuer den Versand nicht benoetigt.',
+                                    }, false) }}
                                 </label>
                             </div>
                             <p class="setting-effect" data-mail-driver-description>
@@ -321,11 +321,11 @@
                             <div class="form-field">
                                 <label for="mail-smtp-encryption" class="label-with-tip">
                                     <span>Verschluesselung</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
+                                    {{ include('_partials/_info_tip.html.twig', {
                                         id: 'mail-smtp-encryption-tip',
                                         label: 'SMTP-Verschluesselung',
-                                        text: 'STARTTLS (Port 587) ist der empfohlene Standard. SMTPS/SSL (Port 465) baut direkt TLS auf. "Keine" sollte nur fuer lokale Relay-Server im geschuetzten Netz genutzt werden.'
-                                    } only %}
+                                        text: 'STARTTLS (Port 587) ist der empfohlene Standard. SMTPS/SSL (Port 465) baut direkt TLS auf. "Keine" sollte nur fuer lokale Relay-Server im geschuetzten Netz genutzt werden.',
+                                    }, false) }}
                                 </label>
                                 <select id="mail-smtp-encryption" name="smtp_encryption">
                                     <option value="tls" {% if transportSettings.smtpEncryption == 'tls' %}selected{% endif %}>STARTTLS (tls - Port 587)</option>
@@ -387,11 +387,11 @@
                 >
                     <legend class="label-with-tip">
                         <span>OAuth2 / Entra ID Zugangsdaten</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'mail-oauth2-tip',
                             label: 'OAuth2 und Microsoft Graph',
-                            text: 'Fuer Microsoft Graph genuegen Azure Tenant-ID, App Client-ID, Client-Secret und die Graph-Berechtigung Mail.Send (Application). Fuer SMTP XOAUTH2 (Microsoft 365 / Google Workspace) geben Sie die HTTPS-Token-URL, Client-ID, Client-Secret sowie Refresh-Token (oder Scope) an. Private IP-Adressen und http:// werden aus Sicherheitsgruenden blockiert.'
-                        } only %}
+                            text: 'Fuer Microsoft Graph genuegen Azure Tenant-ID, App Client-ID, Client-Secret und die Graph-Berechtigung Mail.Send (Application). Fuer SMTP XOAUTH2 (Microsoft 365 / Google Workspace) geben Sie die HTTPS-Token-URL, Client-ID, Client-Secret sowie Refresh-Token (oder Scope) an. Private IP-Adressen und http:// werden aus Sicherheitsgruenden blockiert.',
+                        }, false) }}
                     </legend>
                     <div class="form-stack">
                         <div
@@ -413,11 +413,11 @@
                             <div class="form-field">
                                 <label for="mail-graph-sender-user" class="label-with-tip">
                                     <span>Graph-Absenderpostfach (optional)</span>
-                                    {% include '_partials/_info_tip.html.twig' with {
+                                    {{ include('_partials/_info_tip.html.twig', {
                                         id: 'mail-graph-sender-tip',
                                         label: 'Graph-Absenderpostfach',
-                                        text: 'Exchange-Online-Postfach (UPN / E-Mail), ueber das Microsoft Graph sendMail aufruft. Wenn leer, wird die obige Absender-E-Mail (From) verwendet.'
-                                    } only %}
+                                        text: 'Exchange-Online-Postfach (UPN / E-Mail), ueber das Microsoft Graph sendMail aufruft. Wenn leer, wird die obige Absender-E-Mail (From) verwendet.',
+                                    }, false) }}
                                 </label>
                                 <input
                                     id="mail-graph-sender-user"
@@ -433,11 +433,11 @@
                         <div class="form-field">
                             <label for="mail-oauth-token-url" class="label-with-tip">
                                 <span>OAuth2 Token-URL (HTTPS)</span>
-                                {% include '_partials/_info_tip.html.twig' with {
+                                {{ include('_partials/_info_tip.html.twig', {
                                     id: 'mail-oauth-token-url-tip',
                                     label: 'OAuth2 Token-URL',
-                                    text: 'Pflichtfeld fuer SMTP + OAuth2 (z. B. https://oauth2.googleapis.com/token oder https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token). Bei Microsoft Graph optional (wird sonst automatisch aus der Tenant-ID gebildet).'
-                                } only %}
+                                    text: 'Pflichtfeld fuer SMTP + OAuth2 (z. B. https://oauth2.googleapis.com/token oder https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token). Bei Microsoft Graph optional (wird sonst automatisch aus der Tenant-ID gebildet).',
+                                }, false) }}
                             </label>
                             <input
                                 id="mail-oauth-token-url"
@@ -565,11 +565,11 @@
                 <fieldset class="automation-fieldset">
                     <legend class="label-with-tip">
                         <span>Erlaubte E-Mail-Ausloeser (Trigger)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'mail-triggers-overview',
                             label: 'E-Mail-Ausloeser',
-                            text: 'Steuert feingranular, welche Ereignisse ueber diesen E-Mail-Ausgang versendet werden duerfen. Fiktive Login-Adressen ohne echtes Postfach (z. B. 1234@traeger.de) werden automatisch sicher uebersprungen.'
-                        } only %}
+                            text: 'Steuert feingranular, welche Ereignisse ueber diesen E-Mail-Ausgang versendet werden duerfen. Fiktive Login-Adressen ohne echtes Postfach (z. B. 1234@traeger.de) werden automatisch sicher uebersprungen.',
+                        }, false) }}
                     </legend>
                     <div class="settings-list">
                         {% for trigger in triggers %}
@@ -609,11 +609,11 @@
                 <div>
                     <h2 class="label-with-tip">
                         <span>Verbindung testen (Test-Mail senden)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'mail-test-send-tip',
                             label: 'Test-Mail senden',
-                            text: 'Sendet eine echte Test-E-Mail direkt ueber die aktuell gespeicherte Konfiguration dieser Ebene (auch bevor der Ausgang produktiv aktiviert wird). Fehlermeldungen werden automatisch von Passwoertern und Tokens bereinigt.'
-                        } only %}
+                            text: 'Sendet eine echte Test-E-Mail direkt ueber die aktuell gespeicherte Konfiguration dieser Ebene (auch bevor der Ausgang produktiv aktiviert wird). Fehlermeldungen werden automatisch von Passwoertern und Tokens bereinigt.',
+                        }, false) }}
                     </h2>
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Prueft den aktuell gespeicherten Versandweg mit einer Test-E-Mail, noch bevor der Ausgang produktiv geschaltet wird.

@@ -118,6 +118,8 @@ jobs:
             **/CONTRIBUTING.md
             **/.env.prod.local.example
             **/.serena/**
+            **/.twig-cs-fixer.dist.php
+            **/.twig-cs-fixer.cache
 
       - name: Run remote database migrations
         env:

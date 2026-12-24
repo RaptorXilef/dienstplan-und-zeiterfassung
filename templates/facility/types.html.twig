@@ -30,11 +30,11 @@
                 <div class="form-field">
                     <label for="facility-type-code" class="label-with-tip">
                         <span>Technischer Code / Slug (optional)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'facility-type-code',
                             label: 'Technischer Code / Slug',
-                            text: 'Eindeutiger Kleinbuchstaben-Schluessel (z. B. foerderzentrum). Wenn das Feld leer bleibt, wird der Code automatisch aus dem Namen erzeugt.'
-                        } only %}
+                            text: 'Eindeutiger Kleinbuchstaben-Schluessel (z. B. foerderzentrum). Wenn das Feld leer bleibt, wird der Code automatisch aus dem Namen erzeugt.',
+                        }, false) }}
                     </label>
                     <input id="facility-type-code" name="code" type="text" maxlength="64" pattern="[a-z0-9][a-z0-9_-]*" placeholder="Wird automatisch aus Name erzeugt">
                 </div>

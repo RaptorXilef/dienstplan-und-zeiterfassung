@@ -399,11 +399,11 @@
                     {% if record.dayTimeline is not null %}
                         <dialog id="overview-timeline-{{ record.id }}" class="app-dialog tt-history-dialog" aria-labelledby="overview-timeline-title-{{ record.id }}">
                             <h3 id="overview-timeline-title-{{ record.id }}">Tagesverlauf: {{ record.staffDisplayName }} ({{ record.workDateLabel }})</h3>
-                            {% include 'time_tracking/_day_timeline.html.twig' with {
+                            {{ include('time_tracking/_day_timeline.html.twig', {
                                 timeline: record.dayTimeline,
                                 compact: true,
                                 showRemoteLegend: record.hasRemoteWork,
-                            } only %}
+                            }, false) }}
                             <div class="form-actions">
                                 <button type="button" class="btn btn-secondary touch-action" data-dialog-close>Schliessen</button>
                             </div>

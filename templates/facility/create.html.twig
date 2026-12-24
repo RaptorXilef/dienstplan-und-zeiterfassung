@@ -61,11 +61,11 @@
                 <div class="form-field">
                     <label for="facility-break-mode" class="label-with-tip">
                         <span>Pausenberechnung</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'create-break-mode',
                             label: 'Pausenberechnung',
-                            text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (bzw. 4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle gesetzliche Pause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Sobald eine ArbZG-/JArbSchG-Schwelle ueberschritten wird, wird sofort die volle gesetzliche Mindestpause abgezogen.'
-                        } only %}
+                            text: 'Variante 1 (Minutengenau): Ab 6:00 Std. (bzw. 4:30 Std. bei Jugendlichen) wird die Arbeitszeit zunaechst nur um den uebersteigenden Anteil gekuerzt, bis die volle gesetzliche Pause (30/45/60 Min.) erreicht ist. Variante 2 (Gesamtabzug/Stufenmodell): Sobald eine ArbZG-/JArbSchG-Schwelle ueberschritten wird, wird sofort die volle gesetzliche Mindestpause abgezogen.',
+                        }, false) }}
                     </label>
                     <select id="facility-break-mode" name="break_calculation_mode">
                         {% for breakMode in breakModes %}
@@ -77,11 +77,11 @@
                 <div class="form-field">
                     <label for="facility-detail-level" class="label-with-tip">
                         <span>Standard-Detailgrad (1 bis 6)</span>
-                        {% include '_partials/_info_tip.html.twig' with {
+                        {{ include('_partials/_info_tip.html.twig', {
                             id: 'create-detail-level',
                             label: 'Standard-Detailgrad (1 bis 6)',
-                            text: 'Legt die Standard-Spaltenansicht im Wochenplan fest: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Sensible Stufen werden serverseitig automatisch durch die Benutzerrolle begrenzt.'
-                        } only %}
+                            text: 'Legt die Standard-Spaltenansicht im Wochenplan fest: 1 = Kompakt (nur Einsatzzeiten/Notiz), 2 = mit Wochenstunden/Restzeit, 3 = mit Soll/Ist/Saldo, 4 = zusaetzlich Pause & Korrekturen, 5 = inkl. Urlaub/AZV/RT-Salden, 6 = Vollansicht inkl. Krankheitszaehler. Sensible Stufen werden serverseitig automatisch durch die Benutzerrolle begrenzt.',
+                        }, false) }}
                     </label>
                     <input id="facility-detail-level" name="default_view_detail_level" type="number" min="1" max="6" required value="{{ formValues.default_view_detail_level }}">
                 </div>

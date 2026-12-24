@@ -302,7 +302,7 @@
                     {% endif %}
                 {% endif %}
 
-                {% include 'time_tracking/_live_day_summary.html.twig' with {
+                {{ include('time_tracking/_live_day_summary.html.twig', {
                     summary: dashboard.liveDaySummary,
                     status: dashboard.todayStatus,
                     todayRecord: dashboard.todayRecord,
@@ -310,17 +310,17 @@
                     breakCalculationSetting: dashboard.breakCalculationSetting,
                     breakGracePeriodMinutes: dashboard.breakGracePeriodMinutes,
                     canAdjustSameDayBilling: dashboard.canAdjustSameDayBilling,
-                } only %}
+                }, false) }}
 
-                {% include 'time_tracking/_day_timeline.html.twig' with {
+                {{ include('time_tracking/_day_timeline.html.twig', {
                     timeline: dashboard.dayTimeline,
                     compact: false,
                     showRemoteLegend: dashboard.remoteWorkAllowed,
-                } only %}
+                }, false) }}
 
-                {% include 'time_tracking/_upcoming_schedule_strip.html.twig' with {
+                {{ include('time_tracking/_upcoming_schedule_strip.html.twig', {
                     upcomingSchedule: dashboard.upcomingScheduleSummary,
-                } only %}
+                }, false) }}
 
                 {% if dashboard.todayRecord is not null %}
                     {% set today = dashboard.todayRecord %}
@@ -740,11 +740,11 @@
             </form>
         </dialog>
 
-        {% include 'time_tracking/_same_day_adjustment_dialog.html.twig' with {
+        {{ include('time_tracking/_same_day_adjustment_dialog.html.twig', {
             dashboard: dashboard,
             punchCsrfTokenId: punchCsrfTokenId,
             formActionUrl: path('app_time_tracking_punch', {facilityId: dashboard.facilityId}),
-        } only %}
+        }, false) }}
 
         {% if dashboard.canClockOwn and not dashboard.remoteWorkAllowed and not dashboard.hasPendingRemoteWorkRequest and canSubmitTimeCorrection %}
             <dialog id="tt-remote-work-request-dialog" class="app-dialog" aria-labelledby="tt-remote-work-request-title">

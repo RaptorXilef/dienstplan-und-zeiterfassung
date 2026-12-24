@@ -16,7 +16,7 @@
             aria-label="Navigation schliessen"
             data-mobile-drawer-close
         >
-            {% include '_partials/_nav_icon.html.twig' with { icon: 'x' } only %}
+            {{ include('_partials/_nav_icon.html.twig', {icon: 'x'}, false) }}
         </button>
     </div>
 
@@ -49,10 +49,10 @@
                     data-has-active="{{ group.hasActiveItem ? 'true' : 'false' }}"
                 >
                     <span class="app-nav-group-heading">
-                        {% include '_partials/_nav_icon.html.twig' with { icon: group.icon } only %}
+                        {{ include('_partials/_nav_icon.html.twig', {icon: group.icon}, false) }}
                         <span class="app-nav-group-label">{{ group.label }}</span>
                     </span>
-                    {% include '_partials/_nav_icon.html.twig' with { icon: 'chevron-down', class: 'app-nav-group-chevron' } only %}
+                    {{ include('_partials/_nav_icon.html.twig', {icon: 'chevron-down', class: 'app-nav-group-chevron'}, false) }}
                 </button>
                 <ul
                     id="{{ groupListId }}"
@@ -68,7 +68,7 @@
                                 data-nav-item="{{ item.key }}"
                                 {% if item.isActive %}aria-current="page"{% endif %}
                             >
-                                {% include '_partials/_nav_icon.html.twig' with { icon: item.icon } only %}
+                                {{ include('_partials/_nav_icon.html.twig', {icon: item.icon}, false) }}
                                 <span class="app-sidebar-link-label">{{ item.label }}</span>
                                 {% if item.badgeCount is not null and item.badgeCount > 0 %}
                                     <span class="app-sidebar-badge">{{ item.badgeCount }}</span>
@@ -88,7 +88,7 @@
             title="Benachrichtigungen"
             {% if shellNav.isNotificationsActive %}aria-current="page"{% endif %}
         >
-            {% include '_partials/_nav_icon.html.twig' with { icon: 'bell' } only %}
+            {{ include('_partials/_nav_icon.html.twig', {icon: 'bell'}, false) }}
             <span class="app-sidebar-link-label">Benachrichtigungen</span>
             {% if unreadNotifications > 0 %}
                 <span class="app-sidebar-badge">{{ unreadNotifications }}</span>
@@ -100,7 +100,7 @@
             title="Konto &amp; Sicherheit"
             {% if shellNav.isSecurityActive %}aria-current="page"{% endif %}
         >
-            {% include '_partials/_nav_icon.html.twig' with { icon: 'lock' } only %}
+            {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
             <span class="app-sidebar-link-label">Konto &amp; Sicherheit</span>
         </a>
     </div>

@@ -122,7 +122,7 @@
                             year: schedule.previousYear,
                             week: schedule.previousWeek,
                             area: schedule.selectedAreaId,
-                            detail: schedule.detailLevel
+                            detail: schedule.detailLevel,
                         }) }}"
                     >&larr; KW {{ schedule.previousWeek }}{% if schedule.previousYear != schedule.year %}/{{ schedule.previousYear }}{% endif %}</a>
 
@@ -140,7 +140,7 @@
                                         year: y,
                                         week: min(schedule.weekNumber, 52),
                                         area: schedule.selectedAreaId,
-                                        detail: schedule.detailLevel
+                                        detail: schedule.detailLevel,
                                     }) }}"
                                     {% if y == schedule.year %}selected{% endif %}
                                 >{{ y }}</option>
@@ -163,7 +163,7 @@
                                         year: schedule.year,
                                         week: w,
                                         area: schedule.selectedAreaId,
-                                        detail: schedule.detailLevel
+                                        detail: schedule.detailLevel,
                                     }) }}"
                                     {% if w == schedule.weekNumber %}selected{% endif %}
                                 >KW {{ w }}</option>
@@ -180,7 +180,7 @@
                             year: schedule.nextYear,
                             week: schedule.nextWeek,
                             area: schedule.selectedAreaId,
-                            detail: schedule.detailLevel
+                            detail: schedule.detailLevel,
                         }) }}"
                     >KW {{ schedule.nextWeek }}{% if schedule.nextYear != schedule.year %}/{{ schedule.nextYear }}{% endif %} &rarr;</a>
                 </div>
