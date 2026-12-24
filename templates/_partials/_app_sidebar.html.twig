@@ -1,108 +1,158 @@
 <aside
-    id="app-sidebar"
-    class="app-sidebar no-print"
-    aria-label="Seitennavigation"
-    data-app-sidebar
-    data-schedule-route="{{ shellNav.isScheduleRoute ? 'true' : 'false' }}"
+  id="app-sidebar"
+  class="app-sidebar no-print"
+  aria-label="Seitennavigation"
+  data-app-sidebar
+  data-schedule-route="{{ shellNav.isScheduleRoute ? 'true' : 'false' }}"
 >
-    <div class="app-sidebar-brand">
-        <a class="app-sidebar-brand-link" href="{{ path('app_home') }}" title="Dienstplan &amp; Zeiterfassung">
-            <span class="app-sidebar-brand-mark" aria-hidden="true">DZ</span>
-            <span class="app-sidebar-brand-text">Dienstplan</span>
-        </a>
+  <div class="app-sidebar-brand">
+    <a class="app-sidebar-brand-link" href="{{ path('app_home') }}" title="Dienstplan &amp; Zeiterfassung">
+      <span class="app-sidebar-brand-mark" aria-hidden="true">DZ</span>
+      <span class="app-sidebar-brand-text">Dienstplan</span>
+    </a>
+    <button
+      type="button"
+      class="app-icon-btn app-sidebar-mobile-close"
+      aria-label="Navigation schliessen"
+      data-mobile-drawer-close
+    >
+      {{ include('_partials/_nav_icon.html.twig', {icon: 'x'}, with_context: false) }}
+    </button>
+  </div>
+
+  <nav class="app-sidebar-nav" aria-label="Hauptnavigation">
+    {% set shownFacilityDivider = false %}
+    {% set hasGlobalOrCarrierGroups = false %}
+    {% for group in shellNav.groups %}
+      {% if group.section in ['global', 'carrier'] %}
+        {% set hasGlobalOrCarrierGroups = true %}
+      {% endif %}
+    {% endfor %}
+
+    {% for group in shellNav.groups %}
+      {% if group.section == 'facility' and hasGlobalOrCarrierGroups and not shownFacilityDivider and shellNav.activeFacilityName %}
+        {% set shownFacilityDivider = true %}
+        <div class="app-nav-context-divider">
+          <span class="app-nav-context-label">Aktive Einrichtung</span>
+          <span class="app-nav-context-name" title="{{ shellNav.activeFacilityName }}">{{ shellNav.activeFacilityName }}</span>
+        </div>
+      {% endif %}
+
+      {% set groupListId = 'app-nav-group-' ~ group.key %}
+      <section class="app-nav-group" data-nav-group="{{ group.key }}">
         <button
-            type="button"
-            class="app-icon-btn app-sidebar-mobile-close"
-            aria-label="Navigation schliessen"
-            data-mobile-drawer-close
+          type="button"
+          class="app-nav-group-toggle"
+          aria-expanded="{{ group.defaultExpanded ? 'true' : 'false' }}"
+          aria-controls="{{ groupListId }}"
+          data-nav-group-toggle="{{ group.key }}"
+          data-has-active="{{ group.hasActiveItem ? 'true' : 'false' }}"
         >
-            {{ include('_partials/_nav_icon.html.twig', {icon: 'x'}, false) }}
+          <span class="app-nav-group-heading">
+            {{ include('_partials/_nav_icon.html.twig', {icon: group.icon}, with_context: false) }}
+            <span class="app-nav-group-label">{{ group.label }}</span>
+          </span>
+          {{ include('_partials/_nav_icon.html.twig', {icon: 'chevron-down', class: 'app-nav-group-chevron'}, with_context: false) }}
         </button>
-    </div>
-
-    <nav class="app-sidebar-nav" aria-label="Hauptnavigation">
-        {% set shownFacilityDivider = false %}
-        {% set hasGlobalOrCarrierGroups = false %}
-        {% for group in shellNav.groups %}
-            {% if group.section in ['global', 'carrier'] %}
-                {% set hasGlobalOrCarrierGroups = true %}
-            {% endif %}
-        {% endfor %}
-
-        {% for group in shellNav.groups %}
-            {% if group.section == 'facility' and hasGlobalOrCarrierGroups and not shownFacilityDivider and shellNav.activeFacilityName %}
-                {% set shownFacilityDivider = true %}
-                <div class="app-nav-context-divider">
-                    <span class="app-nav-context-label">Aktive Einrichtung</span>
-                    <span class="app-nav-context-name" title="{{ shellNav.activeFacilityName }}">{{ shellNav.activeFacilityName }}</span>
-                </div>
-            {% endif %}
-
-            {% set groupListId = 'app-nav-group-' ~ group.key %}
-            <section class="app-nav-group" data-nav-group="{{ group.key }}">
-                <button
+        <ul
+          id="{{ groupListId }}"
+          class="app-nav-group-list"
+          {% if not group.defaultExpanded %}hidden{% endif %}
+        >
+          {% for item in group.items %}
+            <li class="app-nav-item{% if item.hasChildren %} has-children{% endif %}">
+              {% if item.hasChildren %}
+                {% set subListId = 'app-nav-sub-' ~ (item.subKey ?? item.key) %}
+                <div class="app-nav-item-row{% if item.hasActiveChild %} is-ancestor-active{% endif %}">
+                  <a
+                    class="app-sidebar-link"
+                    href="{{ item.href }}"
+                    title="{{ item.label }}"
+                    data-nav-item="{{ item.key }}"
+                    {% if item.isActive %}aria-current="page"{% endif %}
+                  >
+                    {{ include('_partials/_nav_icon.html.twig', {icon: item.icon}, with_context: false) }}
+                    <span class="app-sidebar-link-label">{{ item.label }}</span>
+                    {% if item.badgeCount is not null and item.badgeCount > 0 %}
+                      <span class="app-sidebar-badge">{{ item.badgeCount }}</span>
+                    {% endif %}
+                  </a>
+                  <button
                     type="button"
-                    class="app-nav-group-toggle"
-                    aria-expanded="{{ group.defaultExpanded ? 'true' : 'false' }}"
-                    aria-controls="{{ groupListId }}"
-                    data-nav-group-toggle="{{ group.key }}"
-                    data-has-active="{{ group.hasActiveItem ? 'true' : 'false' }}"
-                >
-                    <span class="app-nav-group-heading">
-                        {{ include('_partials/_nav_icon.html.twig', {icon: group.icon}, false) }}
-                        <span class="app-nav-group-label">{{ group.label }}</span>
-                    </span>
-                    {{ include('_partials/_nav_icon.html.twig', {icon: 'chevron-down', class: 'app-nav-group-chevron'}, false) }}
-                </button>
+                    class="app-nav-sub-toggle"
+                    aria-expanded="{{ item.hasActiveChild ? 'true' : 'false' }}"
+                    aria-controls="{{ subListId }}"
+                    aria-label="Untermenue {{ item.label }} ein-/ausklappen"
+                    data-nav-sub-toggle="{{ item.subKey ?? item.key }}"
+                    data-has-active-child="{{ item.hasActiveChild ? 'true' : 'false' }}"
+                  >
+                    {{ include('_partials/_nav_icon.html.twig', {icon: 'chevron-down', class: 'app-nav-sub-chevron'}, with_context: false) }}
+                  </button>
+                </div>
                 <ul
-                    id="{{ groupListId }}"
-                    class="app-nav-group-list"
-                    {% if not group.defaultExpanded %}hidden{% endif %}
+                  id="{{ subListId }}"
+                  class="app-nav-sublist"
+                  {% if not item.hasActiveChild %}hidden{% endif %}
                 >
-                    {% for item in group.items %}
-                        <li>
-                            <a
-                                class="app-sidebar-link"
-                                href="{{ item.href }}"
-                                title="{{ item.label }}"
-                                data-nav-item="{{ item.key }}"
-                                {% if item.isActive %}aria-current="page"{% endif %}
-                            >
-                                {{ include('_partials/_nav_icon.html.twig', {icon: item.icon}, false) }}
-                                <span class="app-sidebar-link-label">{{ item.label }}</span>
-                                {% if item.badgeCount is not null and item.badgeCount > 0 %}
-                                    <span class="app-sidebar-badge">{{ item.badgeCount }}</span>
-                                {% endif %}
-                            </a>
-                        </li>
-                    {% endfor %}
+                  {% for child in item.children %}
+                    <li>
+                      <a
+                        class="app-sidebar-link app-sidebar-sublink"
+                        href="{{ child.href }}"
+                        title="{{ child.label }}"
+                        data-nav-item="{{ child.key }}"
+                        {% if child.isActive %}aria-current="page"{% endif %}
+                      >
+                        {{ include('_partials/_nav_icon.html.twig', {icon: child.icon}, with_context: false) }}
+                        <span class="app-sidebar-link-label">{{ child.label }}</span>
+                      </a>
+                    </li>
+                  {% endfor %}
                 </ul>
-            </section>
-        {% endfor %}
-    </nav>
+              {% else %}
+                <a
+                  class="app-sidebar-link"
+                  href="{{ item.href }}"
+                  title="{{ item.label }}"
+                  data-nav-item="{{ item.key }}"
+                  {% if item.isActive %}aria-current="page"{% endif %}
+                >
+                  {{ include('_partials/_nav_icon.html.twig', {icon: item.icon}, with_context: false) }}
+                  <span class="app-sidebar-link-label">{{ item.label }}</span>
+                  {% if item.badgeCount is not null and item.badgeCount > 0 %}
+                    <span class="app-sidebar-badge">{{ item.badgeCount }}</span>
+                  {% endif %}
+                </a>
+              {% endif %}
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    {% endfor %}
+  </nav>
 
-    <div class="app-sidebar-footer">
-        <a
-            class="app-sidebar-footer-link"
-            href="{{ path('app_notifications_index') }}"
-            title="Benachrichtigungen"
-            {% if shellNav.isNotificationsActive %}aria-current="page"{% endif %}
-        >
-            {{ include('_partials/_nav_icon.html.twig', {icon: 'bell'}, false) }}
-            <span class="app-sidebar-link-label">Benachrichtigungen</span>
-            {% if unreadNotifications > 0 %}
-                <span class="app-sidebar-badge">{{ unreadNotifications }}</span>
-            {% endif %}
-        </a>
-        <a
-            class="app-sidebar-footer-link"
-            href="{{ path('identity_security_index') }}"
-            title="Konto &amp; Sicherheit"
-            {% if shellNav.isSecurityActive %}aria-current="page"{% endif %}
-        >
-            {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-            <span class="app-sidebar-link-label">Konto &amp; Sicherheit</span>
-        </a>
-    </div>
+  <div class="app-sidebar-footer">
+    <a
+      class="app-sidebar-footer-link"
+      href="{{ path('app_notifications_index') }}"
+      title="Benachrichtigungen"
+      {% if shellNav.isNotificationsActive %}aria-current="page"{% endif %}
+    >
+      {{ include('_partials/_nav_icon.html.twig', {icon: 'bell'}, with_context: false) }}
+      <span class="app-sidebar-link-label">Benachrichtigungen</span>
+      {% if unreadNotifications > 0 %}
+        <span class="app-sidebar-badge">{{ unreadNotifications }}</span>
+      {% endif %}
+    </a>
+    <a
+      class="app-sidebar-footer-link"
+      href="{{ path('identity_security_index') }}"
+      title="Konto &amp; Sicherheit"
+      {% if shellNav.isSecurityActive %}aria-current="page"{% endif %}
+    >
+      {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+      <span class="app-sidebar-link-label">Konto &amp; Sicherheit</span>
+    </a>
+  </div>
 </aside>
 <div class="app-sidebar-backdrop no-print" data-sidebar-backdrop hidden></div>

@@ -3,7 +3,7 @@
 ## Geplante Meilensteine
 
 - [x] **Phase 17A:** Automatischer Idle-Timeout (Normal-Login & Kiosk) mit serverseitiger Durchsetzung, sichtbarem Live-Countdown, Tab-Wakeup-Resync, gedrosseltem Aktivitaets-Heartbeat, Multi-Tab-Sync, Vorwarn-`<dialog>`, SuperAdmin-Grenzen/Standards und Benutzereinstellungen
-- [ ] **Phase 17B:** Ehrliche, intuitive Sidebar-Menuefuehrung (aufklappbare Untermenues, Oberpunkte als Uebersichtsseiten, direkte Unterpunkte inkl. direkter "Meine Zeiterfassung" fuer Mitarbeitende)
+- [x] **Phase 17B:** Ehrliche, intuitive Sidebar-Menuefuehrung (aufklappbare Untermenues, Oberpunkte als Uebersichtsseiten, direkte Unterpunkte inkl. direkter "Meine Zeiterfassung" fuer Mitarbeitende)
 - [ ] **Phase 17C:** Einheitliches, laienverstaendliches Einstellungs- & `(i)`-Hilfe-Konzept (Sortierung, Tabs, klare Wirkungsbeschreibungen & Kita-Praxisbeispiele auf allen Einstellungsseiten)
 - [ ] **Phase 17D:** Modernes Redesign fuer "Wochenplan" & "Mein Dienstplan" (Fokus-Wochenkarte fuer Mitarbeitende, entschlackte Planer-Werkzeugleiste, ruhige rahmenfreie Zellen im Variante-A-Design)
 - [ ] **Phase 17E:** Dark Mode (1-Klick-Umschalter im Header, Speicherung im Benutzerprofil + Cookie vor dem Login, 100 % CSP- & FOUC-frei, garantierter Hell-Druck in `@media print` & Dompdf)
@@ -36,3 +36,31 @@
   - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `02-admin-traeger-und-einrichtungen.md`, `05-stempeluhr-kiosk-und-antraege.md`
   - `docs/entwickler/03-sicherheit-authentifizierung-und-verschluesselung.md`, `04-frontend-styling-und-csp.md`
   - `docs/url-uebersicht.md`, `docs/todo/phasen/phase-17.md`
+
+### Phase 17B: Ehrliche, intuitive Sidebar-Menuefuehrung (2-stufige Untermenues)
+
+- **Datum:** 2026-12-24
+- **Status:** Abgeschlossen (Code + PHPStan-Fixes + Tests + Doku-Sync)
+- **Navigation-DTO & Builder (`src/SharedKernel/Infrastructure/Twig/Navigation/`):**
+  - `NavItem`: erweitert um `children` (`list<NavItem>`, strikt 2-stufig), `hasActiveChild` (`bool`), `subKey` (`?string`) sowie `hasChildren(): bool`.
+  - `AppShellNavigationBuilder` (inkl. injizierter `ClockInterface` fuer aktuelle Monats-/Jahres-Links wie `Sammel-Zeiterfassung` und `Jahreswechsel` nach `annualSummaryCutoffDate`): Helper `withChildren()` setzt `isActive: $hasActiveChild ? false : $parent->isActive` (Single-`aria-current="page"`-Invariante). `finalizeGroup()` und `build()` beruecksichtigen `hasActiveChild` bzw. aktive Kind-Eintraege fuer Gruppen-Auto-Expansion und Topbar-Breadcrumb.
+  - Neue aufklappbare 2-stufige Untermenues:
+    - `reporting` (`Berichte & Jahresabschluss` / `Team-Berichte`): `Monats-Zeiterfassung`, `Sammel-Zeiterfassung`, `Bereichs- & Etagenplan`, `Mitarbeiter-Kalender` (bei verknuepfter `Leitung`/`Planer` ueber `/reports#calendar` mit `id="calendar"` in `templates/reporting/index.html.twig` ohne doppelte Hrefs), `Jahreszusammenfassung`, `Jahreswechsel`.
+    - `facility_settings` (`Einstellungen`): `Notiz- & Code-Vorlagen`, `E-Mail-Ausgang`, optional `Datenexport`.
+    - `automation` (`Automatisierung`): `Auto-Planer`.
+    - `my_schedule` (`Mein Dienstplan`, verknuepfte `Mitarbeiter`): `Mein Kalender`, `Tausch & Zeit anpassen`, `Meine Tagesereignisse`.
+    - `my_reporting` (`Meine Zeiterfassung`, verknuepfte `Mitarbeiter`, Elternlink direkt auf eigene aktuelle Monats-Zeiterfassung): `Mein Zeitraumplan`, optional `Bereichsplan`, optional `Berichte-Uebersicht`.
+- **Frontend, Split-Row-Markup & Styling:**
+  - `templates/_partials/_app_sidebar.html.twig`: Split-Row `<div class="app-nav-item-row">` mit `<a class="app-sidebar-link">` (Uebersicht / Hub / eigene Zeiterfassung) und separatem `<button class="app-nav-sub-toggle">` (`aria-expanded`, `aria-controls`, `data-nav-sub-toggle`, `data-has-active-child`), zugehoerige `<ul class="app-nav-sublist">` (`hidden` bei `!hasActiveChild`) und kompakte `.app-sidebar-sublink`.
+  - `assets/ui/app-shell.ts`: `initNavSubitems()` mit `localStorage`-Persistenz unter `dp_nav_subitems`, Auto-Aufklappen bei `data-has-active-child="true"` (ohne Ueberschreiben der gespeicherten Praeferenz) sowie Tastatursteuerung (`ArrowRight`, `ArrowLeft`, `Escape`).
+  - `assets/styles/shell.css`: Variante-A-Styling fuer `.app-nav-item-row`, `.is-ancestor-active` (`color-mix()`), `.app-nav-sub-toggle`, `.app-nav-sublist` und `.app-sidebar-sublink` (0 Hex-Farben, 0 `!important`), `>= 44px` Touch-Ziele unter `@media (pointer: coarse)` / `@media (max-width: 1023px)`, Ausblenden von Toggle/Subliste im Desktop-Icon-Rail (`.is-sidebar-collapsed`) mit vollstaendiger Hervorhebung aktiver Elternzeilen sowie sauberer Wiederherstellung im mobilen Slide-Over-Drawer.
+- **2 PHPStan-Fixes:**
+  - `src/TimeTracking/Application/Dashboard/LoadEmployeeClockDashboardHandler.php`: redundante Pruefung `$activeEntity !== null` in `if ($canCheckOut && $plannedShift !== null)` entfernt.
+  - `src/TimeTracking/Domain/BillingTimeChoiceEvaluator.php`: erwartete Abrechnungsendwahl ueber typensicheres `match ($endDeviated)` in `$expectedEndChoice` aufgeloest (`true => BillingTimeChoice::Planned`, `false => BillingTimeChoice::Physical`).
+- **Tests:**
+  - `tests/Unit/SharedKernel/AppShellNavigationBuilderTest.php` (erweitert um `assertValidSubmenuInvariants()`, Rollen- & Verknuepfungsfaelle, `ClockInterface`-Stub)
+  - `tests/Functional/FacilitySubnavConsistencyTest.php` (erweitert um Untermenue-Struktur, Href-Eindeutigkeit, direkten Klick-Test bis `200 OK`, `aria-expanded="true"` und `.is-ancestor-active`)
+- **Doku-Sync:**
+  - `docs/benutzerhandbuch/01-erste-schritte-und-login.md`, `07-rollen-dienstplaner-und-kontenlebenszyklus.md`
+  - `docs/entwickler/04-frontend-styling-und-csp.md`
+  - `docs/todo/phasen/phase-17.md`

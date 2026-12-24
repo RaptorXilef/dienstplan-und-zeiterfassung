@@ -38,7 +38,7 @@
     {% else %}
         <div class="card-grid">
             {% if calendarStaff is not empty %}
-                <article class="card">
+                <article id="calendar" class="card">
                     <div class="card-header">
                         <h2>{{ calendarStaff|length > 1 ? 'Mitarbeiter-Kalender (Jahr / Monat)' : 'Mein Kalender (Jahr / Monat)' }}</h2>
                         <span class="badge">12-Monate-Grid</span>

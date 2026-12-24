@@ -1,5 +1,6 @@
 const SIDEBAR_COLLAPSED_KEY = 'dp_sidebar_collapsed';
 const NAV_GROUPS_KEY = 'dp_nav_groups';
+const NAV_SUBITEMS_KEY = 'dp_nav_subitems';
 const DESKTOP_BREAKPOINT = 1024;
 const COMPACT_SCHEDULE_MAX_WIDTH = 1440;
 
@@ -19,8 +20,8 @@ function writeStorage(key: string, value: string): void {
   }
 }
 
-function readGroupState(): Record<string, boolean> {
-  const raw = readStorage(NAV_GROUPS_KEY);
+function readBooleanMap(storageKey: string): Record<string, boolean> {
+  const raw = readStorage(storageKey);
   if (!raw) {
     return {};
   }
@@ -44,8 +45,8 @@ function readGroupState(): Record<string, boolean> {
   }
 }
 
-function writeGroupState(state: Record<string, boolean>): void {
-  writeStorage(NAV_GROUPS_KEY, JSON.stringify(state));
+function writeBooleanMap(storageKey: string, state: Record<string, boolean>): void {
+  writeStorage(storageKey, JSON.stringify(state));
 }
 
 function initSidebarCollapse(shell: HTMLElement, sidebar: HTMLElement): void {
@@ -90,7 +91,7 @@ function initNavGroups(shell: HTMLElement): void {
     return;
   }
 
-  const storedState = readGroupState();
+  const storedState = readBooleanMap(NAV_GROUPS_KEY);
 
   for (const toggle of groupToggles) {
     const groupKey = toggle.dataset.navGroupToggle;
@@ -118,9 +119,66 @@ function initNavGroups(shell: HTMLElement): void {
       const nextExpanded = toggle.getAttribute('aria-expanded') !== 'true';
       toggle.setAttribute('aria-expanded', nextExpanded ? 'true' : 'false');
       list.hidden = !nextExpanded;
-      const latest = readGroupState();
+      const latest = readBooleanMap(NAV_GROUPS_KEY);
       latest[groupKey] = nextExpanded;
-      writeGroupState(latest);
+      writeBooleanMap(NAV_GROUPS_KEY, latest);
+    });
+  }
+}
+
+function initNavSubitems(shell: HTMLElement): void {
+  const subToggles = shell.querySelectorAll<HTMLButtonElement>('[data-nav-sub-toggle]');
+  if (subToggles.length === 0) {
+    return;
+  }
+
+  const storedState = readBooleanMap(NAV_SUBITEMS_KEY);
+
+  for (const toggle of subToggles) {
+    const subKey = toggle.dataset.navSubToggle;
+    const controlsId = toggle.getAttribute('aria-controls');
+    if (!subKey || !controlsId) {
+      continue;
+    }
+
+    const subList = document.getElementById(controlsId);
+    if (!subList) {
+      continue;
+    }
+
+    const applyExpanded = (expanded: boolean, persist: boolean): void => {
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      subList.hidden = !expanded;
+      if (persist) {
+        const latest = readBooleanMap(NAV_SUBITEMS_KEY);
+        latest[subKey] = expanded;
+        writeBooleanMap(NAV_SUBITEMS_KEY, latest);
+      }
+    };
+
+    const hasActiveChild = toggle.dataset.hasActiveChild === 'true';
+    const initialExpanded = hasActiveChild
+      ? true
+      : typeof storedState[subKey] === 'boolean'
+        ? storedState[subKey]
+        : toggle.getAttribute('aria-expanded') === 'true';
+
+    applyExpanded(initialExpanded, false);
+
+    toggle.addEventListener('click', () => {
+      const nextExpanded = toggle.getAttribute('aria-expanded') !== 'true';
+      applyExpanded(nextExpanded, true);
+    });
+
+    toggle.addEventListener('keydown', (event: KeyboardEvent) => {
+      const isExpanded = toggle.getAttribute('aria-expanded') === 'true';
+      if (event.key === 'ArrowRight' && !isExpanded) {
+        event.preventDefault();
+        applyExpanded(true, true);
+      } else if ((event.key === 'ArrowLeft' || event.key === 'Escape') && isExpanded) {
+        event.preventDefault();
+        applyExpanded(false, true);
+      }
     });
   }
 }
@@ -319,6 +377,7 @@ export function initAppShell(): void {
 
   initSidebarCollapse(shell, sidebar);
   initNavGroups(shell);
+  initNavSubitems(shell);
   initMobileDrawer(shell);
   initTopbarPopovers(shell);
 }

@@ -12,6 +12,7 @@ use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\CarrierId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -40,6 +41,7 @@ final readonly class AppShellNavigationBuilder
         private AuthorizationCheckerInterface $authorizationChecker,
         private UrlGeneratorInterface $urlGenerator,
         private RequestStack $requestStack,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -55,7 +57,8 @@ final readonly class AppShellNavigationBuilder
         $queryFacility = $this->extractNonEmptyQueryString($request, 'facility');
         $queryTab = $this->extractNonEmptyQueryString($request, 'tab');
         $routeStaffId = $this->extractRouteAttributeString($request, 'staffId')
-            ?? $this->extractNonEmptyQueryString($request, 'staffId');
+            ?? $this->extractNonEmptyQueryString($request, 'staffId')
+            ?? $this->extractNonEmptyQueryString($request, 'staff');
 
         $role = $actor->highestRole();
         $activeFacility = $this->resolveActiveFacility($actor, $request, $route, $queryFacility);
@@ -125,6 +128,14 @@ final readonly class AppShellNavigationBuilder
         $activeGroupTitle = null;
         foreach ($groups as $group) {
             foreach ($group->items as $item) {
+                foreach ($item->children as $child) {
+                    if ($child->isActive) {
+                        $activeSectionTitle = $child->label;
+                        $activeGroupTitle = $group->label;
+                        break 3;
+                    }
+                }
+
                 if ($item->isActive) {
                     $activeSectionTitle = $item->label;
                     $activeGroupTitle = $group->label;
@@ -418,6 +429,7 @@ final readonly class AppShellNavigationBuilder
                 linkedStaffIdString: $linkedStaffId?->toString(),
                 route: $route,
                 canViewFacility: $canViewFacility,
+                canViewOwnRecords: $canViewOwnRecords,
                 canClockOwn: $canClockOwn,
                 canSubmitOwnAbsence: $canSubmitOwnAbsence,
                 canSubmitOwnDayEvent: $canSubmitOwnDayEvent,
@@ -445,9 +457,10 @@ final readonly class AppShellNavigationBuilder
         );
 
         $isOwnTimesheetActiveInSelfService = $hasOwnTimesheetItem && (
-            $route === 'app_reporting_timesheet_default'
+            ($route === 'app_reporting_timesheet_default' && ($routeStaffId === null || $routeStaffId === $linkedStaffId->toString()))
             || (
                 str_starts_with($route, 'app_reporting_timesheet')
+                && !str_starts_with($route, 'app_reporting_timesheet_bulk')
                 && $routeStaffId === $linkedStaffId->toString()
             )
         );
@@ -463,12 +476,14 @@ final readonly class AppShellNavigationBuilder
             queryFacility: $queryFacility,
             queryTab: $queryTab,
             canViewFacility: $canViewFacility,
+            canViewSensitive: $canViewSensitive,
             canManageAbsence: $canManageAbsence,
             canViewAllTimeTracking: $canViewAllTimeTracking,
             canEditTimeTrackingRetroactive: $canEditTimeTrackingRetroactive,
             hasTopLevelAccountsItem: $hasTopLevelAccountsItem,
             hasOwnTimeTrackingItem: $hasOwnTimeTrackingItem,
             hasOwnAbsenceItem: $hasOwnAbsenceItem,
+            hasOwnCalendarItem: $hasOwnCalendarItem,
             isOwnCalendarActiveInSelfService: $isOwnCalendarActiveInSelfService,
             isOwnTimesheetActiveInSelfService: $isOwnTimesheetActiveInSelfService,
         );
@@ -519,12 +534,14 @@ final readonly class AppShellNavigationBuilder
         ?string $queryFacility,
         ?string $queryTab,
         bool $canViewFacility,
+        bool $canViewSensitive,
         bool $canManageAbsence,
         bool $canViewAllTimeTracking,
         bool $canEditTimeTrackingRetroactive,
         bool $hasTopLevelAccountsItem,
         bool $hasOwnTimeTrackingItem,
         bool $hasOwnAbsenceItem,
+        bool $hasOwnCalendarItem,
         bool $isOwnCalendarActiveInSelfService,
         bool $isOwnTimesheetActiveInSelfService,
     ): ?NavGroup {
@@ -610,49 +627,162 @@ final readonly class AppShellNavigationBuilder
         }
 
         if ($canViewFacility) {
-            $items[] = new NavItem(
+            $today = $this->clock->today();
+            $currentYear = (int) $today->format('Y');
+            $currentMonth = (int) $today->format('n');
+            $rolloverSourceYear = $facility->annualSummaryCutoffDate->resolvePeriodForDate($today)->endYear;
+
+            $reportingChildren = [];
+
+            if ($canViewSensitive) {
+                $reportingChildren[] = new NavItem(
+                    key: 'reporting_timesheet',
+                    label: 'Monats-Zeiterfassung',
+                    href: $this->urlGenerator->generate('app_reporting_timesheet_default', ['facilityId' => $facilityId]),
+                    icon: 'file-text',
+                    isActive: str_starts_with($route, 'app_reporting_timesheet')
+                        && !str_starts_with($route, 'app_reporting_timesheet_bulk')
+                        && !$isOwnTimesheetActiveInSelfService,
+                );
+            }
+
+            if (
+                $canViewSensitive
+                && in_array($role, [UserRole::Leitung, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin], true)
+            ) {
+                $reportingChildren[] = new NavItem(
+                    key: 'reporting_timesheet_bulk',
+                    label: 'Sammel-Zeiterfassung',
+                    href: $this->urlGenerator->generate('app_reporting_timesheet_bulk', [
+                        'facilityId' => $facilityId,
+                        'year' => $currentYear,
+                        'month' => $currentMonth,
+                    ]),
+                    icon: 'layers',
+                    isActive: str_starts_with($route, 'app_reporting_timesheet_bulk'),
+                );
+            }
+
+            $reportingChildren[] = new NavItem(
+                key: 'reporting_areas',
+                label: 'Bereichs- & Etagenplan',
+                href: $this->urlGenerator->generate('app_reporting_areas_default', ['facilityId' => $facilityId]),
+                icon: 'grid',
+                isActive: str_starts_with($route, 'app_reporting_areas'),
+            );
+
+            if ($canViewSensitive || $role === UserRole::Planer) {
+                $calendarHref = $hasOwnCalendarItem
+                    ? $this->urlGenerator->generate('app_reporting_index', [
+                        'facilityId' => $facilityId,
+                        '_fragment' => 'calendar',
+                    ])
+                    : $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $facilityId]);
+
+                $reportingChildren[] = new NavItem(
+                    key: 'reporting_calendar',
+                    label: 'Mitarbeiter-Kalender',
+                    href: $calendarHref,
+                    icon: 'calendar',
+                    isActive: str_starts_with($route, 'app_calendar_') && !$isOwnCalendarActiveInSelfService,
+                );
+            }
+
+            if ($this->authorizationChecker->isGranted(Permission::ReportViewAnnual->value, $subject)) {
+                $reportingChildren[] = new NavItem(
+                    key: 'reporting_annual',
+                    label: 'Jahreszusammenfassung',
+                    href: $this->urlGenerator->generate('app_reporting_annual_default', ['facilityId' => $facilityId]),
+                    icon: 'bar-chart',
+                    isActive: str_starts_with($route, 'app_reporting_annual'),
+                );
+            }
+
+            if ($this->authorizationChecker->isGranted(Permission::ReportRunYearRollover->value, $subject)) {
+                $reportingChildren[] = new NavItem(
+                    key: 'reporting_year_rollover',
+                    label: 'Jahreswechsel',
+                    href: $this->urlGenerator->generate('app_reporting_year_rollover_preview', [
+                        'facilityId' => $facilityId,
+                        'sourceYear' => $rolloverSourceYear,
+                    ]),
+                    icon: 'repeat',
+                    isActive: str_starts_with($route, 'app_reporting_year_rollover'),
+                );
+            }
+
+            $reportingParent = new NavItem(
                 key: 'reporting',
                 label: $role === UserRole::Planer ? 'Team-Berichte' : 'Berichte & Jahresabschluss',
                 href: $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $facilityId]),
                 icon: 'bar-chart',
                 isActive: (
                     str_starts_with($route, 'app_reporting_')
-                    && !str_starts_with($route, 'app_reporting_areas')
                     && !$isOwnTimesheetActiveInSelfService
                 ) || (
                     str_starts_with($route, 'app_calendar_')
                     && !$isOwnCalendarActiveInSelfService
                 ),
             );
+
+            $items[] = $this->withChildren($reportingParent, $reportingChildren, 'reporting');
         }
 
-        if ($this->authorizationChecker->isGranted(Permission::FacilityExportData->value, $subject)) {
-            $items[] = new NavItem(
-                key: 'facility_export',
-                label: 'Datenexport',
-                href: $this->urlGenerator->generate('app_facility_export_index', ['facilityId' => $facilityId]),
-                icon: 'download',
-                isActive: str_starts_with($route, 'app_facility_export_'),
-            );
-        }
+        $canManageSettings = $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject);
+        $canExportData = $this->authorizationChecker->isGranted(Permission::FacilityExportData->value, $subject);
 
-        if ($this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject)) {
+        if ($canManageSettings) {
+            $settingsChildren = [
+                new NavItem(
+                    key: 'facility_schedule_codes',
+                    label: 'Notiz- & Code-Vorlagen',
+                    href: $this->urlGenerator->generate('app_facility_schedule_codes_index', ['facilityId' => $facilityId]),
+                    icon: 'tag',
+                    isActive: str_starts_with($route, 'app_facility_schedule_codes_'),
+                ),
+                new NavItem(
+                    key: 'facility_mail_settings',
+                    label: 'E-Mail-Ausgang',
+                    href: $this->urlGenerator->generate('app_facility_mail_settings_index', ['facilityId' => $facilityId]),
+                    icon: 'mail',
+                    isActive: str_starts_with($route, 'app_facility_mail_settings_'),
+                ),
+            ];
+
+            if ($canExportData) {
+                $settingsChildren[] = new NavItem(
+                    key: 'facility_export',
+                    label: 'Datenexport',
+                    href: $this->urlGenerator->generate('app_facility_export_index', ['facilityId' => $facilityId]),
+                    icon: 'download',
+                    isActive: str_starts_with($route, 'app_facility_export_'),
+                );
+            }
+
             $isSettingsActive = in_array($route, [
                 'app_facility_settings',
                 'app_facility_settings_update',
                 'app_facility_export_password_update',
             ], true)
                 || str_starts_with($route, 'app_facility_area_')
-                || str_starts_with($route, 'app_facility_schedule_codes_')
-                || str_starts_with($route, 'app_facility_mail_settings_')
                 || str_starts_with($route, 'app_facility_custom_');
 
-            $items[] = new NavItem(
+            $settingsParent = new NavItem(
                 key: 'facility_settings',
                 label: 'Einstellungen',
                 href: $this->urlGenerator->generate('app_facility_settings', ['id' => $facilityId]),
                 icon: 'settings',
                 isActive: $isSettingsActive,
+            );
+
+            $items[] = $this->withChildren($settingsParent, $settingsChildren, 'facility_settings');
+        } elseif ($canExportData) {
+            $items[] = new NavItem(
+                key: 'facility_export',
+                label: 'Datenexport',
+                href: $this->urlGenerator->generate('app_facility_export_index', ['facilityId' => $facilityId]),
+                icon: 'download',
+                isActive: str_starts_with($route, 'app_facility_export_'),
             );
         }
 
@@ -709,7 +839,18 @@ final readonly class AppShellNavigationBuilder
             );
         }
 
-        $items[] = new NavItem(
+        $automationChildren = [];
+        if ($canViewFacility && $canEditSchedule) {
+            $automationChildren[] = new NavItem(
+                key: 'automation_auto_schedule',
+                label: 'Auto-Planer',
+                href: $this->urlGenerator->generate('app_automation_auto_schedule', ['facilityId' => $facilityId]),
+                icon: 'sparkles',
+                isActive: str_starts_with($route, 'app_automation_auto_schedule'),
+            );
+        }
+
+        $automationParent = new NavItem(
             key: 'automation',
             label: 'Automatisierung',
             href: $this->urlGenerator->generate('app_automation_index', ['facilityId' => $facilityId]),
@@ -717,15 +858,7 @@ final readonly class AppShellNavigationBuilder
             isActive: str_starts_with($route, 'app_automation_'),
         );
 
-        if ($canViewFacility) {
-            $items[] = new NavItem(
-                key: 'area_schedule',
-                label: 'Bereichs- & Etagenplan',
-                href: $this->urlGenerator->generate('app_reporting_areas_default', ['facilityId' => $facilityId]),
-                icon: 'grid',
-                isActive: str_starts_with($route, 'app_reporting_areas'),
-            );
-        }
+        $items[] = $this->withChildren($automationParent, $automationChildren, 'automation');
 
         return $this->finalizeGroup(
             key: 'planning',
@@ -743,6 +876,7 @@ final readonly class AppShellNavigationBuilder
         ?string $linkedStaffIdString,
         string $route,
         bool $canViewFacility,
+        bool $canViewOwnRecords,
         bool $canClockOwn,
         bool $canSubmitOwnAbsence,
         bool $canSubmitOwnDayEvent,
@@ -771,30 +905,43 @@ final readonly class AppShellNavigationBuilder
         }
 
         if ($canViewFacility) {
-            $items[] = new NavItem(
+            $scheduleChildren = [];
+            if ($hasLinkedStaff) {
+                $scheduleChildren[] = new NavItem(
+                    key: 'my_calendar',
+                    label: 'Mein Kalender',
+                    href: $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $facilityId]),
+                    icon: 'calendar',
+                    isActive: str_starts_with($route, 'app_calendar_'),
+                );
+                $scheduleChildren[] = new NavItem(
+                    key: 'my_changes',
+                    label: 'Tausch & Zeit anpassen',
+                    href: $this->urlGenerator->generate('app_schedule_changes', ['facilityId' => $facilityId]),
+                    icon: 'repeat',
+                    isActive: str_starts_with($route, 'app_schedule_changes'),
+                );
+
+                if ($canSubmitOwnDayEvent) {
+                    $scheduleChildren[] = new NavItem(
+                        key: 'my_events',
+                        label: 'Meine Tagesereignisse',
+                        href: $this->urlGenerator->generate('app_schedule_my_events', ['facilityId' => $facilityId]),
+                        icon: 'sparkles',
+                        isActive: str_starts_with($route, 'app_schedule_my_events'),
+                    );
+                }
+            }
+
+            $scheduleParent = new NavItem(
                 key: 'my_schedule',
                 label: 'Mein Dienstplan',
                 href: $this->urlGenerator->generate('app_schedule_index', ['facilityId' => $facilityId]),
                 icon: 'calendar',
                 isActive: in_array($route, ['app_schedule_index', 'app_schedule_week'], true),
             );
-        }
 
-        if ($hasLinkedStaff && $canViewFacility) {
-            $items[] = new NavItem(
-                key: 'my_calendar',
-                label: 'Mein Kalender',
-                href: $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $facilityId]),
-                icon: 'calendar',
-                isActive: str_starts_with($route, 'app_calendar_'),
-            );
-            $items[] = new NavItem(
-                key: 'my_changes',
-                label: 'Tausch & Zeit anpassen',
-                href: $this->urlGenerator->generate('app_schedule_changes', ['facilityId' => $facilityId]),
-                icon: 'repeat',
-                isActive: str_starts_with($route, 'app_schedule_changes'),
-            );
+            $items[] = $this->withChildren($scheduleParent, $scheduleChildren, 'my_schedule');
         }
 
         if ($hasLinkedStaff && $canSubmitOwnAbsence) {
@@ -810,27 +957,58 @@ final readonly class AppShellNavigationBuilder
             );
         }
 
-        if ($hasLinkedStaff && $canSubmitOwnDayEvent) {
-            $items[] = new NavItem(
-                key: 'my_events',
-                label: 'Meine Tagesereignisse',
-                href: $this->urlGenerator->generate('app_schedule_my_events', ['facilityId' => $facilityId]),
-                icon: 'sparkles',
-                isActive: str_starts_with($route, 'app_schedule_my_events'),
-            );
-        }
-
         if ($hasLinkedStaff && $canViewFacility) {
-            $items[] = new NavItem(
-                key: 'my_reporting',
-                label: 'Meine Zeiterfassung & PDF',
-                href: $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $facilityId]),
-                icon: 'file-text',
-                isActive: str_starts_with($route, 'app_reporting_') && !str_starts_with($route, 'app_reporting_areas'),
-            );
-        }
+            $reportingChildren = [
+                new NavItem(
+                    key: 'my_period_schedule',
+                    label: 'Mein Zeitraumplan',
+                    href: $this->urlGenerator->generate('app_reporting_employee_schedule', [
+                        'facilityId' => $facilityId,
+                        'staffId' => $linkedStaffIdString,
+                        'preset' => 'month',
+                    ]),
+                    icon: 'calendar',
+                    isActive: str_starts_with($route, 'app_reporting_employee_schedule'),
+                ),
+            ];
 
-        if ($facility->employeesCanViewTeamSchedule && $canViewFacility) {
+            if ($facility->employeesCanViewTeamSchedule) {
+                $reportingChildren[] = new NavItem(
+                    key: 'my_area_schedule',
+                    label: 'Bereichsplan',
+                    href: $this->urlGenerator->generate('app_reporting_areas_default', ['facilityId' => $facilityId]),
+                    icon: 'grid',
+                    isActive: str_starts_with($route, 'app_reporting_areas'),
+                );
+            }
+
+            if ($canViewOwnRecords) {
+                $reportingChildren[] = new NavItem(
+                    key: 'my_reports_overview',
+                    label: 'Berichte-Uebersicht',
+                    href: $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $facilityId]),
+                    icon: 'bar-chart',
+                    isActive: $route === 'app_reporting_index',
+                );
+            }
+
+            $reportingParent = new NavItem(
+                key: 'my_reporting',
+                label: 'Meine Zeiterfassung',
+                href: $canViewOwnRecords
+                    ? $this->urlGenerator->generate('app_reporting_timesheet_default', [
+                        'facilityId' => $facilityId,
+                        'staff' => $linkedStaffIdString,
+                    ])
+                    : $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $facilityId]),
+                icon: 'file-text',
+                isActive: $canViewOwnRecords
+                    ? str_starts_with($route, 'app_reporting_timesheet')
+                    : $route === 'app_reporting_index',
+            );
+
+            $items[] = $this->withChildren($reportingParent, $reportingChildren, 'my_reporting');
+        } elseif ($facility->employeesCanViewTeamSchedule && $canViewFacility) {
             $items[] = new NavItem(
                 key: 'my_area_schedule',
                 label: 'Bereichsplan',
@@ -918,7 +1096,7 @@ final readonly class AppShellNavigationBuilder
         if ($hasOwnTimesheetItem) {
             $items[] = new NavItem(
                 key: 'my_reporting',
-                label: 'Meine Zeiterfassung & PDF',
+                label: 'Meine Zeiterfassung',
                 href: $this->urlGenerator->generate('app_reporting_timesheet_default', [
                     'facilityId' => $facilityId,
                     'staff' => $linkedStaffIdString,
@@ -939,6 +1117,36 @@ final readonly class AppShellNavigationBuilder
     }
 
     /**
+     * @param list<NavItem> $children
+     */
+    private function withChildren(NavItem $parent, array $children, string $subKey): NavItem
+    {
+        if ($children === []) {
+            return $parent;
+        }
+
+        $hasActiveChild = false;
+        foreach ($children as $child) {
+            if ($child->isActive) {
+                $hasActiveChild = true;
+                break;
+            }
+        }
+
+        return new NavItem(
+            key: $parent->key,
+            label: $parent->label,
+            href: $parent->href,
+            icon: $parent->icon,
+            isActive: $hasActiveChild ? false : $parent->isActive,
+            badgeCount: $parent->badgeCount,
+            children: $children,
+            hasActiveChild: $hasActiveChild,
+            subKey: $subKey,
+        );
+    }
+
+    /**
      * @param list<NavItem> $items
      */
     private function finalizeGroup(
@@ -955,7 +1163,7 @@ final readonly class AppShellNavigationBuilder
 
         $hasActiveItem = false;
         foreach ($items as $item) {
-            if ($item->isActive) {
+            if ($item->isActive || $item->hasActiveChild) {
                 $hasActiveItem = true;
                 break;
             }

@@ -147,6 +147,11 @@ final readonly class BillingTimeChoiceEvaluator
             ];
         }
 
+        $expectedEndChoice = match ($endDeviated) {
+            true => BillingTimeChoice::Planned,
+            false => BillingTimeChoice::Physical,
+        };
+
         $options = [];
         $hasDefault = false;
         $canUseSpontaneousWithoutBreak = false;
@@ -168,7 +173,7 @@ final readonly class BillingTimeChoiceEvaluator
 
             $isDefault = !$hasDefault
                 && $spec['start'] === $preferredStartChoice
-                && ($endDeviated ? $spec['end'] === BillingTimeChoice::Planned : $spec['end'] === BillingTimeChoice::Physical);
+                && $spec['end'] === $expectedEndChoice;
             if ($isDefault) {
                 $hasDefault = true;
             }

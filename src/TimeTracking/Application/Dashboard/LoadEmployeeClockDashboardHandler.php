@@ -312,7 +312,7 @@ final readonly class LoadEmployeeClockDashboardHandler
         }
 
         $checkOutPrompt = null;
-        if ($canCheckOut && $activeEntity !== null && $plannedShift !== null) {
+        if ($canCheckOut && $plannedShift !== null) {
             $physicalSegments = $activeEntity->getPhysicalSegments();
             if (count($physicalSegments) === 1) {
                 $previousStartChoice = $activeEntity->getBillingStartChoice() !== null

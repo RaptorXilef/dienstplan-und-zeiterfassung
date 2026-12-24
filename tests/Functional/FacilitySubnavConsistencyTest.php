@@ -76,12 +76,20 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Team-Stempeluhr',
             'Mehrzeit-Gutschriften',
             'Berichte & Jahresabschluss',
+            'Monats-Zeiterfassung',
+            'Sammel-Zeiterfassung',
+            'Bereichs- & Etagenplan',
+            'Mitarbeiter-Kalender',
+            'Jahreszusammenfassung',
+            'Jahreswechsel',
             'Einstellungen',
+            'Notiz- & Code-Vorlagen',
+            'E-Mail-Ausgang',
             'Wochen-Planungsmatrix',
             'Freigabe-Uebersicht',
             'Tausch & Freigaben',
             'Automatisierung',
-            'Bereichs- & Etagenplan',
+            'Auto-Planer',
         ];
 
         $pages = [
@@ -93,6 +101,8 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/reports/areas/2026/10', $id),
             sprintf('/facilities/%s/reports/annual/2026', $id),
             sprintf('/facilities/%s/reports/timesheet/%s/2026/3', $id, $staffId->toString()),
+            sprintf('/facilities/%s/reports/timesheet/bulk/2026/3', $id),
+            sprintf('/facilities/%s/reports/year-rollover/2026', $id),
             sprintf('/facilities/%s/calendar/year/2026/%s', $id, $staffId->toString()),
             sprintf('/facilities/%s/calendar/month/2026/3/%s', $id, $staffId->toString()),
             sprintf('/facilities/%s/requests', $id),
@@ -104,6 +114,8 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/time-tracking/overview', $id),
             sprintf('/facilities/%s/overtime-credits', $id),
             sprintf('/facilities/%s/settings', $id),
+            sprintf('/facilities/%s/settings/schedule-codes', $id),
+            sprintf('/facilities/%s/mail-settings', $id),
             sprintf('/accounts?facility=%s', $id),
         ];
 
@@ -115,10 +127,28 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             $actualLinks = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
                 static fn ($node): string => trim($node->text()),
             );
+            $actualHrefs = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
+                static fn ($node): string => (string) $node->attr('href'),
+            );
             self::assertSame($expectedLinks, $actualLinks, sprintf('Sidebar nav mismatch on %s', $url));
+            self::assertSame(array_values(array_unique($actualHrefs)), $actualHrefs, sprintf('Duplicate sidebar hrefs on %s', $url));
             self::assertNotContains('Datenexport', $actualLinks);
             self::assertSame(0, $crawler->filter('[data-nav-group="self_service"]')->count(), sprintf('Unlinked Leitung must not see Mein Bereich on %s', $url));
             self::assertSame(1, $crawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count(), sprintf('Expected active aria-current link on %s', $url));
+            self::assertSame(3, $crawler->filter('nav.app-sidebar-nav [data-nav-sub-toggle]')->count(), sprintf('Expected 3 expandable sub-menus for Leitung on %s', $url));
+        }
+
+        // Verify clicking direct sub-item targets from the sidebar returns 200 OK (following 302 where applicable)
+        $dashboardCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $id));
+        foreach (['reporting_timesheet', 'reporting_timesheet_bulk', 'reporting_year_rollover'] as $subKey) {
+            $href = $dashboardCrawler->filter(sprintf('nav.app-sidebar-nav a[data-nav-item="%s"]', $subKey))->attr('href');
+            self::assertNotNull($href);
+            $this->client->followRedirects(true);
+            $subCrawler = $this->client->request('GET', $href);
+            $this->client->followRedirects(false);
+            self::assertResponseIsSuccessful(sprintf('Direct sub-item "%s" (%s) must resolve to 200 OK', $subKey, $href));
+            self::assertSame(1, $subCrawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count());
+            self::assertSame('true', $subCrawler->filter('nav.app-sidebar-nav [data-nav-sub-toggle="reporting"]')->attr('aria-expanded'));
         }
     }
 
@@ -182,10 +212,12 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Mein Dienstplan',
             'Mein Kalender',
             'Tausch & Zeit anpassen',
-            'Meine Antraege',
             'Meine Tagesereignisse',
-            'Meine Zeiterfassung & PDF',
+            'Meine Antraege',
+            'Meine Zeiterfassung',
+            'Mein Zeitraumplan',
             'Bereichsplan',
+            'Berichte-Uebersicht',
         ];
 
         $pages = [
@@ -196,6 +228,8 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/schedule/changes', $id),
             sprintf('/facilities/%s/schedule/my-events', $id),
             sprintf('/facilities/%s/reports', $id),
+            sprintf('/facilities/%s/reports/timesheet/%s/2026/3', $id, $staffId->toString()),
+            sprintf('/facilities/%s/reports/employee-schedule/%s?preset=month', $id, $staffId->toString()),
             sprintf('/facilities/%s/requests', $id),
             sprintf('/facilities/%s/time-tracking', $id),
         ];
@@ -209,7 +243,11 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             $actualLinks = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
                 static fn ($node): string => trim($node->text()),
             );
+            $actualHrefs = $crawler->filter('nav.app-sidebar-nav a.app-sidebar-link')->each(
+                static fn ($node): string => (string) $node->attr('href'),
+            );
             self::assertSame($expectedLinks, $actualLinks, sprintf('Employee sidebar nav mismatch on %s', $url));
+            self::assertSame(array_values(array_unique($actualHrefs)), $actualHrefs, sprintf('Duplicate employee sidebar hrefs on %s', $url));
             self::assertNotContains('Freigabe-Uebersicht', $actualLinks);
             self::assertNotContains('Automatisierung', $actualLinks);
             self::assertNotContains('Mehrzeit-Gutschriften', $actualLinks);
@@ -218,6 +256,31 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             self::assertNotContains('Einstellungen', $actualLinks);
             self::assertNotContains('Datenexport', $actualLinks);
             self::assertSame(1, $crawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count(), sprintf('Expected active aria-current link on %s', $url));
+            self::assertSame(2, $crawler->filter('nav.app-sidebar-nav [data-nav-sub-toggle]')->count(), sprintf('Expected 2 expandable sub-menus for linked Mitarbeiter on %s', $url));
         }
+
+        // Verify employee Meine Zeiterfassung lands directly on own current-month timesheet (never /reports hub)
+        $dashCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $id));
+        $myTimesheetHref = $dashCrawler->filter('nav.app-sidebar-nav a[data-nav-item="my_reporting"]')->attr('href');
+        self::assertSame(sprintf('/facilities/%s/reports/timesheet?staff=%s', $id, $staffId->toString()), $myTimesheetHref);
+
+        $this->client->followRedirects(true);
+        $timesheetCrawler = $this->client->request('GET', $myTimesheetHref);
+        $this->client->followRedirects(false);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString(sprintf('/facilities/%s/reports/timesheet/%s/', $id, $staffId->toString()), $this->client->getRequest()->getPathInfo());
+        self::assertSame(
+            'Meine Zeiterfassung',
+            trim($timesheetCrawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->text()),
+        );
+
+        // Verify clicking child Mein Zeitraumplan sets aria-expanded="true" & ancestor-active class on parent
+        $periodHref = $dashCrawler->filter('nav.app-sidebar-nav a[data-nav-item="my_period_schedule"]')->attr('href');
+        self::assertNotNull($periodHref);
+        $periodCrawler = $this->client->request('GET', $periodHref);
+        self::assertResponseIsSuccessful();
+        self::assertSame('Mein Zeitraumplan', trim($periodCrawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->text()));
+        self::assertSame('true', $periodCrawler->filter('nav.app-sidebar-nav [data-nav-sub-toggle="my_reporting"]')->attr('aria-expanded'));
+        self::assertSame(1, $periodCrawler->filter('nav.app-sidebar-nav .app-nav-item-row.is-ancestor-active')->count());
     }
 }
