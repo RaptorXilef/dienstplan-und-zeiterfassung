@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.9.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.8.0...v0.9.0) (2026-12-25)
+
+### 🚀 Features
+
+* **mail:** add mail outbox queue, rate limits, tenant crons, step-up reveal, and operations guide ([88a4378](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/88a43783a24ea4dba5be92ac3707acf9a1484091))
+* **mail:** implement email change double-opt-in, strict system mail fallback, and mail RBAC ([3b7bf54](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/3b7bf54ed2b060b530699bdee29445e5a453a6fa))
+
+### 📚 Dokumentation
+
+* **roadmap:** archive completed phase 19 ([2dfc8fe](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/2dfc8fe5646d68b80cca2276b474794737a77920))
+
 ## [0.8.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.7.0...v0.8.0) (2026-12-25)
 
 ### 🚀 Features
