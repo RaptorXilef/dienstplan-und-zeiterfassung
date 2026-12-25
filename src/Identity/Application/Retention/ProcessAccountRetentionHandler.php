@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Application\Retention;
 
+use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
@@ -27,6 +28,7 @@ final readonly class ProcessAccountRetentionHandler
         private ClockInterface $clock,
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
+        private ?LeadApproverManagerInterface $leadApproverManager = null,
     ) {
     }
 
@@ -103,6 +105,7 @@ final readonly class ProcessAccountRetentionHandler
                         scheduledDeletionAt: $simulatedScheduledDeletionAt,
                     );
                     $this->userRepository->save($user);
+                    $deletedLeadApproverAssignments = $this->leadApproverManager?->clearForUser($user->getId()) ?? 0;
 
                     if ($user->isSuperAdmin()) {
                         --$activeSuperAdminCount;
@@ -118,6 +121,7 @@ final readonly class ProcessAccountRetentionHandler
                             'access_end_date' => $user->getAccessEndDateIso(),
                             'scheduled_deletion_at' => $user->getScheduledDeletionAtIso(),
                             'evaluated_date' => $evaluatedDate,
+                            'deleted_lead_approver_assignments' => $deletedLeadApproverAssignments,
                         ],
                     );
                 }
@@ -154,6 +158,7 @@ final readonly class ProcessAccountRetentionHandler
                     $deletedResetTokens = $this->passwordResetTokenRepository->deleteAllForUser($user->getId());
                     $deletedKioskEnrollments = $this->kioskEnrollmentRepository->deleteAllForUser($user->getId());
                     $deletedRegionalFacilities = $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId()) ?? 0;
+                    $deletedLeadApproverAssignments = $this->leadApproverManager?->clearForUser($user->getId()) ?? 0;
 
                     $anonymizedEmail = $this->lifecyclePolicy->anonymizedEmailFor($user->getId());
                     $anonymizedDisplayName = $this->lifecyclePolicy->anonymizedDisplayName();
@@ -187,6 +192,7 @@ final readonly class ProcessAccountRetentionHandler
                             'deleted_reset_tokens' => $deletedResetTokens,
                             'deleted_kiosk_enrollments' => $deletedKioskEnrollments,
                             'deleted_regional_facilities' => $deletedRegionalFacilities,
+                            'deleted_lead_approver_assignments' => $deletedLeadApproverAssignments,
                             'avatar_removed' => $avatarRemoved,
                         ],
                     );

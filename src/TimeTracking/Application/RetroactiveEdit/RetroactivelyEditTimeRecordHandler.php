@@ -10,6 +10,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
@@ -49,6 +50,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
         private TrackedWorkTimeCalculator $calculator = new TrackedWorkTimeCalculator(),
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -59,7 +61,15 @@ final readonly class RetroactivelyEditTimeRecordHandler
             throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->canEditAnyRetroactive($command->actor, $facility)) {
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $command->staffId) ?? false;
+        $canApproveAsLeadApprover = $requiresLeadApproval
+            && $this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($command->actor, $facility->id);
+
+        if ($requiresLeadApproval && !$canApproveAsLeadApprover) {
+            throw new TimeTrackingAccessDeniedException('Bei aktiver Freigabepflicht duerfen Stempelzeiten der Einrichtungsleitung nicht direkt bearbeitet werden. Bitte reichen Sie stattdessen einen Arbeitszeitkorrektur-Antrag ein.');
+        }
+
+        if (!$canApproveAsLeadApprover && !$this->accessPolicy->canEditAnyRetroactive($command->actor, $facility)) {
             throw new TimeTrackingAccessDeniedException('Keine Berechtigung fuer nachtraegliche Korrekturen von Stempelzeiten.');
         }
 
@@ -79,7 +89,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
             throw new TimeTrackingNotFoundException('Mitarbeiterdatensatz wurde in dieser Einrichtung nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->canEditRetroactiveForStaff($command->actor, $facility, $staff->areaId)) {
+        if (!$canApproveAsLeadApprover && !$this->accessPolicy->canEditRetroactiveForStaff($command->actor, $facility, $staff->areaId)) {
             throw new TimeTrackingAccessDeniedException('Keine Berechtigung zur Korrektur von Stempelzeiten ausserhalb Ihrer zugewiesenen Bereiche.');
         }
 

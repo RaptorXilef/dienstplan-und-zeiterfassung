@@ -34,6 +34,8 @@ final readonly class AbsenceRequestItemView
         public ?string $cancellationDecidedAtLabel = null,
         public ?string $customCode = null,
         public ?string $customCodeLabel = null,
+        public bool $canDecide = true,
+        public bool $requiresLeadApproval = false,
     ) {
     }
 

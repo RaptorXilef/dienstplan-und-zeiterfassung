@@ -169,6 +169,9 @@ class FacilityEntity
     #[ORM\Column(name: 'allow_system_mail_fallback', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $allowSystemMailFallback = false;
 
+    #[ORM\Column(name: 'lead_approval_required', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $leadApprovalRequired = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -240,7 +243,11 @@ class FacilityEntity
 
     public function assignCarrier(?CarrierId $carrierId, ?\DateTimeImmutable $now = null): void
     {
-        $this->carrierId = $carrierId?->toString();
+        $newCarrierId = $carrierId?->toString();
+        if ($this->carrierId !== $newCarrierId) {
+            $this->leadApprovalRequired = false;
+        }
+        $this->carrierId = $newCarrierId;
         $this->touch($now);
     }
 
@@ -670,6 +677,21 @@ class FacilityEntity
     public function setSystemMailFallbackAllowed(bool $allowed, ?\DateTimeImmutable $now = null): void
     {
         $this->allowSystemMailFallback = $allowed;
+        $this->touch($now);
+    }
+
+    public function isLeadApprovalRequired(): bool
+    {
+        return $this->carrierId !== null && $this->leadApprovalRequired;
+    }
+
+    public function setLeadApprovalRequired(bool $required, ?\DateTimeImmutable $now = null): void
+    {
+        if ($required && $this->carrierId === null) {
+            throw new \InvalidArgumentException('Die Freigabepflicht fuer Einrichtungsleitungen kann fuer eigenstaendige Einrichtungen ohne Organisation nicht aktiviert werden.');
+        }
+
+        $this->leadApprovalRequired = $required;
         $this->touch($now);
     }
 

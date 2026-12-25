@@ -16,6 +16,8 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class DecideAbsenceCancellationHandler
@@ -28,6 +30,8 @@ final readonly class DecideAbsenceCancellationHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?SecurityAuditRecorderInterface $auditRecorder = null,
     ) {
     }
 
@@ -38,13 +42,18 @@ final readonly class DecideAbsenceCancellationHandler
             throw new AbsenceRequestsNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->canManageRequests($command->actor, $facility)) {
+        if (!$this->accessPolicy->canAccessApprovalsQueue($command->actor, $facility)) {
             throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Entscheiden ueber Ruecknahme-Antraege.');
         }
 
         $request = $this->absenceRequestRepository->findById($command->requestId);
         if ($request === null || !$request->getFacilityId()->equals($command->facilityId)) {
             throw new AbsenceRequestsNotFoundException('Abwesenheitsantrag wurde nicht gefunden.');
+        }
+
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $request->getStaffId()) ?? false;
+        if (!$this->accessPolicy->canDecideAbsenceRequestForStaff($command->actor, $facility, $request->getStaffId())) {
+            throw new AbsenceRequestsAccessDeniedException($requiresLeadApproval ? 'Ruecknahme-Antraege der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Entscheiden ueber Ruecknahme-Antraege.');
         }
 
         $now = $this->clock->now();
@@ -74,10 +83,29 @@ final readonly class DecideAbsenceCancellationHandler
 
         $this->absenceRequestRepository->save($request);
 
+        $isApproved = $command->decision === DecideAbsenceCancellationCommand::DECISION_APPROVE;
+        if ($requiresLeadApproval) {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $command->actor,
+                action: $isApproved ? 'lead_approval.request_approved' : 'lead_approval.request_rejected',
+                targetType: 'absence_cancellation',
+                targetId: $request->getId(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'request_type' => 'absence_cancellation',
+                    'request_id' => $request->getId(),
+                    'requester_staff_id' => $request->getStaffIdString(),
+                    'requester_user_id' => $request->getRequestedByUserId()->toString(),
+                    'decision_reason' => $command->decisionReason,
+                    'is_admin_override' => $command->actor->isSystemAdmin(),
+                    'emergency_fallback_active' => $this->leadApprovalPolicy->isEmergencyFallbackActive($facility->id),
+                ],
+            );
+        }
+
         if ($this->notificationDispatcher !== null) {
             $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $request->getStaffId())
                 ?? $request->getRequestedByUserId();
-            $isApproved = $command->decision === DecideAbsenceCancellationCommand::DECISION_APPROVE;
             $dateRange = $request->getStartDateIso() === $request->getEndDateIso()
                 ? $request->getStartDate()->format('d.m.Y')
                 : sprintf('%s - %s', $request->getStartDate()->format('d.m.Y'), $request->getEndDate()->format('d.m.Y'));

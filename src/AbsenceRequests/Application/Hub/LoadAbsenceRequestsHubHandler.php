@@ -29,6 +29,7 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\SickLeaveRecordEntity;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
@@ -74,6 +75,7 @@ final readonly class LoadAbsenceRequestsHubHandler
         private WorkdayRangeExpander $rangeExpander = new WorkdayRangeExpander(),
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -90,12 +92,14 @@ final readonly class LoadAbsenceRequestsHubHandler
 
         $canSubmitOwn = $this->accessPolicy->canSubmitOwn($query->actor, $facility);
         $canManageRequests = $this->accessPolicy->canManageRequests($query->actor, $facility);
+        $canApproveLeadRequests = $this->accessPolicy->canActAsLeadApprover($query->actor, $facility);
         $canDecideTimeCorrections = $this->accessPolicy->canDecideAnyTimeCorrection($query->actor, $facility);
 
         $activeTab = $this->resolveActiveTab(
             requestedTab: $query->requestedTab,
             canSubmitOwn: $canSubmitOwn,
             canManageRequests: $canManageRequests,
+            canApproveLeadRequests: $canApproveLeadRequests,
             canDecideTimeCorrections: $canDecideTimeCorrections,
         );
 
@@ -293,8 +297,8 @@ final readonly class LoadAbsenceRequestsHubHandler
         $recentSickLeaves = [];
         $activeKarenzSickLeaves = [];
 
-        if ($canManageRequests) {
-            if ($primarySnapshot !== null) {
+        if ($canManageRequests || $canApproveLeadRequests) {
+            if ($canManageRequests && $primarySnapshot !== null) {
                 foreach ($primarySnapshot->staffMembers as $member) {
                     if (!$member->isActive) {
                         continue;
@@ -308,7 +312,13 @@ final readonly class LoadAbsenceRequestsHubHandler
             }
 
             foreach ($this->absenceRequestRepository->findByFacility($query->facilityId) as $entity) {
-                $item = $this->mapAbsenceRequest($entity, $staffById, $areaNamesById);
+                $requiresLead = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $entity->getStaffId()) ?? false;
+                if (!$canManageRequests && !$requiresLead) {
+                    continue;
+                }
+
+                $canDecide = $this->accessPolicy->canDecideAbsenceRequestForStaff($query->actor, $facility, $entity->getStaffId());
+                $item = $this->mapAbsenceRequest($entity, $staffById, $areaNamesById, $canDecide, $requiresLead);
                 if ($entity->getStatus() === AbsenceRequestStatus::Pending) {
                     $pendingAbsenceRequests[] = $item;
                 } elseif ($entity->getStatus() === AbsenceRequestStatus::CancellationRequested) {
@@ -318,40 +328,53 @@ final readonly class LoadAbsenceRequestsHubHandler
                 }
             }
 
-            $quotaRules = array_map(
-                static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleItemView => new QuotaRuleItemView(
-                    id: $rule->getId(),
-                    name: $rule->getName(),
-                    startDateIso: $rule->getStartDateIso(),
-                    endDateIso: $rule->getEndDateIso(),
-                    periodLabel: $rule->isDefaultRule()
-                        ? 'Standard (alle Tage ohne Sonderzeitraum)'
-                        : sprintf(
-                            '%s - %s',
-                            $rule->getStartDate()?->format('d.m.Y') ?? '',
-                            $rule->getEndDate()?->format('d.m.Y') ?? '',
-                        ),
-                    isDefaultRule: $rule->isDefaultRule(),
-                    maxPerArea: $rule->getMaxPerArea(),
-                    maxPerFacility: $rule->getMaxPerFacility(),
-                    isActive: $rule->isActive(),
-                ),
-                $this->quotaRuleRepository->findByFacility($query->facilityId),
-            );
+            if ($canManageRequests) {
+                $quotaRules = array_map(
+                    static fn (AbsenceQuotaRuleEntity $rule): QuotaRuleItemView => new QuotaRuleItemView(
+                        id: $rule->getId(),
+                        name: $rule->getName(),
+                        startDateIso: $rule->getStartDateIso(),
+                        endDateIso: $rule->getEndDateIso(),
+                        periodLabel: $rule->isDefaultRule()
+                            ? 'Standard (alle Tage ohne Sonderzeitraum)'
+                            : sprintf(
+                                '%s - %s',
+                                $rule->getStartDate()?->format('d.m.Y') ?? '',
+                                $rule->getEndDate()?->format('d.m.Y') ?? '',
+                            ),
+                        isDefaultRule: $rule->isDefaultRule(),
+                        maxPerArea: $rule->getMaxPerArea(),
+                        maxPerFacility: $rule->getMaxPerFacility(),
+                        isActive: $rule->isActive(),
+                    ),
+                    $this->quotaRuleRepository->findByFacility($query->facilityId),
+                );
 
-            $recentSickLeaves = array_map(
-                fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
-                $this->sickLeaveRepository->findRecentByFacility($query->facilityId),
-            );
+                $recentSickLeaves = array_map(
+                    fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
+                    $this->sickLeaveRepository->findRecentByFacility($query->facilityId),
+                );
+            }
 
-            $activeKarenzSickLeaves = array_map(
-                fn (SickLeaveRecordEntity $sick): SickLeaveItemView => $this->mapSickLeave($sick, $staffById, $areaNamesById),
-                $this->sickLeaveRepository->findActiveKarenzByFacility($query->facilityId),
-            );
+            foreach ($this->sickLeaveRepository->findActiveKarenzByFacility($query->facilityId) as $sick) {
+                $requiresLead = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $sick->getStaffId()) ?? false;
+                if (!$canManageRequests && !$requiresLead) {
+                    continue;
+                }
+
+                $canDecide = $this->accessPolicy->canDecideAbsenceRequestForStaff($query->actor, $facility, $sick->getStaffId());
+                $activeKarenzSickLeaves[] = $this->mapSickLeave($sick, $staffById, $areaNamesById, $canDecide, $requiresLead);
+            }
 
             if ($this->remoteWorkRequestRepository !== null) {
                 foreach ($this->remoteWorkRequestRepository->findByFacility($query->facilityId) as $rwEntity) {
-                    $item = $this->mapRemoteWorkRequest($rwEntity, $staffById, $areaNamesById);
+                    $requiresLead = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $rwEntity->getStaffId()) ?? false;
+                    if (!$canManageRequests && !$requiresLead) {
+                        continue;
+                    }
+
+                    $canDecide = $this->accessPolicy->canDecideAbsenceRequestForStaff($query->actor, $facility, $rwEntity->getStaffId());
+                    $item = $this->mapRemoteWorkRequest($rwEntity, $staffById, $areaNamesById, $canDecide, $requiresLead);
                     if ($rwEntity->getStatus() === RemoteWorkRequestStatus::Pending) {
                         $pendingRemoteWorkRequests[] = $item;
                     } else {
@@ -364,11 +387,15 @@ final readonly class LoadAbsenceRequestsHubHandler
         if ($canDecideTimeCorrections && $facility->timeTrackingEnabled) {
             foreach ($this->timeCorrectionRepository->findByFacility($query->facilityId) as $entity) {
                 $staff = $staffById[$entity->getStaffIdString()] ?? null;
-                if (!$this->accessPolicy->canDecideTimeCorrectionForStaff($query->actor, $facility, $staff?->areaId)) {
-                    continue;
+                $requiresLead = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $entity->getStaffId()) ?? false;
+                $canDecide = $this->accessPolicy->canDecideTimeCorrectionForStaff($query->actor, $facility, $staff?->areaId, $entity->getStaffId());
+                if (!$canDecide) {
+                    if (!$requiresLead || !$this->accessPolicy->canDecideTimeCorrectionForStaff($query->actor, $facility, $staff?->areaId, null)) {
+                        continue;
+                    }
                 }
 
-                $item = $this->mapTimeCorrection($entity, $staffById, $areaNamesById);
+                $item = $this->mapTimeCorrection($entity, $staffById, $areaNamesById, $canDecide, $requiresLead);
                 if ($entity->getStatus() === TimeCorrectionRequestStatus::Pending) {
                     $pendingTimeCorrectionRequests[] = $item;
                 } else {
@@ -436,6 +463,7 @@ final readonly class LoadAbsenceRequestsHubHandler
             showAzvTile: $showAzvTile,
             showRtTile: $showRtTile,
             requestableCustomCodes: $requestableCustomCodes,
+            canApproveLeadRequests: $canApproveLeadRequests,
         );
     }
 
@@ -443,13 +471,14 @@ final readonly class LoadAbsenceRequestsHubHandler
         ?string $requestedTab,
         bool $canSubmitOwn,
         bool $canManageRequests,
+        bool $canApproveLeadRequests,
         bool $canDecideTimeCorrections,
     ): string {
         $allowed = [];
         if ($canSubmitOwn) {
             $allowed[] = LoadAbsenceRequestsHubQuery::TAB_REQUESTS;
         }
-        if ($canManageRequests || $canDecideTimeCorrections) {
+        if ($canManageRequests || $canApproveLeadRequests || $canDecideTimeCorrections) {
             $allowed[] = LoadAbsenceRequestsHubQuery::TAB_APPROVALS;
         }
         if ($canManageRequests) {
@@ -461,7 +490,7 @@ final readonly class LoadAbsenceRequestsHubHandler
             return $requestedTab;
         }
 
-        if ($canManageRequests) {
+        if ($canManageRequests || $canApproveLeadRequests) {
             return LoadAbsenceRequestsHubQuery::TAB_APPROVALS;
         }
 
@@ -714,6 +743,8 @@ final readonly class LoadAbsenceRequestsHubHandler
         AbsenceRequestEntity $entity,
         array $staffById,
         array $areaNamesById,
+        bool $canDecide = true,
+        bool $requiresLeadApproval = false,
     ): AbsenceRequestItemView {
         $staff = $staffById[$entity->getStaffIdString()] ?? null;
         $areaName = $staff?->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null;
@@ -747,6 +778,8 @@ final readonly class LoadAbsenceRequestsHubHandler
             cancellationDecidedAtLabel: $entity->getCancellationDecidedAt()?->format('d.m.Y H:i'),
             customCode: $entity->getCustomCode(),
             customCodeLabel: $entity->getCustomCodeLabel(),
+            canDecide: $canDecide,
+            requiresLeadApproval: $requiresLeadApproval,
         );
     }
 
@@ -758,6 +791,8 @@ final readonly class LoadAbsenceRequestsHubHandler
         TimeCorrectionRequestEntity $entity,
         array $staffById,
         array $areaNamesById,
+        bool $canDecide = true,
+        bool $requiresLeadApproval = false,
     ): TimeCorrectionItemView {
         $staff = $staffById[$entity->getStaffIdString()] ?? null;
         $areaName = $staff?->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null;
@@ -777,6 +812,8 @@ final readonly class LoadAbsenceRequestsHubHandler
             decisionReason: $entity->getDecisionReason(),
             decidedAtLabel: $entity->getDecidedAt()?->format('d.m.Y H:i'),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
+            canDecide: $canDecide,
+            requiresLeadApproval: $requiresLeadApproval,
         );
     }
 
@@ -788,6 +825,8 @@ final readonly class LoadAbsenceRequestsHubHandler
         SickLeaveRecordEntity $entity,
         array $staffById,
         array $areaNamesById,
+        bool $canDecide = true,
+        bool $requiresLeadApproval = false,
     ): SickLeaveItemView {
         $staff = $staffById[$entity->getStaffIdString()] ?? null;
         $areaName = $staff?->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null;
@@ -813,6 +852,8 @@ final readonly class LoadAbsenceRequestsHubHandler
             certificateRequestedAtLabel: $entity->getCertificateRequestedAt()?->format('d.m.Y H:i'),
             certificateRequestedByDisplayName: $entity->getCertificateRequestedByDisplayName(),
             certificateRequestNote: $entity->getCertificateRequestNote(),
+            canDecide: $canDecide,
+            requiresLeadApproval: $requiresLeadApproval,
         );
     }
 
@@ -824,6 +865,8 @@ final readonly class LoadAbsenceRequestsHubHandler
         RemoteWorkAuthorizationRequestEntity $entity,
         array $staffById,
         array $areaNamesById,
+        bool $canDecide = true,
+        bool $requiresLeadApproval = false,
     ): RemoteWorkRequestItemView {
         $staff = $staffById[$entity->getStaffIdString()] ?? null;
         $areaName = $staff?->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null;
@@ -839,6 +882,8 @@ final readonly class LoadAbsenceRequestsHubHandler
             decisionReason: $entity->getDecisionReason(),
             decidedAtLabel: $entity->getDecidedAt()?->format('d.m.Y H:i'),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
+            canDecide: $canDecide,
+            requiresLeadApproval: $requiresLeadApproval,
         );
     }
 }

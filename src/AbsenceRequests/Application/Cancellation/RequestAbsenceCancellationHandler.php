@@ -16,6 +16,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class RequestAbsenceCancellationHandler
@@ -28,6 +29,7 @@ final readonly class RequestAbsenceCancellationHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -64,20 +66,37 @@ final readonly class RequestAbsenceCancellationHandler
 
         $this->absenceRequestRepository->save($request);
 
-        if ($this->notificationDispatcher !== null && $this->recipientLookup !== null) {
+        if ($this->notificationDispatcher !== null) {
             $snapshots = $this->workspaceSupport->loadSnapshotsForYears(
                 $command->facilityId,
                 [$facility->planningYear, (int) $request->getStartDate()->format('Y')],
             );
             $staff = $this->workspaceSupport->findStaffMember($snapshots, $linkedStaffId);
             $staffName = $staff->displayName ?? $command->actor->getDisplayName();
-            $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff?->areaId);
+            $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $linkedStaffId) ?? false;
+            $isEmergencyFallback = false;
+
+            if ($requiresLeadApproval) {
+                $assignedApprovers = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
+                $isEmergencyFallback = $assignedApprovers === [];
+                $recipientIds = $isEmergencyFallback
+                    ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
+                    : $assignedApprovers;
+            } elseif ($this->recipientLookup !== null) {
+                $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff?->areaId);
+            } else {
+                $recipientIds = [];
+            }
+
             $actorUserId = $command->actor->getActorUserId();
             $dateRange = $request->getStartDateIso() === $request->getEndDateIso()
                 ? $request->getStartDate()->format('d.m.Y')
                 : sprintf('%s - %s', $request->getStartDate()->format('d.m.Y'), $request->getEndDate()->format('d.m.Y'));
             $reasonSuffix = $request->getCancellationReason() !== null
                 ? sprintf(' Hinweis: %s', $request->getCancellationReason())
+                : '';
+            $fallbackSuffix = $isEmergencyFallback
+                ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
                 : '';
 
             foreach ($recipientIds as $recipientUserId) {
@@ -88,14 +107,15 @@ final readonly class RequestAbsenceCancellationHandler
                 $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
                     recipientUserId: $recipientUserId,
                     facilityId: $facility->id,
-                    type: NotificationType::AbsenceCancellationRequested,
+                    type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::AbsenceCancellationRequested,
                     title: sprintf('Ruecknahme beantragt: %s (%s)', $staffName, $dateRange),
                     body: sprintf(
-                        '%s beantragt die Ruecknahme der genehmigten Abwesenheit (%s, %s).%s',
+                        '%s beantragt die Ruecknahme der genehmigten Abwesenheit (%s, %s).%s%s',
                         $staffName,
                         $request->getEffectiveLabel(),
                         $dateRange,
                         $reasonSuffix,
+                        $fallbackSuffix,
                     ),
                     actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
                 ));

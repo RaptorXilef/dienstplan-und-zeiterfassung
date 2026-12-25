@@ -30,7 +30,7 @@
                 Antraege stellen &amp; Jahreskalender
             </a>
         {% endif %}
-        {% if hub.canManageRequests or hub.canDecideTimeCorrections %}
+        {% if hub.canManageRequests or hub.canApproveLeadRequests or hub.canDecideTimeCorrections %}
             {% set pendingTotal = hub.pendingAbsenceRequests|length + hub.pendingCancellationRequests|length + hub.pendingTimeCorrectionRequests|length + hub.pendingRemoteWorkRequests|length %}
             <a
                 class="ar-tab{% if hub.activeTab == 'approvals' %} ar-tab-active{% endif %}"
@@ -709,8 +709,8 @@
         </dialog>
     {% endif %}
 
-    {% if hub.activeTab == 'approvals' and (hub.canManageRequests or hub.canDecideTimeCorrections) %}
-        {% if hub.canManageRequests %}
+    {% if hub.activeTab == 'approvals' and (hub.canManageRequests or hub.canApproveLeadRequests or hub.canDecideTimeCorrections) %}
+        {% if hub.canManageRequests or hub.canApproveLeadRequests %}
             <section class="card" aria-labelledby="ar-pending-absence-title">
                 <div class="card-header">
                     <h2 id="ar-pending-absence-title">Offene Abwesenheitsantraege</h2>
@@ -729,6 +729,9 @@
                                             <span class="badge">{{ item.areaName }}</span>
                                         {% endif %}
                                         <span class="badge badge-muted">{{ item.displayLabel }}</span>
+                                        {% if item.requiresLeadApproval %}
+                                            <span class="badge badge-info">Leitungs-Freigabe</span>
+                                        {% endif %}
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">Eingereicht am {{ item.createdAtLabel }}</span>
                                 </div>
@@ -751,23 +754,27 @@
                                     </div>
                                 {% endif %}
 
-                                <div class="form-actions ar-queue-actions">
-                                    <form method="post" action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('absence_request_decide_' ~ item.id) }}">
-                                        <input type="hidden" name="decision" value="approve">
-                                        <button type="submit" class="btn btn-primary touch-action">Genehmigen (1-Klick)</button>
-                                    </form>
-                                    <button
-                                        type="button"
-                                        class="btn btn-danger touch-action"
-                                        data-reject-trigger
-                                        data-reject-action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
-                                        data-reject-token="{{ csrf_token('absence_request_decide_' ~ item.id) }}"
-                                        data-reject-summary="{{ item.staffDisplayName }} - {{ item.displayLabel }} ({{ item.dateRangeLabel }})"
-                                    >
-                                        Ablehnen
-                                    </button>
-                                </div>
+                                {% if item.canDecide %}
+                                    <div class="form-actions ar-queue-actions">
+                                        <form method="post" action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('absence_request_decide_' ~ item.id) }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-primary touch-action">Genehmigen (1-Klick)</button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger touch-action"
+                                            data-reject-trigger
+                                            data-reject-action="{{ path('app_absence_requests_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
+                                            data-reject-token="{{ csrf_token('absence_request_decide_' ~ item.id) }}"
+                                            data-reject-summary="{{ item.staffDisplayName }} - {{ item.displayLabel }} ({{ item.dateRangeLabel }})"
+                                        >
+                                            Ablehnen
+                                        </button>
+                                    </div>
+                                {% else %}
+                                    <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
+                                {% endif %}
                             </article>
                         {% endfor %}
                     </div>
@@ -792,6 +799,9 @@
                                             <span class="badge">{{ item.areaName }}</span>
                                         {% endif %}
                                         <span class="badge badge-warning">Ruecknahme: {{ item.displayLabel }}</span>
+                                        {% if item.requiresLeadApproval %}
+                                            <span class="badge badge-info">Leitungs-Freigabe</span>
+                                        {% endif %}
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">
                                         Angefragt am {{ item.cancellationRequestedAtLabel ?? item.createdAtLabel }}
@@ -809,23 +819,27 @@
                                     <p class="text-muted ar-queue-note"><strong>Hinweis:</strong> {{ item.cancellationReason }}</p>
                                 {% endif %}
 
-                                <div class="form-actions ar-queue-actions">
-                                    <form method="post" action="{{ path('app_absence_requests_cancel_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('absence_request_cancel_decide_' ~ item.id) }}">
-                                        <input type="hidden" name="decision" value="approve">
-                                        <button type="submit" class="btn btn-primary touch-action">Ruecknahme genehmigen</button>
-                                    </form>
-                                    <button
-                                        type="button"
-                                        class="btn btn-danger touch-action"
-                                        data-reject-trigger
-                                        data-reject-action="{{ path('app_absence_requests_cancel_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
-                                        data-reject-token="{{ csrf_token('absence_request_cancel_decide_' ~ item.id) }}"
-                                        data-reject-summary="Ruecknahme: {{ item.staffDisplayName }} - {{ item.type.label }} ({{ item.dateRangeLabel }})"
-                                    >
-                                        Ablehnen
-                                    </button>
-                                </div>
+                                {% if item.canDecide %}
+                                    <div class="form-actions ar-queue-actions">
+                                        <form method="post" action="{{ path('app_absence_requests_cancel_decide', {facilityId: hub.facilityId, requestId: item.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('absence_request_cancel_decide_' ~ item.id) }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-primary touch-action">Ruecknahme genehmigen</button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger touch-action"
+                                            data-reject-trigger
+                                            data-reject-action="{{ path('app_absence_requests_cancel_decide', {facilityId: hub.facilityId, requestId: item.id}) }}"
+                                            data-reject-token="{{ csrf_token('absence_request_cancel_decide_' ~ item.id) }}"
+                                            data-reject-summary="Ruecknahme: {{ item.staffDisplayName }} - {{ item.type.label }} ({{ item.dateRangeLabel }})"
+                                        >
+                                            Ablehnen
+                                        </button>
+                                    </div>
+                                {% else %}
+                                    <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
+                                {% endif %}
                             </article>
                         {% endfor %}
                     </div>
@@ -853,23 +867,30 @@
                                         {% if sick.isSelfService %}
                                             <span class="badge badge-muted">Selbstmeldung</span>
                                         {% endif %}
+                                        {% if sick.requiresLeadApproval %}
+                                            <span class="badge badge-info">Leitungs-Freigabe</span>
+                                        {% endif %}
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">Gemeldet am {{ sick.createdAtLabel }}</span>
                                 </div>
                                 <div class="ar-queue-meta">
                                     <strong>Zeitraum:</strong> {{ sick.dateRangeLabel }}
                                 </div>
-                                <div class="form-actions ar-queue-actions">
-                                    <button
-                                        type="button"
-                                        class="btn btn-secondary touch-action"
-                                        data-require-cert-trigger
-                                        data-require-cert-action="{{ path('app_absence_requests_sick_require_certificate', {facilityId: hub.facilityId, requestId: sick.id}) }}"
-                                        data-require-cert-token="{{ csrf_token('absence_sick_require_cert_' ~ sick.id) }}"
-                                        data-require-cert-summary="{{ sick.staffDisplayName }} - {{ sick.dateRangeLabel }} (KO -> KA)"
-                                        data-require-cert-return-tab="approvals"
-                                    >Attest verlangen</button>
-                                </div>
+                                {% if sick.canDecide %}
+                                    <div class="form-actions ar-queue-actions">
+                                        <button
+                                            type="button"
+                                            class="btn btn-secondary touch-action"
+                                            data-require-cert-trigger
+                                            data-require-cert-action="{{ path('app_absence_requests_sick_require_certificate', {facilityId: hub.facilityId, requestId: sick.id}) }}"
+                                            data-require-cert-token="{{ csrf_token('absence_sick_require_cert_' ~ sick.id) }}"
+                                            data-require-cert-summary="{{ sick.staffDisplayName }} - {{ sick.dateRangeLabel }} (KO -> KA)"
+                                            data-require-cert-return-tab="approvals"
+                                        >Attest verlangen</button>
+                                    </div>
+                                {% else %}
+                                    <p class="text-muted">Attestanforderung nur durch zugewiesene Freigeber moeglich.</p>
+                                {% endif %}
                             </article>
                         {% endfor %}
                     </div>
@@ -896,6 +917,9 @@
                                             <span class="badge">{{ tc.areaName }}</span>
                                         {% endif %}
                                         <span class="badge badge-muted">Arbeitszeitkorrektur</span>
+                                        {% if tc.requiresLeadApproval %}
+                                            <span class="badge badge-info">Leitungs-Freigabe</span>
+                                        {% endif %}
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">Eingereicht am {{ tc.createdAtLabel }}</span>
                                 </div>
@@ -907,23 +931,27 @@
 
                                 <p class="text-muted ar-queue-note"><strong>Begruendung:</strong> {{ tc.reason }}</p>
 
-                                <div class="form-actions ar-queue-actions">
-                                    <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
-                                        <input type="hidden" name="decision" value="approve">
-                                        <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
-                                    </form>
-                                    <button
-                                        type="button"
-                                        class="btn btn-danger touch-action"
-                                        data-reject-trigger
-                                        data-reject-action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}"
-                                        data-reject-token="{{ csrf_token('time_correction_decide_' ~ tc.id) }}"
-                                        data-reject-summary="{{ tc.staffDisplayName }} - Zeitkorrektur {{ tc.workDateLabel }} ({{ tc.proposedTimeRange }})"
-                                    >
-                                        Ablehnen
-                                    </button>
-                                </div>
+                                {% if tc.canDecide %}
+                                    <div class="form-actions ar-queue-actions">
+                                        <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger touch-action"
+                                            data-reject-trigger
+                                            data-reject-action="{{ path('app_absence_requests_time_correction_decide', {facilityId: hub.facilityId, requestId: tc.id}) }}"
+                                            data-reject-token="{{ csrf_token('time_correction_decide_' ~ tc.id) }}"
+                                            data-reject-summary="{{ tc.staffDisplayName }} - Zeitkorrektur {{ tc.workDateLabel }} ({{ tc.proposedTimeRange }})"
+                                        >
+                                            Ablehnen
+                                        </button>
+                                    </div>
+                                {% else %}
+                                    <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
+                                {% endif %}
                             </article>
                         {% endfor %}
                     </div>
@@ -931,7 +959,7 @@
             </section>
         {% endif %}
 
-        {% if hub.canManageRequests %}
+        {% if hub.canManageRequests or hub.canApproveLeadRequests %}
             <section class="card" aria-labelledby="ar-pending-rw-title">
                 <div class="card-header">
                     <h2 id="ar-pending-rw-title">Offene Homeoffice- / Telearbeit-Freigabeantraege</h2>
@@ -950,6 +978,9 @@
                                             <span class="badge">{{ rw.areaName }}</span>
                                         {% endif %}
                                         <span class="badge badge-special">Homeoffice / Telearbeit</span>
+                                        {% if rw.requiresLeadApproval %}
+                                            <span class="badge badge-info">Leitungs-Freigabe</span>
+                                        {% endif %}
                                     </div>
                                     <span class="text-muted ar-queue-submitted tabular-nums">Eingereicht am {{ rw.createdAtLabel }}</span>
                                 </div>
@@ -958,23 +989,27 @@
                                     <p class="text-muted ar-queue-note"><strong>Hinweis:</strong> {{ rw.reason }}</p>
                                 {% endif %}
 
-                                <div class="form-actions ar-queue-actions">
-                                    <form method="post" action="{{ path('app_absence_requests_remote_work_decide', {facilityId: hub.facilityId, requestId: rw.id}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('remote_work_decide_' ~ rw.id) }}">
-                                        <input type="hidden" name="decision" value="approve">
-                                        <button type="submit" class="btn btn-primary touch-action">Freischalten</button>
-                                    </form>
-                                    <button
-                                        type="button"
-                                        class="btn btn-danger touch-action"
-                                        data-reject-trigger
-                                        data-reject-action="{{ path('app_absence_requests_remote_work_decide', {facilityId: hub.facilityId, requestId: rw.id}) }}"
-                                        data-reject-token="{{ csrf_token('remote_work_decide_' ~ rw.id) }}"
-                                        data-reject-summary="{{ rw.staffDisplayName }} - Homeoffice / Telearbeit Freischaltung"
-                                    >
-                                        Ablehnen
-                                    </button>
-                                </div>
+                                {% if rw.canDecide %}
+                                    <div class="form-actions ar-queue-actions">
+                                        <form method="post" action="{{ path('app_absence_requests_remote_work_decide', {facilityId: hub.facilityId, requestId: rw.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('remote_work_decide_' ~ rw.id) }}">
+                                            <input type="hidden" name="decision" value="approve">
+                                            <button type="submit" class="btn btn-primary touch-action">Freischalten</button>
+                                        </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn-danger touch-action"
+                                            data-reject-trigger
+                                            data-reject-action="{{ path('app_absence_requests_remote_work_decide', {facilityId: hub.facilityId, requestId: rw.id}) }}"
+                                            data-reject-token="{{ csrf_token('remote_work_decide_' ~ rw.id) }}"
+                                            data-reject-summary="{{ rw.staffDisplayName }} - Homeoffice / Telearbeit Freischaltung"
+                                        >
+                                            Ablehnen
+                                        </button>
+                                    </div>
+                                {% else %}
+                                    <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
+                                {% endif %}
                             </article>
                         {% endfor %}
                     </div>
@@ -982,7 +1017,7 @@
             </section>
         {% endif %}
 
-        {% if hub.canManageRequests and hub.decidedAbsenceRequests is not empty %}
+        {% if (hub.canManageRequests or hub.canApproveLeadRequests) and hub.decidedAbsenceRequests is not empty %}
             <section class="card" aria-labelledby="ar-decided-absence-title">
                 <h2 id="ar-decided-absence-title">Zuletzt entschiedene Abwesenheitsantraege</h2>
                 <div class="table-wrap">
@@ -1253,7 +1288,7 @@
         </div>
     {% endif %}
 
-    {% if hub.canManageRequests or hub.canDecideTimeCorrections %}
+    {% if hub.canManageRequests or hub.canApproveLeadRequests or hub.canDecideTimeCorrections %}
         <dialog id="request-reject-dialog" class="app-dialog" aria-labelledby="request-reject-title">
             <h2 id="request-reject-title">Antrag ablehnen</h2>
             <p class="text-muted" data-reject-summary-label>-</p>
@@ -1274,7 +1309,7 @@
         </dialog>
     {% endif %}
 
-    {% if hub.canManageRequests %}
+    {% if hub.canManageRequests or hub.canApproveLeadRequests %}
         <dialog id="require-certificate-dialog" class="app-dialog" aria-labelledby="require-cert-title">
             <div class="dialog-header">
                 <h2 id="require-cert-title">Aerztliches Attest verlangen (KO &rarr; KA)</h2>

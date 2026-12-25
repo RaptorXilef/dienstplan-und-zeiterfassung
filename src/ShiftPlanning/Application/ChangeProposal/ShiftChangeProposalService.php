@@ -12,6 +12,8 @@ use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
@@ -61,6 +63,8 @@ final readonly class ShiftChangeProposalService
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?SecurityAuditRecorderInterface $auditRecorder = null,
     ) {
     }
 
@@ -72,7 +76,8 @@ final readonly class ShiftChangeProposalService
         $facility = $this->requireFacility($facilityId);
         $defaultDate = $this->resolveDefaultWorkDate($selectedDateIso);
         $defaultWeek = IsoWeek::fromDate($defaultDate);
-        $isPlannerOrManager = $this->policy->canEditAny($actor);
+        $canApproveLead = $this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false;
+        $isPlannerOrManager = $this->policy->canEditAny($actor) || $canApproveLead;
         $linkedStaffId = $actor->getLinkedStaffId();
 
         $snapshot = $this->resolveSnapshotForYear($facility, $defaultWeek->year);
@@ -159,9 +164,11 @@ final readonly class ShiftChangeProposalService
             $isPartner = $linkedStaffId !== null
                 && $proposal->getPartnerStaffId() !== null
                 && $linkedStaffId->equals($proposal->getPartnerStaffId());
-            $canManage = $this->canManageProposal($actor, $initiatorStaff, $partnerStaff);
+            $requiresLead = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
+            $canManage = $this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff);
+            $canViewInPlannerQueue = $canManage || ($requiresLead && $this->canManageProposal($actor, $initiatorStaff, $partnerStaff));
 
-            if (!$isInitiator && !$isPartner && !$canManage) {
+            if (!$isInitiator && !$isPartner && !$canViewInPlannerQueue) {
                 continue;
             }
 
@@ -179,7 +186,7 @@ final readonly class ShiftChangeProposalService
                 $incomingForPartner[] = $view;
             }
 
-            if ($proposal->getStatus()->isOpen() && $canManage) {
+            if ($proposal->getStatus()->isOpen() && $canViewInPlannerQueue) {
                 $plannerQueue[] = $view;
             }
 
@@ -327,9 +334,11 @@ final readonly class ShiftChangeProposalService
             }
         }
 
-        $canManageThisProposal = $this->canManageProposal($command->actor, $initiatorStaff, $partnerStaff);
+        $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $initiatorStaff->id, $partnerStaff?->id);
+        $canManageThisProposal = $this->canManageProposalForFacility($facility, $command->actor, $initiatorStaff, $partnerStaff);
         $applyDirectly = $command->applyImmediately
-            && $command->type !== ShiftChangeProposalType::ShiftSwap;
+            && $command->type !== ShiftChangeProposalType::ShiftSwap
+            && !$requiresLeadApproval;
 
         if ($applyDirectly && !$canManageThisProposal) {
             throw new ScheduleAccessDeniedException('Direkte Uebernahme erfordert Planungs- oder Leitungsberechtigung fuer die betroffenen Bereiche.');
@@ -468,6 +477,22 @@ final readonly class ShiftChangeProposalService
         );
         $coverageWarning = $this->coverageWarningFormatter->evaluateWarningForDate($updatedSnapshot, $proposal->getWorkDate());
 
+        if ($this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $partnerStaffId)) {
+            $proposal->acceptByPartnerPendingApproval(
+                partnerUserId: $actor->getActorUserId(),
+                acceptedAt: $this->clock->now(),
+                updatedCoverageWarningSummary: $coverageWarning,
+            );
+            $this->proposalRepository->flush();
+
+            $initiatorStaff = $this->findStaffById($snapshot, $proposal->getInitiatorStaffId());
+            if ($initiatorStaff !== null) {
+                $this->notifyLeadApproversOnProposalSubmitted($facility, $proposal, $initiatorStaff, $actor->getActorUserId());
+            }
+
+            return $proposal;
+        }
+
         $this->workspaceRepository->save($updatedSnapshot);
         $proposal->acceptByPartnerAndApprove(
             partnerUserId: $actor->getActorUserId(),
@@ -501,8 +526,9 @@ final readonly class ShiftChangeProposalService
             ? $this->findStaffById($snapshot, $proposal->getPartnerStaffId())
             : null;
 
-        if (!$this->canManageProposal($actor, $initiatorStaff, $partnerStaff)) {
-            throw new ScheduleAccessDeniedException('Keine Planungs- oder Leitungsberechtigung fuer die betroffenen Mitarbeitenden/Bereiche.');
+        $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
+        if (!$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff)) {
+            throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Planungs- oder Leitungsberechtigung fuer die betroffenen Mitarbeitenden/Bereiche.');
         }
 
         $updatedSnapshot = $this->applier->apply(
@@ -528,6 +554,26 @@ final readonly class ShiftChangeProposalService
             updatedCoverageWarningSummary: $coverageWarning,
         );
         $this->proposalRepository->flush();
+
+        if ($requiresLeadApproval) {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $actor,
+                action: 'lead_approval.request_approved',
+                targetType: 'shift_change_proposal',
+                targetId: $proposal->getId(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'request_type' => 'shift_change_proposal',
+                    'proposal_type' => $proposal->getType()->value,
+                    'request_id' => $proposal->getId(),
+                    'requester_staff_id' => $proposal->getInitiatorStaffIdString(),
+                    'requester_user_id' => $proposal->getInitiatorUserId()->toString(),
+                    'decision_reason' => $decisionReason,
+                    'is_admin_override' => $actor->isSystemAdmin(),
+                    'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
+                ],
+            );
+        }
 
         $this->notifyOnProposalDecided($facility, $proposal, approved: true, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
 
@@ -560,8 +606,9 @@ final readonly class ShiftChangeProposalService
             && $proposal->getPartnerStaffId() !== null
             && $linkedStaffId->equals($proposal->getPartnerStaffId());
 
-        if (!$isPartnerOnPendingSwap && !$this->canManageProposal($actor, $initiatorStaff, $partnerStaff)) {
-            throw new ScheduleAccessDeniedException('Keine Berechtigung zum Ablehnen dieses Aenderungsvorschlags.');
+        $requiresLeadApproval = $this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId());
+        if (!$isPartnerOnPendingSwap && !$this->canManageProposalForFacility($facility, $actor, $initiatorStaff, $partnerStaff)) {
+            throw new ScheduleAccessDeniedException($requiresLeadApproval ? 'Schichtaenderungen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung zum Ablehnen dieses Aenderungsvorschlags.');
         }
 
         $proposal->reject(
@@ -571,6 +618,26 @@ final readonly class ShiftChangeProposalService
             decisionReason: $decisionReason,
         );
         $this->proposalRepository->flush();
+
+        if ($requiresLeadApproval && !$isPartnerOnPendingSwap) {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $actor,
+                action: 'lead_approval.request_rejected',
+                targetType: 'shift_change_proposal',
+                targetId: $proposal->getId(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'request_type' => 'shift_change_proposal',
+                    'proposal_type' => $proposal->getType()->value,
+                    'request_id' => $proposal->getId(),
+                    'requester_staff_id' => $proposal->getInitiatorStaffIdString(),
+                    'requester_user_id' => $proposal->getInitiatorUserId()->toString(),
+                    'decision_reason' => $decisionReason,
+                    'is_admin_override' => $actor->isSystemAdmin(),
+                    'emergency_fallback_active' => $this->leadApprovalPolicy?->isEmergencyFallbackActive($facility->id) ?? false,
+                ],
+            );
+        }
 
         $this->notifyOnProposalDecided($facility, $proposal, approved: false, deciderName: $actor->getDisplayName(), decisionReason: $decisionReason);
 
@@ -601,6 +668,39 @@ final readonly class ShiftChangeProposalService
         $this->proposalRepository->flush();
 
         return $proposal;
+    }
+
+    private function requiresLeadApprovalForProposal(
+        FacilityId $facilityId,
+        StaffId $initiatorStaffId,
+        ?StaffId $partnerStaffId,
+    ): bool {
+        if ($this->leadApprovalPolicy === null) {
+            return false;
+        }
+
+        if ($this->leadApprovalPolicy->requiresLeadApprovalForStaff($facilityId, $initiatorStaffId)) {
+            return true;
+        }
+
+        return $partnerStaffId !== null && $this->leadApprovalPolicy->requiresLeadApprovalForStaff($facilityId, $partnerStaffId);
+    }
+
+    private function canManageProposalForFacility(
+        FacilitySummary $facility,
+        AuthenticatedActorInterface $actor,
+        ?StaffMemberRecord $initiatorStaff,
+        ?StaffMemberRecord $partnerStaff,
+    ): bool {
+        if ($initiatorStaff === null) {
+            return false;
+        }
+
+        if ($this->requiresLeadApprovalForProposal($facility->id, $initiatorStaff->id, $partnerStaff?->id)) {
+            return $this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false;
+        }
+
+        return $this->canManageProposal($actor, $initiatorStaff, $partnerStaff);
     }
 
     private function canManageProposal(
@@ -763,6 +863,14 @@ final readonly class ShiftChangeProposalService
             return;
         }
 
+        if ($proposal->getType() !== ShiftChangeProposalType::ShiftSwap) {
+            if ($this->requiresLeadApprovalForProposal($facility->id, $proposal->getInitiatorStaffId(), $proposal->getPartnerStaffId())) {
+                $this->notifyLeadApproversOnProposalSubmitted($facility, $proposal, $initiatorStaff, $proposal->getInitiatorUserId());
+
+                return;
+            }
+        }
+
         if ($proposal->getType() === ShiftChangeProposalType::ShiftAdjustment) {
             $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $initiatorStaff->areaId);
             $items = [];
@@ -790,6 +898,60 @@ final readonly class ShiftChangeProposalService
             if ($items !== []) {
                 $this->notificationDispatcher->dispatch(...$items);
             }
+        }
+    }
+
+    private function notifyLeadApproversOnProposalSubmitted(
+        FacilitySummary $facility,
+        ShiftChangeProposalEntity $proposal,
+        StaffMemberRecord $initiatorStaff,
+        UserId $excludeUserId,
+    ): void {
+        if ($this->notificationDispatcher === null || $this->leadApprovalPolicy === null) {
+            return;
+        }
+
+        $assignedApprovers = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
+        $isEmergencyFallback = $assignedApprovers === [];
+        $recipientIds = $isEmergencyFallback
+            ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
+            : $assignedApprovers;
+
+        $actionUrl = sprintf('/facilities/%s/schedule/changes', $facility->id->toString());
+        $dateLabel = $proposal->getWorkDate()->format('d.m.Y');
+        $initiatorNew = $this->formatProposedBlocks($proposal->getInitiatorProposedBlock1(), $proposal->getInitiatorProposedBlock2());
+        $reasonSuffix = $proposal->getReason() !== null ? sprintf(' Grund: %s', $proposal->getReason()) : '';
+        $fallbackSuffix = $isEmergencyFallback
+            ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
+            : '';
+
+        $items = [];
+        foreach ($recipientIds as $recipientUserId) {
+            if ($recipientUserId->equals($excludeUserId)) {
+                continue;
+            }
+
+            $items[] = new NotificationDispatchItem(
+                recipientUserId: $recipientUserId,
+                facilityId: $facility->id,
+                type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::ShiftAdjustmentRequested,
+                title: sprintf('Leitungs-%s angefragt (%s)', $proposal->getType()->label(), $dateLabel),
+                body: sprintf(
+                    '%s (Einrichtungsleitung) beantragt fuer %s eine %s: %s -> %s.%s%s',
+                    $initiatorStaff->displayName,
+                    $dateLabel,
+                    $proposal->getType()->label(),
+                    $proposal->getInitiatorOriginalSummary(),
+                    $initiatorNew,
+                    $reasonSuffix,
+                    $fallbackSuffix,
+                ),
+                actionUrl: $actionUrl,
+            );
+        }
+
+        if ($items !== []) {
+            $this->notificationDispatcher->dispatch(...$items);
         }
     }
 

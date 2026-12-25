@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Facility\Application\UpdateFacilitySettings;
 
 use App\Contracts\Security\IdleTimeoutPolicy;
+use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
 use App\Facility\Application\FacilityNotFoundException;
 use App\Facility\Application\ManageCarriers\CarrierNotFoundException;
@@ -20,6 +21,7 @@ final readonly class UpdateFacilitySettingsHandler
         private CarrierRepositoryInterface $carrierRepository,
         private FacilityTypeRepositoryInterface $facilityTypeRepository,
         private ?SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider = null,
+        private ?LeadApproverManagerInterface $leadApproverManager = null,
     ) {
     }
 
@@ -106,11 +108,16 @@ final readonly class UpdateFacilitySettingsHandler
             updateBuEnabledOverride: $command->updateBuEnabledOverride,
         );
 
+        $previousCarrierIdString = $facility->getCarrierIdString();
         if ($command->updateCarrier) {
             $facility->assignCarrier($command->carrierId);
         }
 
         $this->facilityRepository->save($facility);
+
+        if ($command->updateCarrier && $previousCarrierIdString !== $facility->getCarrierIdString()) {
+            $this->leadApproverManager?->clearForFacility($facility->getId());
+        }
 
         return $facility;
     }

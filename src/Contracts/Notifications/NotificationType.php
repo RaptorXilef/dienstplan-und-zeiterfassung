@@ -29,6 +29,9 @@ enum NotificationType: string
     case AbsenceCancellationRequested = 'absence_cancellation_requested';
     case AbsenceCancellationApproved = 'absence_cancellation_approved';
     case AbsenceCancellationRejected = 'absence_cancellation_rejected';
+    case AbsenceRequestSubmitted = 'absence_request_submitted';
+    case TimeCorrectionRequested = 'time_correction_requested';
+    case LeadApprovalEmergencyFallback = 'lead_approval_emergency_fallback';
 
     public function label(): string
     {
@@ -56,6 +59,9 @@ enum NotificationType: string
             self::AbsenceCancellationRequested => 'Ruecknahme angefragt',
             self::AbsenceCancellationApproved => 'Ruecknahme genehmigt',
             self::AbsenceCancellationRejected => 'Ruecknahme abgelehnt',
+            self::AbsenceRequestSubmitted => 'Antrag eingegangen',
+            self::TimeCorrectionRequested => 'Zeitkorrektur angefragt',
+            self::LeadApprovalEmergencyFallback => 'Leitungs-Freigabe (Notfall-Fallback)',
         };
     }
 
@@ -69,7 +75,9 @@ enum NotificationType: string
             self::RemoteWorkRequested,
             self::SickReportSubmitted,
             self::SickCertificateRequested,
-            self::AbsenceCancellationRequested => 'info',
+            self::AbsenceCancellationRequested,
+            self::AbsenceRequestSubmitted,
+            self::TimeCorrectionRequested => 'info',
             self::ShiftSwapApproved,
             self::ShiftAdjustmentApproved,
             self::AbsenceRequestApproved,
@@ -84,7 +92,8 @@ enum NotificationType: string
             self::TimeCorrectionRejected,
             self::OvertimeCreditRevoked,
             self::RemoteWorkRejected,
-            self::AbsenceCancellationRejected => 'danger',
+            self::AbsenceCancellationRejected,
+            self::LeadApprovalEmergencyFallback => 'danger',
         };
     }
 }

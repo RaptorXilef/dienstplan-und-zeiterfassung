@@ -1,0 +1,34 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Freigabekette: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  {% set terms = org_terms(facility.idString) %}
+  <div class="settings-container">
+    <section class="page-header">
+      <div>
+        <h1>Freigabekette: {{ facility.name }}</h1>
+        <p class="text-muted">
+          Verbindliche Freigabekette fuer Antraege und Aenderungen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }}.
+        </p>
+      </div>
+      <div class="card-actions">
+        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
+        {% if canManageSettings %}
+          <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Allgemeine Einstellungen</a>
+        {% endif %}
+      </div>
+    </section>
+
+    {{ include('facility/_lead_approval_section.html.twig', {
+      facility: facility,
+      canConfigureLeadApproval: canConfigureLeadApproval,
+      leadApprovalRequired: leadApprovalRequired,
+      leadApprovalEligibleCandidates: leadApprovalEligibleCandidates,
+      leadApprovalAssignedUserIds: leadApprovalAssignedUserIds,
+      leadApprovalActiveApprovers: leadApprovalActiveApprovers,
+      leadApprovalEmergencyFallbackActive: leadApprovalEmergencyFallbackActive,
+      redirectTo: 'lead_approval',
+    }, with_context: false) }}
+  </div>
+{% endblock %}

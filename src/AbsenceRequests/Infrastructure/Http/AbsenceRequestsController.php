@@ -40,9 +40,12 @@ use App\AbsenceRequests\Domain\AbsenceRequestStatus;
 use App\AbsenceRequests\Domain\AbsenceRequestType;
 use App\AbsenceRequests\Domain\SickLeaveType;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\Permission;
+use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -71,6 +74,7 @@ final class AbsenceRequestsController extends AbstractController
         private readonly RequestSickCertificateHandler $requestSickCertificateHandler,
         private readonly RequestAbsenceCancellationHandler $requestCancellationHandler,
         private readonly DecideAbsenceCancellationHandler $decideCancellationHandler,
+        private readonly ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -243,16 +247,13 @@ final class AbsenceRequestsController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
-        $this->denyAccessUnlessGranted(
-            Permission::AbsenceRequestManage->value,
-            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
-        );
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->assertCanAccessDecisionEndpoint($actor, $parsedFacilityId, $facility?->carrierId);
 
         $this->assertValidCsrfToken('absence_request_decide_'.$requestId, $request->request->getString('_token'));
 
         $decision = trim($request->request->getString('decision'));
         $reason = $request->request->getString('decision_reason');
-        $actor = $this->actorProvider->requireCurrentActor();
 
         try {
             $this->decideAbsenceHandler->handle(new DecideAbsenceRequestCommand(
@@ -352,14 +353,11 @@ final class AbsenceRequestsController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
-        $this->denyAccessUnlessGranted(
-            Permission::AbsenceRequestManage->value,
-            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
-        );
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->assertCanAccessDecisionEndpoint($actor, $parsedFacilityId, $facility?->carrierId);
 
         $this->assertValidCsrfToken('absence_sick_require_cert_'.$requestId, $request->request->getString('_token'));
 
-        $actor = $this->actorProvider->requireCurrentActor();
         $rawNote = trim($request->request->getString('certificate_note'));
 
         try {
@@ -433,16 +431,13 @@ final class AbsenceRequestsController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
-        $this->denyAccessUnlessGranted(
-            Permission::AbsenceRequestManage->value,
-            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
-        );
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->assertCanAccessDecisionEndpoint($actor, $parsedFacilityId, $facility?->carrierId);
 
         $this->assertValidCsrfToken('absence_request_cancel_decide_'.$requestId, $request->request->getString('_token'));
 
         $decision = trim($request->request->getString('decision'));
         $rawReason = trim($request->request->getString('decision_reason'));
-        $actor = $this->actorProvider->requireCurrentActor();
 
         try {
             $this->decideCancellationHandler->handle(new DecideAbsenceCancellationCommand(
@@ -757,16 +752,13 @@ final class AbsenceRequestsController extends AbstractController
     {
         $parsedFacilityId = $this->parseFacilityId($facilityId);
         $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
-        $this->denyAccessUnlessGranted(
-            Permission::AbsenceRequestManage->value,
-            FacilityAccessSubject::forFacility($parsedFacilityId, $facility?->carrierId),
-        );
+        $actor = $this->actorProvider->requireCurrentActor();
+        $this->assertCanAccessDecisionEndpoint($actor, $parsedFacilityId, $facility?->carrierId);
 
         $this->assertValidCsrfToken('remote_work_decide_'.$requestId, $request->request->getString('_token'));
 
         $decision = trim($request->request->getString('decision'));
         $reason = $request->request->getString('decision_reason');
-        $actor = $this->actorProvider->requireCurrentActor();
 
         try {
             $this->decideRemoteWorkHandler->handle(new DecideRemoteWorkRequestCommand(
@@ -794,6 +786,22 @@ final class AbsenceRequestsController extends AbstractController
             'facilityId' => $parsedFacilityId->toString(),
             'tab' => LoadAbsenceRequestsHubQuery::TAB_APPROVALS,
         ]);
+    }
+
+    private function assertCanAccessDecisionEndpoint(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $carrierId,
+    ): void {
+        if ($this->isGranted(Permission::AbsenceRequestManage->value, FacilityAccessSubject::forFacility($facilityId, $carrierId))) {
+            return;
+        }
+
+        if ($this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facilityId) === true) {
+            return;
+        }
+
+        throw $this->createAccessDeniedException('Keine Berechtigung zum Entscheiden ueber Antraege.');
     }
 
     private function parseFacilityId(string $id): FacilityId

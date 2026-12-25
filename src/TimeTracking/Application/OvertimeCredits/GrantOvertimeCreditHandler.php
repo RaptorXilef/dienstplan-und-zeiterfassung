@@ -9,6 +9,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\OvertimeCreditRecord;
@@ -39,6 +40,7 @@ final readonly class GrantOvertimeCreditHandler
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private OvertimeCreditPolicy $policy = new OvertimeCreditPolicy(),
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -49,7 +51,15 @@ final readonly class GrantOvertimeCreditHandler
             throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->canManageOvertimeCredits($command->actor, $facility)) {
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $command->staffId) ?? false;
+        $canApproveAsLeadApprover = $requiresLeadApproval
+            && $this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($command->actor, $facility->id);
+
+        if ($requiresLeadApproval && !$canApproveAsLeadApprover) {
+            throw new TimeTrackingAccessDeniedException('Bei aktiver Freigabepflicht duerfen Mehrzeit-Gutschriften fuer die Einrichtungsleitung nur durch zugewiesene Freigeber vergeben werden.');
+        }
+
+        if (!$canApproveAsLeadApprover && !$this->accessPolicy->canManageOvertimeCredits($command->actor, $facility)) {
             throw new TimeTrackingAccessDeniedException('Keine Berechtigung zum Gutschreiben manueller Mehrzeit.');
         }
 

@@ -6,15 +6,18 @@ namespace App\AbsenceRequests\Application\Security;
 
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\StaffId;
 
 final readonly class AbsenceRequestsAccessPolicy
 {
     public function __construct(
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -55,6 +58,18 @@ final readonly class AbsenceRequestsAccessPolicy
         return $actorFacilityId !== null && $actorFacilityId->equals($facility->id);
     }
 
+    public function canActAsLeadApprover(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        return $this->isWithinTenantScope($actor, $facility)
+            && ($this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false);
+    }
+
+    public function canAccessApprovalsQueue(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
+    {
+        return $this->canManageRequests($actor, $facility)
+            || $this->canActAsLeadApprover($actor, $facility);
+    }
+
     public function canAccessHub(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
         if (!$this->isWithinTenantScope($actor, $facility)) {
@@ -63,7 +78,8 @@ final readonly class AbsenceRequestsAccessPolicy
 
         return $this->canSubmitOwn($actor, $facility)
             || $this->canManageRequests($actor, $facility)
-            || $this->canDecideAnyTimeCorrection($actor, $facility);
+            || $this->canDecideAnyTimeCorrection($actor, $facility)
+            || $this->canActAsLeadApprover($actor, $facility);
     }
 
     public function canSubmitOwn(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
@@ -79,6 +95,22 @@ final readonly class AbsenceRequestsAccessPolicy
             && $actor->hasEffectivePermission(Permission::AbsenceRequestManage);
     }
 
+    public function canDecideAbsenceRequestForStaff(
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        StaffId $staffId,
+    ): bool {
+        if (!$this->isWithinTenantScope($actor, $facility)) {
+            return false;
+        }
+
+        if ($this->leadApprovalPolicy !== null && $this->leadApprovalPolicy->requiresLeadApprovalForStaff($facility->id, $staffId)) {
+            return $this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($actor, $facility->id);
+        }
+
+        return $this->canManageRequests($actor, $facility);
+    }
+
     public function canDecideAnyTimeCorrection(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
         if (!$this->isWithinTenantScope($actor, $facility)) {
@@ -86,16 +118,26 @@ final readonly class AbsenceRequestsAccessPolicy
         }
 
         return $actor->hasEffectivePermission(Permission::AbsenceRequestManage)
-            || $actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive);
+            || $actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive)
+            || $this->canActAsLeadApprover($actor, $facility);
     }
 
     public function canDecideTimeCorrectionForStaff(
         AuthenticatedActorInterface $actor,
         FacilitySummary $facility,
         ?AreaId $staffAreaId,
+        ?StaffId $staffId = null,
     ): bool {
         if (!$this->isWithinTenantScope($actor, $facility)) {
             return false;
+        }
+
+        if (
+            $staffId !== null
+            && $this->leadApprovalPolicy !== null
+            && $this->leadApprovalPolicy->requiresLeadApprovalForStaff($facility->id, $staffId)
+        ) {
+            return $this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($actor, $facility->id);
         }
 
         if ($actor->hasEffectivePermission(Permission::AbsenceRequestManage)) {

@@ -127,6 +127,30 @@ Seit Phase 20-2 unterstuetzt die Anwendung eine **optionale 7. Rollenstufe** zwi
 - **Dynamische Regionalzuordnung im Formular (`/accounts`, `/accounts/{id}/edit`):** Wird die Zielrolle **`Regionalleitung`** gewaehlt, blendet das Formular die Mehrfachauswahl **`Zugewiesene Einrichtungen (mindestens 1)`** ein. Fuer `Admin`/`SuperAdmin` filtert die Liste automatisch nach dem ausgewaehlten Traeger (und deaktiviert/leert verdeckte Checkboxen beim Traegerwechsel); fuer `ROLE_CARRIER` ist der eigene Traeger schreibgeschuetzt fest vorbelegt (`Fest zugeordnet`), sodass nur Einrichtungen des eigenen Traegers erscheinen.
 - **Berechtigungsaenderung & Loeschung:** Beim Rollenwechsel weg von `ROLE_REGIONAL_LEAD`, beim endgueltigen Loeschen des Kontos oder bei der DSGVO-Anonymisierung nach Ablauf der Aufbewahrungsfrist werden alle Zuordnungen in `user_regional_facilities` automatisch bereinigt.
 
+### 2.2 Konfigurierbare Freigabekette fuer Einrichtungsleitungen & Freigeber-Berechtigung (Phase 20-3)
+
+Optional kann pro organisatorisch zugeordneter Einrichtung eine verbindliche **Freigabekette fuer Einrichtungsleitungen** aktiviert werden (`/facilities/{id}/settings#freigabekette` bzw. `/facilities/{id}/lead-approval-settings`). Eigenstaendige Einrichtungen ohne Traeger sind davon automatisch ausgenommen (`lead_approval_required` bleibt immer inaktiv).
+
+- **Wer darf als Freigeber (`1..n`) ausgewaehlt werden?**
+  - **`ROLE_CARRIER` (`Traeger`):** effektiv aktive Konten, deren `carrier_id` exakt dem Traeger der Einrichtung entspricht.
+  - **`ROLE_REGIONAL_LEAD` (`Regionalleitung`):** effektiv aktive Konten desselben Traegers, die der konkreten Einrichtung zusaetzlich in `user_regional_facilities` zugewiesen sind.
+  - Nicht waehlbar und serverseitig abgewiesen: `ROLE_LEITUNG`, `ROLE_PLANER`, `ROLE_MITARBEITER`, inaktive/abgelaufene Konten, Konten fremder Traeger sowie Regionalleitungen ohne Zuordnung zu dieser Einrichtung.
+- **Wer darf die Freigabekette konfigurieren?**
+  - Ausschliesslich **`ROLE_CARRIER`** (eigener Traeger), **`ROLE_ADMIN`** und **`ROLE_SUPER_ADMIN`** fuer Einrichtungen mit zugeordnetem Traeger (`carrier_id !== null`).
+  - **`ROLE_LEITUNG`** und **`ROLE_REGIONAL_LEAD`** (sowie `ROLE_PLANER` und `ROLE_MITARBEITER`) erhalten auf `GET`/`POST /facilities/{id}/lead-approval-settings` strikt `HTTP 403 Forbidden`. Im Sub-Tab `Freigabekette` unter `/facilities/{id}/settings` sieht `ROLE_LEITUNG` ausschliesslich einen schreibgeschuetzten Status inklusive der aktuell aktiven Freigeber.
+- **Grenzen fuer `ROLE_LEITUNG` bei aktiver Freigabekette:**
+  - Keine Selbstfreigabe und keine Freigabe durch andere `ROLE_LEITUNG`-Konten derselben Einrichtung (`HTTP 403`).
+  - Keine Umgehung ueber direkte Wochenplan-Eintragung genehmigungspflichtiger Abwesenheitscodes (z. B. Urlaub, AZV, RT, BU, Mehrzeitabbau, antragsfaehige Custom-Codes; Krankmeldungen `K`/`KK`/`KA`/`KO` bleiben ausgenommen), manuelle Mehrzeit-Korrekturen im Wochenplan, direkte nachtraegliche Stempelzeit-Korrekturen, sofortige Uebernahme von Schichtaenderungsvorschlaegen (`applyImmediately`), partnerbestaetigte Diensttausche (`PendingApproval`) oder Vergabe/Stornierung manueller Mehrzeit-Gutschriften.
+  - Die optionale Sofort-Auto-Genehmigung fuer stundenweisen Mehrzeitabbau wird fuer `ROLE_LEITUNG` bei aktiver Freigabepflicht automatisch unterbunden.
+  - Nicht als Freigeber ausgewaehlte `ROLE_CARRIER`- oder `ROLE_REGIONAL_LEAD`-Konten desselben Traegers erhalten bei aktiver Freigabekette weder Leitungs-Antragsbenachrichtigungen noch Entscheidungsrechte ueber Leitungs-Antraege.
+- **Automatische Bereinigung bei Konten- & Einrichtungs-Aenderungen:**
+  - **Deaktivierung (`ToggleUserActiveHandler`):** Alle Freigeber-Zuordnungen des Kontos in `facility_lead_approvers` werden sofort geloescht (`deleted_lead_approver_assignments` im Audit-Log).
+  - **Automatisches Austrittsdatum & DSGVO-Anonymisierung (`ProcessAccountRetentionHandler`):** Sowohl bei der Finalisierung abgelaufener `access_end_date`-Konten als auch bei der Anonymisierung werden saemtliche Eintraege in `facility_lead_approvers` bereinigt (`deleted_lead_approver_assignments` im Audit-Log).
+  - **Kontoloeschung (`DeleteUserHandler`):** Bereinigt vor dem Loeschen des Kontos alle Eintraege in `facility_lead_approvers`.
+  - **Rollen-, Traeger- oder Regionalbereichs-Aenderung (`UpdateUserHandler`):** Wechselt ein Konto auf eine andere Rolle als `ROLE_CARRIER`/`ROLE_REGIONAL_LEAD` oder wechselt der Traeger, werden alle Freigeber-Zuordnungen entfernt. Werden einer `Regionalleitung` einzelne Einrichtungen entzogen, werden ausschliesslich deren Freigeber-Zuordnungen fuer diese entzogenen Einrichtungen entfernt.
+  - **Einrichtungs-Traegerwechsel / Eigenstaendig-Schaltung (`AssignFacilityCarrierHandler`, `UpdateFacilitySettingsHandler`):** Aendert sich der Traeger einer Einrichtung (oder wird sie eigenstaendig geschaltet), werden alle bestehenden Freigeber-Zuordnungen dieser Einrichtung geloescht.
+- **Notfall-Fallback (Deadlock-Schutz):** Ist `lead_approval_required = true` aktiv, aber kein aktiver berechtigter Freigeber mehr zugeordnet (z. B. nach ploetzlicher Deaktivierung), wechselt das System automatisch in den sichtbaren **Notfall-Fallback**: Aktive `ROLE_ADMIN` und `ROLE_SUPER_ADMIN` werden per `LeadApprovalEmergencyFallback` benachrichtigt und duerfen ausstehende Leitungs-Antraege auditiert entscheiden (`is_admin_override: true`, `emergency_fallback_active: true`), bis wieder mindestens ein Freigeber zugewiesen oder die Pflicht deaktiviert wird.
+
 ---
 
 ## 3. E-Mail-Adresse aendern (Kontoanlage vs. Admin-Aenderung vs. Selbstservice-Double-Opt-In)
@@ -201,7 +225,7 @@ Die dauerhafte Finalisierung abgelaufener Konten (`is_active = false`, `deactiva
 
 Erreicht ein gesperrtes Nicht-Superadmin-Konto sein `scheduled_deletion_at`, fuehrt `ProcessAccountRetentionHandler` folgende Schritte atomar und nachvollziehbar aus:
 
-1. **Entfernung aller sensiblen Auth-Artefakte & Bereichs-Zuordnungen:** Alle WebAuthn-Passkeys (`user_passkeys`), TOTP-Secrets, Wiederherstellungscodes, Passwort-Reset-Tokens (`password_reset_tokens`), Kiosk-PIN-Hashes, Kiosk-Geraetefreischaltungen (`kiosk_device_enrollments`), Regionalleitungs-Einrichtungszuordnungen (`user_regional_facilities`, protokolliert als `deleted_regional_facilities`) sowie gespeicherte Profilbild-Dateien werden vollstaendig geloescht.
+1. **Entfernung aller sensiblen Auth-Artefakte & Bereichs-Zuordnungen:** Alle WebAuthn-Passkeys (`user_passkeys`), TOTP-Secrets, Wiederherstellungscodes, Passwort-Reset-Tokens (`password_reset_tokens`), Kiosk-PIN-Hashes, Kiosk-Geraetefreischaltungen (`kiosk_device_enrollments`), Regionalleitungs-Einrichtungszuordnungen (`user_regional_facilities`, protokolliert als `deleted_regional_facilities`), Leitungs-Freigeber-Zuordnungen (`facility_lead_approvers`, protokolliert als `deleted_lead_approver_assignments`) sowie gespeicherte Profilbild-Dateien werden vollstaendig geloescht.
 2. **Anonymisierung der Konto-Identitaet:** Die E-Mail-Adresse wird durch einen nicht routbaren Platzhalter (`deleted-<uuid>@anonymized.invalid`) ersetzt, der Anzeigename auf `"Geloeschtes Konto"` gesetzt, das Passwort durch einen unbrauchbaren Zufallswert ueberschrieben und `anonymized_at` gespeichert.
 3. **Erhalt historischer Datenintegritaet:** Die interne UUID und historische Fremdschluessel bleiben intakt, sodass 8-10 Jahre alte Einrichtungsberichte, Stempelhistorien und Audit-Logs fehlerfrei lesbar bleiben.
 

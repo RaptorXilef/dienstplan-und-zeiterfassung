@@ -84,6 +84,9 @@ enum SecurityAuditAction: string
     case TerminologyTermDeleted = 'terminology.term_deleted';
     case CarrierTerminologyUpdated = 'carrier.terminology_updated';
     case FacilityCreated = 'facility.created';
+    case FacilityLeadApprovalSettingsUpdated = 'facility.lead_approval_settings_updated';
+    case LeadRequestApproved = 'lead_approval.request_approved';
+    case LeadRequestRejected = 'lead_approval.request_rejected';
 
     public function label(): string
     {
@@ -166,6 +169,9 @@ enum SecurityAuditAction: string
             self::TerminologyTermDeleted => 'Terminologie-Begriff aus Katalog geloescht',
             self::CarrierTerminologyUpdated => 'Mandanten-Bezeichnungen (3-Ebenen-Terminologie) aktualisiert',
             self::FacilityCreated => 'Neue Einrichtung angelegt',
+            self::FacilityLeadApprovalSettingsUpdated => 'Freigabekette fuer Einrichtungsleitung aktualisiert',
+            self::LeadRequestApproved => 'Antrag der Einrichtungsleitung genehmigt',
+            self::LeadRequestRejected => 'Antrag der Einrichtungsleitung abgelehnt',
         };
     }
 }

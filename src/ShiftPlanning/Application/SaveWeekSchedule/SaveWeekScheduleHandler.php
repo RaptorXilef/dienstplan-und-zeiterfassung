@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\SaveWeekSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
@@ -19,6 +20,7 @@ use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\ScheduleCodeCatalog;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
@@ -26,6 +28,7 @@ use App\ShiftPlanning\Application\ScheduleFacilityNotFoundException;
 use App\ShiftPlanning\Application\ScheduleInputValidationException;
 use App\ShiftPlanning\Application\ScheduleViewPolicy;
 use App\ShiftPlanning\Application\WeekScheduleCalculatorService;
+use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 use App\ShiftPlanning\Domain\DailyShiftDraft;
 use App\ShiftPlanning\Domain\EmployeeWeekDraft;
 use App\ShiftPlanning\Domain\ShiftBlockInput;
@@ -43,6 +46,7 @@ final readonly class SaveWeekScheduleHandler
         private ShiftValidator $shiftValidator = new ShiftValidator(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -136,6 +140,19 @@ final readonly class SaveWeekScheduleHandler
             $existingRow = $updatedRowsByStaffId[$staffIdString] ?? null;
             $isOwnRow = $this->policy->isOwnStaffRow($command->actor, $staff);
             $canViewPrivateNote = $this->policy->canViewEventPrivateNote($command->actor, $isOwnRow);
+
+            $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $staff->id) ?? false;
+            if (
+                $requiresLeadApproval
+                && !$this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($command->actor, $facility->id)
+            ) {
+                $this->assertNoRestrictedLeadDirectScheduleChanges(
+                    input: $rowInput,
+                    existingRow: $existingRow,
+                    effectiveScheduleCatalog: $facility->effectiveScheduleCodeCatalog($snapshot->scheduleCodeTemplates),
+                    canEditOvertime: $canEditOvertime,
+                );
+            }
 
             $newRecord = $this->buildEmployeeWeekRecord(
                 input: $rowInput,
@@ -499,6 +516,76 @@ final readonly class SaveWeekScheduleHandler
         }
 
         return sprintf('evt-%s', bin2hex(random_bytes(8)));
+    }
+
+    private function assertNoRestrictedLeadDirectScheduleChanges(
+        EmployeeWeekInput $input,
+        ?EmployeeWeekRecord $existingRow,
+        ScheduleCodeCatalog $effectiveScheduleCatalog,
+        bool $canEditOvertime,
+    ): void {
+        $absenceCatalog = AbsenceCodeCatalog::withScheduleCodeCatalog($effectiveScheduleCatalog);
+
+        for ($day = 1; $day <= 7; ++$day) {
+            $dayInput = $input->days[$day] ?? null;
+            $existingDay = $existingRow?->days[$day] ?? null;
+
+            $existingNote = $existingDay?->dayNote !== null && trim($existingDay->dayNote) !== '' ? trim($existingDay->dayNote) : null;
+            $incomingNote = $dayInput?->dayNote !== null && trim($dayInput->dayNote) !== '' ? trim($dayInput->dayNote) : null;
+
+            if ($incomingNote !== $existingNote) {
+                if ($this->isRestrictedAbsenceNote($incomingNote, $absenceCatalog, $effectiveScheduleCatalog) || $this->isRestrictedAbsenceNote($existingNote, $absenceCatalog, $effectiveScheduleCatalog)) {
+                    throw new ScheduleAccessDeniedException('Bei aktiver Freigabepflicht duerfen eigene Abwesenheitscodes (z. B. Urlaub, AZV, RT, BU, Mehrzeitabbau) nicht direkt im Wochenplan geaendert werden. Bitte stellen Sie stattdessen einen Antrag unter Antraege & Kontingente.');
+                }
+            }
+
+            if ($canEditOvertime) {
+                $existingOvertimeMinutes = $existingDay->manualOvertimeCorrectionMinutes ?? 0;
+                $incomingOvertimeMinutes = $dayInput->manualOvertimeCorrectionMinutes ?? 0;
+                $existingOvertimeDecimal = $existingDay->manualOvertimeCorrectionDecimal ?? 0.0;
+                $incomingOvertimeDecimal = $dayInput->manualOvertimeCorrectionDecimal ?? 0.0;
+
+                if ($incomingOvertimeMinutes !== $existingOvertimeMinutes || abs($incomingOvertimeDecimal - $existingOvertimeDecimal) > 0.0001) {
+                    throw new ScheduleAccessDeniedException('Bei aktiver Freigabepflicht duerfen manuelle Mehrzeit-Korrekturen fuer die Einrichtungsleitung nicht selbst direkt im Wochenplan eingetragen werden.');
+                }
+            }
+        }
+    }
+
+    private function isRestrictedAbsenceNote(
+        ?string $dayNote,
+        AbsenceCodeCatalog $absenceCatalog,
+        ScheduleCodeCatalog $scheduleCodeCatalog,
+    ): bool {
+        if ($dayNote === null || $dayNote === '') {
+            return false;
+        }
+
+        if ($absenceCatalog->isSickLeaveNote($dayNote)) {
+            return false;
+        }
+
+        if ($absenceCatalog->rollingAccountType($dayNote) !== null) {
+            return true;
+        }
+
+        if ($absenceCatalog->annualCounterType($dayNote) !== null) {
+            return true;
+        }
+
+        foreach ($absenceCatalog->splitTokens($dayNote) as $token) {
+            $normalized = mb_strtoupper(trim($token), 'UTF-8');
+            if (in_array($normalized, ['MZ', 'MEHRZEITABBAU', 'UEBERSTUNDENABBAU', 'UBERSTUNDENABBAU'], true)) {
+                return true;
+            }
+
+            $customDef = $scheduleCodeCatalog->matchCustomToken($token);
+            if ($customDef !== null && $customDef->requestableOnAbsenceHub) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

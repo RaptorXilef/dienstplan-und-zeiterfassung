@@ -16,6 +16,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 
@@ -30,6 +31,7 @@ final readonly class SubmitRemoteWorkRequestHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -79,11 +81,28 @@ final readonly class SubmitRemoteWorkRequestHandler
 
         $this->remoteWorkRequestRepository->save($entity);
 
-        if ($this->notificationDispatcher !== null && $this->recipientLookup !== null) {
-            $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff?->areaId);
+        if ($this->notificationDispatcher !== null) {
+            $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $linkedStaffId) ?? false;
+            $isEmergencyFallback = false;
+
+            if ($requiresLeadApproval) {
+                $assignedApprovers = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
+                $isEmergencyFallback = $assignedApprovers === [];
+                $recipientIds = $isEmergencyFallback
+                    ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
+                    : $assignedApprovers;
+            } elseif ($this->recipientLookup !== null) {
+                $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff?->areaId);
+            } else {
+                $recipientIds = [];
+            }
+
             $requesterUserId = $command->actor->getActorUserId();
             $staffName = $staff->displayName ?? $command->actor->getDisplayName();
             $reasonSuffix = $entity->getReason() !== null ? sprintf(' Hinweis: %s', $entity->getReason()) : '';
+            $fallbackSuffix = $isEmergencyFallback
+                ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
+                : '';
 
             foreach ($recipientIds as $recipientUserId) {
                 if ($recipientUserId->equals($requesterUserId)) {
@@ -93,12 +112,13 @@ final readonly class SubmitRemoteWorkRequestHandler
                 $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
                     recipientUserId: $recipientUserId,
                     facilityId: $facility->id,
-                    type: NotificationType::RemoteWorkRequested,
+                    type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::RemoteWorkRequested,
                     title: sprintf('Homeoffice-Freischaltung beantragt (%s)', $staffName),
                     body: sprintf(
-                        '%s beantragt die Freischaltung fuer Homeoffice / Telearbeit in der Stempeluhr.%s',
+                        '%s beantragt die Freischaltung fuer Homeoffice / Telearbeit in der Stempeluhr.%s%s',
                         $staffName,
                         $reasonSuffix,
+                        $fallbackSuffix,
                     ),
                     actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
                 ));

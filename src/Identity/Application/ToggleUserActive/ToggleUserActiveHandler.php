@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Application\ToggleUserActive;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Domain\AccountLifecyclePolicy;
@@ -22,6 +23,7 @@ final readonly class ToggleUserActiveHandler
         private ?ClockInterface $clock = null,
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
+        private ?LeadApproverManagerInterface $leadApproverManager = null,
     ) {
     }
 
@@ -46,6 +48,7 @@ final readonly class ToggleUserActiveHandler
 
         $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $clearedExpiredAccessEndDate = false;
+        $deletedLeadApproverAssignments = 0;
 
         if ($command->active) {
             $shouldClearAccessEndDate = $command->clearAccessEndDate
@@ -75,6 +78,7 @@ final readonly class ToggleUserActiveHandler
                 reason: $command->reason,
                 scheduledDeletionAt: $scheduledDeletionAt,
             );
+            $deletedLeadApproverAssignments = $this->leadApproverManager?->clearForUser($user->getId()) ?? 0;
         }
 
         $this->userRepository->save($user);
@@ -92,6 +96,7 @@ final readonly class ToggleUserActiveHandler
                 'access_end_date' => $user->getAccessEndDateIso(),
                 'scheduled_deletion_at' => $user->getScheduledDeletionAtIso(),
                 'cleared_expired_access_end_date' => $clearedExpiredAccessEndDate,
+                'deleted_lead_approver_assignments' => $deletedLeadApproverAssignments,
             ],
         );
 

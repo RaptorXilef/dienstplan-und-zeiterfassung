@@ -6,6 +6,7 @@ namespace App\Identity\Application\UpdateUser;
 
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Contracts\Security\UserRole;
@@ -36,6 +37,7 @@ final readonly class UpdateUserHandler
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
+        private ?LeadApproverManagerInterface $leadApproverManager = null,
     ) {
     }
 
@@ -212,6 +214,7 @@ final readonly class UpdateUserHandler
 
         $previousDelegated = $user->getDelegatedPermissionValues();
         sort($previousDelegated);
+        $previousCarrierIdString = $user->getCarrierIdString();
 
         if ($normalizedNewEmail !== null) {
             $user->changeEmail($normalizedNewEmail);
@@ -255,6 +258,14 @@ final readonly class UpdateUserHandler
             $this->regionalLeadScopeManager->replaceAssignedFacilities($user->getId(), $normalizedRegionalFacilityIds);
         } else {
             $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId());
+        }
+
+        if (!in_array($command->role, [UserRole::Carrier, UserRole::RegionalLead], true)) {
+            $this->leadApproverManager?->clearForUser($user->getId());
+        } elseif ($previousCarrierIdString !== $user->getCarrierIdString()) {
+            $this->leadApproverManager?->clearForUser($user->getId());
+        } elseif ($command->role === UserRole::RegionalLead) {
+            $this->leadApproverManager?->clearForUserExceptFacilities($user->getId(), $normalizedRegionalFacilityIds);
         }
 
         $newDelegated = $user->getDelegatedPermissionValues();

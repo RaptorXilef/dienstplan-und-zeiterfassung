@@ -16,6 +16,8 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class RequestSickCertificateHandler
@@ -28,6 +30,8 @@ final readonly class RequestSickCertificateHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?SecurityAuditRecorderInterface $auditRecorder = null,
     ) {
     }
 
@@ -38,13 +42,18 @@ final readonly class RequestSickCertificateHandler
             throw new AbsenceRequestsNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->canManageRequests($command->actor, $facility)) {
+        if (!$this->accessPolicy->canAccessApprovalsQueue($command->actor, $facility)) {
             throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung zum Anfordern eines aerztlichen Attests.');
         }
 
         $record = $this->sickLeaveRepository->findById($command->sickRecordId);
         if ($record === null || !$record->getFacilityId()->equals($command->facilityId)) {
             throw new AbsenceRequestsNotFoundException('Krankmeldung wurde nicht gefunden.');
+        }
+
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $record->getStaffId()) ?? false;
+        if (!$this->accessPolicy->canDecideAbsenceRequestForStaff($command->actor, $facility, $record->getStaffId())) {
+            throw new AbsenceRequestsAccessDeniedException($requiresLeadApproval ? 'Attestanforderungen fuer die Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber erfolgen.' : 'Keine Berechtigung zum Anfordern eines aerztlichen Attests.');
         }
 
         try {
@@ -60,6 +69,25 @@ final readonly class RequestSickCertificateHandler
 
         $this->workspaceSupport->convertKarenzToCertificateInWorkspace($record);
         $this->sickLeaveRepository->save($record);
+
+        if ($requiresLeadApproval) {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $command->actor,
+                action: 'lead_approval.request_approved',
+                targetType: 'sick_leave_record',
+                targetId: $record->getId(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'request_type' => 'sick_certificate_request',
+                    'request_id' => $record->getId(),
+                    'requester_staff_id' => $record->getStaffIdString(),
+                    'requester_user_id' => $record->getRecordedByUserId()->toString(),
+                    'decision_reason' => $command->note,
+                    'is_admin_override' => $command->actor->isSystemAdmin(),
+                    'emergency_fallback_active' => $this->leadApprovalPolicy->isEmergencyFallbackActive($facility->id),
+                ],
+            );
+        }
 
         if ($this->notificationDispatcher !== null) {
             $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $record->getStaffId());

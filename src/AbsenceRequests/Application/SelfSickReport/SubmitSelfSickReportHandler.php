@@ -21,6 +21,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -41,6 +42,7 @@ final readonly class SubmitSelfSickReportHandler
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?SickLeaveAbsenceOverrideService $absenceOverrideService = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -163,8 +165,21 @@ final readonly class SubmitSelfSickReportHandler
         );
         $this->sickLeaveRepository->save($record);
 
-        if ($this->notificationDispatcher !== null && $this->recipientLookup !== null) {
-            $recipientIds = $this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff->areaId);
+        if ($this->notificationDispatcher !== null) {
+            $recipientMap = [];
+            if ($this->recipientLookup !== null) {
+                foreach ($this->recipientLookup->findPlannerAndLeitungUserIds($facility->id, $staff->areaId) as $userId) {
+                    $recipientMap[$userId->toString()] = $userId;
+                }
+            }
+
+            if ($this->leadApprovalPolicy !== null && $this->leadApprovalPolicy->requiresLeadApprovalForStaff($facility->id, $linkedStaffId)) {
+                foreach ($this->leadApprovalPolicy->assignedApproverUserIds($facility->id) as $approverId) {
+                    $recipientMap[$approverId->toString()] = $approverId;
+                }
+            }
+
+            $recipientIds = array_values($recipientMap);
             $actorUserId = $command->actor->getActorUserId();
             $dateRange = $startDate->format('Y-m-d') === $endDate->format('Y-m-d')
                 ? $startDate->format('d.m.Y')

@@ -16,6 +16,8 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface;
 use App\Contracts\TimeTracking\ApprovedTimeCorrectionInput;
 use App\SharedKernel\Domain\ClockInterface;
@@ -31,6 +33,8 @@ final readonly class DecideTimeCorrectionRequestHandler
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?NotificationDispatcherInterface $notificationDispatcher = null,
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?SecurityAuditRecorderInterface $auditRecorder = null,
     ) {
     }
 
@@ -61,8 +65,9 @@ final readonly class DecideTimeCorrectionRequestHandler
         );
         $staff = $this->workspaceSupport->findStaffMember($snapshots, $request->getStaffId());
 
-        if (!$this->accessPolicy->canDecideTimeCorrectionForStaff($command->actor, $facility, $staff?->areaId)) {
-            throw new AbsenceRequestsAccessDeniedException('Keine Berechtigung fuer Arbeitszeitkorrekturen ausserhalb Ihrer zugewiesenen Bereiche.');
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $request->getStaffId()) ?? false;
+        if (!$this->accessPolicy->canDecideTimeCorrectionForStaff($command->actor, $facility, $staff?->areaId, $request->getStaffId())) {
+            throw new AbsenceRequestsAccessDeniedException($requiresLeadApproval ? 'Arbeitszeitkorrekturen der Einrichtungsleitung duerfen bei aktiver Freigabepflicht ausschliesslich durch zugewiesene Freigeber entschieden werden.' : 'Keine Berechtigung fuer Arbeitszeitkorrekturen ausserhalb Ihrer zugewiesenen Bereiche.');
         }
 
         $now = $this->clock->now();
@@ -107,10 +112,29 @@ final readonly class DecideTimeCorrectionRequestHandler
 
         $this->correctionRepository->save($request);
 
+        $isApproved = $command->decision === DecideTimeCorrectionRequestCommand::DECISION_APPROVE;
+        if ($requiresLeadApproval) {
+            $this->auditRecorder?->recordAuditEvent(
+                actor: $command->actor,
+                action: $isApproved ? 'lead_approval.request_approved' : 'lead_approval.request_rejected',
+                targetType: 'time_correction_request',
+                targetId: $request->getId(),
+                metadata: [
+                    'facility_id' => $facility->id->toString(),
+                    'request_type' => 'time_correction',
+                    'request_id' => $request->getId(),
+                    'requester_staff_id' => $request->getStaffIdString(),
+                    'requester_user_id' => $request->getRequestedByUserId()->toString(),
+                    'decision_reason' => $command->decisionReason,
+                    'is_admin_override' => $command->actor->isSystemAdmin(),
+                    'emergency_fallback_active' => $this->leadApprovalPolicy->isEmergencyFallbackActive($facility->id),
+                ],
+            );
+        }
+
         if ($this->notificationDispatcher !== null) {
             $recipientUserId = $this->recipientLookup?->findUserIdForLinkedStaff($facility->id, $request->getStaffId())
                 ?? $request->getRequestedByUserId();
-            $isApproved = $command->decision === DecideTimeCorrectionRequestCommand::DECISION_APPROVE;
             $dateLabel = $request->getWorkDate()->format('d.m.Y');
             $proposedTimes = $request->getProposedTimeRangeFormatted();
             $trimmedReason = $command->decisionReason !== null ? trim($command->decisionReason) : '';

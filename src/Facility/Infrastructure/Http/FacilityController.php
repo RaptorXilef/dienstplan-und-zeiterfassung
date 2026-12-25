@@ -11,6 +11,8 @@ use App\Contracts\Facility\OvertimeCalculationSource;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\IdleTimeoutPolicy;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
+use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\PostLoginStartPageResolverInterface;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
@@ -22,6 +24,9 @@ use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\CreateFacility\CreateFacilityCommand;
 use App\Facility\Application\CreateFacility\CreateFacilityHandler;
 use App\Facility\Application\FacilityNotFoundException;
+use App\Facility\Application\LeadApproval\LeadApprovalConfigurationForbiddenException;
+use App\Facility\Application\LeadApproval\UpdateFacilityLeadApprovalSettingsCommand;
+use App\Facility\Application\LeadApproval\UpdateFacilityLeadApprovalSettingsHandler;
 use App\Facility\Application\ListFacilities\ListFacilitiesForActorHandler;
 use App\Facility\Application\ManageAreas\CreateAreaCommand;
 use App\Facility\Application\ManageAreas\CreateAreaHandler;
@@ -52,6 +57,7 @@ use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
 use App\SharedKernel\Domain\Security\ExportPasswordPolicy;
+use App\SharedKernel\Domain\UserId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -84,6 +90,9 @@ final class FacilityController extends AbstractController
         private readonly SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider,
         private readonly ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private readonly ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private readonly ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private readonly ?LeadApproverManagerInterface $leadApproverManager = null,
+        private readonly ?UpdateFacilityLeadApprovalSettingsHandler $updateLeadApprovalSettingsHandler = null,
     ) {
     }
 
@@ -127,7 +136,9 @@ final class FacilityController extends AbstractController
                 ),
                 'viewRequests' => $this->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject)
                     || $this->isGranted(Permission::AbsenceRequestManage->value, $subject)
-                    || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject),
+                    || $this->isGranted(Permission::TimeTrackingEditRetroactive->value, $subject)
+                    || ($this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->getId()) ?? false),
+                'configureLeadApproval' => $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facility->getId()) ?? false,
             ];
         }
 
@@ -300,6 +311,18 @@ final class FacilityController extends AbstractController
             throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
         }
 
+        $actor = $this->actorProvider->requireCurrentActor();
+        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
+        $leadApprovalAssignedUserIds = array_map(
+            static fn (UserId $userId): string => $userId->toString(),
+            $this->leadApproverManager?->findPersistedApproverUserIds($facilityId) ?? [],
+        );
+        $leadApprovalEligibleCandidates = $canConfigureLeadApproval
+            ? ($this->leadApproverManager?->findEligibleApproverCandidates($facilityId) ?? [])
+            : [];
+        $leadApprovalActiveApprovers = $this->leadApproverManager?->findActiveApproverSummaries($facilityId) ?? [];
+        $leadApprovalEmergencyFallbackActive = $this->leadApprovalPolicy?->isEmergencyFallbackActive($facilityId) ?? false;
+
         $canManageCarriers = $this->isGranted(Permission::CarrierManage->value);
         $assignedCarrier = $facility->getCarrierId() !== null
             ? $this->carrierRepository->findById($facility->getCarrierId())
@@ -376,6 +399,146 @@ final class FacilityController extends AbstractController
                 $facility->getKioskIdleTimeoutSecondsOverride(),
                 $this->idleTimeoutSettingsProvider->getSettings(),
             ),
+            'canConfigureLeadApproval' => $canConfigureLeadApproval,
+            'leadApprovalRequired' => $facility->isLeadApprovalRequired(),
+            'leadApprovalEligibleCandidates' => $leadApprovalEligibleCandidates,
+            'leadApprovalAssignedUserIds' => $leadApprovalAssignedUserIds,
+            'leadApprovalActiveApprovers' => $leadApprovalActiveApprovers,
+            'leadApprovalEmergencyFallbackActive' => $leadApprovalEmergencyFallbackActive,
+        ]);
+    }
+
+    #[Route('/facilities/{id}/lead-approval-settings', name: 'app_facility_lead_approval_settings', methods: ['GET'])]
+    public function leadApprovalSettings(string $id): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $facility = $this->facilityRepository->findById($facilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $carrierId = $facility->getCarrierId();
+        $isAllowedActor = $actor->isActive() && (
+            $actor->isSystemAdmin()
+            || (
+                $actor->highestRole() === UserRole::Carrier
+                && $carrierId !== null
+                && $actor->carrierId()?->equals($carrierId) === true
+            )
+        );
+        if (!$isAllowedActor) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Konfigurieren der Freigabekette.');
+        }
+
+        $subject = FacilityAccessSubject::forFacility($facilityId, $carrierId);
+        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facilityId) ?? false;
+        $leadApprovalAssignedUserIds = array_map(
+            static fn (UserId $userId): string => $userId->toString(),
+            $this->leadApproverManager?->findPersistedApproverUserIds($facilityId) ?? [],
+        );
+        $leadApprovalEligibleCandidates = $canConfigureLeadApproval
+            ? ($this->leadApproverManager?->findEligibleApproverCandidates($facilityId) ?? [])
+            : [];
+        $leadApprovalActiveApprovers = $this->leadApproverManager?->findActiveApproverSummaries($facilityId) ?? [];
+        $leadApprovalEmergencyFallbackActive = $this->leadApprovalPolicy?->isEmergencyFallbackActive($facilityId) ?? false;
+
+        return $this->render('facility/lead_approval_settings.html.twig', [
+            'facility' => $facility,
+            'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'canConfigureLeadApproval' => $canConfigureLeadApproval,
+            'leadApprovalRequired' => $facility->isLeadApprovalRequired(),
+            'leadApprovalEligibleCandidates' => $leadApprovalEligibleCandidates,
+            'leadApprovalAssignedUserIds' => $leadApprovalAssignedUserIds,
+            'leadApprovalActiveApprovers' => $leadApprovalActiveApprovers,
+            'leadApprovalEmergencyFallbackActive' => $leadApprovalEmergencyFallbackActive,
+        ]);
+    }
+
+    #[Route('/facilities/{id}/lead-approval-settings', name: 'app_facility_lead_approval_settings_update', methods: ['POST'])]
+    public function updateLeadApprovalSettings(string $id, Request $request): Response
+    {
+        $facilityId = $this->parseFacilityId($id);
+        $facility = $this->facilityRepository->findById($facilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $carrierId = $facility->getCarrierId();
+        $isAllowedActor = $actor->isActive() && (
+            $actor->isSystemAdmin()
+            || (
+                $actor->highestRole() === UserRole::Carrier
+                && $carrierId !== null
+                && $actor->carrierId()?->equals($carrierId) === true
+            )
+        );
+        if (!$isAllowedActor) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Konfigurieren der Freigabekette.');
+        }
+
+        $this->assertValidCsrfToken('facility_lead_approval_settings_'.$facilityId->toString(), $request->request->getString('_token'));
+
+        $redirectToSettings = $request->request->getString('redirect_to') === 'settings'
+            && $this->isGranted(Permission::FacilityManageSettings->value, FacilityAccessSubject::forFacility($facilityId, $carrierId));
+
+        $leadApprovalRequired = $request->request->getBoolean('lead_approval_required', false);
+        $rawApproverIds = $request->request->all('approver_user_ids');
+        $approverUserIds = [];
+
+        foreach ($rawApproverIds as $rawApproverId) {
+            if (!is_string($rawApproverId) || trim($rawApproverId) === '') {
+                continue;
+            }
+
+            try {
+                $approverUserIds[] = UserId::fromString(trim($rawApproverId));
+            } catch (\InvalidArgumentException) {
+                $this->addFlash('error', 'Ungueltige Benutzer-ID in der Freigeber-Auswahl.');
+
+                return $this->redirectAfterLeadApprovalUpdate($facilityId, $redirectToSettings);
+            }
+        }
+
+        if ($this->updateLeadApprovalSettingsHandler === null) {
+            throw new \LogicException('UpdateFacilityLeadApprovalSettingsHandler is not configured.');
+        }
+
+        try {
+            $updated = $this->updateLeadApprovalSettingsHandler->handle(new UpdateFacilityLeadApprovalSettingsCommand(
+                actor: $actor,
+                facilityId: $facilityId,
+                leadApprovalRequired: $leadApprovalRequired,
+                approverUserIds: $approverUserIds,
+            ));
+
+            $this->addFlash(
+                'success',
+                $updated->isLeadApprovalRequired()
+                    ? 'Freigabekette fuer die Einrichtungsleitung wurde aktiviert und gespeichert.'
+                    : 'Freigabekette fuer die Einrichtungsleitung wurde gespeichert (inaktiv).',
+            );
+        } catch (LeadApprovalConfigurationForbiddenException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectAfterLeadApprovalUpdate($facilityId, $redirectToSettings);
+    }
+
+    private function redirectAfterLeadApprovalUpdate(FacilityId $facilityId, bool $redirectToSettings): Response
+    {
+        if ($redirectToSettings) {
+            return $this->redirectToRoute('app_facility_settings', [
+                'id' => $facilityId->toString(),
+                '_fragment' => 'freigabekette',
+            ]);
+        }
+
+        return $this->redirectToRoute('app_facility_lead_approval_settings', [
+            'id' => $facilityId->toString(),
         ]);
     }
 

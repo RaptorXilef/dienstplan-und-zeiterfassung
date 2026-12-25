@@ -91,6 +91,22 @@
                 >
                     Kataloge &amp; Export
                 </button>
+                <button
+                    type="button"
+                    id="facility-tab-btn-lead-approval"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="facility-tab-lead-approval"
+                    data-tab-target="facility-tab-lead-approval"
+                    data-tab-key="freigabekette"
+                    tabindex="-1"
+                >
+                    <span>Freigabekette</span>
+                    {% if leadApprovalRequired %}
+                        <span class="section-tab-count">Aktiv</span>
+                    {% endif %}
+                </button>
             </div>
 
             <form
@@ -1529,6 +1545,25 @@
                         </form>
                     {% endif %}
                 </section>
+            </section>
+
+            <section
+                id="facility-tab-lead-approval"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="facility-tab-btn-lead-approval"
+                hidden
+            >
+                {{ include('facility/_lead_approval_section.html.twig', {
+                    facility: facility,
+                    canConfigureLeadApproval: canConfigureLeadApproval,
+                    leadApprovalRequired: leadApprovalRequired,
+                    leadApprovalEligibleCandidates: leadApprovalEligibleCandidates,
+                    leadApprovalAssignedUserIds: leadApprovalAssignedUserIds,
+                    leadApprovalActiveApprovers: leadApprovalActiveApprovers,
+                    leadApprovalEmergencyFallbackActive: leadApprovalEmergencyFallbackActive,
+                    redirectTo: 'settings',
+                }, with_context: false) }}
             </section>
         </div>
     </div>

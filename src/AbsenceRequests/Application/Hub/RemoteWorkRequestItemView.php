@@ -19,6 +19,8 @@ final readonly class RemoteWorkRequestItemView
         public ?string $decisionReason,
         public ?string $decidedAtLabel,
         public string $createdAtLabel,
+        public bool $canDecide = true,
+        public bool $requiresLeadApproval = false,
     ) {
     }
 }

@@ -8,6 +8,7 @@ import './styles/print.css';
 import { initAbsenceRequestsUi } from './absence-requests/requests-ui.ts';
 import { initAvatarCropper } from './avatar-cropper.ts';
 import { initCutoffControls } from './facility/cutoff-controls.ts';
+import { initLeadApprovalControls } from './facility/lead-approval-controls.ts';
 import { initScheduleCodeForms } from './facility/schedule-code-form.ts';
 import { initTerminologyControls } from './facility/terminology-controls.ts';
 import { initAccountForm, initLifecycleRetentionGroup } from './identity/account-form.ts';
@@ -86,6 +87,7 @@ function initWorkspace(): void {
   initInfoPopovers();
   initSectionTabs();
   initCutoffControls();
+  initLeadApprovalControls();
   initTerminologyControls();
   initScheduleCodeForms();
   initReportingControls();

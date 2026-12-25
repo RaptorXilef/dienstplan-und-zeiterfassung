@@ -11,6 +11,7 @@ use App\Contracts\Facility\TerminologyContextProviderInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
@@ -27,6 +28,8 @@ final readonly class AppShellNavigationBuilder
     private const array FACILITY_ID_FROM_ID_ROUTES = [
         'app_facility_settings',
         'app_facility_settings_update',
+        'app_facility_lead_approval_settings',
+        'app_facility_lead_approval_settings_update',
         'app_facility_export_password_update',
         'app_facility_area_create',
         'app_facility_area_rename',
@@ -47,6 +50,7 @@ final readonly class AppShellNavigationBuilder
         private ClockInterface $clock,
         private ?TerminologyContextProviderInterface $terminologyProvider = null,
         private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -501,6 +505,8 @@ final readonly class AppShellNavigationBuilder
             || ($canViewFacility && $actor->hasEffectivePermission(Permission::TimeTrackingEditRetroactive));
         $canSubmitOwnAbsence = $this->authorizationChecker->isGranted(Permission::AbsenceRequestSubmitOwn->value, $subject);
         $canManageAbsence = $this->authorizationChecker->isGranted(Permission::AbsenceRequestManage->value, $subject);
+        $canApproveLeadRequests = $this->leadApprovalPolicy?->canActorApproveFacilityLeadRequest($actor, $facility->id) ?? false;
+        $canConfigureLeadApproval = $this->leadApprovalPolicy?->canConfigureFacilityLeadApproval($actor, $facility->id) ?? false;
         $canSubmitOwnDayEvent = $this->authorizationChecker->isGranted(Permission::DayEventSubmitOwn->value, $subject);
 
         $linkedStaffId = $actor->getLinkedStaffId();
@@ -566,6 +572,9 @@ final readonly class AppShellNavigationBuilder
             canViewFacility: $canViewFacility,
             canViewSensitive: $canViewSensitive,
             canManageAbsence: $canManageAbsence,
+            canApproveLeadRequests: $canApproveLeadRequests,
+            canConfigureLeadApproval: $canConfigureLeadApproval,
+            canEditSchedule: $canEditSchedule,
             canViewAllTimeTracking: $canViewAllTimeTracking,
             canEditTimeTrackingRetroactive: $canEditTimeTrackingRetroactive,
             hasTopLevelAccountsItem: $hasTopLevelAccountsItem,
@@ -625,6 +634,9 @@ final readonly class AppShellNavigationBuilder
         bool $canViewFacility,
         bool $canViewSensitive,
         bool $canManageAbsence,
+        bool $canApproveLeadRequests,
+        bool $canConfigureLeadApproval,
+        bool $canEditSchedule,
         bool $canViewAllTimeTracking,
         bool $canEditTimeTrackingRetroactive,
         bool $hasTopLevelAccountsItem,
@@ -674,7 +686,7 @@ final readonly class AppShellNavigationBuilder
             );
         }
 
-        if ($canManageAbsence) {
+        if ($canManageAbsence || $canApproveLeadRequests) {
             $items[] = new NavItem(
                 key: 'absence_approvals',
                 label: 'Antraege & Kontingente',
@@ -685,6 +697,16 @@ final readonly class AppShellNavigationBuilder
                 icon: 'calendar-check',
                 isActive: str_starts_with($route, 'app_absence_requests_')
                     && (!$hasOwnAbsenceItem || $queryTab !== 'requests'),
+            );
+        }
+
+        if ($canApproveLeadRequests && !$canEditSchedule) {
+            $items[] = new NavItem(
+                key: 'lead_schedule_changes',
+                label: 'Tausch & Zeit anpassen',
+                href: $this->urlGenerator->generate('app_schedule_changes', ['facilityId' => $facilityId]),
+                icon: 'repeat',
+                isActive: str_starts_with($route, 'app_schedule_changes'),
             );
         }
 
@@ -856,6 +878,8 @@ final readonly class AppShellNavigationBuilder
             $isSettingsActive = in_array($route, [
                 'app_facility_settings',
                 'app_facility_settings_update',
+                'app_facility_lead_approval_settings',
+                'app_facility_lead_approval_settings_update',
                 'app_facility_export_password_update',
             ], true)
                 || str_starts_with($route, 'app_facility_area_')
@@ -871,6 +895,15 @@ final readonly class AppShellNavigationBuilder
 
             $items[] = $this->withChildren($settingsParent, $settingsChildren, 'facility_settings');
         } else {
+            if ($canConfigureLeadApproval) {
+                $items[] = new NavItem(
+                    key: 'facility_lead_approval',
+                    label: 'Freigabekette',
+                    href: $this->urlGenerator->generate('app_facility_lead_approval_settings', ['id' => $facilityId]),
+                    icon: 'shield',
+                    isActive: str_starts_with($route, 'app_facility_lead_approval_settings'),
+                );
+            }
             if ($canManageMailSettings) {
                 $items[] = new NavItem(
                     key: 'facility_mail_settings',

@@ -12,6 +12,10 @@ use App\AbsenceRequests\Application\Security\AbsenceRequestsAccessPolicy;
 use App\AbsenceRequests\Domain\WorkdayRangeExpander;
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\TimeCorrectionRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\TimeOfDay;
@@ -24,6 +28,8 @@ final readonly class SubmitTimeCorrectionRequestHandler
         private ClockInterface $clock,
         private IdGeneratorInterface $idGenerator,
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
     ) {
     }
 
@@ -72,6 +78,42 @@ final readonly class SubmitTimeCorrectionRequestHandler
         }
 
         $this->correctionRepository->save($entity);
+
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $linkedStaffId) ?? false;
+        if ($requiresLeadApproval && $this->notificationDispatcher !== null) {
+            $assignedApproverIds = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
+            $isEmergencyFallback = $assignedApproverIds === [];
+            $recipientIds = $isEmergencyFallback
+                ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
+                : $assignedApproverIds;
+            $requesterUserId = $command->actor->getActorUserId();
+            $dateLabel = $entity->getWorkDate()->format('d.m.Y');
+            $fallbackSuffix = $isEmergencyFallback
+                ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
+                : '';
+
+            foreach ($recipientIds as $recipientUserId) {
+                if ($recipientUserId->equals($requesterUserId)) {
+                    continue;
+                }
+
+                $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $facility->id,
+                    type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::TimeCorrectionRequested,
+                    title: sprintf('Leitungs-Zeitkorrektur angefragt: %s (%s)', $command->actor->getDisplayName(), $dateLabel),
+                    body: sprintf(
+                        '%s (Einrichtungsleitung) beantragt eine Arbeitszeitkorrektur fuer %s (%s). Begruendung: %s%s',
+                        $command->actor->getDisplayName(),
+                        $dateLabel,
+                        $entity->getProposedTimeRangeFormatted(),
+                        $entity->getReason(),
+                        $fallbackSuffix,
+                    ),
+                    actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
+                ));
+            }
+        }
 
         return $entity;
     }

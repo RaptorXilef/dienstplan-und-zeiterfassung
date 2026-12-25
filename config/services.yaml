@@ -94,6 +94,8 @@ services:
     App\Contracts\Security\PostLoginStartPageResolverInterface: '@App\Identity\Application\Security\PostLoginStartPageResolver'
     App\Contracts\Security\RegionalLeadScopeLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineRegionalLeadScopeRepository'
     App\Contracts\Security\RegionalLeadScopeManagerInterface: '@App\Identity\Infrastructure\Persistence\DoctrineRegionalLeadScopeRepository'
+    App\Contracts\Security\LeadApproverManagerInterface: '@App\Identity\Infrastructure\Persistence\DoctrineFacilityLeadApproverRepository'
+    App\Contracts\Security\LeadApprovalPolicyInterface: '@App\Identity\Infrastructure\Security\DoctrineLeadApprovalPolicy'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\ReportingNotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Application\ManageCarriers;
 
+use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Facility\Application\FacilityNotFoundException;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
@@ -14,6 +15,7 @@ final readonly class AssignFacilityCarrierHandler
     public function __construct(
         private FacilityRepositoryInterface $facilityRepository,
         private CarrierRepositoryInterface $carrierRepository,
+        private ?LeadApproverManagerInterface $leadApproverManager = null,
     ) {
     }
 
@@ -28,8 +30,13 @@ final readonly class AssignFacilityCarrierHandler
             throw CarrierNotFoundException::withId($command->carrierId);
         }
 
+        $previousCarrierIdString = $facility->getCarrierIdString();
         $facility->assignCarrier($command->carrierId);
         $this->facilityRepository->save($facility);
+
+        if ($previousCarrierIdString !== $facility->getCarrierIdString()) {
+            $this->leadApproverManager?->clearForFacility($facility->getId());
+        }
 
         return $facility;
     }

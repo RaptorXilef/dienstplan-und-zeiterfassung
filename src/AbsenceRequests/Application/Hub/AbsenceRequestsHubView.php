@@ -88,6 +88,7 @@ final readonly class AbsenceRequestsHubView
         public bool $showAzvTile = true,
         public bool $showRtTile = true,
         public array $requestableCustomCodes = [],
+        public bool $canApproveLeadRequests = false,
     ) {
     }
 }

@@ -23,6 +23,8 @@ final readonly class TimeCorrectionItemView
         public ?string $decisionReason,
         public ?string $decidedAtLabel,
         public string $createdAtLabel,
+        public bool $canDecide = true,
+        public bool $requiresLeadApproval = false,
     ) {
     }
 }

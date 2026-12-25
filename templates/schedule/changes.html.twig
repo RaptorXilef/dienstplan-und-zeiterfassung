@@ -39,6 +39,9 @@
                                     <span class="badge">{{ tc.areaName }}</span>
                                 {% endif %}
                                 <span class="badge badge-muted">Arbeitszeitkorrektur</span>
+                                {% if tc.requiresLeadApproval %}
+                                    <span class="badge badge-info">Leitungs-Freigabe</span>
+                                {% endif %}
                             </div>
                             <span class="text-muted tabular-nums">Eingereicht am {{ tc.createdAtLabel }}</span>
                         </div>
@@ -48,31 +51,35 @@
                             (Pause: <span class="tabular-nums">{{ tc.proposedBreakMinutes }} min</span>)
                         </p>
                         <p class="text-muted"><strong>Begruendung:</strong> {{ tc.reason }}</p>
-                        <div class="inline-form">
-                            <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}">
-                                <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
-                                <input type="hidden" name="decision" value="approve">
-                                <input type="hidden" name="return_to" value="schedule_changes">
-                                <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
-                            </form>
-                            <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-tc-{{ tc.id }}">Ablehnen</button>
-                        </div>
-                        <dialog id="reject-tc-{{ tc.id }}" class="app-dialog" aria-labelledby="reject-tc-title-{{ tc.id }}">
-                            <h3 id="reject-tc-title-{{ tc.id }}">Arbeitszeitkorrektur ablehnen</h3>
-                            <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}" class="form-stack">
-                                <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
-                                <input type="hidden" name="decision" value="reject">
-                                <input type="hidden" name="return_to" value="schedule_changes">
-                                <div class="form-field">
-                                    <label for="reject-tc-reason-{{ tc.id }}">Begruendung (optional)</label>
-                                    <input id="reject-tc-reason-{{ tc.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Bitte reale Pausenzeit pruefen">
-                                </div>
-                                <div class="form-actions">
-                                    <button type="submit" class="btn btn-danger">Ablehnen</button>
-                                    <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                </div>
-                            </form>
-                        </dialog>
+                        {% if tc.canDecide %}
+                            <div class="inline-form">
+                                <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
+                                    <input type="hidden" name="decision" value="approve">
+                                    <input type="hidden" name="return_to" value="schedule_changes">
+                                    <button type="submit" class="btn btn-primary touch-action">Korrektur genehmigen (1-Klick)</button>
+                                </form>
+                                <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-tc-{{ tc.id }}">Ablehnen</button>
+                            </div>
+                            <dialog id="reject-tc-{{ tc.id }}" class="app-dialog" aria-labelledby="reject-tc-title-{{ tc.id }}">
+                                <h3 id="reject-tc-title-{{ tc.id }}">Arbeitszeitkorrektur ablehnen</h3>
+                                <form method="post" action="{{ path('app_absence_requests_time_correction_decide', {facilityId: facilityId, requestId: tc.id}) }}" class="form-stack">
+                                    <input type="hidden" name="_token" value="{{ csrf_token('time_correction_decide_' ~ tc.id) }}">
+                                    <input type="hidden" name="decision" value="reject">
+                                    <input type="hidden" name="return_to" value="schedule_changes">
+                                    <div class="form-field">
+                                        <label for="reject-tc-reason-{{ tc.id }}">Begruendung (optional)</label>
+                                        <input id="reject-tc-reason-{{ tc.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Bitte reale Pausenzeit pruefen">
+                                    </div>
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-danger">Ablehnen</button>
+                                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                    </div>
+                                </form>
+                            </dialog>
+                        {% else %}
+                            <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
+                        {% endif %}
                     </article>
                 {% endfor %}
             </div>
@@ -386,27 +393,31 @@
                                         {{ item.coverageWarningSummary }} (Bestaetigung bleibt trotzdem moeglich.)
                                     </div>
                                 {% endif %}
-                                <div class="inline-form">
-                                    <form method="post" action="{{ path('app_schedule_changes_approve', {facilityId: facilityId, proposalId: item.id}) }}">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('shift_change_approve_' ~ item.id) }}">
-                                        <button type="submit" class="btn btn-primary touch-action">Bestaetigen &amp; Uebernehmen</button>
-                                    </form>
-                                    <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-planner-{{ item.id }}">Ablehnen</button>
-                                </div>
-                                <dialog id="reject-planner-{{ item.id }}" class="app-dialog" aria-labelledby="reject-planner-title-{{ item.id }}">
-                                    <h3 id="reject-planner-title-{{ item.id }}">Vorschlag ablehnen</h3>
-                                    <form method="post" action="{{ path('app_schedule_changes_reject', {facilityId: facilityId, proposalId: item.id}) }}" class="form-stack">
-                                        <input type="hidden" name="_token" value="{{ csrf_token('shift_change_reject_' ~ item.id) }}">
-                                        <div class="form-field">
-                                            <label for="reject-planner-reason-{{ item.id }}">Begruendung (optional)</label>
-                                            <input id="reject-planner-reason-{{ item.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Besetzung bereits anderweitig geloest">
-                                        </div>
-                                        <div class="form-actions">
-                                            <button type="submit" class="btn btn-danger">Ablehnen</button>
-                                            <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
-                                        </div>
-                                    </form>
-                                </dialog>
+                                {% if item.canPlannerApprove %}
+                                    <div class="inline-form">
+                                        <form method="post" action="{{ path('app_schedule_changes_approve', {facilityId: facilityId, proposalId: item.id}) }}">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('shift_change_approve_' ~ item.id) }}">
+                                            <button type="submit" class="btn btn-primary touch-action">Bestaetigen &amp; Uebernehmen</button>
+                                        </form>
+                                        <button type="button" class="btn btn-danger touch-action" data-dialog-open="reject-planner-{{ item.id }}">Ablehnen</button>
+                                    </div>
+                                    <dialog id="reject-planner-{{ item.id }}" class="app-dialog" aria-labelledby="reject-planner-title-{{ item.id }}">
+                                        <h3 id="reject-planner-title-{{ item.id }}">Vorschlag ablehnen</h3>
+                                        <form method="post" action="{{ path('app_schedule_changes_reject', {facilityId: facilityId, proposalId: item.id}) }}" class="form-stack">
+                                            <input type="hidden" name="_token" value="{{ csrf_token('shift_change_reject_' ~ item.id) }}">
+                                            <div class="form-field">
+                                                <label for="reject-planner-reason-{{ item.id }}">Begruendung (optional)</label>
+                                                <input id="reject-planner-reason-{{ item.id }}" name="decision_reason" type="text" maxlength="300" placeholder="z. B. Besetzung bereits anderweitig geloest">
+                                            </div>
+                                            <div class="form-actions">
+                                                <button type="submit" class="btn btn-danger">Ablehnen</button>
+                                                <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                                            </div>
+                                        </form>
+                                    </dialog>
+                                {% else %}
+                                    <p class="text-muted">Wartet auf Leitungs-Freigabe durch zugewiesene Freigeber.</p>
+                                {% endif %}
                             </article>
                         {% endfor %}
                     </div>

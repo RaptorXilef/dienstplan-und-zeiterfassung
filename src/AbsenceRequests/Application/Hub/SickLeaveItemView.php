@@ -25,6 +25,8 @@ final readonly class SickLeaveItemView
         public ?string $certificateRequestedAtLabel = null,
         public ?string $certificateRequestedByDisplayName = null,
         public ?string $certificateRequestNote = null,
+        public bool $canDecide = true,
+        public bool $requiresLeadApproval = false,
     ) {
     }
 }

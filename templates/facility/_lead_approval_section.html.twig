@@ -1,0 +1,202 @@
+{% set terms = org_terms(facility.idString) %}
+{% set formRedirectTo = redirectTo ?? 'lead_approval' %}
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h2 class="label-with-tip">
+        <span>Freigabekette fuer {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }}</span>
+        {{ include('_partials/_info_tip.html.twig', {
+          id: 'lead-approval-required-tip',
+          label: 'Freigabekette fuer Einrichtungsleitung',
+          text: 'Bei aktivierter Freigabepflicht werden Antraege und Aenderungen der Einrichtungsleitung (Urlaub, Zeitkorrektur, Homeoffice, Schichtanpassung) nicht mehr selbst freigegeben, sondern ausschliesslich durch die hier ausgewaehlten Freigeber entschieden.',
+        }, with_context: false) }}
+      </h2>
+      <p class="text-muted">
+        Steuert, ob eigene Antraege, Zeitkorrekturen und Schichtaenderungen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} eine Freigabe benoetigen.
+      </p>
+    </div>
+    <div class="badge-group">
+      {% if facility.carrierIdString is null %}
+        <span class="badge badge-muted">Eigenstaendig - nicht verfuegbar</span>
+      {% elseif leadApprovalRequired %}
+        <span class="badge badge-info">Freigabepflicht aktiv</span>
+      {% else %}
+        <span class="badge badge-muted">Freigabepflicht inaktiv</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if facility.carrierIdString is null %}
+    <div class="settings-list">
+      <div class="setting-row">
+        <div class="setting-row-meta">
+          <div class="setting-row-title">
+            <span>Freigabepflicht fuer eigenstaendige {{ terms.unitPlural }}</span>
+          </div>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Diese {{ terms.unitSingular }} ist keinem uebergeordneten {{ terms.orgSingular }} zugeordnet. Eine Freigabekette ueber {{ terms.regionSingular }} oder {{ terms.orgSingular }} ist daher automatisch inaktiv und steht nur fuer organisatorisch zugeordnete {{ terms.unitPlural }} zur Verfuegung.
+          </p>
+        </div>
+        <div class="setting-row-control">
+          <span class="badge badge-muted">Automatisch inaktiv</span>
+        </div>
+      </div>
+    </div>
+  {% elseif canConfigureLeadApproval %}
+    {% if leadApprovalEmergencyFallbackActive %}
+      <div class="banner banner-warning" role="status">
+        <p>
+          <strong>Notfall-Fallback aktiv:</strong> Aktuell ist kein aktiver Freigeber zugewiesen (z. B. nach Konto-Deaktivierung oder Rollenwechsel). Bitte waehlen Sie mindestens eine berechtigte Person aus oder deaktivieren Sie die Freigabepflicht. Bis dahin kann die System-Administration Antraege auditiert entscheiden.
+        </p>
+      </div>
+    {% endif %}
+
+    <form
+      id="facility-lead-approval-form"
+      method="post"
+      action="{{ path('app_facility_lead_approval_settings_update', {id: facility.idString}) }}"
+      class="form-stack"
+      data-lead-approval-form
+    >
+      <input type="hidden" name="_token" value="{{ csrf_token('facility_lead_approval_settings_' ~ facility.idString) }}">
+      <input type="hidden" name="redirect_to" value="{{ formRedirectTo }}">
+
+      <div class="settings-list">
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <label for="lead-approval-required-toggle">
+                Antraege und Aenderungen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} muessen freigegeben werden
+              </label>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Wenn aktiv, landen eigene Urlaubs-, Abwesenheits-, Homeoffice-, Zeitkorrektur- und Schichtanpassungs-Antraege der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} im Status "Offen". Selbstfreigabe, direkte Selbstkorrektur sowie Freigabe durch andere Einrichtungsleitungen sind gesperrt. Ausschliesslich die unten ausgewaehlten Freigeber erhalten Benachrichtigungen und duerfen entscheiden.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            <label class="checkbox-field" for="lead-approval-required-toggle">
+              <input
+                id="lead-approval-required-toggle"
+                name="lead_approval_required"
+                type="checkbox"
+                value="1"
+                {% if leadApprovalRequired %}checked{% endif %}
+                data-lead-approval-toggle
+              >
+              <span>Freigabepflicht aktivieren</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <span class="label-with-tip">
+                <span>Zustaendige Freigeber (1..n)</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'lead-approval-approvers-tip',
+                  label: 'Zustaendige Freigeber',
+                  text: 'Auswaehlbar sind ausschliesslich aktive Konten der eigenen Organisation sowie aktive Regionalleitungen, die dieser Einrichtung zugeordnet sind. Bei aktivierter Freigabepflicht muss mindestens eine Person gewaehlt sein.',
+                }, with_context: false) }}
+              </span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Nur die markierten Personen erhalten Benachrichtigungen bei neuen Antraegen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} und duerfen diese genehmigen oder ablehnen. Nicht ausgewaehlte Konten derselben Organisation erhalten weder Benachrichtigungen noch Freigaberechte.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            {% if leadApprovalEligibleCandidates is empty %}
+              <p class="text-muted">
+                Aktuell sind keine aktiven Konten mit Rolle {{ terms.orgSingular }} oder zugewiesener {{ terms.regionSingular }} fuer diese {{ terms.unitSingular }} vorhanden.
+              </p>
+            {% else %}
+              <div class="checkbox-grid" role="group" aria-label="Zustaendige Freigeber auswaehlen">
+                {% for candidate in leadApprovalEligibleCandidates %}
+                  {% set isAssigned = candidate.id in leadApprovalAssignedUserIds %}
+                  {% set roleDisplay = candidate.roleValue == 'ROLE_REGIONAL_LEAD' ? terms.regionSingular : terms.orgSingular %}
+                  <label class="checkbox-field" for="lead-approver-{{ candidate.id }}">
+                    <input
+                      id="lead-approver-{{ candidate.id }}"
+                      name="approver_user_ids[]"
+                      type="checkbox"
+                      value="{{ candidate.id }}"
+                      {% if isAssigned %}checked{% endif %}
+                      data-lead-approver-checkbox
+                    >
+                    <span>
+                      <strong>{{ candidate.displayName }}</strong>
+                      <span class="badge badge-muted">{{ roleDisplay }}</span>
+                    </span>
+                  </label>
+                {% endfor %}
+              </div>
+            {% endif %}
+
+            <p class="text-muted" data-lead-approval-validation-hint hidden>
+              Hinweis: Fuer eine aktive Freigabepflicht muss mindestens eine berechtigte Person als Freigeber ausgewaehlt sein.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" data-lead-approval-submit>Freigabekette speichern</button>
+      </div>
+    </form>
+  {% else %}
+    <div class="settings-list">
+      <div class="setting-row">
+        <div class="setting-row-meta">
+          <div class="setting-row-title">
+            <span>Aktueller Status der Freigabekette</span>
+          </div>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong>
+            {% if leadApprovalRequired %}
+              Eigene Antraege, Zeitkorrekturen und Schichtanpassungen der {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} muessen durch eine zugewiesene Person freigegeben werden. Aenderungen an dieser Einstellung koennen ausschliesslich durch {{ terms.orgSingular }} oder die System-Administration vorgenommen werden.
+            {% else %}
+              Fuer diese {{ terms.unitSingular }} ist aktuell keine verpflichtende Freigabekette fuer die {{ terms.isDefault ? 'Einrichtungsleitung' : (terms.unitSingular ~ 'sleitung') }} aktiviert. Aenderungen koennen ausschliesslich durch {{ terms.orgSingular }} oder die System-Administration vorgenommen werden.
+            {% endif %}
+          </p>
+        </div>
+        <div class="setting-row-control">
+          {% if leadApprovalRequired %}
+            <span class="badge badge-info">Aktiv</span>
+          {% else %}
+            <span class="badge badge-muted">Inaktiv</span>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if leadApprovalRequired %}
+        <div class="setting-row">
+          <div class="setting-row-meta">
+            <div class="setting-row-title">
+              <span>Zustaendige Freigeber</span>
+            </div>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Diese Personen erhalten Benachrichtigungen ueber Ihre Antraege und sind fuer deren Entscheidung zustaendig.
+            </p>
+          </div>
+          <div class="setting-row-control">
+            {% if leadApprovalActiveApprovers is empty %}
+              <p class="text-muted">
+                Aktuell ist kein aktiver Freigeber zugewiesen. Antraege koennen voruebergehend durch die System-Administration entschieden werden.
+              </p>
+            {% else %}
+              <ul class="meta-list">
+                {% for approver in leadApprovalActiveApprovers %}
+                  {% set approverRoleDisplay = approver.roleValue == 'ROLE_REGIONAL_LEAD' ? terms.regionSingular : terms.orgSingular %}
+                  <li>
+                    <strong>{{ approver.displayName }}</strong>
+                    <span class="badge badge-muted">{{ approverRoleDisplay }}</span>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}
+</section>

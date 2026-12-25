@@ -209,10 +209,17 @@ final class ShiftChangeController extends AbstractController
 
         try {
             $proposal = $this->proposalService->acceptAsPartner($parsedFacilityId, $proposalId, $actor);
-            $this->addFlash('success', sprintf(
-                'Diensttausch fuer %s wurde von beiden Mitarbeitenden bestaetigt und direkt in den Dienstplan uebernommen.',
-                $proposal->getWorkDate()->format('d.m.Y'),
-            ));
+            if ($proposal->getStatus() === ShiftChangeProposalStatus::PendingApproval) {
+                $this->addFlash('success', sprintf(
+                    'Ihre Zustimmung zum Diensttausch fuer %s wurde gespeichert. Der Vorschlag wartet nun auf Leitungs-Freigabe.',
+                    $proposal->getWorkDate()->format('d.m.Y'),
+                ));
+            } else {
+                $this->addFlash('success', sprintf(
+                    'Diensttausch fuer %s wurde von beiden Mitarbeitenden bestaetigt und direkt in den Dienstplan uebernommen.',
+                    $proposal->getWorkDate()->format('d.m.Y'),
+                ));
+            }
             if ($proposal->getCoverageWarningSummary() !== null) {
                 $this->addFlash('warning', $proposal->getCoverageWarningSummary());
             }

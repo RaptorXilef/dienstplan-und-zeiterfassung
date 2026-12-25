@@ -63,6 +63,9 @@
                         {% else %}
                             <span class="badge badge-muted">Stempeluhr aus</span>
                         {% endif %}
+                        {% if facility.leadApprovalRequired %}
+                            <span class="badge badge-info">Leitungs-Freigabe aktiv</span>
+                        {% endif %}
                     </div>
 
                     <dl class="meta-list">
@@ -87,6 +90,8 @@
                             <a class="btn btn-secondary" href="{{ path('app_kiosk_login', {facilityId: facility.idString}) }}">Kiosk</a>
                         {% elseif perms.manageSettings %}
                             <a class="btn btn-secondary" href="{{ path('app_facility_settings', {id: facility.idString}) }}">Einstellungen</a>
+                        {% elseif perms.configureLeadApproval %}
+                            <a class="btn btn-secondary" href="{{ path('app_facility_lead_approval_settings', {id: facility.idString}) }}">Freigabekette</a>
                         {% endif %}
                     </div>
                 </article>

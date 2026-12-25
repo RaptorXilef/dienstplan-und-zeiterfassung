@@ -208,6 +208,22 @@ class ShiftChangeProposalEntity
         $this->coverageWarningSummary = $trimmedWarning !== '' ? $trimmedWarning : null;
     }
 
+    public function acceptByPartnerPendingApproval(
+        UserId $partnerUserId,
+        \DateTimeImmutable $acceptedAt,
+        ?string $updatedCoverageWarningSummary,
+    ): void {
+        if ($this->type !== ShiftChangeProposalType::ShiftSwap || $this->status !== ShiftChangeProposalStatus::PendingPartner) {
+            throw new \InvalidArgumentException('Nur offene Diensttausche koennen vom Tauschpartner bestaetigt werden.');
+        }
+
+        $this->status = ShiftChangeProposalStatus::PendingApproval;
+        $this->partnerAcceptedAt = $acceptedAt;
+        $this->partnerAcceptedByUserId = $partnerUserId->toString();
+        $trimmedWarning = $updatedCoverageWarningSummary !== null ? trim($updatedCoverageWarningSummary) : '';
+        $this->coverageWarningSummary = $trimmedWarning !== '' ? $trimmedWarning : null;
+    }
+
     public function approveByPlannerOrManager(
         UserId $approverUserId,
         string $approverDisplayName,

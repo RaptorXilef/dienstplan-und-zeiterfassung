@@ -22,6 +22,10 @@ use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceQuotaRuleEntity
 use App\AbsenceRequests\Infrastructure\Persistence\Entity\AbsenceRequestEntity;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Notifications\NotificationDispatcherInterface;
+use App\Contracts\Notifications\NotificationDispatchItem;
+use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\IdGeneratorInterface;
@@ -47,6 +51,8 @@ final readonly class SubmitAbsenceRequestHandler
         private AbsenceQuotaEvaluator $quotaEvaluator = new AbsenceQuotaEvaluator(),
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
         private ?SickLeaveRecordRepositoryInterface $sickLeaveRepository = null,
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?NotificationDispatcherInterface $notificationDispatcher = null,
     ) {
     }
 
@@ -202,9 +208,13 @@ final readonly class SubmitAbsenceRequestHandler
             throw new AbsenceRequestsValidationException($exception->getMessage(), previous: $exception);
         }
 
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $linkedStaffId) ?? false;
+
         // Optional facility auto-approval for hourly overtime reduction when no quota conflict exists
+        // Disabled whenever the facility lead approval chain applies to this requester.
         if (
-            $command->type === AbsenceRequestType::OvertimeReductionHourly
+            !$requiresLeadApproval
+            && $command->type === AbsenceRequestType::OvertimeReductionHourly
             && $facility->autoApproveHourlyOvertimeReduction
             && !$quotaResult->hasQuotaConflict
         ) {
@@ -224,6 +234,43 @@ final readonly class SubmitAbsenceRequestHandler
         }
 
         $this->absenceRequestRepository->save($entity);
+
+        if ($requiresLeadApproval && $this->notificationDispatcher !== null) {
+            $assignedApproverIds = $this->leadApprovalPolicy->assignedApproverUserIds($facility->id);
+            $isEmergencyFallback = $assignedApproverIds === [];
+            $recipientIds = $isEmergencyFallback
+                ? $this->leadApprovalPolicy->emergencyFallbackAdminUserIds()
+                : $assignedApproverIds;
+            $requesterUserId = $command->actor->getActorUserId();
+            $staffName = $staff->displayName ?? $command->actor->getDisplayName();
+            $dateRange = $entity->getStartDateIso() === $entity->getEndDateIso()
+                ? $entity->getStartDate()->format('d.m.Y')
+                : sprintf('%s - %s', $entity->getStartDate()->format('d.m.Y'), $entity->getEndDate()->format('d.m.Y'));
+            $fallbackSuffix = $isEmergencyFallback
+                ? ' Hinweis: Aktuell ist kein aktiver Freigeber zugewiesen (Notfall-Fallback).'
+                : '';
+
+            foreach ($recipientIds as $recipientUserId) {
+                if ($recipientUserId->equals($requesterUserId)) {
+                    continue;
+                }
+
+                $this->notificationDispatcher->dispatch(new NotificationDispatchItem(
+                    recipientUserId: $recipientUserId,
+                    facilityId: $facility->id,
+                    type: $isEmergencyFallback ? NotificationType::LeadApprovalEmergencyFallback : NotificationType::AbsenceRequestSubmitted,
+                    title: sprintf('Leitungs-Antrag eingegangen: %s (%s)', $staffName, $dateRange),
+                    body: sprintf(
+                        '%s (Einrichtungsleitung) hat einen Antrag (%s, %s) zur Freigabe eingereicht.%s',
+                        $staffName,
+                        $entity->getEffectiveLabel(),
+                        $dateRange,
+                        $fallbackSuffix,
+                    ),
+                    actionUrl: sprintf('/facilities/%s/requests?tab=approvals', $facility->id->toString()),
+                ));
+            }
+        }
 
         return $entity;
     }

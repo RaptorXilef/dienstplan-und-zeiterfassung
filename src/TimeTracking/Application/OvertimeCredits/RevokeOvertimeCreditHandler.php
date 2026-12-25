@@ -9,6 +9,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Workspace\OvertimeCreditRecord;
 use App\Contracts\Workspace\OvertimeCreditRepositoryInterface;
@@ -31,6 +32,7 @@ final readonly class RevokeOvertimeCreditHandler
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private OvertimeCreditPolicy $policy = new OvertimeCreditPolicy(),
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -41,13 +43,22 @@ final readonly class RevokeOvertimeCreditHandler
             throw new TimeTrackingNotFoundException('Einrichtung wurde nicht gefunden.');
         }
 
-        if (!$this->accessPolicy->canManageOvertimeCredits($command->actor, $facility)) {
-            throw new TimeTrackingAccessDeniedException('Keine Berechtigung zum Stornieren manueller Mehrzeit-Gutschriften.');
-        }
-
         $existing = $this->overtimeCreditRepository->findById($facility->id, $command->creditId);
         if ($existing === null) {
             throw new TimeTrackingNotFoundException('Mehrzeit-Gutschrift wurde nicht gefunden.');
+        }
+
+        $targetStaffId = StaffId::fromString($existing->staffId);
+        $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $targetStaffId) ?? false;
+        $canApproveAsLeadApprover = $requiresLeadApproval
+            && $this->leadApprovalPolicy->canActorApproveFacilityLeadRequest($command->actor, $facility->id);
+
+        if ($requiresLeadApproval && !$canApproveAsLeadApprover) {
+            throw new TimeTrackingAccessDeniedException('Bei aktiver Freigabepflicht duerfen Mehrzeit-Gutschriften fuer die Einrichtungsleitung nur durch zugewiesene Freigeber storniert werden.');
+        }
+
+        if (!$canApproveAsLeadApprover && !$this->accessPolicy->canManageOvertimeCredits($command->actor, $facility)) {
+            throw new TimeTrackingAccessDeniedException('Keine Berechtigung zum Stornieren manueller Mehrzeit-Gutschriften.');
         }
 
         $revoked = $this->policy->revoke(

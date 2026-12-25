@@ -14,6 +14,7 @@ use App\Contracts\AbsenceRequests\TimeCorrectionOverviewView;
 use App\Contracts\AbsenceRequests\TimeCorrectionSummaryDto;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\FacilityId;
 
@@ -24,6 +25,7 @@ final readonly class DoctrineTimeCorrectionOverviewProvider implements TimeCorre
         private TimeCorrectionRequestRepositoryInterface $timeCorrectionRepository,
         private WorkspaceAbsenceSupport $workspaceSupport,
         private AbsenceRequestsAccessPolicy $accessPolicy = new AbsenceRequestsAccessPolicy(),
+        private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
     ) {
     }
 
@@ -90,11 +92,15 @@ final readonly class DoctrineTimeCorrectionOverviewProvider implements TimeCorre
             }
 
             $staff = $staffById[$entity->getStaffIdString()] ?? null;
-            if (!$this->accessPolicy->canDecideTimeCorrectionForStaff($actor, $facility, $staff?->areaId)) {
-                continue;
+            $requiresLeadApproval = $this->leadApprovalPolicy?->requiresLeadApprovalForStaff($facility->id, $entity->getStaffId()) ?? false;
+            $canDecide = $this->accessPolicy->canDecideTimeCorrectionForStaff($actor, $facility, $staff?->areaId, $entity->getStaffId());
+            if (!$canDecide) {
+                if (!$requiresLeadApproval || !$this->accessPolicy->canDecideTimeCorrectionForStaff($actor, $facility, $staff?->areaId, null)) {
+                    continue;
+                }
             }
 
-            $pendingForManagement[] = $this->mapEntity($entity, $staffById, $areaNamesById);
+            $pendingForManagement[] = $this->mapEntity($entity, $staffById, $areaNamesById, $canDecide, $requiresLeadApproval);
         }
 
         return new TimeCorrectionOverviewView(
@@ -114,6 +120,8 @@ final readonly class DoctrineTimeCorrectionOverviewProvider implements TimeCorre
         TimeCorrectionRequestEntity $entity,
         array $staffById,
         array $areaNamesById,
+        bool $canDecide = true,
+        bool $requiresLeadApproval = false,
     ): TimeCorrectionSummaryDto {
         $staff = $staffById[$entity->getStaffIdString()] ?? null;
         $areaName = $staff?->areaId !== null ? ($areaNamesById[$staff->areaId->toString()] ?? null) : null;
@@ -135,6 +143,8 @@ final readonly class DoctrineTimeCorrectionOverviewProvider implements TimeCorre
             decidedAtLabel: $entity->getDecidedAt()?->format('d.m.Y H:i'),
             createdAtLabel: $entity->getCreatedAt()->format('d.m.Y H:i'),
             proposedEndsNextDay: $entity->isProposedEndsNextDay(),
+            canDecide: $canDecide,
+            requiresLeadApproval: $requiresLeadApproval,
         );
     }
 }
