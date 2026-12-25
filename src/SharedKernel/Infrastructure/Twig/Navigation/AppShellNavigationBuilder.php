@@ -729,6 +729,7 @@ final readonly class AppShellNavigationBuilder
         }
 
         $canManageSettings = $this->authorizationChecker->isGranted(Permission::FacilityManageSettings->value, $subject);
+        $canManageMailSettings = $this->authorizationChecker->isGranted(Permission::FacilityManageMailSettings->value, $subject);
         $canExportData = $this->authorizationChecker->isGranted(Permission::FacilityExportData->value, $subject);
 
         if ($canManageSettings) {
@@ -740,14 +741,17 @@ final readonly class AppShellNavigationBuilder
                     icon: 'tag',
                     isActive: str_starts_with($route, 'app_facility_schedule_codes_'),
                 ),
-                new NavItem(
+            ];
+
+            if ($canManageMailSettings) {
+                $settingsChildren[] = new NavItem(
                     key: 'facility_mail_settings',
                     label: 'E-Mail-Ausgang',
                     href: $this->urlGenerator->generate('app_facility_mail_settings_index', ['facilityId' => $facilityId]),
                     icon: 'mail',
                     isActive: str_starts_with($route, 'app_facility_mail_settings_'),
-                ),
-            ];
+                );
+            }
 
             if ($canExportData) {
                 $settingsChildren[] = new NavItem(
@@ -776,14 +780,26 @@ final readonly class AppShellNavigationBuilder
             );
 
             $items[] = $this->withChildren($settingsParent, $settingsChildren, 'facility_settings');
-        } elseif ($canExportData) {
-            $items[] = new NavItem(
-                key: 'facility_export',
-                label: 'Datenexport',
-                href: $this->urlGenerator->generate('app_facility_export_index', ['facilityId' => $facilityId]),
-                icon: 'download',
-                isActive: str_starts_with($route, 'app_facility_export_'),
-            );
+        } else {
+            if ($canManageMailSettings) {
+                $items[] = new NavItem(
+                    key: 'facility_mail_settings',
+                    label: 'E-Mail-Ausgang',
+                    href: $this->urlGenerator->generate('app_facility_mail_settings_index', ['facilityId' => $facilityId]),
+                    icon: 'mail',
+                    isActive: str_starts_with($route, 'app_facility_mail_settings_'),
+                );
+            }
+
+            if ($canExportData) {
+                $items[] = new NavItem(
+                    key: 'facility_export',
+                    label: 'Datenexport',
+                    href: $this->urlGenerator->generate('app_facility_export_index', ['facilityId' => $facilityId]),
+                    icon: 'download',
+                    isActive: str_starts_with($route, 'app_facility_export_'),
+                );
+            }
         }
 
         return $this->finalizeGroup(

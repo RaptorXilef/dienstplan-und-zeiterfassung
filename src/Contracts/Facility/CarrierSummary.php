@@ -23,6 +23,7 @@ final readonly class CarrierSummary
         public bool $defaultAzvEnabled = true,
         public bool $defaultRtEnabled = true,
         public bool $defaultBuEnabled = true,
+        public bool $allowSystemMailFallback = false,
     ) {
     }
 

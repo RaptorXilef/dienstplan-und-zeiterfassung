@@ -57,6 +57,8 @@
 
                     {% if not effectiveStatus.globalFallbackAllowed %}
                         <span class="badge badge-danger-soft">Globaler Fallback durch Superadmin gesperrt</span>
+                    {% elseif scopeType.value != 'global_fallback' and not effectiveStatus.tenantFallbackAllowed %}
+                        <span class="badge badge-muted">System-Fallback fuer diese Ebene nicht freigegeben</span>
                     {% endif %}
                 </div>
             </div>
@@ -69,7 +71,7 @@
                     </p>
                     {% if scopeType.value == 'global_fallback' and not effectiveStatus.globalFallbackAllowed %}
                         <p class="setting-effect">
-                            <strong>Auswirkung:</strong> Der globale E-Mail-Ausgang ist konfiguriert und aktiv, der Fallback fuer Traeger und Einrichtungen ist jedoch gesperrt. Traeger und Einrichtungen ohne eigene Konfiguration versenden aktuell keine E-Mails.
+                            <strong>Auswirkung:</strong> Der globale E-Mail-Ausgang ist konfiguriert und aktiv (fuer reine System-E-Mails), der Fallback fuer Traeger und Einrichtungen ist jedoch standardmaessig gesperrt. Traeger und Einrichtungen ohne eigene Konfiguration versenden aktuell keine E-Mails.
                         </p>
                     {% endif %}
                 {% else %}
@@ -83,7 +85,9 @@
                         {% else %}
                             Aktuell ist fuer diese Ebene kein aktiver E-Mail-Ausgang wirksam.
                             {% if not effectiveStatus.globalFallbackAllowed %}
-                                Der globale System-Fallback wurde vom Superadmin deaktiviert - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
+                                Der globale System-Fallback ist gesperrt - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
+                            {% elseif not effectiveStatus.tenantFallbackAllowed %}
+                                Fuer diesen Bereich ist der System-E-Mail-Fallback durch die Administration nicht freigegeben - bitte konfigurieren Sie einen eigenen Traeger- oder Einrichtungs-Ausgang.
                             {% endif %}
                         {% endif %}
                     </p>
@@ -150,6 +154,65 @@
                         <button type="submit" class="btn btn-secondary">Fallback-Richtlinie speichern</button>
                     </div>
                 </form>
+            </section>
+        {% endif %}
+
+        {% if scopeType.value != 'global_fallback' and (tenantFallbackToggleRoute is not null or scopeType.value == 'carrier') %}
+            <section class="card">
+                <div class="card-header">
+                    <h2 class="label-with-tip">
+                        <span>System-E-Mail als Fallback</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'mail-tenant-fallback-tip',
+                            label: 'System-E-Mail als Fallback',
+                            text: 'Nur Admins und Superadmins koennen diese Freigabe erteilen. Ist sie aktiv UND der globale System-Fallback vom Superadmin eingeschaltet, springt die System-E-Mail ein, solange kein eigener Einrichtungs- oder Traeger-Ausgang aktiv ist.',
+                        }, with_context: false) }}
+                    </h2>
+                    <span class="badge {{ tenantFallbackAllowed ? 'badge-info' : 'badge-muted' }}">
+                        {{ tenantFallbackAllowed ? 'System-Fallback freigegeben' : 'System-Fallback aus (Standard)' }}
+                    </span>
+                </div>
+                {% if tenantFallbackToggleRoute is not null and tenantFallbackCsrfTokenId is not null %}
+                    <form method="post" action="{{ tenantFallbackToggleRoute }}" class="form-stack">
+                        <input type="hidden" name="_token" value="{{ csrf_token(tenantFallbackCsrfTokenId) }}">
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <span>System-E-Mail als Fallback erlauben</span>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Erlaubt dieser Ebene ohne eigenen aktiven E-Mail-Ausgang den Rueckgriff auf den globalen System-Ausgang (nur wirksam, wenn der globale Master-Schalter ebenfalls aktiv ist).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <label class="checkbox-field">
+                                        <input
+                                            id="mail-tenant-fallback-allowed"
+                                            name="allow_system_mail_fallback"
+                                            type="checkbox"
+                                            value="1"
+                                            {% if tenantFallbackAllowed %}checked{% endif %}
+                                        >
+                                        <span>System-E-Mail als Fallback erlauben</span>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-secondary">Fallback-Freigabe speichern</button>
+                        </div>
+                    </form>
+                {% else %}
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong>
+                        {% if tenantFallbackAllowed %}
+                            Die Administration hat fuer diesen Traeger den Rueckgriff auf den globalen System-Ausgang erlaubt (sofern global aktiv und kein eigener Ausgang konfiguriert ist).
+                        {% else %}
+                            Der Rueckgriff auf den globalen System-Ausgang ist standardmaessig deaktiviert. Bitte konfigurieren Sie unten einen eigenen E-Mail-Ausgang oder wenden Sie sich an die Administration.
+                        {% endif %}
+                    </p>
+                {% endif %}
             </section>
         {% endif %}
 

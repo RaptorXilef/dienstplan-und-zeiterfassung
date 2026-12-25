@@ -329,6 +329,33 @@ final class WebAuthnPasskeyServiceTest extends TestCase
                 return null;
             }
 
+            public function findByPendingEmailTokenHash(string $tokenHash): ?UserEntity
+            {
+                foreach ($this->byId as $user) {
+                    if ($user->getPendingEmailTokenHash() === trim($tokenHash)) {
+                        return $user;
+                    }
+                }
+
+                return null;
+            }
+
+            public function findActiveByPendingEmail(string $email, \DateTimeImmutable $now): ?UserEntity
+            {
+                $normalized = strtolower(trim($email));
+                foreach ($this->byId as $user) {
+                    if (
+                        $user->getPendingEmail() === $normalized
+                        && $user->getPendingEmailExpiresAt() !== null
+                        && $user->getPendingEmailExpiresAt() > $now
+                    ) {
+                        return $user;
+                    }
+                }
+
+                return null;
+            }
+
             public function findByFacilityId(FacilityId $facilityId): array
             {
                 return [];

@@ -15,7 +15,13 @@ final readonly class MailConfigurationResolver
         ?MailConfigurationSnapshot $carrierConfig,
         ?MailConfigurationSnapshot $globalConfig,
         bool $globalFallbackAllowed,
+        bool $tenantFallbackAllowed = false,
+        bool $isSystemLevelMail = false,
     ): ?MailConfigurationSnapshot {
+        if ($isSystemLevelMail) {
+            return ($globalConfig !== null && $globalConfig->isActive) ? $globalConfig : null;
+        }
+
         if ($facilityConfig !== null && $facilityConfig->isActive) {
             return $facilityConfig;
         }
@@ -24,7 +30,7 @@ final readonly class MailConfigurationResolver
             return $carrierConfig;
         }
 
-        if ($globalFallbackAllowed && $globalConfig !== null && $globalConfig->isActive) {
+        if ($globalFallbackAllowed && $tenantFallbackAllowed && $globalConfig !== null && $globalConfig->isActive) {
             return $globalConfig;
         }
 
@@ -37,12 +43,16 @@ final readonly class MailConfigurationResolver
         ?MailConfigurationSnapshot $globalConfig,
         bool $globalFallbackAllowed,
         ?string $carrierName = null,
+        bool $tenantFallbackAllowed = false,
+        bool $isSystemLevelMail = false,
     ): EffectiveMailConfigStatus {
         $resolved = $this->resolve(
             facilityConfig: $facilityConfig,
             carrierConfig: $carrierConfig,
             globalConfig: $globalConfig,
             globalFallbackAllowed: $globalFallbackAllowed,
+            tenantFallbackAllowed: $tenantFallbackAllowed,
+            isSystemLevelMail: $isSystemLevelMail,
         );
 
         if ($resolved === null) {
@@ -54,6 +64,7 @@ final readonly class MailConfigurationResolver
                 triggers: MailTriggerSettings::allDisabled(),
                 globalFallbackAllowed: $globalFallbackAllowed,
                 sourceLabel: null,
+                tenantFallbackAllowed: $tenantFallbackAllowed,
             );
         }
 
@@ -62,7 +73,9 @@ final readonly class MailConfigurationResolver
             MailScopeType::Carrier => $carrierName !== null && trim($carrierName) !== ''
                 ? sprintf('Traeger "%s"', trim($carrierName))
                 : 'Traeger-Ausgang',
-            MailScopeType::GlobalFallback => 'Globaler System-Fallback',
+            MailScopeType::GlobalFallback => $isSystemLevelMail
+                ? 'System-E-Mail-Ausgang'
+                : 'Globaler System-Fallback',
         };
 
         return new EffectiveMailConfigStatus(
@@ -73,6 +86,7 @@ final readonly class MailConfigurationResolver
             triggers: $resolved->triggers,
             globalFallbackAllowed: $globalFallbackAllowed,
             sourceLabel: $sourceLabel,
+            tenantFallbackAllowed: $tenantFallbackAllowed,
         );
     }
 

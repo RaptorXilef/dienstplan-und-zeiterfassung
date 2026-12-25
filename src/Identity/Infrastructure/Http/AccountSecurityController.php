@@ -54,6 +54,7 @@ use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
@@ -145,6 +146,10 @@ final class AccountSecurityController extends AbstractController
             'hasAvatar' => $user->hasAvatar() && $this->avatarStorage->resolvePath($user->getAvatarFilename()) !== null,
             'mailPreferences' => $user->getMailPreferences(),
             'isFictionalLoginEmail' => $isFictionalLoginEmail,
+            'pendingEmail' => $user->getPendingEmail(),
+            'pendingEmailExpiresAt' => $user->getPendingEmailExpiresAt(),
+            'isPendingEmailExpired' => $user->getPendingEmailExpiresAt() !== null
+                && $this->clock->now() >= $user->getPendingEmailExpiresAt(),
             'startPagePreference' => $user->getPreferredStartPage(),
             'availableStartPages' => $this->startPageResolver->availablePreferencesFor($user),
             'defaultStartPage' => $this->startPageResolver->resolveDefault($user)->resolvedPreference,
@@ -485,19 +490,164 @@ final class AccountSecurityController extends AbstractController
         $this->assertValidCsrfToken('identity_security_email_change', $request->request->getString('_token'));
 
         try {
-            $this->changeOwnEmailHandler->handle(new ChangeOwnEmailCommand(
+            $pendingEmail = $this->changeOwnEmailHandler->handle(new ChangeOwnEmailCommand(
                 user: $user,
                 currentPassword: $request->request->getString('current_password'),
                 newEmail: $request->request->getString('new_email'),
+                confirmUrlBuilder: fn (string $rawToken): string => $this->generateUrl(
+                    'identity_email_confirm',
+                    ['token' => $rawToken],
+                    UrlGeneratorInterface::ABSOLUTE_URL,
+                ),
             ));
 
-            $this->refreshSecuritySession($user, $request);
-            $this->addFlash('success', sprintf('Ihre E-Mail-Adresse wurde auf "%s" geaendert.', $user->getEmail()));
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Ein Bestaetigungslink wurde an "%s" gesendet (gueltig 24 Stunden). Ihre bisherige Anmelde-Adresse "%s" bleibt bis zur Bestaetigung unveraendert aktiv.',
+                    $pendingEmail,
+                    $user->getEmail(),
+                ),
+            );
         } catch (\InvalidArgumentException $exception) {
             $this->addFlash('error', $exception->getMessage());
         }
 
         return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/email/resend', name: 'identity_security_email_change_resend', methods: ['POST'])]
+    public function resendEmailChange(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_email_change_resend', $request->request->getString('_token'));
+
+        try {
+            $pendingEmail = $this->changeOwnEmailHandler->resend(
+                user: $user,
+                confirmUrlBuilder: fn (string $rawToken): string => $this->generateUrl(
+                    'identity_email_confirm',
+                    ['token' => $rawToken],
+                    UrlGeneratorInterface::ABSOLUTE_URL,
+                ),
+            );
+
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Ein neuer Bestaetigungslink wurde an "%s" gesendet (gueltig 24 Stunden). Vorherige Links sind nicht mehr gueltig.',
+                    $pendingEmail,
+                ),
+            );
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/security/email/cancel', name: 'identity_security_email_change_cancel', methods: ['POST'])]
+    public function cancelEmailChange(Request $request): Response
+    {
+        $user = $this->requireAuthenticatedUser();
+        $this->assertValidCsrfToken('identity_security_email_change_cancel', $request->request->getString('_token'));
+
+        if ($this->changeOwnEmailHandler->cancel($user)) {
+            $this->addFlash('success', 'Die ausstehende E-Mail-Aenderung wurde abgebrochen.');
+        } else {
+            $this->addFlash('error', 'Es liegt aktuell keine ausstehende E-Mail-Aenderung vor.');
+        }
+
+        return $this->redirectToRoute('identity_security_index');
+    }
+
+    #[Route('/account/email-confirm/{token}', name: 'identity_email_confirm', methods: ['GET'])]
+    public function confirmEmailPage(string $token): Response
+    {
+        $pendingUser = $this->changeOwnEmailHandler->findValidPendingUser($token);
+        $currentUser = $this->getUser();
+
+        $response = $this->render('identity/confirm_email.html.twig', [
+            'tokenValid' => $pendingUser !== null,
+            'token' => $token,
+            'pendingEmail' => $pendingUser?->getPendingEmail(),
+            'currentEmail' => $pendingUser?->getEmail(),
+            'expiresAt' => $pendingUser?->getPendingEmailExpiresAt(),
+            'isFictionalUpgrade' => $pendingUser?->isFictionalEmail() ?? false,
+            'isLoggedIn' => $currentUser instanceof UserEntity,
+            'errorMessage' => null,
+        ]);
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
+
+        return $response;
+    }
+
+    #[Route('/account/email-confirm/{token}', name: 'identity_email_confirm_submit', methods: ['POST'])]
+    public function confirmEmailSubmit(string $token, Request $request): Response
+    {
+        $currentUser = $this->getUser();
+
+        if (!$this->isCsrfTokenValid('identity_email_confirm', $request->request->getString('_token'))) {
+            $pendingUser = $this->changeOwnEmailHandler->findValidPendingUser($token);
+
+            $response = $this->render('identity/confirm_email.html.twig', [
+                'tokenValid' => $pendingUser !== null,
+                'token' => $token,
+                'pendingEmail' => $pendingUser?->getPendingEmail(),
+                'currentEmail' => $pendingUser?->getEmail(),
+                'expiresAt' => $pendingUser?->getPendingEmailExpiresAt(),
+                'isFictionalUpgrade' => $pendingUser?->isFictionalEmail() ?? false,
+                'isLoggedIn' => $currentUser instanceof UserEntity,
+                'errorMessage' => 'Sicherheitspruefung (CSRF) fehlgeschlagen. Bitte laden Sie die Seite neu und bestaetigen Sie erneut.',
+            ], new Response('', Response::HTTP_BAD_REQUEST));
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+
+            return $response;
+        }
+
+        try {
+            $confirmedUser = $this->changeOwnEmailHandler->confirm($token);
+        } catch (\InvalidArgumentException $exception) {
+            $response = $this->render('identity/confirm_email.html.twig', [
+                'tokenValid' => false,
+                'token' => $token,
+                'pendingEmail' => null,
+                'currentEmail' => null,
+                'expiresAt' => null,
+                'isFictionalUpgrade' => false,
+                'isLoggedIn' => $currentUser instanceof UserEntity,
+                'errorMessage' => $exception->getMessage(),
+            ]);
+            $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+            $response->headers->set('Referrer-Policy', 'no-referrer');
+
+            return $response;
+        }
+
+        if ($currentUser instanceof UserEntity && $currentUser->getId()->equals($confirmedUser->getId())) {
+            $this->refreshSecuritySession($confirmedUser, $request);
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Ihre neue E-Mail-Adresse "%s" wurde bestaetigt und ist ab sofort als Anmeldename aktiv.',
+                    $confirmedUser->getEmail(),
+                ),
+            );
+
+            return $this->redirectToRoute('identity_security_index');
+        }
+
+        $this->addFlash(
+            'success',
+            sprintf(
+                'Die E-Mail-Adresse "%s" wurde erfolgreich bestaetigt. Sie koennen sich ab sofort damit anmelden.',
+                $confirmedUser->getEmail(),
+            ),
+        );
+
+        return $this->redirectToRoute('app_login');
     }
 
     #[Route('/account/security/kiosk-pin', name: 'identity_security_kiosk_pin_save', methods: ['POST'])]

@@ -8,6 +8,7 @@ use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\CarrierSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\TenantMailFallbackPolicyUpdaterInterface;
 use App\Contracts\Notifications\EffectiveMailConfigStatus;
 use App\Contracts\Notifications\MailDriverType;
 use App\Contracts\Notifications\MailScopeType;
@@ -18,6 +19,7 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Security\UserRole;
 use App\Notifications\Application\Mail\MailConfigurationService;
 use App\Notifications\Application\Mail\SaveMailConfigurationCommand;
@@ -45,6 +47,8 @@ final class MailSettingsController extends AbstractController
         private readonly OutboundMailerPortInterface $outboundMailer,
         private readonly CarrierDirectoryInterface $carrierDirectory,
         private readonly FacilityDirectoryInterface $facilityDirectory,
+        private readonly TenantMailFallbackPolicyUpdaterInterface $tenantFallbackUpdater,
+        private readonly SecurityAuditRecorderInterface $auditRecorder,
         private readonly MailConfigurationResolver $mailConfigResolver = new MailConfigurationResolver(),
     ) {
     }
@@ -58,7 +62,7 @@ final class MailSettingsController extends AbstractController
     {
         $actor = $this->requireSuperAdmin();
         $config = $this->repository->findGlobalFallback();
-        $globalFallbackAllowed = $config?->isGlobalFallbackAllowed() ?? true;
+        $globalFallbackAllowed = $config?->isGlobalFallbackAllowed() ?? false;
         $effectiveStatus = $this->mailConfigResolver->resolveGlobalPageStatus(
             globalConfig: $config?->toSnapshot(),
             globalFallbackAllowed: $globalFallbackAllowed,
@@ -77,6 +81,9 @@ final class MailSettingsController extends AbstractController
             testRoute: $this->generateUrl('app_admin_mail_settings_test'),
             resetRoute: $this->generateUrl('app_admin_mail_settings_reset'),
             fallbackToggleRoute: $this->generateUrl('app_admin_mail_settings_toggle_fallback'),
+            tenantFallbackToggleRoute: null,
+            tenantFallbackCsrfTokenId: null,
+            tenantFallbackAllowed: false,
             backUrl: $this->generateUrl('app_admin_system_index'),
             backLabel: 'Zur Systemwartung',
             carrier: null,
@@ -187,6 +194,11 @@ final class MailSettingsController extends AbstractController
             testRoute: $this->generateUrl('app_carrier_mail_settings_test', ['carrierId' => $carrier->id->toString()]),
             resetRoute: $this->generateUrl('app_carrier_mail_settings_reset', ['carrierId' => $carrier->id->toString()]),
             fallbackToggleRoute: null,
+            tenantFallbackToggleRoute: $actor->isSystemAdmin()
+                ? $this->generateUrl('app_carrier_mail_settings_toggle_fallback', ['carrierId' => $carrier->id->toString()])
+                : null,
+            tenantFallbackCsrfTokenId: 'mail_settings_toggle_carrier_fallback_'.$carrier->id->toString(),
+            tenantFallbackAllowed: $carrier->allowSystemMailFallback,
             backUrl: $this->isGranted(Permission::CarrierManage->value)
                 ? $this->generateUrl('app_carrier_index')
                 : $this->generateUrl('app_facility_index'),
@@ -217,6 +229,40 @@ final class MailSettingsController extends AbstractController
         }
 
         $this->addFlash('success', sprintf('E-Mail-Ausgang fuer Traeger "%s" wurde gespeichert.', $carrier->name));
+
+        return $this->redirectToRoute('app_carrier_mail_settings_index', ['carrierId' => $carrier->id->toString()]);
+    }
+
+    #[Route('/carriers/{carrierId}/mail-settings/fallback-toggle', name: 'app_carrier_mail_settings_toggle_fallback', methods: ['POST'])]
+    public function carrierToggleFallback(string $carrierId, Request $request): RedirectResponse
+    {
+        [$actor, $carrier] = $this->requireCarrierMailAccess($carrierId);
+        if (!$actor->isSystemAdmin()) {
+            throw $this->createAccessDeniedException('Nur Admins oder Superadmins duerfen den System-E-Mail-Fallback fuer Traeger freigeben.');
+        }
+
+        $this->assertValidCsrf($request, 'mail_settings_toggle_carrier_fallback_'.$carrier->id->toString());
+
+        $allowed = $request->request->getBoolean('allow_system_mail_fallback', false);
+        $this->tenantFallbackUpdater->updateCarrierSystemMailFallback($carrier->id, $allowed);
+
+        $this->auditRecorder->recordAuditEvent(
+            actor: $actor,
+            action: 'mail.tenant_fallback_toggled',
+            targetType: 'carrier',
+            targetId: $carrier->id->toString(),
+            metadata: [
+                'carrier_name' => $carrier->name,
+                'allow_system_mail_fallback' => $allowed,
+            ],
+        );
+
+        $this->addFlash(
+            'success',
+            $allowed
+                ? sprintf('System-E-Mail als Fallback fuer Traeger "%s" wurde freigegeben (wirksam, sofern der globale Fallback aktiv ist).', $carrier->name)
+                : sprintf('System-E-Mail als Fallback fuer Traeger "%s" wurde deaktiviert.', $carrier->name),
+        );
 
         return $this->redirectToRoute('app_carrier_mail_settings_index', ['carrierId' => $carrier->id->toString()]);
     }
@@ -282,6 +328,13 @@ final class MailSettingsController extends AbstractController
             testRoute: $this->generateUrl('app_facility_mail_settings_test', ['facilityId' => $facility->id->toString()]),
             resetRoute: $this->generateUrl('app_facility_mail_settings_reset', ['facilityId' => $facility->id->toString()]),
             fallbackToggleRoute: null,
+            tenantFallbackToggleRoute: ($facility->carrierId === null && $actor->isSystemAdmin())
+                ? $this->generateUrl('app_facility_mail_settings_toggle_fallback', ['facilityId' => $facility->id->toString()])
+                : null,
+            tenantFallbackCsrfTokenId: 'mail_settings_toggle_facility_fallback_'.$facility->id->toString(),
+            tenantFallbackAllowed: $facility->carrierId !== null
+                ? ($carrier !== null && $carrier->allowSystemMailFallback)
+                : $facility->allowSystemMailFallback,
             backUrl: $this->generateUrl('app_facility_settings', ['id' => $facility->id->toString()]),
             backLabel: 'Zurueck zu Einrichtungseinstellungen',
             carrier: $carrier,
@@ -308,6 +361,44 @@ final class MailSettingsController extends AbstractController
         }
 
         $this->addFlash('success', sprintf('Eigener E-Mail-Ausgang fuer "%s" wurde gespeichert.', $facility->name));
+
+        return $this->redirectToRoute('app_facility_mail_settings_index', ['facilityId' => $facility->id->toString()]);
+    }
+
+    #[Route('/facilities/{facilityId}/mail-settings/fallback-toggle', name: 'app_facility_mail_settings_toggle_fallback', methods: ['POST'])]
+    public function facilityToggleFallback(string $facilityId, Request $request): RedirectResponse
+    {
+        [$actor, $facility] = $this->requireFacilityMailAccess($facilityId);
+        if (!$actor->isSystemAdmin()) {
+            throw $this->createAccessDeniedException('Nur Admins oder Superadmins duerfen den System-E-Mail-Fallback fuer eigenstaendige Einrichtungen freigeben.');
+        }
+
+        if ($facility->carrierId !== null) {
+            throw $this->createAccessDeniedException('Fuer Einrichtungen mit Traeger wird der System-E-Mail-Fallback ueber den jeweiligen Traeger gesteuert.');
+        }
+
+        $this->assertValidCsrf($request, 'mail_settings_toggle_facility_fallback_'.$facility->id->toString());
+
+        $allowed = $request->request->getBoolean('allow_system_mail_fallback', false);
+        $this->tenantFallbackUpdater->updateStandaloneFacilitySystemMailFallback($facility->id, $allowed);
+
+        $this->auditRecorder->recordAuditEvent(
+            actor: $actor,
+            action: 'mail.tenant_fallback_toggled',
+            targetType: 'facility',
+            targetId: $facility->id->toString(),
+            metadata: [
+                'facility_name' => $facility->name,
+                'allow_system_mail_fallback' => $allowed,
+            ],
+        );
+
+        $this->addFlash(
+            'success',
+            $allowed
+                ? sprintf('System-E-Mail als Fallback fuer die eigenstaendige Einrichtung "%s" wurde freigegeben.', $facility->name)
+                : sprintf('System-E-Mail als Fallback fuer die eigenstaendige Einrichtung "%s" wurde deaktiviert.', $facility->name),
+        );
 
         return $this->redirectToRoute('app_facility_mail_settings_index', ['facilityId' => $facility->id->toString()]);
     }
@@ -414,7 +505,7 @@ final class MailSettingsController extends AbstractController
         }
 
         $this->denyAccessUnlessGranted(
-            Permission::FacilityManageSettings->value,
+            Permission::FacilityManageMailSettings->value,
             FacilityAccessSubject::fromSummary($facility),
         );
 
@@ -528,6 +619,9 @@ final class MailSettingsController extends AbstractController
         string $testRoute,
         string $resetRoute,
         ?string $fallbackToggleRoute,
+        ?string $tenantFallbackToggleRoute,
+        ?string $tenantFallbackCsrfTokenId,
+        bool $tenantFallbackAllowed,
         string $backUrl,
         string $backLabel,
         ?CarrierSummary $carrier,
@@ -561,6 +655,10 @@ final class MailSettingsController extends AbstractController
             'testRoute' => $testRoute,
             'resetRoute' => $resetRoute,
             'fallbackToggleRoute' => $fallbackToggleRoute,
+            'tenantFallbackToggleRoute' => $tenantFallbackToggleRoute,
+            'tenantFallbackCsrfTokenId' => $tenantFallbackCsrfTokenId,
+            'tenantFallbackAllowed' => $tenantFallbackAllowed,
+            'isSystemAdmin' => $actor->isSystemAdmin(),
             'saveCsrfTokenId' => 'mail_settings_save_'.$csrfSuffix,
             'testCsrfTokenId' => 'mail_settings_test_'.$csrfSuffix,
             'resetCsrfTokenId' => 'mail_settings_reset_'.$csrfSuffix,

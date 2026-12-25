@@ -77,7 +77,7 @@ final readonly class MailConfigurationService
                 scopeType: $command->scopeType,
                 scopeTargetId: $command->scopeTargetId,
                 isActive: $command->isActive,
-                globalFallbackAllowed: true,
+                globalFallbackAllowed: false,
                 driver: $command->driver,
                 fromEmail: $command->fromEmail,
                 fromName: $command->fromName,
@@ -176,8 +176,8 @@ final readonly class MailConfigurationService
             return false;
         }
 
-        if ($scopeType === MailScopeType::GlobalFallback && !$existing->isGlobalFallbackAllowed()) {
-            // Preserve the SuperAdmin's explicit "globalFallbackAllowed = false" policy while wiping credentials
+        if ($scopeType === MailScopeType::GlobalFallback && $existing->isGlobalFallbackAllowed()) {
+            // Preserve the SuperAdmin's explicit "globalFallbackAllowed = true" policy while wiping credentials
             $existing->updateConfiguration(
                 isActive: false,
                 driver: MailDriverType::Smtp,

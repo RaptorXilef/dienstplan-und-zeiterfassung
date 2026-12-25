@@ -14,6 +14,7 @@ final readonly class EffectiveMailConfigStatus
         public MailTriggerSettings $triggers,
         public bool $globalFallbackAllowed,
         public ?string $sourceLabel = null,
+        public bool $tenantFallbackAllowed = false,
     ) {
     }
 }

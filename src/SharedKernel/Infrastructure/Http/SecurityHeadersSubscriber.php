@@ -44,6 +44,10 @@ final readonly class SecurityHeadersSubscriber implements EventSubscriberInterfa
         );
 
         foreach ($headers as $name => $value) {
+            if ($name === 'Referrer-Policy' && strtolower((string) $response->headers->get('Referrer-Policy', '')) === 'no-referrer') {
+                continue;
+            }
+
             $response->headers->set($name, $value);
         }
 

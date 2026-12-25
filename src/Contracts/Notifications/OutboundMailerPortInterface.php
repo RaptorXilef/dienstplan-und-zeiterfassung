@@ -14,16 +14,19 @@ interface OutboundMailerPortInterface
         ?CarrierId $carrierId,
         ?MailTriggerType $trigger,
         OutboundEmailMessage $message,
+        bool $isSystemLevelMail = false,
     ): MailSendResult;
 
     public function isTriggerEnabledForScope(
         ?FacilityId $facilityId,
         ?CarrierId $carrierId,
         MailTriggerType $trigger,
+        bool $isSystemLevelMail = false,
     ): bool;
 
     public function resolveEffectiveStatus(
         ?FacilityId $facilityId,
         ?CarrierId $carrierId,
+        bool $isSystemLevelMail = false,
     ): EffectiveMailConfigStatus;
 }

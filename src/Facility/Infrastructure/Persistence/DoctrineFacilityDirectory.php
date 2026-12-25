@@ -187,6 +187,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             isAzvEnabledOverridden: $facilityAzvOverride !== null,
             isRtEnabledOverridden: $facilityRtOverride !== null,
             isBuEnabledOverridden: $facilityBuOverride !== null,
+            allowSystemMailFallback: $facility->isSystemMailFallbackAllowed(),
         );
     }
 }

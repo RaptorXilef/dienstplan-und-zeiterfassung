@@ -46,6 +46,7 @@ security:
         - { path: ^/login/passkey/(options|verify)$, roles: PUBLIC_ACCESS }
         - { path: ^/forgot-password$, roles: PUBLIC_ACCESS }
         - { path: ^/reset-password/, roles: PUBLIC_ACCESS }
+        - { path: ^/account/email-confirm/, roles: PUBLIC_ACCESS }
         - { path: ^/kiosk$, roles: PUBLIC_ACCESS, methods: [GET, POST] }
         - { path: ^/kiosk/[0-9a-f-]+/(manifest\.webmanifest|sw\.js)$, roles: PUBLIC_ACCESS, methods: [GET] }
         - { path: ^/kiosk/[0-9a-f-]+$, roles: PUBLIC_ACCESS, methods: [GET] }

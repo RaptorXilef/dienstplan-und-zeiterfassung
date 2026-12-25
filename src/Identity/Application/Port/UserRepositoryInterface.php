@@ -15,6 +15,10 @@ interface UserRepositoryInterface
 
     public function findByEmail(string $email): ?UserEntity;
 
+    public function findByPendingEmailTokenHash(string $tokenHash): ?UserEntity;
+
+    public function findActiveByPendingEmail(string $email, \DateTimeImmutable $now): ?UserEntity;
+
     /**
      * @return list<UserEntity>
      */

@@ -28,6 +28,8 @@ enum SecurityAuditAction: string
     case PasskeyLoginSucceeded = 'passkey.login_succeeded';
     case PasswordChanged = 'account.password_changed';
     case EmailChanged = 'account.email_changed';
+    case EmailChangeRequested = 'account.email_change_requested';
+    case EmailChangeCancelled = 'account.email_change_cancelled';
     case SystemSecuritySettingsUpdated = 'security.system_settings_updated';
     case EncryptionKeyRotated = 'security.encryption_key_rotated';
     case LegacyFieldsEncrypted = 'security.legacy_fields_encrypted';
@@ -51,6 +53,7 @@ enum SecurityAuditAction: string
     case MailConfigDeleted = 'mail.config_deleted';
     case MailConfigTestSent = 'mail.config_test_sent';
     case MailGlobalFallbackToggled = 'mail.global_fallback_toggled';
+    case MailTenantFallbackToggled = 'mail.tenant_fallback_toggled';
     case PasswordResetRequested = 'account.password_reset_requested';
     case PasswordResetCompleted = 'account.password_reset_completed';
     case MailPreferencesUpdated = 'account.mail_preferences_updated';
@@ -94,6 +97,8 @@ enum SecurityAuditAction: string
             self::PasskeyLoginSucceeded => 'Anmeldung per Passkey erfolgreich',
             self::PasswordChanged => 'Eigenes Passwort geaendert',
             self::EmailChanged => 'Eigene E-Mail-Adresse geaendert',
+            self::EmailChangeRequested => 'Aenderung der eigenen E-Mail-Adresse angefragt (Double-Opt-In)',
+            self::EmailChangeCancelled => 'Ausstehende E-Mail-Aenderung abgebrochen',
             self::SystemSecuritySettingsUpdated => 'Globale Sicherheitsrichtlinie aktualisiert',
             self::EncryptionKeyRotated => 'Verschluesselungsschluessel rotiert',
             self::LegacyFieldsEncrypted => 'Sensible Datenbank-Altdaten in v2-Format nachverschluesselt',
@@ -117,6 +122,7 @@ enum SecurityAuditAction: string
             self::MailConfigDeleted => 'E-Mail-Ausgangskonfiguration zurueckgesetzt',
             self::MailConfigTestSent => 'E-Mail-Verbindungstest ausgefuehrt',
             self::MailGlobalFallbackToggled => 'Globalen E-Mail-Fallback umgeschaltet',
+            self::MailTenantFallbackToggled => 'System-E-Mail-Fallback fuer Traeger/Einrichtung umgeschaltet',
             self::PasswordResetRequested => 'Passwort-Reset per E-Mail angefordert',
             self::PasswordResetCompleted => 'Passwort ueber Reset-Link neu gesetzt',
             self::MailPreferencesUpdated => 'Persoenliche E-Mail-Benachrichtigungen aktualisiert',

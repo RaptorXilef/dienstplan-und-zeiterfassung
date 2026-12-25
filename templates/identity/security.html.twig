@@ -694,10 +694,41 @@
                             <div>
                                 <h2>Eigene E-Mail-Adresse aendern</h2>
                                 <p class="setting-effect">
-                                    <strong>Auswirkung:</strong> Aktuelle Adresse: <strong>{{ user.email }}</strong>. Die neue E-Mail-Adresse dient sofort als Anmeldename und Empfaenger fuer Benachrichtigungen.
+                                    <strong>Auswirkung:</strong> Aktuelle Adresse: <strong>{{ user.email }}</strong>. Aenderungen im Selbstservice werden erst nach Klick auf den Bestaetigungslink (Double-Opt-In, 24 Stunden gueltig) an der neuen Adresse aktiv.
                                 </p>
                             </div>
                         </div>
+
+                        {% if isFictionalLoginEmail %}
+                            <div class="flash flash-info" role="status">
+                                Ihr Konto nutzt aktuell eine fiktive Login-Adresse ohne echtes Postfach. Wenn Sie hier eine echte, zustellbare E-Mail-Adresse bestaetigen, werden E-Mail-Benachrichtigungen und Passwort-Reset automatisch freigeschaltet.
+                            </div>
+                        {% endif %}
+
+                        {% if pendingEmail %}
+                            <div class="flash {{ isPendingEmailExpired ? 'flash-error' : 'flash-info' }}" role="status" data-pending-email-banner>
+                                <div>
+                                    <strong>Ausstehende E-Mail-Aenderung:</strong> <code>{{ pendingEmail }}</code>
+                                    {% if pendingEmailExpiresAt %}
+                                        {% if isPendingEmailExpired %}
+                                            (Bestaetigungslink abgelaufen am {{ pendingEmailExpiresAt|date('d.m.Y H:i') }} UTC - bitte erneut senden oder abbrechen.)
+                                        {% else %}
+                                            (Bestaetigungslink gueltig bis {{ pendingEmailExpiresAt|date('d.m.Y H:i') }} UTC. Bis zur Bestaetigung bleibt <strong>{{ user.email }}</strong> aktiv.)
+                                        {% endif %}
+                                    {% endif %}
+                                </div>
+                                <div class="form-actions">
+                                    <form method="post" action="{{ path('identity_security_email_change_resend') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change_resend') }}">
+                                        <button type="submit" class="btn btn-secondary">Bestaetigungslink erneut senden</button>
+                                    </form>
+                                    <form method="post" action="{{ path('identity_security_email_change_cancel') }}">
+                                        <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change_cancel') }}">
+                                        <button type="submit" class="btn btn-secondary">Aenderung abbrechen</button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% endif %}
 
                         <form method="post" action="{{ path('identity_security_email_change') }}" class="form-stack">
                             <input type="hidden" name="_token" value="{{ csrf_token('identity_security_email_change') }}">
@@ -729,12 +760,12 @@
                                                 {{ include('_partials/_info_tip.html.twig', {
                                                     id: 'security-email-tip',
                                                     label: 'Neue E-Mail-Adresse',
-                                                    text: 'Aendert Ihren Anmeldenamen und das Ziel fuer Passwort-Reset-Links sowie E-Mail-Benachrichtigungen. Bei fiktiven Traeger-Adressen ohne Postfach bleiben alle Hinweise in der App-Glocke.',
-                                                }, false) }}
+                                                    text: 'Sendet einen 24 Stunden gueltigen Bestaetigungslink an die neue Adresse (Double-Opt-In). Erst nach der Bestaetigung aendern sich Ihr Anmeldename und das Ziel fuer Benachrichtigungen sowie Passwort-Reset. Fiktive Login-Domains sind dafuer nicht zulaessig.',
+                                                }, with_context: false) }}
                                             </label>
                                         </div>
                                         <p class="setting-effect">
-                                            <strong>Auswirkung:</strong> Wird ab sofort fuer Login, Passwort-Reset und E-Mail-Hinweise verwendet.
+                                            <strong>Auswirkung:</strong> Erhaelt zuerst eine Bestaetigungs-E-Mail und wird erst nach Klick auf den Link als neuer Anmeldename uebernommen.
                                         </p>
                                     </div>
                                     <div class="setting-row-control">
@@ -751,7 +782,7 @@
                                 </div>
                             </div>
                             <div class="form-actions">
-                                <button type="submit" class="btn btn-secondary">E-Mail-Adresse aendern</button>
+                                <button type="submit" class="btn btn-secondary">Bestaetigungslink anfordern</button>
                             </div>
                         </form>
                     </section>

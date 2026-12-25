@@ -22,9 +22,11 @@
                 <a class="btn btn-secondary" href="{{ path('app_facility_schedule_codes_index', {facilityId: facility.idString}) }}">
                     Notiz- &amp; Code-Vorlagen
                 </a>
-                <a class="btn btn-secondary" href="{{ path('app_facility_mail_settings_index', {facilityId: facility.idString}) }}">
-                    E-Mail-Ausgang
-                </a>
+                {% if canManageMailSettings %}
+                    <a class="btn btn-secondary" href="{{ path('app_facility_mail_settings_index', {facilityId: facility.idString}) }}">
+                        E-Mail-Ausgang
+                    </a>
+                {% endif %}
                 {% if canExportData %}
                     <a class="btn btn-secondary" href="{{ path('app_facility_export_index', {facilityId: facility.idString}) }}">
                         Datenexport

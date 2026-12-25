@@ -29,6 +29,8 @@ final readonly class RenameCarrierCommand
         public bool $defaultAzvEnabled = true,
         public bool $defaultRtEnabled = true,
         public bool $defaultBuEnabled = true,
+        public bool $updateAllowSystemMailFallback = false,
+        public bool $allowSystemMailFallback = false,
     ) {
     }
 }

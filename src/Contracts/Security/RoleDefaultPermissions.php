@@ -21,6 +21,7 @@ final readonly class RoleDefaultPermissions
                 Permission::CarrierManage,
                 Permission::FacilityView,
                 Permission::FacilityManageSettings,
+                Permission::FacilityManageMailSettings,
                 Permission::FacilityExportData,
                 Permission::AccountManageLeitung,
                 Permission::AccountManageFacilityUsers,
@@ -46,6 +47,7 @@ final readonly class RoleDefaultPermissions
 
             UserRole::Carrier => [
                 Permission::FacilityView,
+                Permission::FacilityManageMailSettings,
                 Permission::FacilityExportData,
                 Permission::AccountManageLeitung,
                 Permission::AccountManageFacilityUsers,

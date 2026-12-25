@@ -30,6 +30,7 @@ final class EffectivePermissionResolverTest extends TestCase
         $defaultCarrier = EffectivePermissionResolver::resolve(UserRole::Carrier);
 
         self::assertContains(Permission::FacilityView, $defaultCarrier);
+        self::assertContains(Permission::FacilityManageMailSettings, $defaultCarrier);
         self::assertContains(Permission::FacilityExportData, $defaultCarrier);
         self::assertContains(Permission::StaffViewSensitiveData, $defaultCarrier);
         self::assertContains(Permission::ScheduleViewSensitive, $defaultCarrier);

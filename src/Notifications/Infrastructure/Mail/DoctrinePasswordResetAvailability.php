@@ -20,7 +20,7 @@ final readonly class DoctrinePasswordResetAvailability implements PasswordResetA
     {
         try {
             $globalConfig = $this->mailConfigurationRepository->findGlobalFallback();
-            $globalFallbackAllowed = $globalConfig?->isGlobalFallbackAllowed() ?? true;
+            $globalFallbackAllowed = $globalConfig?->isGlobalFallbackAllowed() ?? false;
 
             foreach ($this->mailConfigurationRepository->findAllActive() as $config) {
                 if ($config->getScopeType() === MailScopeType::GlobalFallback && !$globalFallbackAllowed) {

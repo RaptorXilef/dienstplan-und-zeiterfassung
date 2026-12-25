@@ -244,9 +244,10 @@ final class FacilityAccessVoterTest extends TestCase
         }
         yield 'admin employee records without staffId denied' => [$admin, Permission::EmployeeViewOwnRecords->value, $subjectFacilityA, VoterInterface::ACCESS_DENIED];
 
-        // 2. Carrier A (default read-only + export + account/staff create)
+        // 2. Carrier A (default read-only + facility mail settings + export + account/staff create)
         $carrierDefaultGranted = [
             Permission::FacilityView,
+            Permission::FacilityManageMailSettings,
             Permission::FacilityExportData,
             Permission::AccountManageLeitung,
             Permission::AccountManageFacilityUsers,
@@ -278,11 +279,11 @@ final class FacilityAccessVoterTest extends TestCase
             yield 'carrier RW A standalone denied: '.$perm->value => [$carrierWriteA, $perm->value, $subjectStandalone, VoterInterface::ACCESS_DENIED];
         }
 
-        // 4. Leitung A (full facility permissions except AccountManageLeitung and opt-in FacilityExportData)
+        // 4. Leitung A (full facility permissions except AccountManageLeitung, opt-in FacilityManageMailSettings and opt-in FacilityExportData)
         foreach ($allFacilityPerms as $perm) {
             $subjectA = $perm === Permission::EmployeeViewOwnRecords ? $subjectOtherStaffA : $subjectArea1A;
             $subjectB = $perm === Permission::EmployeeViewOwnRecords ? $subjectOwnStaffB : $subjectArea1B;
-            $expected = in_array($perm, [Permission::AccountManageLeitung, Permission::FacilityExportData], true)
+            $expected = in_array($perm, [Permission::AccountManageLeitung, Permission::FacilityManageMailSettings, Permission::FacilityExportData], true)
                 ? VoterInterface::ACCESS_DENIED
                 : VoterInterface::ACCESS_GRANTED;
             yield 'leitung A own facility: '.$perm->value => [$leitungA, $perm->value, $subjectA, $expected];

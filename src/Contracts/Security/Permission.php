@@ -16,6 +16,7 @@ enum Permission: string
     // Facility & Accounts (facility-scoped)
     case FacilityView = 'facility.view';
     case FacilityManageSettings = 'facility.manage_settings';
+    case FacilityManageMailSettings = 'facility.manage_mail_settings';
     case FacilityExportData = 'facility.export_data';
     case AccountManageLeitung = 'account.manage_leitung';
     case AccountManageFacilityUsers = 'account.manage_facility_users';
@@ -58,6 +59,7 @@ enum Permission: string
             self::CarrierManage => 'Traeger verwalten',
             self::FacilityView => 'Einrichtung anzeigen',
             self::FacilityManageSettings => 'Einrichtungseinstellungen bearbeiten',
+            self::FacilityManageMailSettings => 'Einrichtungs-E-Mail-Ausgang verwalten',
             self::FacilityExportData => 'Verschluesselten Datenexport erstellen',
             self::AccountManageLeitung => 'Leitungs-Konten verwalten',
             self::AccountManageFacilityUsers => 'Einrichtungs-Konten (Planer / MA) verwalten',
@@ -92,6 +94,7 @@ enum Permission: string
             self::CarrierManage => 'Erlaubt das Verwalten von Traegern, Traegerkuerzeln, Zuordnungen und dynamischen Einrichtungstypen.',
             self::FacilityView => 'Grundrecht zum Oeffnen des Dashboards und der Basis-Ansicht einer zugewiesenen Einrichtung.',
             self::FacilityManageSettings => 'Erlaubt Aenderungen an Einrichtungsname, Typ, Planungsjahr, Pausenberechnung, Bereichen, Stempeluhr- und Antrags-Optionen.',
+            self::FacilityManageMailSettings => 'Erlaubt das Konfigurieren, Testen und Zuruecksetzen des eigenen E-Mail-Ausgangs einer Einrichtung. Standardmaessig nur fuer Traeger, Admin und Superadmin aktiviert; fuer Einrichtungsleitung optional delegierbar.',
             self::FacilityExportData => 'Erlaubt den Download AES-256-passwortgeschuetzter ZIP-Datenexporte (Gesamtpaket, DSGVO-Einzelauskunft Art. 15/20, Jahreszusammenfassungen). Standardmaessig nur fuer Traeger/Administration aktiviert.',
             self::AccountManageLeitung => 'Erlaubt das Anlegen und Verwalten von Einrichtungsleitungs-Konten im jeweiligen Zustaendigkeitsbereich.',
             self::AccountManageFacilityUsers => 'Erlaubt das Anlegen, Bearbeiten, Deaktivieren und Loeschen von Dienstplaner- und Mitarbeiter-Konten der Einrichtung.',

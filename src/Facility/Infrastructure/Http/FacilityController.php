@@ -302,6 +302,7 @@ final class FacilityController extends AbstractController
             ),
             'minExportPasswordLength' => ExportPasswordPolicy::MIN_LENGTH,
             'canExportData' => $this->isGranted(Permission::FacilityExportData->value, $subject),
+            'canManageMailSettings' => $this->isGranted(Permission::FacilityManageMailSettings->value, $subject),
             'idleTimeoutSettings' => $this->idleTimeoutSettingsProvider->getSettings(),
             'effectiveKioskIdleTimeoutSeconds' => IdleTimeoutPolicy::resolveEffectiveKioskTimeout(
                 $facility->getKioskIdleTimeoutSecondsOverride(),

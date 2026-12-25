@@ -141,6 +141,33 @@
                                 </label>
                             </div>
                         </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title label-with-tip">
+                                    <span>System-E-Mail als Fallback erlauben</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'carrier-create-system-mail-fallback-tip',
+                                        label: 'System-E-Mail als Fallback erlauben',
+                                        text: 'Standardmaessig AUS: Traeger ohne eigenen E-Mail-Ausgang nutzen nicht automatisch den globalen System-Ausgang. Nur wenn der Superadmin den globalen Fallback erlaubt UND diese Option aktiv ist, springt die System-E-Mail ein.',
+                                    }, with_context: false) }}
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Erlaubt diesem Traeger und seinen Einrichtungen nur dann den Versand ueber die System-E-Mail, wenn kein eigener Einrichtungs- oder Traeger-Ausgang aktiv ist und der globale Fallback freigegeben wurde.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <label class="checkbox-field">
+                                    <input
+                                        id="carrier-allow-system-mail-fallback"
+                                        name="allow_system_mail_fallback"
+                                        type="checkbox"
+                                        value="1"
+                                    >
+                                    <span>System-E-Mail als Fallback erlauben</span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </fieldset>
 
@@ -340,6 +367,9 @@
                                             {% else %}
                                                 <span class="badge badge-muted">Export-Passwort offen</span>
                                             {% endif %}
+                                            <span class="badge {{ carrier.systemMailFallbackAllowed ? 'badge-info' : 'badge-muted' }}">
+                                                System-Mail-Fallback: {{ carrier.systemMailFallbackAllowed ? 'Erlaubt' : 'Aus' }}
+                                            </span>
                                             <span class="badge badge-muted">
                                                 Kiosk-PIN:
                                                 {% if carrier.kioskPinRetentionDays is null %}
@@ -438,6 +468,7 @@
                 <input type="hidden" name="schedule_publish_email_policy_present" value="1">
                 <input type="hidden" name="default_max_karenz_days_present" value="1">
                 <input type="hidden" name="default_optional_absences_present" value="1">
+                <input type="hidden" name="allow_system_mail_fallback_present" value="1">
 
                 <div class="settings-list">
                     <div class="setting-row">
@@ -559,6 +590,33 @@
                                         {% if carrier.allowFacilityScheduleEmailScopeOverride %}checked{% endif %}
                                     >
                                     <span>Einrichtungsleitung darf abweichend festlegen</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="setting-row">
+                            <div class="setting-row-meta">
+                                <div class="setting-row-title label-with-tip">
+                                    <span>System-E-Mail als Fallback erlauben</span>
+                                    {{ include('_partials/_info_tip.html.twig', {
+                                        id: 'carrier-edit-system-mail-fallback-' ~ carrier.idString,
+                                        label: 'System-E-Mail als Fallback erlauben',
+                                        text: 'Standardmaessig AUS. Nur wenn sowohl der globale Fallback durch den Superadmin als auch diese Traeger-Freigabe aktiv sind, darf dieser Traeger bei fehlendem eigenem E-Mail-Ausgang ueber die System-E-Mail versenden.',
+                                    }, with_context: false) }}
+                                </div>
+                                <p class="setting-effect">
+                                    <strong>Auswirkung:</strong> Steuert, ob dieser Traeger (und seine Einrichtungen ohne eigenen Ausgang) den globalen System-E-Mail-Ausgang mitnutzen duerfen.
+                                </p>
+                            </div>
+                            <div class="setting-row-control">
+                                <label class="checkbox-field">
+                                    <input
+                                        name="allow_system_mail_fallback"
+                                        type="checkbox"
+                                        value="1"
+                                        {% if carrier.systemMailFallbackAllowed %}checked{% endif %}
+                                    >
+                                    <span>System-E-Mail als Fallback erlauben</span>
                                 </label>
                             </div>
                         </div>

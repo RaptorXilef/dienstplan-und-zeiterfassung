@@ -75,6 +75,7 @@ final readonly class FacilitySummary
         public bool $isAzvEnabledOverridden = false,
         public bool $isRtEnabledOverridden = false,
         public bool $isBuEnabledOverridden = false,
+        public bool $allowSystemMailFallback = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

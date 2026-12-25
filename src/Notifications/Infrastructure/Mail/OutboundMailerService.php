@@ -43,6 +43,7 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         ?CarrierId $carrierId,
         ?MailTriggerType $trigger,
         OutboundEmailMessage $message,
+        bool $isSystemLevelMail = false,
     ): MailSendResult {
         $effectiveCarrierId = $this->resolveCarrierId($facilityId, $carrierId);
 
@@ -58,7 +59,11 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
             return MailSendResult::disabled('Empfaengeradresse ist als fiktive Login-Adresse ohne E-Mail-Versand markiert oder nicht zustellbar und wurde uebersprungen.');
         }
 
-        $resolvedEntity = $this->resolveActiveEntity($facilityId, $effectiveCarrierId);
+        $resolvedEntity = $this->resolveActiveEntity(
+            facilityId: $facilityId,
+            carrierId: $effectiveCarrierId,
+            isSystemLevelMail: $isSystemLevelMail,
+        );
         if ($resolvedEntity === null) {
             return MailSendResult::disabled('Fuer diesen Bereich ist kein aktiver E-Mail-Ausgang konfiguriert.');
         }
@@ -74,8 +79,9 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         ?FacilityId $facilityId,
         ?CarrierId $carrierId,
         MailTriggerType $trigger,
+        bool $isSystemLevelMail = false,
     ): bool {
-        $status = $this->resolveEffectiveStatus($facilityId, $carrierId);
+        $status = $this->resolveEffectiveStatus($facilityId, $carrierId, $isSystemLevelMail);
 
         return $status->enabled && $status->triggers->isEnabled($trigger);
     }
@@ -83,24 +89,35 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
     public function resolveEffectiveStatus(
         ?FacilityId $facilityId,
         ?CarrierId $carrierId,
+        bool $isSystemLevelMail = false,
     ): EffectiveMailConfigStatus {
         $effectiveCarrierId = $this->resolveCarrierId($facilityId, $carrierId);
+        $effectiveSystemLevel = $isSystemLevelMail || ($facilityId === null && $effectiveCarrierId === null);
 
         $facilityEntity = $facilityId !== null ? $this->repository->findByFacilityId($facilityId) : null;
         $carrierEntity = $effectiveCarrierId !== null ? $this->repository->findByCarrierId($effectiveCarrierId) : null;
         $globalEntity = $this->repository->findGlobalFallback();
-        $globalFallbackAllowed = $globalEntity?->isGlobalFallbackAllowed() ?? true;
+        $globalFallbackAllowed = $globalEntity?->isGlobalFallbackAllowed() ?? false;
 
-        $carrierName = $effectiveCarrierId !== null
-            ? $this->carrierDirectory->findById($effectiveCarrierId)?->name
+        $carrierSummary = $effectiveCarrierId !== null
+            ? $this->carrierDirectory->findById($effectiveCarrierId)
             : null;
+        $facilitySummary = ($effectiveCarrierId === null && $facilityId !== null)
+            ? $this->facilityDirectory->findSummaryById($facilityId)
+            : null;
+
+        $tenantFallbackAllowed = $effectiveCarrierId !== null
+            ? ($carrierSummary !== null && $carrierSummary->allowSystemMailFallback)
+            : ($facilitySummary !== null && $facilitySummary->allowSystemMailFallback);
 
         return $this->resolver->resolveStatus(
             facilityConfig: $facilityEntity?->toSnapshot(),
             carrierConfig: $carrierEntity?->toSnapshot(),
             globalConfig: $globalEntity?->toSnapshot(),
             globalFallbackAllowed: $globalFallbackAllowed,
-            carrierName: $carrierName,
+            carrierName: $carrierSummary?->name,
+            tenantFallbackAllowed: $tenantFallbackAllowed,
+            isSystemLevelMail: $effectiveSystemLevel,
         );
     }
 
@@ -181,17 +198,33 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
     private function resolveActiveEntity(
         ?FacilityId $facilityId,
         ?CarrierId $carrierId,
+        bool $isSystemLevelMail = false,
     ): ?MailConfigurationEntity {
+        $effectiveSystemLevel = $isSystemLevelMail || ($facilityId === null && $carrierId === null);
+
         $facilityEntity = $facilityId !== null ? $this->repository->findByFacilityId($facilityId) : null;
         $carrierEntity = $carrierId !== null ? $this->repository->findByCarrierId($carrierId) : null;
         $globalEntity = $this->repository->findGlobalFallback();
-        $globalFallbackAllowed = $globalEntity?->isGlobalFallbackAllowed() ?? true;
+        $globalFallbackAllowed = $globalEntity?->isGlobalFallbackAllowed() ?? false;
+
+        $tenantFallbackAllowed = false;
+        if (!$effectiveSystemLevel) {
+            if ($carrierId !== null) {
+                $carrierSummary = $this->carrierDirectory->findById($carrierId);
+                $tenantFallbackAllowed = $carrierSummary !== null && $carrierSummary->allowSystemMailFallback;
+            } elseif ($facilityId !== null) {
+                $facilitySummary = $this->facilityDirectory->findSummaryById($facilityId);
+                $tenantFallbackAllowed = $facilitySummary !== null && $facilitySummary->allowSystemMailFallback;
+            }
+        }
 
         $resolvedSnapshot = $this->resolver->resolve(
             facilityConfig: $facilityEntity?->toSnapshot(),
             carrierConfig: $carrierEntity?->toSnapshot(),
             globalConfig: $globalEntity?->toSnapshot(),
             globalFallbackAllowed: $globalFallbackAllowed,
+            tenantFallbackAllowed: $tenantFallbackAllowed,
+            isSystemLevelMail: $effectiveSystemLevel,
         );
 
         if ($resolvedSnapshot === null) {

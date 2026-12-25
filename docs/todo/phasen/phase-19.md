@@ -7,8 +7,8 @@
 
 ## Checkliste
 
-- [ ] **19A - E-Mail-Aenderung mit Double-Opt-In & Fake-zu-Echt-Upgrade**
-- [ ] **19B - Strenger System-Fallback (Standard AUS) & garantierte 1-aus-3-Absenderaufloesung**
+- [x] **19A - E-Mail-Aenderung mit Double-Opt-In & Fake-zu-Echt-Upgrade**
+- [x] **19B - Strenger System-Fallback (Standard AUS) & garantierte 1-aus-3-Absenderaufloesung**
 - [ ] **19C - Datenbank-Outbox (`mail_outbox`), Rate-Limits, Prioritaeten & globaler Mail-Cron**
 - [ ] **19D - Optionaler eigener Mail-Cronjob pro Organisation/Einrichtung (Step-Up & `cron-job.org`-Vorlage)**
 - [ ] **19E - Zentrale Cronjob-Doku (`docs/betrieb-und-cronjobs.md`) & Provider-Spam-Guide**
@@ -80,3 +80,16 @@
 ## Umsetzungsprotokoll (append-only)
 
 _(Eintraege werden nach Abschluss der Teilphasen hier angehaengt.)_ .
+
+### Phase 19-1 (19A + 19B) - Abgeschlossen (2026-12-25)
+
+- **19A (Double-Opt-In & `Fake -> Real`-Upgrade):**
+  - Multi-Plattform-Migration `migrations/Version20261225120000.php` (MariaDB/MySQL & SQLite) fuer `app_user.pending_email`, `pending_email_token_hash` (Index `idx_app_user_pending_email_token`), `pending_email_expires_at`.
+  - `EmailChangeTokenPolicy` (32 Zufallsbytes / SHA-256-Hash / `hash_equals` / 24h TTL / Einmalverwendung), `EmailChangeRateLimiter` (max. 3 Anfragen / 15 Min., 60s Resend-Cooldown), `ChangeOwnEmailHandler` (`handle`, `resend`, `cancel`, `findValidPendingUser`, `confirm`) und `AccountSecurityController`-Routen (`POST /account/security/email`, `/email/resend`, `/email/cancel`, `GET|POST /account/email-confirm/{token}` mit 2-Schritt-Bestaetigung, `PUBLIC_ACCESS`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`).
+  - Bei Bestaetigung automatisches Upgrade von fiktiver Login-Adresse auf echte E-Mail (`is_fictional_email = false`), Audit-Events (`account.email_change_requested`, `account.email_change_cancelled`, `account.email_changed`). Administrative Kontoanlage mit echter E-Mail bleibt ohne DOI sofort aktiv; Admin-E-Mail-Aenderung leert offene `pending_email*`-Felder.
+- **19B (Strenger System-Fallback & 1-aus-3-Absenderaufloesung):**
+  - Migration `Version20261225120000` ergaenzt `allow_system_mail_fallback` (`DEFAULT 0`) auf `carriers` und `facility` und stellt `mail_configurations.global_fallback_allowed` standardmaessig auf `0` um (`MailConfigurationEntity`, `DoctrinePasswordResetAvailability`).
+  - `MailConfigurationResolver` und `OutboundMailerService` erzwingen strikte 1-aus-3-Aufloesung ohne Doppelversand (Einrichtung > Traeger > System-Fallback nur bei `global_fallback_allowed && tenantFallbackAllowed`; reine System-Mails separat ueber `$isSystemLevelMail`).
+  - `TenantMailFallbackPolicyUpdaterInterface` (`DoctrineTenantMailFallbackPolicyUpdater`), Opt-In-Toggles in `/carriers`, `/carriers/{carrierId}/mail-settings/fallback-toggle` und `/facilities/{facilityId}/mail-settings/fallback-toggle` (nur Admin/SuperAdmin; eigenstaendige Einrichtungen ohne Traeger) inkl. Audit-Event `mail.tenant_fallback_toggled`.
+  - Neues Recht `Permission::FacilityManageMailSettings` (`facility.manage_mail_settings`): standardmaessig nur `SuperAdmin`, `Admin`, `Carrier`; fuer `ROLE_LEITUNG` standardmaessig gesperrt (`403`, Navigation/Button ausgeblendet) und ueber `DelegationCeiling` gezielt delegierbar.
+- **Tests & Doku-Sync:** Unit- und Funktionaltests u. a. in `MailDoubleOptInAndFallbackWorkflowTest`, `MailConfigurationResolverTest`, `MailConfigurationWorkflowTest`, `AccountSelfServiceTest`, `MigrationsSchemaSyncTest`, `FacilitySubnavConsistencyTest`, `FacilityAccessVoterTest`, `EffectivePermissionResolverTest`, `AppShellNavigationBuilderTest` sowie Doku-Sync in `docs/benutzerhandbuch/01-...`, `02-...`, `07-...`, `docs/entwickler/03-...`, `docs/url-uebersicht.md` und `docs/todo/phasen/phase-19.md`.

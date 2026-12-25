@@ -21,6 +21,7 @@ final readonly class DelegationCeiling
                 Permission::FacilityExportData,
             ],
             UserRole::Leitung => [
+                Permission::FacilityManageMailSettings,
                 Permission::FacilityExportData,
             ],
             UserRole::Carrier => [

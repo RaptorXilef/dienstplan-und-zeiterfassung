@@ -1,0 +1,58 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Neue E-Mail-Adresse bestaetigen - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block header %}{% endblock %}
+
+{% block body %}
+  <section class="auth-container card">
+    <h1>Neue E-Mail-Adresse bestaetigen</h1>
+
+    {% if errorMessage %}
+      <div class="flash flash-error" role="alert">
+        {{ errorMessage }}
+      </div>
+    {% endif %}
+
+    {% if not tokenValid %}
+      <p class="text-muted">
+        Dieser Bestaetigungslink ist ungueltig, abgelaufen oder wurde bereits verwendet.
+      </p>
+      <div class="form-actions">
+        {% if isLoggedIn %}
+          <a class="btn btn-primary" href="{{ path('identity_security_index') }}">Zurueck zu Konto &amp; Sicherheit</a>
+        {% else %}
+          <a class="btn btn-primary" href="{{ path('app_login') }}">Zur Anmeldung</a>
+        {% endif %}
+      </div>
+    {% else %}
+      <p class="setting-effect">
+        <strong>Auswirkung:</strong> Durch Klick auf den Bestaetigungs-Button wird Ihre Anmelde- und Benachrichtigungsadresse von <strong>{{ currentEmail }}</strong> auf <strong>{{ pendingEmail }}</strong> umgestellt.
+      </p>
+
+      {% if isFictionalUpgrade %}
+        <div class="flash flash-info" role="status">
+          Ihr Konto nutzt bisher eine fiktive Login-Adresse ohne Postfach. Mit der Bestaetigung wird der echte E-Mail-Versand (Benachrichtigungen und Passwort-Reset) fuer <strong>{{ pendingEmail }}</strong> freigeschaltet.
+        </div>
+      {% endif %}
+
+      {% if expiresAt %}
+        <p class="text-muted">
+          Link gueltig bis: <strong>{{ expiresAt|date('d.m.Y H:i') }} UTC</strong>
+        </p>
+      {% endif %}
+
+      <form method="post" action="{{ path('identity_email_confirm_submit', {token: token}) }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('identity_email_confirm') }}">
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">E-Mail-Adresse jetzt bestaetigen</button>
+          {% if isLoggedIn %}
+            <a class="btn btn-secondary" href="{{ path('identity_security_index') }}">Abbrechen</a>
+          {% else %}
+            <a class="btn btn-secondary" href="{{ path('app_login') }}">Abbrechen</a>
+          {% endif %}
+        </div>
+      </form>
+    {% endif %}
+  </section>
+{% endblock %}

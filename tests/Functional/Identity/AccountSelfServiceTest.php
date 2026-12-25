@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Identity;
 
+use App\Contracts\Notifications\MailDriverType;
+use App\Contracts\Notifications\MailScopeType;
+use App\Contracts\Notifications\MailTriggerSettings;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
@@ -11,12 +14,36 @@ use App\Identity\Domain\Security\TotpAlgorithm;
 use App\Identity\Domain\Security\TotpConfig;
 use App\Identity\Domain\Security\TotpService;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Notifications\Application\Port\MailConfigurationRepositoryInterface;
+use App\Notifications\Domain\Mail\MailSecretCredentials;
+use App\Notifications\Domain\Mail\MailTransportSettings;
+use App\Notifications\Infrastructure\Mail\MailCredentialsCodec;
+use App\Notifications\Infrastructure\Persistence\Entity\MailConfigurationEntity;
 use App\Tests\Functional\DatabaseWebTestCase;
+use App\Tests\Support\CapturingMailSender;
+use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Uid\Uuid;
 
 final class AccountSelfServiceTest extends DatabaseWebTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        CapturingMailSender::enable();
+
+        /** @var CacheItemPoolInterface $cache */
+        $cache = static::getContainer()->get('cache.app');
+        $cache->clear();
+    }
+
+    protected function tearDown(): void
+    {
+        CapturingMailSender::resetAndDisable();
+        parent::tearDown();
+    }
+
     public function testUserCanChangeOwnPasswordWithStrictValidationAndAuditLog(): void
     {
         $facility = $this->createFacility('Kita SelfService');
@@ -127,7 +154,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
             facilityId: $facility->getId(),
         );
         $this->createUser(
-            email: 'taken@example.test',
+            email: 'taken@example.org',
             displayName: 'Other User',
             plainPassword: 'OtherPassword123!',
             role: UserRole::Mitarbeiter,
@@ -142,9 +169,9 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
 
         // 1. Wrong current password rejected
         $crawler = $this->client->request('GET', '/account/security');
-        $this->client->submit($crawler->selectButton('E-Mail-Adresse aendern')->form([
+        $this->client->submit($crawler->selectButton('Bestaetigungslink anfordern')->form([
             'current_password' => 'WrongPass123!',
-            'new_email' => 'new-mail@example.test',
+            'new_email' => 'new-mail@example.org',
         ]));
         self::assertResponseRedirects('/account/security');
         $this->client->followRedirect();
@@ -152,9 +179,9 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
 
         // 2. Duplicate email rejected
         $crawler = $this->client->request('GET', '/account/security');
-        $this->client->submit($crawler->selectButton('E-Mail-Adresse aendern')->form([
+        $this->client->submit($crawler->selectButton('Bestaetigungslink anfordern')->form([
             'current_password' => 'EmailPassword123!',
-            'new_email' => 'TAKEN@example.test',
+            'new_email' => 'TAKEN@example.org',
         ]));
         self::assertResponseRedirects('/account/security');
         $this->client->followRedirect();
@@ -162,7 +189,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
 
         // 3. Invalid email rejected
         $crawler = $this->client->request('GET', '/account/security');
-        $this->client->submit($crawler->selectButton('E-Mail-Adresse aendern')->form([
+        $this->client->submit($crawler->selectButton('Bestaetigungslink anfordern')->form([
             'current_password' => 'EmailPassword123!',
             'new_email' => 'not-a-valid-email',
         ]));
@@ -170,17 +197,75 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         $this->client->followRedirect();
         self::assertSelectorTextContains('.flash-error', 'gueltige E-Mail-Adresse');
 
-        // 4. Valid email change succeeds (normalized lowercase), user stays logged in without stale identifier error
+        // 4. Without active mail configuration -> fail closed cleanly without storing pending_email
         $crawler = $this->client->request('GET', '/account/security');
-        $this->client->submit($crawler->selectButton('E-Mail-Adresse aendern')->form([
+        $this->client->submit($crawler->selectButton('Bestaetigungslink anfordern')->form([
             'current_password' => 'EmailPassword123!',
-            'new_email' => '  New-Mail@Example.Test  ',
+            'new_email' => 'new-mail@example.org',
+        ]));
+        self::assertResponseRedirects('/account/security');
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('.flash-error', 'kein aktiver E-Mail-Ausgang konfiguriert');
+        self::assertCount(0, CapturingMailSender::captured());
+
+        // 5. Seed active facility mail configuration -> request Double-Opt-In email change
+        /** @var MailConfigurationRepositoryInterface $mailRepo */
+        $mailRepo = static::getContainer()->get(MailConfigurationRepositoryInterface::class);
+        /** @var MailCredentialsCodec $codec */
+        $codec = static::getContainer()->get(MailCredentialsCodec::class);
+        $mailRepo->save(new MailConfigurationEntity(
+            id: Uuid::v7()->toRfc4122(),
+            scopeType: MailScopeType::Facility,
+            scopeTargetId: $facility->getIdString(),
+            isActive: true,
+            globalFallbackAllowed: false,
+            driver: MailDriverType::Smtp,
+            fromEmail: 'kita@example.org',
+            fromName: 'Kita EmailChange',
+            replyToEmail: null,
+            settings: new MailTransportSettings(smtpHost: 'smtp.example.org', smtpPort: 587),
+            encryptedSecretsJson: $codec->encrypt(new MailSecretCredentials(smtpPassword: 'secret-pass')),
+            triggers: MailTriggerSettings::allDisabled(),
+            updatedByDisplayName: 'Admin',
+            now: new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+        ));
+
+        $crawler = $this->client->request('GET', '/account/security');
+        $this->client->submit($crawler->selectButton('Bestaetigungslink anfordern')->form([
+            'current_password' => 'EmailPassword123!',
+            'new_email' => '  New-Mail@Example.Org  ',
         ]));
         self::assertResponseRedirects('/account/security');
         $crawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
-        self::assertSelectorTextContains('.flash-success', 'new-mail@example.test');
-        self::assertSelectorTextContains('body', 'new-mail@example.test');
+        self::assertSelectorTextContains('.flash-success', 'new-mail@example.org');
+        self::assertSelectorTextContains('[data-pending-email-banner]', 'new-mail@example.org');
+
+        // Old email stays active until confirmation!
+        self::assertCount(1, CapturingMailSender::captured());
+        $captured = CapturingMailSender::captured()[0];
+        self::assertSame('new-mail@example.org', $captured['message']->toEmail);
+        self::assertMatchesRegularExpression('#/account/email-confirm/([0-9a-f]{64})#', $captured['message']->textBody);
+        preg_match('#/account/email-confirm/([0-9a-f]{64})#', $captured['message']->textBody, $matches);
+        $confirmToken = $matches[1];
+
+        // GET preview page MUST NOT mutate state
+        $confirmCrawler = $this->client->request('GET', '/account/email-confirm/'.$confirmToken);
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('body', 'new-mail@example.org');
+
+        $this->entityManager->clear();
+        /** @var UserRepositoryInterface $userRepo */
+        $userRepo = static::getContainer()->get(UserRepositoryInterface::class);
+        self::assertSame('old-mail@example.test', $userRepo->findById($user->getId())?->getEmail());
+
+        // POST confirmation commits the new email and refreshes current session cleanly
+        $this->client->submit($confirmCrawler->selectButton('E-Mail-Adresse jetzt bestaetigen')->form());
+        self::assertResponseRedirects('/account/security');
+        $crawler = $this->client->followRedirect();
+        self::assertResponseIsSuccessful();
+        self::assertSelectorTextContains('.flash-success', 'new-mail@example.org');
+        self::assertSelectorTextContains('body', 'new-mail@example.org');
 
         // Still authenticated cleanly on another route
         $this->client->request('GET', '/facilities');
@@ -191,7 +276,8 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         $entries = $auditRepo->findLatest(10, SecurityAuditAction::EmailChanged->value);
         self::assertCount(1, $entries);
         self::assertSame('old-mail@example.test', $entries[0]->getMetadata()['old_email'] ?? null);
-        self::assertSame('new-mail@example.test', $entries[0]->getMetadata()['new_email'] ?? null);
+        self::assertSame('new-mail@example.org', $entries[0]->getMetadata()['new_email'] ?? null);
+        self::assertTrue($entries[0]->getMetadata()['double_opt_in'] ?? false);
 
         // Log out -> old email fails, new email succeeds
         $this->client->submit($crawler->selectButton('Abmelden')->form());
@@ -199,7 +285,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         $this->submitLoginForm('old-mail@example.test', 'EmailPassword123!');
         self::assertResponseRedirects('/login');
 
-        $this->submitLoginForm('new-mail@example.test', 'EmailPassword123!');
+        $this->submitLoginForm('new-mail@example.org', 'EmailPassword123!');
         self::assertResponseRedirects('/');
         $this->client->followRedirect();
         self::assertResponseRedirects('/facilities/'.$facility->getIdString().'/dashboard');

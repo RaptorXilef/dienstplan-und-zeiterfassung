@@ -104,6 +104,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             Permission::FacilityCreate,
             Permission::FacilityView,
             Permission::FacilityManageSettings,
+            Permission::FacilityManageMailSettings,
             Permission::FacilityExportData,
             Permission::AccountManageLeitung,
             Permission::AccountManageFacilityUsers,
@@ -146,6 +147,7 @@ final class AppShellNavigationBuilderTest extends TestCase
     {
         $carrierPermissions = [
             Permission::FacilityView,
+            Permission::FacilityManageMailSettings,
             Permission::FacilityExportData,
             Permission::AccountManageLeitung,
             Permission::AccountManageFacilityUsers,
@@ -172,9 +174,10 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertSame('Kita Traeger A', $nav->switcherItems[0]->name);
         self::assertSame(['Meine Einrichtungen'], $this->activeLabels($nav));
 
-        // Carrier has FacilityExportData without FacilityManageSettings -> Datenexport stays flat top-level fallback
+        // Carrier has FacilityManageMailSettings + FacilityExportData without FacilityManageSettings -> both stay flat top-level fallback
         $facilityNav = $builder->build($this->makeRequest('app_facility_export_index', ['facilityId' => self::FACILITY_A]));
         self::assertSame(['carrier', 'facility_management', 'planning'], $this->groupKeys($facilityNav));
+        self::assertContains('E-Mail-Ausgang', $this->allLabels($facilityNav));
         self::assertSame(['Datenexport'], $this->activeLabels($facilityNav));
         self::assertSame('Datenexport', $facilityNav->activeSectionTitle);
         self::assertFalse($this->requireItem($facilityNav, 'automation')->hasChildren());
@@ -221,17 +224,18 @@ final class AppShellNavigationBuilderTest extends TestCase
 
         self::assertSame(['facility_management', 'planning'], $this->groupKeys($unlinkedNav));
         self::assertNotContains('Datenexport', $this->allLabels($unlinkedNav));
+        self::assertNotContains('E-Mail-Ausgang', $this->allLabels($unlinkedNav));
         self::assertNotContains('self_service', $this->groupKeys($unlinkedNav));
         self::assertFalse($unlinkedNav->canSwitchFacilities);
         self::assertSame(['Team-Stempeluhr'], $this->activeLabels($unlinkedNav));
-        self::assertSame(['Notiz- & Code-Vorlagen', 'E-Mail-Ausgang'], $this->childLabels($this->requireItem($unlinkedNav, 'facility_settings')));
+        self::assertSame(['Notiz- & Code-Vorlagen'], $this->childLabels($this->requireItem($unlinkedNav, 'facility_settings')));
         self::assertNoDuplicateHrefs($unlinkedNav);
         self::assertValidSubmenuInvariants($unlinkedNav);
 
-        // 2. Unlinked Leitung WITH delegated FacilityExportData (nested under Einstellungen)
+        // 2. Unlinked Leitung WITH delegated FacilityExportData + FacilityManageMailSettings (nested under Einstellungen)
         $delegatedLeitung = $this->makeActor(
             role: UserRole::Leitung,
-            permissions: [...$baseLeitungPermissions, Permission::FacilityExportData],
+            permissions: [...$baseLeitungPermissions, Permission::FacilityManageMailSettings, Permission::FacilityExportData],
             facilityId: FacilityId::fromString(self::FACILITY_A),
             linkedStaffId: null,
         );
@@ -239,6 +243,8 @@ final class AppShellNavigationBuilderTest extends TestCase
             $this->makeRequest('app_facility_export_index', ['facilityId' => self::FACILITY_A]),
         );
         self::assertContains('Datenexport', $this->allLabels($delegatedNav));
+        self::assertContains('E-Mail-Ausgang', $this->allLabels($delegatedNav));
+        self::assertSame(['Notiz- & Code-Vorlagen', 'E-Mail-Ausgang', 'Datenexport'], $this->childLabels($this->requireItem($delegatedNav, 'facility_settings')));
         self::assertSame(['Datenexport'], $this->activeLabels($delegatedNav));
         self::assertTrue($this->requireItem($delegatedNav, 'facility_settings')->hasActiveChild);
         self::assertFalse($this->requireItem($delegatedNav, 'facility_settings')->isActive);

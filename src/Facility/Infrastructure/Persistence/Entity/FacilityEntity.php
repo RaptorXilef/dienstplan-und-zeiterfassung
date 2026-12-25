@@ -166,6 +166,9 @@ class FacilityEntity
     #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $exportZipPasswordEncrypted = null;
 
+    #[ORM\Column(name: 'allow_system_mail_fallback', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $allowSystemMailFallback = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -656,6 +659,17 @@ class FacilityEntity
     {
         $normalized = $encryptedPassword !== null ? trim($encryptedPassword) : null;
         $this->exportZipPasswordEncrypted = $normalized === '' ? null : $normalized;
+        $this->touch($now);
+    }
+
+    public function isSystemMailFallbackAllowed(): bool
+    {
+        return $this->allowSystemMailFallback;
+    }
+
+    public function setSystemMailFallbackAllowed(bool $allowed, ?\DateTimeImmutable $now = null): void
+    {
+        $this->allowSystemMailFallback = $allowed;
         $this->touch($now);
     }
 

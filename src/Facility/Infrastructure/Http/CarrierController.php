@@ -6,6 +6,7 @@ namespace App\Facility\Infrastructure\Http;
 
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Security\UserRole;
 use App\Facility\Application\FacilityNotFoundException;
 use App\Facility\Application\ManageCarriers\AssignFacilityCarrierCommand;
@@ -41,6 +42,7 @@ final class CarrierController extends AbstractController
         private readonly RenameCarrierHandler $renameCarrierHandler,
         private readonly AssignFacilityCarrierHandler $assignFacilityCarrierHandler,
         private readonly UpdateCarrierExportPasswordHandler $updateCarrierExportPasswordHandler,
+        private readonly SecurityAuditRecorderInterface $auditRecorder,
     ) {
     }
 
@@ -108,8 +110,9 @@ final class CarrierController extends AbstractController
             $defaultBuEnabled = $hasOptionalAbsencesInput
                 ? $request->request->getBoolean('default_bu_enabled', false)
                 : true;
+            $allowSystemMailFallback = $request->request->getBoolean('allow_system_mail_fallback', false);
 
-            $this->createCarrierHandler->handle(new CreateCarrierCommand(
+            $createdCarrier = $this->createCarrierHandler->handle(new CreateCarrierCommand(
                 name: $request->request->getString('name'),
                 shortCode: $rawShortCode !== '' ? $rawShortCode : null,
                 loginDomainSuffix: $rawSuffix !== '' ? $rawSuffix : null,
@@ -121,7 +124,21 @@ final class CarrierController extends AbstractController
                 defaultAzvEnabled: $defaultAzvEnabled,
                 defaultRtEnabled: $defaultRtEnabled,
                 defaultBuEnabled: $defaultBuEnabled,
+                allowSystemMailFallback: $allowSystemMailFallback,
             ));
+
+            if ($allowSystemMailFallback) {
+                $this->auditRecorder->recordAuditEvent(
+                    actor: $this->actorProvider->requireCurrentActor(),
+                    action: 'mail.tenant_fallback_toggled',
+                    targetType: 'carrier',
+                    targetId: $createdCarrier->getIdString(),
+                    metadata: [
+                        'carrier_name' => $createdCarrier->getName(),
+                        'allow_system_mail_fallback' => true,
+                    ],
+                );
+            }
 
             $this->addFlash('success', 'Traeger wurde angelegt.');
         } catch (\InvalidArgumentException $exception) {
@@ -172,8 +189,15 @@ final class CarrierController extends AbstractController
             $defaultAzvEnabled = $request->request->getBoolean('default_azv_enabled', false);
             $defaultRtEnabled = $request->request->getBoolean('default_rt_enabled', false);
             $defaultBuEnabled = $request->request->getBoolean('default_bu_enabled', false);
+            $updateAllowSystemMailFallback = $request->request->has('allow_system_mail_fallback_present')
+                || $request->request->has('allow_system_mail_fallback');
+            $allowSystemMailFallback = $request->request->getBoolean('allow_system_mail_fallback', false);
 
-            $this->renameCarrierHandler->handle(new RenameCarrierCommand(
+            $previousFallbackAllowed = $updateAllowSystemMailFallback
+                ? ($this->carrierRepository->findById($carrierId)?->isSystemMailFallbackAllowed() ?? false)
+                : null;
+
+            $updatedCarrier = $this->renameCarrierHandler->handle(new RenameCarrierCommand(
                 carrierId: $carrierId,
                 name: $request->request->getString('name'),
                 updateLoginDomain: $updateLoginDomain,
@@ -192,7 +216,22 @@ final class CarrierController extends AbstractController
                 defaultAzvEnabled: $defaultAzvEnabled,
                 defaultRtEnabled: $defaultRtEnabled,
                 defaultBuEnabled: $defaultBuEnabled,
+                updateAllowSystemMailFallback: $updateAllowSystemMailFallback,
+                allowSystemMailFallback: $allowSystemMailFallback,
             ));
+
+            if ($updateAllowSystemMailFallback && $previousFallbackAllowed !== $updatedCarrier->isSystemMailFallbackAllowed()) {
+                $this->auditRecorder->recordAuditEvent(
+                    actor: $this->actorProvider->requireCurrentActor(),
+                    action: 'mail.tenant_fallback_toggled',
+                    targetType: 'carrier',
+                    targetId: $updatedCarrier->getIdString(),
+                    metadata: [
+                        'carrier_name' => $updatedCarrier->getName(),
+                        'allow_system_mail_fallback' => $updatedCarrier->isSystemMailFallbackAllowed(),
+                    ],
+                );
+            }
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');
         } catch (CarrierNotFoundException) {

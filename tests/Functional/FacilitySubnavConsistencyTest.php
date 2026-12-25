@@ -84,7 +84,6 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Jahreswechsel',
             'Einstellungen',
             'Notiz- & Code-Vorlagen',
-            'E-Mail-Ausgang',
             'Wochen-Planungsmatrix',
             'Freigabe-Uebersicht',
             'Tausch & Freigaben',
@@ -115,7 +114,6 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/overtime-credits', $id),
             sprintf('/facilities/%s/settings', $id),
             sprintf('/facilities/%s/settings/schedule-codes', $id),
-            sprintf('/facilities/%s/mail-settings', $id),
             sprintf('/accounts?facility=%s', $id),
         ];
 
@@ -133,6 +131,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             self::assertSame($expectedLinks, $actualLinks, sprintf('Sidebar nav mismatch on %s', $url));
             self::assertSame(array_values(array_unique($actualHrefs)), $actualHrefs, sprintf('Duplicate sidebar hrefs on %s', $url));
             self::assertNotContains('Datenexport', $actualLinks);
+            self::assertNotContains('E-Mail-Ausgang', $actualLinks);
             self::assertSame(0, $crawler->filter('[data-nav-group="self_service"]')->count(), sprintf('Unlinked Leitung must not see Mein Bereich on %s', $url));
             self::assertSame(1, $crawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count(), sprintf('Expected active aria-current link on %s', $url));
             self::assertSame(3, $crawler->filter('nav.app-sidebar-nav [data-nav-sub-toggle]')->count(), sprintf('Expected 3 expandable sub-menus for Leitung on %s', $url));
@@ -255,6 +254,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             self::assertNotContains('Einrichtungs-Konten', $actualLinks);
             self::assertNotContains('Einstellungen', $actualLinks);
             self::assertNotContains('Datenexport', $actualLinks);
+            self::assertNotContains('E-Mail-Ausgang', $actualLinks);
             self::assertSame(1, $crawler->filter('nav.app-sidebar-nav a[aria-current="page"]')->count(), sprintf('Expected active aria-current link on %s', $url));
             self::assertSame(2, $crawler->filter('nav.app-sidebar-nav [data-nav-sub-toggle]')->count(), sprintf('Expected 2 expandable sub-menus for linked Mitarbeiter on %s', $url));
         }

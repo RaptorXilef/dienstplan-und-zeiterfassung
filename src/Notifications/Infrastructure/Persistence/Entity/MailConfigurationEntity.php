@@ -34,7 +34,7 @@ class MailConfigurationEntity
     #[ORM\Column(name: 'is_active', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $isActive;
 
-    #[ORM\Column(name: 'global_fallback_allowed', type: Types::BOOLEAN, options: ['default' => true])]
+    #[ORM\Column(name: 'global_fallback_allowed', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $globalFallbackAllowed;
 
     #[ORM\Column(name: 'driver', type: Types::STRING, length: 32, enumType: MailDriverType::class)]

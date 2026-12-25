@@ -174,6 +174,7 @@ final readonly class UpdateUserHandler
 
         if ($normalizedNewEmail !== null) {
             $user->changeEmail($normalizedNewEmail);
+            $user->clearPendingEmailChange();
         }
 
         if ($command->isFictionalEmail !== null) {

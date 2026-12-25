@@ -31,6 +31,7 @@ use Symfony\Component\Security\Core\User\UserInterface;
 #[ORM\Index(name: 'idx_app_user_facility', columns: ['facility_id'])]
 #[ORM\Index(name: 'idx_app_user_carrier', columns: ['carrier_id'])]
 #[ORM\Index(name: 'idx_app_user_permission_group', columns: ['permission_group_id'])]
+#[ORM\Index(name: 'idx_app_user_pending_email_token', columns: ['pending_email_token_hash'])]
 class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, AuthenticatedActorInterface
 {
     #[ORM\Id]
@@ -157,6 +158,15 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
     #[ORM\Column(name: 'is_fictional_email', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $isFictionalEmail = false;
+
+    #[ORM\Column(name: 'pending_email', type: Types::STRING, length: 180, nullable: true)]
+    private ?string $pendingEmail = null;
+
+    #[ORM\Column(name: 'pending_email_token_hash', type: Types::STRING, length: 64, nullable: true)]
+    private ?string $pendingEmailTokenHash = null;
+
+    #[ORM\Column(name: 'pending_email_expires_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $pendingEmailExpiresAt = null;
 
     #[ORM\Column(name: 'must_change_password', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $mustChangePassword = false;
@@ -867,6 +877,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
 
         $this->email = self::normalizeEmail($anonymizedEmail);
         $this->isFictionalEmail = true;
+        $this->clearPendingEmailChange();
         $this->mustChangePassword = false;
         $this->setDisplayName($anonymizedDisplayName);
         $this->setPasswordHash($unusablePasswordHash);
@@ -962,6 +973,59 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         return $trimmed;
     }
 
+    public function getPendingEmail(): ?string
+    {
+        return $this->pendingEmail;
+    }
+
+    public function getPendingEmailTokenHash(): ?string
+    {
+        return $this->pendingEmailTokenHash;
+    }
+
+    public function getPendingEmailExpiresAt(): ?\DateTimeImmutable
+    {
+        return $this->pendingEmailExpiresAt;
+    }
+
+    public function hasPendingEmailChange(): bool
+    {
+        return $this->pendingEmail !== null
+            && $this->pendingEmailTokenHash !== null
+            && $this->pendingEmailExpiresAt !== null;
+    }
+
+    public function requestEmailChange(
+        string $normalizedPendingEmail,
+        string $tokenHash,
+        \DateTimeImmutable $expiresAt,
+    ): void {
+        $this->pendingEmail = self::normalizeEmail($normalizedPendingEmail);
+        $this->pendingEmailTokenHash = trim($tokenHash);
+        $this->pendingEmailExpiresAt = $expiresAt->setTimezone(new \DateTimeZone('UTC'));
+    }
+
+    public function confirmPendingEmailChange(): string
+    {
+        if ($this->pendingEmail === null) {
+            throw new \LogicException('Es liegt keine ausstehende E-Mail-Aenderung zur Bestaetigung vor.');
+        }
+
+        $confirmedEmail = self::normalizeEmail($this->pendingEmail);
+        $this->email = $confirmedEmail;
+        $this->isFictionalEmail = false;
+        $this->clearPendingEmailChange();
+
+        return $confirmedEmail;
+    }
+
+    public function clearPendingEmailChange(): void
+    {
+        $this->pendingEmail = null;
+        $this->pendingEmailTokenHash = null;
+        $this->pendingEmailExpiresAt = null;
+    }
+
     public function eraseCredentials(): void
     {
     }
@@ -976,6 +1040,7 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
         $data["\0".self::class."\0totpSecretEncrypted"] = null;
         $data["\0".self::class."\0recoveryCodeHashes"] = [];
         $data["\0".self::class."\0kioskPinHash"] = null;
+        $data["\0".self::class."\0pendingEmailTokenHash"] = null;
 
         return $data;
     }

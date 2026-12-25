@@ -48,6 +48,8 @@ final readonly class RenameCarrierHandler
                 defaultRtEnabled: $command->defaultRtEnabled,
                 defaultBuEnabled: $command->defaultBuEnabled,
                 updateDefaultOptionalAbsences: $command->updateDefaultOptionalAbsences,
+                allowSystemMailFallback: $command->allowSystemMailFallback,
+                updateAllowSystemMailFallback: $command->updateAllowSystemMailFallback,
             );
         } else {
             $carrier->rename($command->name);
@@ -72,6 +74,9 @@ final readonly class RenameCarrierHandler
                     rtEnabled: $command->defaultRtEnabled,
                     buEnabled: $command->defaultBuEnabled,
                 );
+            }
+            if ($command->updateAllowSystemMailFallback) {
+                $carrier->setSystemMailFallbackAllowed($command->allowSystemMailFallback);
             }
         }
 

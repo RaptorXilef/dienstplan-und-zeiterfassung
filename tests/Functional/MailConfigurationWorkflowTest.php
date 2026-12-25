@@ -45,6 +45,14 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
             delegatedPermissions: [Permission::FacilityManageSettings],
         );
         $leitungA = $this->createUser('leitung-a@example.test', 'Leitung A', 'Password12345!', UserRole::Leitung, facilityId: $facilityA->getId());
+        $leitungAMailDelegated = $this->createUser(
+            'leitung-a-mail@example.test',
+            'Leitung A Mail',
+            'Password12345!',
+            UserRole::Leitung,
+            facilityId: $facilityA->getId(),
+            delegatedPermissions: [Permission::FacilityManageMailSettings],
+        );
         $planerA = $this->createUser('planer-a@example.test', 'Planer A', 'Password12345!', UserRole::Planer, facilityId: $facilityA->getId());
         $mitarbeiterA = $this->createUser('ma-a@example.test', 'Mitarbeiter A', 'Password12345!', UserRole::Mitarbeiter, facilityId: $facilityA->getId());
 
@@ -72,7 +80,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', $facilityAPath);
         self::assertResponseIsSuccessful();
 
-        // Default Carrier A (read-only on facility settings): 403 Global, 200 own Carrier, 403 other Carrier, 403 Facility settings
+        // Default Carrier A (has FacilityManageMailSettings by default): 403 Global, 200 own Carrier, 403 other Carrier, 200 own Facility, 403 other Carrier's Facility
         $this->loginUserWithMfa($carrierAUser);
         $this->client->request('GET', $globalPath);
         self::assertResponseStatusCodeSame(403);
@@ -81,6 +89,8 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', $carrierBPath);
         self::assertResponseStatusCodeSame(403);
         $this->client->request('GET', $facilityAPath);
+        self::assertResponseIsSuccessful();
+        $this->client->request('GET', $facilityBPath);
         self::assertResponseStatusCodeSame(403);
 
         // Write-authorized Carrier A (delegated FacilityManageSettings): 200 own Facility, 403 other Carrier's Facility
@@ -90,12 +100,19 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $this->client->request('GET', $facilityBPath);
         self::assertResponseStatusCodeSame(403);
 
-        // Leitung A: 403 Global, 403 Carrier, 200 own Facility, 403 cross-tenant Facility
+        // Default Leitung A: 403 Global, 403 Carrier, 403 own Facility (opt-in only!), 403 cross-tenant Facility
         $this->loginUserWithMfa($leitungA);
         $this->client->request('GET', $globalPath);
         self::assertResponseStatusCodeSame(403);
         $this->client->request('GET', $carrierAPath);
         self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET', $facilityAPath);
+        self::assertResponseStatusCodeSame(403);
+        $this->client->request('GET', $facilityBPath);
+        self::assertResponseStatusCodeSame(403);
+
+        // Delegated Leitung A (FacilityManageMailSettings): 200 own Facility, 403 cross-tenant Facility
+        $this->loginUserWithMfa($leitungAMailDelegated);
         $this->client->request('GET', $facilityAPath);
         self::assertResponseIsSuccessful();
         $this->client->request('GET', $facilityBPath);
@@ -192,7 +209,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $superAdmin = $this->createUser('superadmin-hier@example.test', 'Superadmin Hier', 'Password12345!', UserRole::SuperAdmin);
         $this->loginUserWithMfa($superAdmin);
 
-        // 1. Configure active Global Fallback (Brevo)
+        // 1. Configure active Global System Mail (Brevo) -> default global_fallback_allowed is OFF (false)!
         $crawler = $this->client->request('GET', '/admin/mail-settings');
         $this->client->submit($crawler->selectButton('E-Mail-Konfiguration speichern')->form([
             'is_active' => '1',
@@ -206,14 +223,50 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
 
         /** @var OutboundMailerPortInterface $mailer */
         $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
+        $statusDefaultOff = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
+        self::assertFalse($statusDefaultOff->enabled);
+        self::assertFalse($statusDefaultOff->globalFallbackAllowed);
+        self::assertFalse($statusDefaultOff->tenantFallbackAllowed);
+        self::assertNull($statusDefaultOff->effectiveScope);
+
+        // 1b. Enable global fallback ONLY (carrier opt-in still OFF) -> still disabled for tenant!
+        $crawlerGlobalEnable = $this->client->request('GET', '/admin/mail-settings');
+        $enableGlobalForm = $crawlerGlobalEnable->selectButton('Fallback-Richtlinie speichern')->form();
+        $enableGlobalField = $enableGlobalForm->get('global_fallback_allowed');
+        self::assertInstanceOf(ChoiceFormField::class, $enableGlobalField);
+        $enableGlobalField->tick();
+        $this->client->submit($enableGlobalForm);
+        self::assertResponseRedirects('/admin/mail-settings');
+
+        /** @var OutboundMailerPortInterface $mailer */
+        $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
+        $statusGlobalOnTenantOff = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
+        self::assertFalse($statusGlobalOnTenantOff->enabled);
+        self::assertTrue($statusGlobalOnTenantOff->globalFallbackAllowed);
+        self::assertFalse($statusGlobalOnTenantOff->tenantFallbackAllowed);
+
+        // 1c. Enable per-carrier system-mail fallback opt-in -> NOW resolves to GlobalFallback!
+        $carrierPath = sprintf('/carriers/%s/mail-settings', $carrier->getIdString());
+        $crawlerCarrierOptIn = $this->client->request('GET', $carrierPath);
+        $carrierOptInForm = $crawlerCarrierOptIn->selectButton('Fallback-Freigabe speichern')->form();
+        $carrierOptInField = $carrierOptInForm->get('allow_system_mail_fallback');
+        self::assertInstanceOf(ChoiceFormField::class, $carrierOptInField);
+        $carrierOptInField->tick();
+        $this->client->submit($carrierOptInForm);
+        self::assertResponseRedirects($carrierPath);
+
+        /** @var OutboundMailerPortInterface $mailer */
+        $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
         $status1 = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
         self::assertTrue($status1->enabled);
+        self::assertTrue($status1->globalFallbackAllowed);
+        self::assertTrue($status1->tenantFallbackAllowed);
         self::assertSame(MailScopeType::GlobalFallback, $status1->effectiveScope);
         self::assertSame(MailDriverType::BrevoApi, $status1->driver);
         self::assertTrue($mailer->isTriggerEnabledForScope($facility->getId(), $carrier->getId(), MailTriggerType::Notifications));
         self::assertFalse($mailer->isTriggerEnabledForScope($facility->getId(), $carrier->getId(), MailTriggerType::PasswordReset));
 
-        // 2. SuperAdmin disables Global Fallback -> Facility MUST resolve to disabled!
+        // 2. SuperAdmin disables Global Fallback -> Facility MUST resolve to disabled even with carrier opt-in!
         $crawlerGlobal = $this->client->request('GET', '/admin/mail-settings');
         $toggleForm = $crawlerGlobal->selectButton('Fallback-Richtlinie speichern')->form();
         $toggleField = $toggleForm->get('global_fallback_allowed');
@@ -222,14 +275,14 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($toggleForm);
         self::assertResponseRedirects('/admin/mail-settings');
 
-        $this->entityManager->clear();
+        /** @var OutboundMailerPortInterface $mailer */
+        $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
         $status2 = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
         self::assertFalse($status2->enabled);
         self::assertFalse($status2->globalFallbackAllowed);
         self::assertNull($status2->effectiveScope);
 
         // 3. Configure active Carrier mail (Microsoft Graph) -> Facility resolves to Carrier even while Global Fallback is disabled!
-        $carrierPath = sprintf('/carriers/%s/mail-settings', $carrier->getIdString());
         $crawlerCarrier = $this->client->request('GET', $carrierPath);
         $this->client->submit($crawlerCarrier->selectButton('E-Mail-Konfiguration speichern')->form([
             'is_active' => '1',
@@ -243,7 +296,8 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         ]));
         self::assertResponseRedirects($carrierPath);
 
-        $this->entityManager->clear();
+        /** @var OutboundMailerPortInterface $mailer */
+        $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
         $status3 = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
         self::assertTrue($status3->enabled);
         self::assertSame(MailScopeType::Carrier, $status3->effectiveScope);
@@ -263,7 +317,8 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         ]));
         self::assertResponseRedirects($facilityPath);
 
-        $this->entityManager->clear();
+        /** @var OutboundMailerPortInterface $mailer */
+        $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
         $status4 = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
         self::assertTrue($status4->enabled);
         self::assertSame(MailScopeType::Facility, $status4->effectiveScope);
@@ -275,7 +330,8 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $this->client->submit($crawlerFacilityReload->selectButton('Ja, jetzt zuruecksetzen')->form());
         self::assertResponseRedirects($facilityPath);
 
-        $this->entityManager->clear();
+        /** @var OutboundMailerPortInterface $mailer */
+        $mailer = static::getContainer()->get(OutboundMailerPortInterface::class);
         $status5 = $mailer->resolveEffectiveStatus($facility->getId(), $carrier->getId());
         self::assertTrue($status5->enabled);
         self::assertSame(MailScopeType::Carrier, $status5->effectiveScope);
@@ -433,7 +489,7 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('E-Mail-Versand deaktiviert', $initialCardText);
         self::assertStringNotContainsString('Globaler E-Mail-Ausgang aktiv', $initialCardText);
 
-        // 2. Enable global mail (Brevo API) -> immediately flips to active showing driver & sender
+        // 2. Enable global mail (Brevo API) -> global config is active, while fallback defaults to OFF (locked)!
         $this->client->submit($crawlerInitial->selectButton('E-Mail-Konfiguration speichern')->form([
             'is_active' => '1',
             'driver' => MailDriverType::BrevoApi->value,
@@ -444,17 +500,42 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         ]));
         self::assertResponseRedirects('/admin/mail-settings');
 
+        $crawlerActiveLockedDefault = $this->client->request('GET', '/admin/mail-settings');
+        self::assertResponseIsSuccessful();
+        $activeLockedDefaultText = $crawlerActiveLockedDefault->filter('.mail-status-card')->text();
+        self::assertStringContainsString('Globaler E-Mail-Ausgang aktiv', $activeLockedDefaultText);
+        self::assertStringContainsString('Globaler Fallback durch Superadmin gesperrt', $activeLockedDefaultText);
+        self::assertStringContainsString(MailDriverType::BrevoApi->label(), $activeLockedDefaultText);
+        self::assertStringContainsString('noreply@kita-verbund.org', $activeLockedDefaultText);
+        self::assertStringNotContainsString('E-Mail-Versand deaktiviert', $activeLockedDefaultText);
+
+        // 2b. Explicitly allow global fallback + carrier fallback -> carrier inherits global fallback cleanly
+        $allowGlobalForm = $crawlerActiveLockedDefault->selectButton('Fallback-Richtlinie speichern')->form();
+        $allowGlobalField = $allowGlobalForm->get('global_fallback_allowed');
+        self::assertInstanceOf(ChoiceFormField::class, $allowGlobalField);
+        $allowGlobalField->tick();
+        $this->client->submit($allowGlobalForm);
+        self::assertResponseRedirects('/admin/mail-settings');
+
         $crawlerActive = $this->client->request('GET', '/admin/mail-settings');
         self::assertResponseIsSuccessful();
         $activeCardText = $crawlerActive->filter('.mail-status-card')->text();
         self::assertStringContainsString('Globaler E-Mail-Ausgang aktiv', $activeCardText);
         self::assertStringContainsString('Fallback fuer Traeger/Einrichtungen erlaubt', $activeCardText);
-        self::assertStringContainsString(MailDriverType::BrevoApi->label(), $activeCardText);
-        self::assertStringContainsString('noreply@kita-verbund.org', $activeCardText);
-        self::assertStringNotContainsString('E-Mail-Versand deaktiviert', $activeCardText);
 
-        // Carrier & Facility views inherit global fallback cleanly
-        $crawlerCarrierInherited = $this->client->request('GET', sprintf('/carriers/%s/mail-settings', $carrier->getIdString()));
+        $carrierMailPath = sprintf('/carriers/%s/mail-settings', $carrier->getIdString());
+        $crawlerCarrierNotOptedIn = $this->client->request('GET', $carrierMailPath);
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('E-Mail-Versand deaktiviert', $crawlerCarrierNotOptedIn->filter('.mail-status-card')->text());
+
+        $carrierAllowForm = $crawlerCarrierNotOptedIn->selectButton('Fallback-Freigabe speichern')->form();
+        $carrierAllowField = $carrierAllowForm->get('allow_system_mail_fallback');
+        self::assertInstanceOf(ChoiceFormField::class, $carrierAllowField);
+        $carrierAllowField->tick();
+        $this->client->submit($carrierAllowForm);
+        self::assertResponseRedirects($carrierMailPath);
+
+        $crawlerCarrierInherited = $this->client->request('GET', $carrierMailPath);
         self::assertResponseIsSuccessful();
         $carrierInheritedText = $crawlerCarrierInherited->filter('.mail-status-card')->text();
         self::assertStringContainsString('Nutzt globalen Fallback', $carrierInheritedText);

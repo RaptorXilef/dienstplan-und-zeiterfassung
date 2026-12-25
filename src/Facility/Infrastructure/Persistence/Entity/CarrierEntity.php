@@ -65,6 +65,9 @@ class CarrierEntity
     #[ORM\Column(name: 'export_zip_password_encrypted', type: Types::TEXT, nullable: true)]
     private ?string $exportZipPasswordEncrypted = null;
 
+    #[ORM\Column(name: 'allow_system_mail_fallback', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $allowSystemMailFallback = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -85,11 +88,13 @@ class CarrierEntity
         bool $defaultAzvEnabled = true,
         bool $defaultRtEnabled = true,
         bool $defaultBuEnabled = true,
+        bool $allowSystemMailFallback = false,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
         $this->createdAt = $timestamp;
         $this->updatedAt = $timestamp;
+        $this->allowSystemMailFallback = $allowSystemMailFallback;
         $this->updateDetails(
             name: $name,
             shortCode: $shortCode,
@@ -230,6 +235,17 @@ class CarrierEntity
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
+    public function isSystemMailFallbackAllowed(): bool
+    {
+        return $this->allowSystemMailFallback;
+    }
+
+    public function setSystemMailFallbackAllowed(bool $allowed, ?\DateTimeImmutable $now = null): void
+    {
+        $this->allowSystemMailFallback = $allowed;
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -286,6 +302,8 @@ class CarrierEntity
         bool $defaultRtEnabled = true,
         bool $defaultBuEnabled = true,
         bool $updateDefaultOptionalAbsences = false,
+        bool $allowSystemMailFallback = false,
+        bool $updateAllowSystemMailFallback = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -313,6 +331,9 @@ class CarrierEntity
             $this->defaultAzvEnabled = $defaultAzvEnabled;
             $this->defaultRtEnabled = $defaultRtEnabled;
             $this->defaultBuEnabled = $defaultBuEnabled;
+        }
+        if ($updateAllowSystemMailFallback) {
+            $this->allowSystemMailFallback = $allowSystemMailFallback;
         }
 
         $this->name = $trimmed;

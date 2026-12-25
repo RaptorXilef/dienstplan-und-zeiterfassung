@@ -46,6 +46,49 @@ final readonly class DoctrineUserRepository implements UserRepositoryInterface
         return $user;
     }
 
+    public function findByPendingEmailTokenHash(string $tokenHash): ?UserEntity
+    {
+        $trimmed = trim($tokenHash);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        /** @var UserEntity|null $user */
+        $user = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.pendingEmailTokenHash = :tokenHash')
+            ->setParameter('tokenHash', $trimmed)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $user;
+    }
+
+    public function findActiveByPendingEmail(string $email, \DateTimeImmutable $now): ?UserEntity
+    {
+        $normalized = strtolower(trim($email));
+        if ($normalized === '') {
+            return null;
+        }
+
+        /** @var UserEntity|null $user */
+        $user = $this->entityManager
+            ->createQueryBuilder()
+            ->select('u')
+            ->from(UserEntity::class, 'u')
+            ->where('u.pendingEmail = :pendingEmail')
+            ->andWhere('u.pendingEmailExpiresAt > :now')
+            ->setParameter('pendingEmail', $normalized)
+            ->setParameter('now', $now)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        return $user;
+    }
+
     public function findByFacilityId(FacilityId $facilityId): array
     {
         /** @var list<UserEntity> $users */

@@ -407,6 +407,20 @@ final class InMemoryStepUpUserRepository implements UserRepositoryInterface
         return $this->user->getEmail() === strtolower(trim($email)) ? $this->user : null;
     }
 
+    public function findByPendingEmailTokenHash(string $tokenHash): ?UserEntity
+    {
+        return $this->user->getPendingEmailTokenHash() === trim($tokenHash) ? $this->user : null;
+    }
+
+    public function findActiveByPendingEmail(string $email, \DateTimeImmutable $now): ?UserEntity
+    {
+        return $this->user->getPendingEmail() === strtolower(trim($email))
+            && $this->user->getPendingEmailExpiresAt() !== null
+            && $this->user->getPendingEmailExpiresAt() > $now
+            ? $this->user
+            : null;
+    }
+
     public function findByFacilityId(FacilityId $facilityId): array
     {
         return [];

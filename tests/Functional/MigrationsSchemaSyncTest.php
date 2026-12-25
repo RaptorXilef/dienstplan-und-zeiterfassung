@@ -98,6 +98,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertTrue($carrierColumns['allow_facility_schedule_email_scope_override']->getNotnull());
         self::assertArrayHasKey('export_zip_password_encrypted', $carrierColumns);
         self::assertFalse($carrierColumns['export_zip_password_encrypted']->getNotnull());
+        self::assertArrayHasKey('allow_system_mail_fallback', $carrierColumns);
+        self::assertTrue($carrierColumns['allow_system_mail_fallback']->getNotnull());
         foreach (['default_azv_enabled', 'default_rt_enabled', 'default_bu_enabled'] as $colName) {
             self::assertArrayHasKey($colName, $carrierColumns);
             self::assertTrue($carrierColumns[$colName]->getNotnull());
@@ -109,6 +111,8 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($facilityColumns['kiosk_idle_timeout_seconds_override']->getNotnull());
         self::assertArrayHasKey('export_zip_password_encrypted', $facilityColumns);
         self::assertFalse($facilityColumns['export_zip_password_encrypted']->getNotnull());
+        self::assertArrayHasKey('allow_system_mail_fallback', $facilityColumns);
+        self::assertTrue($facilityColumns['allow_system_mail_fallback']->getNotnull());
         self::assertArrayHasKey('custom_staff_catalogs_json', $facilityColumns);
         self::assertArrayHasKey('annual_summary_cutoff_month', $facilityColumns);
         self::assertArrayHasKey('annual_summary_cutoff_day', $facilityColumns);
@@ -150,6 +154,15 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertFalse($userColumns['idle_warning_seconds']->getNotnull());
         self::assertArrayHasKey('theme_preference', $userColumns);
         self::assertTrue($userColumns['theme_preference']->getNotnull());
+        self::assertArrayHasKey('pending_email', $userColumns);
+        self::assertFalse($userColumns['pending_email']->getNotnull());
+        self::assertArrayHasKey('pending_email_token_hash', $userColumns);
+        self::assertFalse($userColumns['pending_email_token_hash']->getNotnull());
+        self::assertArrayHasKey('pending_email_expires_at', $userColumns);
+        self::assertFalse($userColumns['pending_email_expires_at']->getNotnull());
+
+        $userIndexes = $schemaManager->listTableIndexes('app_user');
+        self::assertArrayHasKey('idx_app_user_pending_email_token', $userIndexes);
 
         $securitySettingsColumns = $schemaManager->listTableColumns('system_security_settings');
         foreach ([
