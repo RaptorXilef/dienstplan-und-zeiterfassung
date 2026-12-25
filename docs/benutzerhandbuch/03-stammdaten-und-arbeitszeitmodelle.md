@@ -229,4 +229,42 @@ Fuer temporaere Vertretungen (z. B. Krankheits- oder Urlaubsvertretung in einer 
 
 ---
 
+## 10. Funktionsuebersicht (Einrichtung, Region und Organisation)
+
+Die **Funktionsuebersicht** buendelt alle aktuell aktiv beschaeftigten Mitarbeitenden nach ihren zugewiesenen Zusatzfunktionen und ausgewaehlten System-Merkmalen - wahlweise fuer eine einzelne Einrichtung, fuer die zugewiesenen Einrichtungen einer Region oder organisationsweit ueber alle Standorte hinweg.
+
+### 10.1 Die drei Ebenen & Zugriffsrechte
+
+| Ebene            | URL                                  | Sichtbar / zugaenglich fuer                                                                                                                                                                             | Umfang                                                                                                                                                                                          |
+| :--------------- | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Einrichtung**  | `/facilities/{facilityId}/functions` | `Dienstplaner`, `Einrichtungsleitung`, `Regionalleitung`, `Organisation` (`ROLE_CARRIER`), `System-Admin`, `Superadmin` (jeweils mit `staff.view_planning_data` und Zugriff auf die Einrichtung)        | Aktive Mitarbeitende der gewaehlten Einrichtung. Bereichsbeschraenkte **Dienstplaner** sehen ausschliesslich Personen ihrer freigegebenen Bereiche (mit entsprechendem Hinweis in Web und PDF). |
+| **Region**       | `/region/functions`                  | Ausschliesslich aktive **`Regionalleitung` (`ROLE_REGIONAL_LEAD`)** mit zugeordneter Organisation und `staff.view_planning_data` (alle uebrigen Rollen erhalten `HTTP 403 Forbidden`)                   | Alle der Regionalleitung zugewiesenen Einrichtungen (`user_regional_facilities`), inklusive Einrichtungsname je Person.                                                                         |
+| **Organisation** | `/carriers/{carrierId}/functions`    | **`Organisation` (`ROLE_CARRIER`)** des eigenen Traegers, `System-Admin` und `Superadmin` (jeweils mit `staff.view_planning_data`; fremde Traeger und Einrichtungsrollen erhalten `HTTP 403 Forbidden`) | Alle Einrichtungen der gewaehlten Organisation, inklusive Einrichtungsname je Person und optionalem Einrichtungsfilter.                                                                         |
+
+Fuer **`ROLE_MITARBEITER`** ist die Funktionsuebersicht auf allen drei Ebenen vollstaendig unsichtbar (0 Navigationslinks, keine Karte im Berichte-Hub) und liefert bei direktem Aufruf `HTTP 403 Forbidden`.
+
+**Einstiege in der Oberflaeche:**
+
+- **Einrichtungsebene:** Seitenleiste `Einrichtung & Personal` -> `Berichte & Jahresabschluss` (bzw. `Team-Berichte`) -> **`Funktionsuebersicht`** sowie als eigene Karte im Berichte-Hub (`/facilities/{facilityId}/reports`).
+- **Regionalebene:** Seitenleiste `Regionalleitung` -> **`Funktionsuebersicht`**.
+- **Organisationsebene:** Seitenleiste `Traeger-Verwaltung` -> **`Funktionsuebersicht`** sowie Button **`Funktionsuebersicht`** in der Traeger-Tabelle unter `/carriers`.
+
+### 10.2 Mehrfachfilter, Schnellauswahl & Aufbau
+
+- **Einrichtungsfilter (`facilities[]`, Regional- & Organisationsebene ab 2 Einrichtungen):** Ohne Einzelauswahl werden automatisch alle zugeordneten Einrichtungen beruecksichtigt. Ueber die Checkboxen sowie die Buttons **`Alle`** und **`Keine`** laesst sich die Auswahl gezielt eingrenzen (auch per Einzelparameter `?facility=<id>` aufrufbar; fremde oder nicht zugewiesene IDs werden serverseitig ignoriert).
+- **Funktionsfilter (`functions[]`):** Listet alphabetisch sortiert (umlaut-sicher) alle verfuegbaren Funktionen samt aktueller Trefferzahl in Klammern auf:
+  - Alle eingebauten Kita-Zusatzfunktionen (z. B. `Ersthelfer`, `Brandschutzhelfer`, `Kinderschutzfachkraft`, `Sicherheitsbeauftragte/r`, `Praxisanleitung`),
+  - Alle einrichtungsspezifisch gepflegten Zusatzfunktionen aus den zugeordneten Einrichtungen,
+  - Zwei System-Merkmale: **`Homeoffice / Telearbeit`** (`sys_homeoffice`) und **`Schluesselberechtigung`** (`sys_key_holder`).
+  - Beim erstmaligen Aufruf ohne Filter-Uebermittlung sind alle Funktionen ausgewaehlt; mit den Schaltflaechen **`Alle`** und **`Keine`** lassen sich saemtliche Checkboxen mit einem Klick aktivieren oder loeschen. Ein bewusst geleerter Filter (`filter_submitted=1` ohne ausgewaehlte Funktionen) zeigt den eindeutigen Hinweis **`Keine Funktion ausgewaehlt`**.
+- **Uebersichtliche Gruppierung:** Jede ausgewaehlte Funktion erscheint als eigene Ueberschrift mit Anzahl-Badge. Darunter stehen ausschliesslich am aktuellen Stichtag aktiv beschaeftigte Mitarbeitende (`isEmployedAndActiveOnDate`) alphabetisch sortiert mit **vollem Namen**, auf Regional- und Organisationsebene zusaetzlich mit dem **Einrichtungsnamen**, sowie - falls gepflegt - dem **Gueltigkeits-/Ablaufdatum** (`Gueltig bis TT.MM.JJJJ`) inklusive Warn-Badge **`Abgelaufen`** oder **`Laeuft bald ab`**.
+- **Optionaler Schalter `"Profilbild anzeigen"` (`show_photos=1`):** Standardmaessig ausgeschaltet (datensparsame Darstellung). Ist der Schalter aktiviert, werden gespeicherte Profilbilder der verknuepften aktiven Benutzerkonten eingeblendet; Konten ohne Profilbild zeigen einen kompakten 2-Buchstaben-Initialen-Avatar. Die Auswahl gilt identisch fuer Web, Browser-Druck und PDF-Export.
+
+### 10.3 Drucken & PDF-Export
+
+- **Drucken (`@media print`):** Ueber den Button **`Drucken`** startet der helle DIN-A4-Hochformat-Druck ohne Seitenleiste, Topbar oder Filterformular (2-spaltiges Kartenraster mit `break-inside: avoid` je Gruppe und Eintrag, inkl. Logos gemaess zentraler Links-/Rechts-Platzierung).
+- **Als PDF speichern (Dompdf):** Ueber **`Als PDF speichern`** wird direkt die serverseitige DIN-A4-Hochformat-PDF-Datei heruntergeladen (`Content-Disposition: attachment`). Aktive Funktions-, Einrichtungs- und Profilbild-Filter sowie die hinterlegten Organisations-/Einrichtungs-Logos werden automatisch uebernommen (Details siehe [Kapitel 06](06-berichte-zeiterfassung-und-jahreswechsel.md#5-din-a4-drucktipps--serverseitiger-pdf-export)).
+
+---
+
 **Zurueck:** [02 - Administration & Systemwartung](02-admin-traeger-und-einrichtungen.md) | **Weiter:** [04 - Dienstplanung & Automatisierung](04-dienstplanung-und-automatisierung.md)

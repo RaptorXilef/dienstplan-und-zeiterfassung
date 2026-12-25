@@ -154,6 +154,62 @@ final readonly class ReportingAccessPolicy
         );
     }
 
+    public function canViewFacilityFunctions(
+        AuthenticatedActorInterface $actor,
+        FacilityId $facilityId,
+        ?CarrierId $facilityCarrierId = null,
+    ): bool {
+        if (!$this->canAccessFacility($actor, $facilityId, $facilityCarrierId)) {
+            return false;
+        }
+
+        if (!in_array(
+            $actor->highestRole(),
+            [UserRole::Planer, UserRole::Leitung, UserRole::RegionalLead, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
+            true,
+        )) {
+            return false;
+        }
+
+        return $actor->hasEffectivePermission(Permission::StaffViewPlanningData);
+    }
+
+    public function canViewRegionalFunctions(AuthenticatedActorInterface $actor): bool
+    {
+        return $actor->isActive()
+            && $actor->highestRole() === UserRole::RegionalLead
+            && $actor->carrierId() !== null
+            && $actor->hasEffectivePermission(Permission::StaffViewPlanningData);
+    }
+
+    public function canViewCarrierFunctions(
+        AuthenticatedActorInterface $actor,
+        CarrierId $carrierId,
+    ): bool {
+        if (!$actor->isActive() || !$actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {
+            return false;
+        }
+
+        if ($actor->isSystemAdmin()) {
+            return true;
+        }
+
+        return $actor->highestRole() === UserRole::Carrier
+            && $actor->carrierId() !== null
+            && $actor->carrierId()->equals($carrierId);
+    }
+
+    public function canIncludeStaffInFunctionOverview(
+        AuthenticatedActorInterface $actor,
+        StaffMemberRecord $staff,
+    ): bool {
+        if ($actor->highestRole() !== UserRole::Planer) {
+            return true;
+        }
+
+        return $this->isAreaAllowedForPlaner($actor, $staff->areaId);
+    }
+
     public function maxWeeklySchedulePdfDetailLevel(AuthenticatedActorInterface $actor): int
     {
         if ($actor->hasEffectivePermission(Permission::ScheduleViewSensitive)) {

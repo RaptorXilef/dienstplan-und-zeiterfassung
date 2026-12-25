@@ -98,6 +98,7 @@ services:
     App\Contracts\Identity\StaffAccountOnboardingProvisionerInterface: '@App\Identity\Infrastructure\Onboarding\StaffAccountOnboardingProvisioner'
     App\Contracts\Identity\StaffUserTransferPortInterface: '@App\Identity\Infrastructure\Persistence\DoctrineStaffUserTransferAdapter'
     App\Contracts\Identity\UserAvatarLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineUserAvatarLookup'
+    App\Contracts\Identity\StaffAvatarLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineStaffAvatarLookup'
     App\Contracts\Security\SecretEncryptorInterface: '@App\Identity\Infrastructure\Security\OpenSslSecretCipher'
     App\Contracts\Security\DatabaseFieldEncryptorInterface: '@App\Identity\Infrastructure\Security\DatabaseFieldEncryptor'
     App\Contracts\Security\SecurityAuditRecorderInterface: '@App\Identity\Application\Audit\SecurityAuditLogger'

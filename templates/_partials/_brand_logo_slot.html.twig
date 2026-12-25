@@ -2,7 +2,10 @@
   {% set ordered = logos.orderedWebLogos %}
   {% set slotVariant = variant ?? 'header' %}
   {% if slotVariant == 'topbar' %}
-    <div class="app-topbar-logos" data-brand-logo-bar="topbar">
+    <div
+      class="app-topbar-logos{% if not logos.hasBothLogos %} {{ ordered.right is not null ? 'app-topbar-logos--single-right' : 'app-topbar-logos--single-left' }}{% endif %}"
+      data-brand-logo-bar="topbar"
+    >
       {% if ordered.left is not null %}
         <span class="brand-logo-plate brand-logo-plate--topbar" data-brand-logo-slot="left" data-brand-logo-kind="{{ ordered.left.kind }}">
           <img
@@ -27,8 +30,9 @@
       {% endif %}
     </div>
   {% else %}
+    {% set singleModifier = ordered.right is not null and ordered.left is null ? 'brand-logo-bar--single-right' : 'brand-logo-bar--single-left' %}
     <div
-      class="brand-logo-bar brand-logo-bar--{{ slotVariant }} {{ logos.hasBothLogos ? 'brand-logo-bar--dual' : 'brand-logo-bar--single' }}"
+      class="brand-logo-bar brand-logo-bar--{{ slotVariant }} {{ logos.hasBothLogos ? 'brand-logo-bar--dual' : 'brand-logo-bar--single ' ~ singleModifier }}"
       data-brand-logo-bar="{{ logos.hasBothLogos ? 'dual' : 'single' }}"
     >
       {% if ordered.left is not null %}

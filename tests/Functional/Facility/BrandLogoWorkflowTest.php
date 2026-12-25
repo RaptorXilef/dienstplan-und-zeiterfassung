@@ -328,19 +328,42 @@ final class BrandLogoWorkflowTest extends DatabaseWebTestCase
         $this->assertValidPdfResponse($simplePdfUrl);
         $this->assertValidPdfResponse($timesheetPdfUrl);
 
-        // --- State 2: Carrier logo only ---
+        // --- State 2: Carrier logo only (default carrier_left -> left slot) ---
         $this->uploadCarrierLogoViaHttp($carrier->getIdString());
         $crawler = $this->client->request('GET', $simpleScheduleUrl);
         self::assertResponseIsSuccessful();
-        self::assertCount(1, $crawler->filter('[data-simple-schedule-sheet] [data-brand-logo-bar="single"]'));
+        self::assertCount(1, $crawler->filter('[data-simple-schedule-sheet] .brand-logo-bar--single-left[data-brand-logo-bar="single"]'));
         self::assertSame(
             'carrier',
             $crawler->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="left"]')->attr('data-brand-logo-kind'),
         );
         self::assertCount(0, $crawler->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="right"]'));
+        $pdfHtmlCarrierOnlyLeft = $this->renderWeeklyPdfHtml($facility->getId(), $admin);
+        self::assertStringContainsString('data-pdf-logo-slot="left" data-pdf-logo-kind="carrier"', $pdfHtmlCarrierOnlyLeft);
+        self::assertStringNotContainsString('data-pdf-logo-slot="right"', $pdfHtmlCarrierOnlyLeft);
         $this->assertValidPdfResponse($normalPdfUrl);
         $this->assertValidPdfResponse($simplePdfUrl);
         $this->assertValidPdfResponse($timesheetPdfUrl);
+
+        // --- State 2b: Carrier logo only with facility_left -> right slot ---
+        $this->setCarrierPlacementViaHttp($carrier->getIdString(), BrandLogoPlacementOrder::FacilityLeft);
+        $crawlerCarrierRight = $this->client->request('GET', $simpleScheduleUrl);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $crawlerCarrierRight->filter('[data-simple-schedule-sheet] .brand-logo-bar--single-right[data-brand-logo-bar="single"]'));
+        self::assertCount(0, $crawlerCarrierRight->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="left"]'));
+        self::assertSame(
+            'carrier',
+            $crawlerCarrierRight->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="right"]')->attr('data-brand-logo-kind'),
+        );
+        $pdfHtmlCarrierOnlyRight = $this->renderWeeklyPdfHtml($facility->getId(), $admin);
+        self::assertStringNotContainsString('data-pdf-logo-slot="left"', $pdfHtmlCarrierOnlyRight);
+        self::assertStringContainsString('data-pdf-logo-slot="right" data-pdf-logo-kind="carrier"', $pdfHtmlCarrierOnlyRight);
+        $this->assertValidPdfResponse($normalPdfUrl);
+        $this->assertValidPdfResponse($simplePdfUrl);
+        $this->assertValidPdfResponse($timesheetPdfUrl);
+
+        // Reset back to default carrier_left for State 3
+        $this->setCarrierPlacementViaHttp($carrier->getIdString(), BrandLogoPlacementOrder::CarrierLeft);
 
         // --- State 3: Both Carrier & Facility logos (default: carrier_left) ---
         $this->uploadFacilityLogoViaHttp($facility->getIdString());
@@ -403,21 +426,41 @@ final class BrandLogoWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('data-pdf-logo-slot="left" data-pdf-logo-kind="facility"', $pdfHtmlFacilityLeft);
         self::assertStringContainsString('data-pdf-logo-slot="right" data-pdf-logo-kind="carrier"', $pdfHtmlFacilityLeft);
 
-        // --- State 5: Facility logo only (delete carrier logo) ---
+        // --- State 5: Facility logo only (carrier deleted while placement is facility_left -> left slot) ---
         $brandingUrl = sprintf('/carriers/%s/branding', $carrier->getIdString());
         $brandingCrawler = $this->client->request('GET', $brandingUrl);
         $deleteToken = (string) $brandingCrawler->filter(sprintf('form[action="/carriers/%s/logo/delete"] input[name="_token"]', $carrier->getIdString()))->attr('value');
         $this->client->request('POST', sprintf('/carriers/%s/logo/delete', $carrier->getIdString()), ['_token' => $deleteToken]);
         self::assertResponseRedirects($brandingUrl);
 
-        $simpleCrawlerFacOnly = $this->client->request('GET', $simpleScheduleUrl);
+        $simpleCrawlerFacOnlyLeft = $this->client->request('GET', $simpleScheduleUrl);
         self::assertResponseIsSuccessful();
-        self::assertCount(1, $simpleCrawlerFacOnly->filter('[data-simple-schedule-sheet] [data-brand-logo-bar="single"]'));
+        self::assertCount(1, $simpleCrawlerFacOnlyLeft->filter('[data-simple-schedule-sheet] .brand-logo-bar--single-left[data-brand-logo-bar="single"]'));
         self::assertSame(
             'facility',
-            $simpleCrawlerFacOnly->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="left"]')->attr('data-brand-logo-kind'),
+            $simpleCrawlerFacOnlyLeft->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="left"]')->attr('data-brand-logo-kind'),
         );
-        self::assertCount(0, $simpleCrawlerFacOnly->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="right"]'));
+        self::assertCount(0, $simpleCrawlerFacOnlyLeft->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="right"]'));
+        $pdfHtmlFacOnlyLeft = $this->renderWeeklyPdfHtml($facility->getId(), $admin);
+        self::assertStringContainsString('data-pdf-logo-slot="left" data-pdf-logo-kind="facility"', $pdfHtmlFacOnlyLeft);
+        self::assertStringNotContainsString('data-pdf-logo-slot="right"', $pdfHtmlFacOnlyLeft);
+        $this->assertValidPdfResponse($normalPdfUrl);
+        $this->assertValidPdfResponse($timesheetPdfUrl);
+
+        // --- State 5b: Facility logo only with carrier_left -> right slot ---
+        $this->setCarrierPlacementViaHttp($carrier->getIdString(), BrandLogoPlacementOrder::CarrierLeft);
+
+        $simpleCrawlerFacOnlyRight = $this->client->request('GET', $simpleScheduleUrl);
+        self::assertResponseIsSuccessful();
+        self::assertCount(1, $simpleCrawlerFacOnlyRight->filter('[data-simple-schedule-sheet] .brand-logo-bar--single-right[data-brand-logo-bar="single"]'));
+        self::assertCount(0, $simpleCrawlerFacOnlyRight->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="left"]'));
+        self::assertSame(
+            'facility',
+            $simpleCrawlerFacOnlyRight->filter('[data-simple-schedule-sheet] [data-brand-logo-slot="right"]')->attr('data-brand-logo-kind'),
+        );
+        $pdfHtmlFacOnlyRight = $this->renderWeeklyPdfHtml($facility->getId(), $admin);
+        self::assertStringNotContainsString('data-pdf-logo-slot="left"', $pdfHtmlFacOnlyRight);
+        self::assertStringContainsString('data-pdf-logo-slot="right" data-pdf-logo-kind="facility"', $pdfHtmlFacOnlyRight);
         $this->assertValidPdfResponse($normalPdfUrl);
         $this->assertValidPdfResponse($timesheetPdfUrl);
     }

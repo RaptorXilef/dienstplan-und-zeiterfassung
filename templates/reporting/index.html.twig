@@ -160,6 +160,21 @@
                 </div>
             </article>
 
+            {% if canViewFunctions|default(false) %}
+                <article class="card">
+                    <div class="card-header">
+                        <h2>Funktionsuebersicht</h2>
+                        <span class="badge">DIN A4 Hochformat</span>
+                    </div>
+                    <p class="text-muted">
+                        Aktive Mitarbeitende gruppiert nach Zusatzfunktionen (z. B. Ersthelfer, Brandschutzhelfer, Praxisanleiter) mit Mehrfachfilter, optionalem Profilbild, Druck und PDF-Export.
+                    </p>
+                    <div class="card-actions">
+                        <a class="btn btn-primary" href="{{ path('app_reporting_functions_facility', {facilityId: facility.id.toString}) }}">Funktionsuebersicht oeffnen</a>
+                    </div>
+                </article>
+            {% endif %}
+
             {% if periodStaff is not empty %}
                 <article class="card">
                     <div class="card-header">

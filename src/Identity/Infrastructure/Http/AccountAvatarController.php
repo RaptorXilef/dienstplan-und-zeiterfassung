@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Identity\Infrastructure\Http;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
+use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
@@ -22,6 +24,7 @@ final class AccountAvatarController extends AbstractController
         private readonly UserRepositoryInterface $userRepository,
         private readonly FacilityDirectoryInterface $facilityDirectory,
         private readonly AvatarStorageService $avatarStorage,
+        private readonly RegionalLeadScopeLookupInterface $regionalLeadScopeLookup,
     ) {
     }
 
@@ -82,6 +85,13 @@ final class AccountAvatarController extends AbstractController
         if ($actor->carrierId() !== null && $targetUser->getFacilityId() !== null) {
             $targetFacility = $this->facilityDirectory->findSummaryById($targetUser->getFacilityId());
             if ($targetFacility?->carrierId !== null && $actor->carrierId()->equals($targetFacility->carrierId)) {
+                if ($actor->highestRole() === UserRole::RegionalLead) {
+                    return $this->regionalLeadScopeLookup->isFacilityAssigned(
+                        $actor->getActorUserId(),
+                        $targetUser->getFacilityId(),
+                    );
+                }
+
                 return true;
             }
         }

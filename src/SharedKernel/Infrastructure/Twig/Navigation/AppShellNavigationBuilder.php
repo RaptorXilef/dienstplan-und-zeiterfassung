@@ -83,6 +83,7 @@ final readonly class AppShellNavigationBuilder
             || str_starts_with($route, 'app_carrier_terminology')
             || str_starts_with($route, 'app_carrier_branding')
             || str_starts_with($route, 'app_carrier_logo')
+            || str_starts_with($route, 'app_reporting_functions_carrier')
         );
 
         $groups = [];
@@ -436,6 +437,18 @@ final readonly class AppShellNavigationBuilder
                 icon: 'image',
                 isActive: str_starts_with($route, 'app_carrier_branding') || str_starts_with($route, 'app_carrier_logo'),
             );
+
+            if ($actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {
+                $items[] = new NavItem(
+                    key: 'carrier_functions',
+                    label: 'Funktionsuebersicht',
+                    href: $this->urlGenerator->generate('app_reporting_functions_carrier', [
+                        'carrierId' => $carrierIdString,
+                    ]),
+                    icon: 'users',
+                    isActive: str_starts_with($route, 'app_reporting_functions_carrier'),
+                );
+            }
         }
 
         return $this->finalizeGroup(
@@ -479,6 +492,16 @@ final readonly class AppShellNavigationBuilder
                 href: $this->urlGenerator->generate('app_identity_users_index'),
                 icon: 'users',
                 isActive: str_starts_with($route, 'app_identity_users_') && $queryFacility === null,
+            );
+        }
+
+        if ($actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {
+            $items[] = new NavItem(
+                key: 'regional_functions',
+                label: 'Funktionsuebersicht',
+                href: $this->urlGenerator->generate('app_reporting_functions_regional'),
+                icon: 'users',
+                isActive: str_starts_with($route, 'app_reporting_functions_regional'),
             );
         }
 
@@ -797,6 +820,19 @@ final readonly class AppShellNavigationBuilder
                 isActive: str_starts_with($route, 'app_reporting_areas'),
             );
 
+            if (
+                in_array($role, [UserRole::Planer, UserRole::Leitung, UserRole::RegionalLead, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin], true)
+                && $this->authorizationChecker->isGranted(Permission::StaffViewPlanningData->value, $subject)
+            ) {
+                $reportingChildren[] = new NavItem(
+                    key: 'reporting_functions',
+                    label: 'Funktionsuebersicht',
+                    href: $this->urlGenerator->generate('app_reporting_functions_facility', ['facilityId' => $facilityId]),
+                    icon: 'users',
+                    isActive: str_starts_with($route, 'app_reporting_functions_facility'),
+                );
+            }
+
             if ($canViewSensitive || $role === UserRole::Planer) {
                 $calendarHref = $hasOwnCalendarItem
                     ? $this->urlGenerator->generate('app_reporting_index', [
@@ -844,6 +880,8 @@ final readonly class AppShellNavigationBuilder
                 icon: 'bar-chart',
                 isActive: (
                     str_starts_with($route, 'app_reporting_')
+                    && !str_starts_with($route, 'app_reporting_functions_regional')
+                    && !str_starts_with($route, 'app_reporting_functions_carrier')
                     && !$isOwnTimesheetActiveInSelfService
                 ) || (
                     str_starts_with($route, 'app_calendar_')
@@ -1404,6 +1442,7 @@ final readonly class AppShellNavigationBuilder
             str_starts_with($route, 'app_schedule_') => $this->urlGenerator->generate('app_schedule_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_automation_') => $this->urlGenerator->generate('app_automation_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_reporting_areas') => $this->urlGenerator->generate('app_reporting_areas_default', ['facilityId' => $id]),
+            str_starts_with($route, 'app_reporting_functions_facility') => $this->urlGenerator->generate('app_reporting_functions_facility', ['facilityId' => $id]),
             str_starts_with($route, 'app_calendar_') => $this->urlGenerator->generate('app_calendar_default', ['facilityId' => $id]),
             str_starts_with($route, 'app_reporting_') => $this->urlGenerator->generate('app_reporting_index', ['facilityId' => $id]),
             str_starts_with($route, 'app_staff_') => $this->urlGenerator->generate('app_staff_index', ['id' => $id]),
@@ -1462,7 +1501,10 @@ final readonly class AppShellNavigationBuilder
             return $actor->carrierId();
         }
 
-        if (!str_starts_with($route, 'app_carrier_')) {
+        if (
+            !str_starts_with($route, 'app_carrier_')
+            && !str_starts_with($route, 'app_reporting_functions_carrier')
+        ) {
             return null;
         }
 

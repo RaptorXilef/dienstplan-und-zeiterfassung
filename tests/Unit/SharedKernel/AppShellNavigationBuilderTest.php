@@ -86,6 +86,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             'Monats-Zeiterfassung',
             'Sammel-Zeiterfassung',
             'Bereichs- & Etagenplan',
+            'Funktionsuebersicht',
             'Mitarbeiter-Kalender',
             'Jahreszusammenfassung',
             'Jahreswechsel',
@@ -181,6 +182,13 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertCount(1, $nav->switcherItems);
         self::assertSame('Kita Traeger A', $nav->switcherItems[0]->name);
         self::assertSame(['Meine Einrichtungen'], $this->activeLabels($nav));
+        self::assertContains('Funktionsuebersicht', $this->allLabels($nav));
+
+        $carrierFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_carrier', ['carrierId' => self::CARRIER_A]));
+        self::assertSame(['carrier'], $this->groupKeys($carrierFunctionsNav));
+        self::assertSame(['Funktionsuebersicht'], $this->activeLabels($carrierFunctionsNav));
+        self::assertNoDuplicateHrefs($carrierFunctionsNav);
+        self::assertValidSubmenuInvariants($carrierFunctionsNav);
 
         // Carrier has FacilityManageMailSettings + FacilityExportData without FacilityManageSettings -> both stay flat top-level fallback
         $facilityNav = $builder->build($this->makeRequest('app_facility_export_index', ['facilityId' => self::FACILITY_A]));
@@ -338,7 +346,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertContains('Planungs-Cockpit', $this->allLabels($externalNav));
         self::assertContains('Wochen-Planungsmatrix', $this->allLabels($externalNav));
         self::assertSame(
-            ['Bereichs- & Etagenplan', 'Mitarbeiter-Kalender'],
+            ['Bereichs- & Etagenplan', 'Funktionsuebersicht', 'Mitarbeiter-Kalender'],
             $this->childLabels($this->requireItem($externalNav, 'reporting')),
         );
         self::assertNotContains('Monats-Zeiterfassung', $this->allLabels($externalNav));
@@ -438,6 +446,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             'Berichte-Uebersicht',
         ], $this->allLabels($navTeamOff));
         self::assertNotContains('Bereichsplan', $this->allLabels($navTeamOff));
+        self::assertNotContains('Funktionsuebersicht', $this->allLabels($navTeamOff));
         self::assertSame(['Mein Tag'], $this->activeLabels($navTeamOff));
 
         // Direct timesheet href promise: Meine Zeiterfassung lands directly on own timesheet, never /reports
@@ -640,6 +649,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         $labels = $this->allLabels($nav);
         self::assertContains('Meine Einrichtungen', $labels);
         self::assertContains('Regionalbuero-Benutzerkonten', $labels);
+        self::assertContains('Funktionsuebersicht', $labels);
         self::assertContains('Sammel-Zeiterfassung', $labels);
         self::assertNotContains('Traeger-E-Mail', $labels);
         self::assertNotContains('Traeger-Export-Passwort', $labels);
@@ -648,6 +658,12 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertNotContains('E-Mail-Ausgang', $labels);
         self::assertNoDuplicateHrefs($nav);
         self::assertValidSubmenuInvariants($nav);
+
+        $regionalFunctionsNav = $builder->build($this->makeRequest('app_reporting_functions_regional'));
+        self::assertSame(['regional'], $this->groupKeys($regionalFunctionsNav));
+        self::assertSame(['Funktionsuebersicht'], $this->activeLabels($regionalFunctionsNav));
+        self::assertNoDuplicateHrefs($regionalFunctionsNav);
+        self::assertValidSubmenuInvariants($regionalFunctionsNav);
 
         // With delegated FacilityManageMailSettings, E-Mail-Ausgang appears under Settings
         $delegatedActor = $this->makeActor(

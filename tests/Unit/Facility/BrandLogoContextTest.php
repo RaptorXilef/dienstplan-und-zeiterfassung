@@ -77,34 +77,62 @@ final class BrandLogoContextTest extends TestCase
         self::assertSame('carrier', $pdf['right']['kind'] ?? null);
     }
 
-    public function testSingleLogoAlwaysUsesLeftSlotWithoutEmptyRightSlot(): void
+    public function testSingleLogoStrictlyRespectsConfiguredLeftRightSlot(): void
     {
-        $carrierOnly = new BrandLogoContext(
+        $carrierOnlyLeft = new BrandLogoContext(
+            carrierLogoUrl: '/carriers/1/logo',
+            carrierLogoAlt: 'Logo Traeger A',
+            carrierLogoDataUri: 'data:image/png;base64,AAA',
+            placementOrder: BrandLogoPlacementOrder::CarrierLeft,
+        );
+
+        self::assertTrue($carrierOnlyLeft->hasAnyLogo());
+        self::assertFalse($carrierOnlyLeft->hasBothLogos());
+        self::assertSame('carrier', $carrierOnlyLeft->orderedWebLogos()['left']['kind'] ?? null);
+        self::assertNull($carrierOnlyLeft->orderedWebLogos()['right']);
+        self::assertSame('carrier', $carrierOnlyLeft->orderedPdfLogos()['left']['kind'] ?? null);
+        self::assertNull($carrierOnlyLeft->orderedPdfLogos()['right']);
+
+        $carrierOnlyRight = new BrandLogoContext(
             carrierLogoUrl: '/carriers/1/logo',
             carrierLogoAlt: 'Logo Traeger A',
             carrierLogoDataUri: 'data:image/png;base64,AAA',
             placementOrder: BrandLogoPlacementOrder::FacilityLeft,
         );
 
-        self::assertTrue($carrierOnly->hasAnyLogo());
-        self::assertFalse($carrierOnly->hasBothLogos());
-        self::assertSame('carrier', $carrierOnly->orderedWebLogos()['left']['kind'] ?? null);
-        self::assertNull($carrierOnly->orderedWebLogos()['right']);
-        self::assertSame('carrier', $carrierOnly->orderedPdfLogos()['left']['kind'] ?? null);
-        self::assertNull($carrierOnly->orderedPdfLogos()['right']);
+        self::assertTrue($carrierOnlyRight->hasAnyLogo());
+        self::assertFalse($carrierOnlyRight->hasBothLogos());
+        self::assertNull($carrierOnlyRight->orderedWebLogos()['left']);
+        self::assertSame('carrier', $carrierOnlyRight->orderedWebLogos()['right']['kind'] ?? null);
+        self::assertNull($carrierOnlyRight->orderedPdfLogos()['left']);
+        self::assertSame('carrier', $carrierOnlyRight->orderedPdfLogos()['right']['kind'] ?? null);
 
-        $facilityOnly = new BrandLogoContext(
+        $facilityOnlyRight = new BrandLogoContext(
             facilityLogoUrl: '/facilities/2/logo',
             facilityLogoAlt: 'Logo Kita B',
             facilityLogoDataUri: 'data:image/png;base64,BBB',
             placementOrder: BrandLogoPlacementOrder::CarrierLeft,
         );
 
-        self::assertTrue($facilityOnly->hasAnyLogo());
-        self::assertFalse($facilityOnly->hasBothLogos());
-        self::assertSame('facility', $facilityOnly->orderedWebLogos()['left']['kind'] ?? null);
-        self::assertNull($facilityOnly->orderedWebLogos()['right']);
-        self::assertSame('facility', $facilityOnly->orderedPdfLogos()['left']['kind'] ?? null);
-        self::assertNull($facilityOnly->orderedPdfLogos()['right']);
+        self::assertTrue($facilityOnlyRight->hasAnyLogo());
+        self::assertFalse($facilityOnlyRight->hasBothLogos());
+        self::assertNull($facilityOnlyRight->orderedWebLogos()['left']);
+        self::assertSame('facility', $facilityOnlyRight->orderedWebLogos()['right']['kind'] ?? null);
+        self::assertNull($facilityOnlyRight->orderedPdfLogos()['left']);
+        self::assertSame('facility', $facilityOnlyRight->orderedPdfLogos()['right']['kind'] ?? null);
+
+        $facilityOnlyLeft = new BrandLogoContext(
+            facilityLogoUrl: '/facilities/2/logo',
+            facilityLogoAlt: 'Logo Kita B',
+            facilityLogoDataUri: 'data:image/png;base64,BBB',
+            placementOrder: BrandLogoPlacementOrder::FacilityLeft,
+        );
+
+        self::assertTrue($facilityOnlyLeft->hasAnyLogo());
+        self::assertFalse($facilityOnlyLeft->hasBothLogos());
+        self::assertSame('facility', $facilityOnlyLeft->orderedWebLogos()['left']['kind'] ?? null);
+        self::assertNull($facilityOnlyLeft->orderedWebLogos()['right']);
+        self::assertSame('facility', $facilityOnlyLeft->orderedPdfLogos()['left']['kind'] ?? null);
+        self::assertNull($facilityOnlyLeft->orderedPdfLogos()['right']);
     }
 }

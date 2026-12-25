@@ -87,21 +87,11 @@ final readonly class BrandLogoContext
             ]
             : null;
 
-        if ($carrier !== null && $facility !== null) {
-            return $this->placementOrder === BrandLogoPlacementOrder::FacilityLeft
-                ? ['left' => $facility, 'right' => $carrier]
-                : ['left' => $carrier, 'right' => $facility];
+        if ($this->placementOrder === BrandLogoPlacementOrder::FacilityLeft) {
+            return ['left' => $facility, 'right' => $carrier];
         }
 
-        if ($carrier !== null) {
-            return ['left' => $carrier, 'right' => null];
-        }
-
-        if ($facility !== null) {
-            return ['left' => $facility, 'right' => null];
-        }
-
-        return ['left' => null, 'right' => null];
+        return ['left' => $carrier, 'right' => $facility];
     }
 
     /**
@@ -125,20 +115,10 @@ final readonly class BrandLogoContext
             ]
             : null;
 
-        if ($carrier !== null && $facility !== null) {
-            return $this->placementOrder === BrandLogoPlacementOrder::FacilityLeft
-                ? ['left' => $facility, 'right' => $carrier]
-                : ['left' => $carrier, 'right' => $facility];
+        if ($this->placementOrder === BrandLogoPlacementOrder::FacilityLeft) {
+            return ['left' => $facility, 'right' => $carrier];
         }
 
-        if ($carrier !== null) {
-            return ['left' => $carrier, 'right' => null];
-        }
-
-        if ($facility !== null) {
-            return ['left' => $facility, 'right' => null];
-        }
-
-        return ['left' => null, 'right' => null];
+        return ['left' => $carrier, 'right' => $facility];
     }
 }

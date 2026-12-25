@@ -73,6 +73,10 @@ p {
   padding: 0 6pt 3pt 0;
 }
 
+.pdf-header-title-cell-left {
+  text-align: left;
+}
+
 .pdf-header-center-badges {
   margin-top: 2pt;
 }
@@ -212,6 +216,17 @@ p {
   font-size: 7.6pt;
 }
 
+.pdf-table-functions {
+  font-size: 7.8pt;
+  line-height: 1.28;
+}
+
+.pdf-table-functions th,
+.pdf-table-functions td {
+  padding: 3pt 4pt;
+  vertical-align: middle;
+}
+
 .pdf-table-annual {
   font-size: 6pt;
 }
@@ -250,6 +265,12 @@ p {
   background-color: #fef3c7;
   border-color: #d97706;
   color: #92400e;
+}
+
+.pdf-badge-danger {
+  background-color: #fee2e2;
+  border-color: #dc2626;
+  color: #991b1b;
 }
 
 .pdf-badge-success {
@@ -669,4 +690,63 @@ p {
 
 .pdf-weekly-empty {
   color: #94a3b8;
+}
+
+.pdf-function-group {
+  margin-bottom: 8pt;
+}
+
+.pdf-function-empty {
+  margin: 2pt 0 6pt 0;
+  font-size: 7.4pt;
+}
+
+.col-fn-photo {
+  width: 32pt;
+  text-align: center;
+}
+
+.col-fn-name-single {
+  width: 65%;
+}
+
+.col-fn-name-multi {
+  width: 38%;
+}
+
+.col-fn-facility {
+  width: 32%;
+}
+
+.col-fn-validity {
+  width: 30%;
+}
+
+.pdf-function-photo-cell {
+  text-align: center;
+  width: 32pt;
+}
+
+.pdf-function-avatar {
+  width: 24pt;
+  height: 24pt;
+  border: 0.5pt solid #cbd5e1;
+}
+
+.pdf-function-avatar-initials {
+  width: 24pt;
+  height: 24pt;
+  line-height: 24pt;
+  text-align: center;
+  background-color: #f1f5f9;
+  border: 0.5pt solid #94a3b8;
+  color: #0f172a;
+  font-size: 7pt;
+  font-weight: bold;
+  margin: 0 auto;
+}
+
+.pdf-function-name-cell {
+  font-weight: bold;
+  color: #0f172a;
 }

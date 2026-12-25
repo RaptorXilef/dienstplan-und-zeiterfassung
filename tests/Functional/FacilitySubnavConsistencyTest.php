@@ -79,6 +79,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             'Monats-Zeiterfassung',
             'Sammel-Zeiterfassung',
             'Bereichs- & Etagenplan',
+            'Funktionsuebersicht',
             'Mitarbeiter-Kalender',
             'Jahreszusammenfassung',
             'Jahreswechsel',
@@ -97,6 +98,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
             sprintf('/facilities/%s/schedule/releases', $id),
             sprintf('/facilities/%s/schedule/changes', $id),
             sprintf('/facilities/%s/reports', $id),
+            sprintf('/facilities/%s/functions', $id),
             sprintf('/facilities/%s/reports/areas/2026/10', $id),
             sprintf('/facilities/%s/reports/annual/2026', $id),
             sprintf('/facilities/%s/reports/timesheet/%s/2026/3', $id, $staffId->toString()),
@@ -139,7 +141,7 @@ final class FacilitySubnavConsistencyTest extends DatabaseWebTestCase
 
         // Verify clicking direct sub-item targets from the sidebar returns 200 OK (following 302 where applicable)
         $dashboardCrawler = $this->client->request('GET', sprintf('/facilities/%s/dashboard', $id));
-        foreach (['reporting_timesheet', 'reporting_timesheet_bulk', 'reporting_year_rollover'] as $subKey) {
+        foreach (['reporting_timesheet', 'reporting_timesheet_bulk', 'reporting_functions', 'reporting_year_rollover'] as $subKey) {
             $href = $dashboardCrawler->filter(sprintf('nav.app-sidebar-nav a[data-nav-item="%s"]', $subKey))->attr('href');
             self::assertNotNull($href);
             $this->client->followRedirects(true);

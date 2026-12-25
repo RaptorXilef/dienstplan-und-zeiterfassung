@@ -19,6 +19,7 @@ import { initPermissionGroupForm } from './identity/permission-group-form.ts';
 import { initMailCronRevealDialog, initMailSettingsForm } from './notifications/mail-settings.ts';
 import { initNotificationsUi } from './notifications/notifications-ui.ts';
 import { initCalendarUi } from './reporting/calendar-ui.ts';
+import { initFunctionOverviewFilter } from './reporting/functions-filter.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
 import { initTimesheetRemarksGuard } from './reporting/timesheet-remarks.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
@@ -93,6 +94,7 @@ function initWorkspace(): void {
   initTerminologyControls();
   initScheduleCodeForms();
   initReportingControls();
+  initFunctionOverviewFilter();
   initTimesheetRemarksGuard();
   initCalendarUi();
   initPasskeyControls();

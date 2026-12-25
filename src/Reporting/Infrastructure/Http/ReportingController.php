@@ -123,6 +123,7 @@ final class ReportingController extends AbstractController
         $canViewTimesheet = $canViewSensitive
             || ($actor->hasEffectivePermission(Permission::EmployeeViewOwnRecords) && $actor->getLinkedStaffId() !== null);
         $canViewBulkMonthlyTimesheet = $this->accessPolicy->canViewBulkMonthlyTimesheet($actor, $parsedFacilityId, $facility->carrierId);
+        $canViewFunctions = $this->accessPolicy->canViewFacilityFunctions($actor, $parsedFacilityId, $facility->carrierId);
 
         $timesheetStaff = [];
         $periodStaff = [];
@@ -166,6 +167,7 @@ final class ReportingController extends AbstractController
             'canRunYearRollover' => $canRunYearRollover,
             'canViewTimesheet' => $canViewTimesheet,
             'canViewBulkMonthlyTimesheet' => $canViewBulkMonthlyTimesheet,
+            'canViewFunctions' => $canViewFunctions,
             'timesheetStaff' => $timesheetStaff,
             'periodStaff' => $periodStaff,
             'calendarStaff' => $calendarStaff,

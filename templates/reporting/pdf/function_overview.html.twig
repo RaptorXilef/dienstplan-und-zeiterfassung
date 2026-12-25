@@ -1,0 +1,79 @@
+{% set terms = report.facilityId is not null ? org_terms(report.facilityId) : org_terms_for_carrier(report.carrierId) %}
+{% set brandLogos = report.facilityId is not null ? brand_logos_pdf(report.facilityId) : brand_logos_pdf(null, report.carrierId) %}
+{% set metaLines = [
+  'Stand: ' ~ report.asOfDateGerman,
+  'Funktionen: ' ~ report.selectedFunctionCodes|length,
+  'Erstellt am: ' ~ generatedAt,
+] %}
+{% if report.showsFacilityColumn %}
+  {% set metaLines = metaLines|merge([terms.unitPlural ~ ': ' ~ report.activeFacilityCount ~ ' / ' ~ report.scopedFacilityCount]) %}
+{% endif %}
+
+{{ include('reporting/pdf/_pdf_brand_header.html.twig', {
+  brandLogos: brandLogos,
+  title: report.title,
+  subtitle: report.subtitle ~ ' - Nur aktiv beschaeftigte Mitarbeitende',
+  badges: report.isPlanerAreaScoped ? [{label: 'Bereichsbegrenzte Ansicht', variant: ''}] : [],
+  metaLines: metaLines,
+}, with_context: false) }}
+
+{% if report.scopedFacilityCount == 0 %}
+  <p class="pdf-muted">Aktuell sind keine {{ terms.unitPlural }} fuer diese Uebersicht zugeordnet.</p>
+{% elseif report.groups is empty %}
+  <p class="pdf-muted">Keine Funktion fuer den Export ausgewaehlt.</p>
+{% else %}
+  {% for group in report.groups %}
+    <div class="pdf-function-group">
+      <h2 class="pdf-section-title">{{ group.label }} ({{ group.members|length }})</h2>
+      {% if group.members is empty %}
+        <p class="pdf-muted pdf-function-empty">Aktuell keine aktive Person zugeordnet.</p>
+      {% else %}
+        <table class="pdf-data-table pdf-table-functions">
+          <thead>
+            <tr>
+              {% if report.showPhotos %}
+                <th class="col-fn-photo">Foto</th>
+              {% endif %}
+              <th class="{{ report.showsFacilityColumn ? 'col-fn-name-multi' : 'col-fn-name-single' }}">Name</th>
+              {% if report.showsFacilityColumn %}
+                <th class="col-fn-facility">{{ terms.unitSingular }}</th>
+              {% endif %}
+              <th class="col-fn-validity">Gueltigkeit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for member in group.members %}
+              <tr>
+                {% if report.showPhotos %}
+                  <td class="pdf-function-photo-cell">
+                    {% if member.avatarDataUri is not null %}
+                      <img class="pdf-function-avatar" src="{{ member.avatarDataUri }}" width="24" height="24" alt="">
+                    {% else %}
+                      <div class="pdf-function-avatar-initials">{{ member.initials }}</div>
+                    {% endif %}
+                  </td>
+                {% endif %}
+                <td class="pdf-function-name-cell">{{ member.displayName }}</td>
+                {% if report.showsFacilityColumn %}
+                  <td>{{ member.facilityName }}</td>
+                {% endif %}
+                <td>
+                  {% if member.validUntilGerman is not null %}
+                    <span>Gueltig bis {{ member.validUntilGerman }}</span>
+                    {% if member.isExpired %}
+                      <span class="pdf-badge pdf-badge-danger">Abgelaufen</span>
+                    {% elseif member.isExpiringSoon %}
+                      <span class="pdf-badge pdf-badge-warning">Laeuft bald ab</span>
+                    {% endif %}
+                  {% else %}
+                    <span class="pdf-muted">-</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% endif %}
+    </div>
+  {% endfor %}
+{% endif %}

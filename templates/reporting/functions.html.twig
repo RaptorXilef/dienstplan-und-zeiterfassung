@@ -1,0 +1,206 @@
+{% extends 'base.html.twig' %}
+
+{% set terms = report.facilityId is not null ? org_terms(report.facilityId) : org_terms_for_carrier(report.carrierId) %}
+{% set brandLogos = report.facilityId is not null ? brand_logos(report.facilityId) : brand_logos(null, report.carrierId) %}
+
+{% block title %}{{ report.title }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <div class="report-page report-print-portrait">
+    <section class="page-header no-print">
+      <div>
+        <h1>{{ report.title }}</h1>
+        <p class="text-muted">
+          Stand: {{ report.asOfDateGerman }} - Nur aktiv beschaeftigte Mitarbeitende
+          {% if report.showsFacilityColumn %}
+            ({{ report.activeFacilityCount }} von {{ report.scopedFacilityCount }} {{ terms.unitPlural }})
+          {% endif %}
+        </p>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="btn btn-primary" data-print-trigger>Drucken</button>
+        <a class="btn btn-secondary" href="{{ pdfUrl }}">Als PDF speichern</a>
+        <a class="btn btn-secondary" href="{{ backUrl }}">{{ backLabel }}</a>
+      </div>
+    </section>
+
+    <section class="card no-print" aria-label="Filter fuer Funktionsuebersicht">
+      <form method="get" action="{{ formActionUrl }}" class="form-stack function-filter-form" data-functions-filter-form>
+        <input type="hidden" name="filter_submitted" value="1">
+
+        {% if report.showsFacilityFilter %}
+          <fieldset class="automation-fieldset function-filter-fieldset">
+            <legend>{{ terms.unitPlural }} eingrenzen</legend>
+            <div class="function-filter-fieldset-head">
+              <p class="text-muted">
+                Ohne Einzelauswahl werden automatisch alle zugeordneten {{ terms.unitPlural }} beruecksichtigt.
+              </p>
+              <div class="function-filter-quick-actions">
+                <button type="button" class="btn btn-secondary function-filter-btn" data-select-all-target="facilities">Alle</button>
+                <button type="button" class="btn btn-secondary function-filter-btn" data-select-none-target="facilities">Keine</button>
+              </div>
+            </div>
+            <div class="function-checkbox-grid">
+              {% for facilityOption in report.availableFacilities %}
+                <label class="function-checkbox-option">
+                  <input
+                    type="checkbox"
+                    name="facilities[]"
+                    value="{{ facilityOption.id }}"
+                    data-filter-group="facilities"
+                    {% if facilityOption.selected %}checked{% endif %}
+                  >
+                  <span class="function-checkbox-label">{{ facilityOption.name }}</span>
+                </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+        {% endif %}
+
+        <fieldset class="automation-fieldset function-filter-fieldset">
+          <legend>Funktionen auswaehlen</legend>
+          <div class="function-filter-fieldset-head">
+            <p class="text-muted">
+              Waehlen Sie gezielt die gewuenschten Funktionen fuer Ansicht, Druck und PDF-Export.
+            </p>
+            <div class="function-filter-quick-actions">
+              <button type="button" class="btn btn-secondary function-filter-btn" data-select-all-target="functions">Alle</button>
+              <button type="button" class="btn btn-secondary function-filter-btn" data-select-none-target="functions">Keine</button>
+            </div>
+          </div>
+          <div class="function-checkbox-grid">
+            {% for option in report.availableFunctions %}
+              <label class="function-checkbox-option">
+                <input
+                  type="checkbox"
+                  name="functions[]"
+                  value="{{ option.code }}"
+                  data-filter-group="functions"
+                  {% if option.selected %}checked{% endif %}
+                >
+                <span class="function-checkbox-label">
+                  <span>{{ option.label }}</span>
+                  <span class="function-checkbox-count">({{ option.memberCount }})</span>
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="function-filter-footer">
+          <label class="function-photo-toggle">
+            <input type="checkbox" name="show_photos" value="1" {% if report.showPhotos %}checked{% endif %}>
+            <span>Profilbild anzeigen</span>
+          </label>
+          <div class="card-actions">
+            <button type="submit" class="btn btn-primary function-filter-btn">Filter anwenden</button>
+          </div>
+        </div>
+      </form>
+    </section>
+
+    <article class="card report-sheet function-overview-sheet" data-function-overview-sheet>
+      <header class="report-sheet-header">
+        {{ include('_partials/_brand_logo_slot.html.twig', {
+          logos: brandLogos,
+          variant: 'header',
+        }, with_context: false) }}
+        <div class="report-sheet-header-top">
+          <div>
+            <h2 class="report-sheet-title">{{ report.title }}</h2>
+            <p class="report-sheet-subtitle">
+              {{ report.subtitle }} - Stand: {{ report.asOfDateGerman }} (nur aktiv beschaeftigte Mitarbeitende)
+            </p>
+          </div>
+        </div>
+        <dl class="report-meta-grid">
+          <div>
+            <dt>Stand</dt>
+            <dd>{{ report.asOfDateGerman }}</dd>
+          </div>
+          <div>
+            <dt>Ausgewaehlte Funktionen</dt>
+            <dd>{{ report.selectedFunctionCodes|length }}</dd>
+          </div>
+          <div>
+            <dt>Aktive Zuordnungen</dt>
+            <dd>{{ report.totalMatchedAssignments }}</dd>
+          </div>
+          {% if report.showsFacilityColumn %}
+            <div>
+              <dt>{{ terms.unitPlural }}</dt>
+              <dd>{{ report.activeFacilityCount }} / {{ report.scopedFacilityCount }}</dd>
+            </div>
+          {% endif %}
+        </dl>
+        {% if report.isPlanerAreaScoped %}
+          <p class="text-muted">Hinweis: Ansicht ist auf Ihre freigegebenen Bereiche begrenzt.</p>
+        {% endif %}
+      </header>
+
+      {% if report.scopedFacilityCount == 0 %}
+        <div class="empty-state">
+          <h3>Keine {{ terms.unitPlural }} zugeordnet</h3>
+          <p class="text-muted">Ihrem Konto sind aktuell keine {{ terms.unitPlural }} fuer diese Uebersicht zugeordnet.</p>
+        </div>
+      {% elseif report.groups is empty %}
+        <div class="empty-state">
+          <h3>Keine Funktion ausgewaehlt</h3>
+          <p class="text-muted">Bitte waehlen Sie oben mindestens eine Funktion im Filter aus.</p>
+        </div>
+      {% else %}
+        <div class="function-overview-groups">
+          {% for group in report.groups %}
+            <section class="function-overview-group" data-function-group="{{ group.code }}">
+              <h3 class="function-overview-heading">
+                <span>{{ group.label }}</span>
+                <span class="badge badge-muted">{{ group.members|length }}</span>
+              </h3>
+              {% if group.members is empty %}
+                <p class="text-muted function-overview-empty">Aktuell keine aktive Person zugeordnet.</p>
+              {% else %}
+                <ul class="function-member-list">
+                  {% for member in group.members %}
+                    <li class="function-member-item">
+                      {% if report.showPhotos %}
+                        {% if member.avatarUrl is not null %}
+                          <img
+                            class="function-member-avatar"
+                            src="{{ member.avatarUrl }}"
+                            alt=""
+                            width="36"
+                            height="36"
+                            loading="lazy"
+                            decoding="async"
+                          >
+                        {% else %}
+                          <span class="function-member-avatar-initials" aria-hidden="true">{{ member.initials }}</span>
+                        {% endif %}
+                      {% endif %}
+                      <div class="function-member-body">
+                        <span class="function-member-name">{{ member.displayName }}</span>
+                        {% if report.showsFacilityColumn %}
+                          <span class="function-member-facility">{{ member.facilityName }}</span>
+                        {% endif %}
+                        {% if member.validUntilGerman is not null %}
+                          <div class="function-member-validity">
+                            <span class="function-member-valid-date">Gueltig bis {{ member.validUntilGerman }}</span>
+                            {% if member.isExpired %}
+                              <span class="badge badge-danger-soft">Abgelaufen</span>
+                            {% elseif member.isExpiringSoon %}
+                              <span class="badge badge-warning">Laeuft bald ab</span>
+                            {% endif %}
+                          </div>
+                        {% endif %}
+                      </div>
+                    </li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </section>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </article>
+  </div>
+{% endblock %}

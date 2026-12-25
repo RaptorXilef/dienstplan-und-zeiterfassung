@@ -943,7 +943,21 @@
   }
 
   .brand-logo-bar {
+    width: 100%;
     gap: 0.5rem;
+  }
+
+  .brand-logo-bar--single,
+  .brand-logo-bar--single-left {
+    justify-content: flex-start;
+  }
+
+  .brand-logo-bar--single-right {
+    justify-content: flex-end;
+  }
+
+  .brand-logo-bar--dual {
+    justify-content: space-between;
   }
 
   .brand-logo-img--header,
@@ -968,5 +982,58 @@
   .schedule-simple-absent,
   .schedule-simple-empty {
     color: #000000;
+  }
+
+  .function-overview-sheet {
+    background-color: #ffffff;
+    color: #000000;
+  }
+
+  .function-overview-groups {
+    gap: 0.75rem;
+  }
+
+  .function-overview-group {
+    gap: 0.35rem;
+    break-inside: avoid;
+  }
+
+  .function-overview-heading {
+    color: #000000;
+    border-bottom: 1pt solid #94a3b8;
+    padding-bottom: 0.2rem;
+    font-size: 10pt;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .function-member-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .function-member-item {
+    background-color: #ffffff;
+    border: 0.6pt solid #94a3b8;
+    padding: 0.3rem 0.45rem;
+    break-inside: avoid;
+  }
+
+  .function-member-name,
+  .function-member-facility,
+  .function-member-valid-date {
+    color: #000000;
+  }
+
+  .function-member-avatar,
+  .function-member-avatar-initials {
+    width: 32px;
+    height: 32px;
+  }
+
+  .function-member-avatar-initials {
+    background-color: #ffffff;
+    color: #000000;
+    border-color: #94a3b8;
   }
 }
