@@ -20,14 +20,14 @@ node -v
 npm run dev
 regex:composer cache-clear(\s+.*)?
 regex:composer db-migrate(\s+.*)?
-regex:composer (analyse|audit|check-[a-z0-9-]+|cs-check|cs-fix|db-migrate-dry-run|db-migrate-status|deptrac|fix-all|lint-twig|lint-yaml|lint-container|rector-check|rector-fix|show|test(-[a-z0-9-]+)?|twig-cs-check|twig-cs-fix|validate|update --lock --no-interaction)(\s+.*)?
+regex:composer (analyse|audit|check-[a-z0-9-]+|db-migrate-[a-z0-9-]+|deptrac|fix-[a-z0-9-]+|lint-[a-z0-9-]+|[a-z0-9-]+-(check|fix)|show|test|test-[a-z0-9-]+|validate|update --lock --no-interaction)(\s+.*)?
 regex:(php\s+)?bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?vendor[/\\]bin[/\\](phpunit|paratest)(\s+.*)?
 regex:(php\s+)?bin[/\\]console (about|debug.[a-z0-9.-]+|lint.[a-z0-9.-]+)(\s+.*)?
 regex:(php\s+)?(vendor[/\\])?bin[/\\]composer-dependency-analyser(\s+.*)?
 regex:php scripts[/\\]check-[a-z0-9-]+\.php(\s+.*)?
 regex:php -(m|v|i)
-regex:npm (test|run (build|build.dir|build.vite|chk.biome|chk.frontend|chk.unused|fix.biome|test.unit|typecheck|typecheck.strict))(\s+.*)?
+regex:npm (test|run (build|build.[a-z0-9-]+|chk.[a-z0-9-]+|fix|fix.[a-z0-9-]+|test|test.[a-z0-9-]+|typecheck|typecheck.[a-z0-9-]+))(\s+.*)?
 
 regex:node(\s+--throw-deprecation)?\s+--test(\s+.*)?
 regex:npx tsc(\s+--ignoreConfig)?(\s+--noEmit|\s+-p\s+tsconfig\.(strict|renderer)\.json)(\s+.*)?
