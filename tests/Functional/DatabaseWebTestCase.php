@@ -102,6 +102,7 @@ abstract class DatabaseWebTestCase extends WebTestCase
     /**
      * @param list<AreaId>     $allowedAreaIds
      * @param list<Permission> $delegatedPermissions
+     * @param list<FacilityId> $regionalFacilityIds
      */
     protected function createUser(
         string $email,
@@ -115,6 +116,7 @@ abstract class DatabaseWebTestCase extends WebTestCase
         ?CarrierId $carrierId = null,
         ?string $permissionGroupId = null,
         array $delegatedPermissions = [],
+        array $regionalFacilityIds = [],
     ): UserEntity {
         /** @var CreateUserHandler $handler */
         $handler = static::getContainer()->get(CreateUserHandler::class);
@@ -131,6 +133,7 @@ abstract class DatabaseWebTestCase extends WebTestCase
             carrierId: $carrierId,
             permissionGroupId: $permissionGroupId,
             delegatedPermissions: $delegatedPermissions,
+            regionalFacilityIds: $regionalFacilityIds,
         ));
     }
 

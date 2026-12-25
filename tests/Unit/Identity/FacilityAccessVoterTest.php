@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Identity;
 
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Persistence\Entity\PermissionGroupEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
@@ -374,5 +375,79 @@ final class FacilityAccessVoterTest extends TestCase
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, $subject, [Permission::FacilityCreate->value]));
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, new \stdClass(), [Permission::FacilityManageSettings->value]));
         self::assertSame(VoterInterface::ACCESS_ABSTAIN, $voter->vote($token, null, [Permission::FacilityManageSettings->value]));
+    }
+
+    public function testRegionalLeadScopedToAssignedFacilitiesAndDelegatableMail(): void
+    {
+        $carrierA = CarrierId::fromString(self::CARRIER_A);
+        $carrierB = CarrierId::fromString(self::CARRIER_B);
+        $facilityAssigned = FacilityId::fromString(self::FACILITY_A);
+        $facilityUnassignedSameCarrier = FacilityId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000099');
+        $facilityForeignCarrier = FacilityId::fromString(self::FACILITY_B);
+
+        $regionalDefault = new UserEntity(
+            id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000001050'),
+            email: 'regional-default@example.test',
+            displayName: 'Regional Default',
+            passwordHash: 'hash',
+            role: UserRole::RegionalLead,
+            carrierId: $carrierA,
+        );
+        $regionalWithMail = new UserEntity(
+            id: UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000001051'),
+            email: 'regional-mail@example.test',
+            displayName: 'Regional Mail',
+            passwordHash: 'hash',
+            role: UserRole::RegionalLead,
+            carrierId: $carrierA,
+            delegatedPermissions: [Permission::FacilityManageMailSettings],
+        );
+
+        $lookup = new readonly class($facilityAssigned) implements RegionalLeadScopeLookupInterface {
+            public function __construct(private FacilityId $assigned)
+            {
+            }
+
+            public function findAssignedFacilityIds(UserId $userId): array
+            {
+                return [$this->assigned];
+            }
+
+            public function isFacilityAssigned(UserId $userId, FacilityId $facilityId): bool
+            {
+                return $facilityId->equals($this->assigned);
+            }
+
+            public function findAssignedFacilityIdsByUserIds(array $userIds): array
+            {
+                return [];
+            }
+        };
+
+        $voter = new FacilityAccessVoter(regionalLeadScopeLookup: $lookup);
+        $failClosedVoter = new FacilityAccessVoter();
+
+        $subjectAssigned = FacilityAccessSubject::forFacility($facilityAssigned, $carrierA);
+        $subjectUnassignedSameCarrier = FacilityAccessSubject::forFacility($facilityUnassignedSameCarrier, $carrierA);
+        $subjectForeignCarrier = FacilityAccessSubject::forFacility($facilityForeignCarrier, $carrierB);
+
+        $defaultToken = new UsernamePasswordToken($regionalDefault, 'main', $regionalDefault->getRoles());
+        $mailToken = new UsernamePasswordToken($regionalWithMail, 'main', $regionalWithMail->getRoles());
+
+        // Assigned facility: operational/management ON, mail settings OFF by default
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($defaultToken, $subjectAssigned, [Permission::FacilityView->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($defaultToken, $subjectAssigned, [Permission::FacilityManageSettings->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($defaultToken, $subjectAssigned, [Permission::ScheduleEdit->value]));
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($defaultToken, $subjectAssigned, [Permission::AccountManageLeitung->value]));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($defaultToken, $subjectAssigned, [Permission::FacilityManageMailSettings->value]));
+
+        // Delegated mail settings ON for assigned facility, still DENIED on unassigned same-carrier & foreign carrier
+        self::assertSame(VoterInterface::ACCESS_GRANTED, $voter->vote($mailToken, $subjectAssigned, [Permission::FacilityManageMailSettings->value]));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($mailToken, $subjectUnassignedSameCarrier, [Permission::FacilityManageMailSettings->value]));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($defaultToken, $subjectUnassignedSameCarrier, [Permission::FacilityView->value]));
+        self::assertSame(VoterInterface::ACCESS_DENIED, $voter->vote($defaultToken, $subjectForeignCarrier, [Permission::FacilityView->value]));
+
+        // Fail-closed when lookup is null
+        self::assertSame(VoterInterface::ACCESS_DENIED, $failClosedVoter->vote($defaultToken, $subjectAssigned, [Permission::FacilityView->value]));
     }
 }

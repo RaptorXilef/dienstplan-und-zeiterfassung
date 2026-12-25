@@ -7,7 +7,7 @@ namespace App\Contracts\Security;
 final readonly class RoleDefaultPermissions
 {
     /**
-     * Deterministic default permissions for each of the 6 role tiers when no custom permission group overrides them.
+     * Deterministic default permissions for each of the 7 role tiers when no custom permission group overrides them.
      *
      * @return list<Permission>
      */
@@ -58,6 +58,29 @@ final readonly class RoleDefaultPermissions
                 Permission::ScheduleViewSensitive,
                 Permission::ReportViewAnnual,
                 Permission::TimeTrackingViewAll,
+            ],
+
+            UserRole::RegionalLead => [
+                Permission::FacilityCreate,
+                Permission::FacilityView,
+                Permission::FacilityManageSettings,
+                Permission::FacilityExportData,
+                Permission::AccountManageLeitung,
+                Permission::AccountManageFacilityUsers,
+                Permission::StaffViewPlanningData,
+                Permission::StaffViewSensitiveData,
+                Permission::StaffCreate,
+                Permission::StaffEdit,
+                Permission::StaffDelete,
+                Permission::ScheduleViewPublic,
+                Permission::ScheduleViewSensitive,
+                Permission::ScheduleEdit,
+                Permission::ReportViewAnnual,
+                Permission::ReportRunYearRollover,
+                Permission::TimeTrackingViewAll,
+                Permission::TimeTrackingEditRetroactive,
+                Permission::OvertimeCreditManage,
+                Permission::AbsenceRequestManage,
             ],
 
             UserRole::Leitung => [

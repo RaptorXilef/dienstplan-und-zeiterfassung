@@ -10,7 +10,7 @@
                 <h1>{{ facility.name }}</h1>
                 <p class="text-muted">{{ terms.isDefault ? 'Einrichtungseinstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort' : (terms.unitSingular ~ '-Einstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort') }}</p>
             </div>
-            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <div class="card-actions">
                     <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
                 </div>

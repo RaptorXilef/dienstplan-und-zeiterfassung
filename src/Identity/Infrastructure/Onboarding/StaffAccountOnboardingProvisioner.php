@@ -12,6 +12,7 @@ use App\Contracts\Identity\StaffAccountOnboardingContext;
 use App\Contracts\Identity\StaffAccountOnboardingDraft;
 use App\Contracts\Identity\StaffAccountOnboardingProvisionerInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\CreateUser\CreateUserCommand;
 use App\Identity\Application\CreateUser\CreateUserHandler;
@@ -36,6 +37,7 @@ final readonly class StaffAccountOnboardingProvisioner implements StaffAccountOn
         private CarrierDirectoryInterface $carrierDirectory,
         private CreateUserHandler $createUserHandler,
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ) {
     }
 
@@ -176,6 +178,20 @@ final readonly class StaffAccountOnboardingProvisioner implements StaffAccountOn
             return $actorCarrierId !== null
                 && $facility->carrierId !== null
                 && $actorCarrierId->equals($facility->carrierId);
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
+            $actorCarrierId = $actor->carrierId();
+            if (
+                $actorCarrierId === null
+                || $facility->carrierId === null
+                || !$actorCarrierId->equals($facility->carrierId)
+                || $this->regionalLeadScopeLookup === null
+            ) {
+                return false;
+            }
+
+            return $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $facility->id);
         }
 
         if ($actor->highestRole() === UserRole::Leitung) {

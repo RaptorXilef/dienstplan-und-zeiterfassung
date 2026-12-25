@@ -74,6 +74,31 @@ final readonly class DoctrineFacilityRepository implements FacilityRepositoryInt
         return $facilities;
     }
 
+    public function findByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $idStrings = array_values(array_unique(array_map(
+            static fn (FacilityId $id): string => $id->toString(),
+            $ids,
+        )));
+
+        /** @var list<FacilityEntity> $facilities */
+        $facilities = $this->entityManager
+            ->createQueryBuilder()
+            ->select('f')
+            ->from(FacilityEntity::class, 'f')
+            ->where('f.id IN (:ids)')
+            ->setParameter('ids', $idStrings)
+            ->orderBy('f.name', 'ASC')
+            ->getQuery()
+            ->getResult();
+
+        return $facilities;
+    }
+
     public function findAreaById(AreaId $areaId): ?FacilityAreaEntity
     {
         return $this->entityManager->find(FacilityAreaEntity::class, $areaId->toString());

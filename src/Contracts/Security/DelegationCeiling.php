@@ -24,7 +24,11 @@ final readonly class DelegationCeiling
                 Permission::FacilityManageMailSettings,
                 Permission::FacilityExportData,
             ],
+            UserRole::RegionalLead => [
+                Permission::FacilityManageMailSettings,
+            ],
             UserRole::Carrier => [
+                Permission::FacilityCreate,
                 Permission::FacilityManageSettings,
                 Permission::StaffEdit,
                 Permission::StaffDelete,
@@ -53,6 +57,10 @@ final readonly class DelegationCeiling
             UserRole::Carrier => self::mergeUnique(
                 RoleDefaultPermissions::forRole(UserRole::Carrier),
                 self::delegatablePermissionsForRole(UserRole::Carrier),
+            ),
+            UserRole::RegionalLead => self::mergeUnique(
+                RoleDefaultPermissions::forRole(UserRole::RegionalLead),
+                self::delegatablePermissionsForRole(UserRole::RegionalLead),
             ),
             UserRole::Leitung => self::mergeUnique(
                 RoleDefaultPermissions::forRole(UserRole::Leitung),

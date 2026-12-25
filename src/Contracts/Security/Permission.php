@@ -94,7 +94,7 @@ enum Permission: string
             self::CarrierManage => 'Erlaubt das Verwalten von Traegern, Traegerkuerzeln, Zuordnungen und dynamischen Einrichtungstypen.',
             self::FacilityView => 'Grundrecht zum Oeffnen des Dashboards und der Basis-Ansicht einer zugewiesenen Einrichtung.',
             self::FacilityManageSettings => 'Erlaubt Aenderungen an Einrichtungsname, Typ, Planungsjahr, Pausenberechnung, Bereichen, Stempeluhr- und Antrags-Optionen.',
-            self::FacilityManageMailSettings => 'Erlaubt das Konfigurieren, Testen und Zuruecksetzen des eigenen E-Mail-Ausgangs einer Einrichtung. Standardmaessig nur fuer Traeger, Admin und Superadmin aktiviert; fuer Einrichtungsleitung optional delegierbar.',
+            self::FacilityManageMailSettings => 'Erlaubt das Konfigurieren, Testen und Zuruecksetzen des eigenen E-Mail-Ausgangs einer Einrichtung. Standardmaessig nur fuer Traeger, Admin und Superadmin aktiviert; fuer Regionalleitung und Einrichtungsleitung optional delegierbar.',
             self::FacilityExportData => 'Erlaubt den Download AES-256-passwortgeschuetzter ZIP-Datenexporte (Gesamtpaket, DSGVO-Einzelauskunft Art. 15/20, Jahreszusammenfassungen). Standardmaessig nur fuer Traeger/Administration aktiviert.',
             self::AccountManageLeitung => 'Erlaubt das Anlegen und Verwalten von Einrichtungsleitungs-Konten im jeweiligen Zustaendigkeitsbereich.',
             self::AccountManageFacilityUsers => 'Erlaubt das Anlegen, Bearbeiten, Deaktivieren und Loeschen von Dienstplaner- und Mitarbeiter-Konten der Einrichtung.',

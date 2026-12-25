@@ -15,6 +15,8 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
+use App\Contracts\Security\RoleDefaultPermissions;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -26,6 +28,7 @@ use App\SharedKernel\Domain\UserId;
 use App\SharedKernel\Domain\WorkLocation;
 use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigation;
 use App\SharedKernel\Infrastructure\Twig\Navigation\AppShellNavigationBuilder;
+use App\SharedKernel\Infrastructure\Twig\Navigation\FacilitySwitcherItem;
 use App\SharedKernel\Infrastructure\Twig\Navigation\NavGroup;
 use App\SharedKernel\Infrastructure\Twig\Navigation\NavItem;
 use PHPUnit\Framework\TestCase;
@@ -589,6 +592,77 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertValidSubmenuInvariants($nav);
     }
 
+    public function testRegionalLeadNavigationShowsOnlyAssignedFacilitiesAndNoCarrierGlobalLinks(): void
+    {
+        $actor = $this->makeActor(
+            role: UserRole::RegionalLead,
+            permissions: RoleDefaultPermissions::forRole(UserRole::RegionalLead),
+            carrierId: CarrierId::fromString(self::CARRIER_A),
+        );
+
+        $facilityA = $this->makeFacility(self::FACILITY_A, 'Kita Nord A', self::CARRIER_A);
+        $facilityB = $this->makeFacility(self::FACILITY_B, 'Kita Nord B', self::CARRIER_A);
+        $facilityUnassigned = $this->makeFacility('019b3000-0000-7000-8000-000000000003', 'Kita Nord C (Unassigned)', self::CARRIER_A);
+
+        $lookup = new readonly class($facilityA->id, $facilityB->id) implements RegionalLeadScopeLookupInterface {
+            public function __construct(private FacilityId $facA, private FacilityId $facB)
+            {
+            }
+
+            public function findAssignedFacilityIds(UserId $userId): array
+            {
+                return [$this->facA, $this->facB];
+            }
+
+            public function isFacilityAssigned(UserId $userId, FacilityId $facilityId): bool
+            {
+                return $facilityId->equals($this->facA) || $facilityId->equals($this->facB);
+            }
+
+            public function findAssignedFacilityIdsByUserIds(array $userIds): array
+            {
+                return [];
+            }
+        };
+
+        $builder = $this->createBuilder(
+            $actor,
+            [$facilityA, $facilityB, $facilityUnassigned],
+            regionalLeadScopeLookup: $lookup,
+        );
+
+        $nav = $builder->build($this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(['regional', 'facility_management', 'planning'], $this->groupKeys($nav));
+        self::assertTrue($nav->canSwitchFacilities);
+        self::assertSame(['Kita Nord A', 'Kita Nord B'], array_map(static fn (FacilitySwitcherItem $item): string => $item->name, $nav->switcherItems));
+
+        $labels = $this->allLabels($nav);
+        self::assertContains('Meine Einrichtungen', $labels);
+        self::assertContains('Regionalbuero-Benutzerkonten', $labels);
+        self::assertContains('Sammel-Zeiterfassung', $labels);
+        self::assertNotContains('Traeger-E-Mail', $labels);
+        self::assertNotContains('Traeger-Export-Passwort', $labels);
+        self::assertNotContains('Bezeichnungen', $labels);
+        self::assertNotContains('E-Mail-Ausgang', $labels);
+        self::assertNoDuplicateHrefs($nav);
+        self::assertValidSubmenuInvariants($nav);
+
+        // With delegated FacilityManageMailSettings, E-Mail-Ausgang appears under Settings
+        $delegatedActor = $this->makeActor(
+            role: UserRole::RegionalLead,
+            permissions: [...RoleDefaultPermissions::forRole(UserRole::RegionalLead), Permission::FacilityManageMailSettings],
+            carrierId: CarrierId::fromString(self::CARRIER_A),
+        );
+        $delegatedBuilder = $this->createBuilder(
+            $delegatedActor,
+            [$facilityA, $facilityB, $facilityUnassigned],
+            regionalLeadScopeLookup: $lookup,
+        );
+        $delegatedNav = $delegatedBuilder->build($this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]));
+        self::assertContains('E-Mail-Ausgang', $this->allLabels($delegatedNav));
+        self::assertNoDuplicateHrefs($delegatedNav);
+    }
+
     /**
      * @param list<FacilitySummary> $facilities
      */
@@ -596,6 +670,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         AuthenticatedActorInterface $actor,
         array $facilities,
         ?TerminologyContextProviderInterface $terminologyProvider = null,
+        ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ): AppShellNavigationBuilder {
         $directory = new readonly class($facilities) implements FacilityDirectoryInterface {
             /**
@@ -758,6 +833,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             requestStack: new RequestStack(),
             clock: $clock,
             terminologyProvider: $terminologyProvider,
+            regionalLeadScopeLookup: $regionalLeadScopeLookup,
         );
     }
 

@@ -720,6 +720,13 @@ class UserEntity implements UserInterface, PasswordAuthenticatedUserInterface, A
             if ($facilityId !== null) {
                 throw new \InvalidArgumentException('Role "ROLE_CARRIER" must not be bound to a single facility.');
             }
+        } elseif ($role->isRegionalScoped()) {
+            if ($carrierId === null) {
+                throw new \InvalidArgumentException('Role "ROLE_REGIONAL_LEAD" requires a carrierId.');
+            }
+            if ($facilityId !== null) {
+                throw new \InvalidArgumentException('Role "ROLE_REGIONAL_LEAD" must not be bound to a single facility.');
+            }
         } elseif ($role->isFacilityScoped()) {
             if ($facilityId === null) {
                 throw new \InvalidArgumentException(sprintf('Role "%s" requires a facilityId.', $role->value));

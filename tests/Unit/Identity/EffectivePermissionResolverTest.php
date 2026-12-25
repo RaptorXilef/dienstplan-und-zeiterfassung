@@ -115,4 +115,36 @@ final class EffectivePermissionResolverTest extends TestCase
 
         self::assertSame([Permission::FacilityView, Permission::ScheduleViewPublic], $customLeitung);
     }
+
+    public function testRegionalLeadDefaultsAndDelegatableFacilityMailSettings(): void
+    {
+        $defaultRegional = EffectivePermissionResolver::resolve(UserRole::RegionalLead);
+
+        self::assertContains(Permission::FacilityCreate, $defaultRegional);
+        self::assertContains(Permission::FacilityView, $defaultRegional);
+        self::assertContains(Permission::FacilityManageSettings, $defaultRegional);
+        self::assertContains(Permission::FacilityExportData, $defaultRegional);
+        self::assertContains(Permission::AccountManageLeitung, $defaultRegional);
+        self::assertContains(Permission::AccountManageFacilityUsers, $defaultRegional);
+        self::assertContains(Permission::StaffDelete, $defaultRegional);
+        self::assertContains(Permission::ScheduleEdit, $defaultRegional);
+        self::assertContains(Permission::AbsenceRequestManage, $defaultRegional);
+        self::assertNotContains(Permission::FacilityManageMailSettings, $defaultRegional);
+        self::assertNotContains(Permission::CarrierManage, $defaultRegional);
+        self::assertNotContains(Permission::SystemManageSuperAdmins, $defaultRegional);
+
+        $delegatedRegional = EffectivePermissionResolver::resolve(
+            role: UserRole::RegionalLead,
+            groupPermissions: null,
+            delegatedPermissions: [
+                Permission::FacilityManageMailSettings,
+                Permission::CarrierManage, // clamped out!
+                Permission::SystemManageSuperAdmins, // clamped out!
+            ],
+        );
+
+        self::assertContains(Permission::FacilityManageMailSettings, $delegatedRegional);
+        self::assertNotContains(Permission::CarrierManage, $delegatedRegional);
+        self::assertNotContains(Permission::SystemManageSuperAdmins, $delegatedRegional);
+    }
 }

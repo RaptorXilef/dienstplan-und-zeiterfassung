@@ -85,7 +85,7 @@
                 {% endif %}
             </div>
             {% set showHeaderPrint = isEmployeeViewer and canPrintSchedule %}
-            {% set showHeaderFacilityBack = not schedule.workspaceLoaded and (is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER')) %}
+            {% set showHeaderFacilityBack = not schedule.workspaceLoaded and (is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD')) %}
             {% if canShowCalendarSwitcher or showHeaderPrint or showHeaderFacilityBack or schedule.workspaceLoaded %}
                 <div class="card-actions schedule-header-actions no-print">
                     {% if schedule.workspaceLoaded %}
@@ -435,7 +435,7 @@
                                             }) }}"
                                         >Meine Ereignisse</a>
                                     {% endif %}
-                                    {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                                    {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                                         <a class="schedule-actions-item" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                                     {% endif %}
                                 </div>

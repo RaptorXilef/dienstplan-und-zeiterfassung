@@ -92,6 +92,8 @@ services:
     App\Contracts\Security\CronFailureRateLimiterInterface: '@App\Identity\Infrastructure\SystemOperations\CronFailureRateLimiterAdapter'
     App\Contracts\Security\StepUpVerificationInterface: '@App\Identity\Infrastructure\Security\TenantStepUpVerifier'
     App\Contracts\Security\PostLoginStartPageResolverInterface: '@App\Identity\Application\Security\PostLoginStartPageResolver'
+    App\Contracts\Security\RegionalLeadScopeLookupInterface: '@App\Identity\Infrastructure\Persistence\DoctrineRegionalLeadScopeRepository'
+    App\Contracts\Security\RegionalLeadScopeManagerInterface: '@App\Identity\Infrastructure\Persistence\DoctrineRegionalLeadScopeRepository'
     App\Contracts\Notifications\NotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\ReportingNotificationDispatcherInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineNotificationDispatcher'
     App\Contracts\Notifications\UnreadNotificationCounterInterface: '@App\Notifications\Infrastructure\Persistence\DoctrineUnreadNotificationCounter'

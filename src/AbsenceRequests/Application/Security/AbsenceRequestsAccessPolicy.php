@@ -7,11 +7,17 @@ namespace App\AbsenceRequests\Application\Security;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\AreaId;
 
 final readonly class AbsenceRequestsAccessPolicy
 {
+    public function __construct(
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+    ) {
+    }
+
     public function isWithinTenantScope(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
         if (!$actor->isActive()) {
@@ -28,6 +34,20 @@ final readonly class AbsenceRequestsAccessPolicy
             return $actorCarrierId !== null
                 && $facility->carrierId !== null
                 && $actorCarrierId->equals($facility->carrierId);
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
+            $actorCarrierId = $actor->carrierId();
+            if (
+                $actorCarrierId === null
+                || $facility->carrierId === null
+                || !$actorCarrierId->equals($facility->carrierId)
+                || $this->regionalLeadScopeLookup === null
+            ) {
+                return false;
+            }
+
+            return $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $facility->id);
         }
 
         $actorFacilityId = $actor->getFacilityId();

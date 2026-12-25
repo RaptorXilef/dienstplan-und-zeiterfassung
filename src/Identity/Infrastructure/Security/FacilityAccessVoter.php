@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\AreaId;
@@ -24,6 +25,7 @@ final class FacilityAccessVoter extends Voter
     public function __construct(
         private readonly ?FacilityDirectoryInterface $facilityDirectory = null,
         private readonly ?ClockInterface $clock = null,
+        private readonly ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ) {
     }
 
@@ -110,6 +112,21 @@ final class FacilityAccessVoter extends Voter
                 ?? $this->facilityDirectory?->findSummaryById($subject->facilityId)?->carrierId;
 
             return $facilityCarrierId !== null && $actorCarrierId->equals($facilityCarrierId);
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null || $this->regionalLeadScopeLookup === null) {
+                return false;
+            }
+
+            $facilityCarrierId = $subject->carrierId
+                ?? $this->facilityDirectory?->findSummaryById($subject->facilityId)?->carrierId;
+            if ($facilityCarrierId === null || !$actorCarrierId->equals($facilityCarrierId)) {
+                return false;
+            }
+
+            return $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $subject->facilityId);
         }
 
         $actorFacilityId = $actor->getFacilityId();

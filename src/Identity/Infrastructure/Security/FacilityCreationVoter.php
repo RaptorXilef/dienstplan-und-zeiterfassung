@@ -51,6 +51,11 @@ final class FacilityCreationVoter extends Voter
             }
         }
 
+        $role = $user->highestRole();
+        if (($role->isCarrierScoped() || $role->isRegionalScoped()) && $user->carrierId() === null) {
+            return false;
+        }
+
         return $user->hasEffectivePermission(Permission::FacilityCreate);
     }
 }

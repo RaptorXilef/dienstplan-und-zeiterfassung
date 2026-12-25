@@ -1,3 +1,4 @@
+import { matchesRegionalFacilityFilter, resolveAccountRoleVisibility } from './account-role-visibility.ts';
 import {
   buildFictionalEmailSuggestion,
   normalizeLoginLocalPart,
@@ -102,6 +103,8 @@ export function initAccountForm(form: HTMLFormElement): void {
   wirePasswordFieldHelpers(form);
 
   const carrierSection = form.querySelector<HTMLElement>('[data-role-section="carrier"]');
+  const regionalCarrierLockedSection = form.querySelector<HTMLElement>('[data-role-section="regional-carrier-locked"]');
+  const regionalFacilitiesSection = form.querySelector<HTMLElement>('[data-role-section="regional-facilities"]');
   const facilitySection = form.querySelector<HTMLElement>('[data-role-section="facility"]');
   const linkedStaffSection = form.querySelector<HTMLElement>('[data-role-section="linked-staff"]');
   const areasSection = form.querySelector<HTMLElement>('[data-role-section="areas"]');
@@ -109,6 +112,9 @@ export function initAccountForm(form: HTMLFormElement): void {
   const leitungDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="leitung-delegations"]');
   const planerDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="planer-delegations"]');
   const carrierDelegationsSection = form.querySelector<HTMLElement>('[data-role-section="carrier-delegations"]');
+  const regionalLeadDelegationsSection = form.querySelector<HTMLElement>(
+    '[data-role-section="regional-lead-delegations"]'
+  );
   const fictionalEmailSection = form.querySelector<HTMLElement>('[data-fictional-email-helper]');
 
   const carrierSelect = form.querySelector<HTMLSelectElement>('[data-account-carrier]');
@@ -116,6 +122,8 @@ export function initAccountForm(form: HTMLFormElement): void {
   const linkedStaffSelect = form.querySelector<HTMLSelectElement>('[data-account-linked-staff]');
   const permissionGroupSelect = form.querySelector<HTMLSelectElement>('[data-account-permission-group]');
   const areasList = form.querySelector<HTMLElement>('[data-account-areas-list]');
+  const regionalFacilitiesList = form.querySelector<HTMLElement>('[data-account-regional-facilities-list]');
+  const regionalFacilitiesEmptyHint = form.querySelector<HTMLElement>('[data-account-regional-facilities-empty]');
 
   const emailInput = form.querySelector<HTMLInputElement>('[data-account-email]');
   const displayNameInput = form.querySelector<HTMLInputElement>('input[name="display_name"]');
@@ -127,16 +135,18 @@ export function initAccountForm(form: HTMLFormElement): void {
 
   const resolveActiveCarrierInfo = (): { shortCode: string; suffix: string } => {
     const role = roleSelect.value;
-    let sourceOption: HTMLOptionElement | null = null;
+    let sourceElement: HTMLElement | null = null;
 
-    if (role === 'ROLE_CARRIER' && carrierSelect) {
-      sourceOption = carrierSelect.selectedOptions[0] ?? null;
+    if ((role === 'ROLE_CARRIER' || role === 'ROLE_REGIONAL_LEAD') && carrierSelect) {
+      sourceElement = carrierSelect.selectedOptions[0] ?? null;
+    } else if (role === 'ROLE_REGIONAL_LEAD' && regionalCarrierLockedSection) {
+      sourceElement = regionalCarrierLockedSection;
     } else if ((role === 'ROLE_LEITUNG' || role === 'ROLE_PLANER' || role === 'ROLE_MITARBEITER') && facilitySelect) {
-      sourceOption = facilitySelect.selectedOptions[0] ?? null;
+      sourceElement = facilitySelect.selectedOptions[0] ?? null;
     }
 
-    const shortCode = (sourceOption?.dataset.carrierShortCode ?? '').trim().toLowerCase();
-    const suffix = (sourceOption?.dataset.carrierDomainSuffix ?? 'de').trim().toLowerCase() || 'de';
+    const shortCode = (sourceElement?.dataset.carrierShortCode ?? '').trim().toLowerCase();
+    const suffix = (sourceElement?.dataset.carrierDomainSuffix ?? 'de').trim().toLowerCase() || 'de';
     return { shortCode, suffix };
   };
 
@@ -265,27 +275,61 @@ export function initAccountForm(form: HTMLFormElement): void {
     syncFictionalEmailHelper();
   };
 
+  const syncRegionalFacilities = (): void => {
+    if (!regionalFacilitiesList || !regionalFacilitiesSection || regionalFacilitiesSection.hidden) {
+      return;
+    }
+
+    const selectedCarrierId = carrierSelect ? carrierSelect.value : null;
+    const labels = regionalFacilitiesList.querySelectorAll<HTMLElement>('[data-regional-facility-carrier-id]');
+    let visibleCount = 0;
+
+    for (const label of labels) {
+      const facilityCarrierId = label.dataset.regionalFacilityCarrierId ?? '';
+      const matches = matchesRegionalFacilityFilter(facilityCarrierId, selectedCarrierId);
+      label.hidden = !matches;
+      const checkbox = label.querySelector<HTMLInputElement>('input[type="checkbox"]');
+      if (checkbox) {
+        if (!matches) {
+          checkbox.checked = false;
+        }
+        checkbox.disabled = !matches;
+      }
+      if (matches) {
+        visibleCount += 1;
+      }
+    }
+
+    if (regionalFacilitiesEmptyHint) {
+      regionalFacilitiesEmptyHint.hidden = visibleCount > 0;
+    }
+  };
+
   const syncByRole = (): void => {
     const role = roleSelect.value;
-    const isCarrier = role === 'ROLE_CARRIER';
-    const isLeitung = role === 'ROLE_LEITUNG';
-    const isFacilityRole = isLeitung || role === 'ROLE_PLANER' || role === 'ROLE_MITARBEITER';
-    const isPlaner = role === 'ROLE_PLANER';
+    const visibility = resolveAccountRoleVisibility(role, carrierSelect !== null);
 
-    setSectionVisible(carrierSection, isCarrier);
-    setSectionVisible(facilitySection, isFacilityRole);
-    setSectionVisible(linkedStaffSection, isFacilityRole);
-    setSectionVisible(areasSection, isPlaner);
-    setSectionVisible(leitungDelegationsSection, isLeitung);
-    setSectionVisible(planerDelegationsSection, isPlaner);
-    setSectionVisible(carrierDelegationsSection, isCarrier);
+    setSectionVisible(carrierSection, visibility.showCarrierSection);
+    setSectionVisible(regionalCarrierLockedSection, visibility.showRegionalCarrierLocked);
+    setSectionVisible(regionalFacilitiesSection, visibility.showRegionalFacilitiesSection);
+    setSectionVisible(facilitySection, visibility.showFacilitySection);
+    setSectionVisible(linkedStaffSection, visibility.showLinkedStaffSection);
+    setSectionVisible(areasSection, visibility.showAreasSection);
+    setSectionVisible(leitungDelegationsSection, visibility.showLeitungDelegations);
+    setSectionVisible(planerDelegationsSection, visibility.showPlanerDelegations);
+    setSectionVisible(carrierDelegationsSection, visibility.showCarrierDelegations);
+    setSectionVisible(regionalLeadDelegationsSection, visibility.showRegionalLeadDelegations);
 
     syncPermissionGroups(role);
+    syncRegionalFacilities();
     syncFacilityChildren();
   };
 
   roleSelect.addEventListener('change', syncByRole);
-  carrierSelect?.addEventListener('change', syncFictionalEmailHelper);
+  carrierSelect?.addEventListener('change', () => {
+    syncRegionalFacilities();
+    syncFictionalEmailHelper();
+  });
   facilitySelect?.addEventListener('change', syncFacilityChildren);
   displayNameInput?.addEventListener('input', syncFictionalEmailHelper);
 

@@ -9,6 +9,7 @@ enum UserRole: string
     case SuperAdmin = 'ROLE_SUPER_ADMIN';
     case Admin = 'ROLE_ADMIN';
     case Carrier = 'ROLE_CARRIER';
+    case RegionalLead = 'ROLE_REGIONAL_LEAD';
     case Leitung = 'ROLE_LEITUNG';
     case Planer = 'ROLE_PLANER';
     case Mitarbeiter = 'ROLE_MITARBEITER';
@@ -19,6 +20,7 @@ enum UserRole: string
             self::SuperAdmin => 100,
             self::Admin => 80,
             self::Carrier => 60,
+            self::RegionalLead => 50,
             self::Leitung => 40,
             self::Planer => 20,
             self::Mitarbeiter => 10,
@@ -30,6 +32,7 @@ enum UserRole: string
         return match ($this) {
             self::SuperAdmin, self::Admin => RoleScopeType::Global,
             self::Carrier => RoleScopeType::Carrier,
+            self::RegionalLead => RoleScopeType::Regional,
             self::Leitung, self::Planer => RoleScopeType::Facility,
             self::Mitarbeiter => RoleScopeType::Self,
         };
@@ -41,6 +44,7 @@ enum UserRole: string
             self::SuperAdmin => 'Superadmin',
             self::Admin => 'System-Admin',
             self::Carrier => 'Traeger',
+            self::RegionalLead => 'Regionalleitung',
             self::Leitung => 'Einrichtungsleitung',
             self::Planer => 'Dienstplaner',
             self::Mitarbeiter => 'Mitarbeiter',
@@ -55,6 +59,11 @@ enum UserRole: string
     public function isCarrierScoped(): bool
     {
         return $this->scopeType() === RoleScopeType::Carrier;
+    }
+
+    public function isRegionalScoped(): bool
+    {
+        return $this->scopeType() === RoleScopeType::Regional;
     }
 
     public function isFacilityScoped(): bool

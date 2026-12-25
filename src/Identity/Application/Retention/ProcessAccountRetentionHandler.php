@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Identity\Application\Retention;
 
+use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\PasswordResetTokenRepositoryInterface;
@@ -25,6 +26,7 @@ final readonly class ProcessAccountRetentionHandler
         private SecurityAuditLogger $auditLogger,
         private ClockInterface $clock,
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
+        private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
     ) {
     }
 
@@ -151,6 +153,7 @@ final readonly class ProcessAccountRetentionHandler
                     $deletedPasskeys = $this->passkeyRepository->deleteAllForUser($user->getId());
                     $deletedResetTokens = $this->passwordResetTokenRepository->deleteAllForUser($user->getId());
                     $deletedKioskEnrollments = $this->kioskEnrollmentRepository->deleteAllForUser($user->getId());
+                    $deletedRegionalFacilities = $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId()) ?? 0;
 
                     $anonymizedEmail = $this->lifecyclePolicy->anonymizedEmailFor($user->getId());
                     $anonymizedDisplayName = $this->lifecyclePolicy->anonymizedDisplayName();
@@ -183,6 +186,7 @@ final readonly class ProcessAccountRetentionHandler
                             'deleted_passkeys' => $deletedPasskeys,
                             'deleted_reset_tokens' => $deletedResetTokens,
                             'deleted_kiosk_enrollments' => $deletedKioskEnrollments,
+                            'deleted_regional_facilities' => $deletedRegionalFacilities,
                             'avatar_removed' => $avatarRemoved,
                         ],
                     );

@@ -1,6 +1,6 @@
 # 02 - Administration: Traeger, Einrichtungen, Konten, E-Mail & Systemwartung
 
-Dieses Kapitel richtet sich an **Superadmins**, **System-Admins** und **Traeger** (fuer Benutzerkonten auf Einrichtungsebene zusaetzlich an **Einrichtungsleitungen**). Einen kompakten Ueberblick ueber das 6-stufige Rollen- und Delegationsmodell findest du ausserdem in [Rollen, Berechtigungsgruppen & Delegationen](../rollen-und-berechtigungsgruppen.md).
+Dieses Kapitel richtet sich an **Superadmins**, **System-Admins**, **Traeger** und (im jeweiligen Zustaendigkeitsbereich) **Regionalleitungen** (fuer Benutzerkonten auf Einrichtungsebene zusaetzlich an **Einrichtungsleitungen**). Einen kompakten Ueberblick ueber das 7-stufige Rollen- und Delegationsmodell findest du ausserdem in [Rollen, Berechtigungsgruppen & Delegationen](../rollen-und-berechtigungsgruppen.md).
 
 ---
 
@@ -74,12 +74,15 @@ Die Einrichtungs-Einstellungen unter `/facilities/{id}/settings` sind fuer klare
 
 ## 2. Einrichtungen anlegen (`/facilities`, `/facilities/new`)
 
-Unter `/facilities` sehen Superadmin und System-Admin alle Einrichtungen des Systems; Traeger sehen alle ihrem Traeger zugeordneten Einrichtungen. Jede Einrichtungskarte fasst die wichtigsten Eckdaten (Typ, Traeger, Planjahr, Bereiche, Stempeluhr-Status) kompakt zusammen und bietet 2-3 klare Kernaktionen (**"Einrichtung oeffnen"**, **"Wochenplan"**, sowie optional **"Kiosk"** bzw. **"Einstellungen"**) - saemtliche weiteren Unterbereiche stehen uebersichtlich in der linken Seitennavigation bereit und lassen sich ueber den **Einrichtungs-Switcher** oben links jederzeit direkt wechseln.
+Unter `/facilities` sehen Superadmin und System-Admin alle Einrichtungen des Systems; Traeger sehen alle ihrem Traeger zugeordneten Einrichtungen; **`Regionalleitung` (`ROLE_REGIONAL_LEAD`)** sieht ausschliesslich die ihrem Regionalbereich zugewiesenen **1..n Einrichtungen**. Jede Einrichtungskarte fasst die wichtigsten Eckdaten (Typ, Traeger, Planjahr, Bereiche, Stempeluhr-Status) kompakt zusammen und bietet 2-3 klare Kernaktionen (**"Einrichtung oeffnen"**, **"Wochenplan"**, sowie optional **"Kiosk"** bzw. **"Einstellungen"**) - saemtliche weiteren Unterbereiche stehen uebersichtlich in der linken Seitennavigation bereit und lassen sich ueber den **Einrichtungs-Switcher** oben links jederzeit direkt wechseln.
 
 Beim Anlegen einer neuen Einrichtung unter `/facilities/new` legst du fest:
 
 1. **Name der Einrichtung** (z. B. `Kita Sonnenblume`).
-2. **Traeger-Zuordnung:** Einem bestehenden Traeger zuordnen oder als **eigenstaendige Einrichtung** ohne Traeger fuehren (fuer Traeger-Konten ist der eigene Traeger vorbelegt).
+2. **Traeger-Zuordnung (gesperrt fuer Traeger & Regionalleitung):**
+   - **Superadmin / System-Admin:** Waehlen den Traeger frei aus oder legen eine **eigenstaendige Einrichtung** ohne Traeger an.
+   - **Traeger (`ROLE_CARRIER`):** Die eigene Organisation wird schreibgeschuetzt als **`Fest zugeordnet`** angezeigt (kein Auswahlfeld; kein Wechsel zu einem anderen Traeger oder eigenstaendigem Betrieb moeglich). Auch manipulierte POST-Werte fuer `carrier_id` werden serverseitig strikt mit `HTTP 403 Forbidden` abgelehnt.
+   - **Regionalleitung (`ROLE_REGIONAL_LEAD`):** Die eigene Organisation ist ebenso im UI und serverseitig fest gesperrt (`Fest zugeordnet`; fremde `carrier_id` -> `HTTP 403 Forbidden`). Zusaetzlich wird die neu angelegte Einrichtung **automatisch** dem eigenen Zustaendigkeitsbereich (`user_regional_facilities`) zugeordnet, sodass sie sofort in `/facilities` und im Einrichtungs-Switcher erscheint (Audit-Log `facility.created` mit `carrier_locked` und `auto_assigned_regional_lead`).
 3. **Einrichtungstyp:** Auswahl aus den dynamisch gepflegten Einrichtungstypen (z. B. Kita, Hort, Schule).
 4. **Standard-Startjahr (optional):** Referenz- bzw. Fallback-Jahr fuer den ersten Arbeitsbereich (z. B. `2026`); die spaetere Wochenplanung und alle Berichte sind nicht auf dieses Jahr beschraenkt. Alle Einrichtungen arbeiten einheitlich im **Datenbank-Modus** (MariaDB/MySQL); fuer lokale Archive, Traeger-Sicherungen und DSGVO-Auskuenfte steht der AES-256-passwortgeschuetzte Datenexport bereit.
 
@@ -140,12 +143,13 @@ Details zu den drei Export-Modi und dem Aufbau der `manifest.json` stehen in [Ka
 
 ## 5. Benutzerkonten verwalten (`/accounts` und `/accounts/{id}/edit`)
 
-Das Konten-Formular unter `/accounts` passt sich automatisch an deine Rolle an:
+Das Konten-Formular unter `/accounts` passt sich automatisch an deine Rolle an (vollstaendige Anlage-Hierarchie, Phase 20-2):
 
-- **Superadmin:** Kann Konten fuer alle 6 Rollen anlegen und verwalten (inkl. weiterer Superadmins).
-- **System-Admin:** Kann Konten bis einschliesslich `ROLE_ADMIN` verwalten; Superadmins sind fuer System-Admins gesperrt.
-- **Traeger:** Kann Leitungs-, Planer- und Mitarbeiter-Konten fuer seine eigenen Einrichtungen anlegen.
-- **Einrichtungsleitung:** Kann Dienstplaner- und Mitarbeiter-Konten fuer die eigene Einrichtung anlegen.
+- **Superadmin:** Kann Konten fuer alle 7 Rollen anlegen und verwalten (inkl. weiterer Superadmins).
+- **System-Admin:** Kann Konten bis einschliesslich `ROLE_CARRIER` anlegen und verwalten (`ROLE_CARRIER`, `ROLE_REGIONAL_LEAD`, `ROLE_LEITUNG`, `ROLE_PLANER`, `ROLE_MITARBEITER`); andere System-Admins und Superadmins sind fuer System-Admins gesperrt.
+- **Traeger:** Kann **`Regionalleitung`**, **`Einrichtungsleitung`**, **`Dienstplaner`** und **`Mitarbeiter`** fuer den eigenen Traeger bzw. seine eigenen Einrichtungen anlegen und verwalten (bei `Regionalleitung` ist `carrier_id` serverseitig fest gesperrt).
+- **Regionalleitung (optional):** Kann **`Einrichtungsleitung`**, **`Dienstplaner`** und **`Mitarbeiter`** ausschliesslich in den eigenen **1..n zugewiesenen Einrichtungen** anlegen und verwalten.
+- **Einrichtungsleitung:** Kann **`Dienstplaner`** und **`Mitarbeiter`** fuer die eigene Einrichtung anlegen und verwalten.
 
 ### Wichtige Funktionen in der Kontoverwaltung
 
@@ -185,7 +189,7 @@ E-Mail-Benachrichtigungen und optionales "Passwort vergessen" folgen einer stren
   - Fuer Traeger schalten **Admin** oder **Superadmin** die Mitnutzung ueber **"System-E-Mail als Fallback erlauben"** entweder direkt in `/carriers` (Neuanlage/Bearbeiten-Dialog) oder unter `/carriers/{carrierId}/mail-settings` (`POST .../fallback-toggle`) frei. Traeger selbst sehen diesen Status schreibgeschuetzt.
   - Fuer **eigenstaendige Einrichtungen ohne Traeger** setzen **Admin** oder **Superadmin** dieselbe Opt-In-Freigabe unter `/facilities/{facilityId}/mail-settings` (`POST .../fallback-toggle`). Fuer Einrichtungen **mit** Traeger wird der Fallback ausschliesslich ueber den zugeordneten Traeger gesteuert.
   - Jede Aenderung an der Fallback-Freigabe wird im Sicherheits-Audit-Log (`mail.global_fallback_toggled` bzw. `mail.tenant_fallback_toggled`) festgehalten.
-- **Zugriffsbeschraenkung fuer `ROLE_LEITUNG` (Standard: gesperrt):** Das Recht `facility.manage_mail_settings` (**Einrichtungs-E-Mail-Ausgang verwalten**) ist standardmaessig **nur** fuer **Superadmin**, **System-Admin** und **Traeger** aktiviert. **Einrichtungsleitungen** (`ROLE_LEITUNG`) haben standardmaessig **keinen Zugriff** auf `/facilities/{facilityId}/mail-settings` (der Link **"E-Mail-Ausgang"** unter `Einstellungen` und in der Sidebar wird ausgeblendet; ein direkter Aufruf liefert `HTTP 403 Forbidden`). Bei Bedarf kann ein Traeger, Admin oder Superadmin das Recht gezielt als delegierbares Zusatzrecht ueber `/accounts/{id}/edit` (oder eine Berechtigungsgruppe unter `/admin/permission-groups`) fuer einzelne Leitungen freischalten.
+- **Zugriffsbeschraenkung fuer `ROLE_REGIONAL_LEAD` und `ROLE_LEITUNG` (Standard: gesperrt):** Das Recht `facility.manage_mail_settings` (**Einrichtungs-E-Mail-Ausgang verwalten**) ist standardmaessig **nur** fuer **Superadmin**, **System-Admin** und **Traeger** aktiviert. Sowohl **Regionalleitungen** (`ROLE_REGIONAL_LEAD`) als auch **Einrichtungsleitungen** (`ROLE_LEITUNG`) haben standardmaessig **keinen Zugriff** auf `/facilities/{facilityId}/mail-settings` (der Link **"E-Mail-Ausgang"** unter `Einstellungen` und in der Sidebar wird ausgeblendet; ein direkter Aufruf liefert `HTTP 403 Forbidden`). Bei Bedarf kann ein Traeger, Admin oder Superadmin das Recht gezielt als delegierbares Zusatzrecht ueber `/accounts/{id}/edit` (oder eine Berechtigungsgruppe unter `/admin/permission-groups`) fuer einzelne Regionalleitungen bzw. Einrichtungsleitungen freischalten.
 
 ### Unterstuetzte 6 Mail-Treiber
 

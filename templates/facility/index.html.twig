@@ -6,7 +6,7 @@
     {% set terms = org_terms() %}
     <section class="page-header">
         <div>
-            <h1>{{ actor.highestRole.value == 'ROLE_CARRIER' and not terms.isDefault ? terms.unitPlural : 'Einrichtungen' }}</h1>
+            <h1>{{ actor.highestRole.value in ['ROLE_CARRIER', 'ROLE_REGIONAL_LEAD'] and not terms.isDefault ? terms.unitPlural : 'Einrichtungen' }}</h1>
             <p class="page-subtitle">Angemeldet als {{ actor.displayName }} ({{ actor.highestRole.label }})</p>
         </div>
         <div class="card-actions">

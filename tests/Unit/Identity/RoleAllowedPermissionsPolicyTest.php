@@ -37,12 +37,30 @@ final class RoleAllowedPermissionsPolicyTest extends TestCase
         $policy = new RoleAllowedPermissionsPolicy();
 
         self::assertTrue($policy->isAllowedForRole(UserRole::Carrier, Permission::FacilityView));
+        self::assertTrue($policy->isAllowedForRole(UserRole::Carrier, Permission::FacilityCreate));
         self::assertTrue($policy->isAllowedForRole(UserRole::Carrier, Permission::FacilityManageSettings));
         self::assertTrue($policy->isAllowedForRole(UserRole::Carrier, Permission::ScheduleEdit));
         self::assertTrue($policy->isAllowedForRole(UserRole::Carrier, Permission::AbsenceRequestManage));
         self::assertFalse($policy->isAllowedForRole(UserRole::Carrier, Permission::CarrierManage));
-        self::assertFalse($policy->isAllowedForRole(UserRole::Carrier, Permission::FacilityCreate));
         self::assertFalse($policy->isAllowedForRole(UserRole::Carrier, Permission::SystemManageSuperAdmins));
+    }
+
+    public function testRegionalLeadAllowsOperationalDefaultsAndDelegatableMailOnly(): void
+    {
+        $policy = new RoleAllowedPermissionsPolicy();
+
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::FacilityCreate));
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::FacilityManageSettings));
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::FacilityManageMailSettings));
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::FacilityExportData));
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::AccountManageLeitung));
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::AccountManageFacilityUsers));
+        self::assertTrue($policy->isAllowedForRole(UserRole::RegionalLead, Permission::StaffDelete));
+        self::assertFalse($policy->isAllowedForRole(UserRole::RegionalLead, Permission::CarrierManage));
+        self::assertFalse($policy->isAllowedForRole(UserRole::RegionalLead, Permission::SystemManageSuperAdmins));
+        self::assertFalse($policy->isAllowedForRole(UserRole::RegionalLead, Permission::SystemManagePermissionGroups));
+        self::assertFalse($policy->isAllowedForRole(UserRole::RegionalLead, Permission::SystemViewAuditLog));
+        self::assertFalse($policy->isAllowedForRole(UserRole::RegionalLead, Permission::TimeTrackingClockOwn));
     }
 
     public function testLeitungAllowsFacilityPermissionsButNoGlobalAdminPermissions(): void

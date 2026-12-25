@@ -35,7 +35,7 @@
                 <a class="btn btn-secondary touch-action" href="{{ path('app_overtime_credits_index', {facilityId: overview.facilityId}) }}">Mehrzeit-Gutschriften</a>
             {% endif %}
             <a class="btn btn-secondary touch-action" href="{{ path('app_time_tracking_dashboard', {facilityId: overview.facilityId}) }}">Eigene Stempeluhr</a>
-            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
         </div>

@@ -7,12 +7,18 @@ namespace App\TimeTracking\Application\Security;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\AreaId;
 use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 
 final readonly class TimeTrackingAccessPolicy
 {
+    public function __construct(
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+    ) {
+    }
+
     public function isWithinTenantScope(AuthenticatedActorInterface $actor, FacilitySummary $facility): bool
     {
         if (!$actor->isActive()) {
@@ -29,6 +35,20 @@ final readonly class TimeTrackingAccessPolicy
             return $actorCarrierId !== null
                 && $facility->carrierId !== null
                 && $actorCarrierId->equals($facility->carrierId);
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
+            $actorCarrierId = $actor->carrierId();
+            if (
+                $actorCarrierId === null
+                || $facility->carrierId === null
+                || !$actorCarrierId->equals($facility->carrierId)
+                || $this->regionalLeadScopeLookup === null
+            ) {
+                return false;
+            }
+
+            return $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $facility->id);
         }
 
         $actorFacilityId = $actor->getFacilityId();

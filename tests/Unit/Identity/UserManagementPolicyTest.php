@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Identity;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Domain\LastSuperAdminProtectionException;
 use App\Identity\Domain\PrivilegeEscalationException;
@@ -166,6 +167,92 @@ final class UserManagementPolicyTest extends TestCase
 
         // Forbidden: Leitung cannot create another Leitung
         self::assertFalse($this->policy->canManageTargetRole($leitung, UserRole::Leitung));
+        self::assertFalse($this->policy->canManageTargetRole($leitung, UserRole::RegionalLead));
+    }
+
+    public function testCarrierAndRegionalLeadAccountHierarchyAndDelegation(): void
+    {
+        $carrierA = CarrierId::fromString('01950000-0000-7000-8000-00000000c001');
+        $carrierB = CarrierId::fromString('01950000-0000-7000-8000-00000000c002');
+        $facilityA1 = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f101'), 'Kita A1', FacilityType::Kita, 2026, carrierId: $carrierA);
+        $facilityA2 = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f102'), 'Kita A2', FacilityType::Kita, 2026, carrierId: $carrierA);
+        $facilityB1 = new FacilitySummary(FacilityId::fromString('01950000-0000-7000-8000-00000000f201'), 'Kita B1', FacilityType::Kita, 2026, carrierId: $carrierB);
+
+        $carrierUser = $this->makeUser('01950000-0000-7000-8000-000000000050', 'carrier@example.test', UserRole::Carrier, carrierId: $carrierA);
+        $regionalLead = $this->makeUser('01950000-0000-7000-8000-000000000051', 'regional@example.test', UserRole::RegionalLead, carrierId: $carrierA);
+        $regionalLeadForeign = $this->makeUser('01950000-0000-7000-8000-000000000052', 'regional-b@example.test', UserRole::RegionalLead, carrierId: $carrierB);
+        $leitungA1 = $this->makeUser('01950000-0000-7000-8000-000000000053', 'leitung-a1@example.test', UserRole::Leitung, facilityId: $facilityA1->id);
+        $leitungA2 = $this->makeUser('01950000-0000-7000-8000-000000000054', 'leitung-a2@example.test', UserRole::Leitung, facilityId: $facilityA2->id);
+
+        $lookup = new readonly class($facilityA1->id) implements RegionalLeadScopeLookupInterface {
+            public function __construct(private FacilityId $assigned)
+            {
+            }
+
+            public function findAssignedFacilityIds(UserId $userId): array
+            {
+                return [$this->assigned];
+            }
+
+            public function isFacilityAssigned(UserId $userId, FacilityId $facilityId): bool
+            {
+                return $facilityId->equals($this->assigned);
+            }
+
+            public function findAssignedFacilityIdsByUserIds(array $userIds): array
+            {
+                return [];
+            }
+        };
+
+        $policy = new UserManagementPolicy($lookup);
+
+        // Carrier can create/manage RegionalLead in own carrier + delegate FacilityManageMailSettings
+        self::assertTrue($policy->canManageTargetRole($carrierUser, UserRole::RegionalLead));
+        self::assertTrue($policy->canManageUser($carrierUser, $regionalLead));
+        self::assertFalse($policy->canManageUser($carrierUser, $regionalLeadForeign));
+        $policy->assertCanCreateUser($carrierUser, UserRole::RegionalLead, $carrierA, null, [Permission::FacilityManageMailSettings]);
+        self::addToAssertionCount(1);
+
+        // Carrier cannot create RegionalLead for foreign carrier
+        try {
+            $policy->assertCanCreateUser($carrierUser, UserRole::RegionalLead, $carrierB, null);
+            self::fail('Carrier A must not create RegionalLead for Carrier B.');
+        } catch (PrivilegeEscalationException) {
+            self::addToAssertionCount(1);
+        }
+
+        // RegionalLead can create/manage Leitung/Planer/Mitarbeiter ONLY in assigned facility A1
+        self::assertSame(
+            [UserRole::Leitung, UserRole::Planer, UserRole::Mitarbeiter],
+            $policy->creatableRolesFor($regionalLead),
+        );
+        self::assertTrue($policy->canManageUser($regionalLead, $leitungA1, $facilityA1));
+        self::assertFalse($policy->canManageUser($regionalLead, $leitungA2, $facilityA2));
+        self::assertFalse($policy->canManageUser($regionalLead, $carrierUser));
+        self::assertFalse($policy->canManageTargetRole($regionalLead, UserRole::RegionalLead));
+        self::assertFalse($policy->canManageTargetRole($regionalLead, UserRole::Carrier));
+
+        $policy->assertCanCreateUser($regionalLead, UserRole::Leitung, null, $facilityA1);
+        self::addToAssertionCount(1);
+
+        // RegionalLead without FacilityManageMailSettings cannot delegate it to Leitung
+        try {
+            $policy->assertCanCreateUser($regionalLead, UserRole::Leitung, null, $facilityA1, [Permission::FacilityManageMailSettings]);
+            self::fail('RegionalLead without FacilityManageMailSettings must not delegate it.');
+        } catch (PrivilegeEscalationException) {
+            self::addToAssertionCount(1);
+        }
+
+        // RegionalLead cannot create user in unassigned same-carrier facility A2 or foreign carrier B1
+        foreach ([$facilityA2, $facilityB1] as $forbiddenFacility) {
+            try {
+                $policy->assertCanCreateUser($regionalLead, UserRole::Mitarbeiter, null, $forbiddenFacility);
+                self::fail('RegionalLead must not manage unassigned facility.');
+            } catch (PrivilegeEscalationException) {
+                self::addToAssertionCount(1);
+            }
+        }
     }
 
     private function makeUser(

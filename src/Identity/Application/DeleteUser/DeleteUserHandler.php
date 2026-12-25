@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Identity\Application\DeleteUser;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
@@ -23,6 +24,7 @@ final readonly class DeleteUserHandler
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private ?KioskDeviceEnrollmentRepositoryInterface $kioskEnrollmentRepository = null,
         private ?AvatarStorageService $avatarStorage = null,
+        private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
     ) {
     }
 
@@ -52,6 +54,7 @@ final readonly class DeleteUserHandler
 
         $this->passkeyRepository?->deleteAllForUser($user->getId());
         $this->kioskEnrollmentRepository?->deleteAllForUser($user->getId());
+        $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId());
         $this->userRepository->delete($user);
         $this->avatarStorage?->delete($deletedAvatarFilename);
         $this->avatarStorage?->deleteAllForUser($user->getId());

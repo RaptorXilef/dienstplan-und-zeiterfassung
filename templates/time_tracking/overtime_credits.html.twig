@@ -15,7 +15,7 @@
                 <a class="btn btn-secondary" href="{{ path('app_time_tracking_overview', {facilityId: view.facilityId}) }}">Team-Stempelzeiten</a>
             {% endif %}
             <a class="btn btn-secondary" href="{{ path('app_reporting_annual', {facilityId: view.facilityId, year: view.selectedEndYear}) }}">Jahreszusammenfassung</a>
-            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
         </div>

@@ -8,6 +8,7 @@ use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\DelegationCeiling;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Infrastructure\Persistence\Entity\PermissionGroupEntity;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
@@ -15,6 +16,11 @@ use App\SharedKernel\Domain\CarrierId;
 
 final readonly class UserManagementPolicy
 {
+    public function __construct(
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+    ) {
+    }
+
     /**
      * @return list<UserRole>
      */
@@ -55,6 +61,8 @@ final readonly class UserManagementPolicy
         return match ($targetRole) {
             UserRole::Admin => false,
             UserRole::Carrier => $actor->isSystemAdmin() && $actor->hasEffectivePermission(Permission::CarrierManage),
+            UserRole::RegionalLead => ($actor->isSystemAdmin() || $actor->highestRole() === UserRole::Carrier)
+                && $actor->hasEffectivePermission(Permission::AccountManageLeitung),
             UserRole::Leitung => $actor->hasEffectivePermission(Permission::AccountManageLeitung),
             UserRole::Planer, UserRole::Mitarbeiter => $actor->hasEffectivePermission(Permission::AccountManageFacilityUsers),
         };
@@ -86,16 +94,44 @@ final readonly class UserManagementPolicy
         }
 
         if ($actor->highestRole() === UserRole::Carrier) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null) {
+                return false;
+            }
+
+            if ($targetUser->highestRole() === UserRole::RegionalLead) {
+                $targetCarrierId = $targetUser->carrierId();
+
+                return $targetCarrierId !== null && $actorCarrierId->equals($targetCarrierId);
+            }
+
+            if (!$targetUser->highestRole()->isFacilityScoped() || $targetFacility === null) {
+                return false;
+            }
+
+            if ($targetFacility->carrierId === null) {
+                return false;
+            }
+
+            return $actorCarrierId->equals($targetFacility->carrierId);
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
             if (!$targetUser->highestRole()->isFacilityScoped() || $targetFacility === null) {
                 return false;
             }
 
             $actorCarrierId = $actor->carrierId();
-            if ($actorCarrierId === null || $targetFacility->carrierId === null) {
+            if (
+                $actorCarrierId === null
+                || $targetFacility->carrierId === null
+                || !$actorCarrierId->equals($targetFacility->carrierId)
+                || $this->regionalLeadScopeLookup === null
+            ) {
                 return false;
             }
 
-            return $actorCarrierId->equals($targetFacility->carrierId);
+            return $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $targetFacility->id);
         }
 
         if ($actor->highestRole() === UserRole::Leitung) {
@@ -297,13 +333,44 @@ final readonly class UserManagementPolicy
         }
 
         if ($actor->highestRole() === UserRole::Carrier) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null) {
+                throw new PrivilegeEscalationException('Traeger-Konto besitzt keine gueltige Traegerzuordnung.');
+            }
+
+            if ($targetRole === UserRole::RegionalLead) {
+                if ($targetCarrierId === null || !$actorCarrierId->equals($targetCarrierId) || $targetFacility !== null) {
+                    throw new PrivilegeEscalationException('Traeger duerfen Regionalleitungen ausschliesslich fuer den eigenen Traeger verwalten.');
+                }
+
+                return;
+            }
+
             if (!$targetRole->isFacilityScoped() || $targetFacility === null) {
-                throw new PrivilegeEscalationException('Traeger duerfen nur einrichtungsbezogene Konten in eigenen Einrichtungen verwalten.');
+                throw new PrivilegeEscalationException('Traeger duerfen nur Regionalleitungen oder einrichtungsbezogene Konten in eigenen Einrichtungen verwalten.');
+            }
+
+            if ($targetFacility->carrierId === null || !$actorCarrierId->equals($targetFacility->carrierId)) {
+                throw new PrivilegeEscalationException('Kein Zugriff auf Benutzerkonten dieser Einrichtung (anderer Traeger oder eigenstaendig).');
+            }
+
+            return;
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
+            if (!$targetRole->isFacilityScoped() || $targetFacility === null || $targetCarrierId !== null) {
+                throw new PrivilegeEscalationException('Regionalleitungen duerfen ausschliesslich einrichtungsbezogene Konten in zugewiesenen Einrichtungen verwalten.');
             }
 
             $actorCarrierId = $actor->carrierId();
-            if ($actorCarrierId === null || $targetFacility->carrierId === null || !$actorCarrierId->equals($targetFacility->carrierId)) {
-                throw new PrivilegeEscalationException('Kein Zugriff auf Benutzerkonten dieser Einrichtung (anderer Traeger oder eigenstaendig).');
+            if (
+                $actorCarrierId === null
+                || $targetFacility->carrierId === null
+                || !$actorCarrierId->equals($targetFacility->carrierId)
+                || $this->regionalLeadScopeLookup === null
+                || !$this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $targetFacility->id)
+            ) {
+                throw new PrivilegeEscalationException('Kein Zugriff auf Benutzerkonten dieser Einrichtung (nicht dem eigenen Regionalbereich zugeordnet).');
             }
 
             return;

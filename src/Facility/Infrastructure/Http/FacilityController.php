@@ -13,7 +13,10 @@ use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\IdleTimeoutPolicy;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\PostLoginStartPageResolverInterface;
+use App\Contracts\Security\RegionalLeadScopeManagerInterface;
+use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Security\SystemIdleTimeoutSettingsProviderInterface;
+use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\EducationStatus;
 use App\Contracts\Workspace\KitaAdditionalRole;
 use App\Facility\Application\CreateFacility\CreateFacilityCommand;
@@ -79,6 +82,8 @@ final class FacilityController extends AbstractController
         private readonly RemoveCustomKitaRoleHandler $removeCustomKitaRoleHandler,
         private readonly ClockInterface $clock,
         private readonly SystemIdleTimeoutSettingsProviderInterface $idleTimeoutSettingsProvider,
+        private readonly ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
+        private readonly ?SecurityAuditRecorderInterface $auditRecorder = null,
     ) {
     }
 
@@ -157,8 +162,26 @@ final class FacilityController extends AbstractController
     public function create(Request $request): Response
     {
         $this->denyAccessUnlessGranted(Permission::FacilityCreate->value);
+        $actor = $this->actorProvider->requireCurrentActor();
 
-        $carriers = $this->carrierRepository->findAllOrdered();
+        $isCarrierLocked = $actor->highestRole()->isCarrierScoped() || $actor->highestRole()->isRegionalScoped();
+        $lockedCarrier = null;
+        if ($isCarrierLocked) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null) {
+                throw new AccessDeniedHttpException('Keine gueltige Traegerzuordnung fuer das Anlegen neuer Einrichtungen vorhanden.');
+            }
+
+            $lockedCarrier = $this->carrierRepository->findById($actorCarrierId);
+            if ($lockedCarrier === null) {
+                throw new AccessDeniedHttpException('Zugeordneter Traeger wurde nicht gefunden.');
+            }
+
+            $carriers = [$lockedCarrier];
+        } else {
+            $carriers = $this->carrierRepository->findAllOrdered();
+        }
+
         $facilityTypes = $this->facilityTypeDirectory->listAll();
         $defaultType = $this->facilityTypeDirectory->getDefault();
         $error = null;
@@ -168,11 +191,20 @@ final class FacilityController extends AbstractController
             'planning_year' => (int) date('Y'),
             'break_calculation_mode' => BreakCalculationSetting::MinuteExact->value,
             'default_view_detail_level' => 3,
-            'carrier_id' => '',
+            'carrier_id' => $lockedCarrier?->getIdString() ?? '',
         ];
 
         if ($request->isMethod('POST')) {
             $this->assertValidCsrfToken('facility_create', $request->request->getString('_token'));
+
+            $submittedCarrierId = trim($request->request->getString('carrier_id'));
+            if ($lockedCarrier !== null) {
+                if ($submittedCarrierId !== '' && $submittedCarrierId !== $lockedCarrier->getIdString()) {
+                    throw new AccessDeniedHttpException('Einrichtungen duerfen ausschliesslich fuer den eigenen Traeger angelegt werden.');
+                }
+
+                $submittedCarrierId = $lockedCarrier->getIdString();
+            }
 
             $formValues = [
                 'name' => trim($request->request->getString('name')),
@@ -180,7 +212,7 @@ final class FacilityController extends AbstractController
                 'planning_year' => $request->request->getInt('planning_year'),
                 'break_calculation_mode' => $request->request->getString('break_calculation_mode', BreakCalculationSetting::MinuteExact->value),
                 'default_view_detail_level' => $request->request->getInt('default_view_detail_level', 3),
-                'carrier_id' => trim($request->request->getString('carrier_id')),
+                'carrier_id' => $submittedCarrierId,
             ];
 
             $resolvedType = $this->facilityTypeDirectory->findByCode($formValues['type']);
@@ -189,9 +221,7 @@ final class FacilityController extends AbstractController
                 $error = 'Bitte gueltigen Einrichtungstyp waehlen.';
             } else {
                 try {
-                    $carrierId = $formValues['carrier_id'] !== ''
-                        ? CarrierId::fromString($formValues['carrier_id'])
-                        : null;
+                    $carrierId = $lockedCarrier?->getId() ?? ($formValues['carrier_id'] !== '' ? CarrierId::fromString($formValues['carrier_id']) : null);
 
                     $facility = $this->createFacilityHandler->handle(new CreateFacilityCommand(
                         name: $formValues['name'],
@@ -202,9 +232,43 @@ final class FacilityController extends AbstractController
                         carrierId: $carrierId,
                     ));
 
-                    $this->addFlash('success', 'Einrichtung wurde angelegt.');
+                    $autoAssignedRegionalLead = false;
+                    if ($actor->highestRole() === UserRole::RegionalLead) {
+                        if ($this->regionalLeadScopeManager === null) {
+                            throw new \LogicException('RegionalLeadScopeManagerInterface is required to auto-assign newly created facilities.');
+                        }
 
-                    return $this->redirectToRoute('app_facility_settings', ['id' => $facility->getIdString()]);
+                        $this->regionalLeadScopeManager->assignFacility($actor->getActorUserId(), $facility->getId());
+                        $autoAssignedRegionalLead = true;
+                    }
+
+                    $this->auditRecorder?->recordAuditEvent(
+                        actor: $actor,
+                        action: 'facility.created',
+                        targetType: 'facility',
+                        targetId: $facility->getIdString(),
+                        metadata: [
+                            'name' => $facility->getName(),
+                            'type' => $facility->getType(),
+                            'carrier_id' => $facility->getCarrierIdString(),
+                            'carrier_locked' => $isCarrierLocked,
+                            'auto_assigned_regional_lead' => $autoAssignedRegionalLead,
+                        ],
+                    );
+
+                    $this->addFlash(
+                        'success',
+                        $autoAssignedRegionalLead
+                            ? 'Einrichtung wurde angelegt und Ihrem Regionalbereich automatisch zugeordnet.'
+                            : 'Einrichtung wurde angelegt.',
+                    );
+
+                    $createdSubject = FacilityAccessSubject::forFacility($facility->getId(), $facility->getCarrierId());
+                    if ($this->isGranted(Permission::FacilityManageSettings->value, $createdSubject)) {
+                        return $this->redirectToRoute('app_facility_settings', ['id' => $facility->getIdString()]);
+                    }
+
+                    return $this->redirectToRoute('app_facility_dashboard', ['facilityId' => $facility->getIdString()]);
                 } catch (\InvalidArgumentException|CarrierNotFoundException $exception) {
                     $error = $exception->getMessage();
                 }
@@ -212,11 +276,15 @@ final class FacilityController extends AbstractController
         }
 
         return $this->render('facility/create.html.twig', [
+            'actor' => $actor,
             'error' => $error,
             'formValues' => $formValues,
             'facilityTypes' => $facilityTypes,
             'breakModes' => BreakCalculationSetting::cases(),
             'carriers' => $carriers,
+            'isCarrierLocked' => $isCarrierLocked,
+            'lockedCarrier' => $lockedCarrier,
+            'canManageCarriers' => $this->isGranted(Permission::CarrierManage->value),
         ]);
     }
 

@@ -87,7 +87,8 @@ final readonly class PostLoginStartPageResolver implements PostLoginStartPageRes
             UserRole::SuperAdmin, UserRole::Admin => $actor->hasEffectivePermission(Permission::CarrierManage)
                 ? new PostLoginStartPageTarget(StartPagePreference::Carriers, 'app_carrier_index')
                 : new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index'),
-            UserRole::Carrier => new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index'),
+            UserRole::Carrier,
+            UserRole::RegionalLead => new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index'),
             UserRole::Leitung => $facility !== null
                 ? new PostLoginStartPageTarget(
                     StartPagePreference::FacilityDashboard,
@@ -169,7 +170,7 @@ final readonly class PostLoginStartPageResolver implements PostLoginStartPageRes
             StartPagePreference::Carriers => $role->isGlobal() && $actor->hasEffectivePermission(Permission::CarrierManage)
                 ? new PostLoginStartPageTarget(StartPagePreference::Carriers, 'app_carrier_index')
                 : null,
-            StartPagePreference::Facilities => ($role->isGlobal() || $role->isCarrierScoped())
+            StartPagePreference::Facilities => ($role->isGlobal() || $role->isCarrierScoped() || $role->isRegionalScoped())
                 ? new PostLoginStartPageTarget(StartPagePreference::Facilities, 'app_facility_index')
                 : null,
             StartPagePreference::FacilityDashboard => $facility !== null && $actor->hasEffectivePermission(Permission::FacilityView)

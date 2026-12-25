@@ -26,6 +26,13 @@ interface FacilityRepositoryInterface
      */
     public function findByCarrierId(CarrierId $carrierId): array;
 
+    /**
+     * @param list<FacilityId> $ids
+     *
+     * @return list<FacilityEntity>
+     */
+    public function findByIds(array $ids): array;
+
     public function findAreaById(AreaId $areaId): ?FacilityAreaEntity;
 
     public function save(FacilityEntity $facility): void;

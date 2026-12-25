@@ -22,7 +22,7 @@
                     {% endfor %}
                 </select>
             </div>
-            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+            {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             {% endif %}
         </div>

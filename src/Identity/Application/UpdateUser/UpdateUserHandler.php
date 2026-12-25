@@ -7,6 +7,7 @@ namespace App\Identity\Application\UpdateUser;
 use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeManagerInterface;
 use App\Contracts\Security\UserRole;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\CreateUser\CreateUserHandler;
@@ -19,6 +20,7 @@ use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
 use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final readonly class UpdateUserHandler
@@ -33,6 +35,7 @@ final readonly class UpdateUserHandler
         private ?ClockInterface $clock = null,
         private UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
+        private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
     ) {
     }
 
@@ -82,6 +85,44 @@ final readonly class UpdateUserHandler
             }
         }
 
+        /** @var list<FacilityId> $normalizedRegionalFacilityIds */
+        $normalizedRegionalFacilityIds = [];
+        if ($command->role->isRegionalScoped()) {
+            if ($command->carrierId === null) {
+                throw new \InvalidArgumentException('Role "ROLE_REGIONAL_LEAD" requires a carrierId.');
+            }
+
+            if ($this->carrierDirectory->findById($command->carrierId) === null) {
+                throw new \InvalidArgumentException(sprintf('Carrier "%s" does not exist.', $command->carrierId->toString()));
+            }
+
+            /** @var array<string, FacilityId> $deduped */
+            $deduped = [];
+            foreach ($command->regionalFacilityIds as $regionalFacilityId) {
+                $deduped[$regionalFacilityId->toString()] = $regionalFacilityId;
+            }
+            $normalizedRegionalFacilityIds = array_values($deduped);
+
+            if ($normalizedRegionalFacilityIds === []) {
+                throw new \InvalidArgumentException('Fuer die Rolle Regionalleitung muss mindestens eine Einrichtung des zugehoerigen Traegers ausgewaehlt werden.');
+            }
+
+            foreach ($normalizedRegionalFacilityIds as $regionalFacilityId) {
+                $regionalFacility = $this->facilityDirectory->findSummaryById($regionalFacilityId);
+                if ($regionalFacility === null) {
+                    throw new \InvalidArgumentException(sprintf('Facility "%s" does not exist.', $regionalFacilityId->toString()));
+                }
+
+                if ($regionalFacility->carrierId === null || !$regionalFacility->carrierId->equals($command->carrierId)) {
+                    if (!$command->actor->isSystemAdmin()) {
+                        throw new PrivilegeEscalationException('Keine Berechtigung zur Zuordnung dieser Einrichtung (anderer Traeger oder eigenstaendig).');
+                    }
+
+                    throw new \InvalidArgumentException(sprintf('Einrichtung "%s" gehoert nicht zum ausgewaehlten Traeger.', $regionalFacility->name));
+                }
+            }
+        }
+
         $permissionGroup = null;
         if ($command->permissionGroupId !== null && trim($command->permissionGroupId) !== '') {
             $permissionGroup = $this->permissionGroupRepository->findById(trim($command->permissionGroupId));
@@ -101,7 +142,7 @@ final readonly class UpdateUserHandler
             targetUser: $user,
             currentTargetFacility: $currentFacility,
             newRole: $command->role,
-            newCarrierId: $command->role->isCarrierScoped() ? $command->carrierId : null,
+            newCarrierId: ($command->role->isCarrierScoped() || $command->role->isRegionalScoped()) ? $command->carrierId : null,
             newTargetFacility: $newFacility,
             delegatedPermissions: $command->delegatedPermissions,
             permissionGroup: $permissionGroup,
@@ -187,7 +228,7 @@ final readonly class UpdateUserHandler
             facilityId: $command->role->isFacilityScoped() ? $command->facilityId : null,
             linkedStaffId: $command->role->isFacilityScoped() ? $command->linkedStaffId : null,
             allowedAreaIds: $command->role === UserRole::Planer ? $command->allowedAreaIds : [],
-            carrierId: $command->role->isCarrierScoped() ? $command->carrierId : null,
+            carrierId: ($command->role->isCarrierScoped() || $command->role->isRegionalScoped()) ? $command->carrierId : null,
         );
         $user->assignPermissionGroup($permissionGroup);
         $user->setDelegatedPermissions($command->delegatedPermissions);
@@ -206,6 +247,16 @@ final readonly class UpdateUserHandler
 
         $this->userRepository->save($user);
 
+        if ($command->role->isRegionalScoped()) {
+            if ($this->regionalLeadScopeManager === null) {
+                throw new \LogicException('RegionalLeadScopeManagerInterface is required to persist ROLE_REGIONAL_LEAD assignments.');
+            }
+
+            $this->regionalLeadScopeManager->replaceAssignedFacilities($user->getId(), $normalizedRegionalFacilityIds);
+        } else {
+            $this->regionalLeadScopeManager?->clearAssignedFacilities($user->getId());
+        }
+
         $newDelegated = $user->getDelegatedPermissionValues();
         sort($newDelegated);
 
@@ -220,6 +271,10 @@ final readonly class UpdateUserHandler
                 'role' => $user->highestRole()->value,
                 'facilityId' => $user->getFacilityIdString(),
                 'carrierId' => $user->getCarrierIdString(),
+                'regionalFacilityIds' => array_map(
+                    static fn (FacilityId $id): string => $id->toString(),
+                    $normalizedRegionalFacilityIds,
+                ),
                 'permissionGroupId' => $user->getPermissionGroupIdString(),
                 'passwordChanged' => $command->newPlainPassword !== null && $command->newPlainPassword !== '',
                 'accessEndDate' => $user->getAccessEndDateIso(),

@@ -59,6 +59,26 @@ final class FacilityCreationVoterTest extends TestCase
             new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000015'), 'carrier@example.test', 'Carrier', 'hash', UserRole::Carrier, carrierId: $carrierA),
             VoterInterface::ACCESS_DENIED,
         ];
+        yield 'carrier with delegated facility.create granted' => [
+            new UserEntity(
+                UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000016'),
+                'carrier-create@example.test',
+                'Carrier Create',
+                'hash',
+                UserRole::Carrier,
+                carrierId: $carrierA,
+                delegatedPermissions: [Permission::FacilityCreate],
+            ),
+            VoterInterface::ACCESS_GRANTED,
+        ];
+        yield 'regional lead granted' => [
+            new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000017'), 'regional@example.test', 'Regional Lead', 'hash', UserRole::RegionalLead, carrierId: $carrierA),
+            VoterInterface::ACCESS_GRANTED,
+        ];
+        yield 'inactive regional lead denied' => [
+            new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000018'), 'regional-off@example.test', 'Regional Lead Off', 'hash', UserRole::RegionalLead, isActive: false, carrierId: $carrierA),
+            VoterInterface::ACCESS_DENIED,
+        ];
         yield 'leitung denied' => [
             new UserEntity(UserId::fromString('0194a3b2-c4d5-7e8f-9a0b-000000000012'), 'leitung@example.test', 'Leitung', 'hash', UserRole::Leitung, $facilityA),
             VoterInterface::ACCESS_DENIED,

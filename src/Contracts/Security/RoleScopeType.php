@@ -8,6 +8,7 @@ enum RoleScopeType: string
 {
     case Global = 'global';
     case Carrier = 'carrier';
+    case Regional = 'regional';
     case Facility = 'facility';
     case Self = 'self';
 
@@ -16,6 +17,7 @@ enum RoleScopeType: string
         return match ($this) {
             self::Global => 'Global',
             self::Carrier => 'Traeger',
+            self::Regional => 'Regionalleitung',
             self::Facility => 'Einrichtung',
             self::Self => 'Eigene Daten',
         };

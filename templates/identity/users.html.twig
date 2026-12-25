@@ -7,9 +7,9 @@
     <section class="page-header">
         <div>
             <h1>Benutzerkonten{% if selectedFacilitySummary %}: {{ selectedFacilitySummary.name }}{% endif %}</h1>
-            <p class="text-muted">6-stufige Rollenverwaltung mit Mandanten-, {{ terms.orgSingular }}- und Berechtigungssteuerung.</p>
+            <p class="text-muted">7-stufige Rollenverwaltung mit Mandanten-, {{ terms.orgSingular }}-, {{ terms.regionSingular }}- und Berechtigungssteuerung.</p>
         </div>
-        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
             <div class="card-actions">
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
             </div>
@@ -37,7 +37,7 @@
                                 {{ include('_partials/_info_tip.html.twig', {
                                     id: 'account-create-role',
                                     label: 'Rolle',
-                                    text: 'Beispiel Kita-Team: "Einrichtungsleitung" verwaltet eine Kita vollstaendig, "Dienstplaner" plant Schichten (optional fuer einzelne Gruppen), "Mitarbeiter" sieht eigene Zeiten/Antraege. "Traeger" verwaltet mehrere Einrichtungen; Superadmin/Admin wirken global (MFA-Pflicht).',
+                                    text: 'Beispiel Kita-Team: "Einrichtungsleitung" verwaltet eine Kita vollstaendig, "Dienstplaner" plant Schichten (optional fuer einzelne Gruppen), "Mitarbeiter" sieht eigene Zeiten/Antraege. "Regionalleitung" verwaltet eine Auswahl von Einrichtungen eines Traegers; "Traeger" sieht alle eigenen Einrichtungen; Superadmin/Admin wirken global (MFA-Pflicht).',
                                 }, with_context: false) }}
                             </label>
                         </div>
@@ -59,16 +59,16 @@
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
                                 <label for="user-carrier" class="label-with-tip">
-                                    <span>Traeger</span>
+                                    <span>{{ terms.orgSingular }}</span>
                                     {{ include('_partials/_info_tip.html.twig', {
                                         id: 'account-create-carrier',
                                         label: 'Traeger',
-                                        text: 'Ordnet ein Traeger-Konto genau einem Traeger zu. Das Konto sieht alle Einrichtungen dieses Traegers; Schreibrechte werden ueber optionale Delegationen oder eine Berechtigungsgruppe freigegeben.',
+                                        text: 'Ordnet ein Traeger- oder Regionalleitungs-Konto genau einem Traeger zu. Bei Regionalleitungen werden anschliessend nur Einrichtungen dieses Traegers zur Auswahl angeboten.',
                                     }, with_context: false) }}
                                 </label>
                             </div>
                             <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Legt fest, fuer welchen Traeger und dessen zugeordnete Einrichtungen dieses Traeger-Konto gilt.
+                                <strong>Auswirkung:</strong> Legt fest, fuer welchen {{ terms.orgSingular }} dieses Konto gilt (und filtert bei Regionalleitungen die waehlbaren {{ terms.unitPlural }}).
                             </p>
                         </div>
                         <div class="setting-row-control">
@@ -84,6 +84,28 @@
                                     </option>
                                 {% endfor %}
                             </select>
+                        </div>
+                    </div>
+                {% elseif actorCarrierSummary is not null %}
+                    <div
+                        class="setting-row"
+                        data-role-section="regional-carrier-locked"
+                        data-carrier-short-code="{{ actorCarrierSummary.shortCode ?? '' }}"
+                        data-carrier-domain-suffix="{{ actorCarrierSummary.loginDomainSuffix ?? 'de' }}"
+                    >
+                        <div class="setting-row-meta">
+                            <div class="setting-row-title">
+                                <span>{{ terms.orgSingular }}</span>
+                            </div>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Neue Regionalleitungen werden verbindlich Ihrem eigenen {{ terms.orgSingular }} "{{ actorCarrierSummary.name }}" zugeordnet.
+                            </p>
+                        </div>
+                        <div class="setting-row-control">
+                            <div class="inline-actions">
+                                <strong>{{ actorCarrierSummary.name }}</strong>
+                                <span class="badge badge-muted">Fest zugeordnet</span>
+                            </div>
                         </div>
                     </div>
                 {% endif %}
@@ -299,6 +321,35 @@
                 {% endif %}
             </div>
 
+            {% if actor.systemAdmin or actor.highestRole.value == 'ROLE_CARRIER' %}
+                <fieldset class="automation-fieldset" data-role-section="regional-facilities">
+                    <legend class="label-with-tip">
+                        <span>Zugeordnete {{ terms.unitPlural }} fuer Regionalleitung (mindestens 1)</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'account-create-regional-facilities',
+                            label: 'Zugeordnete Einrichtungen fuer Regionalleitung',
+                            text: 'Beispiel: Eine Regionalleitung erhaelt vollen operativen und Verwaltungszugriff ausschliesslich auf die hier angehakten Einrichtungen desselben Traegers. Alle uebrigen Einrichtungen bleiben strikt gesperrt (403).',
+                        }, with_context: false) }}
+                    </legend>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Begrenzt den Zugriff dieser Regionalleitung strikt auf die ausgewaehlten {{ terms.unitPlural }} innerhalb des zugehoerigen {{ terms.orgSingular }}.
+                    </p>
+                    <div class="checkbox-grid" data-account-regional-facilities-list>
+                        {% for facility in facilities %}
+                            {% if facility.carrierId is not null %}
+                                <label class="checkbox-field" data-regional-facility-carrier-id="{{ facility.carrierId.toString }}">
+                                    <input type="checkbox" name="regional_facility_ids[]" value="{{ facility.id.toString }}">
+                                    {{ facility.name }}
+                                </label>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                    <p class="form-hint" data-account-regional-facilities-empty hidden>
+                        Keine passenden {{ terms.unitPlural }} fuer den ausgewaehlten {{ terms.orgSingular }} gefunden.
+                    </p>
+                </fieldset>
+            {% endif %}
+
             {% set hasAnyAreas = false %}
             {% for facAreas in areasByFacilityId %}
                 {% if facAreas is not empty %}
@@ -328,6 +379,42 @@
                             {% endfor %}
                         {% endfor %}
                     </div>
+                </fieldset>
+            {% endif %}
+
+            {% if regionalLeadDelegatablePermissions is not empty %}
+                <fieldset class="automation-fieldset" data-role-section="regional-lead-delegations">
+                    <legend class="label-with-tip">
+                        <span>Optionale delegierbare Rechte fuer Regionalleitung</span>
+                        {{ include('_partials/_info_tip.html.twig', {
+                            id: 'account-create-regional-lead-delegations',
+                            label: 'Optionale delegierbare Rechte fuer Regionalleitung',
+                            text: 'Standardmaessig verwaltet eine Regionalleitung alle operativen Bereiche ihrer zugewiesenen Einrichtungen, aber keinen E-Mail-Ausgang. Hier kann das Einrichtungs-E-Mail-Recht gezielt delegiert werden.',
+                        }, with_context: false) }}
+                    </legend>
+                    <p class="setting-effect">
+                        <strong>Auswirkung:</strong> Gewaehrt dieser Regionalleitung gezielt zusaetzliche Einrichtungsrechte (z. B. E-Mail-Ausgang) fuer ihre zugewiesenen {{ terms.unitPlural }}.
+                    </p>
+                    <details class="settings-advanced">
+                        <summary>Optionale Zusatzrechte fuer Regionalleitung anzeigen ({{ regionalLeadDelegatablePermissions|length }})</summary>
+                        <div class="settings-advanced-body">
+                            <div class="checkbox-grid">
+                                {% for perm in regionalLeadDelegatablePermissions %}
+                                    <div class="label-with-tip">
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="delegated_permissions[]" value="{{ perm.value }}">
+                                            {{ perm.label }}
+                                        </label>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'create-regional-lead-perm-' ~ perm.value|replace({'.': '-'}),
+                                            label: perm.label,
+                                            text: perm.description,
+                                        }, with_context: false) }}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </details>
                 </fieldset>
             {% endif %}
 
@@ -481,7 +568,15 @@
                                 </td>
                                 <td><span class="badge">{{ user.highestRole.label }}</span></td>
                                 <td>
-                                    {% if user.facilityIdString %}
+                                    {% if user.highestRole.value == 'ROLE_REGIONAL_LEAD' %}
+                                        {% set assignedNames = regionalFacilityNamesByUserId[user.idString] ?? [] %}
+                                        <div>{{ terms.orgSingular }}: {{ user.carrierIdString ? (carrierNamesById[user.carrierIdString] ?? user.carrierIdString) : '-' }}</div>
+                                        {% if assignedNames is not empty %}
+                                            <div class="text-muted">{{ assignedNames|length }} {{ assignedNames|length == 1 ? terms.unitSingular : terms.unitPlural }}: {{ assignedNames|join(', ') }}</div>
+                                        {% else %}
+                                            <div class="text-muted">Keine Einrichtungen zugeordnet</div>
+                                        {% endif %}
+                                    {% elseif user.facilityIdString %}
                                         {{ facilityNamesById[user.facilityIdString] ?? user.facilityIdString }}
                                     {% elseif user.carrierIdString %}
                                         Traeger: {{ carrierNamesById[user.carrierIdString] ?? user.carrierIdString }}

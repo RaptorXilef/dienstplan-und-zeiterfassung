@@ -12,6 +12,7 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
@@ -45,6 +46,7 @@ final readonly class AppShellNavigationBuilder
         private RequestStack $requestStack,
         private ClockInterface $clock,
         private ?TerminologyContextProviderInterface $terminologyProvider = null,
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ) {
     }
 
@@ -83,7 +85,7 @@ final readonly class AppShellNavigationBuilder
             $groups[] = $systemGroup;
         }
 
-        $globalAdminGroup = $this->buildGlobalAdminGroup($route, $queryFacility, $isCarrierContextSubroute);
+        $globalAdminGroup = $this->buildGlobalAdminGroup($role, $route, $queryFacility, $isCarrierContextSubroute);
         if ($globalAdminGroup !== null) {
             $groups[] = $globalAdminGroup;
             foreach ($globalAdminGroup->items as $item) {
@@ -99,6 +101,17 @@ final readonly class AppShellNavigationBuilder
             $groups[] = $carrierGroup;
             foreach ($carrierGroup->items as $item) {
                 if ($item->key === 'carrier_users') {
+                    $hasTopLevelAccountsItem = true;
+                    break;
+                }
+            }
+        }
+
+        $regionalGroup = $this->buildRegionalLeadGroup($actor, $role, $route, $queryFacility, $terms);
+        if ($regionalGroup !== null) {
+            $groups[] = $regionalGroup;
+            foreach ($regionalGroup->items as $item) {
+                if ($item->key === 'regional_users') {
                     $hasTopLevelAccountsItem = true;
                     break;
                 }
@@ -122,7 +135,7 @@ final readonly class AppShellNavigationBuilder
             }
         }
 
-        $canSwitchFacilities = in_array($role, [UserRole::SuperAdmin, UserRole::Admin, UserRole::Carrier], true);
+        $canSwitchFacilities = in_array($role, [UserRole::SuperAdmin, UserRole::Admin, UserRole::Carrier, UserRole::RegionalLead], true);
         $switcherItems = $canSwitchFacilities
             ? $this->buildSwitcherItems($actor, $role, $activeFacility, $route)
             : [];
@@ -255,10 +268,15 @@ final readonly class AppShellNavigationBuilder
     }
 
     private function buildGlobalAdminGroup(
+        UserRole $role,
         string $route,
         ?string $queryFacility,
         bool $isCarrierContextSubroute,
     ): ?NavGroup {
+        if (!$role->isGlobal()) {
+            return null;
+        }
+
         $canManageCarriers = $this->authorizationChecker->isGranted(Permission::CarrierManage->value);
         $canCreateFacility = $this->authorizationChecker->isGranted(Permission::FacilityCreate->value);
 
@@ -409,6 +427,50 @@ final readonly class AppShellNavigationBuilder
             icon: 'building',
             items: $items,
             defaultExpanded: $isCarrierRole,
+        );
+    }
+
+    private function buildRegionalLeadGroup(
+        AuthenticatedActorInterface $actor,
+        UserRole $role,
+        string $route,
+        ?string $queryFacility,
+        OrganizationTerminology $terms,
+    ): ?NavGroup {
+        if ($role !== UserRole::RegionalLead) {
+            return null;
+        }
+
+        $items = [
+            new NavItem(
+                key: 'regional_facilities',
+                label: 'Meine '.$terms->unitPlural,
+                href: $this->urlGenerator->generate('app_facility_index'),
+                icon: 'home',
+                isActive: in_array($route, ['app_facility_index', 'app_facility_create'], true),
+            ),
+        ];
+
+        if (
+            $actor->hasEffectivePermission(Permission::AccountManageLeitung)
+            || $actor->hasEffectivePermission(Permission::AccountManageFacilityUsers)
+        ) {
+            $items[] = new NavItem(
+                key: 'regional_users',
+                label: $terms->regionSingular.'-Benutzerkonten',
+                href: $this->urlGenerator->generate('app_identity_users_index'),
+                icon: 'users',
+                isActive: str_starts_with($route, 'app_identity_users_') && $queryFacility === null,
+            );
+        }
+
+        return $this->finalizeGroup(
+            key: 'regional',
+            label: $terms->isDefault() ? 'Regionalleitung' : $terms->regionSingular.'-Verwaltung',
+            section: 'carrier',
+            icon: 'building',
+            items: $items,
+            defaultExpanded: true,
         );
     }
 
@@ -676,7 +738,7 @@ final readonly class AppShellNavigationBuilder
 
             if (
                 $canViewSensitive
-                && in_array($role, [UserRole::Leitung, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin], true)
+                && in_array($role, [UserRole::Leitung, UserRole::RegionalLead, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin], true)
             ) {
                 $reportingChildren[] = new NavItem(
                     key: 'reporting_timesheet_bulk',
@@ -1238,6 +1300,7 @@ final readonly class AppShellNavigationBuilder
             UserRole::Carrier => $actor->carrierId() !== null
                 ? $this->facilityDirectory->findSummariesByCarrierId($actor->carrierId())
                 : [],
+            UserRole::RegionalLead => $this->findRegionalLeadSummaries($actor),
             default => [],
         };
 
@@ -1253,6 +1316,33 @@ final readonly class AppShellNavigationBuilder
         }
 
         return $items;
+    }
+
+    /**
+     * @return list<FacilitySummary>
+     */
+    private function findRegionalLeadSummaries(AuthenticatedActorInterface $actor): array
+    {
+        $carrierId = $actor->carrierId();
+        if ($carrierId === null || $this->regionalLeadScopeLookup === null) {
+            return [];
+        }
+
+        $assignedIds = $this->regionalLeadScopeLookup->findAssignedFacilityIds($actor->getActorUserId());
+        if ($assignedIds === []) {
+            return [];
+        }
+
+        /** @var array<string, true> $assignedMap */
+        $assignedMap = [];
+        foreach ($assignedIds as $assignedId) {
+            $assignedMap[$assignedId->toString()] = true;
+        }
+
+        return array_values(array_filter(
+            $this->facilityDirectory->findSummariesByCarrierId($carrierId),
+            static fn (FacilitySummary $summary): bool => isset($assignedMap[$summary->id->toString()]),
+        ));
     }
 
     private function resolveFacilitySwitcherHref(FacilitySummary $summary, string $route): string
@@ -1319,7 +1409,7 @@ final readonly class AppShellNavigationBuilder
         ?Request $request,
         string $route,
     ): ?CarrierId {
-        if ($actor->highestRole() === UserRole::Carrier) {
+        if ($actor->highestRole() === UserRole::Carrier || $actor->highestRole() === UserRole::RegionalLead) {
             return $actor->carrierId();
         }
 

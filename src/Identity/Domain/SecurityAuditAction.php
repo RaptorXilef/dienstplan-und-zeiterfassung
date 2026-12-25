@@ -83,6 +83,7 @@ enum SecurityAuditAction: string
     case TerminologyTermUpdated = 'terminology.term_updated';
     case TerminologyTermDeleted = 'terminology.term_deleted';
     case CarrierTerminologyUpdated = 'carrier.terminology_updated';
+    case FacilityCreated = 'facility.created';
 
     public function label(): string
     {
@@ -164,6 +165,7 @@ enum SecurityAuditAction: string
             self::TerminologyTermUpdated => 'Terminologie-Begriff im Katalog aktualisiert',
             self::TerminologyTermDeleted => 'Terminologie-Begriff aus Katalog geloescht',
             self::CarrierTerminologyUpdated => 'Mandanten-Bezeichnungen (3-Ebenen-Terminologie) aktualisiert',
+            self::FacilityCreated => 'Neue Einrichtung angelegt',
         };
     }
 }

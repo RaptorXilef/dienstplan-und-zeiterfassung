@@ -6,6 +6,7 @@ namespace App\Reporting\Application\Security;
 
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\SharedKernel\Domain\AreaId;
@@ -16,6 +17,11 @@ use App\SharedKernel\Domain\StaffId;
 final readonly class ReportingAccessPolicy
 {
     public const string MASKED_ABSENCE_LABEL = 'Abwesend';
+
+    public function __construct(
+        private ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
+    ) {
+    }
 
     public function canAccessFacility(
         AuthenticatedActorInterface $actor,
@@ -36,6 +42,20 @@ final readonly class ReportingAccessPolicy
             return $actorCarrierId !== null
                 && $facilityCarrierId !== null
                 && $actorCarrierId->equals($facilityCarrierId);
+        }
+
+        if ($actor->highestRole() === UserRole::RegionalLead) {
+            $actorCarrierId = $actor->carrierId();
+            if (
+                $actorCarrierId === null
+                || $facilityCarrierId === null
+                || !$actorCarrierId->equals($facilityCarrierId)
+                || $this->regionalLeadScopeLookup === null
+            ) {
+                return false;
+            }
+
+            return $this->regionalLeadScopeLookup->isFacilityAssigned($actor->getActorUserId(), $facilityId);
         }
 
         $actorFacilityId = $actor->getFacilityId();
@@ -113,7 +133,7 @@ final readonly class ReportingAccessPolicy
 
         return in_array(
             $actor->highestRole(),
-            [UserRole::Leitung, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
+            [UserRole::Leitung, UserRole::RegionalLead, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
             true,
         );
     }
@@ -129,7 +149,7 @@ final readonly class ReportingAccessPolicy
 
         return in_array(
             $actor->highestRole(),
-            [UserRole::Planer, UserRole::Leitung, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
+            [UserRole::Planer, UserRole::Leitung, UserRole::RegionalLead, UserRole::Carrier, UserRole::Admin, UserRole::SuperAdmin],
             true,
         );
     }

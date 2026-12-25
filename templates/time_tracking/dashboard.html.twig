@@ -15,7 +15,7 @@
                 {% endif %}
             </p>
         </div>
-        {% if dashboard.canViewOverview or (canSubmitTimeCorrection and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if dashboard.canViewOverview or (canSubmitTimeCorrection and dashboard.timeTrackingEnabled) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
             <div class="card-actions">
                 {% if dashboard.canViewOverview %}
                     <a class="btn btn-primary touch-action" href="{{ path('app_time_tracking_overview', {facilityId: dashboard.facilityId}) }}">Team-Uebersicht</a>
@@ -23,7 +23,7 @@
                 {% if canSubmitTimeCorrection and dashboard.timeTrackingEnabled %}
                     <a class="btn btn-secondary touch-action" href="{{ path('app_schedule_changes', {facilityId: dashboard.facilityId, _fragment: 'time-correction-form'}) }}">Zeitkorrektur beantragen</a>
                 {% endif %}
-                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                     <a class="btn btn-secondary touch-action" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                 {% endif %}
             </div>

@@ -10,7 +10,7 @@
             <h1>Diensttausch, Zeit anpassen &amp; Arbeitszeitkorrektur</h1>
             <p class="text-muted">{{ hub.facility.name }} - Planungsjahr {{ hub.facility.planningYear }}</p>
         </div>
-        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
             <div class="card-actions">
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
             </div>

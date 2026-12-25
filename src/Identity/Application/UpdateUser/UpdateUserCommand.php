@@ -18,6 +18,7 @@ final readonly class UpdateUserCommand
     /**
      * @param list<AreaId>     $allowedAreaIds
      * @param list<Permission> $delegatedPermissions
+     * @param list<FacilityId> $regionalFacilityIds
      */
     public function __construct(
         public UserId $targetUserId,
@@ -38,6 +39,7 @@ final readonly class UpdateUserCommand
         public ?int $retentionYears = null,
         public ?string $deactivationReason = null,
         public ?bool $isFictionalEmail = null,
+        public array $regionalFacilityIds = [],
     ) {
     }
 }

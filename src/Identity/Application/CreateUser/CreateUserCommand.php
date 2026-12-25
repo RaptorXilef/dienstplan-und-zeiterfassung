@@ -18,6 +18,7 @@ final readonly class CreateUserCommand
      * @param list<AreaId>         $allowedAreaIds
      * @param list<Permission>     $delegatedPermissions
      * @param array<string, mixed> $auditMetadata
+     * @param list<FacilityId>     $regionalFacilityIds
      */
     public function __construct(
         public string $email,
@@ -35,6 +36,7 @@ final readonly class CreateUserCommand
         public bool $isFictionalEmail = false,
         public bool $mustChangePassword = false,
         public array $auditMetadata = [],
+        public array $regionalFacilityIds = [],
     ) {
     }
 }

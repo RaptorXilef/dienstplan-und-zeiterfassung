@@ -13,6 +13,7 @@ use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
 use App\Contracts\Security\Permission;
+use App\Contracts\Security\RegionalLeadScopeLookupInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
@@ -35,6 +36,7 @@ use App\Identity\Domain\PrivilegeEscalationException;
 use App\Identity\Domain\Security\MfaEnforcementPolicy;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Domain\UserManagementPolicy;
+use App\Identity\Infrastructure\Persistence\Entity\UserEntity;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
@@ -72,6 +74,7 @@ final class AccountManagementController extends AbstractController
         private readonly UserManagementPolicy $userManagementPolicy = new UserManagementPolicy(),
         private readonly MfaEnforcementPolicy $mfaEnforcementPolicy = new MfaEnforcementPolicy(),
         private readonly AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
+        private readonly ?RegionalLeadScopeLookupInterface $regionalLeadScopeLookup = null,
     ) {
     }
 
@@ -118,6 +121,64 @@ final class AccountManagementController extends AbstractController
             if ($selectedFacilityId !== null) {
                 $selectedSummary = $this->facilityDirectory->findSummaryById($selectedFacilityId);
                 if ($selectedSummary === null || $selectedSummary->carrierId === null || !$selectedSummary->carrierId->equals($actorCarrierId)) {
+                    throw new AccessDeniedHttpException('Kein Zugriff auf Benutzerkonten dieser Einrichtung.');
+                }
+
+                $this->denyAccessUnlessGranted(
+                    Permission::AccountManageFacilityUsers->value,
+                    FacilityAccessSubject::fromSummary($selectedSummary),
+                );
+                $users = $this->userRepository->findByFacilityId($selectedFacilityId);
+                $areas = $this->facilityDirectory->findAreasByFacilityId($selectedFacilityId);
+            } else {
+                $facilityUsers = $this->userRepository->findByFacilityIds($facilityIds);
+                $regionalLeadUsers = array_values(array_filter(
+                    $this->userRepository->findByCarrierId($actorCarrierId),
+                    static fn (UserEntity $user): bool => $user->highestRole() === UserRole::RegionalLead,
+                ));
+                $merged = [];
+                foreach ([...$regionalLeadUsers, ...$facilityUsers] as $user) {
+                    $merged[$user->getIdString()] = $user;
+                }
+                $users = array_values($merged);
+                usort(
+                    $users,
+                    static fn (UserEntity $a, UserEntity $b): int => strcasecmp($a->getDisplayName(), $b->getDisplayName()),
+                );
+                $areas = [];
+            }
+        } elseif ($actor->highestRole() === UserRole::RegionalLead) {
+            $actorCarrierId = $actor->carrierId();
+            if ($actorCarrierId === null || $this->regionalLeadScopeLookup === null) {
+                throw new AccessDeniedHttpException('Kein Zugriff auf die Benutzerverwaltung.');
+            }
+
+            $assignedIds = $this->regionalLeadScopeLookup->findAssignedFacilityIds($actor->getActorUserId());
+            if ($assignedIds === []) {
+                throw new AccessDeniedHttpException('Kein Zugriff auf die Benutzerverwaltung (keine zugewiesenen Einrichtungen).');
+            }
+
+            /** @var array<string, true> $assignedMap */
+            $assignedMap = [];
+            foreach ($assignedIds as $assignedId) {
+                $assignedMap[$assignedId->toString()] = true;
+            }
+
+            $facilities = array_values(array_filter(
+                $this->facilityDirectory->findSummariesByCarrierId($actorCarrierId),
+                static fn (FacilitySummary $summary): bool => isset($assignedMap[$summary->id->toString()]),
+            ));
+            $facilityIds = array_map(static fn (FacilitySummary $summary): FacilityId => $summary->id, $facilities);
+
+            if ($selectedFacilityId !== null) {
+                $selectedSummary = null;
+                foreach ($facilities as $facility) {
+                    if ($facility->id->equals($selectedFacilityId)) {
+                        $selectedSummary = $facility;
+                        break;
+                    }
+                }
+                if ($selectedSummary === null) {
                     throw new AccessDeniedHttpException('Kein Zugriff auf Benutzerkonten dieser Einrichtung.');
                 }
 
@@ -197,6 +258,42 @@ final class AccountManagementController extends AbstractController
             $effectivelyActiveByUserId[$user->getIdString()] = $user->isEffectivelyActive($now);
         }
 
+        $regionalLeadUserIds = [];
+        foreach ($users as $user) {
+            if ($user->highestRole() === UserRole::RegionalLead) {
+                $regionalLeadUserIds[] = $user->getId();
+            }
+        }
+
+        /** @var array<string, list<string>> $regionalFacilityIdsByUserId */
+        $regionalFacilityIdsByUserId = [];
+        /** @var array<string, list<string>> $regionalFacilityNamesByUserId */
+        $regionalFacilityNamesByUserId = [];
+        if ($regionalLeadUserIds !== [] && $this->regionalLeadScopeLookup !== null) {
+            $grouped = $this->regionalLeadScopeLookup->findAssignedFacilityIdsByUserIds($regionalLeadUserIds);
+            foreach ($grouped as $userIdString => $assignedFacilityIds) {
+                $idList = [];
+                $nameList = [];
+                foreach ($assignedFacilityIds as $assignedFacilityId) {
+                    $fidStr = $assignedFacilityId->toString();
+                    $idList[] = $fidStr;
+                    $name = $fidStr;
+                    if (isset($facilityNamesById[$fidStr])) {
+                        $name = $facilityNamesById[$fidStr];
+                    } else {
+                        $summary = $this->facilityDirectory->findSummaryById($assignedFacilityId);
+                        if ($summary !== null) {
+                            $name = $summary->name;
+                        }
+                    }
+                    $nameList[] = $name;
+                }
+                sort($nameList, SORT_NATURAL | SORT_FLAG_CASE);
+                $regionalFacilityIdsByUserId[$userIdString] = $idList;
+                $regionalFacilityNamesByUserId[$userIdString] = $nameList;
+            }
+        }
+
         $permissionGroups = $actor->isSystemAdmin()
             ? $this->permissionGroupRepository->findAllOrdered()
             : [];
@@ -206,9 +303,13 @@ final class AccountManagementController extends AbstractController
         $selectedFacilitySummary = $selectedFacilityId !== null
             ? ($facilitiesById[$selectedFacilityId->toString()] ?? $this->facilityDirectory->findSummaryById($selectedFacilityId))
             : null;
+        $actorCarrierSummary = $actor->carrierId() !== null
+            ? ($carriersById[$actor->carrierId()->toString()] ?? null)
+            : null;
 
         return $this->render('identity/users.html.twig', [
             'actor' => $actor,
+            'actorCarrierSummary' => $actorCarrierSummary,
             'users' => $users,
             'manageableUserIds' => $manageableUserIds,
             'resettableMfaUserIds' => $resettableMfaUserIds,
@@ -218,6 +319,8 @@ final class AccountManagementController extends AbstractController
             'todayIso' => $now->format('Y-m-d'),
             'facilities' => $facilities,
             'facilityNamesById' => $facilityNamesById,
+            'regionalFacilityIdsByUserId' => $regionalFacilityIdsByUserId,
+            'regionalFacilityNamesByUserId' => $regionalFacilityNamesByUserId,
             'carriers' => $carriers,
             'carriersById' => $carriersById,
             'carrierNamesById' => $carrierNamesById,
@@ -231,6 +334,7 @@ final class AccountManagementController extends AbstractController
             'leitungDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Leitung),
             'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
             'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
+            'regionalLeadDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::RegionalLead),
         ]);
     }
 
@@ -255,6 +359,8 @@ final class AccountManagementController extends AbstractController
         $targetFacilityId = $rawFacilityId !== '' ? $this->parseFacilityId($rawFacilityId) : null;
         $rawCarrierId = trim($request->request->getString('carrier_id'));
         $targetCarrierId = $rawCarrierId !== '' ? $this->parseCarrierId($rawCarrierId) : null;
+        /** @var list<FacilityId> $regionalFacilityIds */
+        $regionalFacilityIds = [];
 
         if ($role->isGlobal()) {
             $targetFacilityId = null;
@@ -267,6 +373,21 @@ final class AccountManagementController extends AbstractController
 
                 return $this->redirectToRoute('app_identity_users_index');
             }
+        } elseif ($role->isRegionalScoped()) {
+            $targetFacilityId = null;
+            if ($actor->highestRole() === UserRole::Carrier) {
+                // Hard-lock carrier_id to actor's own carrier regardless of submitted form value
+                $targetCarrierId = $actor->carrierId();
+            }
+
+            if ($targetCarrierId === null) {
+                $this->assertValidCsrfToken('identity_user_create', $request->request->getString('_token'));
+                $this->addFlash('error', 'Fuer die Rolle Regionalleitung muss ein Traeger ausgewaehlt werden.');
+
+                return $this->redirectToRoute('app_identity_users_index');
+            }
+
+            $regionalFacilityIds = $this->parseRegionalFacilityIds($request->request->all('regional_facility_ids'));
         } else {
             $targetCarrierId = null;
             if ($targetFacilityId === null && $actor->getFacilityId() !== null) {
@@ -317,6 +438,7 @@ final class AccountManagementController extends AbstractController
                 delegatedPermissions: $delegatedPermissions,
                 actor: $actor,
                 isFictionalEmail: $isFictionalEmail,
+                regionalFacilityIds: $regionalFacilityIds,
             ));
 
             $this->addFlash('success', 'Benutzerkonto wurde angelegt.');
@@ -366,6 +488,15 @@ final class AccountManagementController extends AbstractController
                 $facilityId = $targetUser->getFacilityId() ?? $actor->getFacilityId();
             }
 
+            /** @var list<FacilityId> $regionalFacilityIds */
+            $regionalFacilityIds = [];
+            if ($newRole->isRegionalScoped()) {
+                if ($actor->highestRole() === UserRole::Carrier) {
+                    $carrierId = $actor->carrierId();
+                }
+                $regionalFacilityIds = $this->parseRegionalFacilityIds($request->request->all('regional_facility_ids'));
+            }
+
             $linkedStaffId = $this->parseOptionalStaffId($request->request->getString('linked_staff_id'));
             $allowedAreaIds = $this->parseAreaIds($request->request->all('allowed_area_ids'));
             $delegatedPermissions = $this->parsePermissions($request->request->all('delegated_permissions'));
@@ -405,7 +536,7 @@ final class AccountManagementController extends AbstractController
                     displayName: $request->request->getString('display_name'),
                     role: $newRole,
                     facilityId: $newRole->isFacilityScoped() ? $facilityId : null,
-                    carrierId: $newRole->isCarrierScoped() ? $carrierId : null,
+                    carrierId: ($newRole->isCarrierScoped() || $newRole->isRegionalScoped()) ? $carrierId : null,
                     linkedStaffId: $newRole->isFacilityScoped() ? $linkedStaffId : null,
                     allowedAreaIds: $newRole === UserRole::Planer ? $allowedAreaIds : [],
                     permissionGroupId: $actor->isSystemAdmin() ? $permissionGroupId : $targetUser->getPermissionGroupIdString(),
@@ -418,6 +549,7 @@ final class AccountManagementController extends AbstractController
                     retentionYears: $retentionYears,
                     deactivationReason: $deactivationReason,
                     isFictionalEmail: $isFictionalEmail,
+                    regionalFacilityIds: $newRole->isRegionalScoped() ? $regionalFacilityIds : [],
                 ));
 
                 $this->addFlash('success', 'Benutzerkonto wurde aktualisiert.');
@@ -456,9 +588,21 @@ final class AccountManagementController extends AbstractController
             now: $now,
         );
 
+        $targetRegionalFacilityIds = $targetUser->highestRole() === UserRole::RegionalLead && $this->regionalLeadScopeLookup !== null
+            ? array_map(
+                static fn (FacilityId $fid): string => $fid->toString(),
+                $this->regionalLeadScopeLookup->findAssignedFacilityIds($targetUser->getId()),
+            )
+            : [];
+        $actorCarrierSummary = $actor->carrierId() !== null
+            ? ($carriersById[$actor->carrierId()->toString()] ?? null)
+            : null;
+
         return $this->render('identity/user_edit.html.twig', [
             'actor' => $actor,
+            'actorCarrierSummary' => $actorCarrierSummary,
             'targetUser' => $targetUser,
+            'targetRegionalFacilityIds' => $targetRegionalFacilityIds,
             'canChangeEmail' => $this->userManagementPolicy->canChangeUserEmail($actor, $targetUser, $targetFacility),
             'lifecycleStatus' => $lifecycleStatus,
             'targetUserEffectivelyActive' => $targetUser->isEffectivelyActive($now),
@@ -475,6 +619,7 @@ final class AccountManagementController extends AbstractController
             'leitungDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Leitung),
             'planerDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Planer),
             'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
+            'regionalLeadDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::RegionalLead),
         ]);
     }
 
@@ -708,6 +853,24 @@ final class AccountManagementController extends AbstractController
             return $this->facilityDirectory->findSummariesByCarrierId($actor->carrierId());
         }
 
+        if ($actor->highestRole() === UserRole::RegionalLead && $actor->carrierId() !== null && $this->regionalLeadScopeLookup !== null) {
+            $assignedIds = $this->regionalLeadScopeLookup->findAssignedFacilityIds($actor->getActorUserId());
+            if ($assignedIds === []) {
+                return [];
+            }
+
+            /** @var array<string, true> $assignedMap */
+            $assignedMap = [];
+            foreach ($assignedIds as $assignedId) {
+                $assignedMap[$assignedId->toString()] = true;
+            }
+
+            return array_values(array_filter(
+                $this->facilityDirectory->findSummariesByCarrierId($actor->carrierId()),
+                static fn (FacilitySummary $summary): bool => isset($assignedMap[$summary->id->toString()]),
+            ));
+        }
+
         $facilityId = $actor->getFacilityId();
         if ($facilityId === null) {
             return [];
@@ -795,6 +958,27 @@ final class AccountManagementController extends AbstractController
         }
 
         return $areaIds;
+    }
+
+    /**
+     * @param array<array-key, mixed> $rawFacilityIds
+     *
+     * @return list<FacilityId>
+     */
+    private function parseRegionalFacilityIds(array $rawFacilityIds): array
+    {
+        $facilityIds = [];
+        foreach ($rawFacilityIds as $rawFacilityId) {
+            if (is_string($rawFacilityId) && trim($rawFacilityId) !== '') {
+                try {
+                    $facilityIds[] = FacilityId::fromString(trim($rawFacilityId));
+                } catch (\InvalidArgumentException) {
+                    throw new BadRequestHttpException('Ungueltige Einrichtungs-ID in Regionalzuordnung.');
+                }
+            }
+        }
+
+        return $facilityIds;
     }
 
     /**

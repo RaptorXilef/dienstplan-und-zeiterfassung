@@ -8,10 +8,18 @@
         <section class="page-header">
             <div>
                 <h1>Neue Einrichtung anlegen</h1>
-                <p class="text-muted">Mandant fuer Dienstplan und Zeiterfassung anlegen (mit Traeger oder eigenstaendig).</p>
+                <p class="text-muted">
+                    {% if isCarrierLocked and lockedCarrier is not null %}
+                        Mandant fuer Dienstplan und Zeiterfassung unter {{ terms.orgSingular }} "{{ lockedCarrier.name }}" anlegen.
+                    {% else %}
+                        Mandant fuer Dienstplan und Zeiterfassung anlegen (mit Traeger oder eigenstaendig).
+                    {% endif %}
+                </p>
             </div>
             <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+                {% if canManageCarriers %}
+                    <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+                {% endif %}
                 <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zur Uebersicht</a>
             </div>
         </section>
@@ -37,28 +45,57 @@
                     <div class="setting-row">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="facility-carrier" class="label-with-tip">
-                                    <span>{{ terms.orgSingular }} (optional)</span>
-                                    {{ include('_partials/_info_tip.html.twig', {
-                                        id: 'create-carrier-tip',
-                                        label: 'Traeger-Zuordnung',
-                                        text: 'Beispiel: Wird ein Traeger gewaehlt, erbt die neue Einrichtung automatisch dessen Jahresabschluss-Stichtag, E-Mail-Ausgang, Traeger-Codes, Export-Passwort und Kiosk-PIN-Richtlinie.',
-                                    }, with_context: false) }}
-                                </label>
+                                {% if isCarrierLocked and lockedCarrier is not null %}
+                                    <span class="label-with-tip">
+                                        <span>{{ terms.orgSingular }}</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'create-carrier-locked-tip',
+                                            label: 'Feste Traeger-Zuordnung',
+                                            text: 'Beispiel: Da Ihr Konto fest diesem Traeger zugeordnet ist, werden neu angelegte Einrichtungen automatisch demselben Traeger zugewiesen und erben dessen Standards.',
+                                        }, with_context: false) }}
+                                    </span>
+                                {% else %}
+                                    <label for="facility-carrier" class="label-with-tip">
+                                        <span>{{ terms.orgSingular }} (optional)</span>
+                                        {{ include('_partials/_info_tip.html.twig', {
+                                            id: 'create-carrier-tip',
+                                            label: 'Traeger-Zuordnung',
+                                            text: 'Beispiel: Wird ein Traeger gewaehlt, erbt die neue Einrichtung automatisch dessen Jahresabschluss-Stichtag, E-Mail-Ausgang, Traeger-Codes, Export-Passwort und Kiosk-PIN-Richtlinie.',
+                                        }, with_context: false) }}
+                                    </label>
+                                {% endif %}
                             </div>
                             <p class="setting-effect">
-                                <strong>Auswirkung:</strong> Verknuepft die Einrichtung mit einem uebergeordneten Traeger oder betreibt sie vollstaendig eigenstaendig.
+                                {% if isCarrierLocked and lockedCarrier is not null %}
+                                    {% if actor.highestRole.value == 'ROLE_REGIONAL_LEAD' %}
+                                        <strong>Auswirkung:</strong> Die neue {{ terms.unitSingular }} wird verbindlich Ihrem {{ terms.orgSingular }} "{{ lockedCarrier.name }}" und automatisch Ihrem Zustaendigkeitsbereich ({{ terms.regionSingular }}) zugeordnet.
+                                    {% else %}
+                                        <strong>Auswirkung:</strong> Die neue {{ terms.unitSingular }} wird verbindlich Ihrem {{ terms.orgSingular }} "{{ lockedCarrier.name }}" zugeordnet; ein Wechsel zu einem anderen {{ terms.orgSingular }} oder eigenstaendigen Betrieb ist nicht moeglich.
+                                    {% endif %}
+                                {% else %}
+                                    <strong>Auswirkung:</strong> Verknuepft die Einrichtung mit einem uebergeordneten Traeger oder betreibt sie vollstaendig eigenstaendig.
+                                {% endif %}
                             </p>
                         </div>
                         <div class="setting-row-control">
-                            <select id="facility-carrier" name="carrier_id">
-                                <option value="">Eigenstaendig (ohne Traeger)</option>
-                                {% for carrier in carriers %}
-                                    <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>
-                                        {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
-                                    </option>
-                                {% endfor %}
-                            </select>
+                            {% if isCarrierLocked and lockedCarrier is not null %}
+                                <div class="inline-actions" data-locked-carrier-id="{{ lockedCarrier.idString }}">
+                                    <strong>{{ lockedCarrier.name }}</strong>
+                                    {% if lockedCarrier.loginDomain %}
+                                        <span class="text-muted">({{ lockedCarrier.loginDomain }})</span>
+                                    {% endif %}
+                                    <span class="badge badge-muted">Fest zugeordnet</span>
+                                </div>
+                            {% else %}
+                                <select id="facility-carrier" name="carrier_id">
+                                    <option value="">Eigenstaendig (ohne Traeger)</option>
+                                    {% for carrier in carriers %}
+                                        <option value="{{ carrier.idString }}" {% if formValues.carrier_id == carrier.idString %}selected{% endif %}>
+                                            {{ carrier.name }}{% if carrier.loginDomain %} ({{ carrier.loginDomain }}){% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            {% endif %}
                         </div>
                     </div>
 

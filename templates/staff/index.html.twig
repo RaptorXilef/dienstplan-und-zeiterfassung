@@ -10,12 +10,12 @@
                 Planungsjahr {{ facility.planningYear }}
             </p>
         </div>
-        {% if (canCreateStaff and listResult.workspaceLoaded) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+        {% if (canCreateStaff and listResult.workspaceLoaded) or is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
             <div class="card-actions">
                 {% if canCreateStaff and listResult.workspaceLoaded %}
                     <a class="btn btn-primary" href="{{ path('app_staff_create', {id: facility.id.toString}) }}">Mitarbeiter anlegen</a>
                 {% endif %}
-                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
+                {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') or is_granted('ROLE_REGIONAL_LEAD') %}
                     <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
                 {% endif %}
             </div>
