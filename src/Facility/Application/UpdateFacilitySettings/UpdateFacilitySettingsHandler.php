@@ -106,6 +106,8 @@ final readonly class UpdateFacilitySettingsHandler
             updateRtEnabledOverride: $command->updateRtEnabledOverride,
             buEnabledOverride: $command->buEnabledOverride,
             updateBuEnabledOverride: $command->updateBuEnabledOverride,
+            eesVisibleToFacilityLead: $command->eesVisibleToFacilityLead,
+            updateEesVisibleToFacilityLead: $command->updateEesVisibleToFacilityLead,
         );
 
         $previousCarrierIdString = $facility->getCarrierIdString();

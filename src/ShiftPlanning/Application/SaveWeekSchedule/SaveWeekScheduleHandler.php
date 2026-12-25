@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\ShiftPlanning\Application\SaveWeekSchedule;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
+use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\AutomationConfigRecord;
 use App\Contracts\Workspace\DayEntryRecord;
@@ -53,6 +55,7 @@ final readonly class SaveWeekScheduleHandler
         private ?ClockInterface $clock = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -132,10 +135,13 @@ final readonly class SaveWeekScheduleHandler
             }
         }
 
+        /** @var array<string, EmployeeWeekRecord> $originalRowsByStaffId */
+        $originalRowsByStaffId = [];
         /** @var array<string, EmployeeWeekRecord> $updatedRowsByStaffId */
         $updatedRowsByStaffId = [];
         if ($existingWeek !== null) {
             foreach ($existingWeek->employeeRows as $existingRow) {
+                $originalRowsByStaffId[$existingRow->staffId->toString()] = $existingRow;
                 $updatedRowsByStaffId[$existingRow->staffId->toString()] = $existingRow;
             }
         }
@@ -255,6 +261,17 @@ final readonly class SaveWeekScheduleHandler
         $updatedSnapshot = $snapshot->withWeeks($updatedWeeks);
         $this->workspaceRepository->save($updatedSnapshot);
 
+        if ($this->signatureChangeNotifier !== null) {
+            $this->notifyChangedMonthsAfterScheduleSave(
+                facilityId: $facility->id,
+                allDays: $allDays,
+                originalRowsByStaffId: $originalRowsByStaffId,
+                updatedRowsByStaffId: $updatedRowsByStaffId,
+                actor: $command->actor,
+                isoWeek: $isoWeek,
+            );
+        }
+
         $isDirty = $this->workspaceRepository->isDirty($command->facilityId, $command->year);
         $snapshotsByYear = $resolved['snapshotsByYear'];
         $snapshotsByYear[$command->year] = $updatedSnapshot;
@@ -274,6 +291,72 @@ final readonly class SaveWeekScheduleHandler
         );
 
         return new SaveWeekScheduleResult($view, $isDirty);
+    }
+
+    /**
+     * @param list<\DateTimeImmutable>          $allDays
+     * @param array<string, EmployeeWeekRecord> $originalRowsByStaffId
+     * @param array<string, EmployeeWeekRecord> $updatedRowsByStaffId
+     */
+    private function notifyChangedMonthsAfterScheduleSave(
+        FacilityId $facilityId,
+        array $allDays,
+        array $originalRowsByStaffId,
+        array $updatedRowsByStaffId,
+        AuthenticatedActorInterface $actor,
+        IsoWeek $isoWeek,
+    ): void {
+        if ($this->signatureChangeNotifier === null) {
+            return;
+        }
+
+        $allStaffIds = array_unique(array_merge(
+            array_keys($originalRowsByStaffId),
+            array_keys($updatedRowsByStaffId),
+        ));
+
+        foreach ($allStaffIds as $staffIdString) {
+            $oldRow = $originalRowsByStaffId[$staffIdString] ?? null;
+            $newRow = $updatedRowsByStaffId[$staffIdString] ?? null;
+            if (serialize($oldRow) === serialize($newRow)) {
+                continue;
+            }
+
+            $overrideChanged = $oldRow?->weeklyWorkDaysOverride !== $newRow?->weeklyWorkDaysOverride;
+            /** @var array<string, array{0: int, 1: int}> $affectedMonths */
+            $affectedMonths = [];
+
+            foreach ($allDays as $dayDate) {
+                $dayOfWeek = (int) $dayDate->format('N');
+                $oldDay = $oldRow?->days[$dayOfWeek] ?? null;
+                $newDay = $newRow?->days[$dayOfWeek] ?? null;
+                if ($overrideChanged || serialize($oldDay) !== serialize($newDay)) {
+                    $y = (int) $dayDate->format('Y');
+                    $m = (int) $dayDate->format('n');
+                    $affectedMonths[sprintf('%04d-%02d', $y, $m)] = [$y, $m];
+                }
+            }
+
+            if ($affectedMonths === []) {
+                continue;
+            }
+
+            $staffId = StaffId::fromString($staffIdString);
+            foreach ($affectedMonths as [$year, $month]) {
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $facilityId,
+                    staffId: $staffId,
+                    year: $year,
+                    month: $month,
+                    source: 'shift_planning.save_week_schedule',
+                    actor: $actor,
+                    metadata: [
+                        'iso_year' => $isoWeek->year,
+                        'iso_week' => $isoWeek->week,
+                    ],
+                );
+            }
+        }
     }
 
     /**

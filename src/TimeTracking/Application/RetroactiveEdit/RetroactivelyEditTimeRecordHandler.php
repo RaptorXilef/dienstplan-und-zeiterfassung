@@ -10,6 +10,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffEmploymentResolver;
@@ -51,6 +52,7 @@ final readonly class RetroactivelyEditTimeRecordHandler
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -188,6 +190,19 @@ final readonly class RetroactivelyEditTimeRecordHandler
 
         $this->timeRecordRepository->save($record);
         $this->revisionRepository->save($revision);
+
+        $this->signatureChangeNotifier?->notifyMonthDataChanged(
+            facilityId: $command->facilityId,
+            staffId: $command->staffId,
+            year: (int) $workDate->format('Y'),
+            month: (int) $workDate->format('n'),
+            source: 'time_tracking.retroactive_edit',
+            actor: $command->actor,
+            metadata: [
+                'work_date' => $command->workDateIso,
+                'time_record_id' => $record->getId(),
+            ],
+        );
 
         $this->notifyEmployeeOfRetroactiveEdit(
             facilityId: $command->facilityId,

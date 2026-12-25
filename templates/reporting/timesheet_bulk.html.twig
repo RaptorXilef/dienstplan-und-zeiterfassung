@@ -122,6 +122,15 @@
                                         {% if timesheet.openPastPunchCount > 0 %}
                                             <span class="badge badge-warning">{{ timesheet.openPastPunchCount }} offen</span>
                                         {% endif %}
+                                        {% if timesheet.signatureSummary is not null and timesheet.isCompletedMonth %}
+                                            {% if timesheet.signatureSummary.status.value == 'valid' %}
+                                                <span class="badge badge-success-soft">EES: Unterschrieben</span>
+                                            {% elseif timesheet.signatureSummary.status.value == 'changed_after_signature' %}
+                                                <span class="badge badge-warning">EES: Nach Unterschrift geaendert</span>
+                                            {% else %}
+                                                <span class="badge badge-muted">EES: Offen</span>
+                                            {% endif %}
+                                        {% endif %}
                                         <a
                                             class="btn btn-secondary no-print"
                                             href="{{ path('app_reporting_timesheet', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"

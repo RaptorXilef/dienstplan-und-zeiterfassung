@@ -9,6 +9,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\Workspace\OvertimeCreditRecord;
@@ -33,6 +34,7 @@ final readonly class RevokeOvertimeCreditHandler
         private TimeTrackingAccessPolicy $accessPolicy = new TimeTrackingAccessPolicy(),
         private OvertimeCreditPolicy $policy = new OvertimeCreditPolicy(),
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -70,6 +72,19 @@ final readonly class RevokeOvertimeCreditHandler
         );
 
         $this->overtimeCreditRepository->save($revoked);
+
+        $this->signatureChangeNotifier?->notifyMonthDataChanged(
+            facilityId: $facility->id,
+            staffId: $targetStaffId,
+            year: $revoked->calendarYear(),
+            month: $revoked->calendarMonth(),
+            source: 'time_tracking.overtime_credit_revoked',
+            actor: $command->actor,
+            metadata: [
+                'overtime_credit_id' => $revoked->id,
+                'credit_date' => $revoked->creditDate,
+            ],
+        );
 
         $this->auditRecorder?->recordAuditEvent(
             actor: $command->actor,

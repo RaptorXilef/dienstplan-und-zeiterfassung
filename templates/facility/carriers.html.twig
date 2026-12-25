@@ -475,6 +475,10 @@
                                         >Logo &amp; Branding</a>
                                         <a
                                             class="btn btn-secondary"
+                                            href="{{ path('app_carrier_ees_settings_index', {id: carrier.idString}) }}"
+                                        >Digitale Unterschrift (EES)</a>
+                                        <a
+                                            class="btn btn-secondary"
                                             href="{{ path('app_reporting_functions_carrier', {carrierId: carrier.idString}) }}"
                                         >Funktionsuebersicht</a>
                                     </div>

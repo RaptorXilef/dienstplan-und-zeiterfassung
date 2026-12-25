@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Reporting\Application\EmployeeTimesheet;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
@@ -24,6 +25,7 @@ final readonly class UpdateTimesheetRemarksHandler
         private FacilityDirectoryInterface $facilityDirectory,
         private PlanningWorkspaceRepositoryInterface $workspaceRepository,
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -64,6 +66,7 @@ final readonly class UpdateTimesheetRemarksHandler
         }
         /** @var array<int, true> $dirtyIsoYears */
         $dirtyIsoYears = [];
+        $anyRemarkChanged = false;
 
         $monthPrefix = sprintf('%04d-%02d-', $command->year, $command->month);
         $staffIdString = $command->staffId->toString();
@@ -115,6 +118,10 @@ final readonly class UpdateTimesheetRemarksHandler
 
             if ($existingDay === null && $overrideValue === null) {
                 continue;
+            }
+
+            if ($existingDay?->timesheetRemarkOverride !== $overrideValue) {
+                $anyRemarkChanged = true;
             }
 
             $updatedDay = new DayEntryRecord(
@@ -267,6 +274,17 @@ final readonly class UpdateTimesheetRemarksHandler
             ksort($yearWeeks);
             $updatedSnapshot = $snapshotsByIsoYear[$targetYear]->withWeeks(array_values($yearWeeks));
             $this->workspaceRepository->save($updatedSnapshot);
+        }
+
+        if ($anyRemarkChanged) {
+            $this->signatureChangeNotifier?->notifyMonthDataChanged(
+                facilityId: $command->facilityId,
+                staffId: $command->staffId,
+                year: $command->year,
+                month: $command->month,
+                source: 'reporting.timesheet_remarks_updated',
+                actor: $command->actor,
+            );
         }
     }
 }

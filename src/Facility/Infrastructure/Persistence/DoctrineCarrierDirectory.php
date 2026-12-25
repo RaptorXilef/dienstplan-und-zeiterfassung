@@ -42,6 +42,9 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             hasLogo: $carrier->hasLogo(),
             logoUpdatedAt: $carrier->getLogoUpdatedAt(),
             logoPlacementOrder: $carrier->getLogoPlacementOrder(),
+            eesVisibleToCarrier: $carrier->isEesVisibleToCarrier(),
+            eesVisibleToRegionalLead: $carrier->isEesVisibleToRegionalLead(),
+            eesVisibleToFacilityLead: $carrier->isEesVisibleToFacilityLead(),
         );
     }
 
@@ -66,6 +69,9 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 hasLogo: $carrier->hasLogo(),
                 logoUpdatedAt: $carrier->getLogoUpdatedAt(),
                 logoPlacementOrder: $carrier->getLogoPlacementOrder(),
+                eesVisibleToCarrier: $carrier->isEesVisibleToCarrier(),
+                eesVisibleToRegionalLead: $carrier->isEesVisibleToRegionalLead(),
+                eesVisibleToFacilityLead: $carrier->isEesVisibleToFacilityLead(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

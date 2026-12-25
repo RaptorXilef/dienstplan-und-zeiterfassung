@@ -79,6 +79,7 @@ final readonly class FacilitySummary
         public bool $leadApprovalRequired = false,
         public bool $hasLogo = false,
         public ?\DateTimeImmutable $logoUpdatedAt = null,
+        public bool $eesVisibleToFacilityLead = true,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\EmployeeTimesheet;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\TimeTracking\TrackedWorkTimeProviderInterface;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
 use App\Reporting\Application\Projection\EmployeeAnnualProjection;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
@@ -45,6 +47,8 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
+        private ?TimesheetSignatureRepositoryInterface $signatureRepository = null,
+        private ?CarrierDirectoryInterface $carrierDirectory = null,
     ) {
     }
 
@@ -145,6 +149,8 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         );
 
         $daysInMonth = (int) $firstDayOfMonth->format('t');
+        $activeSignaturesByStaff = $this->signatureRepository?->findActiveForFacilityMonth($facility->id, $query->year, $query->month) ?? [];
+        $carrier = $facility->carrierId !== null ? $this->carrierDirectory?->findById($facility->carrierId) : null;
         /** @var list<EmployeeTimesheetView> $timesheets */
         $timesheets = [];
 
@@ -157,6 +163,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
                 continue;
             }
 
+            $staffIdKey = $employee->staff->id->toString();
             $timesheets[] = $this->employeeTimesheetHandler->buildEmployeeView(
                 facility: $facility,
                 employee: $employee,
@@ -170,7 +177,11 @@ final readonly class BuildBulkMonthlyTimesheetHandler
                 activeCatalog: $activeCatalog,
                 selectableStaff: [],
                 availableYears: $availableYears,
-                openPastPunchesByDate: $openByFacility[$employee->staff->id->toString()] ?? [],
+                openPastPunchesByDate: $openByFacility[$staffIdKey] ?? [],
+                activeSignatureOverride: $activeSignaturesByStaff[$staffIdKey] ?? null,
+                hasActiveSignatureOverride: true,
+                carrierOverride: $carrier,
+                hasCarrierOverride: true,
             );
         }
 

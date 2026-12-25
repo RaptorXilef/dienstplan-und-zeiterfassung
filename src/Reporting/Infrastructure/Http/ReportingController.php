@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Reporting\Infrastructure\Http;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Identity\KioskSessionKeys;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
@@ -33,11 +35,16 @@ use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarMonthHandler
 use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarMonthQuery;
 use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarYearHandler;
 use App\Reporting\Application\PersonalCalendar\BuildPersonalCalendarYearQuery;
+use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\Reporting\Application\Security\TimesheetSignatureVisibilityPolicy;
+use App\Reporting\Application\Signature\SignTimesheetCommand;
+use App\Reporting\Application\Signature\SignTimesheetHandler;
+use App\Reporting\Application\Signature\SignTimesheetValidationException;
 use App\Reporting\Application\WeeklySchedulePdf\BuildWeeklySchedulePdfHandler;
 use App\Reporting\Application\WeeklySchedulePdf\BuildWeeklySchedulePdfQuery;
 use App\Reporting\Application\YearRollover\ExecuteYearRolloverCommand;
@@ -46,8 +53,10 @@ use App\Reporting\Application\YearRollover\PreviewYearRolloverHandler;
 use App\Reporting\Application\YearRollover\PreviewYearRolloverQuery;
 use App\Reporting\Application\YearRollover\YearRolloverOptions;
 use App\Reporting\Application\YearRolloverConflictException;
+use App\Reporting\Domain\TimesheetSignatureMode;
 use App\Reporting\Infrastructure\Pdf\PdfDocumentRendererInterface;
 use App\Reporting\Infrastructure\Pdf\PdfPaperOrientation;
+use App\Reporting\Infrastructure\Storage\SignatureStorageService;
 use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
@@ -55,6 +64,7 @@ use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\StaffId;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -84,6 +94,11 @@ final class ReportingController extends AbstractController
         private readonly PdfDocumentRendererInterface $pdfRenderer,
         private readonly ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private readonly ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
+        private readonly ?CarrierDirectoryInterface $carrierDirectory = null,
+        private readonly ?SignTimesheetHandler $signTimesheetHandler = null,
+        private readonly ?TimesheetSignatureRepositoryInterface $signatureRepository = null,
+        private readonly ?SignatureStorageService $signatureStorage = null,
+        private readonly ?TimesheetSignatureVisibilityPolicy $signatureVisibilityPolicy = null,
     ) {
     }
 
@@ -521,8 +536,168 @@ final class ReportingController extends AbstractController
             'canViewBulkMonthlyTimesheet' => $this->accessPolicy->canViewBulkMonthlyTimesheet($actor, $parsedFacilityId, $facility?->carrierId),
             'remarksCsrfTokenId' => sprintf('timesheet_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             'employeeRemarksCsrfTokenId' => sprintf('timesheet_employee_remarks_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
+            'signCsrfTokenId' => sprintf('timesheet_sign_%s_%s_%d_%d', $view->facilityId, $view->staffId, $view->year, $view->month),
             ...$this->buildNavigationPermissions($parsedFacilityId, $facility?->carrierId, $facility !== null && $facility->timeTrackingEnabled),
         ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/sign',
+        name: 'app_reporting_timesheet_sign',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['POST'],
+    )]
+    public function signTimesheet(string $facilityId, string $staffId, int $year, int $month, Request $request): Response
+    {
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        $isKioskSession = $this->isKioskSession($request);
+        $visibilityPolicy = $this->signatureVisibilityPolicy ?? new TimesheetSignatureVisibilityPolicy($this->accessPolicy);
+
+        if (!$visibilityPolicy->isAuthorizedSigner($actor, $facility, $parsedStaffId, $isKioskSession)) {
+            throw $this->createAccessDeniedException('Nur die betroffene Mitarbeiterin bzw. der betroffene Mitarbeiter darf die eigene Monats-Zeiterfassung elektronisch unterschreiben.');
+        }
+
+        $tokenId = sprintf('timesheet_sign_%s_%s_%d_%d', $parsedFacilityId->toString(), $parsedStaffId->toString(), $year, $month);
+        $this->assertValidCsrfToken($tokenId, $request->request->getString('_token'));
+
+        $rawMode = trim($request->request->getString('signature_mode', TimesheetSignatureMode::TypedName->value));
+        $mode = TimesheetSignatureMode::tryFrom($rawMode);
+        if ($mode === null) {
+            $this->addFlash('error', 'Ungueltiger Unterschriftsmodus ausgewaehlt.');
+
+            return $this->redirectToRoute('app_reporting_timesheet', [
+                'facilityId' => $parsedFacilityId->toString(),
+                'staffId' => $parsedStaffId->toString(),
+                'year' => $year,
+                'month' => $month,
+            ]);
+        }
+
+        if ($this->signTimesheetHandler === null) {
+            throw new \LogicException('SignTimesheetHandler is not configured.');
+        }
+
+        try {
+            $result = $this->signTimesheetHandler->handle(new SignTimesheetCommand(
+                facilityId: $parsedFacilityId,
+                staffId: $parsedStaffId,
+                year: $year,
+                month: $month,
+                actor: $actor,
+                confirmAccuracy: $request->request->getBoolean('confirm_accuracy', false),
+                signatureMode: $mode,
+                typedName: $request->request->getString('signature_typed_name'),
+                signatureImageDataUri: $request->request->getString('signature_image_data'),
+                isKioskSession: $isKioskSession,
+            ));
+
+            if ($result->alreadySigned) {
+                $this->addFlash('info', 'Diese Monats-Zeiterfassung ist bereits gueltig elektronisch unterschrieben.');
+            } elseif ($result->wasResignAfterChange) {
+                $this->addFlash('success', sprintf(
+                    'Die Monats-Zeiterfassung wurde nach Aenderung erneut elektronisch unterschrieben (Revision %d, Pruefsumme %s).',
+                    $result->signature->getRevision(),
+                    $result->signature->getShortHash(),
+                ));
+            } else {
+                $this->addFlash('success', sprintf(
+                    'Die Monats-Zeiterfassung wurde elektronisch unterschrieben (EES, Pruefsumme %s).',
+                    $result->signature->getShortHash(),
+                ));
+            }
+        } catch (ReportingAccessDeniedException $exception) {
+            throw $this->createAccessDeniedException($exception->getMessage(), $exception);
+        } catch (SignTimesheetValidationException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        } catch (ReportingFacilityNotFoundException|ReportingStaffNotFoundException $exception) {
+            throw new NotFoundHttpException($exception->getMessage(), $exception);
+        }
+
+        return $this->redirectToRoute('app_reporting_timesheet', [
+            'facilityId' => $parsedFacilityId->toString(),
+            'staffId' => $parsedStaffId->toString(),
+            'year' => $year,
+            'month' => $month,
+        ]);
+    }
+
+    #[Route(
+        '/facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/signature-image',
+        name: 'app_reporting_timesheet_signature_image',
+        requirements: ['year' => '\d{4}', 'month' => '\d{1,2}'],
+        methods: ['GET'],
+    )]
+    public function timesheetSignatureImage(string $facilityId, string $staffId, int $year, int $month, Request $request): Response
+    {
+        $actor = $this->actorProvider->getCurrentActor();
+        if ($actor === null || !$actor->isActive() || $this->isKioskSession($request)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung fuer diese Unterschriftsgrafik.');
+        }
+
+        $parsedFacilityId = $this->parseFacilityId($facilityId);
+        $parsedStaffId = $this->parseStaffId($staffId);
+        $facility = $this->facilityDirectory->findSummaryById($parsedFacilityId);
+        if ($facility === null) {
+            throw new NotFoundHttpException('Einrichtung wurde nicht gefunden.');
+        }
+
+        $carrier = $facility->carrierId !== null
+            ? $this->carrierDirectory?->findById($facility->carrierId)
+            : null;
+        $visibilityPolicy = $this->signatureVisibilityPolicy ?? new TimesheetSignatureVisibilityPolicy($this->accessPolicy);
+
+        if (!$visibilityPolicy->canViewSignature($actor, $facility, $carrier, $parsedStaffId, false)) {
+            throw $this->createAccessDeniedException('Keine Berechtigung zum Einsehen dieser elektronischen Unterschrift.');
+        }
+
+        if ($this->signatureRepository === null || $this->signatureStorage === null) {
+            throw new NotFoundHttpException('Unterschriftsgrafik wurde nicht gefunden.');
+        }
+
+        $requestedRevision = $request->query->getInt('revision', 0);
+        $signature = $requestedRevision > 0
+            ? $this->signatureRepository->findByRevisionForMonth($parsedFacilityId, $parsedStaffId, $year, $month, $requestedRevision)
+            : $this->signatureRepository->findActiveForMonth($parsedFacilityId, $parsedStaffId, $year, $month);
+
+        if ($signature === null || !$signature->hasSignatureImage()) {
+            throw new NotFoundHttpException('Fuer diesen Monat liegt keine gezeichnete Unterschriftsgrafik vor.');
+        }
+
+        $path = $this->signatureStorage->resolvePath($signature->getSignatureImageFilename());
+        if ($path === null) {
+            throw new NotFoundHttpException('Unterschriftsgrafik wurde nicht gefunden.');
+        }
+
+        $response = new BinaryFileResponse($path);
+        $response->headers->set('Content-Type', 'image/png');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('Cache-Control', 'no-store, private');
+        $response->headers->set('Content-Disposition', 'inline');
+
+        return $response;
+    }
+
+    private function isKioskSession(Request $request): bool
+    {
+        if (!$request->hasSession()) {
+            return false;
+        }
+
+        $session = $request->getSession();
+        if (!$request->hasPreviousSession() && !$session->isStarted()) {
+            return false;
+        }
+
+        $kioskFacilityId = $session->get(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
+
+        return is_string($kioskFacilityId) && $kioskFacilityId !== '';
     }
 
     #[Route(

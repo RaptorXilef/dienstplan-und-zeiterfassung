@@ -519,6 +519,160 @@
                         <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
                     {% endif %}
 
+                    {% set sig = timesheet.signatureSummary %}
+                    {% if sig is not null and (timesheet.isCompletedMonth or sig.status.value != 'unsigned') %}
+                        {% set eesPanelModifier = '' %}
+                        {% if sig.status.value == 'valid' %}
+                            {% set eesPanelModifier = ' timesheet-ees-panel--valid' %}
+                        {% elseif sig.status.value == 'changed_after_signature' %}
+                            {% set eesPanelModifier = ' timesheet-ees-panel--changed' %}
+                        {% endif %}
+                        <section class="timesheet-ees-panel{{ eesPanelModifier }}" aria-labelledby="timesheet-ees-heading">
+                            <div class="timesheet-ees-header">
+                                <h3 id="timesheet-ees-heading" class="timesheet-ees-title">Elektronische Unterschrift (EES)</h3>
+                                {% if sig.status.value == 'valid' %}
+                                    <span class="badge badge-success-soft">{{ sig.status.label }}</span>
+                                {% elseif sig.status.value == 'changed_after_signature' %}
+                                    <span class="badge badge-warning">Nach Unterschrift geaendert - erneute Pruefung erforderlich</span>
+                                {% else %}
+                                    <span class="badge badge-muted">{{ sig.status.label }}</span>
+                                {% endif %}
+                            </div>
+
+                            {% if sig.status.value == 'changed_after_signature' %}
+                                <p class="timesheet-ees-alert">
+                                    Achtung: Nach der letzten elektronischen Unterschrift wurden Daten dieses Monats veraendert. Die bisherige Unterschrift bleibt revisionssicher protokolliert; bitte pruefen Sie die Zeiten erneut und unterschreiben Sie bei Richtigkeit neu.
+                                </p>
+                            {% endif %}
+
+                            {% if sig.canViewSignatureDetails and sig.signerNameSnapshot %}
+                                <dl class="timesheet-ees-meta">
+                                    <div>
+                                        <dt>Unterzeichner/in</dt>
+                                        <dd>{{ sig.signerNameSnapshot }}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Zeitpunkt</dt>
+                                        <dd>{{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}</dd>
+                                    </div>
+                                    <div>
+                                        <dt>Verfahren &amp; Revision</dt>
+                                        <dd>{{ sig.signatureMode ? sig.signatureMode.label : '-' }} (Revision {{ sig.revision }})</dd>
+                                    </div>
+                                    <div>
+                                        <dt>SHA-256-Pruefsumme</dt>
+                                        <dd><code class="timesheet-ees-hash" title="{{ sig.fullHash }}">{{ sig.shortHash }}</code></dd>
+                                    </div>
+                                </dl>
+
+                                <div class="timesheet-ees-visual">
+                                    {% if sig.hasImage %}
+                                        <div class="timesheet-ees-image-wrap">
+                                            <img
+                                                class="timesheet-ees-image"
+                                                src="{{ path('app_reporting_timesheet_signature_image', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month, revision: sig.revision}) }}"
+                                                alt="Elektronische Unterschrift von {{ sig.signerNameSnapshot }}"
+                                            >
+                                        </div>
+                                    {% endif %}
+                                    {% if sig.typedName %}
+                                        <span class="timesheet-ees-typed-name">{{ sig.typedName }}</span>
+                                    {% endif %}
+                                </div>
+                            {% elseif sig.isHiddenByOrgPolicy %}
+                                <p class="text-muted">
+                                    Die Details der elektronischen Unterschrift sind gemaess der konfigurierten Sichtbarkeitsrichtlinie fuer Ihre Rolle ausgeblendet.
+                                </p>
+                            {% elseif sig.status.value == 'unsigned' and not sig.canSign %}
+                                <p class="text-muted">
+                                    Fuer diesen abgeschlossenen Monat liegt noch keine elektronische Unterschrift vor. Nur die betroffene Person selbst kann die eigene Monats-Zeiterfassung unterschreiben.
+                                </p>
+                            {% endif %}
+
+                            {% if sig.canSign and sig.status.value != 'valid' %}
+                                <form
+                                    method="post"
+                                    action="{{ path('app_reporting_timesheet_sign', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month}) }}"
+                                    class="timesheet-ees-form no-print"
+                                    data-signature-pad-form
+                                >
+                                    <input type="hidden" name="_token" value="{{ csrf_token(signCsrfTokenId) }}">
+                                    <input type="hidden" name="signature_image_data" value="" data-signature-pad-input>
+
+                                    <label class="checkbox-field" for="ees-confirm-accuracy">
+                                        <input
+                                            id="ees-confirm-accuracy"
+                                            type="checkbox"
+                                            name="confirm_accuracy"
+                                            value="1"
+                                            required
+                                            data-signature-confirm
+                                        >
+                                        <span>{{ timesheet.verificationStatement }}</span>
+                                    </label>
+
+                                    <fieldset class="timesheet-ees-modes">
+                                        <legend>Unterschriftsart waehlen</legend>
+                                        <label class="timesheet-ees-mode-option" for="ees-mode-typed">
+                                            <input
+                                                id="ees-mode-typed"
+                                                type="radio"
+                                                name="signature_mode"
+                                                value="typed_name"
+                                                checked
+                                            >
+                                            <span>Nur mit Bestaetigung &amp; Namenszug unterschreiben (barrierefrei per Tastatur)</span>
+                                        </label>
+                                        <label class="timesheet-ees-mode-option" for="ees-mode-canvas">
+                                            <input
+                                                id="ees-mode-canvas"
+                                                type="radio"
+                                                name="signature_mode"
+                                                value="drawn_canvas"
+                                            >
+                                            <span>Zusaetzlich per Maus/Touch unterschreiben</span>
+                                        </label>
+                                    </fieldset>
+
+                                    <div class="form-field">
+                                        <label for="ees-typed-name">Vollstaendiger Name (Namenszug)</label>
+                                        <input
+                                            id="ees-typed-name"
+                                            type="text"
+                                            name="signature_typed_name"
+                                            maxlength="160"
+                                            value="{{ timesheet.staffDisplayName }}"
+                                            required
+                                            data-signature-typed-name
+                                        >
+                                    </div>
+
+                                    <div class="signature-pad-canvas-wrap" data-signature-pad-canvas-wrap hidden>
+                                        <span class="text-muted">Bitte zeichnen Sie Ihre Unterschrift im Feld (Maus, Stift oder Finger):</span>
+                                        <canvas
+                                            class="signature-pad-canvas"
+                                            width="600"
+                                            height="200"
+                                            aria-label="Unterschriftsfeld zum Zeichnen per Maus, Stift oder Touch"
+                                            data-signature-pad-canvas
+                                        ></canvas>
+                                        <div class="signature-pad-actions">
+                                            <button type="button" class="btn btn-secondary signature-pad-clear" data-signature-pad-clear>Unterschrift leeren</button>
+                                        </div>
+                                    </div>
+
+                                    <p class="signature-pad-error" role="alert" aria-live="polite" data-signature-pad-error hidden></p>
+
+                                    <div class="form-actions">
+                                        <button type="submit" class="btn btn-primary">
+                                            {{ sig.status.value == 'changed_after_signature' ? 'Nach Aenderung erneut elektronisch unterschreiben' : 'Monats-Zeiterfassung elektronisch unterschreiben' }}
+                                        </button>
+                                    </div>
+                                </form>
+                            {% endif %}
+                        </section>
+                    {% endif %}
+
                     <div class="timesheet-signatures">
                         <div class="signature-block">
                             <div class="signature-line"></div>

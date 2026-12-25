@@ -539,4 +539,81 @@ Um die Fehlerhistorie ohne Personenbezug zu erhalten, bereinigt `DoctrineSupport
 
 ---
 
+## 9. Kostenfreie Elektronische Monats-Unterschrift (EES, Phase 23-1 / 23A & 23B)
+
+Die kostenfreie, revisionssichere Einfache Elektronische Signatur (EES nach eIDAS) fuer abgeschlossene Monats-Zeiterfassungen kommt ohne externe Drittanbieter aus und sichert Integritaet, Nachvollziehbarkeit und Sichtbarkeit rein serverseitig ab.
+
+### Multi-Plattform-Migration (`migrations/Version20270102100000.php`)
+
+Idempotent (`hasTable`/`hasColumn`-Guards, inkl. vollstaendigem `down()`) fuer **MariaDB/MySQL** (`InnoDB`, `utf8mb4_unicode_ci`) und **SQLite**:
+
+- **`carriers`:** `ees_visible_to_carrier` (`DEFAULT 1 NOT NULL`), `ees_visible_to_regional_lead` (`DEFAULT 0 NOT NULL`), `ees_visible_to_facility_lead` (`DEFAULT 0 NOT NULL`).
+- **`facility`:** `ees_visible_to_facility_lead` (`DEFAULT 1 NOT NULL`, wirksam ausschliesslich fuer eigenstaendige Einrichtungen ohne `carrier_id`).
+- **Neue Append-Only-Tabelle `timesheet_signatures` (`TimesheetSignatureEntity`):**
+  - `id VARCHAR(36) PRIMARY KEY`, `facility_id VARCHAR(36) NOT NULL`, `staff_id VARCHAR(36) NOT NULL`, `year INT/INTEGER NOT NULL`, `month INT/INTEGER NOT NULL`, `signer_user_id VARCHAR(36) DEFAULT NULL`, `signer_name_snapshot VARCHAR(160) NOT NULL`, `signed_at_utc DATETIME NOT NULL`, `signed_timezone VARCHAR(64) DEFAULT 'Europe/Berlin' NOT NULL`.
+  - `snapshot_version VARCHAR(16) DEFAULT 'v1' NOT NULL`, `snapshot_hash_sha256 VARCHAR(64) NOT NULL`, `snapshot_payload_encrypted LONGTEXT/CLOB NOT NULL` (`#[EncryptedField]`).
+  - `confirmation_text VARCHAR(255) NOT NULL`, `signature_mode VARCHAR(24) NOT NULL` (`TimesheetSignatureMode`: `typed_name` | `drawn_canvas`), `signature_typed_name VARCHAR(160) DEFAULT NULL`, `signature_image_filename VARCHAR(120) DEFAULT NULL`.
+  - `revision INT/INTEGER DEFAULT 1 NOT NULL`, `superseded_at DATETIME DEFAULT NULL`.
+  - Indizes: `idx_ts_sig_lookup (facility_id, staff_id, year, month, superseded_at)` und `idx_ts_sig_facility_month (facility_id, year, month)`.
+
+### Deterministisches kanonisches SHA-256-Snapshot-Hashing (`TimesheetSnapshotHasher`)
+
+- `TimesheetSnapshotHasher::hash(EmployeeTimesheetView $view)` erstellt einen deterministischen, versionierten (`SNAPSHOT_VERSION = 'v1'`) JSON-Snapshot:
+  - Sortiert `days` nach `isoDate`, `day_credits` nach `[formatted, reason]`, `overtime_credits` nach `id` und alle assoziativen Schluessel rekursiv (`sortAssociativeKeysRecursively()`).
+  - Serialisiert mit `JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES` und berechnet einen kleingeschriebenen 64-stelligen Hex-SHA-256-Hash (`hash('sha256', $canonicalJson)`).
+  - Umfasst `facility_id`, `staff_id`, `year`, `month`, `uses_tracked_time`, `version`, `totals` (`carryover_from_previous_month_minutes`, `closing_overtime_minutes`, `total_break_minutes`, `total_delta_minutes`, `total_net_minutes`, `total_overtime_credit_minutes`, `total_target_minutes`), `overtime_credits` (`id`, `credit_date_iso`, `is_active`, `minutes`, `reason`) sowie alle abrechnungsrelevanten Tagesfelder (`work_blocks`, `break_minutes`, `break_time_ranges`, `continues_from_previous_day`, `continues_next_day`, `daily_delta_minutes`, `day_credits`, `employee_note`, `has_open_past_punch`, `has_remote_work`, `inactive_reason`, `is_active_day`, `is_auto_break`, `is_unpunched_past_workday`, `iso_date`, `manual_correction_minutes`, `net_minutes`, `remark`, `remote_work_minutes`, `target_minutes`, `tracked_time_used`, `was_retroactively_edited`, `weekly_hours_centi`, `actual_correction_used`).
+  - Schliesst volatile Anzeige-Felder (`referenceDateIso`, `isDirty`, `printDensity`, formatierte Strings, UI-Selects) bewusst aus.
+- `evaluateStatus()` vergleicht in konstanter Zeit via `hash_equals()` und liefert `TimesheetSignatureStatus::Unsigned`, `Valid` oder `ChangedAfterSignature`.
+- **Serverseitige Neuberechnung & Append-Only-Historie (`SignTimesheetHandler`):** Client-Hashs oder -Summen werden niemals vertraut; `SignTimesheetHandler` baut den `EmployeeTimesheetView` serverseitig frisch neu, prueft erst RBAC/Self-Only/Kiosk (`403`) und erst danach den Monatsabschluss (`$today >= $firstDayOfNextMonth`). Bei identischem aktivem Hash wird keine Dubletten-Revision erzeugt (`alreadySigned: true`). Bei Abweichung wird die bisherige Zeile via `markSuperseded($nowUtc)` zeitgestempelt entwertet (niemals geloescht) und eine neue Zeile mit `revision + 1` angelegt.
+
+### Verschluesselung & Schluesselrotation (`snapshot_payload_encrypted`)
+
+- `TimesheetSignatureEntity::$snapshotPayloadEncrypted` traegt `#[App\Contracts\Security\EncryptedField]` und wird von `DoctrineEncryptedFieldListener` transparent im authentifizierten `v2:`-AES-256-GCM-Format gespeichert (Fail-Closed bei Manipulation).
+- `ReportingFieldEncryptionRotationParticipant` (`src/Reporting/Infrastructure/Security/ReportingFieldEncryptionRotationParticipant.php`) registriert `'timesheet_signatures' => ['snapshot_payload_encrypted']` fuer `EncryptedTableColumnRotator` in `app:security:rotate-encryption-key` und `/admin/system`.
+
+### GD-PNG-Neu-Kodierung, Blank-Canvas-Ablehnung & isolierte Ablage
+
+- **`SignatureImageProcessor` (`src/SharedKernel/Infrastructure/Image/SignatureImageProcessor.php`):**
+  1. Erzwingt `data:image/png;base64,` (`MAX_DATA_URI_LENGTH = 360_000`), striktes `base64_decode(..., true)` und `MAX_RAW_BYTES = 262_144` (`256 KiB`).
+  2. Lehnt SVG, XML, PHP, HTML und `<script>`-Payloads im Header (`2048` Bytes, BOM-/Whitespace-bereinigt) ab.
+  3. Verifiziert dreifach: PNG-Signatur (`\x89PNG\r\n\x1A\n`), `finfo(FILEINFO_MIME_TYPE) === 'image/png'` und `getimagesizefromstring()` (`IMAGETYPE_PNG`).
+  4. Begrenzt Abmessungen auf `100 x 40` bis `1600 x 800` px (`MAX_SOURCE_PIXELS = 1_280_000`).
+  5. Weist leere/rein weisse Zeichenflaechen ab (`MIN_STROKE_PIXELS = 15` sichtbare Pixel mit `alpha < 120` und `r < 245 || g < 245 || b < 245`).
+  6. Skaliert proportional in maximal `600 x 200` px (ohne Hochskalieren), bewahrt Alpha-Transparenz, entfernt alle Metadaten/Chunks/Polyglots und kodiert verlustfrei als kanonisches PNG (Kompressionsstufe `6`).
+- **`SignatureStorageService` (`src/Reporting/Infrastructure/Storage/SignatureStorageService.php`):**
+  - Speicherort: Parameter `app.signature_storage_dir: '%kernel.project_dir%/var/storage/signatures'` (in `when@test`: `'%kernel.cache_dir%/test_signatures'`).
+  - Zufalls-Dateinamen `sig-<hex32>.png` (leaken niemals Mitarbeiter-/Einrichtungs-UUIDs); strenge Regex-Pruefung `/^sig-[a-f0-9]{32}\.png$/` und Path-Traversal-Sperre in `buildSafePath()`.
+  - Append-Only: loescht niemals Unterschriftsgrafiken frueherer Revisionen.
+  - Durch `/var/` in `.gitignore` aus Git sowie durch `**/var/**` in `.github/workflows/release.yml` aus FTPS-Deployments ausgeschlossen.
+
+### `TimesheetSignatureVisibilityPolicy` & authentifizierte `no-store`-Grafikauslieferung
+
+- **`TimesheetSignatureVisibilityPolicy` (`src/Reporting/Application/Security/TimesheetSignatureVisibilityPolicy.php`):**
+  - `isAuthorizedSigner()`: erfordert aktiven Akteur, **keine** Kiosk-Sitzung, `canAccessFacility()` und `isOwnStaff()`. Niemand darf fuer eine andere Person unterschreiben (`HTTP 403 Forbidden`).
+  - `canSign()`: zusaetzlich `$isCompletedMonth === true`.
+  - `canViewSignature()`: blockiert inaktive Akteure, Kiosk-Sitzungen und fremde Einrichtungen. Die unterzeichnende Person (`isOwnStaff()`) sieht ihre Signatur **immer**; `isSystemAdmin()` sieht sie immer. Sonst gilt: `UserRole::Carrier` -> `carrier.eesVisibleToCarrier` (Standard `true`); `UserRole::RegionalLead` -> `carrier.eesVisibleToRegionalLead` (Standard `false`); `UserRole::Leitung` -> `facility.eesVisibleToFacilityLead` (eigenstaendig, Standard `true`) bzw. `carrier.eesVisibleToFacilityLead` (mit Organisation, Standard `false`); `UserRole::Planer` und `UserRole::Mitarbeiter` -> immer `false`.
+- **`ReportingController::timesheetSignatureImage()` (`GET /facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/signature-image`, optional `?revision=N`):**
+  - Prueft Authentifizierung, Kiosk-Session-Marker (`KioskSessionKeys::PUNCH_ONLY_FACILITY_ID`) und `canViewSignature()`; liefert `BinaryFileResponse` mit `Content-Type: image/png`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store, private` und `Content-Disposition: inline`.
+
+### Cross-Slice-Aenderungserkennung & `SecurityAuditAction`-Events
+
+- **Deptrac-konformer Contract (`src/Contracts/Reporting/TimesheetSignatureChangeNotifierInterface.php`):** Gebunden auf `DoctrineTimesheetSignatureChangeNotifier` (`config/services.yaml`). Protokolliert bei vorhandener aktiver Signatur `timesheet.modified_after_signature` aus folgenden 8 Handlern:
+  - `DecideAbsenceRequestHandler` (`absence_requests.absence_approved`)
+  - `DecideTimeCorrectionRequestHandler` (`absence_requests.time_correction_approved`)
+  - `SaveWeekScheduleHandler` (`shift_planning.save_week_schedule`)
+  - `GrantOvertimeCreditHandler` (`time_tracking.overtime_credit_granted`)
+  - `RevokeOvertimeCreditHandler` (`time_tracking.overtime_credit_revoked`)
+  - `RetroactivelyEditTimeRecordHandler` (`time_tracking.retroactive_edit`)
+  - `UpdateTimesheetRemarksHandler` (`reporting.timesheet_remarks_updated`)
+  - `UpdateEmployeeTimesheetRemarksHandler` (`reporting.employee_timesheet_remarks_updated`)
+- **Neue `SecurityAuditAction`-Events:**
+  - `TimesheetSigned` (`'timesheet.signed'`): Metadata `facility_id`, `staff_id`, `year`, `month`, `snapshot_version`, `snapshot_hash_sha256`, `signature_mode`, `revision`, `was_resign_after_change: false`.
+  - `TimesheetResignedAfterChange` (`'timesheet.resigned_after_change'`): identische Metadata mit `revision >= 2` und `was_resign_after_change: true`.
+  - `TimesheetModifiedAfterSignature` (`'timesheet.modified_after_signature'`): Metadata `facility_id`, `staff_id`, `year`, `month`, `source`, `previous_snapshot_hash`, `revision` plus handler-spezifische Kontextfelder.
+  - `CarrierEesVisibilityUpdated` (`'carrier.ees_visibility_updated'`): Metadata `previous` und `updated` fuer alle drei Flags.
+  - `FacilityEesVisibilityUpdated` (`'facility.ees_visibility_updated'`): Metadata `previous_ees_visible_to_facility_lead`, `updated_ees_visible_to_facility_lead`.
+- **Tests:** `tests/Unit/Reporting/TimesheetSnapshotHasherTest.php`, `tests/Unit/Reporting/SignatureImageProcessorTest.php`, `tests/Unit/Reporting/TimesheetSignatureVisibilityPolicyTest.php` und `tests/Functional/Reporting/TimesheetSignatureWorkflowTest.php`.
+
+---
+
 **Zurueck:** [02 - Domain-Rechenkern & Datenmodell](02-domain-rechenkern-und-datenmodell.md) | **Weiter:** [04 - Frontend, Styling & CSP](04-frontend-styling-und-csp.md)

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Reporting\Application\EmployeeTimesheet;
 
+use App\Contracts\Facility\CarrierDirectoryInterface;
+use App\Contracts\Facility\CarrierSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\OvertimeCalculationSource;
@@ -16,6 +18,7 @@ use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
+use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
 use App\Reporting\Application\Projection\EmployeeAnnualProjection;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
@@ -24,9 +27,14 @@ use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\ReportingStaffNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\Reporting\Application\Security\TimesheetSignatureVisibilityPolicy;
+use App\Reporting\Application\Signature\TimesheetSignatureSummaryView;
+use App\Reporting\Application\Signature\TimesheetSnapshotHasher;
+use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
 use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\Minutes;
+use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
 final readonly class BuildEmployeeTimesheetHandler
@@ -70,6 +78,10 @@ final readonly class BuildEmployeeTimesheetHandler
         private ReportingAccessPolicy $accessPolicy = new ReportingAccessPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
+        private ?TimesheetSignatureRepositoryInterface $signatureRepository = null,
+        private ?CarrierDirectoryInterface $carrierDirectory = null,
+        private TimesheetSnapshotHasher $snapshotHasher = new TimesheetSnapshotHasher(),
+        private ?TimesheetSignatureVisibilityPolicy $signatureVisibilityPolicy = null,
     ) {
     }
 
@@ -238,6 +250,10 @@ final readonly class BuildEmployeeTimesheetHandler
         array $selectableStaff = [],
         array $availableYears = [],
         array $openPastPunchesByDate = [],
+        ?TimesheetSignatureEntity $activeSignatureOverride = null,
+        bool $hasActiveSignatureOverride = false,
+        ?CarrierSummary $carrierOverride = null,
+        bool $hasCarrierOverride = false,
     ): EmployeeTimesheetView {
         $firstDayOfMonth = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month), $today->getTimezone());
         $firstDayOfNextMonth = $firstDayOfMonth->modify('+1 month');
@@ -568,7 +584,7 @@ final readonly class BuildEmployeeTimesheetHandler
         $totalOvertimeCredit = Minutes::fromInt($totalOvertimeCreditMinutes);
         $printDensity = $this->resolvePrintDensity($dayViews, $monthCreditViews);
 
-        return new EmployeeTimesheetView(
+        $baseView = new EmployeeTimesheetView(
             facilityId: $facility->id->toString(),
             facilityName: $facility->name,
             workspaceLoaded: true,
@@ -620,6 +636,71 @@ final readonly class BuildEmployeeTimesheetHandler
             printDensity: $printDensity,
             openPastPunchCount: $openPastPunchCount,
             isOwnTimesheet: $isOwnTimesheet,
+        );
+
+        $activeSignature = $hasActiveSignatureOverride
+            ? $activeSignatureOverride
+            : $this->signatureRepository?->findActiveForMonth($facility->id, $employee->staff->id, $year, $month);
+
+        $carrier = $hasCarrierOverride
+            ? $carrierOverride
+            : ($facility->carrierId !== null ? $this->carrierDirectory?->findById($facility->carrierId) : null);
+
+        $signatureSummary = $this->buildSignatureSummary(
+            view: $baseView,
+            facility: $facility,
+            carrier: $carrier,
+            staffId: $employee->staff->id,
+            actor: $actor,
+            activeSignature: $activeSignature,
+        );
+
+        return $baseView->withSignatureSummary($signatureSummary);
+    }
+
+    private function buildSignatureSummary(
+        EmployeeTimesheetView $view,
+        FacilitySummary $facility,
+        ?CarrierSummary $carrier,
+        StaffId $staffId,
+        AuthenticatedActorInterface $actor,
+        ?TimesheetSignatureEntity $activeSignature,
+    ): TimesheetSignatureSummaryView {
+        $visibilityPolicy = $this->signatureVisibilityPolicy ?? new TimesheetSignatureVisibilityPolicy($this->accessPolicy);
+        $currentSnapshot = $this->snapshotHasher->hash($view);
+        $status = $this->snapshotHasher->evaluateStatus(
+            $activeSignature?->getSnapshotHashSha256(),
+            $currentSnapshot->sha256Hash,
+        );
+
+        $canSign = $visibilityPolicy->canSign($actor, $facility, $staffId, $view->isCompletedMonth);
+        $canViewDetails = $visibilityPolicy->canViewSignature($actor, $facility, $carrier, $staffId);
+
+        if ($activeSignature === null || !$canViewDetails) {
+            return new TimesheetSignatureSummaryView(
+                status: $status,
+                canSign: $canSign,
+                canViewSignatureDetails: $canViewDetails,
+                isHiddenByOrgPolicy: $activeSignature !== null,
+            );
+        }
+
+        return new TimesheetSignatureSummaryView(
+            status: $status,
+            canSign: $canSign,
+            canViewSignatureDetails: true,
+            isHiddenByOrgPolicy: false,
+            signerNameSnapshot: $activeSignature->getSignerNameSnapshot(),
+            signedAtFormatted: $activeSignature->getSignedAtLocal()->format('d.m.Y H:i'),
+            signedTimezone: $activeSignature->getSignedTimezone(),
+            shortHash: $activeSignature->getShortHash(),
+            fullHash: $activeSignature->getSnapshotHashSha256(),
+            signatureMode: $activeSignature->getSignatureMode(),
+            typedName: $activeSignature->getSignatureTypedName(),
+            hasImage: $activeSignature->hasSignatureImage(),
+            revision: $activeSignature->getRevision(),
+            confirmationText: $activeSignature->getConfirmationText(),
+            signatureImageFilename: $activeSignature->getSignatureImageFilename(),
         );
     }
 

@@ -191,6 +191,7 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             leadApprovalRequired: $carrierId !== null && $facility->isLeadApprovalRequired(),
             hasLogo: $facility->hasLogo(),
             logoUpdatedAt: $facility->getLogoUpdatedAt(),
+            eesVisibleToFacilityLead: $facility->isEesVisibleToFacilityLead(),
         );
     }
 }

@@ -1,0 +1,140 @@
+{% extends 'base.html.twig' %}
+
+{% set terms = org_terms_for_carrier(carrier.idString) %}
+
+{% block title %}Digitale Unterschrift (EES): {{ carrier.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <div class="settings-container">
+    <section class="page-header">
+      <div>
+        <h1>Digitale Unterschrift (EES): {{ carrier.name }}</h1>
+        <p class="page-subtitle">
+          Legen Sie zentral fuer {{ carrier.name }} fest, welche Rollen elektronische Monats-Unterschriften (eIDAS EES) einsehen duerfen.
+        </p>
+      </div>
+      <div class="card-actions">
+        {% if canManageCarriers %}
+          <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
+        {% endif %}
+        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">
+          {{ terms.isDefault ? 'Zu Einrichtungen' : ('Zu ' ~ terms.unitPlural) }}
+        </a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>Sichtbarkeitsrichtlinie fuer elektronische Monats-Unterschriften</h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Steuert serverseitig fuer alle {{ terms.unitPlural }} von {{ carrier.name }}, ob {{ terms.orgSingular }}, {{ terms.regionSingular }} und {{ terms.unitSingular }}sleitung den Unterschrifts-Nachweis (Zeitstempel, SHA-256-Pruefsumme und ggf. gezeichnete Unterschrift) in der Web-Ansicht, im Druck und in Exporten sehen duerfen.
+          </p>
+        </div>
+        <span class="badge badge-info">Zentrale Datenschutz-Vorgabe</span>
+      </div>
+
+      <p class="text-muted">
+        <strong>Wichtig:</strong> Die unterzeichnende Mitarbeiterin bzw. der unterzeichnende Mitarbeiter sieht die eigene elektronische Unterschrift jederzeit vollstaendig - unabhaengig von den folgenden Schaltern. Dienstplaner und andere Mitarbeitende haben niemals Einsicht in fremde Unterschriften.
+      </p>
+
+      <form
+        method="post"
+        action="{{ path('app_carrier_ees_settings_update', {id: carrier.idString}) }}"
+        class="form-stack"
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('carrier_ees_settings_' ~ carrier.idString) }}">
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title label-with-tip">
+                <span>Sichtbar fuer {{ terms.orgSingular }}</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'ees-vis-carrier-tip',
+                  label: 'Sichtbarkeit fuer Organisation',
+                  text: 'Standardmaessig AN: Konten auf Ebene ' ~ terms.orgSingular ~ ' koennen pruefen, ob Monats-Zeiterfassungen elektronisch bestaetigt wurden und die zugehoerige Pruefsumme sowie Unterschrift einsehen.',
+                }, with_context: false) }}
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Wenn aktiv, sieht {{ terms.orgSingular }} den vollstaendigen EES-Unterschriftsnachweis (Zeitstempel, Hash und Grafik) fuer alle eigenen {{ terms.unitPlural }}. Bei Deaktivierung werden Unterschriftsdetails auch fuer {{ terms.orgSingular }} serverseitig ausgeblendet.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <label class="checkbox-field" for="ees-visible-to-carrier">
+                <input
+                  id="ees-visible-to-carrier"
+                  type="checkbox"
+                  name="ees_visible_to_carrier"
+                  value="1"
+                  {% if carrier.eesVisibleToCarrier %}checked{% endif %}
+                >
+                <span>Fuer {{ terms.orgSingular }} sichtbar (Standard: AN)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title label-with-tip">
+                <span>Sichtbar fuer zustaendige {{ terms.regionSingular }}sleitung</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'ees-vis-regional-tip',
+                  label: 'Sichtbarkeit fuer zustaendige Regionalleitung',
+                  text: 'Standardmaessig AUS (Datensparsamkeit): Nur wenn aktiviert, duerfen zugewiesene ' ~ terms.regionSingular ~ 'sleitungen die elektronischen Unterschriften der ihnen zugeordneten ' ~ terms.unitPlural ~ ' einsehen.',
+                }, with_context: false) }}
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Gibt EES-Unterschriftsdetails gezielt fuer die jeweils zugewiesene {{ terms.regionSingular }}sleitung frei; nicht zugewiesene Bereiche bleiben streng gesperrt.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <label class="checkbox-field" for="ees-visible-to-regional-lead">
+                <input
+                  id="ees-visible-to-regional-lead"
+                  type="checkbox"
+                  name="ees_visible_to_regional_lead"
+                  value="1"
+                  {% if carrier.eesVisibleToRegionalLead %}checked{% endif %}
+                >
+                <span>Fuer zustaendige {{ terms.regionSingular }}sleitung sichtbar (Standard: AUS)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title label-with-tip">
+                <span>Sichtbar fuer zustaendige {{ terms.unitSingular }}sleitung</span>
+                {{ include('_partials/_info_tip.html.twig', {
+                  id: 'ees-vis-facility-tip',
+                  label: 'Sichtbarkeit fuer zustaendige Einrichtungsleitung',
+                  text: 'Standardmaessig AUS (Datensparsamkeit): Aktivieren Sie diese Option, wenn die oertliche ' ~ terms.unitSingular ~ 'sleitung den vollstaendigen EES-Unterschriftsnachweis inklusive Grafik in der Zeiterfassung einsehen soll.',
+                }, with_context: false) }}
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Erlaubt der jeweiligen {{ terms.unitSingular }}sleitung die Einsicht in EES-Unterschriftsdetails (Zeitstempel, Pruefsumme und Unterschriftsgrafik) fuer den eigenen Standort.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <label class="checkbox-field" for="ees-visible-to-facility-lead">
+                <input
+                  id="ees-visible-to-facility-lead"
+                  type="checkbox"
+                  name="ees_visible_to_facility_lead"
+                  value="1"
+                  {% if carrier.eesVisibleToFacilityLead %}checked{% endif %}
+                >
+                <span>Fuer zustaendige {{ terms.unitSingular }}sleitung sichtbar (Standard: AUS)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Sichtbarkeitsrichtlinie speichern</button>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock %}

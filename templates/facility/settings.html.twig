@@ -1008,6 +1008,78 @@
                     <section class="card">
                         <div class="card-header">
                             <div>
+                                <h2>Digitale Monats-Unterschrift (EES)</h2>
+                                <p class="text-muted">Sichtbarkeit elektronischer Unterschriften auf abgeschlossenen Monats-Zeiterfassungen.</p>
+                            </div>
+                            {% if assignedCarrier is not null %}
+                                <span class="badge-inherited">
+                                    {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                    Zentral geregelt
+                                </span>
+                            {% else %}
+                                <span class="badge {{ facility.eesVisibleToFacilityLead ? 'badge-success-soft' : 'badge-muted' }}">
+                                    {{ facility.eesVisibleToFacilityLead ? 'Fuer Leitung sichtbar' : 'Nur Mitarbeitende' }}
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        {% if assignedCarrier is null %}
+                            <input type="hidden" name="ees_visible_to_facility_lead_present" value="1">
+                            <div class="settings-list">
+                                <div class="setting-row">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title label-with-tip">
+                                            <span>Sichtbar fuer Einrichtungsleitung</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'settings-ees-vis-facility-tip',
+                                                label: 'Sichtbarkeit elektronischer Unterschriften',
+                                                text: 'Standardmaessig AN fuer eigenstaendige Einrichtungen ohne uebergeordnete Organisation. Mitarbeitende sehen ihre eigene Unterschrift immer vollstaendig; Dienstplaner haben niemals Einsicht in fremde Unterschriften.',
+                                            }, with_context: false) }}
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Legt fest, ob die Einrichtungsleitung den EES-Unterschriftsnachweis (Zeitstempel, SHA-256-Pruefsumme und Unterschriftsgrafik) auf den Monats-Zeiterfassungen einsehen darf.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        <label class="checkbox-field" for="settings-ees-visible-to-facility-lead">
+                                            <input
+                                                id="settings-ees-visible-to-facility-lead"
+                                                type="checkbox"
+                                                name="ees_visible_to_facility_lead"
+                                                value="1"
+                                                {% if facility.eesVisibleToFacilityLead %}checked{% endif %}
+                                            >
+                                            <span>Elektronische Unterschriften fuer die Einrichtungsleitung sichtbar machen</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="settings-list">
+                                <div class="setting-row setting-row-locked">
+                                    <div class="setting-row-meta">
+                                        <div class="setting-row-title">
+                                            <span>Sichtbarkeitsrichtlinie fuer digitale Unterschriften (EES)</span>
+                                        </div>
+                                        <p class="setting-effect">
+                                            <strong>Auswirkung:</strong> Die Sichtbarkeit elektronischer Unterschriften wird fuer diese Einrichtung zentral ueber "{{ assignedCarrier.name }}" gesteuert. Mitarbeitende sehen ihre eigene Unterschrift immer.
+                                        </p>
+                                    </div>
+                                    <div class="setting-row-control">
+                                        {% if canManageCarrierEesSettings|default(false) %}
+                                            <a class="btn btn-secondary" href="{{ path('app_carrier_ees_settings_index', {id: assignedCarrier.idString}) }}">Zentrale EES-Richtlinie oeffnen</a>
+                                        {% else %}
+                                            <span class="text-muted">Zentral durch {{ assignedCarrier.name }} festgelegt</span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">
+                            <div>
                                 <h2>Kiosk-Geraet &amp; PIN-Karten</h2>
                                 <p class="text-muted">Einstiegscode, Kartensortierung und Speicherdauer fuer gemeinsame Stempel-Tablets oder PCs.</p>
                             </div>

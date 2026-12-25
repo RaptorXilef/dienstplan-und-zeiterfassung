@@ -61,6 +61,8 @@ final readonly class UpdateFacilitySettingsCommand
         public bool $updateRtEnabledOverride = false,
         public ?bool $buEnabledOverride = null,
         public bool $updateBuEnabledOverride = false,
+        public bool $eesVisibleToFacilityLead = true,
+        public bool $updateEesVisibleToFacilityLead = false,
     ) {
         $this->type = FacilityType::normalizeCode($type);
     }

@@ -389,6 +389,10 @@ final class FacilityController extends AbstractController
                 $canManageCarriers
                 || ($actor->highestRole() === UserRole::Carrier && $actor->carrierId()?->equals($assignedCarrier->getId()) === true)
             ),
+            'canManageCarrierEesSettings' => $assignedCarrier !== null && (
+                $canManageCarriers
+                || ($actor->highestRole() === UserRole::Carrier && $actor->carrierId()?->equals($assignedCarrier->getId()) === true)
+            ),
             'hasFacilityExportPassword' => $facility->hasExportZipPassword(),
             'hasCarrierExportPassword' => $assignedCarrier?->hasExportZipPassword() ?? false,
             'exportPasswordStatusLabel' => ExportPasswordPolicy::statusBadgeLabel(
@@ -729,6 +733,14 @@ final class FacilityController extends AbstractController
             return $this->redirectToRoute('app_facility_settings', ['id' => $facilityId->toString()]);
         }
 
+        $updateEesVisibleToFacilityLead = $facility !== null
+            && $facility->getCarrierId() === null
+            && ($request->request->has('ees_visible_to_facility_lead_present') || $request->request->has('ees_visible_to_facility_lead'));
+        $previousEesVisibleToFacilityLead = $facility?->isEesVisibleToFacilityLead() ?? true;
+        $eesVisibleToFacilityLead = $updateEesVisibleToFacilityLead
+            ? $request->request->getBoolean('ees_visible_to_facility_lead', false)
+            : $previousEesVisibleToFacilityLead;
+
         try {
             $this->updateFacilitySettingsHandler->handle(new UpdateFacilitySettingsCommand(
                 facilityId: $facilityId,
@@ -768,7 +780,22 @@ final class FacilityController extends AbstractController
                 updateRtEnabledOverride: $updateRtEnabledOverride,
                 buEnabledOverride: $buEnabledOverride,
                 updateBuEnabledOverride: $updateBuEnabledOverride,
+                eesVisibleToFacilityLead: $eesVisibleToFacilityLead,
+                updateEesVisibleToFacilityLead: $updateEesVisibleToFacilityLead,
             ));
+
+            if ($updateEesVisibleToFacilityLead && $previousEesVisibleToFacilityLead !== $eesVisibleToFacilityLead) {
+                $this->auditRecorder?->recordAuditEvent(
+                    actor: $this->actorProvider->requireCurrentActor(),
+                    action: 'facility.ees_visibility_updated',
+                    targetType: 'facility',
+                    targetId: $facilityId->toString(),
+                    metadata: [
+                        'previous_ees_visible_to_facility_lead' => $previousEesVisibleToFacilityLead,
+                        'updated_ees_visible_to_facility_lead' => $eesVisibleToFacilityLead,
+                    ],
+                );
+            }
 
             $this->addFlash('success', 'Einrichtungseinstellungen wurden gespeichert.');
         } catch (FacilityNotFoundException) {

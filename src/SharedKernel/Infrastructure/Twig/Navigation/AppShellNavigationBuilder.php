@@ -85,6 +85,7 @@ final readonly class AppShellNavigationBuilder
             || str_starts_with($route, 'app_carrier_terminology')
             || str_starts_with($route, 'app_carrier_branding')
             || str_starts_with($route, 'app_carrier_logo')
+            || str_starts_with($route, 'app_carrier_ees_settings')
             || str_starts_with($route, 'app_reporting_functions_carrier')
         );
 
@@ -453,6 +454,16 @@ final readonly class AppShellNavigationBuilder
                 ]),
                 icon: 'image',
                 isActive: str_starts_with($route, 'app_carrier_branding') || str_starts_with($route, 'app_carrier_logo'),
+            );
+
+            $items[] = new NavItem(
+                key: 'carrier_ees_settings',
+                label: 'Digitale Unterschrift (EES)',
+                href: $this->urlGenerator->generate('app_carrier_ees_settings_index', [
+                    'id' => $carrierIdString,
+                ]),
+                icon: 'check-square',
+                isActive: str_starts_with($route, 'app_carrier_ees_settings'),
             );
 
             if ($actor->hasEffectivePermission(Permission::StaffViewPlanningData)) {

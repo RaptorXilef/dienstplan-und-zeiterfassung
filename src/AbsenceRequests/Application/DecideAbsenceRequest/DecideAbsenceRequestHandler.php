@@ -16,6 +16,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\SharedKernel\Domain\ClockInterface;
@@ -32,6 +33,7 @@ final readonly class DecideAbsenceRequestHandler
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -84,6 +86,26 @@ final readonly class DecideAbsenceRequestHandler
         $this->absenceRequestRepository->save($request);
 
         $isApproved = $command->decision === DecideAbsenceRequestCommand::DECISION_APPROVE;
+        if ($isApproved && $this->signatureChangeNotifier !== null) {
+            $cursor = $request->getStartDate()->modify('first day of this month');
+            $endMonth = $request->getEndDate()->modify('first day of this month');
+            while ($cursor <= $endMonth) {
+                $this->signatureChangeNotifier->notifyMonthDataChanged(
+                    facilityId: $facility->id,
+                    staffId: $request->getStaffId(),
+                    year: (int) $cursor->format('Y'),
+                    month: (int) $cursor->format('n'),
+                    source: 'absence_requests.absence_approved',
+                    actor: $command->actor,
+                    metadata: [
+                        'absence_request_id' => $request->getId(),
+                        'start_date' => $request->getStartDateIso(),
+                        'end_date' => $request->getEndDateIso(),
+                    ],
+                );
+                $cursor = $cursor->modify('+1 month');
+            }
+        }
         if ($requiresLeadApproval) {
             $this->auditRecorder?->recordAuditEvent(
                 actor: $command->actor,

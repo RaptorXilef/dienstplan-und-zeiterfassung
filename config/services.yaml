@@ -1,6 +1,7 @@
 parameters:
     app.avatar_storage_dir: '%kernel.project_dir%/var/storage/avatars'
     app.logo_storage_dir: '%kernel.project_dir%/var/storage/logos'
+    app.signature_storage_dir: '%kernel.project_dir%/var/storage/signatures'
     app.default_timezone: 'Europe/Berlin'
     app.dompdf_temp_dir: '%kernel.cache_dir%/dompdf'
 
@@ -77,6 +78,8 @@ services:
     App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineAbsenceRequestsExportProvider'
     App\Contracts\ShiftPlanning\ShiftChangeExportProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeExportProvider'
     App\Contracts\Reporting\AnnualSummaryExportProviderInterface: '@App\Reporting\Application\Export\AnnualSummaryExportProvider'
+    App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface: '@App\Reporting\Infrastructure\Persistence\DoctrineTimesheetSignatureChangeNotifier'
+    App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface: '@App\Reporting\Infrastructure\Persistence\DoctrineTimesheetSignatureRepository'
     App\Reporting\Infrastructure\Pdf\PdfDocumentRendererInterface: '@App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer'
     App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer:
         arguments:
@@ -140,6 +143,7 @@ when@test:
     parameters:
         app.avatar_storage_dir: '%kernel.cache_dir%/test_avatars'
         app.logo_storage_dir: '%kernel.cache_dir%/test_logos'
+        app.signature_storage_dir: '%kernel.cache_dir%/test_signatures'
     services:
         App\Tests\Support\MutableClock:
             public: true

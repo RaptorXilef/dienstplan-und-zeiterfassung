@@ -16,6 +16,7 @@ use App\Contracts\Identity\FacilityNotificationRecipientLookupInterface;
 use App\Contracts\Notifications\NotificationDispatcherInterface;
 use App\Contracts\Notifications\NotificationDispatchItem;
 use App\Contracts\Notifications\NotificationType;
+use App\Contracts\Reporting\TimesheetSignatureChangeNotifierInterface;
 use App\Contracts\Security\LeadApprovalPolicyInterface;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
 use App\Contracts\TimeTracking\ApplyApprovedTimeCorrectionInterface;
@@ -35,6 +36,7 @@ final readonly class DecideTimeCorrectionRequestHandler
         private ?FacilityNotificationRecipientLookupInterface $recipientLookup = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
         private ?SecurityAuditRecorderInterface $auditRecorder = null,
+        private ?TimesheetSignatureChangeNotifierInterface $signatureChangeNotifier = null,
     ) {
     }
 
@@ -113,6 +115,21 @@ final readonly class DecideTimeCorrectionRequestHandler
         $this->correctionRepository->save($request);
 
         $isApproved = $command->decision === DecideTimeCorrectionRequestCommand::DECISION_APPROVE;
+        if ($isApproved) {
+            $workDate = $request->getWorkDate();
+            $this->signatureChangeNotifier?->notifyMonthDataChanged(
+                facilityId: $command->facilityId,
+                staffId: $request->getStaffId(),
+                year: (int) $workDate->format('Y'),
+                month: (int) $workDate->format('n'),
+                source: 'absence_requests.time_correction_approved',
+                actor: $command->actor,
+                metadata: [
+                    'work_date' => $request->getWorkDateIso(),
+                    'correction_request_id' => $request->getId(),
+                ],
+            );
+        }
         if ($requiresLeadApproval) {
             $this->auditRecorder?->recordAuditEvent(
                 actor: $command->actor,

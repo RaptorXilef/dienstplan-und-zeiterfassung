@@ -179,6 +179,24 @@ Statt bei Befoerderungen ein neues Benutzerkonto anzulegen und Passwort, MFA ode
   - **`Verknuepfung loesen (freigestellt)` (`detach`):** Fuer freigestellte Leitungen ohne eigene Schichten (oder beim Wechsel in eine andere Einrichtung). Beim Aufstieg zu **`Regionalleitung`** oder **`Organisation` (`ROLE_CARRIER`)** wird eine bestehende Mitarbeiter-Verknuepfung automatisch sauber geloest; saemtliche historischen Zeit- und Dienstplandaten bleiben vollstaendig erhalten.
 - **Audit-Nachweis:** Jeder Rollen-Aufstieg wird unveraenderlich im Sicherheits-Audit-Log (`/admin/audit-log`) unter dem Ereignis **`user.promoted`** protokolliert (inkl. vorheriger/neuer Rolle, Einrichtung, Traeger, Status der Mitarbeiter-Verknuepfung, regionaler Einrichtungszuordnungen und `mfa_and_passkeys_preserved: true`).
 
+### 2.4 Elektronische Monats-Unterschrift (EES): striktes Eigen-Recht & Sichtbarkeitsregeln (Phase 23-1)
+
+- **Strikte persoenliche Unterschriftsbefugnis (keine Stellvertretung):**
+  - Eine abgeschlossene Monats-Zeiterfassung darf **ausschliesslich** durch die jeweils betroffene Person selbst (aktives Konto mit passender `linkedStaffId` und Zugriff auf die Einrichtung) elektronisch unterschrieben werden (`POST /facilities/{facilityId}/reports/timesheet/{staffId}/{year}/{month}/sign`).
+  - **Niemand darf fuer eine andere Person unterschreiben:** Einrichtungsleitung (`ROLE_LEITUNG`), Regionalleitung (`ROLE_REGIONAL_LEAD`), Organisation/Traeger (`ROLE_CARRIER`), Dienstplaner (`ROLE_PLANER`), andere Mitarbeitende (`ROLE_MITARBEITER`), System-Admin (`ROLE_ADMIN`) und Superadmin (`ROLE_SUPER_ADMIN`) erhalten beim Versuch, eine fremde Monats-Zeiterfassung zu signieren, strikt **`HTTP 403 Forbidden`**.
+  - **Kiosk-Ausschluss:** Im isolierten Kiosk-PIN-Modus (`/kiosk/*`) ist weder das Unterschreiben noch der Abruf von Unterschriftsgrafiken zulaessig (`HTTP 403 Forbidden`).
+- **Rollenbasierte Sichtbarkeit von Unterschriftsnachweisen (Details & Grafik):**
+
+| Rolle                                                                 | Eigene Unterschrift                                | Fremde Unterschrift (Einrichtung mit Organisation)                                             | Fremde Unterschrift (eigenstaendige Einrichtung)                |
+| :-------------------------------------------------------------------- | :------------------------------------------------- | :--------------------------------------------------------------------------------------------- | :-------------------------------------------------------------- |
+| **Mitarbeiter** (`ROLE_MITARBEITER`)                                  | **Immer sichtbar**                                 | Nie (`HTTP 403`)                                                                               | Nie (`HTTP 403`)                                                |
+| **Dienstplaner** (`ROLE_PLANER`)                                      | **Immer sichtbar** (falls `linkedStaffId` gesetzt) | Nie (`HTTP 403` / ausgeblendet)                                                                | Nie (`HTTP 403` / ausgeblendet)                                 |
+| **Einrichtungsleitung** (`ROLE_LEITUNG`)                              | **Immer sichtbar** (falls `linkedStaffId` gesetzt) | **Opt-In** (`ees_visible_to_facility_lead`, Standard **AUS**)                                  | Konfigurierbar in `/facilities/{id}/settings` (Standard **AN**) |
+| **Regionalleitung** (`ROLE_REGIONAL_LEAD`)                            | - (ohne `linkedStaffId`)                           | **Opt-In** (`ees_visible_to_regional_lead`, Standard **AUS**, nur zugewiesene Standorte)       | Kein Zugriff                                                    |
+| **Organisation / Traeger** (`ROLE_CARRIER`)                           | - (ohne `linkedStaffId`)                           | Konfigurierbar unter `/carriers/{id}/ees-settings` (`ees_visible_to_carrier`, Standard **AN**) | Kein Zugriff                                                    |
+| **System-Admin** (`ROLE_ADMIN`) & **Superadmin** (`ROLE_SUPER_ADMIN`) | -                                                  | **Sichtbar** (Verwaltungsbefugnis)                                                             | **Sichtbar** (Verwaltungsbefugnis)                              |
+| **Kiosk-PIN-Sitzung** (`/kiosk/*`)                                    | **Gesperrt (`HTTP 403`)**                          | **Gesperrt (`HTTP 403`)**                                                                      | **Gesperrt (`HTTP 403`)**                                       |
+
 ---
 
 ## 3. E-Mail-Adresse aendern (Kontoanlage vs. Admin-Aenderung vs. Selbstservice-Double-Opt-In)

@@ -22,6 +22,7 @@ import { initNotificationsUi } from './notifications/notifications-ui.ts';
 import { initCalendarUi } from './reporting/calendar-ui.ts';
 import { initFunctionOverviewFilter } from './reporting/functions-filter.ts';
 import { initReportingControls } from './reporting/print-controls.ts';
+import { initSignaturePads } from './reporting/signature-pad.ts';
 import { initTimesheetRemarksGuard } from './reporting/timesheet-remarks.ts';
 import { initMyEventsForm } from './schedule/my-events-form.ts';
 import { initReleaseCalendar } from './schedule/release-calendar.ts';
@@ -97,6 +98,7 @@ function initWorkspace(): void {
   initReportingControls();
   initFunctionOverviewFilter();
   initTimesheetRemarksGuard();
+  initSignaturePads();
   initCalendarUi();
   initPasskeyControls();
   initStepUpControls();

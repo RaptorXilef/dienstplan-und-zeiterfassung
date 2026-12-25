@@ -30,6 +30,8 @@
     --focus-ring: color-mix(in srgb, var(--accent-primary) 38%, transparent);
     --backdrop-scrim: color-mix(in srgb, #0f172a 45%, transparent);
     --qr-quiet-zone: #ffffff;
+    --signature-pad-bg: #ffffff;
+    --signature-pad-ink: #0f172a;
     --logo-plate-bg: transparent;
     --logo-plate-border: transparent;
 

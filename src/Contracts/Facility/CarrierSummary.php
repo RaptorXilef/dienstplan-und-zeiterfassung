@@ -28,6 +28,9 @@ final readonly class CarrierSummary
         public bool $hasLogo = false,
         public ?\DateTimeImmutable $logoUpdatedAt = null,
         public BrandLogoPlacementOrder $logoPlacementOrder = BrandLogoPlacementOrder::CarrierLeft,
+        public bool $eesVisibleToCarrier = true,
+        public bool $eesVisibleToRegionalLead = false,
+        public bool $eesVisibleToFacilityLead = false,
     ) {
     }
 

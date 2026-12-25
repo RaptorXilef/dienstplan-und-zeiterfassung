@@ -102,6 +102,11 @@ enum SecurityAuditAction: string
     case SupportTicketMessagePosted = 'support.ticket_message_posted';
     case SupportTicketSelfResolved = 'support.ticket_self_resolved';
     case SupportTagDeleted = 'support.tag_deleted';
+    case TimesheetSigned = 'timesheet.signed';
+    case TimesheetResignedAfterChange = 'timesheet.resigned_after_change';
+    case TimesheetModifiedAfterSignature = 'timesheet.modified_after_signature';
+    case CarrierEesVisibilityUpdated = 'carrier.ees_visibility_updated';
+    case FacilityEesVisibilityUpdated = 'facility.ees_visibility_updated';
 
     public function label(): string
     {
@@ -202,6 +207,11 @@ enum SecurityAuditAction: string
             self::SupportTicketMessagePosted => 'Support-Meldung kommentiert / Rueckfrage gesendet',
             self::SupportTicketSelfResolved => 'Support-Meldung durch Melder erledigt',
             self::SupportTagDeleted => 'Support-Tag geloescht',
+            self::TimesheetSigned => 'Monats-Zeiterfassung elektronisch unterschrieben (EES)',
+            self::TimesheetResignedAfterChange => 'Monats-Zeiterfassung nach Aenderung erneut unterschrieben (EES)',
+            self::TimesheetModifiedAfterSignature => 'Bereits unterschriebene Monats-Zeiterfassung nachtraeglich geaendert',
+            self::CarrierEesVisibilityUpdated => 'Sichtbarkeitsrichtlinie fuer digitale Unterschriften (EES) aktualisiert',
+            self::FacilityEesVisibilityUpdated => 'Einrichtungs-Sichtbarkeit fuer digitale Unterschriften (EES) aktualisiert',
         };
     }
 }

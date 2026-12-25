@@ -178,6 +178,9 @@ class FacilityEntity
     #[ORM\Column(name: 'logo_updated_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $logoUpdatedAt = null;
 
+    #[ORM\Column(name: 'ees_visible_to_facility_lead', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $eesVisibleToFacilityLead = true;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -742,6 +745,17 @@ class FacilityEntity
         $this->updatedAt = $timestamp;
     }
 
+    public function isEesVisibleToFacilityLead(): bool
+    {
+        return $this->eesVisibleToFacilityLead;
+    }
+
+    public function setEesVisibleToFacilityLead(bool $visible, ?\DateTimeImmutable $now = null): void
+    {
+        $this->eesVisibleToFacilityLead = $visible;
+        $this->touch($now);
+    }
+
     public static function normalizeKioskCode(?string $rawCode): ?string
     {
         if ($rawCode === null) {
@@ -817,6 +831,8 @@ class FacilityEntity
         bool $updateRtEnabledOverride = false,
         ?bool $buEnabledOverride = null,
         bool $updateBuEnabledOverride = false,
+        bool $eesVisibleToFacilityLead = true,
+        bool $updateEesVisibleToFacilityLead = false,
     ): void {
         $trimmedName = trim($name);
         if ($trimmedName === '' || mb_strlen($trimmedName) > 160) {
@@ -932,6 +948,9 @@ class FacilityEntity
         }
         if ($updateBuEnabledOverride) {
             $this->buEnabledOverride = $buEnabledOverride;
+        }
+        if ($updateEesVisibleToFacilityLead) {
+            $this->eesVisibleToFacilityLead = $eesVisibleToFacilityLead;
         }
 
         if ($keywordColorGroups !== null) {

@@ -97,6 +97,15 @@ class CarrierEntity
     #[ORM\Column(name: 'logo_placement_order', type: Types::STRING, length: 32, enumType: BrandLogoPlacementOrder::class, options: ['default' => 'carrier_left'])]
     private BrandLogoPlacementOrder $logoPlacementOrder = BrandLogoPlacementOrder::CarrierLeft;
 
+    #[ORM\Column(name: 'ees_visible_to_carrier', type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $eesVisibleToCarrier = true;
+
+    #[ORM\Column(name: 'ees_visible_to_regional_lead', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $eesVisibleToRegionalLead = false;
+
+    #[ORM\Column(name: 'ees_visible_to_facility_lead', type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $eesVisibleToFacilityLead = false;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -397,6 +406,33 @@ class CarrierEntity
     public function setLogoPlacementOrder(BrandLogoPlacementOrder $order, ?\DateTimeImmutable $now = null): void
     {
         $this->logoPlacementOrder = $order;
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public function isEesVisibleToCarrier(): bool
+    {
+        return $this->eesVisibleToCarrier;
+    }
+
+    public function isEesVisibleToRegionalLead(): bool
+    {
+        return $this->eesVisibleToRegionalLead;
+    }
+
+    public function isEesVisibleToFacilityLead(): bool
+    {
+        return $this->eesVisibleToFacilityLead;
+    }
+
+    public function updateEesVisibilityPolicy(
+        bool $visibleToCarrier,
+        bool $visibleToRegionalLead,
+        bool $visibleToFacilityLead,
+        ?\DateTimeImmutable $now = null,
+    ): void {
+        $this->eesVisibleToCarrier = $visibleToCarrier;
+        $this->eesVisibleToRegionalLead = $visibleToRegionalLead;
+        $this->eesVisibleToFacilityLead = $visibleToFacilityLead;
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
