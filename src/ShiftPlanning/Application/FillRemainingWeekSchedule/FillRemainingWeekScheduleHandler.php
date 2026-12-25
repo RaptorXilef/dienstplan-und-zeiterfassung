@@ -9,10 +9,14 @@ use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Security\UserRole;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\InactivePeriodRecord;
+use App\Contracts\Workspace\InactivePeriodType;
 use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\SharedKernel\Domain\ClockInterface;
@@ -36,6 +40,7 @@ final readonly class FillRemainingWeekScheduleHandler
         private ScheduleViewPolicy $policy = new ScheduleViewPolicy(),
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -68,6 +73,25 @@ final readonly class FillRemainingWeekScheduleHandler
             $staffById[$member->id->toString()] = $member;
         }
 
+        $allDays = $isoWeek->allDays();
+        $weekFromIso = $allDays[0]->format('Y-m-d');
+        $weekToIso = $allDays[6]->format('Y-m-d');
+
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
+        $outgoingSecondmentsByStaff = [];
+        /** @var array<string, true> $incomingSecondedStaffIds */
+        $incomingSecondedStaffIds = [];
+        if ($this->secondmentLookup !== null) {
+            foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
+            }
+            foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                if (!isset($staffById[$sec->staffId])) {
+                    $incomingSecondedStaffIds[$sec->staffId] = true;
+                }
+            }
+        }
+
         $existingWeek = null;
         foreach ($snapshot->weeks as $weekRecord) {
             if ($weekRecord->weekNumber === $query->weekNumber) {
@@ -97,8 +121,20 @@ final readonly class FillRemainingWeekScheduleHandler
         }
 
         $canEditOvertime = $this->policy->canEditOvertimeCorrections($query->actor);
+        /** @var array<string, EmployeeWeekRecord> $preservedSecondedRows */
+        $preservedSecondedRows = [];
         foreach ($query->employeeRows as $rowInput) {
             $staffIdString = $rowInput->staffId->toString();
+            if (isset($incomingSecondedStaffIds[$staffIdString])) {
+                $existingRow = $draftRowsByStaffId[$staffIdString] ?? null;
+                $draftRecord = $this->buildEmployeeWeekRecord($rowInput, $existingRow, 'Aushilfe', false);
+                if ($draftRecord !== null) {
+                    $preservedSecondedRows[$staffIdString] = $draftRecord;
+                }
+                unset($draftRowsByStaffId[$staffIdString]);
+                continue;
+            }
+
             $staff = $staffById[$staffIdString] ?? null;
             if ($staff === null) {
                 throw new ScheduleInputValidationException(sprintf('Unbekannter Mitarbeiter "%s".', $staffIdString));
@@ -131,6 +167,66 @@ final readonly class FillRemainingWeekScheduleHandler
         );
         $draftSnapshot = $snapshot->withWeeks($draftWeeks);
 
+        // Mark outgoing seconded days as inactive in the solver input so AutoSchedule never double-books them
+        if ($outgoingSecondmentsByStaff !== []) {
+            $solverStaff = [];
+            foreach ($draftSnapshot->staffMembers as $member) {
+                $secList = $outgoingSecondmentsByStaff[$member->id->toString()] ?? [];
+                if ($secList === []) {
+                    $solverStaff[] = $member;
+                    continue;
+                }
+
+                $extraInactive = $member->inactivePeriods;
+                foreach ($secList as $sec) {
+                    $extraInactive[] = new InactivePeriodRecord(
+                        type: InactivePeriodType::Elternzeit,
+                        fromDate: $sec->startDate,
+                        toDate: $sec->endDate,
+                        note: 'Abordnung',
+                    );
+                }
+
+                $solverStaff[] = new StaffMemberRecord(
+                    id: $member->id,
+                    displayName: $member->displayName,
+                    personnelNumber: $member->personnelNumber,
+                    areaId: $member->areaId,
+                    isMinor: $member->isMinor,
+                    weeklyWorkDays: $member->weeklyWorkDays,
+                    weeklyHours: $member->weeklyHours,
+                    annualLeaveDays: $member->annualLeaveDays,
+                    carryoverLeaveDays: $member->carryoverLeaveDays,
+                    overtimeCarryoverMinutes: $member->overtimeCarryoverMinutes,
+                    azvDays: $member->azvDays,
+                    regenerationDays: $member->regenerationDays,
+                    sortOrder: $member->sortOrder,
+                    isActive: $member->isActive,
+                    qualification: $member->qualification,
+                    isKeyHolder: $member->isKeyHolder,
+                    secondaryAreaIds: $member->secondaryAreaIds,
+                    shortName: $member->shortName,
+                    birthDate: $member->birthDate,
+                    educationStatus: $member->educationStatus,
+                    educationSpecialization: $member->educationSpecialization,
+                    countsAsQualifiedSpecialist: $member->countsAsQualifiedSpecialist,
+                    entryDate: $member->entryDate,
+                    exitDate: $member->exitDate,
+                    contractEndDate: $member->contractEndDate,
+                    probationEndDate: $member->probationEndDate,
+                    additionalLeaveDays: $member->additionalLeaveDays,
+                    contractPhases: $member->contractPhases,
+                    nonFacilityDayRule: $member->nonFacilityDayRule,
+                    kitaRoles: $member->kitaRoles,
+                    inactivePeriods: $extraInactive,
+                    qualifications: $member->qualifications,
+                    flextimeConfig: $member->flextimeConfig,
+                    remoteWorkAllowed: $member->remoteWorkAllowed,
+                );
+            }
+            $draftSnapshot = $draftSnapshot->withStaffMembers($solverStaff);
+        }
+
         $allowedAreaIds = $query->actor->highestRole() === UserRole::Planer
             ? $query->actor->getAllowedAreaIds()
             : [];
@@ -147,13 +243,19 @@ final readonly class FillRemainingWeekScheduleHandler
         );
 
         // Merge filled week into in-memory snapshot for full metric, rolling balance, and validation calculation
+        $filledWeek = $fillResult->filledWeek;
+        if ($preservedSecondedRows !== []) {
+            $mergedRows = [...$filledWeek->employeeRows, ...array_values($preservedSecondedRows)];
+            $filledWeek = $filledWeek->withDraftContent($filledWeek->facilityDayNotices, $mergedRows);
+        }
+
         $filledWeeks = [];
         foreach ($snapshot->weeks as $weekRecord) {
             if ($weekRecord->weekNumber !== $query->weekNumber) {
                 $filledWeeks[] = $weekRecord;
             }
         }
-        $filledWeeks[] = $fillResult->filledWeek;
+        $filledWeeks[] = $filledWeek;
         $filledSnapshot = $snapshot->withWeeks($filledWeeks);
 
         $snapshotsByYear = $resolved['snapshotsByYear'];

@@ -17,17 +17,22 @@ use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Reporting\Application\Projection\AnnualWorkspaceProjectionService;
 use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
+use App\SharedKernel\Domain\StaffId;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
+use App\ShiftPlanning\Domain\SimpleScheduleCell;
 use App\ShiftPlanning\Domain\SimpleScheduleCellFormatter;
 use App\ShiftPlanning\Domain\WeekDraftDiffEvaluator;
 use App\ShiftPlanning\Domain\WeeklyBalanceResult;
@@ -58,6 +63,7 @@ final readonly class BuildWeeklySchedulePdfHandler
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ApprovedAbsenceLookupInterface $approvedAbsenceLookup = null,
         private ?ClockInterface $clock = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -211,11 +217,70 @@ final readonly class BuildWeeklySchedulePdfHandler
         $simpleFormatter = SimpleScheduleCellFormatter::withScheduleCodeCatalog($effectiveCodeCatalog);
 
         $allDays = $isoWeek->allDays();
+        $weekFromIso = $allDays[0]->format('Y-m-d');
+        $weekToIso = $allDays[6]->format('Y-m-d');
         $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(
             facilityId: $facility->id,
-            mondayIso: $allDays[0]->format('Y-m-d'),
+            mondayIso: $weekFromIso,
             fridayIso: $allDays[4]->format('Y-m-d'),
         ) ?? [];
+
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
+        $outgoingSecondmentsByStaff = [];
+        /** @var array<string, list<StaffSecondmentRecord>> $incomingSecondmentsByStaff */
+        $incomingSecondmentsByStaff = [];
+        /** @var array<string, string> $relatedFacilityNames */
+        $relatedFacilityNames = [];
+
+        if ($this->secondmentLookup !== null) {
+            foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
+                if (!isset($relatedFacilityNames[$sec->targetFacilityId])) {
+                    $targetFac = $this->facilityDirectory->findSummaryById(FacilityId::fromString($sec->targetFacilityId));
+                    $relatedFacilityNames[$sec->targetFacilityId] = $targetFac->name ?? 'Andere Einrichtung';
+                }
+            }
+
+            $regularStaffIds = [];
+            foreach ($snapshot->staffMembers as $member) {
+                $regularStaffIds[$member->id->toString()] = true;
+            }
+
+            foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                if (isset($regularStaffIds[$sec->staffId])) {
+                    continue;
+                }
+                $incomingSecondmentsByStaff[$sec->staffId][] = $sec;
+                if (!isset($relatedFacilityNames[$sec->sourceFacilityId])) {
+                    $sourceFac = $this->facilityDirectory->findSummaryById(FacilityId::fromString($sec->sourceFacilityId));
+                    $relatedFacilityNames[$sec->sourceFacilityId] = $sourceFac->name ?? 'Andere Einrichtung';
+                }
+            }
+
+            foreach ($incomingSecondmentsByStaff as $secondmentList) {
+                $firstSec = $secondmentList[0];
+                $proxy = $this->resolveSecondedInStaffProxy($firstSec, $isoWeek->year);
+                if ($proxy->areaId === null) {
+                    if (
+                        $query->selectedAreaId === null
+                        && $this->accessPolicy->canViewAreaInAreaSchedule($query->actor, $query->facilityId, null, $facility->carrierId)
+                    ) {
+                        $unassignedStaff[] = $proxy;
+                    }
+                    continue;
+                }
+
+                $areaIdString = $proxy->areaId->toString();
+                if (!isset($allowedAreasById[$areaIdString])) {
+                    continue;
+                }
+                if ($query->selectedAreaId !== null && !$query->selectedAreaId->equals($proxy->areaId)) {
+                    continue;
+                }
+
+                $staffByAreaId[$areaIdString][] = $proxy;
+            }
+        }
 
         /** @var array<string, WeeklyBalanceResult> $weeklyResultByStaffId */
         $weeklyResultByStaffId = [];
@@ -278,6 +343,9 @@ final readonly class BuildWeeklySchedulePdfHandler
                     facilityCarrierId: $facility->carrierId,
                     activeAbsenceCatalog: $activeAbsenceCatalog,
                     simpleFormatter: $simpleFormatter,
+                    outgoingSecondmentsByStaff: $outgoingSecondmentsByStaff,
+                    incomingSecondmentsByStaff: $incomingSecondmentsByStaff,
+                    relatedFacilityNames: $relatedFacilityNames,
                 ),
             );
         }
@@ -304,6 +372,9 @@ final readonly class BuildWeeklySchedulePdfHandler
                     facilityCarrierId: $facility->carrierId,
                     activeAbsenceCatalog: $activeAbsenceCatalog,
                     simpleFormatter: $simpleFormatter,
+                    outgoingSecondmentsByStaff: $outgoingSecondmentsByStaff,
+                    incomingSecondmentsByStaff: $incomingSecondmentsByStaff,
+                    relatedFacilityNames: $relatedFacilityNames,
                 ),
             );
         }
@@ -343,6 +414,9 @@ final readonly class BuildWeeklySchedulePdfHandler
      * @param array<string, array<string, ApprovedAbsenceBadge>>                                                   $absenceBadgesByStaffAndDate
      * @param array<string, WeeklyBalanceResult>                                                                   $weeklyResultByStaffId
      * @param array<string, string>                                                                                $allAreaNamesById
+     * @param array<string, list<StaffSecondmentRecord>>                                                           $outgoingSecondmentsByStaff
+     * @param array<string, list<StaffSecondmentRecord>>                                                           $incomingSecondmentsByStaff
+     * @param array<string, string>                                                                                $relatedFacilityNames
      *
      * @return list<WeeklySchedulePdfRowView>
      */
@@ -364,12 +438,18 @@ final readonly class BuildWeeklySchedulePdfHandler
         ?CarrierId $facilityCarrierId,
         AbsenceCodeCatalog $activeAbsenceCatalog,
         SimpleScheduleCellFormatter $simpleFormatter,
+        array $outgoingSecondmentsByStaff = [],
+        array $incomingSecondmentsByStaff = [],
+        array $relatedFacilityNames = [],
     ): array {
         /** @var list<WeeklySchedulePdfRowView> $rows */
         $rows = [];
 
         foreach ($staffMembers as $staff) {
             $staffIdString = $staff->id->toString();
+            $isSecondedInStaff = isset($incomingSecondmentsByStaff[$staffIdString]);
+            $outgoingSecList = $outgoingSecondmentsByStaff[$staffIdString] ?? [];
+            $incomingSecList = $incomingSecondmentsByStaff[$staffIdString] ?? [];
             $weekRow = $rowsByStaffId[$staffIdString] ?? null;
             $maskSensitive = $this->accessPolicy->shouldMaskSensitiveNote($actor, $facilityId, $staff, $facilityCarrierId);
             $canViewPrivateNote = $actor->hasEffectivePermission(Permission::ScheduleViewSensitive)
@@ -379,7 +459,12 @@ final readonly class BuildWeeklySchedulePdfHandler
                 ? trim($staff->shortName)
                 : $staff->displayName;
 
-            $weekResult = $mode === BuildWeeklySchedulePdfQuery::MODE_NORMAL
+            if ($isSecondedInStaff && $mode === BuildWeeklySchedulePdfQuery::MODE_NORMAL) {
+                $sourceName = $relatedFacilityNames[$incomingSecList[0]->sourceFacilityId] ?? 'Andere Einrichtung';
+                $visibleName = sprintf('%s (Aushilfe aus %s)', $visibleName, $sourceName);
+            }
+
+            $weekResult = ($mode === BuildWeeklySchedulePdfQuery::MODE_NORMAL && !$isSecondedInStaff)
                 ? ($weeklyResultByStaffId[$staffIdString] ?? null)
                 : null;
 
@@ -396,12 +481,40 @@ final readonly class BuildWeeklySchedulePdfHandler
                 $isInactiveDay = $inactiveReason !== null;
                 $absenceBadge = $absenceBadgesByStaffAndDate[$staffIdString][$isoDate] ?? null;
 
+                $isSecondedOutDay = false;
+                $secondmentTargetName = null;
+                foreach ($outgoingSecList as $outgoingSec) {
+                    if ($outgoingSec->coversDate($isoDate)) {
+                        $isSecondedOutDay = true;
+                        $secondmentTargetName = $relatedFacilityNames[$outgoingSec->targetFacilityId] ?? 'Andere Einrichtung';
+                        break;
+                    }
+                }
+
+                $isOutsideSecondmentDay = false;
+                if ($isSecondedInStaff) {
+                    $covered = false;
+                    foreach ($incomingSecList as $incomingSec) {
+                        if ($incomingSec->coversDate($isoDate)) {
+                            $covered = true;
+                            break;
+                        }
+                    }
+                    $isOutsideSecondmentDay = !$covered;
+                }
+
                 if ($mode === BuildWeeklySchedulePdfQuery::MODE_SIMPLE) {
-                    $simpleCell = $simpleFormatter->formatFromRecord(
-                        entry: $dayRecord,
-                        isInactiveDay: $isInactiveDay,
-                        hasActiveAbsenceBadge: $absenceBadge !== null,
-                    );
+                    if ($isSecondedOutDay) {
+                        $simpleCell = SimpleScheduleCell::absent();
+                    } elseif ($isOutsideSecondmentDay) {
+                        $simpleCell = SimpleScheduleCell::empty();
+                    } else {
+                        $simpleCell = $simpleFormatter->formatFromRecord(
+                            entry: $dayRecord,
+                            isInactiveDay: $isInactiveDay,
+                            hasActiveAbsenceBadge: $absenceBadge !== null,
+                        );
+                    }
 
                     $cells[$dayOfWeek] = new WeeklySchedulePdfCellView(
                         dayOfWeek: $dayOfWeek,
@@ -409,6 +522,16 @@ final readonly class BuildWeeklySchedulePdfHandler
                         simpleCell: $simpleCell,
                     );
                     continue;
+                }
+
+                if ($isSecondedOutDay) {
+                    $isInactiveDay = true;
+                    $inactiveReason = $maskSensitive
+                        ? ReportingAccessPolicy::MASKED_ABSENCE_LABEL
+                        : sprintf('Abgeordnet nach %s', $secondmentTargetName);
+                } elseif ($isOutsideSecondmentDay) {
+                    $isInactiveDay = true;
+                    $inactiveReason = 'Ausserhalb Abordnung';
                 }
 
                 // Normal mode
@@ -503,6 +626,64 @@ final readonly class BuildWeeklySchedulePdfHandler
         }
 
         return $rows;
+    }
+
+    private function resolveSecondedInStaffProxy(StaffSecondmentRecord $secondment, int $planningYear): StaffMemberRecord
+    {
+        $sourceFacilityId = FacilityId::fromString($secondment->sourceFacilityId);
+        $sourceStaffId = StaffId::fromString($secondment->staffId);
+        $targetAreaId = $secondment->targetAreaId !== null ? AreaId::fromString($secondment->targetAreaId) : null;
+
+        $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $planningYear);
+        if ($sourceSnapshot === null) {
+            $sourceFacility = $this->facilityDirectory->findSummaryById($sourceFacilityId);
+            if ($sourceFacility !== null) {
+                $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $sourceFacility->planningYear);
+            }
+        }
+
+        if ($sourceSnapshot !== null) {
+            foreach ($sourceSnapshot->staffMembers as $member) {
+                if ($member->id->equals($sourceStaffId)) {
+                    return new StaffMemberRecord(
+                        id: $member->id,
+                        displayName: $member->displayName,
+                        personnelNumber: null,
+                        areaId: $targetAreaId,
+                        isMinor: $member->isMinor,
+                        weeklyWorkDays: $member->weeklyWorkDays,
+                        weeklyHours: $member->weeklyHours,
+                        annualLeaveDays: 0.0,
+                        carryoverLeaveDays: 0.0,
+                        overtimeCarryoverMinutes: 0,
+                        azvDays: 0.0,
+                        regenerationDays: 0.0,
+                        sortOrder: 9999,
+                        isActive: true,
+                        qualification: $member->qualification,
+                        isKeyHolder: $member->isKeyHolder,
+                        shortName: $member->shortName,
+                    );
+                }
+            }
+        }
+
+        return new StaffMemberRecord(
+            id: $sourceStaffId,
+            displayName: 'Abgeordnete Fachkraft',
+            personnelNumber: null,
+            areaId: $targetAreaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 0.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 9999,
+            isActive: true,
+        );
     }
 
     private function resolveNormalDisplayNote(

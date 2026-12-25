@@ -1,0 +1,360 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Personalmobilitaet: {{ staff.displayName }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  {% set terms = org_terms(facility.id.toString) %}
+  <section class="page-header">
+    <div>
+      <h1>Versetzung &amp; Abordnung: {{ staff.displayName }}</h1>
+      <p class="text-muted">
+        Stamm-{{ terms.unitSingular }}: {{ facility.name }} (Planungsjahr {{ facility.planningYear }})
+      </p>
+    </div>
+    <div class="card-actions">
+      <a class="btn btn-secondary" href="{{ path('app_staff_index', {id: facility.id.toString}) }}">Zurueck zu Mitarbeitenden</a>
+    </div>
+  </section>
+
+  {% if eligibleTargets is empty %}
+    <section class="card empty-state">
+      <h2>Keine weitere Ziel-{{ terms.unitSingular }} verfuegbar</h2>
+      <p class="text-muted">
+        Fuer Versetzungen oder Abordnungen werden mindestens zwei {{ terms.unitPlural }} innerhalb desselben {{ terms.orgSingular }} benoetigt, auf die Ihr Konto Zugriff hat.
+      </p>
+    </section>
+  {% else %}
+    <section class="card" data-staff-secondment-card>
+      <div class="card-header">
+        <div>
+          <h2>Befristete Abordnung / Aushilfe (von - bis)</h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Blendet die Fachkraft im gewaehlten Zeitraum automatisch als temporaere Aushilfe im Wochenplan der Ziel-{{ terms.unitSingular }} ein und sperrt in der Stamm-{{ terms.unitSingular }} doppelt gebuchte Schichten. Nach dem Enddatum erfolgt die Rueckkehr vollautomatisch.
+          </p>
+        </div>
+      </div>
+
+      <form
+        method="post"
+        action="{{ path('app_staff_secondment_create', {id: facility.id.toString, staffId: staff.id.toString}) }}"
+        class="form-stack"
+        data-mobility-form
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_create_' ~ staff.id.toString) }}">
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="secondment-target-facility" class="label-with-tip">
+                  <span>Ziel-{{ terms.unitSingular }}</span>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'mobility-secondment-target-facility',
+                    label: 'Ziel-Einrichtung fuer Abordnung',
+                    text: 'Nur Einrichtungen innerhalb desselben Traegers, fuer die Sie berechtigt sind, stehen zur Auswahl.',
+                  }, with_context: false) }}
+                </label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> In dieser {{ terms.unitSingular }} kann die Fachkraft waehrend des Abordnungszeitraums im Wochenplan eingeplant werden.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <select id="secondment-target-facility" name="target_facility_id" required data-mobility-facility-select>
+                {% for target in eligibleTargets %}
+                  <option value="{{ target.id.toString }}">{{ target.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="secondment-target-area">Ziel-Bereich / Gruppe (optional)</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Ordnet die temporaere Aushilfe-Zeile im Ziel-Wochenplan einem bestimmten Bereich zu.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <select id="secondment-target-area" name="target_area_id" data-mobility-area-select>
+                <option value="" data-facility-id="">Ohne Bereich</option>
+                {% for targetFacId, targetAreas in areasByTargetFacilityId %}
+                  {% for area in targetAreas %}
+                    <option value="{{ area.id }}" data-facility-id="{{ targetFacId }}">{{ area.name }}</option>
+                  {% endfor %}
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="secondment-start-date" class="label-with-tip">
+                  <span>Zeitraum (von - bis)</span>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'mobility-secondment-range',
+                    label: 'Abordnungszeitraum',
+                    text: 'Ueberschneidende aktive Abordnungen derselben Fachkraft werden automatisch verhindert. Schichten in der Stamm-Einrichtung sind an diesen Tagen gegen Doppelbuchung gesperrt.',
+                  }, with_context: false) }}
+                </label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Die Schlicht-/Aushang-Ansicht der Stamm-{{ terms.unitSingular }} zeigt an abgeordneten Tagen datensparsam "Abwesend".
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <div class="inline-form">
+                <input id="secondment-start-date" name="start_date" type="date" required value="{{ todayIso }}" aria-label="Abordnung von">
+                <span>bis</span>
+                <input id="secondment-end-date" name="end_date" type="date" required value="{{ todayIso }}" aria-label="Abordnung bis">
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="secondment-note">Hinweis (optional)</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Interner Vermerk zum Anlass der Aushilfe (z. B. Krankheitsvertretung).
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <input id="secondment-note" name="note" type="text" maxlength="255" placeholder="z. B. Urlaubsvertretung Gruppe B">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Befristete Abordnung anlegen</button>
+        </div>
+      </form>
+
+      {% if staffSecondments is not empty %}
+        <div class="table-wrap">
+          <h3>Bisherige &amp; aktive Abordnungen</h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Zeitraum</th>
+                <th>Ziel-{{ terms.unitSingular }}</th>
+                <th>Status</th>
+                <th>Hinweis</th>
+                <th>Aktionen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for item in staffSecondments %}
+                {% set sec = item.record %}
+                <tr>
+                  <td>{{ sec.startDateGerman }} - {{ sec.endDateGerman }}</td>
+                  <td>
+                    {{ item.targetFacilityName }}
+                    {% if item.targetAreaName %}
+                      <span class="badge">{{ item.targetAreaName }}</span>
+                    {% endif %}
+                  </td>
+                  <td>
+                    <span class="badge{% if item.status == 'active' %} badge-success-soft{% elseif item.status == 'upcoming' %} badge-info{% else %} badge-muted{% endif %}">
+                      {{ item.statusLabel }}
+                    </span>
+                  </td>
+                  <td>{{ sec.note ?? '-' }}</td>
+                  <td>
+                    {% if sec.active %}
+                      <div class="inline-form">
+                        {% if item.canShorten %}
+                          <form method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}" class="inline-form">
+                            <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}">
+                            <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
+                            <label class="sr-only" for="shorten-date-{{ sec.id }}">Neues Enddatum</label>
+                            <input id="shorten-date-{{ sec.id }}" type="date" name="shorten_to_date" min="{{ sec.startDate }}" max="{{ sec.endDate }}" value="{{ todayIso >= sec.startDate and todayIso < sec.endDate ? todayIso : sec.startDate }}">
+                            <button type="submit" class="btn btn-secondary">Vorzeitig beenden</button>
+                          </form>
+                        {% endif %}
+                        <form method="post" action="{{ path('app_staff_secondment_cancel', {id: facility.id.toString, secondmentId: sec.id}) }}">
+                          <input type="hidden" name="_token" value="{{ csrf_token('staff_secondment_cancel_' ~ sec.id) }}">
+                          <input type="hidden" name="redirect_staff_id" value="{{ staff.id.toString }}">
+                          <button type="submit" class="btn btn-danger">Stornieren</button>
+                        </form>
+                      </div>
+                    {% else %}
+                      <span class="text-muted">-</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="card" data-staff-transfer-card>
+      <div class="card-header">
+        <div>
+          <h2>Dauerhafte Versetzung zum Stichtag</h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Schliesst die Mitarbeiterzeile in {{ facility.name }} sauber zum Vortag des Stichtags ab (alle historischen Dienstplaene, Stempelzeiten und Jahresberichte bleiben 100 % unveraendert) und legt einen verknuepften Nachfolger-Datensatz ab Stichtag in der Ziel-{{ terms.unitSingular }} an.
+          </p>
+        </div>
+      </div>
+
+      {% if existingTransfer is not null and existingTransfer.sourceStaffId == staff.id.toString %}
+        <div class="alert alert-info">
+          Diese Fachkraft wurde bereits zum <strong>{{ existingTransfer.effectiveDateGerman }}</strong> nach
+          <strong>{{ facilityNamesById[existingTransfer.targetFacilityId] ?? existingTransfer.targetFacilityId }}</strong> versetzt.
+          {% if existingTransfer.userRelinkPending %}
+            Das verknuepfte Benutzerkonto wechselt automatisch am Stichtag.
+          {% endif %}
+        </div>
+      {% else %}
+        {% if linkedUser is not null %}
+          <div class="alert alert-info">
+            Verknuepftes Benutzerkonto: <strong>{{ linkedUser.displayName }}</strong> (<code>{{ linkedUser.email }}</code>, {{ linkedUser.roleLabel }}).
+            Login-Daten, Passwort, Authenticator-App (TOTP), Passkeys und Design-Einstellung bleiben ohne Unterbrechung erhalten.
+            Bei einem Stichtag in der Zukunft wechselt das Konto automatisch am Stichtag.
+          </div>
+        {% endif %}
+
+        <form
+          method="post"
+          action="{{ path('app_staff_transfer', {id: facility.id.toString, staffId: staff.id.toString}) }}"
+          class="form-stack"
+          data-mobility-form
+        >
+          <input type="hidden" name="_token" value="{{ csrf_token('staff_transfer_' ~ staff.id.toString) }}">
+
+          <div class="settings-list">
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="transfer-target-facility" class="label-with-tip">
+                    <span>Ziel-{{ terms.unitSingular }}</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'mobility-transfer-target-facility',
+                      label: 'Ziel-Einrichtung fuer dauerhafte Versetzung',
+                      text: 'Die Versetzung ist nur zwischen Einrichtungen desselben Traegers moeglich. Ein verknuepftes Dienstplaner-Konto verliert automatisch alte Bereichseinschraenkungen der bisherigen Einrichtung.',
+                    }, with_context: false) }}
+                  </label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Legt den Nachfolger-Stammdatensatz im Planungsjahr des Stichtags in dieser {{ terms.unitSingular }} an.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <select id="transfer-target-facility" name="target_facility_id" required data-mobility-facility-select>
+                  {% for target in eligibleTargets %}
+                    <option value="{{ target.id.toString }}">{{ target.name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="transfer-target-area">Ziel-Bereich / Gruppe (optional)</label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Weist der Fachkraft ihren Hauptbereich in der neuen {{ terms.unitSingular }} zu.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <select id="transfer-target-area" name="target_area_id" data-mobility-area-select>
+                  <option value="" data-facility-id="">Ohne Bereich</option>
+                  {% for targetFacId, targetAreas in areasByTargetFacilityId %}
+                    {% for area in targetAreas %}
+                      <option value="{{ area.id }}" data-facility-id="{{ targetFacId }}">{{ area.name }}</option>
+                    {% endfor %}
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="transfer-effective-date" class="label-with-tip">
+                    <span>Stichtag der Versetzung</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'mobility-transfer-effective-date',
+                      label: 'Stichtag der Versetzung',
+                      text: 'Der bisherige Datensatz erhaelt automatisch das Austrittsdatum "Stichtag minus 1 Tag". Der neue Datensatz startet exakt am Stichtag.',
+                    }, with_context: false) }}
+                  </label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Ab diesem Datum ist die Fachkraft in der Ziel-{{ terms.unitSingular }} aktiv; davor bleibt die Historie vollstaendig in {{ facility.name }}.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <input id="transfer-effective-date" name="effective_date" type="date" required value="{{ todayIso }}">
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="transfer-carryover-leave" class="label-with-tip">
+                    <span>Optionale Start-Uebertraege (Resturlaub, Ueberstunden, AZV, RT)</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'mobility-transfer-balances',
+                      label: 'Start-Uebertraege bei Versetzung',
+                      text: 'Uebertraegt frei waehlbare Resturlaubstage, Ueberstunden-Saldo (in Minuten, auch negativ moeglich), AZV- oder Regenerationstage als Startwert in die Ziel-Einrichtung.',
+                    }, with_context: false) }}
+                  </label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Setzt die Anfangskonten des neuen Datensatzes in der Ziel-{{ terms.unitSingular }} (Standard: 0).
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <div class="form-grid-2">
+                  <div>
+                    <label for="transfer-carryover-leave">Resturlaub (Tage)</label>
+                    <input id="transfer-carryover-leave" name="carryover_leave_days" type="number" step="0.5" value="0">
+                  </div>
+                  <div>
+                    <label for="transfer-overtime-minutes">Ueberstunden-Uebertrag (Minuten)</label>
+                    <input id="transfer-overtime-minutes" name="overtime_carryover_minutes" type="number" step="1" value="0">
+                  </div>
+                  <div>
+                    <label for="transfer-azv-days">AZV-Tage</label>
+                    <input id="transfer-azv-days" name="azv_days" type="number" step="0.5" value="0">
+                  </div>
+                  <div>
+                    <label for="transfer-regeneration-days">Regenerationstage</label>
+                    <input id="transfer-regeneration-days" name="regeneration_days" type="number" step="0.5" value="0">
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="transfer-note">Hinweis (optional)</label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Dokumentiert den internen Anlass der Versetzung im Verlauf.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <input id="transfer-note" name="note" type="text" maxlength="255" placeholder="z. B. Interner Wechsel auf eigenen Wunsch">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Dauerhafte Versetzung zum Stichtag durchfuehren</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

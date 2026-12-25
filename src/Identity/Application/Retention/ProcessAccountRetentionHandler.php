@@ -6,6 +6,7 @@ namespace App\Identity\Application\Retention;
 
 use App\Contracts\Security\LeadApproverManagerInterface;
 use App\Contracts\Security\RegionalLeadScopeManagerInterface;
+use App\Contracts\Workspace\DueStaffTransferRelinkProcessorInterface;
 use App\Identity\Application\Audit\SecurityAuditLogger;
 use App\Identity\Application\Port\KioskDeviceEnrollmentRepositoryInterface;
 use App\Identity\Application\Port\PasswordResetTokenRepositoryInterface;
@@ -29,6 +30,7 @@ final readonly class ProcessAccountRetentionHandler
         private AccountLifecyclePolicy $lifecyclePolicy = new AccountLifecyclePolicy(),
         private ?RegionalLeadScopeManagerInterface $regionalLeadScopeManager = null,
         private ?LeadApproverManagerInterface $leadApproverManager = null,
+        private ?DueStaffTransferRelinkProcessorInterface $dueTransferRelinkProcessor = null,
     ) {
     }
 
@@ -36,6 +38,11 @@ final readonly class ProcessAccountRetentionHandler
     {
         $now = $this->clock->now();
         $evaluatedDate = $now->format('Y-m-d');
+
+        if (!$command->dryRun) {
+            $this->dueTransferRelinkProcessor?->processDueRelinks($now);
+        }
+
         $allUsers = $this->userRepository->findAllOrdered();
 
         $lockedCount = 0;

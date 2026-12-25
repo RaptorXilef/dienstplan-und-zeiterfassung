@@ -51,7 +51,7 @@
                             <th>Uebertrag</th>
                             <th>AZV / RT</th>
                             <th>Status</th>
-                            {% if canEditStaff or canDeleteStaff %}
+                            {% if canEditStaff or canDeleteStaff or canManageMobility %}
                                 <th>Aktionen</th>
                             {% endif %}
                         </tr>
@@ -87,6 +87,9 @@
                                         {% endif %}
                                         {% if member.isMinor %}
                                             <span class="badge badge-warning">Jugendlich (&lt; 18)</span>
+                                        {% endif %}
+                                        {% if activeSecondmentBadgeByStaffId[member.id.toString] is defined %}
+                                            <span class="badge badge-info">{{ activeSecondmentBadgeByStaffId[member.id.toString] }}</span>
                                         {% endif %}
                                         {% for role in member.kitaRoleBadges %}
                                             <span class="badge{% if role.isExpired %} badge-danger-soft{% elseif role.isExpiringSoon %} badge-warning{% else %} badge-muted{% endif %}">
@@ -138,7 +141,7 @@
                                         <span class="badge badge-muted">Inaktiv</span>
                                     {% endif %}
                                 </td>
-                                {% if canEditStaff or canDeleteStaff %}
+                                {% if canEditStaff or canDeleteStaff or canManageMobility %}
                                     <td>
                                         <div class="inline-form">
                                             {% if canEditStaff %}
@@ -147,6 +150,9 @@
                                                     <input type="hidden" name="_token" value="{{ csrf_token('staff_toggle_' ~ member.id.toString) }}">
                                                     <button type="submit" class="btn btn-secondary">{{ member.isActive ? 'Deaktivieren' : 'Aktivieren' }}</button>
                                                 </form>
+                                            {% endif %}
+                                            {% if canManageMobility and member.isActive %}
+                                                <a class="btn btn-secondary" href="{{ path('app_staff_mobility_index', {id: facility.id.toString, staffId: member.id.toString}) }}">Versetzen / Abordnen</a>
                                             {% endif %}
                                             {% if canDeleteStaff %}
                                                 <button type="button" class="btn btn-danger" data-dialog-open="delete-staff-{{ member.id.toString }}">Entfernen</button>
@@ -280,5 +286,45 @@
                 </table>
             </section>
         {% endif %}
+    {% endif %}
+
+    {% if activeSecondmentOverview is not empty %}
+        <section class="card table-wrap" data-facility-secondments-overview>
+            <h2>Aktive &amp; geplante Abordnungen / Aushilfen</h2>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Mitarbeiter/in</th>
+                        <th>Richtung</th>
+                        <th>Andere Einrichtung</th>
+                        <th>Zeitraum</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in activeSecondmentOverview %}
+                        <tr>
+                            <td><strong>{{ item.staffName }}</strong></td>
+                            <td>
+                                {% if item.direction == 'outgoing' %}
+                                    <span class="badge badge-muted">Abgeordnet (ausgehend)</span>
+                                {% else %}
+                                    <span class="badge badge-info">Aushilfe (eingehend)</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.otherFacilityName }}</td>
+                            <td>{{ item.rangeLabel }}</td>
+                            <td>
+                                {% if item.isActiveNow %}
+                                    <span class="badge badge-success-soft">Aktiv</span>
+                                {% else %}
+                                    <span class="badge badge-info">Geplant</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
     {% endif %}
 {% endblock %}

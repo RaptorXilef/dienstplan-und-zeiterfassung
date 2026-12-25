@@ -795,6 +795,11 @@
                                                     {% if row.flextimeModeLabel is not null %}
                                                         <span class="badge badge-info" title="Arbeitszeit-Modus: {{ row.flextimeModeLabel }}">{{ row.flextimeModeLabel }}</span>
                                                     {% endif %}
+                                                    {% if row.isSecondedIn %}
+                                                        <span class="badge badge-info" data-secondment-in-badge>
+                                                            Aushilfe{% if row.secondmentSourceFacilityName %} aus {{ row.secondmentSourceFacilityName }}{% endif %}{% if row.secondmentRangeLabel %} ({{ row.secondmentRangeLabel }}){% endif %}
+                                                        </span>
+                                                    {% endif %}
                                                     {% if not row.isActive %}
                                                         <span class="badge badge-muted">Inaktiv</span>
                                                     {% endif %}
@@ -884,7 +889,7 @@
                                                     </label>
                                                 {% endif %}
                                                 {% if day.isInactiveDay %}
-                                                    <div class="schedule-inactive-badge" data-inactive-badge>
+                                                    <div class="schedule-inactive-badge" data-inactive-badge{% if day.isSecondedOut %} data-secondment-out-badge{% elseif day.isOutsideSecondmentRange %} data-secondment-outside-badge{% endif %}>
                                                         {{ day.inactiveReason ?? 'Inaktiv' }}
                                                     </div>
                                                 {% endif %}
@@ -946,6 +951,7 @@
                                                     </div>
                                                 {% endif %}
                                                 {% if row.canEdit %}
+                                                    {% set isSecondmentBlockedDay = day.isSecondedOut or day.isOutsideSecondmentRange %}
                                                     <div class="schedule-day-editor">
                                                         <div class="schedule-time-pair">
                                                             <input
@@ -957,6 +963,7 @@
                                                                 aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 von"
                                                                 data-field="block1Start"
                                                                 value="{{ day.block1 ? (day.block1.start ?? '') : '' }}"
+                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
                                                             >
                                                             <span class="schedule-time-sep">-</span>
                                                             <input
@@ -968,6 +975,7 @@
                                                                 aria-label="{{ row.displayName }} {{ dayMeta.shortLabel }} Block 1 bis"
                                                                 data-field="block1End"
                                                                 value="{{ day.block1 ? (day.block1.end ?? '') : '' }}"
+                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
                                                             >
                                                         </div>
 
@@ -1013,6 +1021,7 @@
                                                                 data-note-group="{{ day.colorKey ?? '' }}"
                                                                 data-note-color="{{ day.colorHex ?? '' }}"
                                                                 value="{{ day.dayNote ?? '' }}"
+                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
                                                             >
                                                             <button
                                                                 type="button"
@@ -1020,6 +1029,7 @@
                                                                 data-day-detail-open
                                                                 title="Block 2, Tagesereignisse, Pausen- und Stundenkorrekturen bearbeiten"
                                                                 aria-label="Details fuer {{ row.displayName }} am {{ dayMeta.shortLabel }} bearbeiten"
+                                                                {% if isSecondmentBlockedDay %}disabled{% endif %}
                                                             >...</button>
                                                         </div>
 

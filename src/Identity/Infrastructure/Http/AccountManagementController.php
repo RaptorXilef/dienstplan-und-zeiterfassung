@@ -26,6 +26,8 @@ use App\Identity\Application\Mfa\ResetUserMfaHandler;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Application\Port\UserPasskeyRepositoryInterface;
 use App\Identity\Application\Port\UserRepositoryInterface;
+use App\Identity\Application\PromoteUser\PromoteUserCommand;
+use App\Identity\Application\PromoteUser\PromoteUserHandler;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveCommand;
 use App\Identity\Application\ToggleUserActive\ToggleUserActiveHandler;
 use App\Identity\Application\UpdateUser\UpdateUserCommand;
@@ -67,6 +69,7 @@ final class AccountManagementController extends AbstractController
         private readonly ToggleUserActiveHandler $toggleUserActiveHandler,
         private readonly DeleteUserHandler $deleteUserHandler,
         private readonly ResetUserMfaHandler $resetUserMfaHandler,
+        private readonly PromoteUserHandler $promoteUserHandler,
         private readonly UserPasskeyRepositoryInterface $passkeyRepository,
         private readonly AvatarStorageService $avatarStorage,
         private readonly SecurityAuditLogger $auditLogger,
@@ -597,12 +600,23 @@ final class AccountManagementController extends AbstractController
         $actorCarrierSummary = $actor->carrierId() !== null
             ? ($carriersById[$actor->carrierId()->toString()] ?? null)
             : null;
+        $targetCurrentCarrierId = $targetFacility->carrierId ?? $targetUser->carrierId();
+        $promotableTargetRoles = $this->promoteUserHandler->promotableTargetRolesFor($actor, $targetUser, $targetFacility);
+        $promoteFacilities = $targetCurrentCarrierId !== null
+            ? array_values(array_filter(
+                $facilities,
+                static fn (FacilitySummary $candidate): bool => $candidate->carrierId !== null && $candidate->carrierId->equals($targetCurrentCarrierId),
+            ))
+            : $facilities;
 
         return $this->render('identity/user_edit.html.twig', [
             'actor' => $actor,
             'actorCarrierSummary' => $actorCarrierSummary,
             'targetUser' => $targetUser,
             'targetRegionalFacilityIds' => $targetRegionalFacilityIds,
+            'targetCurrentCarrierId' => $targetCurrentCarrierId?->toString(),
+            'promotableTargetRoles' => $promotableTargetRoles,
+            'promoteFacilities' => $promoteFacilities,
             'canChangeEmail' => $this->userManagementPolicy->canChangeUserEmail($actor, $targetUser, $targetFacility),
             'lifecycleStatus' => $lifecycleStatus,
             'targetUserEffectivelyActive' => $targetUser->isEffectivelyActive($now),
@@ -621,6 +635,72 @@ final class AccountManagementController extends AbstractController
             'carrierDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::Carrier),
             'regionalLeadDelegatablePermissions' => $this->userManagementPolicy->delegatablePermissionsGrantableByActor($actor, UserRole::RegionalLead),
         ]);
+    }
+
+    #[Route('/accounts/{id}/promote', name: 'app_identity_users_promote', methods: ['POST'])]
+    public function promote(string $id, Request $request): Response
+    {
+        $actor = $this->actorProvider->requireCurrentActor();
+        $targetUserId = $this->parseUserId($id);
+
+        $targetUser = $this->userRepository->findById($targetUserId);
+        if ($targetUser === null) {
+            throw new NotFoundHttpException('Benutzerkonto wurde nicht gefunden.');
+        }
+
+        $targetFacility = $targetUser->getFacilityId() !== null
+            ? $this->facilityDirectory->findSummaryById($targetUser->getFacilityId())
+            : null;
+
+        if (
+            !$actor->hasEffectivePermission(Permission::AccountManageLeitung)
+            || !$this->userManagementPolicy->canManageUser($actor, $targetUser, $targetFacility)
+        ) {
+            throw new AccessDeniedHttpException('Keine Berechtigung zum Aufstufen dieses Benutzerkontos.');
+        }
+
+        $this->assertValidCsrfToken('identity_user_promote_'.$targetUserId->toString(), $request->request->getString('_token'));
+
+        $targetRole = UserRole::tryFrom($request->request->getString('target_role'));
+        if ($targetRole === null) {
+            $this->addFlash('error', 'Ungueltige Zielrolle ausgewaehlt.');
+
+            return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
+        }
+
+        $rawFacilityId = trim($request->request->getString('target_facility_id'));
+        $targetFacilityId = $rawFacilityId !== '' ? $this->parseFacilityId($rawFacilityId) : null;
+        $rawCarrierId = trim($request->request->getString('target_carrier_id'));
+        $targetCarrierId = $rawCarrierId !== '' ? $this->parseCarrierId($rawCarrierId) : null;
+        $staffLinkMode = trim($request->request->getString('staff_link_mode', PromoteUserCommand::STAFF_LINK_DETACH));
+        $regionalFacilityIds = $this->parseRegionalFacilityIds($request->request->all('regional_facility_ids'));
+
+        try {
+            $promoted = $this->promoteUserHandler->handle(new PromoteUserCommand(
+                targetUserId: $targetUserId,
+                actor: $actor,
+                targetRole: $targetRole,
+                targetFacilityId: $targetFacilityId,
+                targetCarrierId: $targetCarrierId,
+                staffLinkMode: $staffLinkMode !== '' ? $staffLinkMode : PromoteUserCommand::STAFF_LINK_DETACH,
+                regionalFacilityIds: $regionalFacilityIds,
+            ));
+
+            $this->addFlash(
+                'success',
+                sprintf(
+                    'Benutzerkonto "%s" wurde nahtlos auf "%s" aufgestuft. Anmeldung, MFA/Passkeys und historische Daten bleiben erhalten.',
+                    $promoted->getDisplayName(),
+                    $promoted->highestRole()->label(),
+                ),
+            );
+        } catch (PrivilegeEscalationException $exception) {
+            throw new AccessDeniedHttpException($exception->getMessage(), $exception);
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_identity_users_edit', ['id' => $targetUserId->toString()]);
     }
 
     #[Route('/accounts/{id}/toggle-active', name: 'app_identity_users_toggle_active', methods: ['POST'])]

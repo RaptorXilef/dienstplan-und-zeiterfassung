@@ -157,6 +157,14 @@ final readonly class SimpleScheduleViewBuilder
         DayScheduleView $dayView,
         SimpleScheduleCellFormatter $formatter,
     ): SimpleScheduleCell {
+        if ($dayView->isSecondedOut) {
+            return SimpleScheduleCell::absent();
+        }
+
+        if ($dayView->isOutsideSecondmentRange) {
+            return SimpleScheduleCell::empty();
+        }
+
         $plannedBlocks = [];
         foreach ([$dayView->block1, $dayView->block2, ...$dayView->additionalBlocks] as $block) {
             $formatted = $this->formatBlockView($block);

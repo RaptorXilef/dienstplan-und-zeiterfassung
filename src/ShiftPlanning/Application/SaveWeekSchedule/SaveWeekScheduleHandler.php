@@ -15,12 +15,17 @@ use App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface;
 use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
+use App\SharedKernel\Domain\AreaId;
 use App\SharedKernel\Domain\ClockInterface;
+use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IdGeneratorInterface;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\ShiftPlanning\Application\MultiYearScheduleWorkspaceResolver;
 use App\ShiftPlanning\Application\ScheduleAccessDeniedException;
@@ -47,6 +52,7 @@ final readonly class SaveWeekScheduleHandler
         private ?MultiYearWorkspaceCatalogInterface $workspaceCatalog = null,
         private ?ClockInterface $clock = null,
         private ?LeadApprovalPolicyInterface $leadApprovalPolicy = null,
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
     ) {
     }
 
@@ -77,6 +83,31 @@ final readonly class SaveWeekScheduleHandler
         $staffById = [];
         foreach ($snapshot->staffMembers as $member) {
             $staffById[$member->id->toString()] = $member;
+        }
+
+        $allDays = $isoWeek->allDays();
+        $weekFromIso = $allDays[0]->format('Y-m-d');
+        $weekToIso = $allDays[6]->format('Y-m-d');
+
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
+        $outgoingSecondmentsByStaff = [];
+        /** @var array<string, list<StaffSecondmentRecord>> $incomingSecondmentsByStaff */
+        $incomingSecondmentsByStaff = [];
+        /** @var array<string, StaffMemberRecord> $secondedInStaffById */
+        $secondedInStaffById = [];
+
+        if ($this->secondmentLookup !== null) {
+            foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
+            }
+
+            foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                if (isset($staffById[$sec->staffId])) {
+                    continue;
+                }
+                $incomingSecondmentsByStaff[$sec->staffId][] = $sec;
+                $secondedInStaffById[$sec->staffId] ??= $this->resolveSecondedInStaffProxy($sec, $command->year);
+            }
         }
 
         $existingWeek = null;
@@ -128,13 +159,37 @@ final readonly class SaveWeekScheduleHandler
 
         foreach ($command->employeeRows as $rowInput) {
             $staffIdString = $rowInput->staffId->toString();
+            $isSecondedInRow = false;
             $staff = $staffById[$staffIdString] ?? null;
+            if ($staff === null && isset($secondedInStaffById[$staffIdString])) {
+                $staff = $secondedInStaffById[$staffIdString];
+                $isSecondedInRow = true;
+            }
+
             if ($staff === null) {
                 throw new ScheduleInputValidationException(sprintf('Unbekannter Mitarbeiter "%s".', $staffIdString));
             }
 
             if (!$this->policy->canEditStaffRow($command->actor, $staff)) {
                 throw new ScheduleAccessDeniedException(sprintf('Keine Bearbeitungsberechtigung fuer "%s" in diesem Bereich.', $staff->displayName));
+            }
+
+            if (!$isSecondedInRow && isset($outgoingSecondmentsByStaff[$staffIdString])) {
+                $this->assertNoShiftOnSecondedOutDays(
+                    input: $rowInput,
+                    employeeName: $staff->displayName,
+                    allDays: $allDays,
+                    outgoingSecondments: $outgoingSecondmentsByStaff[$staffIdString],
+                );
+            }
+
+            if ($isSecondedInRow) {
+                $this->assertNoEntriesOutsideSecondmentRange(
+                    input: $rowInput,
+                    employeeName: $staff->displayName,
+                    allDays: $allDays,
+                    incomingSecondments: $incomingSecondmentsByStaff[$staffIdString] ?? [],
+                );
             }
 
             $existingRow = $updatedRowsByStaffId[$staffIdString] ?? null;
@@ -506,6 +561,170 @@ final readonly class SaveWeekScheduleHandler
             startMinute: $blockInput->start->minute,
             endHour: $blockInput->end->hour,
             endMinute: $blockInput->end->minute,
+        );
+    }
+
+    /**
+     * @param list<\DateTimeImmutable>    $allDays
+     * @param list<StaffSecondmentRecord> $outgoingSecondments
+     */
+    private function assertNoShiftOnSecondedOutDays(
+        EmployeeWeekInput $input,
+        string $employeeName,
+        array $allDays,
+        array $outgoingSecondments,
+    ): void {
+        for ($day = 1; $day <= 7; ++$day) {
+            $dayInput = $input->days[$day] ?? null;
+            if ($dayInput === null) {
+                continue;
+            }
+
+            $dateObj = $allDays[$day - 1];
+            $dateIso = $dateObj->format('Y-m-d');
+
+            $isSeconded = false;
+            foreach ($outgoingSecondments as $sec) {
+                if ($sec->coversDate($dateIso)) {
+                    $isSeconded = true;
+                    break;
+                }
+            }
+
+            if (!$isSeconded) {
+                continue;
+            }
+
+            if ($this->hasWorkingShiftInDayInput($dayInput)) {
+                throw new ScheduleInputValidationException(sprintf('%s: Am %s besteht eine aktive Abordnung in eine andere Einrichtung - Schichten duerfen in der Stamm-Einrichtung nicht doppelt gebucht werden.', $employeeName, $dateObj->format('d.m.Y')));
+            }
+        }
+    }
+
+    /**
+     * @param list<\DateTimeImmutable>    $allDays
+     * @param list<StaffSecondmentRecord> $incomingSecondments
+     */
+    private function assertNoEntriesOutsideSecondmentRange(
+        EmployeeWeekInput $input,
+        string $employeeName,
+        array $allDays,
+        array $incomingSecondments,
+    ): void {
+        for ($day = 1; $day <= 7; ++$day) {
+            $dayInput = $input->days[$day] ?? null;
+            if ($dayInput === null) {
+                continue;
+            }
+
+            $dateObj = $allDays[$day - 1];
+            $dateIso = $dateObj->format('Y-m-d');
+
+            $isCovered = false;
+            foreach ($incomingSecondments as $sec) {
+                if ($sec->coversDate($dateIso)) {
+                    $isCovered = true;
+                    break;
+                }
+            }
+
+            if ($isCovered) {
+                continue;
+            }
+
+            $hasNote = $dayInput->dayNote !== null && trim($dayInput->dayNote) !== '';
+            $hasEvents = $dayInput->dayEvents !== null && $dayInput->dayEvents !== [];
+            if ($this->hasWorkingShiftInDayInput($dayInput) || $hasNote || $hasEvents) {
+                throw new ScheduleInputValidationException(sprintf('%s: Am %s liegt der Tag ausserhalb des Abordnungszeitraums - eine Buchung in dieser Einrichtung ist nicht zulaessig (Doppelbuchungs-Schutz).', $employeeName, $dateObj->format('d.m.Y')));
+            }
+        }
+    }
+
+    private function hasWorkingShiftInDayInput(DayScheduleInput $dayInput): bool
+    {
+        if (
+            ($dayInput->block1Start !== null && trim($dayInput->block1Start) !== '')
+            || ($dayInput->block1End !== null && trim($dayInput->block1End) !== '')
+            || ($dayInput->block2Start !== null && trim($dayInput->block2Start) !== '')
+            || ($dayInput->block2End !== null && trim($dayInput->block2End) !== '')
+            || ($dayInput->actualBlock1Start !== null && trim($dayInput->actualBlock1Start) !== '')
+            || ($dayInput->actualBlock1End !== null && trim($dayInput->actualBlock1End) !== '')
+            || ($dayInput->actualBlock2Start !== null && trim($dayInput->actualBlock2Start) !== '')
+            || ($dayInput->actualBlock2End !== null && trim($dayInput->actualBlock2End) !== '')
+            || $dayInput->isFlextimeDay === true
+        ) {
+            return true;
+        }
+
+        foreach ($dayInput->additionalBlocks as $extra) {
+            if (($extra['start'] !== null && trim($extra['start']) !== '') || ($extra['end'] !== null && trim($extra['end']) !== '')) {
+                return true;
+            }
+        }
+
+        foreach ($dayInput->actualAdditionalBlocks as $extra) {
+            if (($extra['start'] !== null && trim($extra['start']) !== '') || ($extra['end'] !== null && trim($extra['end']) !== '')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function resolveSecondedInStaffProxy(StaffSecondmentRecord $secondment, int $planningYear): StaffMemberRecord
+    {
+        $sourceFacilityId = FacilityId::fromString($secondment->sourceFacilityId);
+        $sourceStaffId = StaffId::fromString($secondment->staffId);
+        $targetAreaId = $secondment->targetAreaId !== null ? AreaId::fromString($secondment->targetAreaId) : null;
+
+        $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $planningYear);
+        if ($sourceSnapshot === null) {
+            $sourceFacility = $this->facilityDirectory->findSummaryById($sourceFacilityId);
+            if ($sourceFacility !== null) {
+                $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $sourceFacility->planningYear);
+            }
+        }
+
+        if ($sourceSnapshot !== null) {
+            foreach ($sourceSnapshot->staffMembers as $member) {
+                if ($member->id->equals($sourceStaffId)) {
+                    return new StaffMemberRecord(
+                        id: $member->id,
+                        displayName: $member->displayName,
+                        personnelNumber: null,
+                        areaId: $targetAreaId,
+                        isMinor: $member->isMinor,
+                        weeklyWorkDays: $member->weeklyWorkDays,
+                        weeklyHours: $member->weeklyHours,
+                        annualLeaveDays: 0.0,
+                        carryoverLeaveDays: 0.0,
+                        overtimeCarryoverMinutes: 0,
+                        azvDays: 0.0,
+                        regenerationDays: 0.0,
+                        sortOrder: 9999,
+                        isActive: true,
+                        qualification: $member->qualification,
+                        isKeyHolder: $member->isKeyHolder,
+                    );
+                }
+            }
+        }
+
+        return new StaffMemberRecord(
+            id: $sourceStaffId,
+            displayName: 'Abgeordnete Fachkraft',
+            personnelNumber: null,
+            areaId: $targetAreaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 0.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 9999,
+            isActive: true,
         );
     }
 

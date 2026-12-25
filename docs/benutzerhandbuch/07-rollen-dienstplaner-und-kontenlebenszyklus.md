@@ -151,6 +151,29 @@ Optional kann pro organisatorisch zugeordneter Einrichtung eine verbindliche **F
   - **Einrichtungs-Traegerwechsel / Eigenstaendig-Schaltung (`AssignFacilityCarrierHandler`, `UpdateFacilitySettingsHandler`):** Aendert sich der Traeger einer Einrichtung (oder wird sie eigenstaendig geschaltet), werden alle bestehenden Freigeber-Zuordnungen dieser Einrichtung geloescht.
 - **Notfall-Fallback (Deadlock-Schutz):** Ist `lead_approval_required = true` aktiv, aber kein aktiver berechtigter Freigeber mehr zugeordnet (z. B. nach ploetzlicher Deaktivierung), wechselt das System automatisch in den sichtbaren **Notfall-Fallback**: Aktive `ROLE_ADMIN` und `ROLE_SUPER_ADMIN` werden per `LeadApprovalEmergencyFallback` benachrichtigt und duerfen ausstehende Leitungs-Antraege auditiert entscheiden (`is_admin_override: true`, `emergency_fallback_active: true`), bis wieder mindestens ein Freigeber zugewiesen oder die Pflicht deaktiviert wird.
 
+### 2.3 Nahtloser Rollen-Aufstieg innerhalb der Organisation (Phase 20-4)
+
+Statt bei Befoerderungen ein neues Benutzerkonto anzulegen und Passwort, MFA oder historische Zuordnungen zu verlieren, bietet **`/accounts/{id}/edit`** die eigene Karte **"Rollen-Aufstieg innerhalb der \<Organisation\>"** (`POST /accounts/{id}/promote`):
+
+- **Zulaessiger Aufstiegspfad:**
+  - **`Mitarbeiter` / `Dienstplaner` -> `Einrichtungsleitung` (`ROLE_LEITUNG`)**
+  - **`Mitarbeiter` / `Dienstplaner` / `Einrichtungsleitung` -> `Regionalleitung` (`ROLE_REGIONAL_LEAD`)**
+  - **`Mitarbeiter` / `Dienstplaner` / `Einrichtungsleitung` / `Regionalleitung` -> `Organisation` (`ROLE_CARRIER`)**
+  - Es werden ausschliesslich Zielrollen angeboten, die **strikt ueber der aktuellen Rolle** liegen. Eine Selbst-Hochstufung sowie der Aufstieg bereits anonymisierter Konten sind serverseitig gesperrt.
+- **Berechtigungs-Obergrenzen (RBAC):**
+  - Erfordert `account.manage_leitung` sowie die Verwaltungsberechtigung ueber das Zielkonto und die Zielrolle (`UserManagementPolicy`):
+    - **`Regionalleitung`** darf maximal bis **`Einrichtungsleitung`** innerhalb der eigenen zugewiesenen Einrichtungen aufstufen.
+    - **`Organisation` (`ROLE_CARRIER`)** darf bis **`Regionalleitung`** (und **`Einrichtungsleitung`**) innerhalb des eigenen Traegers aufstufen.
+    - **`System-Admin` (`ROLE_ADMIN`)** und **`Superadmin` (`ROLE_SUPER_ADMIN`)** duerfen zusaetzlich bis zur Organisations-Rolle (**`ROLE_CARRIER`**) aufstufen (ein Einrichtungswechsel bleibt stets auf denselben Traeger begrenzt; bei Aufstieg zur `Regionalleitung` muss mindestens eine Einrichtung des zugehoerigen Traegers ausgewaehlt werden).
+- **Nahtloser Erhalt aller Zugangsdaten & Historien:**
+  - **Login-E-Mail**, Kennzeichnung als fiktive Adresse (`is_fictional_email`), **Passwort-Hash**, **Authenticator-App (TOTP)**, **Wiederherstellungscodes**, **WebAuthn-Passkeys**, **Profilbild**, **Design-Einstellung**, **Arbeitsort-Voreinstellung** und **Kiosk-PIN-Hash** bleiben unveraendert erhalten.
+  - Alle historischen Dienstplaene, Zeiterfassungen und Audit-Eintraege bleiben ueber die unveraenderte Konto-UUID und die historischen Mitarbeiterdatensaetze zu **100 % erhalten**.
+  - Obsolete Bereichseinschraenkungen (`allowedAreaIds`), inkompatible Berechtigungsgruppen und nicht mehr zulaessige Einzel-Delegationen der vorherigen Rolle werden automatisch bereinigt; ebenso werden `user_regional_facilities` und `facility_lead_approvers` konsistent angepasst bzw. bereinigt.
+- **Mitarbeiter-Verknuepfung beim Aufstieg zur `Einrichtungsleitung`:**
+  - **`Mitarbeiter-Verknuepfung beibehalten` (`keep`):** Fuer mitarbeitende Leitungen in **derselben Einrichtung** - die eigene Dienstplanzeile und Stempeluhr bleiben aktiv verknuepft. Bei einem gleichzeitigen Einrichtungswechsel ist diese Option im UI gesperrt und wird serverseitig abgewiesen.
+  - **`Verknuepfung loesen (freigestellt)` (`detach`):** Fuer freigestellte Leitungen ohne eigene Schichten (oder beim Wechsel in eine andere Einrichtung). Beim Aufstieg zu **`Regionalleitung`** oder **`Organisation` (`ROLE_CARRIER`)** wird eine bestehende Mitarbeiter-Verknuepfung automatisch sauber geloest; saemtliche historischen Zeit- und Dienstplandaten bleiben vollstaendig erhalten.
+- **Audit-Nachweis:** Jeder Rollen-Aufstieg wird unveraenderlich im Sicherheits-Audit-Log (`/admin/audit-log`) unter dem Ereignis **`user.promoted`** protokolliert (inkl. vorheriger/neuer Rolle, Einrichtung, Traeger, Status der Mitarbeiter-Verknuepfung, regionaler Einrichtungszuordnungen und `mfa_and_passkeys_preserved: true`).
+
 ---
 
 ## 3. E-Mail-Adresse aendern (Kontoanlage vs. Admin-Aenderung vs. Selbstservice-Double-Opt-In)

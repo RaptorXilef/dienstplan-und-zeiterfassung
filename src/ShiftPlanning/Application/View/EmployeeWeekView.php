@@ -49,6 +49,9 @@ final readonly class EmployeeWeekView
         public ?string $weeklyOvertimeCreditFormatted = null,
         public string $flextimeMode = 'fixed_schedule',
         public ?string $flextimeModeLabel = null,
+        public bool $isSecondedIn = false,
+        public ?string $secondmentSourceFacilityName = null,
+        public ?string $secondmentRangeLabel = null,
     ) {
     }
 
@@ -90,6 +93,9 @@ final readonly class EmployeeWeekView
             'weeklyOvertimeCreditFormatted' => $this->weeklyOvertimeCreditFormatted,
             'flextimeMode' => $this->flextimeMode,
             'flextimeModeLabel' => $this->flextimeModeLabel,
+            'isSecondedIn' => $this->isSecondedIn,
+            'secondmentSourceFacilityName' => $this->secondmentSourceFacilityName,
+            'secondmentRangeLabel' => $this->secondmentRangeLabel,
             'remainingPlannableMinutes' => $this->remainingPlannableMinutes,
             'remainingPlannableLabel' => $this->remainingPlannableLabel,
             'remainingPlannableStatus' => $this->remainingPlannableStatus,

@@ -693,6 +693,173 @@
         </form>
     </section>
 
+    {% if promotableTargetRoles is not empty %}
+      <section class="card" data-account-promote-card>
+        <div class="card-header">
+          <div>
+            <h2>Rollen-Aufstieg innerhalb der {{ terms.orgSingular }}</h2>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Hebt das bestehende Konto nahtlos auf eine hoehere Verantwortungsstufe an. Login-E-Mail, Passwort, Authenticator-App (TOTP), Passkeys, Design-Einstellung sowie alle historischen Dienstplan- und Zeitdaten bleiben unveraendert erhalten.
+            </p>
+          </div>
+        </div>
+        <form
+          method="post"
+          action="{{ path('app_identity_users_promote', {id: targetUser.idString}) }}"
+          class="form-stack"
+          data-account-promote-form
+          data-current-facility-id="{{ targetUser.facilityIdString ?? '' }}"
+          data-fixed-carrier-id="{{ targetCurrentCarrierId ?? (actorCarrierSummary ? actorCarrierSummary.id.toString : '') }}"
+        >
+          <input type="hidden" name="_token" value="{{ csrf_token('identity_user_promote_' ~ targetUser.idString) }}">
+
+          <div class="settings-list">
+            <div class="setting-row">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="promote-target-role" class="label-with-tip">
+                    <span>Neue Zielrolle</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'account-promote-target-role',
+                      label: 'Zielrolle fuer Rollen-Aufstieg',
+                      text: 'Es werden ausschliesslich Rollen ueber der aktuellen Rolle und innerhalb Ihrer eigenen Berechtigungs-Obergrenze angeboten. Obsolete Bereichs- oder Gruppenrechte der bisherigen Rolle werden automatisch bereinigt.',
+                    }, with_context: false) }}
+                  </label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Aktuelle Rolle: <strong>{{ targetUser.highestRole.label }}</strong>. Nach dem Aufstieg greifen sofort die Berechtigungen der neuen Zielrolle.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <select id="promote-target-role" name="target_role" data-promote-role>
+                  {% for role in promotableTargetRoles %}
+                    <option value="{{ role.value }}">{{ role.label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-row" data-promote-section="facility">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <label for="promote-target-facility">Ziel-{{ terms.unitSingular }}</label>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Legt fest, fuer welche {{ terms.unitSingular }} das Konto als Einrichtungsleitung zustaendig ist.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <select id="promote-target-facility" name="target_facility_id" data-promote-facility>
+                  {% for facility in promoteFacilities %}
+                    <option value="{{ facility.id.toString }}" {% if targetUser.facilityIdString == facility.id.toString %}selected{% endif %}>
+                      {{ facility.name }}
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
+
+            <div class="setting-row" data-promote-section="staff-link">
+              <div class="setting-row-meta">
+                <div class="setting-row-title">
+                  <span class="label-with-tip">
+                    <span>Mitarbeiter-Verknuepfung bei Einrichtungsleitung</span>
+                    {{ include('_partials/_info_tip.html.twig', {
+                      id: 'account-promote-staff-link',
+                      label: 'Mitarbeiter-Verknuepfung bei Aufstieg',
+                      text: 'Mitarbeitende Leitungen behalten ihre eigene Dienstplan-Zeile und Stempeluhr. Freigestellte Leitungen ohne eigene Schichten koennen entkoppelt werden; alle historischen Zeit- und Dienstplandaten bleiben vollstaendig erhalten.',
+                    }, with_context: false) }}
+                  </span>
+                </div>
+                <p class="setting-effect">
+                  <strong>Auswirkung:</strong> Steuert, ob die bestehende Mitarbeiterzeile fuer eigene Schichten verknuepft bleibt oder fuer eine freigestellte Leitung geloest wird.
+                </p>
+              </div>
+              <div class="setting-row-control">
+                <div class="wizard-choice-grid">
+                  {% if targetUser.linkedStaffIdString %}
+                    <label class="wizard-choice-card">
+                      <input type="radio" name="staff_link_mode" value="keep" data-promote-staff-link-keep checked>
+                      <span class="wizard-choice-copy">
+                        <span class="wizard-choice-title">Mitarbeiter-Verknuepfung beibehalten</span>
+                        <span class="wizard-choice-hint">Fuer mitarbeitende Leitung in derselben {{ terms.unitSingular }}.</span>
+                      </span>
+                    </label>
+                  {% endif %}
+                  <label class="wizard-choice-card">
+                    <input type="radio" name="staff_link_mode" value="detach" data-promote-staff-link-detach {% if not targetUser.linkedStaffIdString %}checked{% endif %}>
+                    <span class="wizard-choice-copy">
+                      <span class="wizard-choice-title">Verknuepfung loesen (freigestellt)</span>
+                      <span class="wizard-choice-hint">Keine eigene Schichtzeile mehr; historische Daten bleiben 100 % erhalten.</span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            {% if actor.systemAdmin and targetCurrentCarrierId is null %}
+              <div class="setting-row" data-promote-section="carrier">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="promote-target-carrier">{{ terms.orgSingular }}</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Ordnet das Konto fuer Regionalleitung oder {{ terms.orgSingular }}-Rolle genau einem {{ terms.orgSingular }} zu.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <select id="promote-target-carrier" name="target_carrier_id" data-promote-carrier>
+                    <option value="">Bitte {{ terms.orgSingular }} waehlen</option>
+                    {% for carrier in carriers %}
+                      <option value="{{ carrier.id.toString }}">{{ carrier.name }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+              </div>
+            {% elseif targetCurrentCarrierId is not null %}
+              <input type="hidden" name="target_carrier_id" value="{{ targetCurrentCarrierId }}">
+            {% endif %}
+          </div>
+
+          <fieldset class="automation-fieldset" data-promote-section="regional-facilities">
+            <legend class="label-with-tip">
+              <span>Zugeordnete {{ terms.unitPlural }} fuer Regionalleitung (mindestens 1)</span>
+              {{ include('_partials/_info_tip.html.twig', {
+                id: 'account-promote-regional-facilities',
+                label: 'Zugeordnete Einrichtungen fuer Regionalleitung',
+                text: 'Waehlen Sie alle Einrichtungen des Traegers aus, fuer die das Konto nach dem Aufstieg als Regionalleitung zustaendig ist. Eine bestehende Mitarbeiter-Verknuepfung wird automatisch sauber geloest.',
+              }, with_context: false) }}
+            </legend>
+            <p class="setting-effect">
+              <strong>Auswirkung:</strong> Definiert den zustaendigen Regionalbereich; die bisherige Mitarbeiter-Verknuepfung wird unter Erhalt aller historischen Daten geloest.
+            </p>
+            <div class="checkbox-grid" data-promote-regional-list>
+              {% for facility in facilities %}
+                {% if facility.carrierId is not null %}
+                  <label class="checkbox-field" data-promote-regional-carrier-id="{{ facility.carrierId.toString }}">
+                    <input
+                      type="checkbox"
+                      name="regional_facility_ids[]"
+                      value="{{ facility.id.toString }}"
+                      {% if targetUser.facilityIdString == facility.id.toString or facility.id.toString in targetRegionalFacilityIds %}checked{% endif %}
+                    >
+                    {{ facility.name }}
+                  </label>
+                {% endif %}
+              {% endfor %}
+            </div>
+            <p class="form-hint" data-promote-regional-empty hidden>
+              Keine passenden {{ terms.unitPlural }} gefunden.
+            </p>
+          </fieldset>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Rollen-Aufstieg durchfuehren</button>
+          </div>
+        </form>
+      </section>
+    {% endif %}
+
     {% if targetUser.idString != actor.actorUserId.toString and not targetUser.anonymized %}
         <section class="card">
             <h2>Kontostatus sofort aendern</h2>

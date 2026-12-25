@@ -87,6 +87,10 @@ enum SecurityAuditAction: string
     case FacilityLeadApprovalSettingsUpdated = 'facility.lead_approval_settings_updated';
     case LeadRequestApproved = 'lead_approval.request_approved';
     case LeadRequestRejected = 'lead_approval.request_rejected';
+    case StaffTransferred = 'staff.transferred';
+    case StaffSecondmentCreated = 'staff.secondment_created';
+    case StaffSecondmentCancelled = 'staff.secondment_cancelled';
+    case UserPromoted = 'user.promoted';
 
     public function label(): string
     {
@@ -172,6 +176,10 @@ enum SecurityAuditAction: string
             self::FacilityLeadApprovalSettingsUpdated => 'Freigabekette fuer Einrichtungsleitung aktualisiert',
             self::LeadRequestApproved => 'Antrag der Einrichtungsleitung genehmigt',
             self::LeadRequestRejected => 'Antrag der Einrichtungsleitung abgelehnt',
+            self::StaffTransferred => 'Mitarbeiter innerhalb der Organisation dauerhaft versetzt',
+            self::StaffSecondmentCreated => 'Befristete Abordnung / Aushilfe angelegt',
+            self::StaffSecondmentCancelled => 'Befristete Abordnung / Aushilfe beendet oder storniert',
+            self::UserPromoted => 'Benutzerkonto innerhalb der Organisation aufgestuft',
         };
     }
 }

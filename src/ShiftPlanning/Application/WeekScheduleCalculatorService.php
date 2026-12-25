@@ -10,6 +10,7 @@ use App\Contracts\Automation\StaffingCoverageEvaluatorInterface;
 use App\Contracts\Automation\WeekCoverageReport;
 use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityAreaSummary;
+use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\Permission;
@@ -20,16 +21,21 @@ use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\DayEventTemplateRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ResolvedWeekContract;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffEmploymentResolver;
 use App\Contracts\Workspace\StaffMemberRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
+use App\Contracts\Workspace\StaffSecondmentRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\IsoWeek;
 use App\SharedKernel\Domain\Minutes;
 use App\SharedKernel\Domain\ScheduleCodeCatalog;
+use App\SharedKernel\Domain\StaffId;
 use App\SharedKernel\Domain\TimeOfDay;
 use App\SharedKernel\Domain\TimeRange;
 use App\ShiftPlanning\Application\SaveWeekSchedule\DayEventInputParser;
@@ -88,6 +94,9 @@ final readonly class WeekScheduleCalculatorService
         private StaffEmploymentResolver $employmentResolver = new StaffEmploymentResolver(),
         private DayEventInputParser $dayEventParser = new DayEventInputParser(),
         private WeekDraftDiffEvaluator $diffEvaluator = new WeekDraftDiffEvaluator(),
+        private ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private ?FacilityDirectoryInterface $facilityDirectory = null,
+        private ?PlanningWorkspaceRepositoryInterface $workspaceRepository = null,
     ) {
     }
 
@@ -252,8 +261,24 @@ final readonly class WeekScheduleCalculatorService
             ? ($persistedTargetWeek->facilityDayNotices ?? [])
             : ($overrideFacilityDayNotices ?? ($persistedTargetWeek->facilityDayNotices ?? []));
         $allDays = $isoWeek->allDays();
-        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $allDays[0]->format('Y-m-d'), fridayIso: $allDays[4]->format('Y-m-d')) ?? [];
+        $weekFromIso = $allDays[0]->format('Y-m-d');
+        $weekToIso = $allDays[6]->format('Y-m-d');
+        $absenceBadgesByStaffAndDate = $this->approvedAbsenceLookup?->findForWeek(facilityId: $facility->id, mondayIso: $weekFromIso, fridayIso: $allDays[4]->format('Y-m-d')) ?? [];
         $previousIsoWeek = $isoWeek->previous();
+
+        /** @var array<string, list<StaffSecondmentRecord>> $outgoingSecondmentsByStaff */
+        $outgoingSecondmentsByStaff = [];
+        /** @var array<string, string> $relatedFacilityNames */
+        $relatedFacilityNames = [];
+        if ($this->secondmentLookup !== null) {
+            foreach ($this->secondmentLookup->findActiveForSourceFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                $outgoingSecondmentsByStaff[$sec->staffId][] = $sec;
+                if (!isset($relatedFacilityNames[$sec->targetFacilityId])) {
+                    $targetFac = $this->facilityDirectory?->findSummaryById(FacilityId::fromString($sec->targetFacilityId));
+                    $relatedFacilityNames[$sec->targetFacilityId] = $targetFac->name ?? 'Andere Einrichtung';
+                }
+            }
+        }
 
         $effectiveDraftWeekForPlanner = !$isEmployeeViewer
             ? $this->buildEffectiveWeekRecord(
@@ -441,7 +466,130 @@ final readonly class WeekScheduleCalculatorService
                 diffResult: !$isEmployeeViewer ? $diffResult : null,
                 scheduleCodeCatalog: $scheduleCodeCatalog,
                 activeAbsenceCatalog: $activeAbsenceCatalog,
+                outgoingSecondments: $outgoingSecondmentsByStaff[$staffIdString] ?? [],
+                relatedFacilityNames: $relatedFacilityNames,
             );
+        }
+
+        if ($this->secondmentLookup !== null && (!$isEmployeeViewer || $isWeekPublishedForViewer)) {
+            $regularStaffIdSet = [];
+            foreach ($snapshot->staffMembers as $member) {
+                $regularStaffIdSet[$member->id->toString()] = true;
+            }
+
+            /** @var array<string, list<StaffSecondmentRecord>> $incomingByStaff */
+            $incomingByStaff = [];
+            foreach ($this->secondmentLookup->findActiveForTargetFacilityInRange($facility->id, $weekFromIso, $weekToIso) as $sec) {
+                if (isset($regularStaffIdSet[$sec->staffId])) {
+                    continue;
+                }
+                $incomingByStaff[$sec->staffId][] = $sec;
+                if (!isset($relatedFacilityNames[$sec->sourceFacilityId])) {
+                    $sourceFac = $this->facilityDirectory?->findSummaryById(FacilityId::fromString($sec->sourceFacilityId));
+                    $relatedFacilityNames[$sec->sourceFacilityId] = $sourceFac->name ?? 'Andere Einrichtung';
+                }
+            }
+
+            if ($incomingByStaff !== []) {
+                $automationConfig = $snapshot->automationConfig ?? AutomationConfigRecord::empty();
+                /** @var array<string, DayEventTemplateRecord> $incomingTemplatesById */
+                $incomingTemplatesById = [];
+                foreach ($automationConfig->effectiveDayEventTemplates() as $template) {
+                    $incomingTemplatesById[$template->id] = $template;
+                }
+                /** @var array<string, true> $incomingValidAreaIdSet */
+                $incomingValidAreaIdSet = [];
+                foreach ($areaNamesById as $areaKey => $_areaLabel) {
+                    $incomingValidAreaIdSet[$areaKey] = true;
+                }
+
+                foreach ($incomingByStaff as $staffIdString => $secondmentList) {
+                    $firstSec = $secondmentList[0];
+                    $secondedAreaId = $firstSec->targetAreaId !== null ? AreaId::fromString($firstSec->targetAreaId) : null;
+                    if ($selectedAreaId !== null && ($secondedAreaId === null || !$secondedAreaId->equals($selectedAreaId))) {
+                        continue;
+                    }
+
+                    $proxyStaff = $this->resolveSecondedInStaffProxy(
+                        secondment: $firstSec,
+                        planningYear: $isoWeek->year,
+                        targetAreaId: $secondedAreaId,
+                    );
+
+                    if ($isEmployeeViewer && !$facility->employeesCanViewTeamSchedule && !$this->policy->isOwnStaffRow($actor, $proxyStaff)) {
+                        continue;
+                    }
+
+                    $targetPersistedRow = $rowsByYearWeekAndStaff[$isoWeek->year][$targetWeekNumber][$staffIdString] ?? null;
+                    $targetOverrideInput = $isEmployeeViewer ? null : ($overrideEmployeeInputs[$staffIdString] ?? null);
+
+                    $resolvedSecondedWeek = $this->employmentResolver->resolveWeeklyTargetForWeek($proxyStaff, $isoWeek->monday());
+                    if ($targetOverrideInput !== null) {
+                        $isOwnRowForParse = $this->policy->isOwnStaffRow($actor, $proxyStaff);
+                        $targetData = $this->buildOverrideWeekData(
+                            staff: $proxyStaff,
+                            resolvedWeek: $resolvedSecondedWeek,
+                            input: $targetOverrideInput,
+                            persistedRow: $targetPersistedRow,
+                            facilityDayNotices: $targetNotices,
+                            canEditOvertimeCorrections: false,
+                            canViewPrivateNote: $this->policy->canViewEventPrivateNote($actor, $isOwnRowForParse),
+                            actorDisplayName: $actor->getDisplayName(),
+                            templatesById: $incomingTemplatesById,
+                            validAreaIdSet: $incomingValidAreaIdSet,
+                            applyScheduleActualCorrections: $applyScheduleActualCorrections,
+                        );
+                    } else {
+                        $targetData = $this->buildPersistedWeekData($proxyStaff, $resolvedSecondedWeek, $targetPersistedRow, $targetNotices, $applyScheduleActualCorrections);
+                    }
+
+                    $secondedBalance = $activeBalanceCalculator->calculate(new WeeklyCalculationInput(
+                        baseWorkdays: $resolvedSecondedWeek->baseWeeklyWorkDays,
+                        contractWeeklyHours: $resolvedSecondedWeek->averageWeeklyHours,
+                        days: $targetData['entries'],
+                        isYouth: $resolvedSecondedWeek->anyMinorInWeek,
+                        breakMode: $breakMode,
+                        previousOvertimeBalance: Minutes::zero(),
+                        previousAccounts: new RollingAccounts(0.0, 0.0, 0.0),
+                        previousCounters: new AnnualCounters(),
+                    ));
+
+                    $validationResult = $this->shiftValidator->validate(
+                        draft: new EmployeeWeekDraft($proxyStaff->displayName, $targetData['drafts']),
+                        knownEmployeeNames: $knownEmployeeNames,
+                        isYouth: $resolvedSecondedWeek->anyMinorInWeek,
+                    );
+
+                    if (
+                        !$hasWeekendEntries
+                        && (
+                            $targetData['entries'][5]->hasAnyEntry($activeAbsenceCatalog)
+                            || $targetData['entries'][6]->hasAnyEntry($activeAbsenceCatalog)
+                            || $targetData['dayStates'][6]['dayEvents'] !== []
+                            || $targetData['dayStates'][7]['dayEvents'] !== []
+                        )
+                    ) {
+                        $hasWeekendEntries = true;
+                    }
+
+                    $rows[] = $this->buildSecondedInEmployeeWeekView(
+                        staff: $proxyStaff,
+                        secondments: $secondmentList,
+                        sourceFacilityName: $relatedFacilityNames[$firstSec->sourceFacilityId] ?? 'Andere Einrichtung',
+                        areaName: $secondedAreaId !== null ? ($areaNamesById[$secondedAreaId->toString()] ?? null) : null,
+                        areaNamesById: $areaNamesById,
+                        actor: $actor,
+                        facility: $facility,
+                        workdays: $allDays,
+                        dayStates: $targetData['dayStates'],
+                        balanceResult: $secondedBalance,
+                        validationErrors: $validationResult->errors,
+                        diffResult: !$isEmployeeViewer ? $diffResult : null,
+                        scheduleCodeCatalog: $scheduleCodeCatalog,
+                        activeAbsenceCatalog: $activeAbsenceCatalog,
+                    );
+                }
+            }
         }
 
         $coverageReport = $this->evaluateCoverageIfAllowed(
@@ -1276,6 +1424,8 @@ final readonly class WeekScheduleCalculatorService
      * @param array<string, string>               $areaNamesById
      * @param list<ShiftValidationError>          $validationErrors
      * @param array<string, ApprovedAbsenceBadge> $staffAbsenceBadgesByDate
+     * @param list<StaffSecondmentRecord>         $outgoingSecondments
+     * @param array<string, string>               $relatedFacilityNames
      */
     private function buildEmployeeWeekView(
         StaffMemberRecord $staff,
@@ -1294,6 +1444,8 @@ final readonly class WeekScheduleCalculatorService
         ?WeekDraftDiffResult $diffResult = null,
         ?ScheduleCodeCatalog $scheduleCodeCatalog = null,
         ?AbsenceCodeCatalog $activeAbsenceCatalog = null,
+        array $outgoingSecondments = [],
+        array $relatedFacilityNames = [],
     ): EmployeeWeekView {
         $resolvedCodeCatalog = $scheduleCodeCatalog ?? $facility->effectiveScheduleCodeCatalog();
         $resolvedAbsenceCatalog = $activeAbsenceCatalog ?? $this->absenceCatalog;
@@ -1348,6 +1500,22 @@ final readonly class WeekScheduleCalculatorService
             $visibleBadge = $this->maskBadgeIfSensitive($rawBadge, $maskSensitiveNotes);
             $cellDiffKind = $diffResult?->cellDiffKind($staff->id->toString(), $day);
 
+            $isSecondedOut = false;
+            $secondmentTargetFacilityName = null;
+            foreach ($outgoingSecondments as $outgoingSec) {
+                if ($outgoingSec->coversDate($dateIso)) {
+                    $isSecondedOut = true;
+                    $targetName = $relatedFacilityNames[$outgoingSec->targetFacilityId] ?? 'Andere Einrichtung';
+                    $isMaskedColleagueView = $actor->highestRole() === UserRole::Mitarbeiter && !$isOwnRow;
+                    $secondmentTargetFacilityName = $isMaskedColleagueView ? null : $targetName;
+                    $isInactiveDay = true;
+                    $inactiveReason = $secondmentTargetFacilityName !== null
+                        ? sprintf('Abgeordnet nach %s', $secondmentTargetFacilityName)
+                        : ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+                    break;
+                }
+            }
+
             $dayViews[$day] = new DayScheduleView(
                 dayOfWeek: $day,
                 dateIso: $dateIso,
@@ -1395,6 +1563,8 @@ final readonly class WeekScheduleCalculatorService
                 autoGenerated: $actor->highestRole() !== UserRole::Mitarbeiter && $state['autoGenerated'],
                 isFlextimeDay: $state['isFlextimeDay'],
                 flextimeLabel: $state['flextimeLabel'],
+                isSecondedOut: $isSecondedOut,
+                secondmentTargetFacilityName: $secondmentTargetFacilityName,
             );
         }
 
@@ -1768,6 +1938,294 @@ final readonly class WeekScheduleCalculatorService
         }
 
         return [null, null];
+    }
+
+    private function resolveSecondedInStaffProxy(
+        StaffSecondmentRecord $secondment,
+        int $planningYear,
+        ?AreaId $targetAreaId,
+    ): StaffMemberRecord {
+        $sourceFacilityId = FacilityId::fromString($secondment->sourceFacilityId);
+        $sourceStaffId = StaffId::fromString($secondment->staffId);
+        $sourceStaff = null;
+
+        if ($this->workspaceRepository !== null) {
+            $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $planningYear);
+            if ($sourceSnapshot === null) {
+                $sourceFacility = $this->facilityDirectory?->findSummaryById($sourceFacilityId);
+                if ($sourceFacility !== null) {
+                    $sourceSnapshot = $this->workspaceRepository->load($sourceFacilityId, $sourceFacility->planningYear);
+                }
+            }
+            if ($sourceSnapshot !== null) {
+                foreach ($sourceSnapshot->staffMembers as $member) {
+                    if ($member->id->equals($sourceStaffId)) {
+                        $sourceStaff = $member;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($sourceStaff !== null) {
+            return new StaffMemberRecord(
+                id: $sourceStaff->id,
+                displayName: $sourceStaff->displayName,
+                personnelNumber: null,
+                areaId: $targetAreaId,
+                isMinor: $sourceStaff->isMinor,
+                weeklyWorkDays: $sourceStaff->weeklyWorkDays,
+                weeklyHours: $sourceStaff->weeklyHours,
+                annualLeaveDays: 0.0,
+                carryoverLeaveDays: 0.0,
+                overtimeCarryoverMinutes: 0,
+                azvDays: 0.0,
+                regenerationDays: 0.0,
+                sortOrder: 9999,
+                isActive: true,
+                qualification: $sourceStaff->qualification,
+                isKeyHolder: $sourceStaff->isKeyHolder,
+                secondaryAreaIds: [],
+                shortName: $sourceStaff->shortName,
+                educationStatus: $sourceStaff->educationStatus,
+                countsAsQualifiedSpecialist: $sourceStaff->countsAsQualifiedSpecialist,
+            );
+        }
+
+        return new StaffMemberRecord(
+            id: $sourceStaffId,
+            displayName: 'Abgeordnete Fachkraft',
+            personnelNumber: null,
+            areaId: $targetAreaId,
+            isMinor: false,
+            weeklyWorkDays: 5,
+            weeklyHours: 39.0,
+            annualLeaveDays: 0.0,
+            carryoverLeaveDays: 0.0,
+            overtimeCarryoverMinutes: 0,
+            azvDays: 0.0,
+            regenerationDays: 0.0,
+            sortOrder: 9999,
+            isActive: true,
+        );
+    }
+
+    /**
+     * @param list<StaffSecondmentRecord> $secondments
+     * @param list<\DateTimeImmutable>    $workdays
+     * @param array<int, array{
+     *     block1: ?ShiftBlockView,
+     *     block2: ?ShiftBlockView,
+     *     additionalBlocks: list<ShiftBlockView>,
+     *     actualBlock1: ?ShiftBlockView,
+     *     actualBlock2: ?ShiftBlockView,
+     *     actualAdditionalBlocks: list<ShiftBlockView>,
+     *     actualBreakCorrectionMinutes: ?int,
+     *     actualCorrectionReason: ?string,
+     *     actualRecordedByDisplayName: ?string,
+     *     dayNote: ?string,
+     *     timesheetRemarkOverride: ?string,
+     *     manualBreakCorrectionMinutes: int,
+     *     manualOvertimeCorrectionDecimal: float,
+     *     manualOvertimeCorrectionMinutes: int,
+     *     weeklyHoursOverride: ?float,
+     *     isExternalWorkDay: bool,
+     *     dayEvents: list<DayEventRecord>,
+     *     autoGenerated: bool,
+     *     isFlextimeDay: bool,
+     *     flextimeLabel: string,
+     * }> $dayStates
+     * @param array<string, string>      $areaNamesById
+     * @param list<ShiftValidationError> $validationErrors
+     */
+    private function buildSecondedInEmployeeWeekView(
+        StaffMemberRecord $staff,
+        array $secondments,
+        string $sourceFacilityName,
+        ?string $areaName,
+        array $areaNamesById,
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        array $workdays,
+        array $dayStates,
+        WeeklyBalanceResult $balanceResult,
+        array $validationErrors,
+        ?WeekDraftDiffResult $diffResult,
+        ScheduleCodeCatalog $scheduleCodeCatalog,
+        AbsenceCodeCatalog $activeAbsenceCatalog,
+    ): EmployeeWeekView {
+        $isEmployeeViewer = $actor->highestRole() === UserRole::Mitarbeiter;
+        $isOwnRow = $this->policy->isOwnStaffRow($actor, $staff);
+        $canEdit = $this->policy->canEditStaffRow($actor, $staff);
+        $canViewPlanning = $this->policy->canViewPlanningMetrics($actor, $isOwnRow);
+        $canViewEventPrivateNote = $this->policy->canViewEventPrivateNote($actor, $isOwnRow);
+        $maskSensitiveNotes = $this->policy->shouldMaskSensitiveNote($actor, $staff, $isOwnRow);
+
+        /** @var array<int, DayScheduleView> $dayViews */
+        $dayViews = [];
+        $weeklyBreakMinutes = 0;
+
+        for ($day = 1; $day <= 7; ++$day) {
+            $state = $dayStates[$day];
+            $dayResult = $balanceResult->dailyResults[$day - 1];
+            $dateIso = $workdays[$day - 1]->format('Y-m-d');
+
+            $isCovered = false;
+            foreach ($secondments as $sec) {
+                if ($sec->coversDate($dateIso)) {
+                    $isCovered = true;
+                    break;
+                }
+            }
+
+            if ($isCovered) {
+                $weeklyBreakMinutes += $dayResult->breakTime->toInt();
+            }
+
+            $visibleNote = $state['dayNote'];
+            if ($maskSensitiveNotes && $activeAbsenceCatalog->isSensitiveAbsenceNote($visibleNote)) {
+                $visibleNote = ScheduleViewPolicy::MASKED_ABSENCE_LABEL;
+            }
+
+            /** @var list<ScheduleCodeBadgeView> $cellCodeBadges */
+            $cellCodeBadges = [];
+            /** @var array<string, true> $seenCellSlugs */
+            $seenCellSlugs = [];
+            foreach ($scheduleCodeCatalog->resolveTokensInNote($visibleNote) as $matchedDef) {
+                if ($maskSensitiveNotes && $matchedDef->isSensitive) {
+                    continue;
+                }
+                $slug = $matchedDef->cssSlug();
+                if (isset($seenCellSlugs[$slug])) {
+                    continue;
+                }
+                $seenCellSlugs[$slug] = true;
+                $cellCodeBadges[] = ScheduleCodeBadgeView::fromDefinition($matchedDef);
+            }
+
+            $colorMatch = $this->resolveKeywordColor($visibleNote, $facility->keywordColorGroups, $activeAbsenceCatalog);
+            $cellDiffKind = $diffResult?->cellDiffKind($staff->id->toString(), $day);
+
+            $dayViews[$day] = new DayScheduleView(
+                dayOfWeek: $day,
+                dateIso: $dateIso,
+                block1: $isCovered ? $state['block1'] : null,
+                block2: $isCovered ? $state['block2'] : null,
+                dayNote: $isCovered ? $visibleNote : null,
+                colorKey: $isCovered ? $colorMatch['key'] : null,
+                colorHex: $isCovered ? $colorMatch['color'] : null,
+                automaticBreakMinutes: ($isCovered && $canViewPlanning) ? $dayResult->automaticBreakTime->toInt() : null,
+                manualBreakCorrectionMinutes: ($isCovered && $canViewPlanning) ? $state['manualBreakCorrectionMinutes'] : null,
+                totalBreakMinutes: ($isCovered && $canViewPlanning) ? $dayResult->breakTime->toInt() : null,
+                workedMinutes: ($isCovered && $canViewPlanning) ? $dayResult->workedTime->toInt() : null,
+                grossMinutes: ($isCovered && $canViewPlanning) ? $dayResult->grossTime->toInt() : null,
+                netMinutes: ($isCovered && $canViewPlanning) ? $dayResult->netTime->toInt() : null,
+                netFormatted: ($isCovered && $canViewPlanning) ? $dayResult->netTime->format() : null,
+                manualOvertimeCorrectionDecimal: null,
+                manualOvertimeCorrectionMinutes: null,
+                manualOvertimeCorrectionTimeFormatted: null,
+                weeklyHoursOverride: null,
+                absenceBadge: null,
+                actualBlock1: ($isCovered && $canViewPlanning) ? $state['actualBlock1'] : null,
+                actualBlock2: ($isCovered && $canViewPlanning) ? $state['actualBlock2'] : null,
+                actualBreakCorrectionMinutes: ($isCovered && $canViewPlanning) ? $state['actualBreakCorrectionMinutes'] : null,
+                actualCorrectionReason: ($isCovered && $canViewPlanning) ? $state['actualCorrectionReason'] : null,
+                actualRecordedByDisplayName: ($isCovered && $canViewPlanning) ? $state['actualRecordedByDisplayName'] : null,
+                isInactiveDay: !$isCovered,
+                inactiveReason: !$isCovered ? 'Ausserhalb Abordnung' : null,
+                isExternalWorkDay: false,
+                dayEvents: $isCovered
+                    ? array_map(
+                        static fn (DayEventRecord $event): DayEventView => DayEventView::fromRecord(
+                            event: $event,
+                            areaNamesById: $areaNamesById,
+                            canViewPrivateNote: $canViewEventPrivateNote,
+                        ),
+                        $state['dayEvents'],
+                    )
+                    : [],
+                additionalBlocks: $isCovered ? $state['additionalBlocks'] : [],
+                actualAdditionalBlocks: ($isCovered && $canViewPlanning) ? $state['actualAdditionalBlocks'] : [],
+                timesheetRemarkOverride: null,
+                unpublishedDiffKind: $cellDiffKind?->value,
+                unpublishedDiffTooltip: $cellDiffKind?->tooltip(),
+                codeBadges: $isCovered ? $cellCodeBadges : [],
+                autoGenerated: false,
+                isFlextimeDay: $isCovered && $state['isFlextimeDay'],
+                flextimeLabel: $isCovered ? $state['flextimeLabel'] : '',
+                isSecondedOut: false,
+                secondmentTargetFacilityName: null,
+                isSecondedIn: $isCovered,
+                secondmentSourceFacilityName: ($isCovered && !$isEmployeeViewer) ? $sourceFacilityName : null,
+                isOutsideSecondmentRange: !$isCovered,
+            );
+        }
+
+        $visibleValidationErrors = $canViewPlanning
+            ? array_map(
+                static fn (ShiftValidationError $error): ValidationErrorView => new ValidationErrorView(
+                    code: $error->code->value,
+                    message: $error->message,
+                    dayOfWeek: $error->dayOfWeek,
+                    blockNumber: $error->blockNumber,
+                ),
+                $validationErrors,
+            )
+            : [];
+
+        $isMaskedColleagueForEmployee = $isEmployeeViewer && !$isOwnRow;
+        $visibleDisplayName = $isMaskedColleagueForEmployee
+            ? $staff->publicScheduleName()
+            : $staff->displayName;
+
+        $rangeParts = array_map(
+            static fn (StaffSecondmentRecord $sec): string => sprintf('%s - %s', $sec->startDateGerman(), $sec->endDateGerman()),
+            $secondments,
+        );
+
+        return new EmployeeWeekView(
+            staffId: $staff->id->toString(),
+            displayName: $visibleDisplayName,
+            areaId: $staff->areaId?->toString(),
+            areaName: $areaName,
+            isMinor: $canViewPlanning ? $staff->isMinor : null,
+            isActive: true,
+            isOwnRow: $isOwnRow,
+            canEdit: $canEdit,
+            contractWeeklyWorkDays: null,
+            contractWeeklyHours: null,
+            weeklyWorkDaysOverride: null,
+            extraRowVisible: false,
+            days: $dayViews,
+            effectiveWorkdays: null,
+            weeklyBreakMinutes: $canViewPlanning ? $weeklyBreakMinutes : null,
+            weeklyTargetMinutes: null,
+            weeklyTargetFormatted: null,
+            weeklyActualMinutes: $canViewPlanning ? $balanceResult->weeklyActual->toInt() : null,
+            weeklyActualFormatted: $canViewPlanning ? $balanceResult->weeklyActual->format() : null,
+            weeklyDeltaMinutes: null,
+            weeklyDeltaFormatted: null,
+            overtimeBalanceMinutes: null,
+            overtimeBalanceFormatted: null,
+            remainingLeaveDays: null,
+            remainingAzvDays: null,
+            remainingRegenerationDays: null,
+            annualCounters: null,
+            validationErrors: $visibleValidationErrors,
+            shortName: $isMaskedColleagueForEmployee ? $visibleDisplayName : $staff->shortName,
+            remainingPlannableMinutes: null,
+            remainingPlannableLabel: null,
+            remainingPlannableStatus: null,
+            additionalLeaveDays: null,
+            isWholeWeekInactive: false,
+            weeklyOvertimeCreditMinutes: null,
+            weeklyOvertimeCreditFormatted: null,
+            flextimeMode: 'fixed_schedule',
+            flextimeModeLabel: null,
+            isSecondedIn: true,
+            secondmentSourceFacilityName: !$isEmployeeViewer ? $sourceFacilityName : null,
+            secondmentRangeLabel: implode(', ', $rangeParts),
+        );
     }
 
     private function mapBreakMode(BreakCalculationSetting $setting): BreakCalculationMode

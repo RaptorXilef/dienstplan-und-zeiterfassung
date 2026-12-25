@@ -12,6 +12,7 @@ import { initLeadApprovalControls } from './facility/lead-approval-controls.ts';
 import { initScheduleCodeForms } from './facility/schedule-code-form.ts';
 import { initTerminologyControls } from './facility/terminology-controls.ts';
 import { initAccountForm, initLifecycleRetentionGroup } from './identity/account-form.ts';
+import { initAccountPromoteForm } from './identity/account-promote.ts';
 import { initAuthIdleAutoRefresh } from './identity/auth-idle-refresh.ts';
 import { initKioskLoginUi } from './identity/kiosk-login.ts';
 import { initPermissionGroupForm } from './identity/permission-group-form.ts';
@@ -29,6 +30,7 @@ import { initPasskeyControls } from './security/passkeys.ts';
 import { initStepUpControls } from './security/step-up.ts';
 import { initIdleTimeout } from './session/idle-timeout.ts';
 import { initStaffForm } from './staff/staff-form.ts';
+import { initStaffMobilityForm } from './staff/staff-mobility.ts';
 import { initTimeTrackingUi } from './time-tracking/clock-ui.ts';
 import { initOvertimeCreditsUi } from './time-tracking/overtime-credits.ts';
 import { initAppShell } from './ui/app-shell.ts';
@@ -109,6 +111,10 @@ function initWorkspace(): void {
     initAccountForm(accountForm);
   }
 
+  for (const promoteForm of document.querySelectorAll<HTMLFormElement>('[data-account-promote-form]')) {
+    initAccountPromoteForm(promoteForm);
+  }
+
   for (const retentionGroup of document.querySelectorAll<HTMLElement>('[data-lifecycle-retention-group]')) {
     initLifecycleRetentionGroup(retentionGroup);
   }
@@ -132,6 +138,10 @@ function initWorkspace(): void {
   if (staffFormRoot) {
     initStaffForm(staffFormRoot);
     initStaffWizard();
+  }
+
+  for (const mobilityForm of document.querySelectorAll<HTMLFormElement>('[data-mobility-form]')) {
+    initStaffMobilityForm(mobilityForm);
   }
 
   const myEventsForm = document.querySelector<HTMLFormElement>('[data-my-events-form]');

@@ -29,9 +29,11 @@ use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\StaffQualification;
 use App\Contracts\Workspace\StaffQualificationAssignmentRecord;
+use App\Contracts\Workspace\StaffSecondmentLookupInterface;
 use App\Contracts\Workspace\WorkspaceNotLoadedException;
 use App\Contracts\Workspace\WorkspaceSnapshot;
 use App\SharedKernel\Domain\AreaId;
+use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\FlextimeConfig;
 use App\SharedKernel\Domain\FlextimeDayRule;
@@ -43,6 +45,7 @@ use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\StaffManagement\Application\DeleteStaffMember\DeleteStaffMemberCommand;
 use App\StaffManagement\Application\DeleteStaffMember\DeleteStaffMemberHandler;
 use App\StaffManagement\Application\ListStaffMembers\ListStaffMembersHandler;
+use App\StaffManagement\Application\Mobility\StaffMobilityPolicy;
 use App\StaffManagement\Application\ReorderStaffMembers\ReorderStaffMembersCommand;
 use App\StaffManagement\Application\ReorderStaffMembers\ReorderStaffMembersHandler;
 use App\StaffManagement\Application\StaffMemberNotFoundException;
@@ -71,6 +74,9 @@ final class StaffController extends AbstractController
         private readonly DeleteStaffMemberHandler $deleteHandler,
         private readonly ReorderStaffMembersHandler $reorderHandler,
         private readonly StaffAccountOnboardingProvisionerInterface $accountOnboardingProvisioner,
+        private readonly StaffMobilityPolicy $mobilityPolicy = new StaffMobilityPolicy(),
+        private readonly ?StaffSecondmentLookupInterface $secondmentLookup = null,
+        private readonly ?ClockInterface $clock = null,
     ) {
     }
 
@@ -95,6 +101,68 @@ final class StaffController extends AbstractController
 
         $canViewAutomation = $this->isGranted(Permission::ScheduleViewSensitive->value, $subject)
             || $actor->hasEffectivePermission(Permission::ScheduleEdit);
+        $canManageMobility = $this->mobilityPolicy->canActorManageMobilityForFacility($actor, $facility);
+
+        $todayIso = $this->clock?->today()->format('Y-m-d') ?? (new \DateTimeImmutable('today', new \DateTimeZone('Europe/Berlin')))->format('Y-m-d');
+
+        /** @var array<string, string> $activeSecondmentBadgeByStaffId */
+        $activeSecondmentBadgeByStaffId = [];
+        /** @var list<array{id: string, direction: string, staffName: string, otherFacilityName: string, rangeLabel: string, isActiveNow: bool}> $activeSecondmentOverview */
+        $activeSecondmentOverview = [];
+
+        if ($this->secondmentLookup !== null && $facility->carrierId !== null) {
+            /** @var array<string, string> $facilityNamesById */
+            $facilityNamesById = [];
+            foreach ($this->facilityDirectory->findSummariesByCarrierId($facility->carrierId) as $carrierFacility) {
+                $facilityNamesById[$carrierFacility->id->toString()] = $carrierFacility->name;
+            }
+
+            /** @var array<string, string> $staffNamesById */
+            $staffNamesById = [];
+            foreach ($listResult->detailMembers as $m) {
+                $staffNamesById[$m->id->toString()] = $m->displayName;
+            }
+            foreach ($listResult->planningMembers as $m) {
+                $staffNamesById[$m->id->toString()] = $m->displayName;
+            }
+
+            foreach ($this->secondmentLookup->listForFacility($facility->id) as $sec) {
+                if (!$sec->isActive() || $sec->endDate < $todayIso) {
+                    continue;
+                }
+
+                $isOutgoing = $sec->sourceFacilityId === $facility->id->toString();
+                $otherFacilityId = $isOutgoing ? $sec->targetFacilityId : $sec->sourceFacilityId;
+                $otherFacilityName = $facilityNamesById[$otherFacilityId] ?? 'Andere Einrichtung';
+                $rangeLabel = sprintf('%s - %s', $sec->startDateGerman(), $sec->endDateGerman());
+
+                if ($isOutgoing && !isset($activeSecondmentBadgeByStaffId[$sec->staffId])) {
+                    $activeSecondmentBadgeByStaffId[$sec->staffId] = sprintf('Abgeordnet nach %s (%s)', $otherFacilityName, $rangeLabel);
+                }
+
+                $staffName = $staffNamesById[$sec->staffId] ?? 'Aushilfe';
+                if (!$isOutgoing && $staffName === 'Aushilfe') {
+                    $sourceSnap = $this->workspaceRepository->load(FacilityId::fromString($sec->sourceFacilityId), $facility->planningYear);
+                    if ($sourceSnap !== null) {
+                        foreach ($sourceSnap->staffMembers as $sourceMember) {
+                            if ($sourceMember->id->toString() === $sec->staffId) {
+                                $staffName = $sourceMember->displayName;
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                $activeSecondmentOverview[] = [
+                    'id' => $sec->id,
+                    'direction' => $isOutgoing ? 'outgoing' : 'incoming',
+                    'staffName' => $staffName,
+                    'otherFacilityName' => $otherFacilityName,
+                    'rangeLabel' => $rangeLabel,
+                    'isActiveNow' => $sec->startDate <= $todayIso && $sec->endDate >= $todayIso,
+                ];
+            }
+        }
 
         return $this->render('staff/index.html.twig', [
             'facility' => $facility,
@@ -105,7 +173,10 @@ final class StaffController extends AbstractController
             'canEditStaff' => $canEditStaff,
             'canDeleteStaff' => $canDeleteStaff,
             'canManageStaff' => $canCreateStaff || $canEditStaff || $canDeleteStaff,
+            'canManageMobility' => $canManageMobility,
             'canManageSettings' => $this->isGranted(Permission::FacilityManageSettings->value, $subject),
+            'activeSecondmentBadgeByStaffId' => $activeSecondmentBadgeByStaffId,
+            'activeSecondmentOverview' => $activeSecondmentOverview,
         ]);
     }
 

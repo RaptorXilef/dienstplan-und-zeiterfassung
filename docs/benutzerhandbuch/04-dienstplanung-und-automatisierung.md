@@ -131,6 +131,26 @@ Waehrend du Zeiten oder Notizen in der Matrix bearbeitest, aktualisiert das Syst
   - **Strikter DSGVO-Schutz in der Mitarbeiter-Ansicht:** Mitarbeitende sehen in der dynamischen Wochen-Legende ausschliesslich Codes aus den fuer sie tatsaechlich sichtbaren, freigegebenen Zellen - sensible Krankheits- oder persoenliche Codes von Kolleginnen (sowohl Standard-`K`/`KK`/`KA`/`KO` als auch als sensibel markierte eigene Traeger-/Einrichtungs-Codes) gelangen niemals in die Wochen-Legende.
   - **Ein-/ausklappbare allgemeine Abkuerzungs- & Farb-Legende:** Direkt darunter erklaert die klappbare Gesamtlegende kompakt alle in Tabelle und Summenspalten verwendeten Abkuerzungen (`P:` = Pause, `Netto`, `Soll`, `Ist`, `+/-` = Wochen-/Gesamtsaldo, `U` = Urlaub, `K` / `KA` / `KO` = Krank / Krank mit Attest / Karenztag, `KK` = Kind krank, `AZV`, `RT` = Regenerationstag, `BU` = Bildungsurlaub, `oP` / `ohnePause`, `MPA`, `DB` = Dienstberatung, `B2` / `+1` / `+2` = weitere Zeitbloecke) sowie alle Zell- und Statusmarkierungen (`Entwurf (noch nicht freigegeben)`, `Unveroeffentlichte Aenderung`, `Wochenende (Sa/So manuell)`, `Konflikt / Regelhinweis`, `Ist-Abweichung`, `Springen / Ereignis` und die konfigurierten Tagesnotiz-Farbcodes). Im Druck (`@media print`) wird die Planer-Legende automatisch ausgeblendet.
 
+### Befristete Abordnungen & Aushilfen in beiden Wochenplaenen
+
+Ist eine Fachkraft ueber `/facilities/{id}/staff/{staffId}/mobility` befristet in eine andere Einrichtung derselben Organisation abgeordnet (siehe [Kapitel 03 - Personalmobilitaet](03-stammdaten-und-arbeitszeitmodelle.md#9-personalmobilitaet-dauerhafte-versetzung--befristete-abordnung-facilitiesidstaffstaffidmobility)), bildet der Wochenplan beide Seiten automatisch konsistent ab:
+
+- **In der Stamm-Einrichtung (ausgehende Abordnung):**
+  - Fuer Planerinnen, Leitungen, Regionalleitungen, Traeger und Administration zeigt jeder abgeordnete Tag ein ruhiges Inaktiv-Badge **`Abgeordnet nach <Ziel-Einrichtung>`** (`data-secondment-out-badge`).
+  - Alle Eingabefelder dieser Zelle (Block 1 von/bis, Tagesnotiz und Detail-Button `...`) sind gesperrt (`disabled`), sodass in der Stamm-Einrichtung keine Schicht versehentlich doppelt gebucht werden kann.
+  - Fuer Kolleginnen mit der Rolle **`ROLE_MITARBEITER`** wird das Ziel der Abordnung aus Datenschutzgruenden maskiert und neutral als **`Abwesend`** ausgewiesen.
+- **In der Ziel-Einrichtung (eingehende Aushilfe):**
+  - Die abgeordnete Fachkraft erscheint fuer die betroffene Kalenderwoche automatisch als zusaetzliche Zeile (optional im gewaehlten Ziel-Bereich / Gruppe) mit dem Badge **`Aushilfe aus <Quell-Einrichtung> (<Start> - <Ende>)`** (`data-secondment-in-badge`).
+  - Tage ausserhalb des Abordnungszeitraums innerhalb derselben Woche sind als **`Ausserhalb Abordnung`** (`data-secondment-outside-badge`) markiert und ebenfalls gegen Eingaben gesperrt (`disabled`).
+  - Fuer **`ROLE_MITARBEITER`** erscheint die Aushilfe-Zeile erst nach Freigabe der Woche (und nur bei aktivierter Team-Plan-Einsicht `employeesCanViewTeamSchedule`), ohne die Quell-Einrichtung offenzulegen.
+- **Serverseitiger Doppelbuchungs-Schutz & Auto-Ergaenzung:**
+  - `SaveWeekScheduleHandler` lehnt jeden Versuch ab, in der Stamm-Einrichtung Schichten (oder Gleitzeittage) an abgeordneten Tagen bzw. in der Ziel-Einrichtung Schichten, Notizen oder Ereignisse ausserhalb des Abordnungszeitraums zu speichern.
+  - **"Rest automatisch ergaenzen"** (`FillRemainingWeekScheduleHandler`) behandelt ausgehende Abordnungstage automatisch als nicht verfuegbar, damit der Auto-Scheduler keine Doppelbuchungen erzeugt, und behaelt eingehende Aushilfe-Zeilen unveraendert im Entwurf.
+- **Automatische Rueckkehr nach `end_date`:** Sobald der Zeitraum abgelaufen ist, entfallen die Sperre in der Stamm-Einrichtung und die temporaere Zeile in der Ziel-Einrichtung in der folgenden Kalenderwoche vollautomatisch - ein manuelles Loeschen oder Umtragen ist nicht erforderlich.
+- **Fail-Closed in `Schlicht (Aushang)` & PDF-Exporten:**
+  - In **`Schlicht (Aushang)`** (`?view=simple`) und im **`PDF (Schlicht / Aushang)`** erscheinen ausgehende Abordnungstage datensparsam und fail-closed als **`Abwesend`** (ohne Ziel-Einrichtung oder Grund). Tage ausserhalb des Abordnungszeitraums in der Ziel-Einrichtung bleiben leer (`-`).
+  - Im **`PDF (Normal)`** zeigen ausgehende Tage **`Abgeordnet nach <Ziel-Einrichtung>`** (bzw. neutral **`Abwesend`** bei sensibler Maskierung); eingehende Zeilen tragen die Beschriftung **`<Name> (Aushilfe aus <Quell-Einrichtung>)`**, und Tage ausserhalb des Zeitraums sind mit **`Ausserhalb Abordnung`** gekennzeichnet.
+
 ---
 
 ## 2. Automatisierungs-Hub (`/facilities/{facilityId}/automation`)

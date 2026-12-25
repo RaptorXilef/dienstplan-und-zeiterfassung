@@ -198,4 +198,35 @@ Fuer Benutzerkonten koennen Mitarbeitende ihr eigenes Profilbild unter **`/accou
 
 ---
 
+## 9. Personalmobilitaet: Dauerhafte Versetzung & befristete Abordnung (`/facilities/{id}/staff/{staffId}/mobility`)
+
+Gehoeren mindestens zwei Einrichtungen zu derselben Organisation (demselben Traeger), koennen **Traeger** (`ROLE_CARRIER` mit Schreibrecht `staff.edit`), **Regionalleitungen** (`ROLE_REGIONAL_LEAD` fuer die jeweils zugewiesenen Einrichtungen derselben Organisation), **System-Admins** und **Superadmins** aktive Mitarbeitende direkt ueber den Button **`Versetzen / Abordnen`** in `/facilities/{id}/staff` dauerhaft versetzen oder befristet abordnen. Fuer **Einrichtungsleitungen**, **Dienstplaner** und **Mitarbeitende** sowie bei eigenstaendigen Einrichtungen ohne Organisation steht diese Funktion nicht zur Verfuegung (`HTTP 403`).
+
+Auf der Uebersichtsseite **`/facilities/{id}/staff`** erscheinen aktive und geplante Wechsel zusaetzlich als kompakte Badges direkt am Mitarbeitenden (`Abgeordnet nach <Ziel-Einrichtung> (<Start> - <Ende>)`) sowie in einer eigenen Uebersichtstabelle **"Aktive & geplante Abordnungen / Aushilfen"** mit Richtung (`Abgeordnet (ausgehend)` bzw. `Aushilfe (eingehend)`), anderer Einrichtung, Zeitraum und Status (`Aktiv` / `Geplant`).
+
+### 9.1 Dauerhafte Versetzung zum Stichtag
+
+Ueber das Formular **"Dauerhafte Versetzung zum Stichtag"** wechselt eine Fachkraft dauerhaft von der bisherigen Stamm-Einrichtung (Quell-Einrichtung) in eine andere Einrichtung derselben Organisation (Ziel-Einrichtung):
+
+- **Vollstaendiger Erhalt der Historie:** Der bisherige Datensatz in der Quell-Einrichtung wird automatisch zum **Vortag des Stichtags** (`Stichtag - 1 Tag`) abgeschlossen (inklusive bereits angelegter zukuenftiger Planungsjahre der Quell-Einrichtung). Alle historischen Dienstplaene, Stempelzeiten und Jahresberichte bleiben zu **100 % unveraendert** erhalten.
+- **Neuer Nachfolger-Datensatz ab Stichtag:** In der Ziel-Einrichtung wird im Planungsjahr des Stichtags ein neuer, verknuepfter Stammdatensatz mit `Eintrittsdatum = Stichtag` und optional gewaehltem **Ziel-Bereich / Gruppe** angelegt. Stammdaten wie Name, Personalnummer, Vertragsparameter, Vertragsphasen, Gleitzeitmodell, Qualifikationen, Kita-Zusatzfunktionen und Homeoffice-Freigabe werden uebernommen; einrichtungsbezogene Springer-Bereiche und alte ruhende Phasen werden bewusst nicht mitkopiert.
+- **Optionale Start-Uebertraege:** Fuer den neuen Datensatz koennen **Resturlaub (Tage)**, **Ueberstunden-Uebertrag (Minuten, auch negativ moeglich)**, **AZV-Tage** und **Regenerationstage** als optionale Startwerte mitgegeben werden (Standard: `0`).
+- **Automatische Konto-Umstellung (`app_user`):** Ist ein einrichtungsbezogenes Benutzerkonto verknuepft, bleiben Login-E-Mail, Kennzeichnung als fiktive Adresse, Passwort, Authenticator-App (TOTP), Wiederherstellungscodes, WebAuthn-Passkeys, Profilbild, Design-Modus, Arbeitsort-Voreinstellung, Kiosk-PIN, Berechtigungsgruppe und delegierte Rechte **ohne Unterbrechung** erhalten; lediglich alte Bereichseinschraenkungen (`allowedAreaIds`) der bisherigen Einrichtung werden automatisch bereinigt.
+  - Liegt der **Stichtag heute oder in der Vergangenheit**, erfolgt die Umstellung des Kontos **sofort** atomar mit der Versetzung.
+  - Liegt der **Stichtag in der Zukunft**, wird die Umstellung automatisch vorgemerkt und am/ab Stichtag durch den Aufbewahrungs-Lauf (`POST /cron/account-retention`, CLI `app:identity:process-retention` oder `/admin/system`) durchgefuehrt.
+- **Schutzregeln:** Versetzungen sind ausschliesslich zwischen zwei unterschiedlichen Einrichtungen desselben Traegers moeglich. Bereits dauerhaft versetzte Datensaetze, Stichtage vor/auf dem Eintrittsdatum oder nach dem Austrittsdatum sowie Versetzungen bei noch aktiver Abordnung am oder nach dem Stichtag werden serverseitig abgewiesen.
+
+### 9.2 Befristete Abordnung / Aushilfe (`von - bis`)
+
+Fuer temporaere Vertretungen (z. B. Krankheits- oder Urlaubsvertretung in einer Schwester-Kita) legt das Formular **"Befristete Abordnung / Aushilfe (von - bis)"** eine zeitlich begrenzte Zuweisung an eine Ziel-Einrichtung (optional inkl. Ziel-Bereich / Gruppe und internem Hinweis) an:
+
+- **Zeitraum & Ueberschneidungsschutz:** Gueltig fuer aktive Mitarbeitende innerhalb ihres Beschaeftigungszeitraums (`Eintritt` bis `Austritt`). Ueberschneidende aktive Abordnungen derselben Person sowie identische Quell- und Ziel-Einrichtungen werden automatisch verhindert.
+- **Automatische Rueckkehr:** Nach Ablauf des Enddatums endet die Abordnung **vollautomatisch** - in der Stamm-Einrichtung ist die Person am Folgetag wieder regulaer planbar und die temporaere Aushilfe-Zeile in der Ziel-Einrichtung verschwindet ohne manuellen Nachbearbeitungsaufwand.
+- **Vorzeitige Beendigung & Stornierung:** In der Tabelle **"Bisherige & aktive Abordnungen"** stehen fuer aktive und geplante Eintraege zwei Aktionen bereit:
+  - **`Vorzeitig beenden`:** Verkuerzt das Enddatum auf ein frueheres Datum zwischen Startdatum und bisherigem Enddatum (sichtbar, solange die Abordnung noch nicht am selben Tag endet).
+  - **`Stornieren`:** Hebt die Abordnung vollstaendig auf; die Fachkraft ist sofort wieder vollstaendig in der Stamm-Einrichtung planbar.
+- **Zustaendigkeitsbereich (RBAC):** `ROLE_CARRIER` (mit `staff.edit`) kann Abordnungen zwischen allen Einrichtungen des eigenen Traegers anlegen, verkuerzen oder stornieren; `ROLE_REGIONAL_LEAD` ausschliesslich zwischen Einrichtungen, die dem eigenen Regionalbereich zugeordnet sind.
+
+---
+
 **Zurueck:** [02 - Administration & Systemwartung](02-admin-traeger-und-einrichtungen.md) | **Weiter:** [04 - Dienstplanung & Automatisierung](04-dienstplanung-und-automatisierung.md)

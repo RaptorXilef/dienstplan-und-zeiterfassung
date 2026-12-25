@@ -403,6 +403,46 @@ final readonly class StaffMemberRecord
         );
     }
 
+    public function withExitDate(?string $exitDate): self
+    {
+        return new self(
+            id: $this->id,
+            displayName: $this->displayName,
+            personnelNumber: $this->personnelNumber,
+            areaId: $this->areaId,
+            isMinor: $this->isMinor,
+            weeklyWorkDays: $this->weeklyWorkDays,
+            weeklyHours: $this->weeklyHours,
+            annualLeaveDays: $this->annualLeaveDays,
+            carryoverLeaveDays: $this->carryoverLeaveDays,
+            overtimeCarryoverMinutes: $this->overtimeCarryoverMinutes,
+            azvDays: $this->azvDays,
+            regenerationDays: $this->regenerationDays,
+            sortOrder: $this->sortOrder,
+            isActive: $this->isActive,
+            qualification: $this->qualification,
+            isKeyHolder: $this->isKeyHolder,
+            secondaryAreaIds: $this->secondaryAreaIds,
+            shortName: $this->shortName,
+            birthDate: $this->birthDate,
+            educationStatus: $this->educationStatus,
+            educationSpecialization: $this->educationSpecialization,
+            countsAsQualifiedSpecialist: $this->countsAsQualifiedSpecialist,
+            entryDate: $this->entryDate,
+            exitDate: $exitDate,
+            contractEndDate: $this->contractEndDate,
+            probationEndDate: $this->probationEndDate,
+            additionalLeaveDays: $this->additionalLeaveDays,
+            contractPhases: $this->contractPhases,
+            nonFacilityDayRule: $this->nonFacilityDayRule,
+            kitaRoles: $this->kitaRoles,
+            inactivePeriods: $this->inactivePeriods,
+            qualifications: $this->qualifications,
+            flextimeConfig: $this->flextimeConfig,
+            remoteWorkAllowed: $this->remoteWorkAllowed,
+        );
+    }
+
     public function withOpeningBalances(
         float $carryoverLeaveDays,
         int $overtimeCarryoverMinutes,
