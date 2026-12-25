@@ -7,6 +7,7 @@ namespace App\Identity\Infrastructure\Http;
 use App\Contracts\Security\Permission;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
+use App\Identity\Infrastructure\Persistence\Entity\SecurityAuditLogEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -25,18 +26,198 @@ final class AuditLogController extends AbstractController
         $this->denyAccessUnlessGranted(Permission::SystemViewAuditLog->value);
 
         $actionFilter = trim($request->query->getString('action'));
-        $entries = $this->auditLogRepository->findLatest(200, $actionFilter !== '' ? $actionFilter : null);
+        $rawCategory = trim($request->query->getString('category'));
+        $categoryFilter = $rawCategory === 'ees' ? 'ees' : '';
+
+        $actionFilters = ($actionFilter === '' && $categoryFilter === 'ees')
+            ? SecurityAuditAction::eesActionValues()
+            : null;
+
+        $entries = $this->auditLogRepository->findLatest(
+            limit: 200,
+            actionFilter: $actionFilter !== '' ? $actionFilter : null,
+            actionFilters: $actionFilters,
+        );
 
         $actionLabels = [];
         foreach (SecurityAuditAction::cases() as $action) {
             $actionLabels[$action->value] = $action->label();
         }
 
+        $metadataSummaries = [];
+        foreach ($entries as $entry) {
+            $summary = $this->formatMetadataSummary($entry);
+            if ($summary !== null) {
+                $metadataSummaries[$entry->getId()] = $summary;
+            }
+        }
+
         return $this->render('identity/audit_log.html.twig', [
             'entries' => $entries,
             'actionFilter' => $actionFilter,
+            'categoryFilter' => $categoryFilter,
             'actions' => SecurityAuditAction::cases(),
             'actionLabels' => $actionLabels,
+            'metadataSummaries' => $metadataSummaries,
         ]);
+    }
+
+    /**
+     * Formats known EES audit metadata into concise, privacy-safe German key/value lines.
+     *
+     * @return list<string>|null
+     */
+    private function formatMetadataSummary(SecurityAuditLogEntity $entry): ?array
+    {
+        $meta = $entry->getMetadata();
+        if ($meta === []) {
+            return null;
+        }
+
+        return match ($entry->getAction()) {
+            SecurityAuditAction::TimesheetSigned->value,
+            SecurityAuditAction::TimesheetResignedAfterChange->value => $this->formatTimesheetSignedMetadata($meta),
+            SecurityAuditAction::TimesheetModifiedAfterSignature->value => $this->formatTimesheetModifiedMetadata($meta),
+            SecurityAuditAction::CarrierEesVisibilityUpdated->value => $this->formatCarrierEesVisibilityMetadata($meta),
+            SecurityAuditAction::FacilityEesVisibilityUpdated->value => $this->formatFacilityEesVisibilityMetadata($meta),
+            default => null,
+        };
+    }
+
+    /**
+     * @param array<string, mixed> $meta
+     *
+     * @return list<string>
+     */
+    private function formatTimesheetSignedMetadata(array $meta): array
+    {
+        $parts = [];
+        $monthLabel = $this->formatYearMonth($meta);
+        if ($monthLabel !== null) {
+            $parts[] = 'Monat: '.$monthLabel;
+        }
+
+        if (is_int($meta['revision'] ?? null)) {
+            $parts[] = 'Revision: '.$meta['revision'];
+        }
+
+        if (is_string($meta['signature_mode'] ?? null)) {
+            $modeLabel = match ($meta['signature_mode']) {
+                'drawn_canvas' => 'Gezeichnete Unterschrift',
+                'typed_name' => 'Namenszug',
+                default => $meta['signature_mode'],
+            };
+            $parts[] = 'Verfahren: '.$modeLabel;
+        }
+
+        if (is_string($meta['snapshot_hash_sha256'] ?? null) && $meta['snapshot_hash_sha256'] !== '') {
+            $version = is_string($meta['snapshot_version'] ?? null) && $meta['snapshot_version'] !== ''
+                ? $meta['snapshot_version']
+                : 'v1';
+            $parts[] = sprintf('Hash: %s... (%s)', substr($meta['snapshot_hash_sha256'], 0, 16), $version);
+        }
+
+        if (($meta['was_resign_after_change'] ?? false) === true) {
+            $parts[] = 'Erneut nach Aenderung unterschrieben';
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param array<string, mixed> $meta
+     *
+     * @return list<string>
+     */
+    private function formatTimesheetModifiedMetadata(array $meta): array
+    {
+        $parts = [];
+        $monthLabel = $this->formatYearMonth($meta);
+        if ($monthLabel !== null) {
+            $parts[] = 'Monat: '.$monthLabel;
+        }
+
+        if (is_string($meta['source'] ?? null) && $meta['source'] !== '') {
+            $sourceLabel = match ($meta['source']) {
+                'time_tracking.retroactive_edit' => 'Nachtraegliche Zeitkorrektur',
+                'time_tracking.correction_approved' => 'Genehmigte Zeitkorrektur',
+                'reporting.timesheet_remarks' => 'Bemerkungen (Leitung)',
+                'reporting.employee_remarks' => 'Eigene Bemerkungen',
+                'overtime_credit.grant' => 'Mehrzeit-Gutschrift',
+                'overtime_credit.revoke' => 'Mehrzeit-Gutschrift storniert',
+                'shift_planning.day_update' => 'Dienstplan-Aenderung',
+                default => $meta['source'],
+            };
+            $parts[] = 'Quelle: '.$sourceLabel;
+        }
+
+        if (is_int($meta['revision'] ?? null)) {
+            $parts[] = 'Betroffene Revision: '.$meta['revision'];
+        }
+
+        if (is_string($meta['previous_snapshot_hash'] ?? null) && $meta['previous_snapshot_hash'] !== '') {
+            $parts[] = sprintf('Vorheriger Hash: %s...', substr($meta['previous_snapshot_hash'], 0, 16));
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param array<string, mixed> $meta
+     *
+     * @return list<string>
+     */
+    private function formatCarrierEesVisibilityMetadata(array $meta): array
+    {
+        $parts = [];
+        if (is_array($meta['updated'] ?? null)) {
+            $parts[] = 'Neu: '.$this->formatCarrierVisibilityFlags($meta['updated']);
+        }
+        if (is_array($meta['previous'] ?? null)) {
+            $parts[] = 'Vorher: '.$this->formatCarrierVisibilityFlags($meta['previous']);
+        }
+
+        return $parts;
+    }
+
+    /**
+     * @param array<mixed, mixed> $flags
+     */
+    private function formatCarrierVisibilityFlags(array $flags): string
+    {
+        $carrier = ($flags['ees_visible_to_carrier'] ?? false) === true ? 'ja' : 'nein';
+        $regional = ($flags['ees_visible_to_regional_lead'] ?? false) === true ? 'ja' : 'nein';
+        $facility = ($flags['ees_visible_to_facility_lead'] ?? false) === true ? 'ja' : 'nein';
+
+        return sprintf('Traeger: %s, Regionalleitung: %s, Einrichtungsleitung: %s', $carrier, $regional, $facility);
+    }
+
+    /**
+     * @param array<string, mixed> $meta
+     *
+     * @return list<string>
+     */
+    private function formatFacilityEesVisibilityMetadata(array $meta): array
+    {
+        $previous = ($meta['previous_ees_visible_to_facility_lead'] ?? false) === true ? 'ja' : 'nein';
+        $updated = ($meta['updated_ees_visible_to_facility_lead'] ?? false) === true ? 'ja' : 'nein';
+
+        return [
+            sprintf('Einrichtungsleitung: vorher %s -> neu %s', $previous, $updated),
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $meta
+     */
+    private function formatYearMonth(array $meta): ?string
+    {
+        $year = $meta['year'] ?? null;
+        $month = $meta['month'] ?? null;
+        if (!is_int($year) || !is_int($month)) {
+            return null;
+        }
+
+        return sprintf('%02d/%04d', $month, $year);
     }
 }

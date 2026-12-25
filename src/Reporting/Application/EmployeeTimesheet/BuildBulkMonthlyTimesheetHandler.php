@@ -17,6 +17,8 @@ use App\Reporting\Application\Projection\MultiYearReportingWorkspaceResolver;
 use App\Reporting\Application\ReportingAccessDeniedException;
 use App\Reporting\Application\ReportingFacilityNotFoundException;
 use App\Reporting\Application\Security\ReportingAccessPolicy;
+use App\Reporting\Application\Security\TimesheetSignatureVisibilityPolicy;
+use App\Reporting\Domain\TimesheetSignatureStatus;
 use App\SharedKernel\Domain\ClockInterface;
 use App\ShiftPlanning\Domain\AbsenceCodeCatalog;
 
@@ -49,6 +51,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         private ?TrackedWorkTimeProviderInterface $trackedWorkTimeProvider = null,
         private ?TimesheetSignatureRepositoryInterface $signatureRepository = null,
         private ?CarrierDirectoryInterface $carrierDirectory = null,
+        private ?TimesheetSignatureVisibilityPolicy $signatureVisibilityPolicy = null,
     ) {
     }
 
@@ -151,6 +154,11 @@ final readonly class BuildBulkMonthlyTimesheetHandler
         $daysInMonth = (int) $firstDayOfMonth->format('t');
         $activeSignaturesByStaff = $this->signatureRepository?->findActiveForFacilityMonth($facility->id, $query->year, $query->month) ?? [];
         $carrier = $facility->carrierId !== null ? $this->carrierDirectory?->findById($facility->carrierId) : null;
+        $visibilityPolicy = $this->signatureVisibilityPolicy ?? new TimesheetSignatureVisibilityPolicy($this->accessPolicy);
+        $canViewSignatureCounts = $isCompletedMonth && $visibilityPolicy->canViewFacilitySignatures($query->actor, $facility, $carrier);
+        $signedSignatureCount = 0;
+        $changedSignatureCount = 0;
+        $unsignedSignatureCount = 0;
         /** @var list<EmployeeTimesheetView> $timesheets */
         $timesheets = [];
 
@@ -164,7 +172,7 @@ final readonly class BuildBulkMonthlyTimesheetHandler
             }
 
             $staffIdKey = $employee->staff->id->toString();
-            $timesheets[] = $this->employeeTimesheetHandler->buildEmployeeView(
+            $timesheetView = $this->employeeTimesheetHandler->buildEmployeeView(
                 facility: $facility,
                 employee: $employee,
                 period: $period,
@@ -182,7 +190,17 @@ final readonly class BuildBulkMonthlyTimesheetHandler
                 hasActiveSignatureOverride: true,
                 carrierOverride: $carrier,
                 hasCarrierOverride: true,
+                includeSignatureImageDataUri: $query->includeSignatureImageDataUri,
             );
+            $timesheets[] = $timesheetView;
+
+            if ($canViewSignatureCounts && $timesheetView->signatureSummary !== null) {
+                match ($timesheetView->signatureSummary->status) {
+                    TimesheetSignatureStatus::Valid => ++$signedSignatureCount,
+                    TimesheetSignatureStatus::ChangedAfterSignature => ++$changedSignatureCount,
+                    TimesheetSignatureStatus::Unsigned => ++$unsignedSignatureCount,
+                };
+            }
         }
 
         return new BulkMonthlyTimesheetView(
@@ -205,6 +223,10 @@ final readonly class BuildBulkMonthlyTimesheetHandler
             nextYear: (int) $nextMonthDate->format('Y'),
             nextMonth: (int) $nextMonthDate->format('n'),
             timesheets: $timesheets,
+            canViewSignatureCounts: $canViewSignatureCounts,
+            signedSignatureCount: $signedSignatureCount,
+            changedSignatureCount: $changedSignatureCount,
+            unsignedSignatureCount: $unsignedSignatureCount,
         );
     }
 

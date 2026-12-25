@@ -30,7 +30,10 @@ use App\Reporting\Application\Security\ReportingAccessPolicy;
 use App\Reporting\Application\Security\TimesheetSignatureVisibilityPolicy;
 use App\Reporting\Application\Signature\TimesheetSignatureSummaryView;
 use App\Reporting\Application\Signature\TimesheetSnapshotHasher;
+use App\Reporting\Domain\TimesheetSignatureMode;
+use App\Reporting\Domain\TimesheetSignatureStatus;
 use App\Reporting\Infrastructure\Persistence\Entity\TimesheetSignatureEntity;
+use App\Reporting\Infrastructure\Storage\SignatureStorageService;
 use App\SharedKernel\Domain\AnnualSummaryPeriod;
 use App\SharedKernel\Domain\ClockInterface;
 use App\SharedKernel\Domain\Minutes;
@@ -82,6 +85,7 @@ final readonly class BuildEmployeeTimesheetHandler
         private ?CarrierDirectoryInterface $carrierDirectory = null,
         private TimesheetSnapshotHasher $snapshotHasher = new TimesheetSnapshotHasher(),
         private ?TimesheetSignatureVisibilityPolicy $signatureVisibilityPolicy = null,
+        private ?SignatureStorageService $signatureStorage = null,
     ) {
     }
 
@@ -225,6 +229,7 @@ final readonly class BuildEmployeeTimesheetHandler
             selectableStaff: $selectableStaff,
             availableYears: $availableYears,
             openPastPunchesByDate: $openPastPunchesByDate,
+            includeSignatureImageDataUri: $query->includeSignatureImageDataUri,
         );
     }
 
@@ -254,6 +259,7 @@ final readonly class BuildEmployeeTimesheetHandler
         bool $hasActiveSignatureOverride = false,
         ?CarrierSummary $carrierOverride = null,
         bool $hasCarrierOverride = false,
+        bool $includeSignatureImageDataUri = false,
     ): EmployeeTimesheetView {
         $firstDayOfMonth = new \DateTimeImmutable(sprintf('%04d-%02d-01 00:00:00', $year, $month), $today->getTimezone());
         $firstDayOfNextMonth = $firstDayOfMonth->modify('+1 month');
@@ -653,6 +659,7 @@ final readonly class BuildEmployeeTimesheetHandler
             staffId: $employee->staff->id,
             actor: $actor,
             activeSignature: $activeSignature,
+            includeSignatureImageDataUri: $includeSignatureImageDataUri,
         );
 
         return $baseView->withSignatureSummary($signatureSummary);
@@ -665,24 +672,45 @@ final readonly class BuildEmployeeTimesheetHandler
         StaffId $staffId,
         AuthenticatedActorInterface $actor,
         ?TimesheetSignatureEntity $activeSignature,
+        bool $includeSignatureImageDataUri = false,
     ): TimesheetSignatureSummaryView {
         $visibilityPolicy = $this->signatureVisibilityPolicy ?? new TimesheetSignatureVisibilityPolicy($this->accessPolicy);
+        $canViewDetails = $visibilityPolicy->canViewSignature($actor, $facility, $carrier, $staffId);
+
+        // Fail-closed: viewers without EES visibility must not receive status, hash, metadata, or image data URIs.
+        if (!$canViewDetails) {
+            return new TimesheetSignatureSummaryView(
+                status: TimesheetSignatureStatus::Unsigned,
+                canSign: false,
+                canViewSignatureDetails: false,
+                isHiddenByOrgPolicy: false,
+            );
+        }
+
+        $canSign = $visibilityPolicy->canSign($actor, $facility, $staffId, $view->isCompletedMonth);
+        if ($activeSignature === null) {
+            return new TimesheetSignatureSummaryView(
+                status: TimesheetSignatureStatus::Unsigned,
+                canSign: $canSign,
+                canViewSignatureDetails: true,
+                isHiddenByOrgPolicy: false,
+            );
+        }
+
         $currentSnapshot = $this->snapshotHasher->hash($view);
         $status = $this->snapshotHasher->evaluateStatus(
-            $activeSignature?->getSnapshotHashSha256(),
+            $activeSignature->getSnapshotHashSha256(),
             $currentSnapshot->sha256Hash,
         );
 
-        $canSign = $visibilityPolicy->canSign($actor, $facility, $staffId, $view->isCompletedMonth);
-        $canViewDetails = $visibilityPolicy->canViewSignature($actor, $facility, $carrier, $staffId);
-
-        if ($activeSignature === null || !$canViewDetails) {
-            return new TimesheetSignatureSummaryView(
-                status: $status,
-                canSign: $canSign,
-                canViewSignatureDetails: $canViewDetails,
-                isHiddenByOrgPolicy: $activeSignature !== null,
-            );
+        $signatureImageDataUri = null;
+        if (
+            $includeSignatureImageDataUri
+            && $status !== TimesheetSignatureStatus::Unsigned
+            && $activeSignature->getSignatureMode() === TimesheetSignatureMode::DrawnCanvas
+            && $activeSignature->hasSignatureImage()
+        ) {
+            $signatureImageDataUri = $this->signatureStorage?->readDataUri($activeSignature->getSignatureImageFilename());
         }
 
         return new TimesheetSignatureSummaryView(
@@ -701,6 +729,9 @@ final readonly class BuildEmployeeTimesheetHandler
             revision: $activeSignature->getRevision(),
             confirmationText: $activeSignature->getConfirmationText(),
             signatureImageFilename: $activeSignature->getSignatureImageFilename(),
+            signedAtUtcFormatted: $activeSignature->getSignedAtUtc()->format('d.m.Y H:i').' UTC',
+            snapshotVersion: $activeSignature->getSnapshotVersion(),
+            signatureImageDataUri: $signatureImageDataUri,
         );
     }
 

@@ -214,4 +214,18 @@ enum SecurityAuditAction: string
             self::FacilityEesVisibilityUpdated => 'Einrichtungs-Sichtbarkeit fuer digitale Unterschriften (EES) aktualisiert',
         };
     }
+
+    /**
+     * @return list<string>
+     */
+    public static function eesActionValues(): array
+    {
+        return [
+            self::TimesheetSigned->value,
+            self::TimesheetResignedAfterChange->value,
+            self::TimesheetModifiedAfterSignature->value,
+            self::CarrierEesVisibilityUpdated->value,
+            self::FacilityEesVisibilityUpdated->value,
+        ];
+    }
 }

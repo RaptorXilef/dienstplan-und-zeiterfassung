@@ -184,6 +184,18 @@ final class TimesheetSignatureVisibilityPolicyTest extends TestCase
         self::assertFalse($policy->canViewSignature($leitung, $standaloneHidden, null, $staffId));
         self::assertFalse($policy->canViewSignature($planer, $standaloneVisible, null, $staffId));
         self::assertTrue($policy->canViewSignature($employee, $standaloneHidden, null, $staffId));
+
+        // 5. Facility-wide visibility (for bulk summary counts) never grants visibility to Mitarbeiter/Planer or disabled Leitung
+        self::assertTrue($policy->canViewFacilitySignatures($ownCarrier, $facility, $defaultCarrier));
+        self::assertTrue($policy->canViewFacilitySignatures($admin, $facility, $defaultCarrier));
+        self::assertFalse($policy->canViewFacilitySignatures($leitung, $facility, $defaultCarrier));
+        self::assertFalse($policy->canViewFacilitySignatures($assignedRegional, $facility, $defaultCarrier));
+        self::assertFalse($policy->canViewFacilitySignatures($employee, $facility, $defaultCarrier));
+        self::assertTrue($policy->canViewFacilitySignatures($leitung, $facility, $openCarrier));
+        self::assertTrue($policy->canViewFacilitySignatures($assignedRegional, $facility, $openCarrier));
+        self::assertFalse($policy->canViewFacilitySignatures($ownCarrier, $facility, $strictCarrier));
+        self::assertTrue($policy->canViewFacilitySignatures($leitung, $standaloneVisible, null));
+        self::assertFalse($policy->canViewFacilitySignatures($leitung, $standaloneHidden, null));
     }
 
     private function makeActor(

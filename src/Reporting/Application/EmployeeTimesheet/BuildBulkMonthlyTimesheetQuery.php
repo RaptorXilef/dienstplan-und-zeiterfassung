@@ -16,6 +16,7 @@ final readonly class BuildBulkMonthlyTimesheetQuery
         public int $month,
         public AuthenticatedActorInterface $actor,
         public ?AreaId $selectedAreaId = null,
+        public bool $includeSignatureImageDataUri = false,
     ) {
         if ($month < 1 || $month > 12) {
             throw new \InvalidArgumentException(sprintf('Monat muss zwischen 1 und 12 liegen, erhalten: %d.', $month));

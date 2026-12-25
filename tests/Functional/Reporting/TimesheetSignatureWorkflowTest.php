@@ -22,6 +22,10 @@ use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\Identity\Application\Port\SecurityAuditLogRepositoryInterface;
 use App\Identity\Domain\SecurityAuditAction;
 use App\Identity\Infrastructure\Security\OpenSslSecretCipher;
+use App\Reporting\Application\EmployeeTimesheet\BuildBulkMonthlyTimesheetHandler;
+use App\Reporting\Application\EmployeeTimesheet\BuildBulkMonthlyTimesheetQuery;
+use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetHandler;
+use App\Reporting\Application\EmployeeTimesheet\BuildEmployeeTimesheetQuery;
 use App\Reporting\Application\Port\TimesheetSignatureRepositoryInterface;
 use App\Reporting\Application\Signature\SignTimesheetCommand;
 use App\Reporting\Application\Signature\SignTimesheetHandler;
@@ -44,7 +48,10 @@ use App\TimeTracking\Infrastructure\Persistence\Entity\TimeRecordEntity;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
+use Twig\Environment;
 
 final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
 {
@@ -152,7 +159,7 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
                 ),
             ],
             weeks: [
-                new WeekScheduleRecord(
+                (new WeekScheduleRecord(
                     weekNumber: $week42->week,
                     facilityDayNotices: [],
                     employeeRows: [
@@ -163,8 +170,8 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
                             ],
                         ),
                     ],
-                ),
-                new WeekScheduleRecord(
+                ))->markPublished(new \DateTimeImmutable('2026-10-01 08:00:00', new \DateTimeZone('UTC')), 'test-publisher'),
+                (new WeekScheduleRecord(
                     weekNumber: $week46->week,
                     facilityDayNotices: [],
                     employeeRows: [
@@ -175,7 +182,7 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
                             ],
                         ),
                     ],
-                ),
+                ))->markPublished(new \DateTimeImmutable('2026-11-01 08:00:00', new \DateTimeZone('UTC')), 'test-publisher'),
             ],
         ));
 
@@ -214,8 +221,32 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         $foreignCarrierUser = $this->createUser('ees-foreign-carrier@example.test', 'Frieda Fremdtraeger', 'Password123!', UserRole::Carrier, carrierId: $foreignCarrier->getId());
         $admin = $this->createUser('ees-admin@example.test', 'Ada Admin', 'Password123!', UserRole::Admin);
         $this->enrollTotpForUser($admin);
+        $superAdmin = $this->createUser('ees-superadmin@example.test', 'Sven Superadmin', 'Password123!', UserRole::SuperAdmin);
+        $this->enrollTotpForUser($superAdmin);
+
+        // Attach a Phase 21A carrier brand logo so PDF checks verify brand header + EES block together
+        $this->loginUserWithMfa($ownCarrierUser);
+        $brandingUrl = sprintf('/carriers/%s/branding', $carrier->getIdString());
+        $logoUrl = sprintf('/carriers/%s/logo', $carrier->getIdString());
+        $brandingCrawler = $this->client->request('GET', $brandingUrl);
+        self::assertResponseIsSuccessful();
+        $logoToken = (string) $brandingCrawler->filter(sprintf('form[action="%s"] input[name="_token"]', $logoUrl))->attr('value');
+        $tempLogoPath = tempnam(sys_get_temp_dir(), 'dpz_ees_logo_');
+        self::assertIsString($tempLogoPath);
+        $pngLogoPath = $tempLogoPath.'.png';
+        @unlink($tempLogoPath);
+        file_put_contents($pngLogoPath, $this->createRawPngBytes());
+        try {
+            $this->client->request('POST', $logoUrl, ['_token' => $logoToken], ['logo' => new UploadedFile($pngLogoPath, 'carrier-logo.png', 'image/png', null, true)]);
+            self::assertResponseRedirects($brandingUrl);
+        } finally {
+            @unlink($pngLogoPath);
+        }
 
         $novTimesheetUrl = sprintf('/facilities/%s/reports/timesheet/%s/2026/11', $facility->getIdString(), $staffId->toString());
+        $novTimesheetPdfUrl = $novTimesheetUrl.'/pdf';
+        $novBulkUrl = sprintf('/facilities/%s/reports/timesheet/bulk/2026/11', $facility->getIdString());
+        $novBulkPdfUrl = $novBulkUrl.'/pdf';
         $novSignUrl = $novTimesheetUrl.'/sign';
         $novImageUrl = $novTimesheetUrl.'/signature-image';
         $octTimesheetUrl = sprintf('/facilities/%s/reports/timesheet/%s/2026/10', $facility->getIdString(), $staffId->toString());
@@ -341,36 +372,117 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         $kioskSession->remove(KioskSessionKeys::PUNCH_ONLY_FACILITY_ID);
         $kioskSession->save();
 
-        // 6. Strict Per-Organization Visibility Matrix (23B) - DEFAULT (carrier=true, regional=false, leitung=false)
-        // Employee sees own signature + image 200
+        // 6. Strict Per-Organization Visibility Matrix (23B + 23C Web/Bulk/PDF) - DEFAULT (carrier=true, regional=false, leitung=false)
+        /** @var BuildEmployeeTimesheetHandler $timesheetHandler */
+        $timesheetHandler = static::getContainer()->get(BuildEmployeeTimesheetHandler::class);
+        /** @var BuildBulkMonthlyTimesheetHandler $bulkHandler */
+        $bulkHandler = static::getContainer()->get(BuildBulkMonthlyTimesheetHandler::class);
+        /** @var Environment $twig */
+        $twig = static::getContainer()->get(Environment::class);
+
+        // Employee sees own signature + image 200 + valid single PDF with EES block, PNG data URI & Phase 21A logo
         $this->loginUserWithMfa($employee);
         $empHtml = $this->client->request('GET', $novTimesheetUrl)->html();
         self::assertStringContainsString($rev1ShortHash, $empHtml);
+        self::assertStringContainsString('Unterschrieben', $empHtml);
+        self::assertStringContainsString('UTC', $empHtml);
         $this->client->request('GET', $novImageUrl);
         self::assertResponseIsSuccessful();
         self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
         self::assertSame('nosniff', $this->client->getResponse()->headers->get('X-Content-Type-Options'));
         self::assertStringContainsString('no-store', (string) $this->client->getResponse()->headers->get('Cache-Control'));
 
-        // Own carrier sees signature + image 200
+        $this->client->request('GET', $novTimesheetPdfUrl);
+        $this->assertValidPdfResponse($this->client->getResponse());
+        $empPdfHtml = $twig->render('reporting/pdf/timesheet.html.twig', [
+            'timesheet' => $timesheetHandler->handle(new BuildEmployeeTimesheetQuery($facility->getId(), $staffId, 2026, 11, $employee, includeSignatureImageDataUri: true)),
+            'generatedAt' => '10.12.2026 09:00',
+        ]);
+        self::assertStringContainsString('Digital unterzeichnet (EES)', $empPdfHtml);
+        self::assertStringContainsString('Erika EesMuster', $empPdfHtml);
+        self::assertStringContainsString('Europe/Berlin', $empPdfHtml);
+        self::assertStringContainsString('UTC', $empPdfHtml);
+        self::assertStringContainsString($rev1ShortHash, $empPdfHtml);
+        self::assertStringContainsString('(v1)', $empPdfHtml);
+        self::assertStringContainsString('<img class="pdf-ees-image" src="data:image/png;base64,', $empPdfHtml);
+        self::assertStringContainsString('data-pdf-logo-slot="left" data-pdf-logo-kind="carrier"', $empPdfHtml);
+        self::assertStringNotContainsString('Datum, Unterschrift Mitarbeiter/in', $empPdfHtml);
+
+        // Own carrier sees signature + image 200 + Single PDF + Bulk Web (with counts!) + Bulk PDF (signed + unsigned)
         $this->loginUserWithMfa($ownCarrierUser);
         $carrierHtml = $this->client->request('GET', $novTimesheetUrl)->html();
         self::assertStringContainsString($rev1ShortHash, $carrierHtml);
         $this->client->request('GET', $novImageUrl);
         self::assertResponseIsSuccessful();
+        $this->client->request('GET', $novTimesheetPdfUrl);
+        $this->assertValidPdfResponse($this->client->getResponse());
 
-        // Assigned RegionalLead, Leitung, Planer, Foreign Carrier -> NO details & 403 on signature image!
+        $carrierBulkHtml = $this->client->request('GET', $novBulkUrl)->html();
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('bulk-ees-summary', $carrierBulkHtml);
+        self::assertStringContainsString('Unterschrieben: 1', $carrierBulkHtml);
+        self::assertStringContainsString('Offen: 1', $carrierBulkHtml);
+        self::assertStringContainsString($rev1ShortHash, $carrierBulkHtml);
+
+        $this->client->request('GET', $novBulkPdfUrl);
+        $this->assertValidPdfResponse($this->client->getResponse());
+        $carrierBulkPdfHtml = $twig->render('reporting/pdf/timesheet_bulk.html.twig', [
+            'bulk' => $bulkHandler->handle(new BuildBulkMonthlyTimesheetQuery($facility->getId(), 2026, 11, $ownCarrierUser, includeSignatureImageDataUri: true)),
+            'generatedAt' => '10.12.2026 09:00',
+        ]);
+        self::assertStringContainsString('Digital unterzeichnet (EES)', $carrierBulkPdfHtml);
+        self::assertStringContainsString('<img class="pdf-ees-image" src="data:image/png;base64,', $carrierBulkPdfHtml);
+        self::assertStringContainsString($rev1ShortHash, $carrierBulkPdfHtml);
+        // Unsigned colleague Bernd still gets classic manual signature line
+        self::assertStringContainsString('Datum, Unterschrift Mitarbeiter/in', $carrierBulkPdfHtml);
+
+        // Assigned RegionalLead & Leitung (hidden by default org policy):
+        // Fail-closed on Single Web, Bulk Web, Single PDF, Bulk PDF, AND 403 on signature image!
         foreach ([$assignedRegional, $leitung] as $hiddenByPolicyUser) {
             $this->loginUserWithMfa($hiddenByPolicyUser);
             $html = $this->client->request('GET', $novTimesheetUrl)->html();
             self::assertStringNotContainsString($rev1ShortHash, $html);
             self::assertStringNotContainsString($novImageUrl, $html);
+            self::assertStringNotContainsString('timesheet-ees-panel', $html);
+            self::assertStringNotContainsString('ausgeblendet', $html);
             $this->client->request('GET', $novImageUrl);
             self::assertResponseStatusCodeSame(403);
+
+            // Single PDF works (200) but contains ONLY classic manual signature lines with ZERO EES leakage
+            $this->client->request('GET', $novTimesheetPdfUrl);
+            $this->assertValidPdfResponse($this->client->getResponse());
+            $hiddenSinglePdfHtml = $twig->render('reporting/pdf/timesheet.html.twig', [
+                'timesheet' => $timesheetHandler->handle(new BuildEmployeeTimesheetQuery($facility->getId(), $staffId, 2026, 11, $hiddenByPolicyUser, includeSignatureImageDataUri: true)),
+                'generatedAt' => '10.12.2026 09:00',
+            ]);
+            self::assertStringContainsString('Datum, Unterschrift Mitarbeiter/in', $hiddenSinglePdfHtml);
+            self::assertStringNotContainsString('Digital unterzeichnet (EES)', $hiddenSinglePdfHtml);
+            self::assertStringNotContainsString($rev1ShortHash, $hiddenSinglePdfHtml);
+            self::assertStringNotContainsString('pdf-ees-image', $hiddenSinglePdfHtml);
+            self::assertStringNotContainsString('pdf-ees-box', $hiddenSinglePdfHtml);
+
+            // Bulk Web & Bulk PDF also leak ZERO counts, ZERO badges, ZERO hashes
+            $hiddenBulkWebHtml = $this->client->request('GET', $novBulkUrl)->html();
+            self::assertResponseIsSuccessful();
+            self::assertStringNotContainsString('bulk-ees-summary', $hiddenBulkWebHtml);
+            self::assertStringNotContainsString($rev1ShortHash, $hiddenBulkWebHtml);
+            self::assertStringNotContainsString('timesheet-ees-panel', $hiddenBulkWebHtml);
+
+            $this->client->request('GET', $novBulkPdfUrl);
+            $this->assertValidPdfResponse($this->client->getResponse());
+            $hiddenBulkPdfHtml = $twig->render('reporting/pdf/timesheet_bulk.html.twig', [
+                'bulk' => $bulkHandler->handle(new BuildBulkMonthlyTimesheetQuery($facility->getId(), 2026, 11, $hiddenByPolicyUser, includeSignatureImageDataUri: true)),
+                'generatedAt' => '10.12.2026 09:00',
+            ]);
+            self::assertStringNotContainsString('Digital unterzeichnet (EES)', $hiddenBulkPdfHtml);
+            self::assertStringNotContainsString($rev1ShortHash, $hiddenBulkPdfHtml);
+            self::assertStringNotContainsString('pdf-ees-image', $hiddenBulkPdfHtml);
         }
         foreach ([$planer, $foreignCarrierUser, $unassignedRegional, $otherEmployee] as $forbiddenUser) {
             $this->loginUserWithMfa($forbiddenUser);
             $this->client->request('GET', $novImageUrl);
+            self::assertResponseStatusCodeSame(403);
+            $this->client->request('GET', $novTimesheetPdfUrl);
             self::assertResponseStatusCodeSame(403);
         }
 
@@ -396,13 +508,21 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         ]);
         self::assertResponseRedirects($eesSettingsUrl);
 
-        // Assigned RegionalLead & Leitung now see details + get 200 on image
+        // Assigned RegionalLead & Leitung now see details + get 200 on image + see EES verification block in PDFs!
         foreach ([$assignedRegional, $leitung] as $newlyAllowedUser) {
             $this->loginUserWithMfa($newlyAllowedUser);
             $html = $this->client->request('GET', $novTimesheetUrl)->html();
             self::assertStringContainsString($rev1ShortHash, $html);
             $this->client->request('GET', $novImageUrl);
             self::assertResponseIsSuccessful();
+
+            $allowedPdfHtml = $twig->render('reporting/pdf/timesheet.html.twig', [
+                'timesheet' => $timesheetHandler->handle(new BuildEmployeeTimesheetQuery($facility->getId(), $staffId, 2026, 11, $newlyAllowedUser, includeSignatureImageDataUri: true)),
+                'generatedAt' => '10.12.2026 09:00',
+            ]);
+            self::assertStringContainsString('Digital unterzeichnet (EES)', $allowedPdfHtml);
+            self::assertStringContainsString($rev1ShortHash, $allowedPdfHtml);
+            self::assertStringContainsString('<img class="pdf-ees-image" src="data:image/png;base64,', $allowedPdfHtml);
         }
         // Unassigned RegionalLead, Foreign Carrier, and Planer STILL get 403!
         foreach ([$unassignedRegional, $foreignCarrierUser, $planer] as $stillForbiddenUser) {
@@ -460,6 +580,41 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('Nach Unterschrift geaendert', $changedCrawler->html());
         self::assertCount(1, $changedCrawler->filter('[data-signature-pad-form]'));
 
+        // Single PDF & Bulk PDF after post-signature modification:
+        // Authorized viewers see warning box (NEVER valid EES!); unauthorized viewers see zero EES leakage!
+        $this->client->request('GET', $novTimesheetPdfUrl);
+        $this->assertValidPdfResponse($this->client->getResponse());
+        $changedSinglePdfHtml = $twig->render('reporting/pdf/timesheet.html.twig', [
+            'timesheet' => $timesheetHandler->handle(new BuildEmployeeTimesheetQuery($facility->getId(), $staffId, 2026, 11, $employee, includeSignatureImageDataUri: true)),
+            'generatedAt' => '10.12.2026 09:30',
+        ]);
+        self::assertStringContainsString('Nach Unterschrift geaendert - erneute Pruefung erforderlich', $changedSinglePdfHtml);
+        self::assertStringContainsString('entwertet', $changedSinglePdfHtml);
+        self::assertStringContainsString($rev1ShortHash, $changedSinglePdfHtml);
+        self::assertStringNotContainsString('Digital unterzeichnet (EES)', $changedSinglePdfHtml);
+
+        $this->loginUserWithMfa($admin);
+        $this->client->request('GET', $novBulkPdfUrl);
+        $this->assertValidPdfResponse($this->client->getResponse());
+        $changedBulkPdfHtml = $twig->render('reporting/pdf/timesheet_bulk.html.twig', [
+            'bulk' => $bulkHandler->handle(new BuildBulkMonthlyTimesheetQuery($facility->getId(), 2026, 11, $admin, includeSignatureImageDataUri: true)),
+            'generatedAt' => '10.12.2026 09:30',
+        ]);
+        self::assertStringContainsString('Nach Unterschrift geaendert - erneute Pruefung erforderlich', $changedBulkPdfHtml);
+        self::assertStringNotContainsString('Digital unterzeichnet (EES)', $changedBulkPdfHtml);
+
+        // Leitung still has eesVisibleToFacilityLead=false -> ZERO changed warning or hash in Single or Bulk PDF!
+        $hiddenChangedPdfHtml = $twig->render('reporting/pdf/timesheet.html.twig', [
+            'timesheet' => $timesheetHandler->handle(new BuildEmployeeTimesheetQuery($facility->getId(), $staffId, 2026, 11, $leitung, includeSignatureImageDataUri: true)),
+            'generatedAt' => '10.12.2026 09:30',
+        ]);
+        self::assertStringNotContainsString('Nach Unterschrift geaendert', $hiddenChangedPdfHtml);
+        self::assertStringNotContainsString($rev1ShortHash, $hiddenChangedPdfHtml);
+        self::assertStringContainsString('Datum, Unterschrift Mitarbeiter/in', $hiddenChangedPdfHtml);
+
+        // Re-login as employee for re-signing
+        $this->loginUserWithMfa($employee);
+
         // 9. Append-only re-signing: rev 1 gets superseded_at, rev 2 created with updated hash!
         $resignToken = (string) $changedCrawler->filter('[data-signature-pad-form] input[name="_token"]')->attr('value');
         $clock->setNow(new \DateTimeImmutable('2026-12-10 10:30:00', $berlin));
@@ -482,6 +637,21 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
 
         $resignEvents = $auditRepo->findLatest(10, SecurityAuditAction::TimesheetResignedAfterChange->value);
         self::assertCount(1, $resignEvents);
+
+        // 9b. Audit-Log UI (/admin/audit-log?category=ees) displays readable German labels & concise metadata
+        $this->loginUserWithMfa($superAdmin);
+        $auditCrawler = $this->client->request('GET', '/admin/audit-log?category=ees');
+        self::assertResponseIsSuccessful();
+        $auditHtml = $auditCrawler->html();
+        self::assertStringContainsString('Monats-Zeiterfassung elektronisch unterschrieben (EES)', $auditHtml);
+        self::assertStringContainsString('Monats-Zeiterfassung nach Aenderung erneut unterschrieben (EES)', $auditHtml);
+        self::assertStringContainsString('Bereits unterschriebene Monats-Zeiterfassung nachtraeglich geaendert', $auditHtml);
+        self::assertStringContainsString('Sichtbarkeitsrichtlinie fuer digitale Unterschriften (EES) aktualisiert', $auditHtml);
+        self::assertStringContainsString('Monat: 11/2026', $auditHtml);
+        self::assertStringContainsString('Verfahren: Gezeichnete Unterschrift', $auditHtml);
+        self::assertStringContainsString('Quelle: Nachtraegliche Zeitkorrektur', $auditHtml);
+        self::assertStringContainsString('Traeger: ja, Regionalleitung: ja, Einrichtungsleitung: ja', $auditHtml);
+        self::assertStringNotContainsString('data:image/png;base64,', $auditHtml);
 
         // 10. Verify ReportingFieldEncryptionRotationParticipant rotates timesheet_signatures.snapshot_payload_encrypted
         $oldKey = 'old-ees-rotation-key-2025';
@@ -508,6 +678,11 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
 
     private function createDrawnPngDataUri(): string
     {
+        return 'data:image/png;base64,'.base64_encode($this->createRawPngBytes());
+    }
+
+    private function createRawPngBytes(): string
+    {
         $image = imagecreatetruecolor(300, 100);
         self::assertInstanceOf(\GdImage::class, $image);
         imagealphablending($image, false);
@@ -527,6 +702,16 @@ final class TimesheetSignatureWorkflowTest extends DatabaseWebTestCase
         $bytes = ob_get_clean();
         self::assertIsString($bytes);
 
-        return 'data:image/png;base64,'.base64_encode($bytes);
+        return $bytes;
+    }
+
+    private function assertValidPdfResponse(Response $response): void
+    {
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        self::assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $content = (string) $response->getContent();
+        self::assertStringStartsWith('%PDF-1.', $content);
+        self::assertGreaterThan(1000, strlen($content));
+        self::assertStringContainsString('%%EOF', $content);
     }
 }

@@ -469,6 +469,7 @@ final class ReportingController extends AbstractController
                 month: $month,
                 actor: $actor,
                 selectedAreaId: $selectedAreaId,
+                includeSignatureImageDataUri: true,
             ));
         } catch (ReportingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);
@@ -724,6 +725,7 @@ final class ReportingController extends AbstractController
                 year: $year,
                 month: $month,
                 actor: $actor,
+                includeSignatureImageDataUri: true,
             ));
         } catch (ReportingAccessDeniedException $exception) {
             throw $this->createAccessDeniedException($exception->getMessage(), $exception);

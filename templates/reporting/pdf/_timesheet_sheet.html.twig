@@ -279,6 +279,12 @@
         </table>
     {% endif %}
 
+    {% set sig = timesheet.signatureSummary %}
+    {% set showEesValid = sig is not null and sig.canViewSignatureDetails and sig.status.value == 'valid' %}
+    {% set showEesChanged = sig is not null and sig.canViewSignatureDetails and sig.status.value == 'changed_after_signature' %}
+    {% set eesImageDataUri = (showEesValid or showEesChanged) and sig.signatureMode is not null and sig.signatureMode.value == 'drawn_canvas' ? sig.signatureImageDataUri : null %}
+    {% set leadSignatureLabel = terms.isDefault ? 'Einrichtungsleitung' : ('Leitung (' ~ terms.unitSingular ~ ')') %}
+
     <div class="pdf-closing-box">
         <div class="pdf-closing-summary">
             {% if timesheet.isCompletedMonth and timesheet.closingOvertimeFormatted is not null and timesheet.closingOvertimeDecimal is not null %}
@@ -291,20 +297,122 @@
             {% endif %}
         </div>
 
-        {% if timesheet.verificationStatement %}
-            <div class="pdf-verification">{{ timesheet.verificationStatement }}</div>
-        {% endif %}
+        {% if showEesValid %}
+            <table class="pdf-ees-layout-table">
+                <tr>
+                    <td class="pdf-ees-layout-main">
+                        <table class="pdf-ees-box pdf-ees-box-valid">
+                            <tr>
+                                <td colspan="2" class="pdf-ees-header">
+                                    <span class="pdf-badge pdf-badge-success">Digital unterzeichnet (EES)</span>
+                                    {% if sig.revision is not null and sig.revision > 1 %}
+                                        <span class="pdf-ees-revision">Revision {{ sig.revision }}</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="pdf-ees-label">Unterzeichner/in</td>
+                                <td class="pdf-ees-value">
+                                    <strong>{{ sig.signerNameSnapshot }}</strong>{% if sig.typedName and sig.typedName != sig.signerNameSnapshot %} ({{ sig.typedName }}){% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="pdf-ees-label">Zeitpunkt</td>
+                                <td class="pdf-ees-value">
+                                    {{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}{% if sig.signedAtUtcFormatted %} / {{ sig.signedAtUtcFormatted }}{% endif %}
+                                </td>
+                            </tr>
+                            {% if eesImageDataUri %}
+                                <tr>
+                                    <td class="pdf-ees-label">Unterschrift</td>
+                                    <td class="pdf-ees-value">
+                                        <img class="pdf-ees-image" src="{{ eesImageDataUri }}" alt="Elektronische Unterschrift">
+                                    </td>
+                                </tr>
+                            {% endif %}
+                            <tr>
+                                <td class="pdf-ees-label">Pruef-Hash (SHA-256)</td>
+                                <td class="pdf-ees-value">
+                                    <span class="pdf-ees-hash">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</span>
+                                    <span class="pdf-ees-version">({{ sig.snapshotVersion ?: 'v1' }})</span>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td colspan="2" class="pdf-ees-note">
+                                    {{ sig.confirmationText ?: timesheet.verificationStatement }}
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                    <td class="pdf-ees-layout-spacer"></td>
+                    <td class="pdf-ees-layout-counter">
+                        <div class="pdf-signature-line">Datum, Unterschrift {{ leadSignatureLabel }}</div>
+                    </td>
+                </tr>
+            </table>
+        {% elseif showEesChanged %}
+            <table class="pdf-ees-layout-table">
+                <tr>
+                    <td class="pdf-ees-layout-main">
+                        <table class="pdf-ees-box pdf-ees-box-changed">
+                            <tr>
+                                <td colspan="2" class="pdf-ees-header">
+                                    <span class="pdf-badge pdf-badge-warning">Nach Unterschrift geaendert - erneute Pruefung erforderlich</span>
+                                    {% if sig.revision is not null %}
+                                        <span class="pdf-ees-revision">Revision {{ sig.revision }}</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            <tr>
+                                <td colspan="2" class="pdf-ees-warning-note">
+                                    Die bisherige Signatur wurde durch nachtraegliche Aenderungen entwertet und gilt nicht mehr als gueltige Bestaetigung.
+                                </td>
+                            </tr>
+                            <tr>
+                                <td class="pdf-ees-label">Urspruengliche Signatur (ueberholt)</td>
+                                <td class="pdf-ees-value">
+                                    <strong>{{ sig.signerNameSnapshot }}</strong> - {{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}{% if sig.signedAtUtcFormatted %} / {{ sig.signedAtUtcFormatted }}{% endif %}
+                                </td>
+                            </tr>
+                            {% if eesImageDataUri %}
+                                <tr>
+                                    <td class="pdf-ees-label">Urspruengliche Grafik</td>
+                                    <td class="pdf-ees-value">
+                                        <img class="pdf-ees-image pdf-ees-image-invalidated" src="{{ eesImageDataUri }}" alt="Urspruengliche Unterschrift (ueberholt)">
+                                    </td>
+                                </tr>
+                            {% endif %}
+                            <tr>
+                                <td class="pdf-ees-label">Urspruenglicher Hash (ueberholt)</td>
+                                <td class="pdf-ees-value">
+                                    <span class="pdf-ees-hash">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</span>
+                                    <span class="pdf-ees-version">({{ sig.snapshotVersion ?: 'v1' }})</span>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                    <td class="pdf-ees-layout-spacer"></td>
+                    <td class="pdf-ees-layout-counter">
+                        <div class="pdf-signature-line">Datum, Unterschrift {{ leadSignatureLabel }}</div>
+                    </td>
+                </tr>
+            </table>
+        {% else %}
+            {% if timesheet.verificationStatement %}
+                <div class="pdf-verification">{{ timesheet.verificationStatement }}</div>
+            {% endif %}
 
-        <table class="pdf-signature-table">
-            <tr>
-                <td>
-                    <div class="pdf-signature-line">Datum, Unterschrift Mitarbeiter/in</div>
-                </td>
-                <td class="pdf-signature-spacer"></td>
-                <td>
-                    <div class="pdf-signature-line">Datum, Unterschrift {{ terms.isDefault ? 'Einrichtungsleitung' : ('Leitung (' ~ terms.unitSingular ~ ')') }}</div>
-                </td>
-            </tr>
-        </table>
+            <table class="pdf-signature-table">
+                <tr>
+                    <td>
+                        <div class="pdf-signature-line">Datum, Unterschrift Mitarbeiter/in</div>
+                    </td>
+                    <td class="pdf-signature-spacer"></td>
+                    <td>
+                        <div class="pdf-signature-line">Datum, Unterschrift {{ leadSignatureLabel }}</div>
+                    </td>
+                </tr>
+            </table>
+        {% endif %}
     </div>
 </div>

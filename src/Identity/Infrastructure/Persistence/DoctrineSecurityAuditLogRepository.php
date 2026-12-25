@@ -21,7 +21,7 @@ final readonly class DoctrineSecurityAuditLogRepository implements SecurityAudit
         $this->entityManager->flush();
     }
 
-    public function findLatest(int $limit = 200, ?string $actionFilter = null): array
+    public function findLatest(int $limit = 200, ?string $actionFilter = null, ?array $actionFilters = null): array
     {
         $qb = $this->entityManager
             ->createQueryBuilder()
@@ -34,6 +34,9 @@ final readonly class DoctrineSecurityAuditLogRepository implements SecurityAudit
         if ($actionFilter !== null && trim($actionFilter) !== '') {
             $qb->where('a.action = :action')
                 ->setParameter('action', trim($actionFilter));
+        } elseif ($actionFilters !== null && $actionFilters !== []) {
+            $qb->where('a.action IN (:actions)')
+                ->setParameter('actions', $actionFilters);
         }
 
         /** @var list<SecurityAuditLogEntity> $entries */

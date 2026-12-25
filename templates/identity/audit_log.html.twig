@@ -13,6 +13,11 @@
 
     <section class="card">
         <form method="get" action="{{ path('app_admin_audit_log_index') }}" class="inline-form">
+            <label for="audit-category-filter">Bereich:</label>
+            <select id="audit-category-filter" name="category">
+                <option value="" {% if categoryFilter == '' %}selected{% endif %}>Alle Bereiche</option>
+                <option value="ees" {% if categoryFilter == 'ees' %}selected{% endif %}>Elektronische Unterschriften (EES)</option>
+            </select>
             <label for="audit-action-filter">Aktion filtern:</label>
             <select id="audit-action-filter" name="action">
                 <option value="">Alle Aktionen</option>
@@ -23,6 +28,9 @@
                 {% endfor %}
             </select>
             <button type="submit" class="btn btn-secondary">Filtern</button>
+            {% if categoryFilter != '' or actionFilter != '' %}
+                <a class="btn btn-secondary" href="{{ path('app_admin_audit_log_index') }}">Zuruecksetzen</a>
+            {% endif %}
         </form>
     </section>
 
@@ -58,7 +66,11 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    {% if entry.metadata is not empty %}
+                                    {% if metadataSummaries[entry.id] is defined and metadataSummaries[entry.id] is not empty %}
+                                        {% for detailLine in metadataSummaries[entry.id] %}
+                                            <div>{{ detailLine }}</div>
+                                        {% endfor %}
+                                    {% elseif entry.metadata is not empty %}
                                         <code>{{ entry.metadata|json_encode }}</code>
                                     {% else %}
                                         <span class="text-muted">-</span>

@@ -31,6 +31,10 @@ final readonly class BulkMonthlyTimesheetView
         public int $nextYear,
         public int $nextMonth,
         public array $timesheets,
+        public bool $canViewSignatureCounts = false,
+        public int $signedSignatureCount = 0,
+        public int $changedSignatureCount = 0,
+        public int $unsignedSignatureCount = 0,
     ) {
     }
 }

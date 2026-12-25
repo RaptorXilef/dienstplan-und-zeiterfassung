@@ -384,7 +384,7 @@ final class InMemoryStepUpAuditRepository implements SecurityAuditLogRepositoryI
         $this->entries[] = $entry;
     }
 
-    public function findLatest(int $limit = 200, ?string $actionFilter = null): array
+    public function findLatest(int $limit = 200, ?string $actionFilter = null, ?array $actionFilters = null): array
     {
         return $this->entries;
     }

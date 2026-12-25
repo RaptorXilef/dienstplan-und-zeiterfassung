@@ -459,7 +459,7 @@ final class WebAuthnPasskeyServiceTest extends TestCase
                 $this->entries[] = $entry;
             }
 
-            public function findLatest(int $limit = 100, ?string $action = null): array
+            public function findLatest(int $limit = 100, ?string $actionFilter = null, ?array $actionFilters = null): array
             {
                 return $this->entries;
             }

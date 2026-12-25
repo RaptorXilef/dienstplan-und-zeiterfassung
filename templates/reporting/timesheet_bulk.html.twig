@@ -91,6 +91,15 @@
                 </div>
             </section>
 
+            {% if bulk.canViewSignatureCounts and bulk.timesheets is not empty %}
+                <section class="bulk-ees-summary no-print" aria-label="Status elektronischer Unterschriften">
+                    <strong>Elektronische Unterschriften (EES):</strong>
+                    <span class="badge badge-success-soft">Unterschrieben: {{ bulk.signedSignatureCount }}</span>
+                    <span class="badge badge-warning">Nach Unterschrift geaendert: {{ bulk.changedSignatureCount }}</span>
+                    <span class="badge badge-muted">Offen: {{ bulk.unsignedSignatureCount }}</span>
+                </section>
+            {% endif %}
+
             {% if bulk.timesheets is empty %}
                 <section class="card empty-state">
                     <h2>Keine aktiven Mitarbeitenden im gewaehlten Monat</h2>
@@ -122,13 +131,13 @@
                                         {% if timesheet.openPastPunchCount > 0 %}
                                             <span class="badge badge-warning">{{ timesheet.openPastPunchCount }} offen</span>
                                         {% endif %}
-                                        {% if timesheet.signatureSummary is not null and timesheet.isCompletedMonth %}
+                                        {% if timesheet.signatureSummary is not null and timesheet.isCompletedMonth and timesheet.signatureSummary.canViewSignatureDetails %}
                                             {% if timesheet.signatureSummary.status.value == 'valid' %}
-                                                <span class="badge badge-success-soft">EES: Unterschrieben</span>
+                                                <span class="badge badge-success-soft no-print">Unterschrieben</span>
                                             {% elseif timesheet.signatureSummary.status.value == 'changed_after_signature' %}
-                                                <span class="badge badge-warning">EES: Nach Unterschrift geaendert</span>
+                                                <span class="badge badge-warning no-print">Nach Unterschrift geaendert</span>
                                             {% else %}
-                                                <span class="badge badge-muted">EES: Offen</span>
+                                                <span class="badge badge-muted no-print">Offen</span>
                                             {% endif %}
                                         {% endif %}
                                         <a
@@ -375,20 +384,92 @@
                                     {% endif %}
                                 </div>
 
-                                {% if timesheet.verificationStatement %}
-                                    <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
-                                {% endif %}
+                                {% set sig = timesheet.signatureSummary %}
+                                {% set hasVisibleSignedEes = sig is not null and sig.canViewSignatureDetails and sig.status.value in ['valid', 'changed_after_signature'] %}
 
-                                <div class="timesheet-signatures">
-                                    <div class="signature-block">
-                                        <div class="signature-line"></div>
-                                        <span>Datum, Unterschrift Mitarbeiter/in</span>
+                                {% if hasVisibleSignedEes %}
+                                    <section class="timesheet-ees-panel {{ sig.status.value == 'valid' ? 'timesheet-ees-panel--valid' : 'timesheet-ees-panel--changed' }}" aria-label="Elektronische Unterschrift">
+                                        <div class="timesheet-ees-header">
+                                            <h3 class="timesheet-ees-title">Elektronische Unterschrift (EES)</h3>
+                                            {% if sig.status.value == 'valid' %}
+                                                <span class="badge badge-success-soft">Unterschrieben</span>
+                                            {% else %}
+                                                <span class="badge badge-warning">Nach Unterschrift geaendert</span>
+                                            {% endif %}
+                                        </div>
+
+                                        {% if sig.status.value == 'changed_after_signature' %}
+                                            <p class="timesheet-ees-alert">
+                                                Nach der letzten elektronischen Unterschrift wurden Daten dieses Monats veraendert - erneute Pruefung erforderlich. Die bisherige Unterschrift ist entwertet.
+                                            </p>
+                                        {% endif %}
+
+                                        {% if sig.signerNameSnapshot %}
+                                            <dl class="timesheet-ees-meta">
+                                                <div>
+                                                    <dt>Unterzeichner/in</dt>
+                                                    <dd>{{ sig.signerNameSnapshot }}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Zeitpunkt</dt>
+                                                    <dd>{{ sig.signedAtFormatted }}{% if sig.signedTimezone %} ({{ sig.signedTimezone }}){% endif %}{% if sig.signedAtUtcFormatted %} / {{ sig.signedAtUtcFormatted }}{% endif %}</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Verfahren &amp; Revision</dt>
+                                                    <dd>{{ sig.signatureMode ? sig.signatureMode.label : '-' }} (Revision {{ sig.revision }})</dd>
+                                                </div>
+                                                <div>
+                                                    <dt>Pruef-Hash (SHA-256)</dt>
+                                                    <dd>
+                                                        <code class="timesheet-ees-hash" title="{{ sig.fullHash }}">{{ sig.fullHash ? (sig.fullHash|slice(0, 16) ~ '...') : sig.shortHash }}</code>
+                                                        <span class="text-muted">({{ sig.snapshotVersion ?: 'v1' }})</span>
+                                                    </dd>
+                                                </div>
+                                            </dl>
+
+                                            {% if sig.confirmationText or timesheet.verificationStatement %}
+                                                <p class="timesheet-ees-confirmation">{{ sig.confirmationText ?: timesheet.verificationStatement }}</p>
+                                            {% endif %}
+
+                                            <div class="timesheet-ees-visual">
+                                                {% if sig.hasImage %}
+                                                    <div class="timesheet-ees-image-wrap">
+                                                        <img
+                                                            class="timesheet-ees-image"
+                                                            src="{{ path('app_reporting_timesheet_signature_image', {facilityId: timesheet.facilityId, staffId: timesheet.staffId, year: timesheet.year, month: timesheet.month, revision: sig.revision}) }}"
+                                                            alt="Elektronische Unterschrift von {{ sig.signerNameSnapshot }}"
+                                                        >
+                                                    </div>
+                                                {% endif %}
+                                                {% if sig.typedName %}
+                                                    <span class="timesheet-ees-typed-name">{{ sig.typedName }}</span>
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+                                    </section>
+
+                                    <div class="timesheet-signatures timesheet-signatures--counter-only">
+                                        <div class="signature-block">
+                                            <div class="signature-line"></div>
+                                            <span>Datum, Unterschrift Einrichtungsleitung</span>
+                                        </div>
                                     </div>
-                                    <div class="signature-block">
-                                        <div class="signature-line"></div>
-                                        <span>Datum, Unterschrift Einrichtungsleitung</span>
+                                {% else %}
+                                    {% if timesheet.verificationStatement %}
+                                        <p class="timesheet-verification">{{ timesheet.verificationStatement }}</p>
+                                    {% endif %}
+
+                                    <div class="timesheet-signatures">
+                                        <div class="signature-block">
+                                            <div class="signature-line"></div>
+                                            <span>Datum, Unterschrift Mitarbeiter/in</span>
+                                        </div>
+                                        <div class="signature-block">
+                                            <div class="signature-line"></div>
+                                            <span>Datum, Unterschrift Einrichtungsleitung</span>
+                                        </div>
                                     </div>
-                                </div>
+                                {% endif %}
                             </section>
                         </article>
                     {% endfor %}

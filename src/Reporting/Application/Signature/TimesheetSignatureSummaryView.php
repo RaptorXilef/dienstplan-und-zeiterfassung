@@ -25,6 +25,9 @@ final readonly class TimesheetSignatureSummaryView
         public ?int $revision = null,
         public ?string $confirmationText = null,
         public ?string $signatureImageFilename = null,
+        public ?string $signedAtUtcFormatted = null,
+        public ?string $snapshotVersion = null,
+        public ?string $signatureImageDataUri = null,
     ) {
     }
 }

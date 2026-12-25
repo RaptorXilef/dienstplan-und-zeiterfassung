@@ -72,6 +72,27 @@ final readonly class TimesheetSignatureVisibilityPolicy
             return true;
         }
 
+        return $this->canViewFacilitySignatures($actor, $facility, $carrier, $isKioskSession);
+    }
+
+    /**
+     * Checks whether the actor has facility-wide visibility of EES signatures
+     * (excluding the personal own-sheet exception). Used to gate bulk summary counts.
+     */
+    public function canViewFacilitySignatures(
+        AuthenticatedActorInterface $actor,
+        FacilitySummary $facility,
+        ?CarrierSummary $carrier,
+        bool $isKioskSession = false,
+    ): bool {
+        if (!$actor->isActive() || $isKioskSession) {
+            return false;
+        }
+
+        if (!$this->reportingAccessPolicy->canAccessFacility($actor, $facility->id, $facility->carrierId)) {
+            return false;
+        }
+
         if ($actor->isSystemAdmin()) {
             return true;
         }
