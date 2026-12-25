@@ -186,20 +186,6 @@ final readonly class StaffEmploymentResolver
             && $staff->nonFacilityDayRule->matchesDayNote($dayNote);
     }
 
-    public function externalWorkDayMinutes(StaffMemberRecord $staff, Minutes $dailyTarget): Minutes
-    {
-        $rule = $staff->nonFacilityDayRule;
-        if ($rule === null || $rule->kind !== NonFacilityDayKind::ExternalWorkDay) {
-            return Minutes::zero();
-        }
-
-        if ($rule->externalWorkHours !== null) {
-            return Minutes::fromDecimalHours($rule->externalWorkHours);
-        }
-
-        return $dailyTarget;
-    }
-
     public function isFlextimeDayForEmployee(
         StaffMemberRecord $staff,
         ?DayEntryRecord $dayEntry,

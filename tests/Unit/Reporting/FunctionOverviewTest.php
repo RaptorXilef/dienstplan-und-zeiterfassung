@@ -205,7 +205,6 @@ final class FunctionOverviewTest extends TestCase
 
                 return [
                     $this->staffIdWithAvatar => new StaffAvatarEntry(
-                        userId: '019b4000-0000-7000-8000-000000000999',
                         avatarUrl: '/account/avatar/019b4000-0000-7000-8000-000000000999',
                         dataUri: $includeDataUri ? 'data:image/png;base64,AAA' : null,
                     ),

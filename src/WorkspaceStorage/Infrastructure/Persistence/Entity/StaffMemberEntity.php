@@ -121,24 +121,9 @@ class StaffMemberEntity
         $this->updateFromRecord($record);
     }
 
-    public function getIdString(): string
-    {
-        return $this->id;
-    }
-
     public function getStaffIdString(): string
     {
         return $this->staffId;
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
-    public function getPlanningYear(): int
-    {
-        return $this->planningYear;
     }
 
     public function updateFromRecord(StaffMemberRecord $record): void

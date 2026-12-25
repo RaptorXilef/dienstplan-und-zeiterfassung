@@ -17,7 +17,6 @@ final readonly class ExecuteYearRolloverResult
         public WorkspaceSnapshot $targetSnapshot,
         public string $sourcePeriodKey = '',
         public string $targetPeriodKey = '',
-        public string $cutoffDateLabel = '31.12.',
     ) {
     }
 }

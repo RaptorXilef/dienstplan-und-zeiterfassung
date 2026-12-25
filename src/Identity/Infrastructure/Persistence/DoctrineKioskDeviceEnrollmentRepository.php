@@ -122,19 +122,4 @@ final readonly class DoctrineKioskDeviceEnrollmentRepository implements KioskDev
 
         return is_int($deleted) ? $deleted : 0;
     }
-
-    public function deleteExpired(\DateTimeImmutable $now): int
-    {
-        $nowUtc = $now->setTimezone(new \DateTimeZone('UTC'));
-
-        $deleted = $this->entityManager->createQueryBuilder()
-            ->delete(KioskDeviceEnrollmentEntity::class, 'e')
-            ->where('e.expiresAt IS NOT NULL')
-            ->andWhere('e.expiresAt <= :now')
-            ->setParameter('now', $nowUtc)
-            ->getQuery()
-            ->execute();
-
-        return is_int($deleted) ? $deleted : 0;
-    }
 }

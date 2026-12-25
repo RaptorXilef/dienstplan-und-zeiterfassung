@@ -64,7 +64,7 @@ final readonly class LoginRateLimitSubscriber implements EventSubscriberInterfac
                 ],
             );
 
-            throw new LoginThrottledException(self::formatLockoutMessage($status->retryAfterSeconds), $status->retryAfterSeconds);
+            throw new LoginThrottledException(self::formatLockoutMessage($status->retryAfterSeconds));
         }
     }
 

@@ -427,10 +427,12 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
         foreach ($leadAbsenceRequests as $req) {
             self::assertSame(AbsenceRequestStatus::Pending, $req->getStatus());
         }
-        $leadUrlRequest = array_values(array_filter(
+        $leadUrlRequests = array_values(array_filter(
             $leadAbsenceRequests,
             static fn (AbsenceRequestEntity $r): bool => $r->getType() === AbsenceRequestType::Urlaub,
-        ))[0];
+        ));
+        self::assertCount(1, $leadUrlRequests);
+        $leadUrlRequest = $leadUrlRequests[0];
 
         /** @var TimeCorrectionRequestRepositoryInterface $tcRepo */
         $tcRepo = static::getContainer()->get(TimeCorrectionRequestRepositoryInterface::class);
@@ -518,7 +520,7 @@ final class LeadApprovalChainWorkflowTest extends DatabaseWebTestCase
                     new EmployeeWeekInput(
                         staffId: $leadStaffId,
                         days: [
-                            1 => new DayScheduleInput(dayOfWeek: 1, dayNote: 'U'),
+                            1 => new DayScheduleInput(dayNote: 'U'),
                         ],
                     ),
                 ],

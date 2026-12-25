@@ -113,7 +113,6 @@ final readonly class RecordSickLeaveRangeHandler
 
         return new RecordSickLeaveResult(
             affectedWorkdaysCount: count($workdays),
-            savedRecordId: $record->getId(),
             adjustmentSummaries: $adjustmentSummaries,
         );
     }

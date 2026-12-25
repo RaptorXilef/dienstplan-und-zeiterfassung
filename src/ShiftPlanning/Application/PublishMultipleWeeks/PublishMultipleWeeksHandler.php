@@ -174,7 +174,6 @@ final readonly class PublishMultipleWeeksHandler
                 skippedWeeks: $skippedWeeks,
                 notificationsCreated: 0,
                 emailsDelivered: 0,
-                recipientCount: 0,
             );
         }
 
@@ -267,7 +266,6 @@ final readonly class PublishMultipleWeeksHandler
                 skippedWeeks: $skippedWeeks,
                 notificationsCreated: 0,
                 emailsDelivered: 0,
-                recipientCount: 0,
             );
         }
 
@@ -397,7 +395,6 @@ final readonly class PublishMultipleWeeksHandler
             skippedWeeks: $skippedWeeks,
             notificationsCreated: $report->notificationsCreated,
             emailsDelivered: $report->emailsDelivered,
-            recipientCount: count($dispatchItems),
         );
     }
 

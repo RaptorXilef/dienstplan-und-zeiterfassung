@@ -206,25 +206,6 @@ final readonly class DatabaseWorkspaceAdapter implements PlanningWorkspaceReposi
         return false;
     }
 
-    public function countOperationalRows(FacilityId $facilityId, int $planningYear): int
-    {
-        $criteria = [
-            'facilityId' => $facilityId->toString(),
-            'planningYear' => $planningYear,
-        ];
-
-        return $this->entityManager->getRepository(StaffMemberEntity::class)->count($criteria)
-            + $this->entityManager->getRepository(WeekScheduleEntity::class)->count($criteria)
-            + $this->entityManager->getRepository(EmployeeWeekEntryEntity::class)->count($criteria)
-            + $this->entityManager->getRepository(FacilityAutomationConfigEntity::class)->count($criteria)
-            + count($this->findOvertimeCreditEntitiesForYear($facilityId->toString(), $planningYear));
-    }
-
-    public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool
-    {
-        return $this->countOperationalRows($facilityId, $planningYear) > 0;
-    }
-
     public function listAvailableYears(FacilityId $facilityId): array
     {
         $facilityIdString = $facilityId->toString();

@@ -25,7 +25,6 @@ final readonly class PersonalCalendarContext
         public string $staffDisplayName,
         public ?string $areaName,
         public ?string $flextimeModeLabel,
-        public int $year,
         public array $availableYears,
         public \DateTimeImmutable $today,
         public bool $isOwnCalendar,

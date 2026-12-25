@@ -12,9 +12,4 @@ final readonly class StepUpActorContext
         public bool $hasPasskeys,
     ) {
     }
-
-    public function hasAnySecondFactor(): bool
-    {
-        return $this->hasTotp || $this->hasPasskeys;
-    }
 }

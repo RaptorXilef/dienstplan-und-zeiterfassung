@@ -355,7 +355,6 @@ final readonly class ShiftChangeProposalService
                 partnerBlock1: $partnerRange1,
                 partnerBlock2: $partnerRange2,
                 partnerExistingDayNote: $partnerEntry?->dayNote,
-                reason: $command->reason,
                 submittedByPlannerOrManager: $canManageThisProposal,
                 partnerWorkDate: $partnerWorkDate,
             ));
@@ -965,6 +964,10 @@ final readonly class ShiftChangeProposalService
         $merged = [];
         foreach ($recipients as $userId) {
             $merged[$userId->toString()] = $userId;
+        }
+
+        if ($this->recipientLookup === null) {
+            return array_values($merged);
         }
 
         foreach ($this->recipientLookup->findOptInAdminUserIds() as $adminUserId) {

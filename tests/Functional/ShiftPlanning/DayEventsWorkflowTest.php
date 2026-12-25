@@ -19,6 +19,7 @@ use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Functional\DatabaseWebTestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\Session\Session;
 use Symfony\Component\HttpFoundation\Session\Storage\MockArraySessionStorage;
@@ -355,7 +356,9 @@ final class DayEventsWorkflowTest extends DatabaseWebTestCase
         $session = new Session(new MockArraySessionStorage());
         $request = new Request();
         $request->setSession($session);
-        static::getContainer()->get('request_stack')->push($request);
+        $requestStack = static::getContainer()->get('request_stack');
+        self::assertInstanceOf(RequestStack::class, $requestStack);
+        $requestStack->push($request);
 
         /** @var CsrfTokenManagerInterface $tokenManager */
         $tokenManager = static::getContainer()->get('security.csrf.token_manager');

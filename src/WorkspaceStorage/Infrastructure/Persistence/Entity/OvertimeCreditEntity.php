@@ -76,29 +76,9 @@ class OvertimeCreditEntity
         $this->applyRevocationFromRecord($record);
     }
 
-    public function getId(): string
-    {
-        return $this->id;
-    }
-
-    public function getFacilityId(): string
-    {
-        return $this->facilityId;
-    }
-
-    public function getStaffId(): string
-    {
-        return $this->staffId;
-    }
-
     public function getCreditDate(): \DateTimeImmutable
     {
         return $this->creditDate;
-    }
-
-    public function getCreditDateIso(): string
-    {
-        return $this->creditDate->format('Y-m-d');
     }
 
     public function applyRevocationFromRecord(OvertimeCreditRecord $record): void

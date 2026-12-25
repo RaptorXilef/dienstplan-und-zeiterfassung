@@ -11,10 +11,8 @@ final readonly class PublishWeekScheduleResult
         public int $year,
         public int $notificationsCreated,
         public int $emailsDelivered,
-        public int $recipientCount,
         public bool $alreadyPublishedNoChanges = false,
         public bool $wasRepublish = false,
-        public int $changedEmployeeCount = 0,
     ) {
     }
 

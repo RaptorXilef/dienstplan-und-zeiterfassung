@@ -12,7 +12,6 @@ final readonly class DayWorkTimelineBuilder
     public const int DEFAULT_END_MINUTES = 1080; // 18:00
     public const int VIEWBOX_WIDTH = 640;
     public const float TRACK_START_X = 52.0;
-    public const float TRACK_END_X = 624.0;
     public const float TRACK_WIDTH = 572.0;
     public const float MIN_BAR_WIDTH = 4.0;
 

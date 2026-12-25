@@ -278,16 +278,6 @@ class ShiftChangeProposalEntity
         return $this->id;
     }
 
-    public function getFacilityId(): FacilityId
-    {
-        return FacilityId::fromString($this->facilityId);
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getWorkDate(): \DateTimeImmutable
     {
         return $this->workDate;
@@ -301,11 +291,6 @@ class ShiftChangeProposalEntity
     public function getPartnerWorkDate(): ?\DateTimeImmutable
     {
         return $this->partnerWorkDate;
-    }
-
-    public function getEffectivePartnerWorkDate(): \DateTimeImmutable
-    {
-        return $this->partnerWorkDate ?? $this->workDate;
     }
 
     public function getPartnerWorkDateIso(): ?string
@@ -381,26 +366,6 @@ class ShiftChangeProposalEntity
     public function getReason(): ?string
     {
         return $this->reason;
-    }
-
-    public function getInitiatorAcceptedAt(): \DateTimeImmutable
-    {
-        return $this->initiatorAcceptedAt;
-    }
-
-    public function getPartnerAcceptedAt(): ?\DateTimeImmutable
-    {
-        return $this->partnerAcceptedAt;
-    }
-
-    public function getPartnerAcceptedByUserId(): ?UserId
-    {
-        return $this->partnerAcceptedByUserId !== null ? UserId::fromString($this->partnerAcceptedByUserId) : null;
-    }
-
-    public function getApprovedByUserId(): ?UserId
-    {
-        return $this->approvedByUserId !== null ? UserId::fromString($this->approvedByUserId) : null;
     }
 
     public function getApprovedByDisplayName(): ?string

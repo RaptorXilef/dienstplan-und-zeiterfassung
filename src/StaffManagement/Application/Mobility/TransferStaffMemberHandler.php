@@ -290,7 +290,6 @@ final readonly class TransferStaffMemberHandler
 
             return new TransferStaffMemberResult(
                 transfer: $transferRecord,
-                closedSourceStaff: $closedSourceStaff,
                 successorStaff: $successorStaff,
                 userRelinkedImmediately: $userRelinkedImmediately,
                 userRelinkDeferred: $userRelinkDeferred,

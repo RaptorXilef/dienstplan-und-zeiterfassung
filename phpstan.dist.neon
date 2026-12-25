@@ -3,10 +3,11 @@ includes:
     - vendor/phpstan/phpstan-phpunit/extension.neon
     - vendor/phpstan/phpstan-symfony/extension.neon
     - vendor/spaze/phpstan-disallowed-calls/extension.neon
+    - vendor/shipmonk/dead-code-detector/rules.neon
     # - phpstan-baseline.neon
 
 parameters:
-    level: 6
+    level: 8
     paths:
         # - bin/
         # - config/
@@ -14,6 +15,21 @@ parameters:
         - src/
         - tests/
     tmpDir: .cache/phpstan
+    shipmonkDeadCode:
+        usageProviders:
+            symfony:
+                enabled: true
+                containerXmlPaths:
+                    - var/cache/dev/App_KernelDevDebugContainer.xml
+            twig:
+                enabled: true
+            doctrine:
+                enabled: true
+            phpunit:
+                enabled: true
+        usageExcluders:
+            tests:
+                enabled: false
     disallowedFunctionCalls:
         -
             function:
@@ -23,3 +39,9 @@ parameters:
                 - 'dd()'
                 - 'eval()'
             message: 'Debug- oder unsichere Funktionsaufrufe sind im Projekt nicht erlaubt.'
+
+services:
+    -
+        class: App\Tests\PHPStan\TwigAndPdfTemplateUsageProvider
+        tags:
+            - shipmonk.deadCode.memberUsageProvider

@@ -64,21 +64,6 @@ class WeekScheduleEntity
         $this->setPublicationState($publishedAt, $publishedByUserId, $publishedSnapshotJson);
     }
 
-    public function getIdString(): string
-    {
-        return $this->id;
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
-    public function getPlanningYear(): int
-    {
-        return $this->planningYear;
-    }
-
     public function getWeekNumber(): int
     {
         return $this->weekNumber;

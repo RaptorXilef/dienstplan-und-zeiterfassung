@@ -103,11 +103,8 @@ final readonly class RestPeriodEvaluator
         }
 
         return new RestPeriodViolation(
-            previousEndAt: $previousEndAt,
-            nextStartAt: $nextStartAt,
             observedRestMinutes: $observedMinutes,
             requiredRestMinutes: $requiredMinutes,
-            isMinor: $isMinor,
             message: $message,
         );
     }

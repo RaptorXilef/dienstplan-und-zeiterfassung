@@ -336,11 +336,6 @@ class AbsenceRequestEntity
         return FacilityId::fromString($this->facilityId);
     }
 
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getStaffId(): StaffId
     {
         return StaffId::fromString($this->staffId);
@@ -505,11 +500,6 @@ class AbsenceRequestEntity
     public function getCancellationReason(): ?string
     {
         return $this->cancellationReason;
-    }
-
-    public function getCancellationDecidedByUserId(): ?UserId
-    {
-        return $this->cancellationDecidedByUserId !== null ? UserId::fromString($this->cancellationDecidedByUserId) : null;
     }
 
     public function getCancellationDecidedByDisplayName(): ?string

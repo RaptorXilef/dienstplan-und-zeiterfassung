@@ -23,7 +23,6 @@ final readonly class BrandLogoImageProcessor
     public const int MAX_RAW_UPLOAD_BYTES = 2_097_152; // 2 MiB
     public const int MIN_SOURCE_DIMENSION_PX = 32;
     public const int MAX_SOURCE_DIMENSION_PX = 2_048;
-    public const int MAX_SOURCE_PIXELS = 4_194_304;
     public const int MAX_TARGET_WIDTH_PX = 600;
     public const int MAX_TARGET_HEIGHT_PX = 240;
 

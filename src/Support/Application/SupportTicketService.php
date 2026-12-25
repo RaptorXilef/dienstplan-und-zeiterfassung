@@ -457,14 +457,6 @@ final readonly class SupportTicketService
     }
 
     /**
-     * @return list<SupportTicketEntity>
-     */
-    public function listForReporter(AuthenticatedActorInterface $actor, string $filter = 'all'): array
-    {
-        return $this->ticketRepository->findForReporter($actor->getActorUserId(), $filter);
-    }
-
-    /**
      * @return array{
      *     tickets: list<SupportTicketEntity>,
      *     counts: array{active: int, resolved: int, all: int},
@@ -486,7 +478,11 @@ final readonly class SupportTicketService
         $messagesByTicketId = $this->ticketRepository->findMessagesByTicketIds($ticketIds);
         $messageSummariesByTicketId = [];
         foreach ($messagesByTicketId as $ticketId => $messages) {
-            $lastMessage = $messages[array_key_last($messages)];
+            $lastKey = array_key_last($messages);
+            if ($lastKey === null) {
+                continue;
+            }
+            $lastMessage = $messages[$lastKey];
             $messageSummariesByTicketId[$ticketId] = [
                 'count' => count($messages),
                 'lastAuthorSide' => $lastMessage->getAuthorSide(),

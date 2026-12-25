@@ -19,8 +19,6 @@ interface StaffSecondmentLookupInterface
      */
     public function findActiveForTargetFacilityInRange(FacilityId $targetFacilityId, string $fromIso, string $toIso): array;
 
-    public function findActiveForStaffOnDate(StaffId $staffId, string $dateIso): ?StaffSecondmentRecord;
-
     /**
      * @return list<StaffSecondmentRecord>
      */

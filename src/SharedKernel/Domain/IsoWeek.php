@@ -7,7 +7,6 @@ namespace App\SharedKernel\Domain;
 final readonly class IsoWeek implements \Stringable
 {
     public const int MIN_WEEK = 1;
-    public const int MAX_WEEK = 53;
 
     public function __construct(
         public int $year,

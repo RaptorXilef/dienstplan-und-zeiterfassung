@@ -13,7 +13,6 @@ final readonly class AutoScheduleFillResult
      */
     public function __construct(
         public WeekScheduleRecord $filledWeek,
-        public WeekCoverageReport $coverageReport,
         public int $assignedShiftsCount,
         public int $preservedManualShiftsCount,
         public int $preservedAbsencesCount,

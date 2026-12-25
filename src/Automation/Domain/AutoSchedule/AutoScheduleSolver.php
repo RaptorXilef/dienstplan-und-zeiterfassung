@@ -1498,7 +1498,7 @@ final readonly class AutoScheduleSolver
                 }
                 $demandByDay[$day] = $demand;
             }
-            usort($rankedDays, static fn (int $a, int $b): int => [$demandByDay[$b], $a] <=> [$demandByDay[$a], $b]);
+            usort($rankedDays, static fn (int $a, int $b): int => [$demandByDay[$b] ?? 0, $a] <=> [$demandByDay[$a] ?? 0, $b]);
 
             $assignCount = min(count($pool), count($rankedDays));
             for ($i = 0; $i < $assignCount; ++$i) {

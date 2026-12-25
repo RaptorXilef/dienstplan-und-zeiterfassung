@@ -7,7 +7,6 @@ namespace App\AbsenceRequests\Domain;
 final readonly class QuotaDayEvaluation
 {
     public function __construct(
-        public string $date,
         public ?string $activeRuleName,
         public int $areaCurrentCount,
         public ?int $areaMaxAllowed,
@@ -15,7 +14,6 @@ final readonly class QuotaDayEvaluation
         public ?int $facilityMaxAllowed,
         public bool $isAreaOverQuota,
         public bool $isFacilityOverQuota,
-        public bool $isOverQuota,
     ) {
     }
 }

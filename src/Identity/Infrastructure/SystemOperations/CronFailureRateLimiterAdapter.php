@@ -21,7 +21,6 @@ final readonly class CronFailureRateLimiterAdapter implements CronFailureRateLim
 
         return new CronRateLimitResult(
             allowed: $status->allowed,
-            remainingAttempts: $status->remainingAttempts,
             retryAfterSeconds: $status->retryAfterSeconds,
         );
     }
@@ -32,7 +31,6 @@ final readonly class CronFailureRateLimiterAdapter implements CronFailureRateLim
 
         return new CronRateLimitResult(
             allowed: $status->allowed,
-            remainingAttempts: $status->remainingAttempts,
             retryAfterSeconds: $status->retryAfterSeconds,
         );
     }

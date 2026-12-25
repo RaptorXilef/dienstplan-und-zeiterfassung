@@ -99,15 +99,6 @@ final readonly class TimeRange implements \Stringable
         return $this->gapTo($next)->toSeconds();
     }
 
-    public function equals(self $other): bool
-    {
-        if ($this->endsAtMidnight !== $other->endsAtMidnight || !$this->start->equals($other->start)) {
-            return false;
-        }
-
-        return $this->endsAtMidnight || $this->end->equals($other->end);
-    }
-
     public function format(): string
     {
         if ($this->endsAtMidnight) {

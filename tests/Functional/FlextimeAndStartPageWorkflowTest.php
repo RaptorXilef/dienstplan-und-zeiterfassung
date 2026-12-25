@@ -22,6 +22,7 @@ use App\SharedKernel\Domain\StartPagePreference;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\Tests\Support\MutableClock;
+use Symfony\Component\DomCrawler\Field\FormField;
 
 final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
 {
@@ -122,7 +123,9 @@ final class FlextimeAndStartPageWorkflowTest extends DatabaseWebTestCase
 
         // Attempt to tamper-POST an unauthorized preference -> rejected!
         $startPageForm = $crawler->selectButton('Startseite speichern')->form();
-        $csrfToken = $startPageForm['_token']->getValue();
+        $csrfTokenField = $startPageForm['_token'];
+        self::assertInstanceOf(FormField::class, $csrfTokenField);
+        $csrfToken = $csrfTokenField->getValue();
         $this->client->request('POST', '/account/security/start-page', [
             '_token' => $csrfToken,
             'preferred_start_page' => StartPagePreference::Carriers->value,

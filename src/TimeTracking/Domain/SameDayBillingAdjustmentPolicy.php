@@ -200,6 +200,8 @@ final readonly class SameDayBillingAdjustmentPolicy
             ? $overrideStampedBreakMinutes
             : null;
 
+        $adjustedSegments = array_values($adjustedSegments);
+
         $calculation = $this->calculator->calculate(
             segments: $adjustedSegments,
             breaks: $breaks,
@@ -215,7 +217,6 @@ final readonly class SameDayBillingAdjustmentPolicy
         return new SameDayBillingAdjustmentResult(
             adjustedSegments: $adjustedSegments,
             previousBillingStart: $firstBilled->startAt,
-            previousBillingEnd: $lastBilled->endAt,
             newBillingStart: $newBillingStart,
             newBillingEnd: $newBillingEnd,
             calculation: $calculation,

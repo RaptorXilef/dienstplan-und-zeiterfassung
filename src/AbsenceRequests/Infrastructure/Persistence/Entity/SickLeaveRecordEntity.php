@@ -129,11 +129,6 @@ class SickLeaveRecordEntity
         return FacilityId::fromString($this->facilityId);
     }
 
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getStaffId(): StaffId
     {
         return StaffId::fromString($this->staffId);
@@ -197,11 +192,6 @@ class SickLeaveRecordEntity
     public function getCertificateRequestedAt(): ?\DateTimeImmutable
     {
         return $this->certificateRequestedAt;
-    }
-
-    public function getCertificateRequestedByUserId(): ?UserId
-    {
-        return $this->certificateRequestedByUserId !== null ? UserId::fromString($this->certificateRequestedByUserId) : null;
     }
 
     public function getCertificateRequestedByDisplayName(): ?string

@@ -6,7 +6,6 @@ namespace App\TimeTracking\Domain;
 
 final readonly class OvernightShiftPolicy
 {
-    public const int MAX_ACTIVE_OVERNIGHT_HOURS = 16;
     public const int MAX_ACTIVE_OVERNIGHT_SECONDS = 57600;
     public const string DEFAULT_TIMEZONE = 'Europe/Berlin';
 

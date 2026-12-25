@@ -81,16 +81,6 @@ class FacilityTypeEntity
         return $this->isDefault;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
-    }
-
-    public function getUpdatedAt(): \DateTimeImmutable
-    {
-        return $this->updatedAt;
-    }
-
     public function updateDetails(string $name, int $sortOrder, ?\DateTimeImmutable $now = null): void
     {
         $trimmedName = trim($name);

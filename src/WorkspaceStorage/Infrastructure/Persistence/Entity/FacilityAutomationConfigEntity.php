@@ -94,21 +94,6 @@ class FacilityAutomationConfigEntity
         $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
-    public function getIdString(): string
-    {
-        return $this->id;
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
-    public function getPlanningYear(): int
-    {
-        return $this->planningYear;
-    }
-
     /**
      * @return array<string, mixed>
      */
@@ -150,10 +135,5 @@ class FacilityAutomationConfigEntity
         $this->rollingRotationsJson = $rollingRotationsJson;
         $this->autoSchedulerJson = $autoSchedulerJson;
         $this->updatedAt = $updatedAt ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-    }
-
-    public function getUpdatedAt(): \DateTimeImmutable
-    {
-        return $this->updatedAt;
     }
 }

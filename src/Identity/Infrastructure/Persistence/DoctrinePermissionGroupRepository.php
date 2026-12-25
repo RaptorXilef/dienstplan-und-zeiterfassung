@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Identity\Infrastructure\Persistence;
 
-use App\Contracts\Security\UserRole;
 use App\Identity\Application\Port\PermissionGroupRepositoryInterface;
 use App\Identity\Infrastructure\Persistence\Entity\PermissionGroupEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -50,22 +49,6 @@ final readonly class DoctrinePermissionGroupRepository implements PermissionGrou
             ->from(PermissionGroupEntity::class, 'g')
             ->orderBy('g.targetRole', 'ASC')
             ->addOrderBy('g.name', 'ASC')
-            ->getQuery()
-            ->getResult();
-
-        return $groups;
-    }
-
-    public function findByTargetRole(UserRole $role): array
-    {
-        /** @var list<PermissionGroupEntity> $groups */
-        $groups = $this->entityManager
-            ->createQueryBuilder()
-            ->select('g')
-            ->from(PermissionGroupEntity::class, 'g')
-            ->where('g.targetRole = :role')
-            ->setParameter('role', $role)
-            ->orderBy('g.name', 'ASC')
             ->getQuery()
             ->getResult();
 

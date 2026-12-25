@@ -43,6 +43,7 @@ final class WorkLocationTest extends TestCase
         self::assertSame(WorkLocation::Remote, $closedRemote->workLocation);
 
         $serialized = $closedRemote->toArray();
+        self::assertArrayHasKey('work_location', $serialized);
         self::assertSame('remote', $serialized['work_location']);
 
         $decoded = TimeInterval::fromArray($serialized);

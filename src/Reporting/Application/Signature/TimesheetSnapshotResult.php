@@ -12,9 +12,4 @@ final readonly class TimesheetSnapshotResult
         public string $sha256Hash,
     ) {
     }
-
-    public function shortHash(): string
-    {
-        return substr($this->sha256Hash, 0, 12);
-    }
 }

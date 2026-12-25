@@ -10,7 +10,6 @@ final class LoginThrottledException extends CustomUserMessageAuthenticationExcep
 {
     public function __construct(
         string $message,
-        public readonly int $retryAfterSeconds,
     ) {
         parent::__construct($message);
     }

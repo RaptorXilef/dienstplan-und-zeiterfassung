@@ -45,7 +45,6 @@ final readonly class AutoScheduleFillAdapter implements AutoScheduleFillPortInte
 
         return new AutoScheduleFillResult(
             filledWeek: $draftWeek->schedule,
-            coverageReport: $draftWeek->coverageReport,
             assignedShiftsCount: $draftWeek->assignedShifts,
             preservedManualShiftsCount: $draftWeek->preservedExistingShifts,
             preservedAbsencesCount: $draftWeek->preservedAbsences,

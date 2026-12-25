@@ -20,6 +20,4 @@ interface TerminologyTermRepositoryInterface
     public function save(TerminologyTermEntity $term): void;
 
     public function delete(TerminologyTermEntity $term): void;
-
-    public function ensureDefaultsSeeded(): void;
 }

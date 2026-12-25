@@ -146,16 +146,6 @@ class TerminologyPresetEntity
         return $this->isSystemDefault;
     }
 
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
-    }
-
-    public function getUpdatedAt(): \DateTimeImmutable
-    {
-        return $this->updatedAt;
-    }
-
     public function updateDetails(
         string $label,
         string $orgSingular,

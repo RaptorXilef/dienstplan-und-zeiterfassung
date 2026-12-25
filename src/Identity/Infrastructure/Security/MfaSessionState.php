@@ -124,16 +124,6 @@ final readonly class MfaSessionState
         return is_int($raw) && $raw >= 0 ? $raw : 0;
     }
 
-    public function resetFailedAttempts(): void
-    {
-        $session = $this->session();
-        if ($session === null) {
-            return;
-        }
-
-        $session->set(self::KEY_FAILED_ATTEMPTS, 0);
-    }
-
     public function rememberTargetPath(string $path): void
     {
         $session = $this->session();

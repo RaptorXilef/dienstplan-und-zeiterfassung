@@ -87,7 +87,6 @@ final readonly class BreakCalculator
 
         return new BreakCalculationResult(
             automaticBreak: $automaticBreak,
-            manualCorrection: $manualCorrection,
             totalBreak: $totalBreak,
         );
     }

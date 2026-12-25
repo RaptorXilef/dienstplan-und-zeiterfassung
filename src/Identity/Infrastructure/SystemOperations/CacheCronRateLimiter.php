@@ -31,7 +31,6 @@ final readonly class CacheCronRateLimiter implements CronRateLimiterInterface
         if (!$item->isHit()) {
             return new CronRateLimitStatus(
                 allowed: true,
-                remainingAttempts: self::MAX_FAILED_ATTEMPTS,
                 retryAfterSeconds: 0,
             );
         }
@@ -125,14 +124,12 @@ final readonly class CacheCronRateLimiter implements CronRateLimiterInterface
 
             return new CronRateLimitStatus(
                 allowed: false,
-                remainingAttempts: 0,
                 retryAfterSeconds: $retryAfter,
             );
         }
 
         return new CronRateLimitStatus(
             allowed: true,
-            remainingAttempts: self::MAX_FAILED_ATTEMPTS - $count,
             retryAfterSeconds: 0,
         );
     }

@@ -8,7 +8,6 @@ final readonly class CronRateLimitResult
 {
     public function __construct(
         public bool $allowed,
-        public int $remainingAttempts,
         public int $retryAfterSeconds,
     ) {
     }

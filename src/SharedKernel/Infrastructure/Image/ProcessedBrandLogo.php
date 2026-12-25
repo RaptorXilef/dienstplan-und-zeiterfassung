@@ -6,8 +6,6 @@ namespace App\SharedKernel\Infrastructure\Image;
 
 final readonly class ProcessedBrandLogo
 {
-    public int $sizeBytes;
-
     public function __construct(
         public string $bytes,
         public int $width,
@@ -15,6 +13,5 @@ final readonly class ProcessedBrandLogo
         public string $mimeType = 'image/png',
         public string $extension = 'png',
     ) {
-        $this->sizeBytes = strlen($bytes);
     }
 }

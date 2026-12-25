@@ -190,7 +190,8 @@ final class SecurityHardeningTest extends DatabaseWebTestCase
 
     public function testStaticTemplateAuditFindsZeroInlineScriptsEventHandlersInlineStylesOrRawFilters(): void
     {
-        $projectDir = (string) static::getContainer()->getParameter('kernel.project_dir');
+        $projectDir = static::getContainer()->getParameter('kernel.project_dir');
+        self::assertIsString($projectDir);
         $templatesDir = $projectDir.'/templates';
 
         $iterator = new \RecursiveIteratorIterator(

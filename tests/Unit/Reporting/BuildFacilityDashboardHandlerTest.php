@@ -709,7 +709,10 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         };
     }
 
-    private function createSpyTimeTrackingProvider(TimeTrackingDashboardSummary $summary): object
+    /**
+     * @return TimeTrackingDashboardProviderInterface&object{lastIncludeManagementMetrics: bool}
+     */
+    private function createSpyTimeTrackingProvider(TimeTrackingDashboardSummary $summary): TimeTrackingDashboardProviderInterface
     {
         return new class($summary) implements TimeTrackingDashboardProviderInterface {
             public bool $lastIncludeManagementMetrics = false;
@@ -731,7 +734,10 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         };
     }
 
-    private function createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary $summary): object
+    /**
+     * @return AbsenceRequestsDashboardProviderInterface&object{lastIncludeManagementMetrics: bool}
+     */
+    private function createSpyAbsenceRequestsProvider(AbsenceRequestsDashboardSummary $summary): AbsenceRequestsDashboardProviderInterface
     {
         return new class($summary) implements AbsenceRequestsDashboardProviderInterface {
             public bool $lastIncludeManagementMetrics = false;
@@ -752,7 +758,10 @@ final class BuildFacilityDashboardHandlerTest extends TestCase
         };
     }
 
-    private function createSpyShiftChangeProvider(ShiftChangeDashboardSummary $summary): object
+    /**
+     * @return ShiftChangeDashboardProviderInterface&object{lastIncludeManagementMetrics: bool, lastAllowedAreaIds: list<AreaId>}
+     */
+    private function createSpyShiftChangeProvider(ShiftChangeDashboardSummary $summary): ShiftChangeDashboardProviderInterface
     {
         return new class($summary) implements ShiftChangeDashboardProviderInterface {
             public bool $lastIncludeManagementMetrics = false;

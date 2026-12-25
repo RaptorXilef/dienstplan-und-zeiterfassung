@@ -59,9 +59,6 @@ services:
             - '../src/SharedKernel/Domain/Timeline/TimelineBlock.php'
             - '../src/SharedKernel/Domain/Timeline/TimelineSegment.php'
             - '../src/SharedKernel/Domain/Timeline/TimelineTick.php'
-            - '../src/TimeTracking/Domain/DayWorkTimelineView.php'
-            - '../src/TimeTracking/Domain/TimelineBar.php'
-            - '../src/TimeTracking/Domain/TimelineTick.php'
 
     App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'

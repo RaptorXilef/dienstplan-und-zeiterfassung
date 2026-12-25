@@ -128,11 +128,6 @@ class TimeRecordRevisionEntity
         return $this->timeRecordId;
     }
 
-    public function getFacilityId(): FacilityId
-    {
-        return FacilityId::fromString($this->facilityId);
-    }
-
     public function getStaffId(): StaffId
     {
         return StaffId::fromString($this->staffId);
@@ -141,11 +136,6 @@ class TimeRecordRevisionEntity
     public function getWorkDate(): \DateTimeImmutable
     {
         return $this->workDate;
-    }
-
-    public function getEditedByUserId(): UserId
-    {
-        return UserId::fromString($this->editedByUserId);
     }
 
     public function getEditedByDisplayName(): string

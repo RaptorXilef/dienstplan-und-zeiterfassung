@@ -32,6 +32,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Cache\CacheItemPoolInterface;
 use Symfony\Component\BrowserKit\Cookie as BrowserKitCookie;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
 final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
@@ -379,7 +380,8 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             self::assertCount(1, $loginCrawler->filter(sprintf('link[rel="apple-touch-icon"][href="%s"]', $appTouchHref)));
         }
 
-        $projectDir = (string) static::getContainer()->getParameter('kernel.project_dir');
+        $projectDir = static::getContainer()->getParameter('kernel.project_dir');
+        self::assertIsString($projectDir);
         self::assertDirectoryDoesNotExist($projectDir.'/public/icons');
 
         $icoFile = $projectDir.'/public/favicon.ico';
@@ -576,7 +578,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'password' => 'Password12345!',
         ]);
         self::assertResponseRedirects($kioskUrl, 303);
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         $refreshedKioskCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
@@ -620,7 +622,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
             'pin' => '4321',
         ]);
         self::assertResponseRedirects($kioskUrl, 303);
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         $refreshedPinCrawler = $this->client->followRedirect();
         self::assertResponseIsSuccessful();
@@ -724,7 +726,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         // 2. Password login via /kiosk/{facilityId} WITH PIN setup -> dashboard -> header /logout -> /kiosk/{facilityId}
         $kioskCrawler = $this->client->request('GET', $kioskUrl);
@@ -743,7 +745,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->submit($dashboardCrawler->filter('form[action="/logout"]')->form());
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         // 3. PIN login -> rendered /kiosk/{facilityId}/logout form -> /kiosk/{facilityId} + logged out
         $pinCrawler = $this->client->request('GET', $kioskUrl);
@@ -757,7 +759,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         // Unauthenticated hit to /kiosk/{facilityId}/punch or /kiosk/{facilityId}/logout -> /kiosk/{facilityId} (NEVER /login)
         $this->client->request('GET', $punchUrl);
@@ -790,7 +792,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->request('POST', '/logout', ['_csrf_token' => $logoutCsrf]);
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         // 5. PIN login -> /kiosk/{facilityId}/logout with expired CSRF -> /kiosk/{facilityId} (303, never 400 or /login)
         $pinCrawler = $this->client->request('GET', $kioskUrl);
@@ -802,7 +804,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->request('POST', $kioskLogoutUrl, ['_token' => 'expired-logout-csrf']);
         self::assertResponseRedirects($kioskUrl, 303);
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         // 6. PIN login -> >60s idle timeout -> POST /kiosk/{facilityId}/logout -> /kiosk/{facilityId} (never /login)
         /** @var MutableIdleTimeoutClock $idleClock */
@@ -818,7 +820,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->submit($punchCrawler->selectButton('Fertig / Abmelden (zurueck zur Auswahl)')->form());
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
         $idleClock->reset();
 
         // 7. Password login via /kiosk/{facilityId} WITH MFA (TOTP) -> dashboard -> header /logout -> /kiosk/{facilityId}
@@ -842,7 +844,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->submit($mfaDashboardCrawler->filter('form[action="/logout"]')->form());
         self::assertSame($kioskUrl, $this->client->getResponse()->headers->get('Location'));
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
 
         // 7b. Kiosk-origin password login expiring via regular SessionIdleTimeoutSubscriber -> /kiosk/{facilityId}?reason=timeout
         $idleClock->freeze($baseNow);
@@ -872,7 +874,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
 
         $this->client->submit($normalDashboard->filter('form[action="/logout"]')->form());
         self::assertResponseRedirects('/login');
-        self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+        self::assertNull($this->getSecurityTokenStorage()->getToken());
     }
 
     public function testKioskLogoutRedirectsAcrossKernelRebootsWithoutDisableReboot(): void
@@ -1099,7 +1101,7 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
                 '_password' => 'Password12345!',
             ]);
             self::assertResponseRedirects('/login');
-            self::assertNull(static::getContainer()->get('security.token_storage')->getToken());
+            self::assertNull($this->getSecurityTokenStorage()->getToken());
 
             $refreshedLoginCrawler = $this->client->followRedirect();
             self::assertResponseIsSuccessful();
@@ -1206,5 +1208,13 @@ final class KioskUxAndPwaWorkflowTest extends DatabaseWebTestCase
         /** @var PlanningWorkspaceRepositoryInterface $workspaceRepo */
         $workspaceRepo = static::getContainer()->get(PlanningWorkspaceRepositoryInterface::class);
         $workspaceRepo->save($snapshot);
+    }
+
+    private function getSecurityTokenStorage(): TokenStorageInterface
+    {
+        $tokenStorage = static::getContainer()->get('security.token_storage');
+        self::assertInstanceOf(TokenStorageInterface::class, $tokenStorage);
+
+        return $tokenStorage;
     }
 }

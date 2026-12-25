@@ -55,8 +55,6 @@ final readonly class ProRataLeaveCalculator
             .'Aufrundung ab 0,5 Tagen beim gesetzlichen Mindesturlaub sowie moeglicher Vollanspruch bei Austritt in der zweiten Jahreshaelfte.';
 
         return new ProRataLeaveResult(
-            fullAnnualLeaveDays: round($fullAnnualLeaveDays, 2),
-            planningYear: $planningYear,
             employedMonths: $employedMonths,
             suggestedDays: $suggestedDays,
             legalHint: $legalHint,

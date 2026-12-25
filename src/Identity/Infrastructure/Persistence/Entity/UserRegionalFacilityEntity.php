@@ -36,11 +36,6 @@ class UserRegionalFacilityEntity
             ->setTimezone(new \DateTimeZone('UTC'));
     }
 
-    public function getUserId(): UserId
-    {
-        return UserId::fromString($this->userId);
-    }
-
     public function getUserIdString(): string
     {
         return $this->userId;
@@ -54,10 +49,5 @@ class UserRegionalFacilityEntity
     public function getFacilityIdString(): string
     {
         return $this->facilityId;
-    }
-
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
     }
 }

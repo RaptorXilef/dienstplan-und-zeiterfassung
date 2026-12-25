@@ -307,14 +307,14 @@ final readonly class MailConfigurationService
     ): MailSendResult {
         $trimmedRecipient = trim($recipientEmail);
         if ($trimmedRecipient === '' || filter_var($trimmedRecipient, FILTER_VALIDATE_EMAIL) === false) {
-            return MailSendResult::failed(null, $scopeType, 'Bitte geben Sie eine gueltige Test-Empfaenger-Adresse an.');
+            return MailSendResult::failed($scopeType, 'Bitte geben Sie eine gueltige Test-Empfaenger-Adresse an.');
         }
 
         $scopeKey = MailScopeType::buildScopeKey($scopeType, $scopeTargetId);
         $entity = $this->repository->findByScopeKey($scopeKey);
 
         if ($entity === null || trim($entity->getFromEmail()) === '') {
-            return MailSendResult::failed(null, $scopeType, 'Bitte speichern Sie zuerst eine vollstaendige E-Mail-Konfiguration, bevor Sie eine Test-Mail senden.');
+            return MailSendResult::failed($scopeType, 'Bitte speichern Sie zuerst eine vollstaendige E-Mail-Konfiguration, bevor Sie eine Test-Mail senden.');
         }
 
         $now = $this->clock->now();

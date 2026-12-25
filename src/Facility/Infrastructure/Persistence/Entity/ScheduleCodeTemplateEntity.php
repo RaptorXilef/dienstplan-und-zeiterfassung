@@ -201,19 +201,9 @@ class ScheduleCodeTemplateEntity
         return $this->id;
     }
 
-    public function getCarrierId(): ?CarrierId
-    {
-        return $this->carrierId !== null ? CarrierId::fromString($this->carrierId) : null;
-    }
-
     public function getCarrierIdString(): ?string
     {
         return $this->carrierId;
-    }
-
-    public function getFacilityId(): ?FacilityId
-    {
-        return $this->facilityId !== null ? FacilityId::fromString($this->facilityId) : null;
     }
 
     public function getFacilityIdString(): ?string
@@ -238,62 +228,9 @@ class ScheduleCodeTemplateEntity
         return $this->code;
     }
 
-    public function getNormalizedCode(): string
-    {
-        return $this->normalizedCode;
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function getAliases(): array
-    {
-        return $this->aliasesJson;
-    }
-
     public function getFullName(): string
     {
         return $this->fullName;
-    }
-
-    public function getEffect(): ScheduleCodeEffect
-    {
-        return $this->effect;
-    }
-
-    public function getCounter(): ScheduleCodeCounter
-    {
-        return $this->counter;
-    }
-
-    public function getCounterDelta(): float
-    {
-        return $this->counterDelta;
-    }
-
-    public function getAbsenceFraction(): float
-    {
-        return $this->absenceFraction;
-    }
-
-    public function isSensitive(): bool
-    {
-        return $this->isSensitive;
-    }
-
-    public function getTextColorHex(): ?string
-    {
-        return $this->textColorHex;
-    }
-
-    public function getBadgeBackgroundHex(): ?string
-    {
-        return $this->badgeBackgroundHex;
-    }
-
-    public function getSortOrder(): int
-    {
-        return $this->sortOrder;
     }
 
     public function isActive(): bool
@@ -301,30 +238,10 @@ class ScheduleCodeTemplateEntity
         return $this->isActive;
     }
 
-    public function isRequestableOnAbsenceHub(): bool
-    {
-        return $this->requestableOnAbsenceHub;
-    }
-
-    public function showInAnnualSummary(): bool
-    {
-        return $this->showInAnnualSummary;
-    }
-
     public function setActive(bool $isActive, ?\DateTimeImmutable $now = null): void
     {
         $this->isActive = $isActive;
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-    }
-
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
-    }
-
-    public function getUpdatedAt(): \DateTimeImmutable
-    {
-        return $this->updatedAt;
     }
 
     public function toDefinition(): ScheduleCodeDefinition

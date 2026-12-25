@@ -73,11 +73,6 @@ class StaffSecondmentEntity
         $this->cancelledByUserId = $record->cancelledByUserId;
     }
 
-    public function getId(): string
-    {
-        return $this->id;
-    }
-
     public function applyFromRecord(StaffSecondmentRecord $record): void
     {
         $utc = new \DateTimeZone('UTC');

@@ -25,7 +25,6 @@ final readonly class SignatureImageProcessor
     public const int MIN_SOURCE_HEIGHT_PX = 40;
     public const int MAX_SOURCE_WIDTH_PX = 1_600;
     public const int MAX_SOURCE_HEIGHT_PX = 800;
-    public const int MAX_SOURCE_PIXELS = 1_280_000;
     public const int MAX_TARGET_WIDTH_PX = 600;
     public const int MAX_TARGET_HEIGHT_PX = 200;
     public const int MIN_STROKE_PIXELS = 15;

@@ -72,18 +72,6 @@ enum UserRole: string
     }
 
     /**
-     * @return list<self>
-     */
-    public static function facilityScopedCases(): array
-    {
-        return [
-            self::Leitung,
-            self::Planer,
-            self::Mitarbeiter,
-        ];
-    }
-
-    /**
      * @param list<string> $roleStrings
      */
     public static function highestFromStrings(array $roleStrings): self

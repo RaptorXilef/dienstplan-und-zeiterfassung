@@ -60,6 +60,8 @@ use App\Tests\Functional\DatabaseWebTestCase;
 use App\Tests\Support\CapturingMailSender;
 use App\Tests\Support\MutableClock;
 use Symfony\Component\DomCrawler\Field\ChoiceFormField;
+use Symfony\Component\DomCrawler\Field\FormField;
+use Symfony\Component\DomCrawler\Form;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
@@ -311,7 +313,7 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             'subject' => 'Wochenplan druckt leere Zeile',
             'description' => 'Beim PDF-Export fehlt die letzte Schichtzeile am Freitag.',
         ]);
-        self::assertSame('/schedule/week', $submitForm['context_route']->getValue());
+        self::assertSame('/schedule/week', $this->getFormFieldValue($submitForm, 'context_route'));
         $this->client->submit($submitForm);
         self::assertResponseRedirects('/support');
         $this->client->followRedirect();
@@ -667,7 +669,7 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
         $crawler = $this->client->request('GET', '/support?from='.rawurlencode($originPath.'?token=secret#sec'));
         self::assertResponseIsSuccessful();
         $form = $crawler->selectButton('Meldung absenden')->form();
-        self::assertSame($originPath, $form['context_route']->getValue());
+        self::assertSame($originPath, $this->getFormFieldValue($form, 'context_route'));
 
         // 2. Switching to resolved filter tab via link preserves ?from=
         $resolvedTabLink = $crawler->selectLink('Erledigt')->link();
@@ -676,7 +678,7 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
 
         $resolvedCrawler = $this->client->click($resolvedTabLink);
         self::assertResponseIsSuccessful();
-        self::assertSame($originPath, $resolvedCrawler->selectButton('Meldung absenden')->form()['context_route']->getValue());
+        self::assertSame($originPath, $this->getFormFieldValue($resolvedCrawler->selectButton('Meldung absenden')->form(), 'context_route'));
 
         // 3. Validation error re-renders 422 preserving context_route and from
         $invalidForm = $resolvedCrawler->selectButton('Meldung absenden')->form([
@@ -688,8 +690,8 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
         $this->client->submit($invalidForm);
         self::assertResponseStatusCodeSame(422);
         $errorCrawler = $this->client->getCrawler();
-        self::assertSame($originPath, $errorCrawler->selectButton('Meldung absenden')->form()['context_route']->getValue());
-        self::assertSame($originPath, $errorCrawler->selectButton('Meldung absenden')->form()['from']->getValue());
+        self::assertSame($originPath, $this->getFormFieldValue($errorCrawler->selectButton('Meldung absenden')->form(), 'context_route'));
+        self::assertSame($originPath, $this->getFormFieldValue($errorCrawler->selectButton('Meldung absenden')->form(), 'from'));
 
         // 4. Same-Origin Referer fallback prefills originating path when ?from= is absent (stripping query tokens)
         $refererCrawler = $this->client->request(
@@ -700,7 +702,7 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             ['HTTP_REFERER' => 'http://localhost'.$originPath.'?token=secret-ref#anchor'],
         );
         self::assertResponseIsSuccessful();
-        self::assertSame($originPath, $refererCrawler->selectButton('Meldung absenden')->form()['context_route']->getValue());
+        self::assertSame($originPath, $this->getFormFieldValue($refererCrawler->selectButton('Meldung absenden')->form(), 'context_route'));
 
         // 5. External Referer is strictly rejected
         $externalRefCrawler = $this->client->request(
@@ -711,17 +713,17 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             ['HTTP_REFERER' => 'https://evil.example'.$originPath],
         );
         self::assertResponseIsSuccessful();
-        self::assertSame('', $externalRefCrawler->selectButton('Meldung absenden')->form()['context_route']->getValue());
+        self::assertSame('', $this->getFormFieldValue($externalRefCrawler->selectButton('Meldung absenden')->form(), 'context_route'));
 
         // 6. Excluded routes via ?from= or Referer are rejected
         foreach (['/support', '/support/123/messages', '/admin/support', '/admin/support/123', '/login', '/kiosk/123/punch'] as $excluded) {
             $fromExcluded = $this->client->request('GET', '/support?from='.rawurlencode($excluded));
             self::assertResponseIsSuccessful();
-            self::assertSame('', $fromExcluded->selectButton('Meldung absenden')->form()['context_route']->getValue());
+            self::assertSame('', $this->getFormFieldValue($fromExcluded->selectButton('Meldung absenden')->form(), 'context_route'));
 
             $refExcluded = $this->client->request('GET', '/support', [], [], ['HTTP_REFERER' => 'http://localhost'.$excluded]);
             self::assertResponseIsSuccessful();
-            self::assertSame('', $refExcluded->selectButton('Meldung absenden')->form()['context_route']->getValue());
+            self::assertSame('', $this->getFormFieldValue($refExcluded->selectButton('Meldung absenden')->form(), 'context_route'));
         }
 
         // 7. Sidebar/Topbar link passes ?from= on regular pages, and omits ?from= on /admin/support
@@ -1215,5 +1217,15 @@ final class SupportTicketsAndAdminSilenceWorkflowTest extends DatabaseWebTestCas
             ->getSingleScalarResult();
 
         return (int) $count;
+    }
+
+    private function getFormFieldValue(Form $form, string $fieldName): string
+    {
+        $field = $form[$fieldName];
+        self::assertInstanceOf(FormField::class, $field);
+        $value = $field->getValue();
+        self::assertIsString($value);
+
+        return $value;
     }
 }

@@ -144,44 +144,9 @@ class TimesheetSignatureEntity
         return $this->id;
     }
 
-    public function getFacilityId(): FacilityId
-    {
-        return FacilityId::fromString($this->facilityId);
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
-    public function getStaffId(): StaffId
-    {
-        return StaffId::fromString($this->staffId);
-    }
-
     public function getStaffIdString(): string
     {
         return $this->staffId;
-    }
-
-    public function getYear(): int
-    {
-        return $this->year;
-    }
-
-    public function getMonth(): int
-    {
-        return $this->month;
-    }
-
-    public function getSignerUserId(): ?UserId
-    {
-        return $this->signerUserId !== null ? UserId::fromString($this->signerUserId) : null;
-    }
-
-    public function getSignerUserIdString(): ?string
-    {
-        return $this->signerUserId;
     }
 
     public function getSignerNameSnapshot(): string
@@ -258,11 +223,6 @@ class TimesheetSignatureEntity
     public function getRevision(): int
     {
         return $this->revision;
-    }
-
-    public function getSupersededAt(): ?\DateTimeImmutable
-    {
-        return $this->supersededAt;
     }
 
     public function isSuperseded(): bool

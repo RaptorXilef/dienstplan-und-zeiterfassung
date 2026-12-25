@@ -658,7 +658,8 @@ final class MailOutboxAndCronWorkflowTest extends DatabaseWebTestCase
             new OutboundEmailMessage('rotate@example.org', 'Rotate', 'Rotate Subject', 'Rotate Plaintext', '<p>Rotate HTML</p>'),
         );
 
-        $appSecret = (string) static::getContainer()->getParameter('kernel.secret');
+        $appSecret = static::getContainer()->getParameter('kernel.secret');
+        self::assertIsString($appSecret);
         $oldCipher = new OpenSslSecretCipher($appSecret, 'rot-old-key', null);
         $newCipher = new OpenSslSecretCipher($appSecret, 'rot-new-key', 'rot-old-key');
 

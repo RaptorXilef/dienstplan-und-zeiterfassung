@@ -273,7 +273,8 @@ final class FacilityEncryptedExportWorkflowTest extends DatabaseWebTestCase
         // 4. Verify key rotation participant re-encrypts both Carrier & Facility export passwords cleanly
         /** @var RotateEncryptionKeyHandler $rotationHandler */
         $rotationHandler = static::getContainer()->get(RotateEncryptionKeyHandler::class);
-        $currentKey = (string) static::getContainer()->getParameter('kernel.secret');
+        $currentKey = static::getContainer()->getParameter('kernel.secret');
+        self::assertIsString($currentKey);
         $rotationResult = $rotationHandler->handle(new RotateEncryptionKeyCommand(
             actor: $superAdmin,
             oldKey: $currentKey,

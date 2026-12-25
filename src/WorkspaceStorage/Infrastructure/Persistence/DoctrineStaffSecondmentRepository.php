@@ -125,29 +125,6 @@ final readonly class DoctrineStaffSecondmentRepository implements StaffSecondmen
         );
     }
 
-    public function findActiveForStaffOnDate(StaffId $staffId, string $dateIso): ?StaffSecondmentRecord
-    {
-        $utc = new \DateTimeZone('UTC');
-        $date = new \DateTimeImmutable($dateIso.' 00:00:00', $utc);
-
-        /** @var ?StaffSecondmentEntity $entity */
-        $entity = $this->entityManager->createQueryBuilder()
-            ->select('s')
-            ->from(StaffSecondmentEntity::class, 's')
-            ->where('s.staffId = :staffId')
-            ->andWhere('s.cancelledAt IS NULL')
-            ->andWhere('s.startDate <= :date')
-            ->andWhere('s.endDate >= :date')
-            ->setParameter('staffId', $staffId->toString())
-            ->setParameter('date', $date)
-            ->orderBy('s.startDate', 'ASC')
-            ->setMaxResults(1)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        return $entity?->toRecord();
-    }
-
     public function findActiveForStaffInRange(StaffId $staffId, string $fromIso, string $toIso): array
     {
         $utc = new \DateTimeZone('UTC');

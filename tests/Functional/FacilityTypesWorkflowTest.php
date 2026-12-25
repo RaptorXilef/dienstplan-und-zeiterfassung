@@ -104,6 +104,7 @@ final class FacilityTypesWorkflowTest extends DatabaseWebTestCase
 
         // Confirm domain handler also rejects deleting active default type
         $deleteHandler = static::getContainer()->get(DeleteFacilityTypeHandler::class);
+        self::assertInstanceOf(DeleteFacilityTypeHandler::class, $deleteHandler);
         try {
             $deleteHandler->handle(new DeleteFacilityTypeCommand($hortType->id));
             self::fail('Expected DomainException when attempting to delete active fallback type.');

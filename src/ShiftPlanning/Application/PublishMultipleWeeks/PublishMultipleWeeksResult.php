@@ -17,7 +17,6 @@ final readonly class PublishMultipleWeeksResult
         public array $skippedWeeks,
         public int $notificationsCreated,
         public int $emailsDelivered,
-        public int $recipientCount,
     ) {
     }
 

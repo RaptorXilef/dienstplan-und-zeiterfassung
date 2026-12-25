@@ -476,6 +476,13 @@ final class FunctionOverviewWorkflowTest extends DatabaseWebTestCase
         ]);
     }
 
+    /**
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     * @param int<0, 255> $r
+     * @param int<0, 255> $g
+     * @param int<0, 255> $b
+     */
     private function createTempPngUpload(int $width, int $height, int $r, int $g, int $b): UploadedFile
     {
         $img = imagecreatetruecolor($width, $height);

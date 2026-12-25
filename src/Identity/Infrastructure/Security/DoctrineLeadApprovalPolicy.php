@@ -34,7 +34,7 @@ final readonly class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInt
             && $facility->leadApprovalRequired;
     }
 
-    public function isStaffLinkedToFacilityLead(FacilityId $facilityId, StaffId $staffId): bool
+    private function isStaffLinkedToFacilityLead(FacilityId $facilityId, StaffId $staffId): bool
     {
         foreach ($this->userRepository->findByFacilityId($facilityId) as $user) {
             if ($user->highestRole() !== UserRole::Leitung) {
@@ -48,18 +48,6 @@ final readonly class DoctrineLeadApprovalPolicy implements LeadApprovalPolicyInt
         }
 
         return false;
-    }
-
-    public function isUserFacilityLead(FacilityId $facilityId, UserId $requesterUserId): bool
-    {
-        $user = $this->userRepository->findById($requesterUserId);
-        if ($user === null || $user->highestRole() !== UserRole::Leitung) {
-            return false;
-        }
-
-        $userFacilityId = $user->getFacilityId();
-
-        return $userFacilityId !== null && $userFacilityId->equals($facilityId);
     }
 
     public function requiresLeadApprovalForStaff(FacilityId $facilityId, StaffId $staffId): bool

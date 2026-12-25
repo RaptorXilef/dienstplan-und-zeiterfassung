@@ -247,7 +247,7 @@ final class AccountSelfServiceTest extends DatabaseWebTestCase
         $captured = CapturingMailSender::captured()[0];
         self::assertSame('new-mail@example.org', $captured['message']->toEmail);
         self::assertMatchesRegularExpression('#/account/email-confirm/([0-9a-f]{64})#', $captured['message']->textBody);
-        preg_match('#/account/email-confirm/([0-9a-f]{64})#', $captured['message']->textBody, $matches);
+        self::assertSame(1, preg_match('#/account/email-confirm/([0-9a-f]{64})#', $captured['message']->textBody, $matches));
         $confirmToken = $matches[1];
 
         // GET preview page MUST NOT mutate state

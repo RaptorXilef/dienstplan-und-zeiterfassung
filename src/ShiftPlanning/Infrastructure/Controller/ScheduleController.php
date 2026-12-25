@@ -840,7 +840,6 @@ final class ScheduleController extends AbstractController
                     : (array_key_exists('flextime_label', $rawDayData) ? $this->extractNullableString($rawDayData, 'flextime_label') : null);
 
                 $days[$dayOfWeek] = new DayScheduleInput(
-                    dayOfWeek: $dayOfWeek,
                     block1Start: $this->extractNullableString($rawDayData, 'block1Start'),
                     block1End: $this->extractNullableString($rawDayData, 'block1End'),
                     block2Start: $this->extractNullableString($rawDayData, 'block2Start'),

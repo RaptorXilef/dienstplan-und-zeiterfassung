@@ -69,11 +69,6 @@ class StaffTransferEntity
         $this->createdAt = $record->createdAt->setTimezone($utc);
     }
 
-    public function getId(): string
-    {
-        return $this->id;
-    }
-
     public function markUserRelinked(\DateTimeImmutable $relinkedAt): void
     {
         $this->userRelinkedAt = $relinkedAt->setTimezone(new \DateTimeZone('UTC'));

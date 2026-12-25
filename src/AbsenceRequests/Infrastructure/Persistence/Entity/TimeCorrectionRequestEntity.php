@@ -182,11 +182,6 @@ class TimeCorrectionRequestEntity
         return FacilityId::fromString($this->facilityId);
     }
 
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getStaffId(): StaffId
     {
         return StaffId::fromString($this->staffId);
@@ -262,11 +257,6 @@ class TimeCorrectionRequestEntity
     public function getStatus(): TimeCorrectionRequestStatus
     {
         return $this->status;
-    }
-
-    public function getDecidedByUserId(): ?UserId
-    {
-        return $this->decidedByUserId !== null ? UserId::fromString($this->decidedByUserId) : null;
     }
 
     public function getDecidedByDisplayName(): ?string

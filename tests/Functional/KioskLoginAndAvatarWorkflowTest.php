@@ -36,6 +36,7 @@ use App\Tests\Support\MutableClock;
 use App\Tests\Support\MutableIdleTimeoutClock;
 use App\TimeTracking\Application\Port\TimeRecordRepositoryInterface;
 use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\DomCrawler\Field\FormField;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
@@ -448,10 +449,12 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
         $svgUpload = new UploadedFile($svgPath, 'evil.svg', 'image/svg+xml', null, true);
 
         $uploadForm = $securityCrawler->selectButton('Profilbild speichern')->form();
+        $uploadTokenField = $uploadForm['_token'];
+        self::assertInstanceOf(FormField::class, $uploadTokenField);
         $this->client->request(
             'POST',
             '/account/security/avatar',
-            ['_token' => $uploadForm['_token']->getValue()],
+            ['_token' => $uploadTokenField->getValue()],
             ['avatar' => $svgUpload],
         );
         self::assertResponseRedirects('/account/security');
@@ -470,10 +473,12 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
 
         $securityCrawler2 = $this->client->request('GET', '/account/security');
         $uploadForm2 = $securityCrawler2->selectButton('Profilbild speichern')->form();
+        $uploadTokenField2 = $uploadForm2['_token'];
+        self::assertInstanceOf(FormField::class, $uploadTokenField2);
         $this->client->request(
             'POST',
             '/account/security/avatar',
-            ['_token' => $uploadForm2['_token']->getValue()],
+            ['_token' => $uploadTokenField2->getValue()],
             ['avatar' => $pngUpload],
         );
         self::assertResponseRedirects('/account/security');
@@ -485,7 +490,8 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
         self::assertNotNull($reloadedGreta);
         self::assertNotNull($reloadedGreta->getAvatarFilename());
 
-        $storageDir = (string) static::getContainer()->getParameter('app.avatar_storage_dir');
+        $storageDir = static::getContainer()->getParameter('app.avatar_storage_dir');
+        self::assertIsString($storageDir);
         $storedPath = $storageDir.\DIRECTORY_SEPARATOR.$reloadedGreta->getAvatarFilename();
         self::assertFileExists($storedPath);
         self::assertStringNotContainsString(\DIRECTORY_SEPARATOR.'public'.\DIRECTORY_SEPARATOR, $storedPath);
@@ -696,8 +702,8 @@ final class KioskLoginAndAvatarWorkflowTest extends DatabaseWebTestCase
             return;
         }
 
-        $dir = (string) static::getContainer()->getParameter('app.avatar_storage_dir');
-        if (!is_dir($dir)) {
+        $dir = static::getContainer()->getParameter('app.avatar_storage_dir');
+        if (!is_string($dir) || !is_dir($dir)) {
             return;
         }
 

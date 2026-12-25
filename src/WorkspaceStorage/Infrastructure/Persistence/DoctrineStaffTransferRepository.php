@@ -6,7 +6,6 @@ namespace App\WorkspaceStorage\Infrastructure\Persistence;
 
 use App\Contracts\Workspace\StaffTransferRecord;
 use App\Contracts\Workspace\StaffTransferRepositoryInterface;
-use App\SharedKernel\Domain\FacilityId;
 use App\SharedKernel\Domain\StaffId;
 use App\WorkspaceStorage\Infrastructure\Persistence\Entity\StaffTransferEntity;
 use Doctrine\ORM\EntityManagerInterface;
@@ -22,13 +21,6 @@ final readonly class DoctrineStaffTransferRepository implements StaffTransferRep
     {
         $this->entityManager->persist(new StaffTransferEntity($record));
         $this->entityManager->flush();
-    }
-
-    public function findById(string $id): ?StaffTransferRecord
-    {
-        $entity = $this->entityManager->find(StaffTransferEntity::class, $id);
-
-        return $entity?->toRecord();
     }
 
     public function findByStaffId(StaffId $staffId): ?StaffTransferRecord
@@ -80,24 +72,5 @@ final readonly class DoctrineStaffTransferRepository implements StaffTransferRep
 
         $entity->markUserRelinked($relinkedAt);
         $this->entityManager->flush();
-    }
-
-    public function findByFacilityId(FacilityId $facilityId): array
-    {
-        /** @var list<StaffTransferEntity> $entities */
-        $entities = $this->entityManager->createQueryBuilder()
-            ->select('t')
-            ->from(StaffTransferEntity::class, 't')
-            ->where('t.sourceFacilityId = :facilityId OR t.targetFacilityId = :facilityId')
-            ->setParameter('facilityId', $facilityId->toString())
-            ->orderBy('t.effectiveDate', 'DESC')
-            ->addOrderBy('t.createdAt', 'DESC')
-            ->getQuery()
-            ->getResult();
-
-        return array_map(
-            static fn (StaffTransferEntity $entity): StaffTransferRecord => $entity->toRecord(),
-            $entities,
-        );
     }
 }

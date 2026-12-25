@@ -338,6 +338,7 @@ final class ScheduleReleaseCalendarAndBulkPublishWorkflowTest extends DatabaseWe
 
         $annaEmail = $emailsByRecipient['anna.bulk@example.org'][0];
         foreach ([$annaEmail->textBody, $annaEmail->htmlBody] as $body) {
+            self::assertIsString($body);
             $pos02 = strpos($body, 'KW 02/2027');
             $pos03 = strpos($body, 'KW 03/2027');
             self::assertIsInt($pos02);

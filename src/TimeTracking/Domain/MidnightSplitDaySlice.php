@@ -18,7 +18,6 @@ final readonly class MidnightSplitDaySlice
         public array $workBlocks,
         public array $blockWorkLocations,
         public array $breakBlocks,
-        public int $grossMinutes,
         public int $recordedBreakMinutes,
         public int $effectiveBreakMinutes,
         public int $appliedBreakGraceMinutes,

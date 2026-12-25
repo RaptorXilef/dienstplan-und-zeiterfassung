@@ -12,7 +12,6 @@ final readonly class SameDayBillingAdjustmentResult
     public function __construct(
         public array $adjustedSegments,
         public \DateTimeImmutable $previousBillingStart,
-        public ?\DateTimeImmutable $previousBillingEnd,
         public \DateTimeImmutable $newBillingStart,
         public ?\DateTimeImmutable $newBillingEnd,
         public TrackedWorkTimeResult $calculation,

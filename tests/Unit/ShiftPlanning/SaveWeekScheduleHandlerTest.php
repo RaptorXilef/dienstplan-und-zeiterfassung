@@ -92,7 +92,6 @@ final class SaveWeekScheduleHandlerTest extends TestCase
                     staffId: $staffAId,
                     days: [
                         1 => new DayScheduleInput(
-                            dayOfWeek: 1,
                             block1Start: '08:00',
                             block1End: '12:00',
                             block2Start: '13:00',
@@ -179,7 +178,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
                 actor: $planerAreaA,
                 employeeRows: [
                     new EmployeeWeekInput($staffBId, [
-                        1 => new DayScheduleInput(1, '08:00', '16:00'),
+                        1 => new DayScheduleInput('08:00', '16:00'),
                     ]),
                 ],
             ));
@@ -249,7 +248,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
             actor: $leitung,
             employeeRows: [
                 new EmployeeWeekInput($staffId, [
-                    1 => new DayScheduleInput(1, '08:00', null),
+                    1 => new DayScheduleInput('08:00', null),
                 ]),
             ],
         ));
@@ -268,7 +267,7 @@ final class SaveWeekScheduleHandlerTest extends TestCase
             actor: $leitung,
             employeeRows: [
                 new EmployeeWeekInput($staffId, [
-                    1 => new DayScheduleInput(1, '08:00', null),
+                    1 => new DayScheduleInput('08:00', null),
                 ]),
             ],
         ));

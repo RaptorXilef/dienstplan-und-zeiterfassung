@@ -38,11 +38,6 @@ final readonly class ShiftBlockInput
         return ($this->start === null) !== ($this->end === null);
     }
 
-    public function isComplete(): bool
-    {
-        return $this->start !== null && $this->end !== null;
-    }
-
     public function toTimeRange(): ?TimeRange
     {
         if ($this->start === null || $this->end === null) {

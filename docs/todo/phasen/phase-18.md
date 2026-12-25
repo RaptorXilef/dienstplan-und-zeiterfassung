@@ -42,17 +42,17 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
 ### Phase 18C: Welle 3 - Backend Hardening & Pre-1.0 Polish
 
 - **Statische Analyse & Code-Qualitaet:**
-  - `phpstan/phpstan-deprecation-rules` einbinden, um veraltete Symfony-/Doctrine-/PHP-APIs fruehzeitig vor Minor-/Major-Upgrades abzufangen.
-  - `shipmonk/dead-code-detector` pruefen und gezielt fuer verwaiste Klassen/Methoden einsetzen.
-  - Schrittweises PHPStan-Upgrade von **Level 6 -> Level 7 -> Level 8** bei weiterhin strikt leerer `phpstan-baseline.neon` (0 Baseline).
+  - [ ] `phpstan/phpstan-deprecation-rules` einbinden, um veraltete Symfony-/Doctrine-/PHP-APIs fruehzeitig vor Minor-/Major-Upgrades abzufangen.
+  - [x] `shipmonk/dead-code-detector` pruefen und gezielt fuer verwaiste Klassen/Methoden einsetzen.
+  - [x] Schrittweises PHPStan-Upgrade von **Level 6 -> Level 7 -> Level 8** bei weiterhin strikt leerer `phpstan-baseline.neon` (0 Baseline).
 - **Performance & Datenbank-Guardrails:**
-  - Doctrine-Query-Count-Assertions (Schutz gegen N+1-Abfragen) auf den drei kritischsten Lese-Workflows:
+  - [ ] Doctrine-Query-Count-Assertions (Schutz gegen N+1-Abfragen) auf den drei kritischsten Lese-Workflows:
     - Wochenplan-Matrix (`week schedule`)
     - Sammel-Zeiterfassung (`bulk timesheet`)
     - Jahreszusammenfassung (`annual summary`)
 - **Testtiefe & Mutations-Tests:**
-  - Testabdeckungsziel fuer alle `Domain/`-Schichten: **`>= 90 %`** (gemessen ueber `composer test-coverage`).
-  - On-Demand Mutation-Testing mit `infection/infection` (nicht Teil des schnellen `check-all`) auf den rechenkritischen Domaenen `src/ShiftPlanning/Domain/` und `src/TimeTracking/Domain/`.
+  - [ ] Testabdeckungsziel fuer alle `Domain/`-Schichten: **`>= 90 %`** (gemessen ueber `composer test-coverage`).
+  - [ ] On-Demand Mutation-Testing mit `infection/infection` (nicht Teil des schnellen `check-all`) auf den rechenkritischen Domaenen `src/ShiftPlanning/Domain/` und `src/TimeTracking/Domain/`.
 
 ---
 
@@ -100,3 +100,12 @@ Diese Phase baut auf den in **Phase 17B-QA (Welle 1)** eingefuehrten statischen 
   - `package.json`: `"test:e2e": "playwright test"` und erweitertes `"typecheck"` (`tests/E2E/tsconfig.json`); `knip.json` bindet `tests/E2E/**/*.ts` ein; `biome.json` und `.gitignore` ignorieren `playwright-report/` und `test-results/`.
   - `.github/workflows/ci.yml`: neuer paralleler Job `e2e-playwright` (inkl. `actions/upload-artifact@v4` bei Fehler, `retention-days: 7`); `.github/workflows/release.yml`: FTPS-Excludes fuer `playwright.config.ts`, `playwright-report/**` und `test-results/**`.
   - Doku-Sync abgeschlossen in `GEMINI.md`, `docs/antigravity-terminal-rules.md`, `docs/entwickler/04-frontend-styling-und-csp.md`, `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/entwickler/playwright-chromium-setup.md` und dieser Phasen-Datei (**18C** bleibt offen `[ ]` fuer Pre-1.0-Hardening nach Phasen 19-22; `docs/todo/archiv/` unberuehrt).
+
+### Phase 18C-1 (PHPStan Level 8 & Dead-Code-Audit)
+
+- **PHPStan Level 8 (0 Baseline):** `phpstan.dist.neon` auf `level: 8` angehoben; `phpstan-baseline.neon` bleibt strikt leer (`ignoreErrors: []`, weiter auskommentiert). Alle Level-8-Funde in `src/` und `tests/` direkt behoben (gesamt: 180 Dateien geaendert, 529 Einfuegungen / 1.236 Loeschungen).
+- **Dead-Code-Erkennung (`shipmonk/dead-code-detector ^1.6`, installiert: `1.6.1`):** In `composer.json` (`require-dev`) ergaenzt und via `rules.neon` in `phpstan.dist.neon` aktiviert (`usageProviders`: `symfony` mit `var/cache/dev/App_KernelDevDebugContainer.xml`, `twig`, `doctrine`, `phpunit`; `usageExcluders.tests.enabled: false`). Automatisch aktiv in `composer analyse`, `composer check-all`, `composer check-backend`, `.github/workflows/ci.yml` und `.github/workflows/release.yml`.
+- **Eigener Usage-Provider (`tests/PHPStan/TwigAndPdfTemplateUsageProvider.php`):** Registriert mit Tag `shipmonk.deadCode.memberUsageProvider`, erkennt Rueckgabetypen von `TwigFilter`-, `TwigFunction`- und `TwigTest`-Callables sowie Kontext-Arrays an `PdfDocumentRendererInterface::renderTemplate()` ohne manuelle Ignore-Listen. `composer-dependency-analyser.php` ignoriert `ErrorType::SHADOW_DEPENDENCY` auf `tests/PHPStan` (wegen des in `phpstan/phpstan` gebuendelten `nikic/php-parser`).
+- **Bereinigter Alt-/Dead-Code:** 3 verwaiste Legacy-Timeline-Dateien unter `src/TimeTracking/Domain/` entfernt (`DayWorkTimelineView.php`, `TimelineBar.php`, `TimelineTick.php`) und ihre Ausnahmen in `config/services.yaml` bereinigt; ungenutzte Konstanten-/Parameter-Reste entfernt (u. a. `DayWorkTimelineBuilder.php`, `ScheduleController.php`).
+- **Offen fuer Phase 18C-2:** `phpstan/phpstan-deprecation-rules`, Doctrine-N+1-Query-Guards, Domain-Coverage `>= 90 %` und On-Demand-Mutation-Testing mit `infection/infection` bleiben bewusst unchecked (`[ ]`).
+- **Doku-Sync abgeschlossen in:** `docs/entwickler/05-entwicklung-tests-migrationen-und-deployment.md`, `docs/todo/04-roadmap-und-workflow.md` und dieser Phasen-Datei (`GEMINI.md` enthielt keinen `Level 6`-Verweis und blieb unveraendert; `docs/todo/archiv/` unberuehrt).

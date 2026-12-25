@@ -71,20 +71,4 @@ final readonly class DoctrinePasswordResetTokenRepository implements PasswordRes
 
         return $deleted;
     }
-
-    public function deleteExpired(\DateTimeImmutable $before): int
-    {
-        $beforeUtc = $before->setTimezone(new \DateTimeZone('UTC'));
-
-        /** @var int $deleted */
-        $deleted = $this->entityManager
-            ->createQueryBuilder()
-            ->delete(PasswordResetTokenEntity::class, 't')
-            ->where('t.expiresAt <= :before')
-            ->setParameter('before', $beforeUtc)
-            ->getQuery()
-            ->execute();
-
-        return $deleted;
-    }
 }

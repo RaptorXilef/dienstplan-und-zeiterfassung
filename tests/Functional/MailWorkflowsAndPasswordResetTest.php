@@ -804,7 +804,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         self::assertCount(1, $captured);
         self::assertSame('reset.user@example.org', $captured[0]->toEmail);
         self::assertMatchesRegularExpression('#/reset-password/([0-9a-f]{64})#', $captured[0]->textBody);
-        preg_match('#/reset-password/([0-9a-f]{64})#', $captured[0]->textBody, $matches);
+        self::assertSame(1, preg_match('#/reset-password/([0-9a-f]{64})#', $captured[0]->textBody, $matches));
         $firstToken = $matches[1];
 
         // 5) Submit new 12+ char password on /reset-password/{token}
@@ -853,7 +853,7 @@ final class MailWorkflowsAndPasswordResetTest extends DatabaseWebTestCase
         $this->drainMailOutbox();
         $captured2 = CapturingMailSender::capturedMessages();
         self::assertCount(1, $captured2);
-        preg_match('#/reset-password/([0-9a-f]{64})#', $captured2[0]->textBody, $matches2);
+        self::assertSame(1, preg_match('#/reset-password/([0-9a-f]{64})#', $captured2[0]->textBody, $matches2));
         $secondToken = $matches2[1];
 
         // Advance clock by 61 minutes (> 60 min TTL)

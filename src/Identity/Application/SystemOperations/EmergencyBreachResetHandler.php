@@ -70,10 +70,7 @@ final readonly class EmergencyBreachResetHandler
         });
 
         return new EmergencyBreachResetResult(
-            scope: $scope,
-            targetedUsers: count($targetUsers),
             totpResetCount: $totpResetCount,
-            includePasskeys: $command->includePasskeys,
             deletedPasskeysCount: $deletedPasskeysCount,
         );
     }

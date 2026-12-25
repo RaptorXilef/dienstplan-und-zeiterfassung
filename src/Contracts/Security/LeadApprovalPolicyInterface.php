@@ -16,17 +16,7 @@ interface LeadApprovalPolicyInterface
     public function isLeadApprovalRequiredForFacility(FacilityId $facilityId): bool;
 
     /**
-     * True if $staffId is linked to at least one ROLE_LEITUNG account of $facilityId.
-     */
-    public function isStaffLinkedToFacilityLead(FacilityId $facilityId, StaffId $staffId): bool;
-
-    /**
-     * True if $requesterUserId belongs to a ROLE_LEITUNG account of $facilityId.
-     */
-    public function isUserFacilityLead(FacilityId $facilityId, UserId $requesterUserId): bool;
-
-    /**
-     * Combined check: isLeadApprovalRequiredForFacility($facilityId) && isStaffLinkedToFacilityLead($facilityId, $staffId).
+     * Combined check: isLeadApprovalRequiredForFacility($facilityId) && staff is linked to a facility lead.
      */
     public function requiresLeadApprovalForStaff(FacilityId $facilityId, StaffId $staffId): bool;
 

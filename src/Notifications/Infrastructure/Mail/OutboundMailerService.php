@@ -102,7 +102,6 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
         $this->outboxRepository->save($outboxEntry);
 
         return MailSendResult::queued(
-            driverUsed: $resolvedEntity->getDriver(),
             resolvedScope: $resolvedEntity->getScopeType(),
             outboxId: $outboxId,
         );
@@ -185,7 +184,7 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
             $sender = $this->transportFactory->getSender($snapshot->driver);
             $sender->send($snapshot, $secrets, $message);
 
-            return MailSendResult::ok($snapshot->driver, $snapshot->scopeType);
+            return MailSendResult::ok($snapshot->scopeType);
         } catch (\Throwable $exception) {
             $safeError = $this->sanitizer->sanitizeErrorMessage($exception->getMessage(), $secretsToScrub);
 
@@ -195,7 +194,7 @@ final readonly class OutboundMailerService implements OutboundMailerPortInterfac
                 'error' => $safeError,
             ]);
 
-            return MailSendResult::failed($entity->getDriver(), $entity->getScopeType(), $safeError);
+            return MailSendResult::failed($entity->getScopeType(), $safeError);
         }
     }
 

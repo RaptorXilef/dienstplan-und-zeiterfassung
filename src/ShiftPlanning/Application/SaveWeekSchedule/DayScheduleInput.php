@@ -12,7 +12,6 @@ final readonly class DayScheduleInput
      * @param list<array{start: ?string, end: ?string}> $actualAdditionalBlocks
      */
     public function __construct(
-        public int $dayOfWeek,
         public ?string $block1Start = null,
         public ?string $block1End = null,
         public ?string $block2Start = null,

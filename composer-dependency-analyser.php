@@ -8,6 +8,8 @@ use ShipMonk\ComposerDependencyAnalyser\Config\ErrorType;
 return (new Configuration())
     ->addPathToScan(__DIR__.'/migrations', isDev: false)
     ->addPathToExclude(__DIR__.'/scripts')
+    // PHPStan custom usage provider relies on nikic/php-parser bundled inside phpstan/phpstan.
+    ->ignoreErrorsOnPath(__DIR__.'/tests/PHPStan', [ErrorType::SHADOW_DEPENDENCY])
     // Optional EXIF orientation support; guarded by function_exists('exif_read_data') in AvatarImageProcessor.
     ->ignoreErrorsOnExtension('ext-exif', [ErrorType::SHADOW_DEPENDENCY])
     // Required at runtime by dompdf/dompdf; only direct PHP symbol reference in tests is DOMElement.

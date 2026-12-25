@@ -33,16 +33,4 @@ final readonly class PunchState
 
         return $last->isOpen() ? $last : null;
     }
-
-    public function activeBreak(): ?TimeInterval
-    {
-        $count = count($this->breaks);
-        if ($count === 0) {
-            return null;
-        }
-
-        $last = $this->breaks[$count - 1];
-
-        return $last->isOpen() ? $last : null;
-    }
 }

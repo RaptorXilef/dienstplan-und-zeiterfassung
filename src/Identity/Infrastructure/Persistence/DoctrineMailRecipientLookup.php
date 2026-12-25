@@ -28,7 +28,6 @@ final readonly class DoctrineMailRecipientLookup implements MailRecipientLookupI
         $now = $this->clock?->now() ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
 
         return new MailRecipientProfile(
-            userId: $user->getId(),
             email: $user->getEmail(),
             displayName: $user->getDisplayName(),
             facilityId: $user->getFacilityId(),

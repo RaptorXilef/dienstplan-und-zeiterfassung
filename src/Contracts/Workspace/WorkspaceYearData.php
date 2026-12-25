@@ -63,15 +63,4 @@ final readonly class WorkspaceYearData
         $this->weeks = $sortedWeeks;
         $this->overtimeCredits = $sortedCredits;
     }
-
-    public static function fromSnapshot(WorkspaceSnapshot $snapshot): self
-    {
-        return new self(
-            planningYear: $snapshot->planningYear,
-            staffMembers: $snapshot->staffMembers,
-            weeks: $snapshot->weeks,
-            automationConfig: $snapshot->automationConfig,
-            overtimeCredits: $snapshot->overtimeCredits,
-        );
-    }
 }

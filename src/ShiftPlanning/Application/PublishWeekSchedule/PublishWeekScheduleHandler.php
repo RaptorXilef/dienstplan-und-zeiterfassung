@@ -89,7 +89,6 @@ final readonly class PublishWeekScheduleHandler
                 year: $command->year,
                 notificationsCreated: 0,
                 emailsDelivered: 0,
-                recipientCount: 0,
                 alreadyPublishedNoChanges: true,
             );
         }
@@ -259,9 +258,7 @@ final readonly class PublishWeekScheduleHandler
                 year: $command->year,
                 notificationsCreated: 0,
                 emailsDelivered: 0,
-                recipientCount: 0,
                 wasRepublish: $isDiffRepublish,
-                changedEmployeeCount: count($changeSummariesByStaffId),
             );
         }
 
@@ -272,9 +269,7 @@ final readonly class PublishWeekScheduleHandler
             year: $command->year,
             notificationsCreated: $report->notificationsCreated,
             emailsDelivered: $report->emailsDelivered,
-            recipientCount: count($dispatchItems),
             wasRepublish: $isDiffRepublish,
-            changedEmployeeCount: count($changeSummariesByStaffId),
         );
     }
 }

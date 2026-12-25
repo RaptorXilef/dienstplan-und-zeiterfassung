@@ -357,7 +357,8 @@ final class MailConfigurationWorkflowTest extends DatabaseWebTestCase
         $repo = static::getContainer()->get(MailConfigurationRepositoryInterface::class);
         /** @var ClockInterface $clock */
         $clock = static::getContainer()->get(ClockInterface::class);
-        $appSecret = (string) static::getContainer()->getParameter('kernel.secret');
+        $appSecret = static::getContainer()->getParameter('kernel.secret');
+        self::assertIsString($appSecret);
 
         $oldCipher = new OpenSslSecretCipher($appSecret, 'old-key-alpha', null);
         $newCipher = new OpenSslSecretCipher($appSecret, 'new-key-beta', 'old-key-alpha');

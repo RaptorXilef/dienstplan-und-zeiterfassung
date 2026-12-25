@@ -151,6 +151,10 @@ final class AvatarImageProcessorTest extends TestCase
         self::assertSame($processed->height, $info[1], $context);
     }
 
+    /**
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     */
     private function createGdImageBytes(string $format, int $width, int $height, bool $withAlpha): string
     {
         $img = imagecreatetruecolor($width, $height);
@@ -211,6 +215,10 @@ final class AvatarImageProcessorTest extends TestCase
         return $fileHeader.$dibHeader.str_repeat($rowBytes, $height);
     }
 
+    /**
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     */
     private function createIcoWithEmbeddedPng(int $width, int $height): string
     {
         $pngBytes = $this->createGdImageBytes('png', $width, $height, true);

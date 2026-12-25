@@ -19,7 +19,7 @@ Abgeschlossene Phasen sind unveraendert im Archiv abgelegt (ueber `.antigravityi
 
 ### Spaetere optionale Ausbaustufen (Backlog)
 
-- [ ] PHPStan-Upgrade von Level 6 auf Level 8 (siehe Phase 18C in `phasen/phase-18.md`, nach Feature-Abschluss)
+- [x] PHPStan-Upgrade von Level 6 auf Level 8 (siehe Phase 18C-1 in `phasen/phase-18.md`, 0 Baseline, inkl. `shipmonk/dead-code-detector`)
 - [ ] Stempelquelle (`Kiosk` vs. `Browser/Mobil`) & optionaler Kiosk-Zwang fuer Vor-Ort-Dienste (siehe `09-optionale-ideen.md`)
 
 ---

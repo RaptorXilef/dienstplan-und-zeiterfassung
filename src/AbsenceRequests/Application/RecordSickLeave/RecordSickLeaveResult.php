@@ -11,7 +11,6 @@ final readonly class RecordSickLeaveResult
      */
     public function __construct(
         public int $affectedWorkdaysCount,
-        public string $savedRecordId,
         public array $adjustmentSummaries = [],
     ) {
     }

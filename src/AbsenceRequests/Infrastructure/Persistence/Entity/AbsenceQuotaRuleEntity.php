@@ -106,11 +106,6 @@ class AbsenceQuotaRuleEntity
         return FacilityId::fromString($this->facilityId);
     }
 
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getName(): string
     {
         return $this->name;

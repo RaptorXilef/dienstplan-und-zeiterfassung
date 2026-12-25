@@ -211,10 +211,8 @@ final readonly class AnnualWorkspaceProjectionService
         }
 
         return new WorkspaceAnnualProjection(
-            planningYear: $period->endYear,
             weeksInYear: count($periodWeeks),
             employeesByStaffId: $employeesByStaffId,
-            areasById: $areasById,
         );
     }
 
@@ -400,7 +398,6 @@ final readonly class AnnualWorkspaceProjectionService
                         isMinor: $dayIsMinor,
                         breakMode: $breakMode,
                         breakCalculatorOverride: $resolvedBreakCalculator,
-                        isFlextimeDay: $isFlextimeDay,
                     );
                 } else {
                     $appliedTrackedDays[$day] = null;
@@ -477,7 +474,6 @@ final readonly class AnnualWorkspaceProjectionService
                         $day,
                         $dayRecord,
                         $facilityNotice,
-                        $isFlextimeDay,
                         suppressPlannedWorkBlocks: $suppressPlannedBlocks,
                     );
                 }
@@ -578,11 +574,6 @@ final readonly class AnnualWorkspaceProjectionService
                     || ($unpunchedFlextimeCandidateFlags[$day] && $effectiveDailyTarget->isPositive());
 
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
-                    date: $date,
-                    isoDate: $isoDate,
-                    isoYear: $weekYear,
-                    weekNumber: $weekNumber,
-                    dayOfWeek: $day,
                     block1: $displayBlock1[$day],
                     block2: $displayBlock2[$day],
                     rawDayNote: $rawNote,
@@ -597,7 +588,6 @@ final readonly class AnnualWorkspaceProjectionService
                     netTime: $dayResult->netTime,
                     manualCorrectionTime: $dayResult->manualCorrectionTime,
                     dailyDelta: $dailyDelta,
-                    absenceCategory: $dayResult->absenceCategory,
                     hasAnyEntry: $hasAnyEntry,
                     trackedTimeUsed: $appliedTracked !== null,
                     wasRetroactivelyEdited: $appliedTracked !== null && $appliedTracked->wasRetroactivelyEdited,
@@ -690,7 +680,6 @@ final readonly class AnnualWorkspaceProjectionService
                     isMinor: $dayIsMinor,
                     breakMode: $breakMode,
                     breakCalculatorOverride: $resolvedBreakCalculator,
-                    isFlextimeDay: $isFlextimeDay,
                 );
 
                 $effectiveDailyTarget = Minutes::fromInt($resolvedBoundaryWeek->dailyTargetNetMinutes[$boundaryDayOfWeek]);
@@ -714,11 +703,6 @@ final readonly class AnnualWorkspaceProjectionService
                 );
 
                 $daysByIsoDate[$isoDate] = new ProjectedDay(
-                    date: $boundaryDate,
-                    isoDate: $isoDate,
-                    isoYear: $boundaryIsoWeek->year,
-                    weekNumber: $boundaryIsoWeek->week,
-                    dayOfWeek: $boundaryDayOfWeek,
                     block1: $trackedBlock1,
                     block2: $trackedBlock2,
                     rawDayNote: $rawNote,
@@ -733,7 +717,6 @@ final readonly class AnnualWorkspaceProjectionService
                     netTime: $dayResult->netTime,
                     manualCorrectionTime: $dayResult->manualCorrectionTime,
                     dailyDelta: $dayResult->netTime->subtract($effectiveDailyTarget),
-                    absenceCategory: $dayResult->absenceCategory,
                     hasAnyEntry: true,
                     trackedTimeUsed: true,
                     wasRetroactivelyEdited: $trackedDay->wasRetroactivelyEdited,
@@ -804,7 +787,6 @@ final readonly class AnnualWorkspaceProjectionService
         int $dayOfWeek,
         ?DayEntryRecord $record,
         ?string $facilityDayNotice,
-        bool $isFlextimeDay = false,
         bool $suppressPlannedWorkBlocks = false,
     ): DailyShiftEntry {
         $isActiveDay = $resolvedWeek->dailyActive[$dayOfWeek];
@@ -823,7 +805,6 @@ final readonly class AnnualWorkspaceProjectionService
                 isInactiveDay: !$isActiveDay,
                 phaseWeeklyHours: $phaseWeeklyHours,
                 customDailyTarget: $customDailyTarget,
-                isFlextimeDay: $isFlextimeDay,
             );
         }
 
@@ -867,7 +848,6 @@ final readonly class AnnualWorkspaceProjectionService
             customDailyTarget: $customDailyTarget,
             additionalBlocks: $additionalRanges,
             actualAdditionalBlocks: $actualAdditionalRanges,
-            isFlextimeDay: $isFlextimeDay,
             hasUnstampedScheduledShift: $suppressPlannedWorkBlocks && $hasPlannedBlocks,
         );
     }
@@ -925,7 +905,6 @@ final readonly class AnnualWorkspaceProjectionService
         bool $isMinor,
         BreakCalculationMode $breakMode,
         ?BreakCalculator $breakCalculatorOverride = null,
-        bool $isFlextimeDay = false,
     ): DailyShiftEntry {
         $firstRange = $this->toTimeRange($trackedBlock1);
         $secondRange = $this->toTimeRange($trackedBlock2);
@@ -970,7 +949,6 @@ final readonly class AnnualWorkspaceProjectionService
             phaseWeeklyHours: $phaseWeeklyHours,
             customDailyTarget: $customDailyTarget,
             additionalBlocks: $additionalRanges,
-            isFlextimeDay: $isFlextimeDay,
             isTrackedWorkTime: true,
         );
     }

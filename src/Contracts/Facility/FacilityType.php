@@ -10,15 +10,6 @@ enum FacilityType: string
     case Hort = 'hort';
     case School = 'school';
 
-    public function label(): string
-    {
-        return match ($this) {
-            self::Kita => 'Kita',
-            self::Hort => 'Hort',
-            self::School => 'Schule',
-        };
-    }
-
     public static function normalizeCode(self|string $type): string
     {
         $raw = $type instanceof self ? $type->value : $type;

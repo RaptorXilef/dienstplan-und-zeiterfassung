@@ -117,54 +117,9 @@ class MailOutboxEntity
         $this->createdAt = $now;
     }
 
-    public function getId(): string
-    {
-        return $this->id;
-    }
-
-    public function getMailConfigId(): string
-    {
-        return $this->mailConfigId;
-    }
-
-    public function getScopeType(): MailScopeType
-    {
-        return $this->scopeType;
-    }
-
-    public function getScopeTargetId(): ?string
-    {
-        return $this->scopeTargetId;
-    }
-
     public function getRecipientEmail(): string
     {
         return $this->recipientEmail;
-    }
-
-    public function getRecipientName(): ?string
-    {
-        return $this->recipientName;
-    }
-
-    public function getReplyToEmail(): ?string
-    {
-        return $this->replyToEmail;
-    }
-
-    public function getSubject(): string
-    {
-        return $this->subject;
-    }
-
-    public function getBodyText(): ?string
-    {
-        return $this->bodyText;
-    }
-
-    public function getBodyHtml(): ?string
-    {
-        return $this->bodyHtml;
     }
 
     public function getPriority(): int
@@ -192,24 +147,9 @@ class MailOutboxEntity
         return $this->nextAttemptAt;
     }
 
-    public function getLockedAt(): ?\DateTimeImmutable
-    {
-        return $this->lockedAt;
-    }
-
-    public function getSentAt(): ?\DateTimeImmutable
-    {
-        return $this->sentAt;
-    }
-
     public function getLastError(): ?string
     {
         return $this->lastError;
-    }
-
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
     }
 
     public function toOutboundEmailMessage(): OutboundEmailMessage

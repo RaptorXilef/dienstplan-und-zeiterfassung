@@ -13,11 +13,6 @@ final readonly class AccountLifecyclePolicy
     public const int MIN_RETENTION_YEARS = 1;
     public const int MAX_RETENTION_YEARS = 30;
 
-    /**
-     * @var list<int>
-     */
-    public const array RETENTION_YEAR_PRESETS = [8, 10];
-
     public const string ANONYMIZED_DISPLAY_NAME = 'Geloeschtes Konto';
 
     public function isEffectivelyActive(

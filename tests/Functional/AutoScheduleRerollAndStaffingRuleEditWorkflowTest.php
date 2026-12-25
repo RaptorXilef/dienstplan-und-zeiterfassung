@@ -20,6 +20,7 @@ use App\Notifications\Infrastructure\Persistence\Entity\NotificationEntity;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberCommand;
 use App\StaffManagement\Application\CreateStaffMember\CreateStaffMemberHandler;
 use App\WorkspaceStorage\Infrastructure\Archive\WorkspaceSnapshotSerializer;
+use Symfony\Component\DomCrawler\Field\FormField;
 use Symfony\Component\HttpFoundation\Response;
 
 final class AutoScheduleRerollAndStaffingRuleEditWorkflowTest extends DatabaseWebTestCase
@@ -420,7 +421,9 @@ final class AutoScheduleRerollAndStaffingRuleEditWorkflowTest extends DatabaseWe
 
         // Click "Alternative berechnen (neu auswuerfeln)" -> generates Vorschlag #2 (variation_seed = 1)
         $rerollForm = $preview1->selectButton('Alternative berechnen (neu auswuerfeln)')->form();
-        self::assertSame('1', (string) $rerollForm->get('variation_seed')->getValue());
+        $variationSeedField = $rerollForm->get('variation_seed');
+        self::assertInstanceOf(FormField::class, $variationSeedField);
+        self::assertSame('1', $variationSeedField->getValue());
         $this->client->submit($rerollForm);
         self::assertResponseRedirects();
         $preview2 = $this->client->followRedirect();

@@ -102,7 +102,7 @@ final readonly class DoctrineTerminologyTermRepository implements TerminologyTer
         $this->entityManager->flush();
     }
 
-    public function ensureDefaultsSeeded(): void
+    private function ensureDefaultsSeeded(): void
     {
         $count = (int) $this->entityManager
             ->createQueryBuilder()

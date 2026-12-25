@@ -40,6 +40,4 @@ interface KioskDeviceEnrollmentRepositoryInterface
     public function delete(KioskDeviceEnrollmentEntity $enrollment): void;
 
     public function deleteAllForUser(UserId $userId): int;
-
-    public function deleteExpired(\DateTimeImmutable $now): int;
 }

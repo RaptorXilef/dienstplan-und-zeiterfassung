@@ -217,7 +217,6 @@ final readonly class SubmitSelfSickReportHandler
 
         return new RecordSickLeaveResult(
             affectedWorkdaysCount: count($workdays),
-            savedRecordId: $record->getId(),
             adjustmentSummaries: $adjustmentSummaries,
         );
     }

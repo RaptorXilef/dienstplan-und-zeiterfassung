@@ -162,11 +162,6 @@ class TimeRecordEntity
         return FacilityId::fromString($this->facilityId);
     }
 
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getStaffId(): StaffId
     {
         return StaffId::fromString($this->staffId);

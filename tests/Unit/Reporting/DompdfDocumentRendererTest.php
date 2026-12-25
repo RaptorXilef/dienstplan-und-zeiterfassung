@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Reporting;
 
 use App\Reporting\Infrastructure\Pdf\DompdfDocumentRenderer;
+use App\Reporting\Infrastructure\Pdf\PdfDocumentRendererInterface;
 use App\Reporting\Infrastructure\Pdf\PdfPaperOrientation;
 use PHPUnit\Framework\TestCase;
 use Twig\Environment;
@@ -48,8 +49,12 @@ final class DompdfDocumentRendererTest extends TestCase
     public function testRenderHtmlFragmentProducesValidPdfInPortraitAndLandscapeWithGermanUtf8(): void
     {
         $html = '<h1>Zeiterfassung Maerz 2026</h1><p>Umlaute: ä ö ü ß, Arbeitszeit 07:30-15:30</p>';
+        $this->assertHtmlFragmentRendersInBothOrientations($this->renderer, $html);
+    }
 
-        $portraitPdf = $this->renderer->renderHtmlFragment(
+    private function assertHtmlFragmentRendersInBothOrientations(PdfDocumentRendererInterface $renderer, string $html): void
+    {
+        $portraitPdf = $renderer->renderHtmlFragment(
             bodyHtml: $html,
             documentTitle: 'Zeiterfassung Portrait',
             orientation: PdfPaperOrientation::Portrait,
@@ -58,7 +63,7 @@ final class DompdfDocumentRendererTest extends TestCase
         self::assertGreaterThan(1000, strlen($portraitPdf));
         self::assertStringContainsString('%%EOF', $portraitPdf);
 
-        $landscapePdf = $this->renderer->renderHtmlFragment(
+        $landscapePdf = $renderer->renderHtmlFragment(
             bodyHtml: $html,
             documentTitle: 'Bereichsplan Landscape',
             orientation: PdfPaperOrientation::Landscape,

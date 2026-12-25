@@ -8,6 +8,7 @@ use App\Contracts\Facility\BreakCalculationSetting;
 use App\Contracts\Facility\FacilityType;
 use App\Contracts\Workspace\DayEntryRecord;
 use App\Contracts\Workspace\EmployeeWeekRecord;
+use App\Contracts\Workspace\PlanningWorkspaceRepositoryInterface;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\Contracts\Workspace\StaffMemberRecord;
 use App\Contracts\Workspace\WeekScheduleRecord;
@@ -26,7 +27,7 @@ final class DatabaseWorkspaceAdapterTest extends DatabaseWebTestCase
         $facilityA = $this->createFacility('Kita Alpha', FacilityType::Kita, 2026);
         $facilityB = $this->createFacility('Hort Beta', FacilityType::Hort, 2026);
 
-        /** @var DatabaseWorkspaceAdapter $adapter */
+        /** @var PlanningWorkspaceRepositoryInterface $adapter */
         $adapter = static::getContainer()->get(DatabaseWorkspaceAdapter::class);
         /** @var IdGeneratorInterface $idGenerator */
         $idGenerator = static::getContainer()->get(IdGeneratorInterface::class);

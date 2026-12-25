@@ -517,7 +517,35 @@ final class StaffController extends AbstractController
      * @param list<array{code: string, label: string, isCustom: bool}>                          $kitaRoleOptions
      * @param array<string, mixed>                                                              $formValues
      *
-     * @return array<string, mixed>
+     * @return array{
+     *     facility: FacilitySummary,
+     *     areas: list<FacilityAreaSummary>,
+     *     qualifications: list<StaffQualification>,
+     *     educationStatuses: list<EducationStatus>,
+     *     qualificationOptions: list<array{code: string, label: string, defaultSpecialist: bool, isCustom: bool}>,
+     *     kitaRoleOptions: list<array{code: string, label: string, isCustom: bool}>,
+     *     distributionModes: list<DailyDistributionMode>,
+     *     nonFacilityModes: list<NonFacilityDayMode>,
+     *     nonFacilityKinds: list<NonFacilityDayKind>,
+     *     flextimeModes: list<FlextimeMode>,
+     *     flextimeRuleTypes: list<FlextimeDayRuleType>,
+     *     flextimeLabelSuggestions: list<string>,
+     *     kitaRoles: list<KitaAdditionalRole>,
+     *     inactivePeriodTypes: list<InactivePeriodType>,
+     *     weekdays: array<int, string>,
+     *     isEdit: bool,
+     *     staffId: ?string,
+     *     error: ?string,
+     *     formValues: array<string, mixed>,
+     *     csrfTokenId: string,
+     *     canManageSensitiveData: bool,
+     *     showAzvField: bool,
+     *     showRtField: bool,
+     *     azvIsLegacyDisabled: bool,
+     *     rtIsLegacyDisabled: bool,
+     *     onboardingContext: StaffAccountOnboardingContext,
+     *     canCreateAccount: bool,
+     * }
      */
     private function buildFormTemplateParams(
         FacilitySummary $facility,

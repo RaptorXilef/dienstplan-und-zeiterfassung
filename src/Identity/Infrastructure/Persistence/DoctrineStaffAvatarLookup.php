@@ -54,7 +54,6 @@ final readonly class DoctrineStaffAvatarLookup implements StaffAvatarLookupInter
                 : null;
 
             $entries[$staffId->toString()] = new StaffAvatarEntry(
-                userId: $user->getIdString(),
                 avatarUrl: $avatarUrl,
                 dataUri: $dataUri,
             );

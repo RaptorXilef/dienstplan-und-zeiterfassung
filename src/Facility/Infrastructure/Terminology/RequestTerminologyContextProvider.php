@@ -54,15 +54,6 @@ final class RequestTerminologyContextProvider implements TerminologyContextProvi
     ) {
     }
 
-    public function reset(): void
-    {
-        $this->cachedRequestObjectId = null;
-        $this->resolvedCurrent = null;
-        $this->carrierCache = [];
-        $this->facilityCache = [];
-        $this->facilityCarrierNameCache = [];
-    }
-
     public function resolveCurrent(): OrganizationTerminology
     {
         try {

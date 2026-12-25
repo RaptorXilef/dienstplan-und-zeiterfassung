@@ -10,6 +10,7 @@ use App\Identity\Application\Port\UserRepositoryInterface;
 use App\Identity\Infrastructure\Storage\AvatarStorageService;
 use App\SharedKernel\Domain\UserId;
 use App\SharedKernel\Infrastructure\Image\AvatarImageProcessor;
+use Symfony\Component\DomCrawler\Field\FormField;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
@@ -79,7 +80,8 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
         self::assertStringContainsString('.avif', $accept);
 
         // 2. Seed a pre-existing legacy .png avatar + stale .jpg file to verify legacy serving AND cleanup on replace
-        $storageDir = (string) static::getContainer()->getParameter('app.avatar_storage_dir');
+        $storageDir = static::getContainer()->getParameter('app.avatar_storage_dir');
+        self::assertIsString($storageDir);
         if (!is_dir($storageDir)) {
             @mkdir($storageDir, 0755, true);
         }
@@ -116,10 +118,12 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
         $largeUpload = new UploadedFile($largeBmpPath, 'smartphone-photo.bmp', 'image/bmp', null, true);
 
         $uploadForm = $crawler->selectButton('Profilbild speichern')->form();
+        $uploadTokenField = $uploadForm['_token'];
+        self::assertInstanceOf(FormField::class, $uploadTokenField);
         $this->client->request(
             'POST',
             '/account/security/avatar',
-            ['_token' => $uploadForm['_token']->getValue()],
+            ['_token' => $uploadTokenField->getValue()],
             ['avatar' => $largeUpload],
         );
         self::assertResponseRedirects('/account/security');
@@ -162,10 +166,12 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
 
         $crawler2 = $this->client->request('GET', '/account/security');
         $uploadForm2 = $crawler2->selectButton('Profilbild speichern')->form();
+        $uploadTokenField2 = $uploadForm2['_token'];
+        self::assertInstanceOf(FormField::class, $uploadTokenField2);
         $this->client->request(
             'POST',
             '/account/security/avatar',
-            ['_token' => $uploadForm2['_token']->getValue()],
+            ['_token' => $uploadTokenField2->getValue()],
             ['avatar' => $svgUpload],
         );
         self::assertResponseRedirects('/account/security');
@@ -218,10 +224,12 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
         $svgUpload = new UploadedFile($svgPath, 'evil.svg', 'image/svg+xml', null, true);
 
         $uploadForm = $crawler->selectButton('Profilbild speichern')->form();
+        $uploadTokenField = $uploadForm['_token'];
+        self::assertInstanceOf(FormField::class, $uploadTokenField);
         $this->client->request(
             'POST',
             $uploadUrl,
-            ['_token' => $uploadForm['_token']->getValue()],
+            ['_token' => $uploadTokenField->getValue()],
             ['avatar' => $svgUpload],
         );
         self::assertResponseRedirects($editUrl);
@@ -236,7 +244,8 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
         self::assertNull($reloadedTarget->getAvatarFilename());
 
         // 3. Seed legacy .jpg file, then upload > 2 MB non-square BMP -> replaced by 512x512 WebP, legacy deleted
-        $storageDir = (string) static::getContainer()->getParameter('app.avatar_storage_dir');
+        $storageDir = static::getContainer()->getParameter('app.avatar_storage_dir');
+        self::assertIsString($storageDir);
         if (!is_dir($storageDir)) {
             @mkdir($storageDir, 0755, true);
         }
@@ -259,10 +268,12 @@ final class AvatarUploadWebpAndCropperWorkflowTest extends DatabaseWebTestCase
 
         $crawler2 = $this->client->request('GET', $editUrl);
         $uploadForm2 = $crawler2->selectButton('Profilbild speichern')->form();
+        $uploadTokenField2 = $uploadForm2['_token'];
+        self::assertInstanceOf(FormField::class, $uploadTokenField2);
         $this->client->request(
             'POST',
             $uploadUrl,
-            ['_token' => $uploadForm2['_token']->getValue()],
+            ['_token' => $uploadTokenField2->getValue()],
             ['avatar' => $largeUpload],
         );
         self::assertResponseRedirects($editUrl);

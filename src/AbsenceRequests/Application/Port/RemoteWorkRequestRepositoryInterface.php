@@ -24,7 +24,5 @@ interface RemoteWorkRequestRepositoryInterface
 
     public function hasPendingForStaff(FacilityId $facilityId, StaffId $staffId): bool;
 
-    public function countPendingForFacility(FacilityId $facilityId): int;
-
     public function save(RemoteWorkAuthorizationRequestEntity $entity): void;
 }

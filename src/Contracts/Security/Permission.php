@@ -139,45 +139,12 @@ enum Permission: string
     /**
      * @return list<self>
      */
-    public static function globalPermissions(): array
-    {
-        return array_values(array_filter(
-            self::cases(),
-            static fn (self $permission): bool => $permission->isGlobalPermission(),
-        ));
-    }
-
-    /**
-     * @return list<string>
-     */
-    public static function globalPermissionValues(): array
-    {
-        return array_map(
-            static fn (self $permission): string => $permission->value,
-            self::globalPermissions(),
-        );
-    }
-
-    /**
-     * @return list<self>
-     */
     public static function facilityScopedPermissions(): array
     {
         return array_values(array_filter(
             self::cases(),
             static fn (self $permission): bool => $permission->isFacilityScopedPermission(),
         ));
-    }
-
-    /**
-     * @return list<string>
-     */
-    public static function facilityScopedPermissionValues(): array
-    {
-        return array_map(
-            static fn (self $permission): string => $permission->value,
-            self::facilityScopedPermissions(),
-        );
     }
 
     /**

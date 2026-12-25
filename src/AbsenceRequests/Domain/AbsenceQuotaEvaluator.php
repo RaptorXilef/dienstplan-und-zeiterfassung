@@ -65,7 +65,6 @@ final readonly class AbsenceQuotaEvaluator
 
             if ($rule === null) {
                 $evaluations[] = new QuotaDayEvaluation(
-                    date: $dateIso,
                     activeRuleName: null,
                     areaCurrentCount: $areaCurrent,
                     areaMaxAllowed: null,
@@ -73,7 +72,6 @@ final readonly class AbsenceQuotaEvaluator
                     facilityMaxAllowed: null,
                     isAreaOverQuota: false,
                     isFacilityOverQuota: false,
-                    isOverQuota: false,
                 );
 
                 continue;
@@ -84,7 +82,6 @@ final readonly class AbsenceQuotaEvaluator
             $isOver = $isAreaOver || $isFacilityOver;
 
             $evaluations[] = new QuotaDayEvaluation(
-                date: $dateIso,
                 activeRuleName: $rule->name,
                 areaCurrentCount: $areaCurrent,
                 areaMaxAllowed: $rule->maxPerArea,
@@ -92,7 +89,6 @@ final readonly class AbsenceQuotaEvaluator
                 facilityMaxAllowed: $rule->maxPerFacility,
                 isAreaOverQuota: $isAreaOver,
                 isFacilityOverQuota: $isFacilityOver,
-                isOverQuota: $isOver,
             );
 
             if ($isOver) {

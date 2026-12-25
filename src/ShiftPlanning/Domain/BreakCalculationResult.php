@@ -10,7 +10,6 @@ final readonly class BreakCalculationResult
 {
     public function __construct(
         public Minutes $automaticBreak,
-        public Minutes $manualCorrection,
         public Minutes $totalBreak,
     ) {
     }

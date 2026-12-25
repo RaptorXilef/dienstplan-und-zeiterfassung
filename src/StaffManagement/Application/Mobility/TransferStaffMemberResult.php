@@ -11,7 +11,6 @@ final readonly class TransferStaffMemberResult
 {
     public function __construct(
         public StaffTransferRecord $transfer,
-        public StaffMemberRecord $closedSourceStaff,
         public StaffMemberRecord $successorStaff,
         public bool $userRelinkedImmediately,
         public bool $userRelinkDeferred,

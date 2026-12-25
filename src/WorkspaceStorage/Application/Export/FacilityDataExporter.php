@@ -111,9 +111,6 @@ final readonly class FacilityDataExporter
         return new FacilityExportResult(
             zipBinary: $zipBinary,
             filename: $filename,
-            mode: $request->mode,
-            passwordSource: $passwordResolution->source,
-            scopeMetadata: $payloadBundle['auditScope'],
         );
     }
 
@@ -586,24 +583,23 @@ final readonly class FacilityDataExporter
     }
 
     /**
-     * @return list<int>
+     * @return non-empty-list<int>
      */
     private function resolveAllAvailableYears(FacilitySummary $facility): array
     {
         $years = $this->workspaceCatalog->listAvailableYears($facility->id);
-        if (!in_array($facility->planningYear, $years, true)) {
-            $years[] = $facility->planningYear;
-            sort($years);
-        }
+        $years[] = $facility->planningYear;
+        $years = array_values(array_unique($years));
+        sort($years);
 
-        return array_values(array_unique($years));
+        return $years;
     }
 
     /**
-     * @param list<int> $availableYears
-     * @param list<int> $requestedYears
+     * @param non-empty-list<int> $availableYears
+     * @param list<int>           $requestedYears
      *
-     * @return list<int>
+     * @return non-empty-list<int>
      */
     private function resolveSelectedYears(array $availableYears, array $requestedYears, bool $allYears): array
     {

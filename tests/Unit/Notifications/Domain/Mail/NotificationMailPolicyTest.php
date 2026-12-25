@@ -9,7 +9,6 @@ use App\Contracts\Notifications\MailTriggerType;
 use App\Contracts\Notifications\NotificationType;
 use App\Contracts\Notifications\UserMailPreferences;
 use App\Notifications\Domain\Mail\NotificationMailPolicy;
-use App\SharedKernel\Domain\UserId;
 use PHPUnit\Framework\TestCase;
 
 final class NotificationMailPolicyTest extends TestCase
@@ -63,10 +62,8 @@ final class NotificationMailPolicyTest extends TestCase
     public function testRespectsActiveFlagScopeTriggerUserOptInAndFictionalCarrierGuard(): void
     {
         $policy = new NotificationMailPolicy();
-        $userId = UserId::fromString('01950000-0000-7000-8000-000000000001');
 
         $defaultRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: 'anna@example.org',
             displayName: 'Anna Muster',
             facilityId: null,
@@ -83,7 +80,6 @@ final class NotificationMailPolicyTest extends TestCase
 
         // Disabled scope trigger blocks delivery even when user opted in
         $optedInRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: 'anna@example.org',
             displayName: 'Anna Muster',
             facilityId: null,
@@ -101,7 +97,6 @@ final class NotificationMailPolicyTest extends TestCase
 
         // Inactive user is never emailed
         $inactiveRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: 'anna@example.org',
             displayName: 'Anna Muster',
             facilityId: null,
@@ -113,7 +108,6 @@ final class NotificationMailPolicyTest extends TestCase
 
         // Fictional carrier email (1234@jus.de) and reserved TLD (.test) are always skipped
         $fictionalCarrierRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: '1234@jus.de',
             displayName: 'Ben Fiktiv',
             facilityId: null,
@@ -126,7 +120,6 @@ final class NotificationMailPolicyTest extends TestCase
 
         // Explicit isFictionalEmail flag blocks delivery even on non-reserved domains without a carrier short code
         $explicitFictionalRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: 'max@kita-real.de',
             displayName: 'Max Fiktiv',
             facilityId: null,
@@ -142,7 +135,6 @@ final class NotificationMailPolicyTest extends TestCase
 
         // User opt-out blocks specific trigger while keeping others enabled
         $optedOutRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: 'anna@example.org',
             displayName: 'Anna Muster',
             facilityId: null,
@@ -166,7 +158,6 @@ final class NotificationMailPolicyTest extends TestCase
         self::assertTrue($policy->shouldSendEmail($optedOutRecipient, MailTriggerType::RequestDecisions, true, 'jus', 'de', NotificationType::SupportTicketAdminReplied));
 
         $supportOptOutRecipient = new MailRecipientProfile(
-            userId: $userId,
             email: 'admin@example.org',
             displayName: 'Admin Muster',
             facilityId: null,

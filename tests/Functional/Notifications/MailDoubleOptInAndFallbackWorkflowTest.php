@@ -600,7 +600,7 @@ final class MailDoubleOptInAndFallbackWorkflowTest extends DatabaseWebTestCase
         self::assertArrayHasKey($index, $messages);
         $body = $messages[$index]['message']->textBody;
         self::assertMatchesRegularExpression('#/account/email-confirm/([0-9a-f]{64})#', $body);
-        preg_match('#/account/email-confirm/([0-9a-f]{64})#', $body, $matches);
+        self::assertSame(1, preg_match('#/account/email-confirm/([0-9a-f]{64})#', $body, $matches));
 
         return $matches[1];
     }

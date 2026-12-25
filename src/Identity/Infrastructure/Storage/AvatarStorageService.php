@@ -11,9 +11,7 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 final readonly class AvatarStorageService
 {
-    public const int MAX_FILE_SIZE_BYTES = AvatarImageProcessor::MAX_OUTPUT_BYTES;
     public const int MAX_RAW_UPLOAD_BYTES = AvatarImageProcessor::MAX_RAW_UPLOAD_BYTES;
-    public const int TARGET_SIZE_PX = AvatarImageProcessor::TARGET_SIZE_PX;
 
     public function __construct(
         #[Autowire(param: 'app.avatar_storage_dir')]

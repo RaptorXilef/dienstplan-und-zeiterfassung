@@ -124,11 +124,6 @@ class RemoteWorkAuthorizationRequestEntity
         return FacilityId::fromString($this->facilityId);
     }
 
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getStaffId(): StaffId
     {
         return StaffId::fromString($this->staffId);
@@ -152,11 +147,6 @@ class RemoteWorkAuthorizationRequestEntity
     public function getReason(): ?string
     {
         return $this->reason;
-    }
-
-    public function getDecidedByUserId(): ?UserId
-    {
-        return $this->decidedByUserId !== null ? UserId::fromString($this->decidedByUserId) : null;
     }
 
     public function getDecidedByDisplayName(): ?string

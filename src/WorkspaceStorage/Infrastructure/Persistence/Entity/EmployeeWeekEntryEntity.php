@@ -66,21 +66,6 @@ class EmployeeWeekEntryEntity
         $this->daysData = json_encode($daysData, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
     }
 
-    public function getIdString(): string
-    {
-        return $this->id;
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
-    public function getPlanningYear(): int
-    {
-        return $this->planningYear;
-    }
-
     public function getWeekNumber(): int
     {
         return $this->weekNumber;

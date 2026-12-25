@@ -8,8 +8,6 @@ use App\SharedKernel\Domain\ClockInterface;
 
 final readonly class TotpService
 {
-    public const int PERIOD_SECONDS = 30;
-    public const int DIGITS = 6;
     private const int SECRET_BYTES = 20;
     private const string BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 

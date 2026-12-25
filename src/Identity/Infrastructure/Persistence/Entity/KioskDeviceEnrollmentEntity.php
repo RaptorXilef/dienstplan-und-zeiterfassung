@@ -68,39 +68,9 @@ class KioskDeviceEnrollmentEntity
         $this->expiresAt = $expiresAt?->setTimezone($utc);
     }
 
-    public function getId(): string
-    {
-        return $this->id;
-    }
-
-    public function getDeviceTokenHash(): string
-    {
-        return $this->deviceTokenHash;
-    }
-
-    public function getFacilityId(): FacilityId
-    {
-        return FacilityId::fromString($this->facilityId);
-    }
-
-    public function getFacilityIdString(): string
-    {
-        return $this->facilityId;
-    }
-
     public function getUserId(): UserId
     {
         return UserId::fromString($this->userId);
-    }
-
-    public function getUserIdString(): string
-    {
-        return $this->userId;
-    }
-
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return self::asUtc($this->createdAt);
     }
 
     public function getLastUsedAt(): ?\DateTimeImmutable

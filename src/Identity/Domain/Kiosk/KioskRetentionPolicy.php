@@ -6,7 +6,6 @@ namespace App\Identity\Domain\Kiosk;
 
 final readonly class KioskRetentionPolicy
 {
-    public const int DEFAULT_RETENTION_DAYS = 30;
     public const int MIN_RETENTION_DAYS = 1;
     public const int MAX_RETENTION_DAYS = 3650;
 

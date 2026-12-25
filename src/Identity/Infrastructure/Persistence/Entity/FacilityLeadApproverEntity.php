@@ -36,11 +36,6 @@ class FacilityLeadApproverEntity
             ->setTimezone(new \DateTimeZone('UTC'));
     }
 
-    public function getFacilityId(): FacilityId
-    {
-        return FacilityId::fromString($this->facilityId);
-    }
-
     public function getFacilityIdString(): string
     {
         return $this->facilityId;
@@ -54,10 +49,5 @@ class FacilityLeadApproverEntity
     public function getUserIdString(): string
     {
         return $this->userId;
-    }
-
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
     }
 }

@@ -72,19 +72,9 @@ class PasswordResetTokenEntity
         $this->requestedFromIp = $trimmedIp;
     }
 
-    public function getId(): string
-    {
-        return $this->id;
-    }
-
     public function getUserId(): UserId
     {
         return UserId::fromString($this->userId);
-    }
-
-    public function getUserIdString(): string
-    {
-        return $this->userId;
     }
 
     public function getTokenHash(): string
@@ -97,24 +87,9 @@ class PasswordResetTokenEntity
         return self::asUtc($this->expiresAt);
     }
 
-    public function getUsedAt(): ?\DateTimeImmutable
-    {
-        return $this->usedAt !== null ? self::asUtc($this->usedAt) : null;
-    }
-
     public function isUsed(): bool
     {
         return $this->usedAt !== null;
-    }
-
-    public function getRequestedFromIp(): ?string
-    {
-        return $this->requestedFromIp;
-    }
-
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return self::asUtc($this->createdAt);
     }
 
     public function markUsed(\DateTimeImmutable $usedAt): void

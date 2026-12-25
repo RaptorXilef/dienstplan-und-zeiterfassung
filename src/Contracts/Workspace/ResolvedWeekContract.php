@@ -31,18 +31,6 @@ final readonly class ResolvedWeekContract
     ) {
     }
 
-    public function activeDayCount(): int
-    {
-        $count = 0;
-        foreach ($this->dailyActive as $active) {
-            if ($active) {
-                ++$count;
-            }
-        }
-
-        return $count;
-    }
-
     public function primaryContract(): ResolvedContract
     {
         for ($d = 1; $d <= 5; ++$d) {

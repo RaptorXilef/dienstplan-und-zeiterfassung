@@ -20,6 +20,4 @@ interface TerminologyPresetRepositoryInterface
     public function save(TerminologyPresetEntity $preset): void;
 
     public function delete(TerminologyPresetEntity $preset): void;
-
-    public function ensureDefaultsSeeded(): void;
 }

@@ -7,7 +7,6 @@ namespace App\Reporting\Application\Projection;
 use App\Contracts\Workspace\DayEventRecord;
 use App\Contracts\Workspace\ShiftBlockRecord;
 use App\SharedKernel\Domain\Minutes;
-use App\ShiftPlanning\Domain\AbsenceCategory;
 
 final readonly class ProjectedDay
 {
@@ -20,11 +19,6 @@ final readonly class ProjectedDay
      * @param list<DayEventRecord>   $dayEvents
      */
     public function __construct(
-        public \DateTimeImmutable $date,
-        public string $isoDate,
-        public int $isoYear,
-        public int $weekNumber,
-        public int $dayOfWeek,
         public ?ShiftBlockRecord $block1,
         public ?ShiftBlockRecord $block2,
         public ?string $rawDayNote,
@@ -39,7 +33,6 @@ final readonly class ProjectedDay
         public Minutes $netTime,
         public Minutes $manualCorrectionTime,
         public Minutes $dailyDelta,
-        public ?AbsenceCategory $absenceCategory,
         public bool $hasAnyEntry,
         public bool $trackedTimeUsed = false,
         public bool $wasRetroactivelyEdited = false,

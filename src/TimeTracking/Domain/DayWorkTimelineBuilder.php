@@ -12,14 +12,6 @@ use App\SharedKernel\Domain\Timeline\TimelineSegment;
 
 final readonly class DayWorkTimelineBuilder
 {
-    public const int DEFAULT_START_MINUTES = SharedDayWorkTimelineBuilder::DEFAULT_START_MINUTES;
-    public const int DEFAULT_END_MINUTES = SharedDayWorkTimelineBuilder::DEFAULT_END_MINUTES;
-    public const int VIEWBOX_WIDTH = SharedDayWorkTimelineBuilder::VIEWBOX_WIDTH;
-    public const float TRACK_START_X = SharedDayWorkTimelineBuilder::TRACK_START_X;
-    public const float TRACK_END_X = SharedDayWorkTimelineBuilder::TRACK_END_X;
-    public const float TRACK_WIDTH = SharedDayWorkTimelineBuilder::TRACK_WIDTH;
-    public const float MIN_BAR_WIDTH = SharedDayWorkTimelineBuilder::MIN_BAR_WIDTH;
-
     public function __construct(
         private SharedDayWorkTimelineBuilder $sharedBuilder = new SharedDayWorkTimelineBuilder(),
     ) {

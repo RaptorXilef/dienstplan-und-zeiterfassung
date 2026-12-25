@@ -33,7 +33,6 @@ final readonly class DailyShiftEntry
         public ?Minutes $customDailyTarget = null,
         public array $additionalBlocks = [],
         public array $actualAdditionalBlocks = [],
-        public bool $isFlextimeDay = false,
         public bool $isTrackedWorkTime = false,
         public bool $hasUnstampedScheduledShift = false,
     ) {

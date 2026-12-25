@@ -28,13 +28,6 @@ final readonly class DoctrineTerminologyCatalog implements TerminologyCatalogInt
         );
     }
 
-    public function findPresetById(string $id): ?TerminologyPresetSummary
-    {
-        $preset = $this->presetRepository->findById($id);
-
-        return $preset !== null ? self::toPresetSummary($preset) : null;
-    }
-
     public function findPresetByCode(string $code): ?TerminologyPresetSummary
     {
         $preset = $this->presetRepository->findByCode($code);
@@ -58,13 +51,6 @@ final readonly class DoctrineTerminologyCatalog implements TerminologyCatalogInt
         }
 
         return $grouped;
-    }
-
-    public function findTermById(string $id): ?TerminologyTermSummary
-    {
-        $term = $this->termRepository->findById($id);
-
-        return $term !== null ? self::toTermSummary($term) : null;
     }
 
     private static function toPresetSummary(TerminologyPresetEntity $preset): TerminologyPresetSummary

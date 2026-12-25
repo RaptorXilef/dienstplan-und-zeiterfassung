@@ -19,10 +19,4 @@ interface MultiYearWorkspaceCatalogInterface
      * @return list<int>
      */
     public function listAvailableYears(FacilityId $facilityId): array;
-
-    /**
-     * Returns true iff the given planning year actually has persisted/loaded operational
-     * data (staff members, weeks, or automation config) of its own.
-     */
-    public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool;
 }

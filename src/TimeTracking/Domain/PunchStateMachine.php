@@ -102,7 +102,7 @@ final readonly class PunchStateMachine
         return new PunchState(
             status: PunchSessionStatus::Working,
             segments: $state->segments,
-            breaks: $breaks,
+            breaks: array_values($breaks),
         );
     }
 
@@ -138,7 +138,7 @@ final readonly class PunchStateMachine
 
         return new PunchState(
             status: PunchSessionStatus::CheckedOut,
-            segments: $segments,
+            segments: array_values($segments),
             breaks: $state->breaks,
         );
     }

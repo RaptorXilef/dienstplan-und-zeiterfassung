@@ -54,18 +54,6 @@ final readonly class StaffQualificationAssignmentRecord
         );
     }
 
-    public static function fromCustomDefinition(
-        CustomQualificationDefinition $definition,
-        ?string $specialization = null,
-    ): self {
-        return new self(
-            code: $definition->code,
-            label: $definition->name,
-            specialization: $specialization,
-            countsAsQualifiedSpecialist: $definition->defaultCountsAsQualifiedSpecialist,
-        );
-    }
-
     public function formattedLabel(): string
     {
         if ($this->specialization === null) {

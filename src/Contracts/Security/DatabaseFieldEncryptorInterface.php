@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Contracts\Security;
 
+/**
+ * Public cross-slice security contract for field-level database encryption and rotation.
+ *
+ * @api
+ */
 interface DatabaseFieldEncryptorInterface
 {
     public function encryptNullableString(?string $plaintext): ?string;

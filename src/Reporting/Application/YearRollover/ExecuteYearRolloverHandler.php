@@ -155,7 +155,6 @@ final readonly class ExecuteYearRolloverHandler
             targetSnapshot: $targetSnapshot,
             sourcePeriodKey: $sourcePeriod->periodKey,
             targetPeriodKey: $targetPeriod->periodKey,
-            cutoffDateLabel: $cutoff->formatGerman(),
         );
     }
 }

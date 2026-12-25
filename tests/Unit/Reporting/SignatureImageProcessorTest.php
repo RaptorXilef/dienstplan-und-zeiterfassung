@@ -106,6 +106,10 @@ final class SignatureImageProcessorTest extends TestCase
         $this->processor->processDataUri('data:image/png;base64,!!!not-valid-base64!!!');
     }
 
+    /**
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     */
     private function createPngBytes(int $width, int $height, bool $drawStroke, bool $opaqueWhiteBackground): string
     {
         $image = imagecreatetruecolor($width, $height);

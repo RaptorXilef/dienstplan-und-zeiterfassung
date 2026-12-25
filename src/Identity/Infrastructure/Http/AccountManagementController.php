@@ -234,8 +234,9 @@ final class AccountManagementController extends AbstractController
         $lifecycleStatusByUserId = [];
         $effectivelyActiveByUserId = [];
         foreach ($users as $user) {
-            $userFacility = $user->getFacilityIdString() !== null
-                ? ($facilitiesById[$user->getFacilityIdString()] ?? $this->facilityDirectory->findSummaryById($user->getFacilityId()))
+            $userFacilityId = $user->getFacilityId();
+            $userFacility = $userFacilityId !== null
+                ? ($facilitiesById[$userFacilityId->toString()] ?? $this->facilityDirectory->findSummaryById($userFacilityId))
                 : null;
             $manageableUserIds[$user->getIdString()] = $this->userManagementPolicy->canManageUser($actor, $user, $userFacility);
             $resettableMfaUserIds[$user->getIdString()] = $this->mfaEnforcementPolicy->canResetTargetUserMfa(

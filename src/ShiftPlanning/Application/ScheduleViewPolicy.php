@@ -12,7 +12,6 @@ use App\Contracts\Workspace\StaffMemberRecord;
 final readonly class ScheduleViewPolicy
 {
     public const int MIN_DETAIL_LEVEL = 1;
-    public const int MAX_DETAIL_LEVEL = 6;
     public const string MASKED_ABSENCE_LABEL = 'Abwesend';
 
     /** @var array<int, string> */

@@ -115,7 +115,7 @@ final readonly class DoctrineTerminologyPresetRepository implements TerminologyP
         $this->entityManager->flush();
     }
 
-    public function ensureDefaultsSeeded(): void
+    private function ensureDefaultsSeeded(): void
     {
         $count = (int) $this->entityManager
             ->createQueryBuilder()

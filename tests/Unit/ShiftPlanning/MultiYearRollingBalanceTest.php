@@ -329,13 +329,6 @@ final class MultiYearRollingBalanceTest extends TestCase
 
                 return $years;
             }
-
-            public function hasPersistedData(FacilityId $facilityId, int $planningYear): bool
-            {
-                $snapshot = $this->snapshots[$planningYear] ?? null;
-
-                return $snapshot !== null && ($snapshot->staffMembers !== [] || $snapshot->weeks !== []);
-            }
         };
     }
 

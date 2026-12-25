@@ -200,14 +200,7 @@ final class PersonalCalendarClassificationTest extends TestCase
         ?string $inactiveReason = null,
         int $plannedDailyTargetNetMinutes = 480,
     ): ProjectedDay {
-        $date = new \DateTimeImmutable($isoDate.' 00:00:00');
-
         return new ProjectedDay(
-            date: $date,
-            isoDate: $isoDate,
-            isoYear: (int) $date->format('o'),
-            weekNumber: (int) $date->format('W'),
-            dayOfWeek: (int) $date->format('N'),
             block1: $trackedBlocks[0] ?? $plannedBlock1,
             block2: $trackedBlocks[1] ?? null,
             rawDayNote: $rawDayNote,
@@ -222,7 +215,6 @@ final class PersonalCalendarClassificationTest extends TestCase
             netTime: Minutes::zero(),
             manualCorrectionTime: Minutes::zero(),
             dailyDelta: Minutes::zero(),
-            absenceCategory: $absenceCategory,
             hasAnyEntry: $rawDayNote !== null || $plannedBlock1 !== null || $trackedBlocks !== [],
             trackedTimeUsed: $trackedBlocks !== [],
             hasRemoteWork: $hasRemoteWork,

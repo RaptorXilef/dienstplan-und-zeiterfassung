@@ -61,15 +61,6 @@ final class DoctrineBrandLogoProvider implements BrandLogoProviderInterface
     ) {
     }
 
-    public function reset(): void
-    {
-        $this->cachedRequestObjectId = null;
-        $this->resolvedCurrentWeb = null;
-        $this->resolvedCurrentPdf = null;
-        $this->facilityCache = [];
-        $this->carrierCache = [];
-    }
-
     public function forFacilityId(FacilityId $facilityId, bool $includeDataUri = false): BrandLogoContext
     {
         try {

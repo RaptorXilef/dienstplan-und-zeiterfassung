@@ -194,6 +194,10 @@ final class BrandLogoImageProcessorTest extends TestCase
         $processor->process($hugePng);
     }
 
+    /**
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     */
     private function createTransparentPngBytes(int $width, int $height): string
     {
         $img = imagecreatetruecolor($width, $height);
@@ -222,6 +226,10 @@ final class BrandLogoImageProcessorTest extends TestCase
         return (string) ob_get_clean();
     }
 
+    /**
+     * @param int<1, max> $width
+     * @param int<1, max> $height
+     */
     private function createTransparentWebpBytes(int $width, int $height): string
     {
         $img = imagecreatetruecolor($width, $height);

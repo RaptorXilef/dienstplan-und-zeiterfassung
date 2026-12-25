@@ -8,7 +8,6 @@ final readonly class MailSendResult
 {
     public function __construct(
         public bool $success,
-        public ?MailDriverType $driverUsed,
         public ?MailScopeType $resolvedScope,
         public ?string $errorMessage = null,
         public bool $queued = false,
@@ -16,11 +15,10 @@ final readonly class MailSendResult
     ) {
     }
 
-    public static function ok(MailDriverType $driverUsed, MailScopeType $resolvedScope): self
+    public static function ok(MailScopeType $resolvedScope): self
     {
         return new self(
             success: true,
-            driverUsed: $driverUsed,
             resolvedScope: $resolvedScope,
             errorMessage: null,
             queued: false,
@@ -29,13 +27,11 @@ final readonly class MailSendResult
     }
 
     public static function queued(
-        MailDriverType $driverUsed,
         MailScopeType $resolvedScope,
         string $outboxId,
     ): self {
         return new self(
             success: true,
-            driverUsed: $driverUsed,
             resolvedScope: $resolvedScope,
             errorMessage: null,
             queued: true,
@@ -44,13 +40,11 @@ final readonly class MailSendResult
     }
 
     public static function failed(
-        ?MailDriverType $driverUsed,
         ?MailScopeType $resolvedScope,
         string $errorMessage,
     ): self {
         return new self(
             success: false,
-            driverUsed: $driverUsed,
             resolvedScope: $resolvedScope,
             errorMessage: $errorMessage,
         );
@@ -60,7 +54,6 @@ final readonly class MailSendResult
     {
         return new self(
             success: false,
-            driverUsed: null,
             resolvedScope: null,
             errorMessage: $reason,
         );

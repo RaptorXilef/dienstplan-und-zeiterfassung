@@ -693,6 +693,7 @@ final class UserLifecycleAndPlannerModelWorkflowTest extends DatabaseWebTestCase
         self::assertSame('erika.austritt@example.test', $stillNotAnonymized->getEmail());
 
         // 7c. CLI command --dry-run runs cleanly (exit 0) without DB mutations
+        self::assertNotNull(static::$kernel);
         $application = new Application(static::$kernel);
         $cliCommand = $application->find('app:identity:process-retention');
         $dryRunTester = new CommandTester($cliCommand);
