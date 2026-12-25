@@ -91,6 +91,11 @@ enum SecurityAuditAction: string
     case StaffSecondmentCreated = 'staff.secondment_created';
     case StaffSecondmentCancelled = 'staff.secondment_cancelled';
     case UserPromoted = 'user.promoted';
+    case CarrierLogoUpdated = 'carrier.logo_updated';
+    case CarrierLogoDeleted = 'carrier.logo_deleted';
+    case CarrierLogoPlacementUpdated = 'carrier.logo_placement_updated';
+    case FacilityLogoUpdated = 'facility.logo_updated';
+    case FacilityLogoDeleted = 'facility.logo_deleted';
 
     public function label(): string
     {
@@ -180,6 +185,11 @@ enum SecurityAuditAction: string
             self::StaffSecondmentCreated => 'Befristete Abordnung / Aushilfe angelegt',
             self::StaffSecondmentCancelled => 'Befristete Abordnung / Aushilfe beendet oder storniert',
             self::UserPromoted => 'Benutzerkonto innerhalb der Organisation aufgestuft',
+            self::CarrierLogoUpdated => 'Organisations-Logo aktualisiert',
+            self::CarrierLogoDeleted => 'Organisations-Logo entfernt',
+            self::CarrierLogoPlacementUpdated => 'Zentrale Logo-Anordnung aktualisiert',
+            self::FacilityLogoUpdated => 'Einrichtungs-Logo aktualisiert',
+            self::FacilityLogoDeleted => 'Einrichtungs-Logo entfernt',
         };
     }
 }

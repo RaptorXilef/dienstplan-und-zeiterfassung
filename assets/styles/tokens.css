@@ -30,6 +30,8 @@
     --focus-ring: color-mix(in srgb, var(--accent-primary) 38%, transparent);
     --backdrop-scrim: color-mix(in srgb, #0f172a 45%, transparent);
     --qr-quiet-zone: #ffffff;
+    --logo-plate-bg: transparent;
+    --logo-plate-border: transparent;
 
     /* ~5% Sparing Signal & Status Colors (WCAG AA Contrast >= 4.5:1) */
     --status-success: #2f7a5a;
@@ -174,6 +176,8 @@
       --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-sidebar));
       --focus-ring: color-mix(in srgb, var(--accent-primary) 55%, transparent);
       --backdrop-scrim: color-mix(in srgb, #000000 62%, transparent);
+      --logo-plate-bg: #f1f5f9;
+      --logo-plate-border: #cbd5e1;
 
       --status-success: #59b38c;
       --status-success-text: #92dbbb;
@@ -245,6 +249,8 @@
       --surface-sidebar-hover: color-mix(in srgb, var(--accent-primary) 12%, var(--surface-sidebar));
       --focus-ring: color-mix(in srgb, var(--accent-primary) 55%, transparent);
       --backdrop-scrim: color-mix(in srgb, #000000 62%, transparent);
+      --logo-plate-bg: #f1f5f9;
+      --logo-plate-border: #cbd5e1;
 
       --status-success: #59b38c;
       --status-success-text: #92dbbb;

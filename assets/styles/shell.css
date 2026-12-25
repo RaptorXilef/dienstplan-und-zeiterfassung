@@ -982,6 +982,14 @@
       }
     }
 
+    .app-topbar-logos {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+      margin-inline-start: var(--space-2);
+      flex: 0 0 auto;
+    }
+
     .app-desktop-collapse-btn {
       display: none;
     }
@@ -998,7 +1006,8 @@
       min-height: 2.75rem;
     }
 
-    .app-topbar-breadcrumb {
+    .app-topbar-breadcrumb,
+    .app-topbar-logos {
       display: none;
     }
 

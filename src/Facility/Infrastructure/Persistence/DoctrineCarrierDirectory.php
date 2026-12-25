@@ -39,6 +39,9 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             defaultBuEnabled: $carrier->isDefaultBuEnabled(),
             allowSystemMailFallback: $carrier->isSystemMailFallbackAllowed(),
             terminology: $carrier->getTerminology(),
+            hasLogo: $carrier->hasLogo(),
+            logoUpdatedAt: $carrier->getLogoUpdatedAt(),
+            logoPlacementOrder: $carrier->getLogoPlacementOrder(),
         );
     }
 
@@ -60,6 +63,9 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 defaultBuEnabled: $carrier->isDefaultBuEnabled(),
                 allowSystemMailFallback: $carrier->isSystemMailFallbackAllowed(),
                 terminology: $carrier->getTerminology(),
+                hasLogo: $carrier->hasLogo(),
+                logoUpdatedAt: $carrier->getLogoUpdatedAt(),
+                logoPlacementOrder: $carrier->getLogoPlacementOrder(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

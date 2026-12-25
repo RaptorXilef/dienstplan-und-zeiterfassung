@@ -1,36 +1,25 @@
 {% set terms = org_terms(report.facilityId) %}
 {% set carrierName = org_carrier_name(report.facilityId) %}
-<table class="pdf-header-table">
-  <tr>
-    <td>
-      <h1 class="pdf-title">Dienstplan (Aushang) - KW {{ '%02d'|format(report.weekNumber) }} / {{ report.year }}</h1>
-      <div class="pdf-subtitle">
-        {% if terms.isDefault %}
-          {{ report.facilityName }} ({{ report.weekRangeLabel }})
-        {% else %}
-          {{ terms.unitSingular }}: {{ report.facilityName }}{% if carrierName %} | {{ terms.orgSingular }}: {{ carrierName }}{% endif %} ({{ report.weekRangeLabel }})
-        {% endif %}
-        {% if report.activeAreaName != 'Alle Bereiche' %}
-          | Bereich: {{ report.activeAreaName }}
-        {% endif %}
-      </div>
-    </td>
-    <td class="pdf-header-right">
-      {% if report.publicationStatus.value == 'draft' %}
-        <div><span class="pdf-badge pdf-badge-warning">ENTWURF - NOCH NICHT FREIGEGEBEN</span></div>
-      {% elseif report.publicationStatus.value == 'modified_after_publish' %}
-        <div><span class="pdf-badge pdf-badge-warning">GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN</span></div>
-      {% elseif report.publicationStatus.value == 'published' %}
-        <div>
-          <span class="pdf-badge pdf-badge-success">
-            FREIGEGEBEN{% if report.publishedAtFormatted %} ({{ report.publishedAtFormatted }}){% endif %}
-          </span>
-        </div>
-      {% endif %}
-      <div>Stand: {{ generatedAt }}</div>
-    </td>
-  </tr>
-</table>
+{% set brandLogos = brand_logos_pdf(report.facilityId) %}
+{% set headerSubtitle = (terms.isDefault
+  ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ')')
+  : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ')')) ~ (report.activeAreaName != 'Alle Bereiche' ? (' | Bereich: ' ~ report.activeAreaName) : '') %}
+{% set headerBadges = [] %}
+{% if report.publicationStatus.value == 'draft' %}
+  {% set headerBadges = [{label: 'ENTWURF - NOCH NICHT FREIGEGEBEN', variant: 'warning'}] %}
+{% elseif report.publicationStatus.value == 'modified_after_publish' %}
+  {% set headerBadges = [{label: 'GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN', variant: 'warning'}] %}
+{% elseif report.publicationStatus.value == 'published' %}
+  {% set headerBadges = [{label: 'FREIGEGEBEN' ~ (report.publishedAtFormatted ? (' (' ~ report.publishedAtFormatted ~ ')') : ''), variant: 'success'}] %}
+{% endif %}
+
+{{ include('reporting/pdf/_pdf_brand_header.html.twig', {
+  brandLogos: brandLogos,
+  title: 'Dienstplan (Aushang) - KW ' ~ ('%02d'|format(report.weekNumber)) ~ ' / ' ~ report.year,
+  subtitle: headerSubtitle,
+  badges: headerBadges,
+  metaLines: ['Stand: ' ~ generatedAt],
+}, with_context: false) }}
 
 {% if not report.hasAnyRows %}
   <p class="pdf-muted">Fuer die aktuelle Auswahl liegen keine Dienste vor.</p>

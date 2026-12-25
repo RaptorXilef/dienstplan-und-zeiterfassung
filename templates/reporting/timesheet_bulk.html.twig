@@ -99,10 +99,15 @@
                     </p>
                 </section>
             {% else %}
+                {% set bulkBrandLogos = brand_logos(bulk.facilityId) %}
                 <div class="bulk-timesheet-list">
                     {% for timesheet in bulk.timesheets %}
                         <article class="card report-sheet timesheet-sheet bulk-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
                             <header class="report-sheet-header">
+                                {{ include('_partials/_brand_logo_slot.html.twig', {
+                                    logos: bulkBrandLogos,
+                                    variant: 'header',
+                                }, with_context: false) }}
                                 <div class="report-sheet-header-top">
                                     <div>
                                         <h2 class="report-sheet-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h2>

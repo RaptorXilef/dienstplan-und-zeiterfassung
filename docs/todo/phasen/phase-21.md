@@ -7,7 +7,7 @@
 
 ## Checkliste
 
-- [ ] **21A - Organisations- & Einrichtungs-Logo (sicherer Upload mit Transparenz, Web, Druck & PDF)**
+- [x] **21A - Organisations- & Einrichtungs-Logo (sicherer Upload mit Transparenz, Web, Druck & PDF)**
 - [ ] **21B - Neue Seite "Funktionsuebersicht" (Einrichtung, Region, Organisation) inkl. Filter, Profilbild-Schalter, Druck & PDF**
 - [ ] **21C - Admin-Benachrichtigungs-Ruhe & Internes Support-/Bug-Ticketsystem**
 
@@ -65,3 +65,11 @@
 ## Umsetzungsprotokoll (append-only)
 
 _(Eintraege werden nach Abschluss der Teilphasen hier angehaengt.)_ .
+
+### Phase 21-1 (21A) - Organisations- & Einrichtungs-Logos mit Transparenz (Web, Druck & PDF)
+
+- **Datenbank & Entities (`migrations/Version20261230100000.php`):** Multi-Plattform-Migration (MariaDB/MySQL & SQLite, idempotent inkl. `down()`) ergaenzt `carriers` (`logo_filename`, `logo_updated_at`, `logo_placement_order` mit Default `'carrier_left'`) und `facility` (`logo_filename`, `logo_updated_at`). Neue Contracts in `src/Contracts/Facility/`: `BrandLogoContext`, `BrandLogoPlacementOrder` (`carrier_left` | `facility_left`) und `BrandLogoProviderInterface` (verdrahtet auf `DoctrineBrandLogoProvider`).
+- **Sicherheit & Bildpipeline (`BrandLogoImageProcessor`, `BrandLogoStorageService`, `BrandLogoController`):** Akzeptiert ausschliesslich echtes PNG und statisches WebP (`<= 2 MB`, `32x32` bis `2048x2048 px`; Magic Bytes + `finfo` + `getimagesizefromstring()`), weist SVG, PHP/HTML/Skripte, JPEG, GIF, BMP, AVIF, ICO, Polyglots und animiertes WebP ab und kodiert via PHP GD proportional (`<= 600x240 px`, ohne Hochskalieren) verlustfrei als Alpha-PNG unter `var/storage/logos` neu. Authentifizierte Auslieferung (`GET /carriers/{id}/logo`, `GET /facilities/{id}/logo`) mit `Content-Type: image/png`, `X-Content-Type-Options: nosniff`, `Cache-Control: private, max-age=3600`, Cross-Tenant-`403`-Isolation, CSRF-geschuetztem Upload/Delete/Placement, Kiosk-Hard-Firewall (`app_kiosk_` liefert leer) und 5 Audit-Aktionen (`carrier.logo_updated`, `carrier.logo_deleted`, `carrier.logo_placement_updated`, `facility.logo_updated`, `facility.logo_deleted`).
+- **Web, Dark Mode, Druck & PDF (`BrandLogoExtension`, `_brand_logo_slot.html.twig`, `_pdf_brand_header.html.twig`):** Neue Verwaltungsseite `/carriers/{id}/branding` (Sidebar `Logo & Branding`) und Sub-Tab `Logo` (`#tab-logo`) unter `/facilities/{id}/settings`. Dark-Mode-Kontrast-Tokens `--logo-plate-bg` / `--logo-plate-border` in `assets/styles/tokens.css` (Light transparent, Dark `#f1f5f9` / `#cbd5e1` nur `@media screen`, heller `@media print`-Reset). Reines CSS 2.1 Dual-/Single-Logo-Tabellenlayout in `src/Reporting/Infrastructure/Pdf/pdf-document.css` (inkl. Dichtestufen-Skalierung) fuer alle 6 Reporting-PDFs (`weekly_schedule_normal`, `weekly_schedule_simple`, `_timesheet_sheet` Einzel & Sammel, `annual_summary`, `area_schedule`, `employee_schedule`) sowie Web-/Print-Anzeige in Topbar (`>= 1024px`), Wochenplan-Druck (`Normal` & `Schlicht / Aushang`) und Monats-/Sammel-Zeiterfassung.
+- **Tests:** `tests/Unit/Facility/BrandLogoImageProcessorTest.php`, `tests/Unit/Facility/BrandLogoContextTest.php`, `tests/Functional/Facility/BrandLogoWorkflowTest.php` sowie Anpassungen in `AdminAndManagementSettingsUxTest` und `AppShellNavigationBuilderTest`.
+- **Doku-Sync (Teil 3):** Benutzerhandbuecher `02`, `04`, `06`, Entwicklerdoku `03`, `04` sowie `docs/url-uebersicht.md` synchronisiert.

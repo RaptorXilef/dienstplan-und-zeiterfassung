@@ -587,6 +587,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertContains('Unternehmen-E-Mail', $this->allLabels($nav));
         self::assertContains('Unternehmen-Export-Passwort', $this->allLabels($nav));
         self::assertContains('Bezeichnungen', $this->allLabels($nav));
+        self::assertContains('Logo & Branding', $this->allLabels($nav));
         self::assertContains('Standort-Konten', $this->allLabels($nav));
         self::assertNoDuplicateHrefs($nav);
         self::assertValidSubmenuInvariants($nav);
@@ -643,6 +644,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertNotContains('Traeger-E-Mail', $labels);
         self::assertNotContains('Traeger-Export-Passwort', $labels);
         self::assertNotContains('Bezeichnungen', $labels);
+        self::assertNotContains('Logo & Branding', $labels);
         self::assertNotContains('E-Mail-Ausgang', $labels);
         self::assertNoDuplicateHrefs($nav);
         self::assertValidSubmenuInvariants($nav);

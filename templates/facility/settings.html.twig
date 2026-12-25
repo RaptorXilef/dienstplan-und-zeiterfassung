@@ -107,6 +107,22 @@
                         <span class="section-tab-count">Aktiv</span>
                     {% endif %}
                 </button>
+                <button
+                    type="button"
+                    id="facility-tab-btn-logo"
+                    class="section-tab"
+                    role="tab"
+                    aria-selected="false"
+                    aria-controls="facility-tab-logo"
+                    data-tab-target="facility-tab-logo"
+                    data-tab-key="logo"
+                    tabindex="-1"
+                >
+                    <span>Logo</span>
+                    {% if facility.hasLogo %}
+                        <span class="section-tab-count">Aktiv</span>
+                    {% endif %}
+                </button>
             </div>
 
             <form
@@ -1564,6 +1580,131 @@
                     leadApprovalEmergencyFallbackActive: leadApprovalEmergencyFallbackActive,
                     redirectTo: 'settings',
                 }, with_context: false) }}
+            </section>
+
+            <section
+                id="facility-tab-logo"
+                class="section-tab-panel"
+                role="tabpanel"
+                aria-labelledby="facility-tab-btn-logo"
+                hidden
+            >
+                <section class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Optionales {{ terms.unitSingular }}-Logo</h2>
+                            <p class="setting-effect">
+                                <strong>Auswirkung:</strong> Erscheint fuer diese {{ terms.unitSingular }} in der Web-Oberflaeche, im Druck sowie in Wochenplan- und Zeiterfassungs-PDFs (bei Bedarf gemeinsam mit dem {{ terms.orgSingular }}-Logo).
+                            </p>
+                        </div>
+                        {% if facility.hasLogo %}
+                            <span class="badge badge-success-soft">Logo hinterlegt</span>
+                        {% else %}
+                            <span class="badge badge-muted">Kein eigenes Logo</span>
+                        {% endif %}
+                    </div>
+
+                    <div class="brand-logo-preview-box">
+                        {% if facility.hasLogo %}
+                            <span class="brand-logo-plate brand-logo-preview-plate">
+                                <img
+                                    class="brand-logo-img brand-logo-img--preview"
+                                    src="{{ path('app_facility_logo', {id: facility.idString, v: facility.logoVersion}) }}"
+                                    alt="Logo {{ facility.name }}"
+                                >
+                            </span>
+                            <div class="brand-logo-preview-meta">
+                                <strong>Aktuelles {{ terms.unitSingular }}-Logo</strong>
+                                {% if facility.logoUpdatedAt %}
+                                    <span class="text-muted">Zuletzt aktualisiert: {{ facility.logoUpdatedAt|date('d.m.Y H:i') }} UTC</span>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <p class="text-muted">Fuer {{ facility.name }} ist aktuell kein eigenes Logo hinterlegt.</p>
+                        {% endif %}
+                    </div>
+
+                    <form
+                        method="post"
+                        action="{{ path('app_facility_logo_upload', {id: facility.idString}) }}"
+                        enctype="multipart/form-data"
+                        class="form-stack"
+                    >
+                        <input type="hidden" name="_token" value="{{ csrf_token('facility_logo_upload_' ~ facility.idString) }}">
+
+                        <div class="settings-list">
+                            <div class="setting-row">
+                                <div class="setting-row-meta">
+                                    <div class="setting-row-title">
+                                        <label for="facility-logo-file" class="label-with-tip">
+                                            <span>{{ facility.hasLogo ? 'Neues Logo hochladen (ersetzt aktuelles)' : (terms.unitSingular ~ '-Logo hochladen') }}</span>
+                                            {{ include('_partials/_info_tip.html.twig', {
+                                                id: 'facility-logo-upload-tip',
+                                                label: 'Sichere Logo-Verarbeitung',
+                                                text: 'Hochgeladene PNG- und WebP-Logos werden serverseitig per Magic-Bytes geprueft, proportional auf maximal 600x240 px skaliert und unter vollstaendigem Erhalt der Transparenz als sicheres PNG neu kodiert.',
+                                            }, with_context: false) }}
+                                        </label>
+                                    </div>
+                                    <p class="setting-effect">
+                                        <strong>Auswirkung:</strong> Ersetzt ein vorhandenes {{ terms.unitSingular }}-Logo sofort und loescht die vorherige Datei sauber vom Server.
+                                    </p>
+                                    <p class="text-muted">
+                                        PNG oder WebP mit Transparenz, max. 2 MB, 32x32 bis 2048x2048 px (automatische Skalierung auf max. 600x240 px als Alpha-PNG).
+                                    </p>
+                                </div>
+                                <div class="setting-row-control">
+                                    <input
+                                        id="facility-logo-file"
+                                        name="logo"
+                                        type="file"
+                                        accept="image/png,image/webp,.png,.webp"
+                                        required
+                                    >
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-actions">
+                            <button type="submit" class="btn btn-primary">
+                                {{ facility.hasLogo ? 'Logo ersetzen' : 'Logo hochladen' }}
+                            </button>
+                        </div>
+                    </form>
+
+                    {% if facility.hasLogo %}
+                        <form
+                            method="post"
+                            action="{{ path('app_facility_logo_delete', {id: facility.idString}) }}"
+                            class="mfa-subaction"
+                        >
+                            <input type="hidden" name="_token" value="{{ csrf_token('facility_logo_delete_' ~ facility.idString) }}">
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-danger">Logo entfernen</button>
+                            </div>
+                        </form>
+                    {% endif %}
+
+                    {% if assignedCarrier is not null %}
+                        <div class="report-notice-strip brand-logo-policy-notice">
+                            <span>
+                                <strong>Zentrale Logo-Anordnung ({{ terms.orgSingular }} {{ assignedCarrier.name }}):</strong>
+                                Die Reihenfolge bei zwei Logos (links / rechts) wird zentral durch {{ terms.orgSingular }} festgelegt:
+                                <strong>
+                                    {% if assignedCarrier.logoPlacementOrder.value == 'carrier_left' %}
+                                        {{ terms.orgSingular }}-Logo links, {{ terms.unitSingular }}-Logo rechts
+                                    {% else %}
+                                        {{ terms.unitSingular }}-Logo links, {{ terms.orgSingular }}-Logo rechts
+                                    {% endif %}
+                                </strong>.
+                            </span>
+                            {% if canManageCarrierBranding %}
+                                <a class="btn btn-secondary" href="{{ path('app_carrier_branding_index', {id: assignedCarrier.idString}) }}">
+                                    Zu Logo &amp; Branding
+                                </a>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </section>
             </section>
         </div>
     </div>

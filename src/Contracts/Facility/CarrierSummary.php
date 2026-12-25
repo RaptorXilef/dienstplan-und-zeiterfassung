@@ -25,7 +25,15 @@ final readonly class CarrierSummary
         public bool $defaultBuEnabled = true,
         public bool $allowSystemMailFallback = false,
         public ?OrganizationTerminology $terminology = null,
+        public bool $hasLogo = false,
+        public ?\DateTimeImmutable $logoUpdatedAt = null,
+        public BrandLogoPlacementOrder $logoPlacementOrder = BrandLogoPlacementOrder::CarrierLeft,
     ) {
+    }
+
+    public function logoVersion(): ?int
+    {
+        return $this->logoUpdatedAt?->getTimestamp();
     }
 
     public function effectiveTerminology(): OrganizationTerminology

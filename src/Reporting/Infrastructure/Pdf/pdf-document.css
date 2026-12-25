@@ -42,6 +42,54 @@ p {
   width: 38%;
 }
 
+.pdf-header-right-compact {
+  width: 28%;
+}
+
+.pdf-header-logo-cell {
+  width: 24%;
+  vertical-align: middle;
+  text-align: left;
+  padding: 0 6pt 3pt 0;
+}
+
+.pdf-header-logo-cell-right {
+  width: 24%;
+  vertical-align: middle;
+  text-align: right;
+  padding: 0 0 3pt 6pt;
+}
+
+.pdf-header-center {
+  width: 52%;
+  vertical-align: middle;
+  text-align: center;
+  padding: 0 6pt 3pt 6pt;
+}
+
+.pdf-header-title-cell {
+  width: 48%;
+  vertical-align: middle;
+  padding: 0 6pt 3pt 0;
+}
+
+.pdf-header-center-badges {
+  margin-top: 2pt;
+}
+
+.pdf-header-center-meta {
+  margin-top: 1.5pt;
+  font-size: 6.6pt;
+  color: #475569;
+}
+
+.pdf-brand-logo {
+  max-height: 36px;
+  max-width: 140px;
+  width: auto;
+  height: auto;
+}
+
 .pdf-title {
   font-size: 10.5pt;
   margin-bottom: 1.5pt;
@@ -511,6 +559,11 @@ p {
   padding-top: 12pt;
 }
 
+.timesheet-density-compact .pdf-brand-logo {
+  max-height: 28px;
+  max-width: 120px;
+}
+
 .timesheet-density-tight .pdf-table-timesheet {
   font-size: 5.9pt;
   line-height: 1.12;
@@ -529,6 +582,11 @@ p {
 
 .timesheet-density-tight .pdf-signature-table td {
   padding-top: 9pt;
+}
+
+.timesheet-density-tight .pdf-brand-logo {
+  max-height: 24px;
+  max-width: 105px;
 }
 
 .pdf-table-weekly {

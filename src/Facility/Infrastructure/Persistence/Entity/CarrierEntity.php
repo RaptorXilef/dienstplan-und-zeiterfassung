@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Facility\BrandLogoPlacementOrder;
 use App\Contracts\Facility\OrganizationTerminology;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
@@ -86,6 +87,15 @@ class CarrierEntity
 
     #[ORM\Column(name: 'term_unit_plural', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
     private ?string $termUnitPlural = null;
+
+    #[ORM\Column(name: 'logo_filename', type: Types::STRING, length: 120, nullable: true)]
+    private ?string $logoFilename = null;
+
+    #[ORM\Column(name: 'logo_updated_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $logoUpdatedAt = null;
+
+    #[ORM\Column(name: 'logo_placement_order', type: Types::STRING, length: 32, enumType: BrandLogoPlacementOrder::class, options: ['default' => 'carrier_left'])]
+    private BrandLogoPlacementOrder $logoPlacementOrder = BrandLogoPlacementOrder::CarrierLeft;
 
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
@@ -335,6 +345,58 @@ class CarrierEntity
         $this->termRegionPlural = OrganizationTerminology::normalizeTerm($regionPlural, 'Ebene 2 (Plural)');
         $this->termUnitSingular = OrganizationTerminology::normalizeTerm($unitSingular, 'Ebene 3 (Singular)');
         $this->termUnitPlural = OrganizationTerminology::normalizeTerm($unitPlural, 'Ebene 3 (Plural)');
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
+    public function getLogoFilename(): ?string
+    {
+        return $this->logoFilename;
+    }
+
+    public function hasLogo(): bool
+    {
+        return $this->logoFilename !== null && $this->logoFilename !== '';
+    }
+
+    public function getLogoUpdatedAt(): ?\DateTimeImmutable
+    {
+        return $this->logoUpdatedAt;
+    }
+
+    public function getLogoVersion(): ?int
+    {
+        return $this->logoUpdatedAt?->getTimestamp();
+    }
+
+    public function setLogo(string $filename, ?\DateTimeImmutable $now = null): void
+    {
+        $trimmed = trim($filename);
+        if ($trimmed === '' || strlen($trimmed) > 120) {
+            throw new \InvalidArgumentException('Ungueltiger Logo-Dateiname.');
+        }
+
+        $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->logoFilename = $trimmed;
+        $this->logoUpdatedAt = $timestamp;
+        $this->updatedAt = $timestamp;
+    }
+
+    public function clearLogo(?\DateTimeImmutable $now = null): void
+    {
+        $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->logoFilename = null;
+        $this->logoUpdatedAt = null;
+        $this->updatedAt = $timestamp;
+    }
+
+    public function getLogoPlacementOrder(): BrandLogoPlacementOrder
+    {
+        return $this->logoPlacementOrder;
+    }
+
+    public function setLogoPlacementOrder(BrandLogoPlacementOrder $order, ?\DateTimeImmutable $now = null): void
+    {
+        $this->logoPlacementOrder = $order;
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 

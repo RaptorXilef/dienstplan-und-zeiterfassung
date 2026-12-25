@@ -189,6 +189,8 @@ final readonly class DoctrineFacilityDirectory implements FacilityDirectoryInter
             isBuEnabledOverridden: $facilityBuOverride !== null,
             allowSystemMailFallback: $facility->isSystemMailFallbackAllowed(),
             leadApprovalRequired: $carrierId !== null && $facility->isLeadApprovalRequired(),
+            hasLogo: $facility->hasLogo(),
+            logoUpdatedAt: $facility->getLogoUpdatedAt(),
         );
     }
 }

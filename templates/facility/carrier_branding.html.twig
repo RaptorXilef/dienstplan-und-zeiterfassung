@@ -1,0 +1,180 @@
+{% extends 'base.html.twig' %}
+
+{% set terms = org_terms_for_carrier(carrier.idString) %}
+
+{% block title %}Logo &amp; Branding: {{ carrier.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <div class="settings-container">
+    <section class="page-header">
+      <div>
+        <h1>Logo &amp; Branding: {{ carrier.name }}</h1>
+        <p class="page-subtitle">
+          Verwalten Sie das zentrale {{ terms.orgSingular }}-Logo (mit Transparenz) sowie die feste Links-/Rechts-Anordnung bei zwei Logos.
+        </p>
+      </div>
+      <div class="card-actions">
+        {% if canManageCarriers %}
+          <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
+        {% endif %}
+        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">
+          {{ terms.isDefault ? 'Zu Einrichtungen' : ('Zu ' ~ terms.unitPlural) }}
+        </a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>{{ terms.orgSingular }}-Logo</h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Erscheint automatisch fuer alle zugeordneten {{ terms.unitPlural }} in der Web-Oberflaeche, im Druck sowie in Wochenplan- und Zeiterfassungs-PDFs. Im Dark Mode wird transparenten Logos automatisch eine helle Kontrastflaeche hinterlegt.
+          </p>
+        </div>
+        {% if carrier.hasLogo %}
+          <span class="badge badge-success-soft">Logo hinterlegt</span>
+        {% else %}
+          <span class="badge badge-muted">Kein Logo hinterlegt</span>
+        {% endif %}
+      </div>
+
+      <div class="brand-logo-preview-box">
+        {% if carrier.hasLogo %}
+          <span class="brand-logo-plate brand-logo-preview-plate">
+            <img
+              class="brand-logo-img brand-logo-img--preview"
+              src="{{ path('app_carrier_logo', {id: carrier.idString, v: carrier.logoVersion}) }}"
+              alt="Logo {{ carrier.name }}"
+            >
+          </span>
+          <div class="brand-logo-preview-meta">
+            <strong>Aktuelles {{ terms.orgSingular }}-Logo</strong>
+            {% if carrier.logoUpdatedAt %}
+              <span class="text-muted">Zuletzt aktualisiert: {{ carrier.logoUpdatedAt|date('d.m.Y H:i') }} UTC</span>
+            {% endif %}
+          </div>
+        {% else %}
+          <p class="text-muted">Fuer {{ carrier.name }} ist aktuell kein {{ terms.orgSingular }}-Logo hinterlegt.</p>
+        {% endif %}
+      </div>
+
+      <form
+        method="post"
+        action="{{ path('app_carrier_logo_upload', {id: carrier.idString}) }}"
+        enctype="multipart/form-data"
+        class="form-stack"
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('carrier_logo_upload_' ~ carrier.idString) }}">
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="carrier-logo-file" class="label-with-tip">
+                  <span>{{ carrier.hasLogo ? 'Neues Logo hochladen (ersetzt aktuelles)' : (terms.orgSingular ~ '-Logo hochladen') }}</span>
+                  {{ include('_partials/_info_tip.html.twig', {
+                    id: 'carrier-logo-upload-tip',
+                    label: 'Sichere Logo-Verarbeitung',
+                    text: 'Hochgeladene PNG- und WebP-Logos werden serverseitig streng per Magic-Bytes geprueft, proportional auf maximal 600x240 px skaliert und unter vollstaendigem Erhalt der Alpha-Transparenz als sauberes PNG neu kodiert. SVG, JPEG, GIF und Skript-Dateien werden abgewiesen.',
+                  }, with_context: false) }}
+                </label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Ersetzt ein vorhandenes {{ terms.orgSingular }}-Logo sofort und entfernt die bisherige Datei vollstaendig vom Server.
+              </p>
+              <p class="text-muted">
+                PNG oder WebP mit Transparenz, max. 2 MB, 32x32 bis 2048x2048 px (automatische Skalierung auf max. 600x240 px als Alpha-PNG).
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <input
+                id="carrier-logo-file"
+                name="logo"
+                type="file"
+                accept="image/png,image/webp,.png,.webp"
+                required
+              >
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">
+            {{ carrier.hasLogo ? 'Logo ersetzen' : 'Logo hochladen' }}
+          </button>
+        </div>
+      </form>
+
+      {% if carrier.hasLogo %}
+        <form
+          method="post"
+          action="{{ path('app_carrier_logo_delete', {id: carrier.idString}) }}"
+          class="mfa-subaction"
+        >
+          <input type="hidden" name="_token" value="{{ csrf_token('carrier_logo_delete_' ~ carrier.idString) }}">
+          <div class="form-actions">
+            <button type="submit" class="btn btn-danger">Logo entfernen</button>
+          </div>
+        </form>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="label-with-tip">
+            <span>Anordnung bei zwei Logos ({{ terms.orgSingular }} &amp; {{ terms.unitSingular }})</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'carrier-logo-placement-tip',
+              label: 'Zentrale Links-/Rechts-Anordnung',
+              text: 'Wenn sowohl ein Organisations-Logo als auch ein optionales Einrichtungs-Logo hinterlegt sind, erscheinen beide im Kopf von Web-Ansichten, Druck und PDFs. Ist nur eines der beiden Logos vorhanden, wird es immer einzeln ohne Leerraum dargestellt.',
+            }, with_context: false) }}
+          </h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Gilt zentral fuer alle zugeordneten {{ terms.unitPlural }} dieser Organisation (Web, Druck &amp; PDF) und kann auf Ebene einzelner {{ terms.unitPlural }} nicht ueberschrieben werden.
+          </p>
+        </div>
+        <span class="badge badge-info">Zentrale Vorgabe</span>
+      </div>
+
+      <form
+        method="post"
+        action="{{ path('app_carrier_branding_placement', {id: carrier.idString}) }}"
+        class="form-stack"
+      >
+        <input type="hidden" name="_token" value="{{ csrf_token('carrier_branding_placement_' ~ carrier.idString) }}">
+
+        <fieldset class="automation-fieldset">
+          <legend>Position bei gleichzeitiger Anzeige beider Logos</legend>
+          <div class="brand-logo-placement-options">
+            {% for order in placementOrders %}
+              <label class="brand-logo-placement-card" for="carrier-logo-placement-{{ order.value }}">
+                <input
+                  id="carrier-logo-placement-{{ order.value }}"
+                  type="radio"
+                  name="logo_placement_order"
+                  value="{{ order.value }}"
+                  {% if carrier.logoPlacementOrder == order %}checked{% endif %}
+                >
+                <span class="brand-logo-placement-content">
+                  <strong>
+                    {% if order.value == 'carrier_left' %}
+                      {{ terms.orgSingular }}-Logo links, {{ terms.unitSingular }}-Logo rechts
+                    {% else %}
+                      {{ terms.unitSingular }}-Logo links, {{ terms.orgSingular }}-Logo rechts
+                    {% endif %}
+                  </strong>
+                  <span class="text-muted">{{ order.description }}</span>
+                </span>
+              </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Anordnung speichern</button>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock %}

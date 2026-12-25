@@ -4206,6 +4206,125 @@
     }
   }
 
+  .brand-logo-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .brand-logo-bar--single {
+    justify-content: flex-start;
+  }
+
+  .brand-logo-bar--dual {
+    justify-content: space-between;
+  }
+
+  .brand-logo-plate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    padding: 0.25rem 0.45rem;
+    border: 1px solid var(--logo-plate-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--logo-plate-bg);
+  }
+
+  .brand-logo-plate--topbar {
+    padding: 0.15rem 0.35rem;
+  }
+
+  .brand-logo-img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    object-fit: contain;
+  }
+
+  .brand-logo-img--topbar {
+    max-height: 1.5rem;
+    max-width: 5.5rem;
+  }
+
+  .brand-logo-img--header {
+    max-height: 2.25rem;
+    max-width: min(10rem, 100%);
+  }
+
+  .brand-logo-img--print {
+    max-height: 2.25rem;
+    max-width: 10rem;
+  }
+
+  .brand-logo-img--preview {
+    max-height: 4.5rem;
+    max-width: min(16rem, 100%);
+  }
+
+  .brand-logo-preview-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4);
+    margin-bottom: var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+  }
+
+  .brand-logo-preview-plate {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .brand-logo-preview-meta {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .brand-logo-placement-options {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .brand-logo-placement-card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-card);
+    cursor: pointer;
+
+    & input[type="radio"] {
+      margin-top: 0.2rem;
+      flex: 0 0 auto;
+    }
+
+    &:has(input[type="radio"]:checked) {
+      border-color: var(--accent-primary);
+      background-color: var(--accent-primary-soft);
+    }
+  }
+
+  .brand-logo-placement-content {
+    display: grid;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
+  .brand-logo-policy-notice {
+    margin-top: var(--space-4);
+    justify-content: space-between;
+  }
+
   [hidden] {
     display: none;
   }

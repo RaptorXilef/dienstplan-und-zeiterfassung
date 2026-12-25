@@ -1,15 +1,14 @@
-<table class="pdf-header-table">
-    <tr>
-        <td>
-            <h1 class="pdf-title">Persoenlicher Dienstplan</h1>
-            <div class="pdf-subtitle">{{ report.facilityName }} - {{ report.periodRangeLabel }}</div>
-        </td>
-        <td class="pdf-header-right">
-            <div>Planungsjahr: {{ report.planningYear }}</div>
-            <div>Erstellt am: {{ generatedAt }}</div>
-        </td>
-    </tr>
-</table>
+{% set brandLogos = brand_logos_pdf(report.facilityId) %}
+{{ include('reporting/pdf/_pdf_brand_header.html.twig', {
+    brandLogos: brandLogos,
+    title: 'Persoenlicher Dienstplan',
+    subtitle: report.facilityName ~ ' - ' ~ report.periodRangeLabel,
+    badges: [],
+    metaLines: [
+        'Planungsjahr: ' ~ report.planningYear,
+        'Erstellt am: ' ~ generatedAt,
+    ],
+}, with_context: false) }}
 
 <table class="pdf-meta-table">
     <tr>

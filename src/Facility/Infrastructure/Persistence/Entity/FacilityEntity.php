@@ -172,6 +172,12 @@ class FacilityEntity
     #[ORM\Column(name: 'lead_approval_required', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $leadApprovalRequired = false;
 
+    #[ORM\Column(name: 'logo_filename', type: Types::STRING, length: 120, nullable: true)]
+    private ?string $logoFilename = null;
+
+    #[ORM\Column(name: 'logo_updated_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $logoUpdatedAt = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -693,6 +699,47 @@ class FacilityEntity
 
         $this->leadApprovalRequired = $required;
         $this->touch($now);
+    }
+
+    public function getLogoFilename(): ?string
+    {
+        return $this->logoFilename;
+    }
+
+    public function hasLogo(): bool
+    {
+        return $this->logoFilename !== null && $this->logoFilename !== '';
+    }
+
+    public function getLogoUpdatedAt(): ?\DateTimeImmutable
+    {
+        return $this->logoUpdatedAt;
+    }
+
+    public function getLogoVersion(): ?int
+    {
+        return $this->logoUpdatedAt?->getTimestamp();
+    }
+
+    public function setLogo(string $filename, ?\DateTimeImmutable $now = null): void
+    {
+        $trimmed = trim($filename);
+        if ($trimmed === '' || strlen($trimmed) > 120) {
+            throw new \InvalidArgumentException('Ungueltiger Logo-Dateiname.');
+        }
+
+        $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->logoFilename = $trimmed;
+        $this->logoUpdatedAt = $timestamp;
+        $this->updatedAt = $timestamp;
+    }
+
+    public function clearLogo(?\DateTimeImmutable $now = null): void
+    {
+        $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->logoFilename = null;
+        $this->logoUpdatedAt = null;
+        $this->updatedAt = $timestamp;
     }
 
     public static function normalizeKioskCode(?string $rawCode): ?string

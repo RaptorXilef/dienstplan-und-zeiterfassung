@@ -647,25 +647,31 @@
                     {% endfor %}
                 {% endif %}
                 <header class="schedule-print-header print-only" data-schedule-print-header>
-                    <div class="schedule-print-header-main">
-                        <h2 class="schedule-print-title">Wochenplan: {{ schedule.facilityName }}</h2>
-                        <div class="schedule-print-meta tabular-nums">
-                            <span>KW {{ schedule.weekNumber }}/{{ schedule.year }} ({{ schedule.weekRangeLabel }})</span>
-                            <span>Bereich: {{ activeAreaName }}</span>
-                            <span>Druckdatum: {{ 'now'|date('d.m.Y') }}</span>
+                    {{ include('_partials/_brand_logo_slot.html.twig', {
+                        logos: brand_logos(schedule.facilityId),
+                        variant: 'print',
+                    }, with_context: false) }}
+                    <div class="schedule-print-header-row">
+                        <div class="schedule-print-header-main">
+                            <h2 class="schedule-print-title">Wochenplan: {{ schedule.facilityName }}</h2>
+                            <div class="schedule-print-meta tabular-nums">
+                                <span>KW {{ schedule.weekNumber }}/{{ schedule.year }} ({{ schedule.weekRangeLabel }})</span>
+                                <span>Bereich: {{ activeAreaName }}</span>
+                                <span>Druckdatum: {{ 'now'|date('d.m.Y') }}</span>
+                            </div>
                         </div>
-                    </div>
-                    <div
-                        class="schedule-print-status schedule-print-status-{{ schedule.publicationStatus.value }}"
-                        data-schedule-print-status="{{ schedule.publicationStatus.value }}"
-                    >
-                        {% if schedule.publicationStatus.value == 'draft' %}
-                            ENTWURF - NOCH NICHT FREIGEGEBEN
-                        {% elseif schedule.publicationStatus.value == 'modified_after_publish' %}
-                            GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN
-                        {% else %}
-                            FREIGEGEBEN{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
-                        {% endif %}
+                        <div
+                            class="schedule-print-status schedule-print-status-{{ schedule.publicationStatus.value }}"
+                            data-schedule-print-status="{{ schedule.publicationStatus.value }}"
+                        >
+                            {% if schedule.publicationStatus.value == 'draft' %}
+                                ENTWURF - NOCH NICHT FREIGEGEBEN
+                            {% elseif schedule.publicationStatus.value == 'modified_after_publish' %}
+                                GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN
+                            {% else %}
+                                FREIGEGEBEN{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
+                            {% endif %}
+                        </div>
                     </div>
                 </header>
 

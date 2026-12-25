@@ -385,6 +385,10 @@ final class FacilityController extends AbstractController
             'customKitaRoles' => $facility->getCustomKitaRoles(),
             'carriers' => $canManageCarriers ? $this->carrierRepository->findAllOrdered() : [],
             'canManageCarriers' => $canManageCarriers,
+            'canManageCarrierBranding' => $assignedCarrier !== null && (
+                $canManageCarriers
+                || ($actor->highestRole() === UserRole::Carrier && $actor->carrierId()?->equals($assignedCarrier->getId()) === true)
+            ),
             'hasFacilityExportPassword' => $facility->hasExportZipPassword(),
             'hasCarrierExportPassword' => $assignedCarrier?->hasExportZipPassword() ?? false,
             'exportPasswordStatusLabel' => ExportPasswordPolicy::statusBadgeLabel(

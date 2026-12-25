@@ -263,31 +263,37 @@
     {% else %}
       <section class="card schedule-simple-sheet" data-simple-schedule-sheet>
         <header class="schedule-simple-sheet-header" data-schedule-print-header>
-          <div class="schedule-simple-sheet-header-main">
-            <h2 class="schedule-simple-sheet-title">Dienstplan: {{ schedule.facilityName }}</h2>
-            <div class="schedule-simple-sheet-meta tabular-nums">
-              <span>KW {{ kwPadded }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})</span>
-              {% if simpleSchedule.activeAreaName != 'Alle Bereiche' %}
-                <span>Bereich: {{ simpleSchedule.activeAreaName }}</span>
-              {% endif %}
-              <span>Stand: {{ 'now'|date('d.m.Y') }}</span>
+          {{ include('_partials/_brand_logo_slot.html.twig', {
+            logos: brand_logos(schedule.facilityId),
+            variant: 'header',
+          }, with_context: false) }}
+          <div class="schedule-simple-sheet-header-row">
+            <div class="schedule-simple-sheet-header-main">
+              <h2 class="schedule-simple-sheet-title">Dienstplan: {{ schedule.facilityName }}</h2>
+              <div class="schedule-simple-sheet-meta tabular-nums">
+                <span>KW {{ kwPadded }} / {{ schedule.year }} ({{ schedule.weekRangeLabel }})</span>
+                {% if simpleSchedule.activeAreaName != 'Alle Bereiche' %}
+                  <span>Bereich: {{ simpleSchedule.activeAreaName }}</span>
+                {% endif %}
+                <span>Stand: {{ 'now'|date('d.m.Y') }}</span>
+              </div>
             </div>
-          </div>
 
-          {% if not isEmployeeViewer %}
-            <div
-              class="schedule-print-status schedule-print-status-{{ schedule.publicationStatus.value }}"
-              data-schedule-print-status="{{ schedule.publicationStatus.value }}"
-            >
-              {% if schedule.publicationStatus.value == 'draft' %}
-                ENTWURF - NOCH NICHT FREIGEGEBEN
-              {% elseif schedule.publicationStatus.value == 'modified_after_publish' %}
-                GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN
-              {% else %}
-                FREIGEGEBEN{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
-              {% endif %}
-            </div>
-          {% endif %}
+            {% if not isEmployeeViewer %}
+              <div
+                class="schedule-print-status schedule-print-status-{{ schedule.publicationStatus.value }}"
+                data-schedule-print-status="{{ schedule.publicationStatus.value }}"
+              >
+                {% if schedule.publicationStatus.value == 'draft' %}
+                  ENTWURF - NOCH NICHT FREIGEGEBEN
+                {% elseif schedule.publicationStatus.value == 'modified_after_publish' %}
+                  GEAENDERT - AENDERUNGEN NICHT FREIGEGEBEN
+                {% else %}
+                  FREIGEGEBEN{% if schedule.publishedAtFormatted %} ({{ schedule.publishedAtFormatted }}){% endif %}
+                {% endif %}
+              </div>
+            {% endif %}
+          </div>
         </header>
 
         <div class="schedule-simple-groups">

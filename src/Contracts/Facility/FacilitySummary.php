@@ -77,11 +77,18 @@ final readonly class FacilitySummary
         public bool $isBuEnabledOverridden = false,
         public bool $allowSystemMailFallback = false,
         public bool $leadApprovalRequired = false,
+        public bool $hasLogo = false,
+        public ?\DateTimeImmutable $logoUpdatedAt = null,
     ) {
         $this->type = FacilityType::normalizeCode($type);
         $this->typeLabel = ($typeLabel !== null && trim($typeLabel) !== '')
             ? trim($typeLabel)
             : FacilityType::fallbackLabel($this->type);
+    }
+
+    public function logoVersion(): ?int
+    {
+        return $this->logoUpdatedAt?->getTimestamp();
     }
 
     /**

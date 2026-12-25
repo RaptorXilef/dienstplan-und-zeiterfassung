@@ -2913,13 +2913,19 @@
   }
 
   .schedule-simple-sheet-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid var(--border-subtle);
+  }
+
+  .schedule-simple-sheet-header-row {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.5rem 1rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 2px solid var(--border-subtle);
   }
 
   .schedule-simple-sheet-title {

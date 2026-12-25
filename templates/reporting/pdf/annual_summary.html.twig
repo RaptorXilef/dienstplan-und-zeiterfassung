@@ -1,27 +1,23 @@
 {% set terms = org_terms(summary.facilityId) %}
 {% set carrierName = org_carrier_name(summary.facilityId) %}
+{% set brandLogos = brand_logos_pdf(summary.facilityId) %}
 {% set periodHeading = summary.cutoffIsCalendarYear
     ? (summary.periodDisplayLabel ?: summary.year)
     : ((summary.periodDisplayLabel ?: summary.year) ~ ', Stichtag ' ~ summary.cutoffDateLabel) %}
+{% set headerSubtitle = terms.isDefault
+    ? (summary.facilityName ~ ' (' ~ summary.totals.activeStaffCount ~ ' aktiv / ' ~ summary.totals.staffCount ~ ' gesamt)')
+    : (terms.unitSingular ~ ': ' ~ summary.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ summary.totals.activeStaffCount ~ ' aktiv / ' ~ summary.totals.staffCount ~ ' gesamt)') %}
 
-<table class="pdf-header-table">
-    <tr>
-        <td>
-            <h1 class="pdf-title">Jahreszusammenfassung {{ periodHeading }}</h1>
-            <div class="pdf-subtitle">
-                {% if terms.isDefault %}
-                    {{ summary.facilityName }} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)
-                {% else %}
-                    {{ terms.unitSingular }}: {{ summary.facilityName }}{% if carrierName %} | {{ terms.orgSingular }}: {{ carrierName }}{% endif %} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)
-                {% endif %}
-            </div>
-        </td>
-        <td class="pdf-header-right">
-            <div>Stichtag: {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %} ({{ terms.unitSingular }}){% endif %}</div>
-            <div>Erstellt am: {{ generatedAt }}</div>
-        </td>
-    </tr>
-</table>
+{{ include('reporting/pdf/_pdf_brand_header.html.twig', {
+    brandLogos: brandLogos,
+    title: 'Jahreszusammenfassung ' ~ periodHeading,
+    subtitle: headerSubtitle,
+    badges: [],
+    metaLines: [
+        'Stichtag: ' ~ summary.cutoffDateLabel ~ (summary.cutoffIsOverridden ? (' (' ~ terms.unitSingular ~ ')') : ''),
+        'Erstellt am: ' ~ generatedAt,
+    ],
+}, with_context: false) }}
 
 {% if summary.rows is empty %}
     <p class="pdf-muted">Noch keine Mitarbeitenden fuer das Planungsjahr {{ summary.year }} vorhanden.</p>

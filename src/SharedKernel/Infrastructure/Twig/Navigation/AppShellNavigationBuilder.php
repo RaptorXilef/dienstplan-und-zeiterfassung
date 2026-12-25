@@ -31,6 +31,8 @@ final readonly class AppShellNavigationBuilder
         'app_facility_lead_approval_settings',
         'app_facility_lead_approval_settings_update',
         'app_facility_export_password_update',
+        'app_facility_logo_upload',
+        'app_facility_logo_delete',
         'app_facility_area_create',
         'app_facility_area_rename',
         'app_facility_area_delete',
@@ -79,6 +81,8 @@ final readonly class AppShellNavigationBuilder
             || str_starts_with($route, 'app_carrier_schedule_codes')
             || str_starts_with($route, 'app_carrier_export_password')
             || str_starts_with($route, 'app_carrier_terminology')
+            || str_starts_with($route, 'app_carrier_branding')
+            || str_starts_with($route, 'app_carrier_logo')
         );
 
         $groups = [];
@@ -421,6 +425,16 @@ final readonly class AppShellNavigationBuilder
                 ]),
                 icon: 'sliders',
                 isActive: str_starts_with($route, 'app_carrier_terminology'),
+            );
+
+            $items[] = new NavItem(
+                key: 'carrier_branding',
+                label: 'Logo & Branding',
+                href: $this->urlGenerator->generate('app_carrier_branding_index', [
+                    'id' => $carrierIdString,
+                ]),
+                icon: 'image',
+                isActive: str_starts_with($route, 'app_carrier_branding') || str_starts_with($route, 'app_carrier_logo'),
             );
         }
 
@@ -881,6 +895,8 @@ final readonly class AppShellNavigationBuilder
                 'app_facility_lead_approval_settings',
                 'app_facility_lead_approval_settings_update',
                 'app_facility_export_password_update',
+                'app_facility_logo_upload',
+                'app_facility_logo_delete',
             ], true)
                 || str_starts_with($route, 'app_facility_area_')
                 || str_starts_with($route, 'app_facility_custom_');

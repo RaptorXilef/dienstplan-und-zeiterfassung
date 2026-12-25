@@ -1,4 +1,5 @@
 {% set terms = org_terms(shellNav.activeFacilityId) %}
+{% set topbarLogos = brand_logos(shellNav.activeFacilityId) %}
 <header class="app-topbar no-print">
     <div class="app-topbar-left">
         <button
@@ -100,6 +101,11 @@
             {% endif %}
             <span class="app-topbar-breadcrumb-current">{{ shellNav.activeSectionTitle }}</span>
         </nav>
+
+        {{ include('_partials/_brand_logo_slot.html.twig', {
+            logos: topbarLogos,
+            variant: 'topbar',
+        }, with_context: false) }}
     </div>
 
     <div class="app-topbar-right">

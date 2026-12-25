@@ -1,5 +1,6 @@
 parameters:
     app.avatar_storage_dir: '%kernel.project_dir%/var/storage/avatars'
+    app.logo_storage_dir: '%kernel.project_dir%/var/storage/logos'
     app.default_timezone: 'Europe/Berlin'
     app.dompdf_temp_dir: '%kernel.cache_dir%/dompdf'
 
@@ -18,6 +19,8 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Kernel.php'
+            - '../src/Contracts/Facility/BrandLogoContext.php'
+            - '../src/Contracts/Facility/BrandLogoPlacementOrder.php'
             - '../src/Contracts/Facility/OrganizationTerminology.php'
             - '../src/Contracts/Facility/TerminologyPresetSummary.php'
             - '../src/Contracts/Facility/TerminologyTermSummary.php'
@@ -66,6 +69,7 @@ services:
     App\Contracts\Facility\FacilityExportPasswordProviderInterface: '@App\Facility\Infrastructure\Persistence\DoctrineFacilityExportPasswordProvider'
     App\Contracts\Facility\TerminologyCatalogInterface: '@App\Facility\Infrastructure\Persistence\DoctrineTerminologyCatalog'
     App\Contracts\Facility\TerminologyContextProviderInterface: '@App\Facility\Infrastructure\Terminology\RequestTerminologyContextProvider'
+    App\Contracts\Facility\BrandLogoProviderInterface: '@App\Facility\Infrastructure\Branding\DoctrineBrandLogoProvider'
     App\Contracts\TimeTracking\TimeTrackingExportProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTimeTrackingExportProvider'
     App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineAbsenceRequestsExportProvider'
     App\Contracts\ShiftPlanning\ShiftChangeExportProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeExportProvider'
@@ -125,6 +129,7 @@ services:
 when@test:
     parameters:
         app.avatar_storage_dir: '%kernel.cache_dir%/test_avatars'
+        app.logo_storage_dir: '%kernel.cache_dir%/test_logos'
     services:
         App\Tests\Support\MutableClock:
             public: true

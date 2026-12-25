@@ -1,0 +1,77 @@
+{% if brandLogos.hasBothPdfLogos %}
+  {% set ordered = brandLogos.orderedPdfLogos %}
+  <table class="pdf-header-table pdf-header-table-dual">
+    <tr>
+      <td class="pdf-header-logo-cell" data-pdf-logo-slot="left" data-pdf-logo-kind="{{ ordered.left.kind }}">
+        <img class="pdf-brand-logo" src="{{ ordered.left.dataUri }}" alt="{{ ordered.left.alt }}">
+      </td>
+      <td class="pdf-header-center">
+        <h1 class="pdf-title">{{ title }}</h1>
+        <div class="pdf-subtitle">{{ subtitle }}</div>
+        {% if badges is defined and badges is not empty %}
+          <div class="pdf-header-center-badges">
+            {% for badge in badges %}
+              <span class="pdf-badge{% if badge.variant is defined and badge.variant %} pdf-badge-{{ badge.variant }}{% endif %}">{{ badge.label }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if metaLines is defined and metaLines is not empty %}
+          <div class="pdf-header-center-meta">{{ metaLines|join(' | ') }}</div>
+        {% endif %}
+      </td>
+      <td class="pdf-header-logo-cell-right" data-pdf-logo-slot="right" data-pdf-logo-kind="{{ ordered.right.kind }}">
+        <img class="pdf-brand-logo" src="{{ ordered.right.dataUri }}" alt="{{ ordered.right.alt }}">
+      </td>
+    </tr>
+  </table>
+{% elseif brandLogos.hasAnyPdfLogo %}
+  {% set ordered = brandLogos.orderedPdfLogos %}
+  <table class="pdf-header-table pdf-header-table-single">
+    <tr>
+      <td class="pdf-header-logo-cell" data-pdf-logo-slot="left" data-pdf-logo-kind="{{ ordered.left.kind }}">
+        <img class="pdf-brand-logo" src="{{ ordered.left.dataUri }}" alt="{{ ordered.left.alt }}">
+      </td>
+      <td class="pdf-header-title-cell">
+        <h1 class="pdf-title">{{ title }}</h1>
+        <div class="pdf-subtitle">{{ subtitle }}</div>
+      </td>
+      <td class="pdf-header-right pdf-header-right-compact">
+        {% if badges is defined and badges is not empty %}
+          <div>
+            {% for badge in badges %}
+              <span class="pdf-badge{% if badge.variant is defined and badge.variant %} pdf-badge-{{ badge.variant }}{% endif %}">{{ badge.label }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if metaLines is defined and metaLines is not empty %}
+          {% for line in metaLines %}
+            <div>{{ line }}</div>
+          {% endfor %}
+        {% endif %}
+      </td>
+    </tr>
+  </table>
+{% else %}
+  <table class="pdf-header-table">
+    <tr>
+      <td>
+        <h1 class="pdf-title">{{ title }}</h1>
+        <div class="pdf-subtitle">{{ subtitle }}</div>
+      </td>
+      <td class="pdf-header-right">
+        {% if badges is defined and badges is not empty %}
+          <div>
+            {% for badge in badges %}
+              <span class="pdf-badge{% if badge.variant is defined and badge.variant %} pdf-badge-{{ badge.variant }}{% endif %}">{{ badge.label }}</span>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if metaLines is defined and metaLines is not empty %}
+          {% for line in metaLines %}
+            <div>{{ line }}</div>
+          {% endfor %}
+        {% endif %}
+      </td>
+    </tr>
+  </table>
+{% endif %}

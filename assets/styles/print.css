@@ -701,12 +701,18 @@
   }
 
   .schedule-print-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.35rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1.5pt solid var(--text-primary);
+  }
+
+  .schedule-print-header-row {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
     gap: 0.75rem;
-    padding-bottom: 0.35rem;
-    border-bottom: 1.5pt solid var(--text-primary);
   }
 
   .schedule-print-title {
@@ -928,6 +934,35 @@
   .schedule-simple-time {
     color: #000000;
     font-weight: 700;
+  }
+
+  .brand-logo-plate {
+    background-color: transparent;
+    border: 0;
+    padding: 0;
+  }
+
+  .brand-logo-bar {
+    gap: 0.5rem;
+  }
+
+  .brand-logo-img--header,
+  .brand-logo-img--print {
+    max-height: 36px;
+    max-width: 160px;
+    width: auto;
+    height: auto;
+  }
+
+  .timesheet-sheet .brand-logo-img--header {
+    max-height: 32px;
+    max-width: 140px;
+  }
+
+  .timesheet-density-compact .brand-logo-img--header,
+  .timesheet-density-tight .brand-logo-img--header {
+    max-height: 26px;
+    max-width: 120px;
   }
 
   .schedule-simple-absent,

@@ -107,6 +107,8 @@ final class AdminAndManagementSettingsUxTest extends DatabaseWebTestCase
             '/facilities/new' => true,
             sprintf('/carriers/%s/export-password', $carrierA->getIdString()) => false,
             sprintf('/carriers/%s/terminology', $carrierA->getIdString()) => false,
+            sprintf('/carriers/%s/branding', $carrierA->getIdString()) => false,
+            sprintf('/facilities/%s/settings', $facility->getIdString()) => false,
             $carrierCodesUrl => true,
             $facilityCodesUrl => true,
             '/accounts' => true,

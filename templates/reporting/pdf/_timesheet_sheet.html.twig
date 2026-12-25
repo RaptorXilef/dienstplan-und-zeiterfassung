@@ -1,34 +1,24 @@
 {% set terms = org_terms(timesheet.facilityId) %}
 {% set carrierName = org_carrier_name(timesheet.facilityId) %}
+{% set brandLogos = brand_logos_pdf(timesheet.facilityId) %}
+{% set headerSubtitle = terms.isDefault
+    ? (timesheet.facilityName ~ ' - ' ~ timesheet.monthName ~ ' ' ~ timesheet.year)
+    : (terms.unitSingular ~ ': ' ~ timesheet.facilityName ~ (carrierName ? (' (' ~ terms.orgSingular ~ ': ' ~ carrierName ~ ')') : '') ~ ' - ' ~ timesheet.monthName ~ ' ' ~ timesheet.year) %}
+{% set headerBadges = [
+    {label: timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten', variant: timesheet.usesTrackedTime ? 'info' : ''},
+    {label: timesheet.isCompletedMonth ? 'Abgeschlossen' : 'Laufend', variant: timesheet.isCompletedMonth ? 'success' : 'warning'},
+] %}
+{% if timesheet.openPastPunchCount > 0 %}
+    {% set headerBadges = headerBadges|merge([{label: timesheet.openPastPunchCount ~ ' offen', variant: 'warning'}]) %}
+{% endif %}
 <div class="pdf-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
-    <table class="pdf-header-table">
-        <tr>
-            <td>
-                <h1 class="pdf-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h1>
-                <div class="pdf-subtitle">
-                    {% if terms.isDefault %}
-                        {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
-                    {% else %}
-                        {{ terms.unitSingular }}: {{ timesheet.facilityName }}{% if carrierName %} ({{ terms.orgSingular }}: {{ carrierName }}){% endif %} - {{ timesheet.monthName }} {{ timesheet.year }}
-                    {% endif %}
-                </div>
-            </td>
-            <td class="pdf-header-right">
-                <div>
-                    <span class="pdf-badge {{ timesheet.usesTrackedTime ? 'pdf-badge-info' : '' }}">
-                        {{ timesheet.usesTrackedTime ? 'Gestempelte Ist-Zeiten' : 'Geplante Dienstzeiten' }}
-                    </span>
-                    <span class="pdf-badge {{ timesheet.isCompletedMonth ? 'pdf-badge-success' : 'pdf-badge-warning' }}">
-                        {{ timesheet.isCompletedMonth ? 'Abgeschlossen' : 'Laufend' }}
-                    </span>
-                    {% if timesheet.openPastPunchCount > 0 %}
-                        <span class="pdf-badge pdf-badge-warning">{{ timesheet.openPastPunchCount }} offen</span>
-                    {% endif %}
-                </div>
-                <div>Erstellt am: {{ generatedAt }}</div>
-            </td>
-        </tr>
-    </table>
+    {{ include('reporting/pdf/_pdf_brand_header.html.twig', {
+        brandLogos: brandLogos,
+        title: 'Monatliche Zeiterfassung - ' ~ timesheet.documentTitle,
+        subtitle: headerSubtitle,
+        badges: headerBadges,
+        metaLines: ['Erstellt am: ' ~ generatedAt],
+    }, with_context: false) }}
 
     <table class="pdf-meta-table">
         <tr>

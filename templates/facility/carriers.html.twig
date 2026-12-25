@@ -399,6 +399,9 @@
                                                     Bezeichnungen: {{ carrier.terminology.summaryLabel }}
                                                 </span>
                                             {% endif %}
+                                            {% if carrier.hasLogo %}
+                                                <span class="badge badge-success-soft">Logo hinterlegt</span>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 </td>
@@ -466,6 +469,10 @@
                                             class="btn btn-secondary"
                                             href="{{ path('app_carrier_terminology_index', {id: carrier.idString}) }}"
                                         >Bezeichnungen</a>
+                                        <a
+                                            class="btn btn-secondary"
+                                            href="{{ path('app_carrier_branding_index', {id: carrier.idString}) }}"
+                                        >Logo &amp; Branding</a>
                                     </div>
                                 </td>
                             </tr>

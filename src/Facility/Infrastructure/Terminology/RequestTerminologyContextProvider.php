@@ -21,6 +21,8 @@ final class RequestTerminologyContextProvider implements TerminologyContextProvi
         'app_facility_settings',
         'app_facility_settings_update',
         'app_facility_export_password_update',
+        'app_facility_logo_upload',
+        'app_facility_logo_delete',
         'app_facility_area_create',
         'app_facility_area_rename',
         'app_facility_area_delete',

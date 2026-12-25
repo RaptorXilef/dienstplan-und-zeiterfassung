@@ -1,25 +1,20 @@
 {% set terms = org_terms(report.facilityId) %}
 {% set carrierName = org_carrier_name(report.facilityId) %}
-<table class="pdf-header-table">
-    <tr>
-        <td>
-            <h1 class="pdf-title">Etagen- / Bereichsplan - KW {{ report.weekNumber }} / {{ report.year }}</h1>
-            <div class="pdf-subtitle">
-                {% if terms.isDefault %}
-                    {{ report.facilityName }} ({{ report.weekRangeLabel }})
-                {% else %}
-                    {{ terms.unitSingular }}: {{ report.facilityName }}{% if carrierName %} | {{ terms.orgSingular }}: {{ carrierName }}{% endif %} ({{ report.weekRangeLabel }})
-                {% endif %}
-            </div>
-        </td>
-        <td class="pdf-header-right">
-            {% if report.isPublicMaskedView %}
-                <div><span class="pdf-badge">Oeffentliche Ansicht (sensible Abwesenheiten maskiert)</span></div>
-            {% endif %}
-            <div>Erstellt am: {{ generatedAt }}</div>
-        </td>
-    </tr>
-</table>
+{% set brandLogos = brand_logos_pdf(report.facilityId) %}
+{% set headerSubtitle = terms.isDefault
+    ? (report.facilityName ~ ' (' ~ report.weekRangeLabel ~ ')')
+    : (terms.unitSingular ~ ': ' ~ report.facilityName ~ (carrierName ? (' | ' ~ terms.orgSingular ~ ': ' ~ carrierName) : '') ~ ' (' ~ report.weekRangeLabel ~ ')') %}
+{% set headerBadges = report.isPublicMaskedView
+    ? [{label: 'Oeffentliche Ansicht (sensible Abwesenheiten maskiert)', variant: ''}]
+    : [] %}
+
+{{ include('reporting/pdf/_pdf_brand_header.html.twig', {
+    brandLogos: brandLogos,
+    title: 'Etagen- / Bereichsplan - KW ' ~ report.weekNumber ~ ' / ' ~ report.year,
+    subtitle: headerSubtitle,
+    badges: headerBadges,
+    metaLines: ['Erstellt am: ' ~ generatedAt],
+}, with_context: false) }}
 
 {% if report.facilityDayNotices is not empty %}
     <div class="pdf-notice-box">

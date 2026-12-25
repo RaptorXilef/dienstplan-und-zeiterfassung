@@ -209,6 +209,34 @@ Der 3-Wege-Dark-Mode (`system` als Standard, `light`, `dark`) arbeitet vollstaen
   - Der `@media print`-Block in `assets/styles/tokens.css` setzt `:root[data-theme="dark"]` und `:root[data-theme="system"]` explizit auf `color-scheme: light;`. Da alle Dark-Token-Overrides unter `@media screen` gekapselt sind, fallen Browser-Ausdrucke automatisch auf die hellen `:root`-Tokens zurueck. Dompdf nutzt davon unberuehrt weiterhin das reine helle CSS 2.1 (`src/Reporting/Infrastructure/Pdf/pdf-document.css`).
 - **Absicherung durch Tests:** `tests/Unit/SharedKernel/ThemePreferenceTest.php` (Whitelist, Labels/Icons, Fallback, Anonymisierung) und `tests/Functional/Identity/ThemePreferenceAndDarkModeWorkflowTest.php` (Zero-FOUC auf `/login`, Cookie-Validierung/Tamper-Schutz, CSRF- & Whitelist-Validierung auf `/account/security/theme`, DB-Persistenz auch ohne Cookie, Formular-Submit unter `/account/security`, Kiosk-Isolation & Kiosk-Hard-Firewall `403`, 0 Inline-`<script>`-Tags).
 
+### Organisations- & Einrichtungs-Logos in Web, Druck & PDF (`brand_logos()`, Phase 21-1 / 21A)
+
+Die Logo-Integration arbeitet vollstaendig CSP-konform (0 Inline-Styles, 0 Inline-JS, `img-src 'self'` bleibt unveraendert, PDFs nutzen Base64-Data-URIs aus lokal verifizierten PNG-Dateien ohne externe Netzwerkabrufe):
+
+- **Contracts & Provider (`src/Contracts/Facility/`, Deptrac-konform):**
+  - `BrandLogoContext`: Readonly-DTO mit `carrierLogoUrl`/`Alt`/`DataUri`, `facilityLogoUrl`/`Alt`/`DataUri`, `placementOrder` (`BrandLogoPlacementOrder`) sowie den Hilfsmethoden `hasAnyLogo()`, `hasBothLogos()`, `hasAnyPdfLogo()`, `hasBothPdfLogos()`, `orderedWebLogos()` und `orderedPdfLogos()`.
+  - `BrandLogoProviderInterface` -> gebunden in `config/services.yaml` auf `App\Facility\Infrastructure\Branding\DoctrineBrandLogoProvider` (Request-Cache via `spl_object_id($request)`, `reset()`, Cache-Busting-Parameter `?v=<logoVersion>`, strikte Sperre auf `app_kiosk_`-Routen).
+- **Twig-Helper (`src/SharedKernel/Infrastructure/Twig/BrandLogoExtension.php`):**
+  - `brand_logos(?string $facilityId = null, ?string $carrierId = null): BrandLogoContext` - liefert authentifizierte Web-URLs (`/carriers/{id}/logo?v=...`, `/facilities/{id}/logo?v=...`).
+  - `brand_logos_pdf(?string $facilityId = null, ?string $carrierId = null): BrandLogoContext` - ergaenzt lokale `data:image/png;base64,...`-Data-URIs fuer Dompdf (`isRemoteEnabled = false`).
+  - Beide Funktionen fangen `\Throwable` fehlertolerant ab und liefern `BrandLogoContext::empty()`.
+- **Dark-Mode-Kontrast-Tokens (`assets/styles/tokens.css`):**
+  - Light-Mode (`:root`): `--logo-plate-bg: transparent;` und `--logo-plate-border: transparent;`.
+  - Dark-Mode (strikt innerhalb `@media screen` fuer `:root[data-theme="dark"]` **und** `@media screen and (prefers-color-scheme: dark)` fuer `:root[data-theme="system"]`): `--logo-plate-bg: #f1f5f9;` und `--logo-plate-border: #cbd5e1;`, sodass auch dunkle oder monochrome transparente Logos auf dunklen Oberflaechen kontrastreich lesbar bleiben.
+- **Web- & Print-Partial und Stylesheets (`templates/_partials/_brand_logo_slot.html.twig`, `assets/styles/app.css`, `assets/styles/shell.css`, `assets/styles/schedule.css`, `assets/styles/print.css`):**
+  - `_brand_logo_slot.html.twig` (`with_context: false`) rendert die Varianten `topbar`, `header` und `print` mit `data-brand-logo-bar`, `data-brand-logo-slot` (`left`/`right`) und `data-brand-logo-kind` (`carrier`/`facility`). Eingebunden in `_app_topbar.html.twig` (`topbar`), `schedule/week.html.twig` (`print-only`, `print`), `schedule/_schedule_simple_view.html.twig` (`header`), `reporting/timesheet.html.twig` (`header`) und `reporting/timesheet_bulk.html.twig` (`header`).
+  - `.brand-logo-bar` (`--single` / `--dual`), `.brand-logo-plate` (nutzt `var(--logo-plate-bg)` und `var(--logo-plate-border)`), `.brand-logo-img--topbar` (`1.5rem x 5.5rem`), `--header` (`2.25rem x min(10rem, 100%)`), `--print` (`2.25rem x 10rem`), `--preview` (`4.5rem x min(16rem, 100%)`) sowie `.brand-logo-placement-*` in `assets/styles/app.css`.
+  - `.app-topbar-logos` in `assets/styles/shell.css` wird unter `@media (max-width: 1023px)` zusammen mit `.app-topbar-breadcrumb` ausgeblendet, damit die schmale Mobile-Topbar ueberlauffrei bleibt.
+  - `@media print` in `assets/styles/print.css` setzt `.brand-logo-plate` auf `background-color: transparent; border: 0; padding: 0;` zurueck (garantiert heller Druck ohne Kontrastrahmen) und begrenzt `.brand-logo-img--header` / `--print` auf `36px x 160px`, `.timesheet-sheet .brand-logo-img--header` auf `32px x 140px` sowie `.timesheet-density-compact` / `.timesheet-density-tight` auf `26px x 120px`.
+  - Einstellungs- und Verwaltungs-UI: `templates/facility/carrier_branding.html.twig` (`/carriers/{id}/branding`), Button & Status-Badge in `templates/facility/carriers.html.twig`, Sidebar-Eintrag **`Logo & Branding`** (Icon `image` in `_nav_icon.html.twig`) in `AppShellNavigationBuilder` sowie Sub-Tab **`Logo`** (`#tab-logo`) in `templates/facility/settings.html.twig`.
+- **Reines CSS 2.1 PDF-Kopfbereich-Partial (`templates/reporting/pdf/_pdf_brand_header.html.twig` & `src/Reporting/Infrastructure/Pdf/pdf-document.css`):**
+  - Arbeitet ausschliesslich mit klassischem CSS 2.1-Tabellenlayout (**ohne** `var()`, `color-mix()` oder `@layer`) und drei Zustaenden:
+    1. **Dual-Logo (`pdf-header-table-dual`, `hasBothPdfLogos`):** `24%` links (`.pdf-header-logo-cell`) / `52%` zentrierter Titel-, Untertitel-, Badge- und Metadatenblock (`.pdf-header-center`, `.pdf-header-center-badges`, `.pdf-header-center-meta`) / `24%` rechts (`.pdf-header-logo-cell-right`) gemaess `orderedPdfLogos`.
+    2. **Single-Logo (`pdf-header-table-single`, `hasAnyPdfLogo`):** `24%` links (`.pdf-header-logo-cell`) / `48%` Titel & Untertitel (`.pdf-header-title-cell`) / `28%` rechts Badges & Metadaten (`.pdf-header-right-compact`).
+    3. **Ohne Logos (`pdf-header-table`):** klassischer zweispaltiger Textkopf.
+  - `.pdf-brand-logo`: Standard `max-height: 36px; max-width: 140px;`; in `.timesheet-density-compact` `28px x 120px`; in `.timesheet-density-tight` `24px x 105px` (erhaelt den 1-Seiten-DIN-A4-Fit bei 31-Tage-Monaten).
+  - Eingebunden in **alle 6 Reporting-PDF-Templates**: `weekly_schedule_normal.html.twig`, `weekly_schedule_simple.html.twig`, `_timesheet_sheet.html.twig` (Einzel- und Sammel-PDF), `annual_summary.html.twig`, `area_schedule.html.twig` und `employee_schedule.html.twig`.
+
 ### Kontextabhaengige 3-Ebenen-Terminologie (`org_terms()`, Phase 20-1)
 
 Um branchenneutrale Organisationsbezeichnungen (Ebene 1: Organisation, Ebene 2: Region, Ebene 3: Standort / Einheit) konsistent und ohne Inline-JS oder DB-Umbenennungen in Web-UI, Navigation und Dompdf-PDFs auszuspielen, stellt `App\SharedKernel\Infrastructure\Twig\TerminologyExtension` drei fehlertolerante Twig-Funktionen bereit:
