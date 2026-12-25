@@ -21,6 +21,7 @@
   </div>
 
   <nav class="app-sidebar-nav" aria-label="Hauptnavigation">
+    {% set terms = org_terms(shellNav.activeFacilityId) %}
     {% set shownFacilityDivider = false %}
     {% set hasGlobalOrCarrierGroups = false %}
     {% for group in shellNav.groups %}
@@ -33,7 +34,7 @@
       {% if group.section == 'facility' and hasGlobalOrCarrierGroups and not shownFacilityDivider and shellNav.activeFacilityName %}
         {% set shownFacilityDivider = true %}
         <div class="app-nav-context-divider">
-          <span class="app-nav-context-label">Aktive Einrichtung</span>
+          <span class="app-nav-context-label">{{ terms.isDefault ? 'Aktive Einrichtung' : ('Aktiv: ' ~ terms.unitSingular) }}</span>
           <span class="app-nav-context-name" title="{{ shellNav.activeFacilityName }}">{{ shellNav.activeFacilityName }}</span>
         </div>
       {% endif %}

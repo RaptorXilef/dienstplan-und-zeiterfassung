@@ -1,10 +1,16 @@
+{% set terms = org_terms(timesheet.facilityId) %}
+{% set carrierName = org_carrier_name(timesheet.facilityId) %}
 <div class="pdf-timesheet-sheet timesheet-density-{{ timesheet.printDensity }}">
     <table class="pdf-header-table">
         <tr>
             <td>
                 <h1 class="pdf-title">Monatliche Zeiterfassung - {{ timesheet.documentTitle }}</h1>
                 <div class="pdf-subtitle">
-                    {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
+                    {% if terms.isDefault %}
+                        {{ timesheet.facilityName }} - {{ timesheet.monthName }} {{ timesheet.year }}
+                    {% else %}
+                        {{ terms.unitSingular }}: {{ timesheet.facilityName }}{% if carrierName %} ({{ terms.orgSingular }}: {{ carrierName }}){% endif %} - {{ timesheet.monthName }} {{ timesheet.year }}
+                    {% endif %}
                 </div>
             </td>
             <td class="pdf-header-right">
@@ -306,7 +312,7 @@
                 </td>
                 <td class="pdf-signature-spacer"></td>
                 <td>
-                    <div class="pdf-signature-line">Datum, Unterschrift Einrichtungsleitung</div>
+                    <div class="pdf-signature-line">Datum, Unterschrift {{ terms.isDefault ? 'Einrichtungsleitung' : ('Leitung (' ~ terms.unitSingular ~ ')') }}</div>
                 </td>
             </tr>
         </table>

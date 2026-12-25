@@ -1,0 +1,471 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Begriffs-Katalog - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  <section class="page-header">
+    <div>
+      <h1>Begriffs-Katalog &amp; Branchen-Vorlagen</h1>
+      <p class="page-subtitle">
+        Zentrale Verwaltung der 3-Ebenen-Vorlagen und Vorschlags-Begriffe fuer branchenuebergreifende Mandanten (z. B. Kita, Unternehmen, Handwerk, Energie).
+      </p>
+    </div>
+    <div class="card-actions">
+      <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Traeger verwalten</a>
+      <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zu Einrichtungen</a>
+    </div>
+  </section>
+
+  <div class="settings-grid">
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="label-with-tip">
+            <span>Neue 3-Ebenen-Vorlage anlegen</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'terminology-preset-create-tip',
+              label: '3-Ebenen-Vorlagen',
+              text: 'Beispiel: Eine Vorlage "Energie & Technik" mit Unternehmen / Bezirk / Heizwerk erscheint als 1-Klick-Schaltflaeche in der Traeger-Verwaltung und im Mandanten-Self-Service.',
+            }, with_context: false) }}
+          </h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Stellt eine neue 3-Ebenen-Branchenvorlage sofort als Schnellauswahl fuer alle Administratoren und Mandanten bereit.
+          </p>
+        </div>
+      </div>
+
+      <form method="post" action="{{ path('app_admin_terminology_preset_create') }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('terminology_preset_create') }}">
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="preset-label">Vorlagen-Name</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Erscheint als Beschriftung auf der Vorlagen-Schaltflaeche (z. B. "Energie &amp; Waerme").
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <input id="preset-label" name="label" type="text" required maxlength="120" placeholder="z. B. Energie &amp; Technik">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <span>Ebene 1 (Organisation)</span>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Singular und Plural fuer die oberste Mandanten-Ebene.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="preset-org-singular">Singular</label>
+                  <input id="preset-org-singular" name="org_singular" type="text" required maxlength="60" placeholder="z. B. Unternehmen">
+                </div>
+                <div class="form-field">
+                  <label for="preset-org-plural">Plural</label>
+                  <input id="preset-org-plural" name="org_plural" type="text" required maxlength="60" placeholder="z. B. Unternehmen">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <span>Ebene 2 (Region)</span>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Singular und Plural fuer die mittlere regionale Ebene.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="preset-region-singular">Singular</label>
+                  <input id="preset-region-singular" name="region_singular" type="text" required maxlength="60" placeholder="z. B. Bezirk">
+                </div>
+                <div class="form-field">
+                  <label for="preset-region-plural">Plural</label>
+                  <input id="preset-region-plural" name="region_plural" type="text" required maxlength="60" placeholder="z. B. Bezirke">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <span>Ebene 3 (Standort / Einheit)</span>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Singular und Plural fuer einzelne operative Einheiten.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <div class="form-row">
+                <div class="form-field">
+                  <label for="preset-unit-singular">Singular</label>
+                  <input id="preset-unit-singular" name="unit_singular" type="text" required maxlength="60" placeholder="z. B. Heizwerk">
+                </div>
+                <div class="form-field">
+                  <label for="preset-unit-plural">Plural</label>
+                  <input id="preset-unit-plural" name="unit_plural" type="text" required maxlength="60" placeholder="z. B. Heizwerke">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <details class="settings-advanced">
+          <summary>Erweiterte Vorlagen-Optionen (Technischer Code &amp; Sortierung)</summary>
+          <div class="settings-advanced-body">
+            <div class="settings-list">
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="preset-code" class="label-with-tip">
+                      <span>Technischer Code (optional)</span>
+                      {{ include('_partials/_info_tip.html.twig', {
+                        id: 'terminology-preset-code-tip',
+                        label: 'Technischer Code',
+                        text: 'Eindeutiger Kleinbuchstaben-Code (z. B. "energie_technik"). Bleibt das Feld leer, wird der Code automatisch aus dem Vorlagen-Namen erzeugt.',
+                      }, with_context: false) }}
+                    </label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Stabiler interner Schluessel fuer diese Vorlage.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="preset-code" name="code" type="text" maxlength="64" pattern="[a-z0-9][a-z0-9_-]*" placeholder="Automatisch aus Name">
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <div class="setting-row-meta">
+                  <div class="setting-row-title">
+                    <label for="preset-sort-order">Sortierreihenfolge</label>
+                  </div>
+                  <p class="setting-effect">
+                    <strong>Auswirkung:</strong> Niedrigere Werte erscheinen weiter vorne in den Schnellauswahl-Buttons.
+                  </p>
+                </div>
+                <div class="setting-row-control">
+                  <input id="preset-sort-order" name="sort_order" type="number" min="0" max="9999" value="40">
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Vorlage anlegen</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2 class="label-with-tip">
+            <span>Neuen Einzel-Begriff zum Katalog hinzufuegen</span>
+            {{ include('_partials/_info_tip.html.twig', {
+              id: 'terminology-term-create-tip',
+              label: 'Einzel-Begriffe im Katalog',
+              text: 'Beispiel: Fuegen Sie fuer Ebene 3 "Werkstatt / Werkstaetten" oder "Praxis / Praxen" hinzu. Der Begriff erscheint sofort als Vorschlag im Eingabefeld, waehrend freie Eigeneingaben immer moeglich bleiben.',
+            }, with_context: false) }}
+          </h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Erweitert die Auswahlliste (Vorschlaege) der gewaehlten Organisations-Ebene fuer alle Mandanten.
+          </p>
+        </div>
+      </div>
+
+      <form method="post" action="{{ path('app_admin_terminology_term_create') }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('terminology_term_create') }}">
+
+        <div class="settings-list">
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="term-level">Organisations-Ebene</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Bestimmt, in welcher Vorschlagsliste (Ebene 1, 2 oder 3) der Begriff angeboten wird.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <select id="term-level" name="level" required>
+                {% for levelNumber, levelName in levelLabels %}
+                  <option value="{{ levelNumber }}" {% if levelNumber == 3 %}selected{% endif %}>{{ levelName }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="term-singular">Singular</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Einzahl-Form des Begriffs (z. B. "Werkstatt", "Praxis", "Klinik").
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <input id="term-singular" name="singular" type="text" required maxlength="60" placeholder="z. B. Werkstatt">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="term-plural">Plural</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Mehrzahl-Form des Begriffs (z. B. "Werkstaetten", "Praxen", "Kliniken").
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <input id="term-plural" name="plural" type="text" required maxlength="60" placeholder="z. B. Werkstaetten">
+            </div>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-row-meta">
+              <div class="setting-row-title">
+                <label for="term-sort-order">Sortierreihenfolge</label>
+              </div>
+              <p class="setting-effect">
+                <strong>Auswirkung:</strong> Position innerhalb der jeweiligen Ebenen-Liste.
+              </p>
+            </div>
+            <div class="setting-row-control">
+              <input id="term-sort-order" name="sort_order" type="number" min="0" max="9999" value="100">
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Begriff hinzufuegen</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2>Vorhandene 3-Ebenen-Vorlagen</h2>
+        <p class="setting-effect">
+          <strong>Auswirkung:</strong> Der System-Standard (<code>{{ defaultTerminology.summaryLabel }}</code>) ist gegen Loeschen geschuetzt und dient als sicherer Fallback.
+        </p>
+      </div>
+      <span class="badge badge-muted">{{ presets|length }} Vorlagen</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table responsive-table">
+        <thead>
+          <tr>
+            <th>Vorlage &amp; Code</th>
+            <th>Ebene 1 (Org)</th>
+            <th>Ebene 2 (Region)</th>
+            <th>Ebene 3 (Einheit)</th>
+            <th>Aktionen</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for preset in presets %}
+            <tr>
+              <td data-label="Vorlage &amp; Code">
+                <strong>{{ preset.label }}</strong>
+                <div class="text-muted"><code>{{ preset.code }}</code> | Sort: {{ preset.sortOrder }}</div>
+                {% if preset.isSystemDefault %}
+                  <span class="badge">System-Standard (geschuetzt)</span>
+                {% endif %}
+              </td>
+              <td data-label="Ebene 1 (Org)">{{ preset.orgSingular }} / {{ preset.orgPlural }}</td>
+              <td data-label="Ebene 2 (Region)">{{ preset.regionSingular }} / {{ preset.regionPlural }}</td>
+              <td data-label="Ebene 3 (Einheit)">{{ preset.unitSingular }} / {{ preset.unitPlural }}</td>
+              <td data-label="Aktionen">
+                <div class="card-actions">
+                  <button
+                    type="button"
+                    class="btn btn-secondary"
+                    data-dialog-open="edit-preset-{{ preset.id }}"
+                  >Bearbeiten</button>
+                  {% if preset.isSystemDefault %}
+                    <button type="button" class="btn btn-danger" disabled title="System-Standardvorlage ist geschuetzt.">
+                      Loeschen
+                    </button>
+                  {% else %}
+                    <button
+                      type="button"
+                      class="btn btn-danger"
+                      data-dialog-open="delete-preset-{{ preset.id }}"
+                    >Loeschen</button>
+                  {% endif %}
+                </div>
+
+                <dialog id="edit-preset-{{ preset.id }}" class="app-dialog" aria-labelledby="edit-preset-title-{{ preset.id }}">
+                  <div class="dialog-header">
+                    <h3 id="edit-preset-title-{{ preset.id }}">Vorlage bearbeiten: {{ preset.label }}</h3>
+                    <button type="button" class="btn btn-secondary" data-dialog-close aria-label="Dialog schliessen">Schliessen</button>
+                  </div>
+                  <form method="post" action="{{ path('app_admin_terminology_preset_update', {id: preset.id}) }}" class="form-stack">
+                    <input type="hidden" name="_token" value="{{ csrf_token('terminology_preset_update_' ~ preset.id) }}">
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="edit-preset-label-{{ preset.id }}">Name</label>
+                        <input id="edit-preset-label-{{ preset.id }}" name="label" type="text" required maxlength="120" value="{{ preset.label }}">
+                      </div>
+                      <div class="form-field">
+                        <label for="edit-preset-sort-{{ preset.id }}">Sortierung</label>
+                        <input id="edit-preset-sort-{{ preset.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ preset.sortOrder }}">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="edit-preset-org-s-{{ preset.id }}">Ebene 1 Singular</label>
+                        <input id="edit-preset-org-s-{{ preset.id }}" name="org_singular" type="text" required maxlength="60" value="{{ preset.orgSingular }}">
+                      </div>
+                      <div class="form-field">
+                        <label for="edit-preset-org-p-{{ preset.id }}">Ebene 1 Plural</label>
+                        <input id="edit-preset-org-p-{{ preset.id }}" name="org_plural" type="text" required maxlength="60" value="{{ preset.orgPlural }}">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="edit-preset-reg-s-{{ preset.id }}">Ebene 2 Singular</label>
+                        <input id="edit-preset-reg-s-{{ preset.id }}" name="region_singular" type="text" required maxlength="60" value="{{ preset.regionSingular }}">
+                      </div>
+                      <div class="form-field">
+                        <label for="edit-preset-reg-p-{{ preset.id }}">Ebene 2 Plural</label>
+                        <input id="edit-preset-reg-p-{{ preset.id }}" name="region_plural" type="text" required maxlength="60" value="{{ preset.regionPlural }}">
+                      </div>
+                    </div>
+                    <div class="form-row">
+                      <div class="form-field">
+                        <label for="edit-preset-unit-s-{{ preset.id }}">Ebene 3 Singular</label>
+                        <input id="edit-preset-unit-s-{{ preset.id }}" name="unit_singular" type="text" required maxlength="60" value="{{ preset.unitSingular }}">
+                      </div>
+                      <div class="form-field">
+                        <label for="edit-preset-unit-p-{{ preset.id }}">Ebene 3 Plural</label>
+                        <input id="edit-preset-unit-p-{{ preset.id }}" name="unit_plural" type="text" required maxlength="60" value="{{ preset.unitPlural }}">
+                      </div>
+                    </div>
+                    <div class="form-actions">
+                      <button type="submit" class="btn btn-primary">Speichern</button>
+                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                  </form>
+                </dialog>
+
+                {% if not preset.isSystemDefault %}
+                  <dialog id="delete-preset-{{ preset.id }}" class="app-dialog" aria-labelledby="delete-preset-title-{{ preset.id }}">
+                    <h3 id="delete-preset-title-{{ preset.id }}">Vorlage loeschen?</h3>
+                    <p>
+                      Soll die Vorlage <strong>{{ preset.label }}</strong> (<code>{{ preset.code }}</code>) geloescht werden?
+                      Bereits gespeicherte Bezeichnungen bestehender Mandanten bleiben vollstaendig erhalten.
+                    </p>
+                    <div class="form-actions">
+                      <form method="post" action="{{ path('app_admin_terminology_preset_delete', {id: preset.id}) }}">
+                        <input type="hidden" name="_token" value="{{ csrf_token('terminology_preset_delete_' ~ preset.id) }}">
+                        <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+                      </form>
+                      <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                    </div>
+                  </dialog>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {% for levelNumber, levelName in levelLabels %}
+    {% set levelTerms = termsByLevel[levelNumber] ?? [] %}
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>{{ levelName }}</h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Vorschlaege fuer Eingabefelder der Ebene {{ levelNumber }}. Bereits verwendete Mandanten-Bezeichnungen bleiben bei Aenderungen am Katalog unberuehrt.
+          </p>
+        </div>
+        <span class="badge badge-muted">{{ levelTerms|length }} Begriffe</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Singular &amp; Plural &amp; Sortierung</th>
+              <th>Schutz</th>
+              <th>Aktionen</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for term in levelTerms %}
+              <tr>
+                <td>
+                  <form method="post" action="{{ path('app_admin_terminology_term_update', {id: term.id}) }}" class="inline-form">
+                    <input type="hidden" name="_token" value="{{ csrf_token('terminology_term_update_' ~ term.id) }}">
+                    <label class="sr-only" for="term-singular-{{ term.id }}">Singular</label>
+                    <input id="term-singular-{{ term.id }}" name="singular" type="text" required maxlength="60" value="{{ term.singular }}">
+                    <label class="sr-only" for="term-plural-{{ term.id }}">Plural</label>
+                    <input id="term-plural-{{ term.id }}" name="plural" type="text" required maxlength="60" value="{{ term.plural }}">
+                    <label class="sr-only" for="term-sort-{{ term.id }}">Sortierung</label>
+                    <input id="term-sort-{{ term.id }}" name="sort_order" type="number" min="0" max="9999" value="{{ term.sortOrder }}" class="input-compact">
+                    <button type="submit" class="btn btn-secondary">Speichern</button>
+                  </form>
+                </td>
+                <td>
+                  {% if term.isProtected %}
+                    <span class="badge">Standard (geschuetzt)</span>
+                  {% else %}
+                    <span class="badge badge-muted">Frei verwaltbar</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if term.isProtected %}
+                    <button type="button" class="btn btn-danger" disabled title="Geschuetzter Standard-Begriff.">
+                      Loeschen
+                    </button>
+                  {% else %}
+                    <button type="button" class="btn btn-danger" data-dialog-open="delete-term-{{ term.id }}">
+                      Loeschen
+                    </button>
+
+                    <dialog id="delete-term-{{ term.id }}" class="app-dialog" aria-labelledby="delete-term-title-{{ term.id }}">
+                      <h3 id="delete-term-title-{{ term.id }}">Begriff loeschen?</h3>
+                      <p>
+                        Soll der Katalog-Begriff <strong>{{ term.singular }} / {{ term.plural }}</strong> entfernt werden?
+                      </p>
+                      <div class="form-actions">
+                        <form method="post" action="{{ path('app_admin_terminology_term_delete', {id: term.id}) }}">
+                          <input type="hidden" name="_token" value="{{ csrf_token('terminology_term_delete_' ~ term.id) }}">
+                          <button type="submit" class="btn btn-danger">Endgueltig loeschen</button>
+                        </form>
+                        <button type="button" class="btn btn-secondary" data-dialog-close>Abbrechen</button>
+                      </div>
+                    </dialog>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  {% endfor %}
+{% endblock %}

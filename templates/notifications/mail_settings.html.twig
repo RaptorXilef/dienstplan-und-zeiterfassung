@@ -3,6 +3,7 @@
 {% block title %}{{ pageTitle }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set terms = org_terms() %}
     <div class="settings-container">
         <section class="page-header">
             <div>
@@ -27,17 +28,17 @@
                 <div class="badge-group" data-mail-status-badges>
                     {% if effectiveStatus.enabled %}
                         {% if effectiveStatus.effectiveScope.value == 'facility' %}
-                            <span class="badge-override">Einrichtungs-Ueberschreibung</span>
-                            <span class="badge badge-success-soft">Eigener Einrichtungs-Ausgang aktiv</span>
+                            <span class="badge-override">{{ terms.isDefault ? 'Einrichtungs-Ueberschreibung' : (terms.unitSingular ~ '-Ueberschreibung') }}</span>
+                            <span class="badge badge-success-soft">{{ terms.isDefault ? 'Eigener Einrichtungs-Ausgang aktiv' : ('Eigener ' ~ terms.unitSingular ~ '-Ausgang aktiv') }}</span>
                         {% elseif effectiveStatus.effectiveScope.value == 'carrier' %}
                             {% if scopeType.value == 'facility' and carrier is not null %}
                                 <span class="badge-inherited">
-                                    {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                    Vom Traeger vorgegeben
+                                    {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                    Vom {{ terms.orgSingular }} vorgegeben
                                 </span>
-                                <span class="badge badge-info">Erbt von Traeger {{ carrier.name }}</span>
+                                <span class="badge badge-info">Erbt von {{ terms.orgSingular }} {{ carrier.name }}</span>
                             {% else %}
-                                <span class="badge badge-success-soft">Eigener Traeger-Ausgang aktiv</span>
+                                <span class="badge badge-success-soft">{{ terms.isDefault ? 'Eigener Traeger-Ausgang aktiv' : ('Eigener ' ~ terms.orgSingular ~ '-Ausgang aktiv') }}</span>
                             {% endif %}
                         {% elseif effectiveStatus.effectiveScope.value == 'global_fallback' %}
                             {% if scopeType.value == 'global_fallback' %}

@@ -37,6 +37,12 @@ final readonly class CreateCarrierHandler
             defaultRtEnabled: $command->defaultRtEnabled,
             defaultBuEnabled: $command->defaultBuEnabled,
             allowSystemMailFallback: $command->allowSystemMailFallback,
+            termOrgSingular: $command->termOrgSingular,
+            termOrgPlural: $command->termOrgPlural,
+            termRegionSingular: $command->termRegionSingular,
+            termRegionPlural: $command->termRegionPlural,
+            termUnitSingular: $command->termUnitSingular,
+            termUnitPlural: $command->termUnitPlural,
         );
 
         $this->carrierRepository->save($carrier);

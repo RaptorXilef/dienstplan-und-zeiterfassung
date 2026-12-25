@@ -3,21 +3,22 @@
 {% block title %}Einstellungen: {{ facility.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set terms = org_terms(facility.idString) %}
     <div class="settings-container">
         <section class="page-header">
             <div>
                 <h1>{{ facility.name }}</h1>
-                <p class="text-muted">Einrichtungseinstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort</p>
+                <p class="text-muted">{{ terms.isDefault ? 'Einrichtungseinstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort' : (terms.unitSingular ~ '-Einstellungen, Zeiterfassung, Bereiche, Kataloge und Datenexport-Passwort') }}</p>
             </div>
             {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
                 <div class="card-actions">
-                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                    <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
                 </div>
             {% endif %}
         </section>
 
-        <div class="settings-shortcut-bar" aria-label="Weiterfuehrende Einrichtungsbereiche">
-            <span class="settings-shortcut-label">Weitere Einrichtungs-Bereiche</span>
+        <div class="settings-shortcut-bar" aria-label="{{ terms.isDefault ? 'Weiterfuehrende Einrichtungsbereiche' : ('Weiterfuehrende ' ~ terms.unitSingular ~ '-Bereiche') }}">
+            <span class="settings-shortcut-label">{{ terms.isDefault ? 'Weitere Einrichtungs-Bereiche' : ('Weitere ' ~ terms.unitSingular ~ '-Bereiche') }}</span>
             <div class="settings-shortcut-links">
                 <a class="btn btn-secondary" href="{{ path('app_facility_schedule_codes_index', {facilityId: facility.idString}) }}">
                     Notiz- &amp; Code-Vorlagen
@@ -118,7 +119,7 @@
                             <div class="setting-row">
                                 <div class="setting-row-meta">
                                     <div class="setting-row-title">
-                                        <label for="settings-name">Name der Einrichtung</label>
+                                        <label for="settings-name">{{ terms.isDefault ? 'Name der Einrichtung' : ('Name (' ~ terms.unitSingular ~ ')') }}</label>
                                     </div>
                                     <p class="setting-effect">
                                         <strong>Auswirkung:</strong> Erscheint in Navigation, Wochenplan, PDF-Stundenzetteln, E-Mails und auf der Kiosk-Seite.

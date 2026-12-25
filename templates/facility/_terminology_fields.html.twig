@@ -1,0 +1,179 @@
+{% set currentOrgSingular = currentValues.orgSingular ?? '' %}
+{% set currentOrgPlural = currentValues.orgPlural ?? '' %}
+{% set currentRegionSingular = currentValues.regionSingular ?? '' %}
+{% set currentRegionPlural = currentValues.regionPlural ?? '' %}
+{% set currentUnitSingular = currentValues.unitSingular ?? '' %}
+{% set currentUnitPlural = currentValues.unitPlural ?? '' %}
+
+<div class="form-stack" data-terminology-group>
+  <input type="hidden" name="terminology_present" value="1">
+
+  <p class="setting-effect">
+    <strong>Auswirkung:</strong> Passt die Bezeichnungen der 3 Organisations-Ebenen in Navigation, Ansichten und PDF-Ausdrucken fuer diesen Mandanten an. Leere Felder uebernehmen automatisch den System-Standard (<code>{{ defaultTerminology.summaryLabel }}</code>). Interne IDs, Routen und Berechtigungen bleiben unveraendert und alle Begriffe koennen jederzeit spaeter geaendert werden.
+  </p>
+
+  <div class="card-actions">
+    {% for preset in terminologyPresets %}
+      <button
+        type="button"
+        class="btn btn-secondary"
+        data-terminology-preset-btn
+        data-term-org-singular="{{ preset.orgSingular }}"
+        data-term-org-plural="{{ preset.orgPlural }}"
+        data-term-region-singular="{{ preset.regionSingular }}"
+        data-term-region-plural="{{ preset.regionPlural }}"
+        data-term-unit-singular="{{ preset.unitSingular }}"
+        data-term-unit-plural="{{ preset.unitPlural }}"
+      >
+        Vorlage: {{ preset.label }}
+      </button>
+    {% endfor %}
+    <button type="button" class="btn btn-secondary" data-terminology-reset-btn>
+      Standard zuruecksetzen
+    </button>
+  </div>
+
+  <p class="text-muted">
+    Aktive Vorschau (Ebenen 1 / 2 / 3): <strong data-terminology-preview>{{ (currentOrgSingular ?: defaultTerminology.orgSingular) ~ ' / ' ~ (currentRegionSingular ?: defaultTerminology.regionSingular) ~ ' / ' ~ (currentUnitSingular ?: defaultTerminology.unitSingular) }}</strong>
+  </p>
+
+  <div class="settings-list">
+    <div class="setting-row">
+      <div class="setting-row-meta">
+        <div class="setting-row-title label-with-tip">
+          <span>Ebene 1: Organisation (Singular &amp; Plural)</span>
+          {{ include('_partials/_info_tip.html.twig', {
+            id: fieldPrefix ~ '-term-org-tip',
+            label: 'Ebene 1 Bezeichnungen',
+            text: 'Beispiel: Im Kita-Bereich "Traeger / Traeger", in Unternehmen "Unternehmen / Unternehmen" oder "Firma / Firmen". Sie koennen einen Vorschlag waehlen oder einen eigenen Begriff frei eintippen.',
+          }, with_context: false) }}
+        </div>
+        <p class="setting-effect">
+          <strong>Auswirkung:</strong> Ersetzt "Traeger" in Seitenleiste, Mandanten-Uebersicht, E-Mail-/Code-Hinweisen und PDF-Kopfzeilen.
+        </p>
+      </div>
+      <div class="setting-row-control">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="{{ fieldPrefix }}-term-org-singular">Singular</label>
+            <input
+              id="{{ fieldPrefix }}-term-org-singular"
+              name="term_org_singular"
+              type="text"
+              maxlength="60"
+              list="terminology-datalist-l1-s"
+              value="{{ currentOrgSingular }}"
+              placeholder="{{ defaultTerminology.orgSingular }}"
+              data-terminology-input="org_singular"
+            >
+          </div>
+          <div class="form-field">
+            <label for="{{ fieldPrefix }}-term-org-plural">Plural</label>
+            <input
+              id="{{ fieldPrefix }}-term-org-plural"
+              name="term_org_plural"
+              type="text"
+              maxlength="60"
+              list="terminology-datalist-l1-p"
+              value="{{ currentOrgPlural }}"
+              placeholder="{{ defaultTerminology.orgPlural }}"
+              data-terminology-input="org_plural"
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-row-meta">
+        <div class="setting-row-title label-with-tip">
+          <span>Ebene 2: Region / Zwischenebene (Singular &amp; Plural)</span>
+          {{ include('_partials/_info_tip.html.twig', {
+            id: fieldPrefix ~ '-term-region-tip',
+            label: 'Ebene 2 Bezeichnungen',
+            text: 'Beispiel: "Regionalbuero / Regionalbueros", "Region / Regionen", "Bezirk / Bezirke" oder "Niederlassung / Niederlassungen".',
+          }, with_context: false) }}
+        </div>
+        <p class="setting-effect">
+          <strong>Auswirkung:</strong> Legt die Bezeichnung fuer regionale Gruppierungen und Zwischenebenen innerhalb der Organisation fest.
+        </p>
+      </div>
+      <div class="setting-row-control">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="{{ fieldPrefix }}-term-region-singular">Singular</label>
+            <input
+              id="{{ fieldPrefix }}-term-region-singular"
+              name="term_region_singular"
+              type="text"
+              maxlength="60"
+              list="terminology-datalist-l2-s"
+              value="{{ currentRegionSingular }}"
+              placeholder="{{ defaultTerminology.regionSingular }}"
+              data-terminology-input="region_singular"
+            >
+          </div>
+          <div class="form-field">
+            <label for="{{ fieldPrefix }}-term-region-plural">Plural</label>
+            <input
+              id="{{ fieldPrefix }}-term-region-plural"
+              name="term_region_plural"
+              type="text"
+              maxlength="60"
+              list="terminology-datalist-l2-p"
+              value="{{ currentRegionPlural }}"
+              placeholder="{{ defaultTerminology.regionPlural }}"
+              data-terminology-input="region_plural"
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <div class="setting-row-meta">
+        <div class="setting-row-title label-with-tip">
+          <span>Ebene 3: Standort / Einheit (Singular &amp; Plural)</span>
+          {{ include('_partials/_info_tip.html.twig', {
+            id: fieldPrefix ~ '-term-unit-tip',
+            label: 'Ebene 3 Bezeichnungen',
+            text: 'Beispiel: "Einrichtung / Einrichtungen", "Standort / Standorte", "Filiale / Filialen", "Baustelle / Baustellen" oder "Heizwerk / Heizwerke".',
+          }, with_context: false) }}
+        </div>
+        <p class="setting-effect">
+          <strong>Auswirkung:</strong> Ersetzt "Einrichtung" in Navigation, Wechselmenue, Einstellungen, Wochenplan-Hinweisen und PDF-Dokumenten.
+        </p>
+      </div>
+      <div class="setting-row-control">
+        <div class="form-row">
+          <div class="form-field">
+            <label for="{{ fieldPrefix }}-term-unit-singular">Singular</label>
+            <input
+              id="{{ fieldPrefix }}-term-unit-singular"
+              name="term_unit_singular"
+              type="text"
+              maxlength="60"
+              list="terminology-datalist-l3-s"
+              value="{{ currentUnitSingular }}"
+              placeholder="{{ defaultTerminology.unitSingular }}"
+              data-terminology-input="unit_singular"
+            >
+          </div>
+          <div class="form-field">
+            <label for="{{ fieldPrefix }}-term-unit-plural">Plural</label>
+            <input
+              id="{{ fieldPrefix }}-term-unit-plural"
+              name="term_unit_plural"
+              type="text"
+              maxlength="60"
+              list="terminology-datalist-l3-p"
+              value="{{ currentUnitPlural }}"
+              placeholder="{{ defaultTerminology.unitPlural }}"
+              data-terminology-input="unit_plural"
+            >
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

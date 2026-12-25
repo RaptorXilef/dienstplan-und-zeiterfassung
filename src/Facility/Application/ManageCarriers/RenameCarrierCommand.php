@@ -31,6 +31,13 @@ final readonly class RenameCarrierCommand
         public bool $defaultBuEnabled = true,
         public bool $updateAllowSystemMailFallback = false,
         public bool $allowSystemMailFallback = false,
+        public bool $updateTerminology = false,
+        public ?string $termOrgSingular = null,
+        public ?string $termOrgPlural = null,
+        public ?string $termRegionSingular = null,
+        public ?string $termRegionPlural = null,
+        public ?string $termUnitSingular = null,
+        public ?string $termUnitPlural = null,
     ) {
     }
 }

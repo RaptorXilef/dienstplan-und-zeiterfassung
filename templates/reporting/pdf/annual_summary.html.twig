@@ -1,3 +1,5 @@
+{% set terms = org_terms(summary.facilityId) %}
+{% set carrierName = org_carrier_name(summary.facilityId) %}
 {% set periodHeading = summary.cutoffIsCalendarYear
     ? (summary.periodDisplayLabel ?: summary.year)
     : ((summary.periodDisplayLabel ?: summary.year) ~ ', Stichtag ' ~ summary.cutoffDateLabel) %}
@@ -7,11 +9,15 @@
         <td>
             <h1 class="pdf-title">Jahreszusammenfassung {{ periodHeading }}</h1>
             <div class="pdf-subtitle">
-                {{ summary.facilityName }} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)
+                {% if terms.isDefault %}
+                    {{ summary.facilityName }} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)
+                {% else %}
+                    {{ terms.unitSingular }}: {{ summary.facilityName }}{% if carrierName %} | {{ terms.orgSingular }}: {{ carrierName }}{% endif %} ({{ summary.totals.activeStaffCount }} aktiv / {{ summary.totals.staffCount }} gesamt)
+                {% endif %}
             </div>
         </td>
         <td class="pdf-header-right">
-            <div>Stichtag: {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %} (Einrichtung){% endif %}</div>
+            <div>Stichtag: {{ summary.cutoffDateLabel }}{% if summary.cutoffIsOverridden %} ({{ terms.unitSingular }}){% endif %}</div>
             <div>Erstellt am: {{ generatedAt }}</div>
         </td>
     </tr>
@@ -115,7 +121,7 @@
         </tbody>
         <tfoot>
             <tr>
-                <th colspan="3">Einrichtung gesamt ({{ summary.totals.staffCount }} MA)</th>
+                <th colspan="3">{{ terms.unitSingular }} gesamt ({{ summary.totals.staffCount }} MA)</th>
                 <td class="pdf-num">
                     {{ summary.totals.totalTargetFormatted }}
                     <span class="pdf-sub">({{ summary.totals.totalTargetDecimal|number_format(2, ',', '.') }})</span>
@@ -183,7 +189,7 @@
                 </tbody>
                 <tfoot>
                     <tr>
-                        <th>Einrichtung gesamt ({{ summary.totals.staffCount }} MA)</th>
+                        <th>{{ terms.unitSingular }} gesamt ({{ summary.totals.staffCount }} MA)</th>
                         {% for col in overflowCustomCols %}
                             {% set ct = summary.totals.customCounterTotals[col.key] ?? 0 %}
                             <td class="pdf-num">{{ (ct - ct|round(0, 'floor'))|abs < 0.001 ? ct|number_format(0, ',', '.') : ct|number_format(2, ',', '.') }}</td>

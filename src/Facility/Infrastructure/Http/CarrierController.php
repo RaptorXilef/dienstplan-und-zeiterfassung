@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Facility\Infrastructure\Http;
 
+use App\Contracts\Facility\OrganizationTerminology;
+use App\Contracts\Facility\TerminologyCatalogInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\Permission;
 use App\Contracts\Security\SecurityAuditRecorderInterface;
@@ -17,6 +19,7 @@ use App\Facility\Application\ManageCarriers\CreateCarrierHandler;
 use App\Facility\Application\ManageCarriers\RenameCarrierCommand;
 use App\Facility\Application\ManageCarriers\RenameCarrierHandler;
 use App\Facility\Application\ManageExportPassword\UpdateCarrierExportPasswordHandler;
+use App\Facility\Application\ManageTerminology\UpdateCarrierTerminologyHandler;
 use App\Facility\Application\Port\CarrierRepositoryInterface;
 use App\Facility\Application\Port\FacilityRepositoryInterface;
 use App\SharedKernel\Domain\AnnualCutoffDate;
@@ -42,6 +45,8 @@ final class CarrierController extends AbstractController
         private readonly RenameCarrierHandler $renameCarrierHandler,
         private readonly AssignFacilityCarrierHandler $assignFacilityCarrierHandler,
         private readonly UpdateCarrierExportPasswordHandler $updateCarrierExportPasswordHandler,
+        private readonly UpdateCarrierTerminologyHandler $updateCarrierTerminologyHandler,
+        private readonly TerminologyCatalogInterface $terminologyCatalog,
         private readonly SecurityAuditRecorderInterface $auditRecorder,
     ) {
     }
@@ -67,6 +72,9 @@ final class CarrierController extends AbstractController
             'facilities' => $facilities,
             'facilitiesByCarrierId' => $facilitiesByCarrierId,
             'schedulePublishEmailScopes' => SchedulePublishEmailScope::cases(),
+            'terminologyPresets' => $this->terminologyCatalog->listPresets(),
+            'terminologyTermsByLevel' => $this->terminologyCatalog->listTermsByLevel(),
+            'defaultTerminology' => OrganizationTerminology::default(),
         ]);
     }
 
@@ -125,6 +133,12 @@ final class CarrierController extends AbstractController
                 defaultRtEnabled: $defaultRtEnabled,
                 defaultBuEnabled: $defaultBuEnabled,
                 allowSystemMailFallback: $allowSystemMailFallback,
+                termOrgSingular: $request->request->has('term_org_singular') ? $request->request->getString('term_org_singular') : null,
+                termOrgPlural: $request->request->has('term_org_plural') ? $request->request->getString('term_org_plural') : null,
+                termRegionSingular: $request->request->has('term_region_singular') ? $request->request->getString('term_region_singular') : null,
+                termRegionPlural: $request->request->has('term_region_plural') ? $request->request->getString('term_region_plural') : null,
+                termUnitSingular: $request->request->has('term_unit_singular') ? $request->request->getString('term_unit_singular') : null,
+                termUnitPlural: $request->request->has('term_unit_plural') ? $request->request->getString('term_unit_plural') : null,
             ));
 
             if ($allowSystemMailFallback) {
@@ -136,6 +150,21 @@ final class CarrierController extends AbstractController
                     metadata: [
                         'carrier_name' => $createdCarrier->getName(),
                         'allow_system_mail_fallback' => true,
+                    ],
+                );
+            }
+
+            if (!$createdCarrier->getTerminology()->isDefault()) {
+                $this->auditRecorder->recordAuditEvent(
+                    actor: $this->actorProvider->requireCurrentActor(),
+                    action: 'carrier.terminology_updated',
+                    targetType: 'carrier',
+                    targetId: $createdCarrier->getIdString(),
+                    metadata: [
+                        'carrier_name' => $createdCarrier->getName(),
+                        'previous' => OrganizationTerminology::default()->summaryLabel(),
+                        'current' => $createdCarrier->getTerminology()->summaryLabel(),
+                        'is_default' => false,
                     ],
                 );
             }
@@ -193,8 +222,22 @@ final class CarrierController extends AbstractController
                 || $request->request->has('allow_system_mail_fallback');
             $allowSystemMailFallback = $request->request->getBoolean('allow_system_mail_fallback', false);
 
+            $updateTerminology = $request->request->has('terminology_present')
+                || $request->request->has('term_org_singular')
+                || $request->request->has('term_org_plural')
+                || $request->request->has('term_region_singular')
+                || $request->request->has('term_region_plural')
+                || $request->request->has('term_unit_singular')
+                || $request->request->has('term_unit_plural');
+
+            $existingCarrier = ($updateAllowSystemMailFallback || $updateTerminology)
+                ? $this->carrierRepository->findById($carrierId)
+                : null;
             $previousFallbackAllowed = $updateAllowSystemMailFallback
-                ? ($this->carrierRepository->findById($carrierId)?->isSystemMailFallbackAllowed() ?? false)
+                ? ($existingCarrier?->isSystemMailFallbackAllowed() ?? false)
+                : null;
+            $previousTerminology = $updateTerminology
+                ? ($existingCarrier?->getTerminology() ?? OrganizationTerminology::default())
                 : null;
 
             $updatedCarrier = $this->renameCarrierHandler->handle(new RenameCarrierCommand(
@@ -218,6 +261,13 @@ final class CarrierController extends AbstractController
                 defaultBuEnabled: $defaultBuEnabled,
                 updateAllowSystemMailFallback: $updateAllowSystemMailFallback,
                 allowSystemMailFallback: $allowSystemMailFallback,
+                updateTerminology: $updateTerminology,
+                termOrgSingular: $request->request->has('term_org_singular') ? $request->request->getString('term_org_singular') : null,
+                termOrgPlural: $request->request->has('term_org_plural') ? $request->request->getString('term_org_plural') : null,
+                termRegionSingular: $request->request->has('term_region_singular') ? $request->request->getString('term_region_singular') : null,
+                termRegionPlural: $request->request->has('term_region_plural') ? $request->request->getString('term_region_plural') : null,
+                termUnitSingular: $request->request->has('term_unit_singular') ? $request->request->getString('term_unit_singular') : null,
+                termUnitPlural: $request->request->has('term_unit_plural') ? $request->request->getString('term_unit_plural') : null,
             ));
 
             if ($updateAllowSystemMailFallback && $previousFallbackAllowed !== $updatedCarrier->isSystemMailFallbackAllowed()) {
@@ -231,6 +281,29 @@ final class CarrierController extends AbstractController
                         'allow_system_mail_fallback' => $updatedCarrier->isSystemMailFallbackAllowed(),
                     ],
                 );
+            }
+
+            if ($previousTerminology !== null) {
+                $currentTerminology = $updatedCarrier->getTerminology();
+                if (
+                    $previousTerminology->summaryLabel() !== $currentTerminology->summaryLabel()
+                    || $previousTerminology->orgPlural !== $currentTerminology->orgPlural
+                    || $previousTerminology->regionPlural !== $currentTerminology->regionPlural
+                    || $previousTerminology->unitPlural !== $currentTerminology->unitPlural
+                ) {
+                    $this->auditRecorder->recordAuditEvent(
+                        actor: $this->actorProvider->requireCurrentActor(),
+                        action: 'carrier.terminology_updated',
+                        targetType: 'carrier',
+                        targetId: $updatedCarrier->getIdString(),
+                        metadata: [
+                            'carrier_name' => $updatedCarrier->getName(),
+                            'previous' => $previousTerminology->summaryLabel(),
+                            'current' => $currentTerminology->summaryLabel(),
+                            'is_default' => $currentTerminology->isDefault(),
+                        ],
+                    );
+                }
             }
 
             $this->addFlash('success', 'Traeger wurde aktualisiert.');
@@ -320,6 +393,69 @@ final class CarrierController extends AbstractController
         }
 
         return $this->redirectToRoute('app_carrier_export_password_index', ['id' => $carrierId->toString()]);
+    }
+
+    #[Route('/carriers/{id}/terminology', name: 'app_carrier_terminology_index', methods: ['GET'])]
+    public function terminologyIndex(string $id): Response
+    {
+        $carrierId = $this->parseCarrierId($id);
+        $this->assertCanManageCarrierTerminology($carrierId);
+
+        $carrier = $this->carrierRepository->findById($carrierId);
+        if ($carrier === null) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        }
+
+        return $this->render('facility/carrier_terminology.html.twig', [
+            'carrier' => $carrier,
+            'terminologyPresets' => $this->terminologyCatalog->listPresets(),
+            'terminologyTermsByLevel' => $this->terminologyCatalog->listTermsByLevel(),
+            'defaultTerminology' => OrganizationTerminology::default(),
+            'canManageCarriers' => $this->isGranted(Permission::CarrierManage->value),
+        ]);
+    }
+
+    #[Route('/carriers/{id}/terminology', name: 'app_carrier_terminology_update', methods: ['POST'])]
+    public function updateTerminology(string $id, Request $request): Response
+    {
+        $carrierId = $this->parseCarrierId($id);
+        $this->assertCanManageCarrierTerminology($carrierId);
+        $this->assertValidCsrfToken('carrier_terminology_'.$carrierId->toString(), $request->request->getString('_token'));
+
+        try {
+            $this->updateCarrierTerminologyHandler->handle(
+                carrierId: $carrierId,
+                orgSingular: $request->request->getString('term_org_singular'),
+                orgPlural: $request->request->getString('term_org_plural'),
+                regionSingular: $request->request->getString('term_region_singular'),
+                regionPlural: $request->request->getString('term_region_plural'),
+                unitSingular: $request->request->getString('term_unit_singular'),
+                unitPlural: $request->request->getString('term_unit_plural'),
+                actor: $this->actorProvider->requireCurrentActor(),
+            );
+
+            $this->addFlash('success', 'Bezeichnungen wurden gespeichert.');
+        } catch (CarrierNotFoundException) {
+            throw new NotFoundHttpException('Traeger wurde nicht gefunden.');
+        } catch (\InvalidArgumentException $exception) {
+            $this->addFlash('error', $exception->getMessage());
+        }
+
+        return $this->redirectToRoute('app_carrier_terminology_index', ['id' => $carrierId->toString()]);
+    }
+
+    private function assertCanManageCarrierTerminology(CarrierId $carrierId): void
+    {
+        if ($this->isGranted(Permission::CarrierManage->value)) {
+            return;
+        }
+
+        $actor = $this->actorProvider->requireCurrentActor();
+        if ($actor->highestRole() === UserRole::Carrier && $actor->carrierId()?->equals($carrierId) === true) {
+            return;
+        }
+
+        throw new AccessDeniedHttpException('Keine Berechtigung zum Verwalten der Bezeichnungen.');
     }
 
     private function assertCanManageCarrierExportPassword(CarrierId $carrierId): void

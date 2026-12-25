@@ -22,6 +22,12 @@ final readonly class CreateCarrierCommand
         public bool $defaultRtEnabled = true,
         public bool $defaultBuEnabled = true,
         public bool $allowSystemMailFallback = false,
+        public ?string $termOrgSingular = null,
+        public ?string $termOrgPlural = null,
+        public ?string $termRegionSingular = null,
+        public ?string $termRegionPlural = null,
+        public ?string $termUnitSingular = null,
+        public ?string $termUnitPlural = null,
     ) {
     }
 }

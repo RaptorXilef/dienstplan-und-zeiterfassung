@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\SharedKernel;
 
+use App\Contracts\Facility\CarrierSummary;
 use App\Contracts\Facility\FacilityAreaSummary;
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
 use App\Contracts\Facility\FacilityType;
+use App\Contracts\Facility\OrganizationTerminology;
+use App\Contracts\Facility\TerminologyContextProviderInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
@@ -56,6 +59,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertTrue($nav->canSwitchFacilities);
         self::assertCount(2, $nav->switcherItems);
         self::assertSame(['Systemwartung'], $this->activeLabels($nav));
+        self::assertContains('Begriffs-Katalog', $this->allLabels($nav));
         self::assertNoDuplicateHrefs($nav);
 
         // On carrier subroute, carrier context group appears and Traeger in global_admin is NOT active (still 1 active)
@@ -125,6 +129,7 @@ final class AppShellNavigationBuilderTest extends TestCase
         $globalNav = $builder->build($this->makeRequest('app_facility_index'));
         self::assertSame(['global_admin'], $this->groupKeys($globalNav));
         self::assertNotContains('system', $this->groupKeys($globalNav));
+        self::assertNotContains('Begriffs-Katalog', $this->allLabels($globalNav));
         self::assertSame(['Einrichtungen'], $this->activeLabels($globalNav));
 
         $facilityNav = $builder->build($this->makeRequest('app_facility_settings', ['id' => self::FACILITY_A]));
@@ -510,11 +515,88 @@ final class AppShellNavigationBuilderTest extends TestCase
         self::assertValidSubmenuInvariants($unlinkedTeamOnNav);
     }
 
+    public function testCustomOrganizationTerminologyAdaptsCarrierAndFacilityNavigationLabels(): void
+    {
+        $carrierPermissions = [
+            Permission::FacilityView,
+            Permission::FacilityManageSettings,
+            Permission::AccountManageLeitung,
+            Permission::AccountManageFacilityUsers,
+        ];
+        $actor = $this->makeActor(
+            role: UserRole::Carrier,
+            permissions: $carrierPermissions,
+            carrierId: CarrierId::fromString(self::CARRIER_A),
+        );
+
+        $customTerms = new OrganizationTerminology(
+            orgSingular: 'Unternehmen',
+            orgPlural: 'Unternehmen',
+            regionSingular: 'Region',
+            regionPlural: 'Regionen',
+            unitSingular: 'Standort',
+            unitPlural: 'Standorte',
+        );
+        $provider = new readonly class($customTerms) implements TerminologyContextProviderInterface {
+            public function __construct(private OrganizationTerminology $terms)
+            {
+            }
+
+            public function resolveCurrent(): OrganizationTerminology
+            {
+                return $this->terms;
+            }
+
+            public function forCarrierId(CarrierId $carrierId): OrganizationTerminology
+            {
+                return $this->terms;
+            }
+
+            public function forFacilityId(FacilityId $facilityId): OrganizationTerminology
+            {
+                return $this->terms;
+            }
+
+            public function forCarrierSummary(CarrierSummary $carrier): OrganizationTerminology
+            {
+                return $this->terms;
+            }
+
+            public function carrierNameForFacilityId(FacilityId $facilityId): string
+            {
+                return 'Muster Unternehmen';
+            }
+        };
+
+        $builder = $this->createBuilder(
+            $actor,
+            [$this->makeFacility(self::FACILITY_A, 'Standort Nord', self::CARRIER_A)],
+            $provider,
+        );
+
+        $nav = $builder->build($this->makeRequest('app_facility_dashboard', ['facilityId' => self::FACILITY_A]));
+        self::assertSame(['carrier', 'facility_management'], $this->groupKeys($nav));
+
+        $groupLabels = array_map(static fn (NavGroup $group): string => $group->label, $nav->groups);
+        self::assertSame(['Unternehmen-Verwaltung', 'Standort & Personal'], $groupLabels);
+        self::assertContains('Meine Standorte', $this->allLabels($nav));
+        self::assertContains('Unternehmen-Benutzerkonten', $this->allLabels($nav));
+        self::assertContains('Unternehmen-E-Mail', $this->allLabels($nav));
+        self::assertContains('Unternehmen-Export-Passwort', $this->allLabels($nav));
+        self::assertContains('Bezeichnungen', $this->allLabels($nav));
+        self::assertContains('Standort-Konten', $this->allLabels($nav));
+        self::assertNoDuplicateHrefs($nav);
+        self::assertValidSubmenuInvariants($nav);
+    }
+
     /**
      * @param list<FacilitySummary> $facilities
      */
-    private function createBuilder(AuthenticatedActorInterface $actor, array $facilities): AppShellNavigationBuilder
-    {
+    private function createBuilder(
+        AuthenticatedActorInterface $actor,
+        array $facilities,
+        ?TerminologyContextProviderInterface $terminologyProvider = null,
+    ): AppShellNavigationBuilder {
         $directory = new readonly class($facilities) implements FacilityDirectoryInterface {
             /**
              * @param list<FacilitySummary> $facilities
@@ -675,6 +757,7 @@ final class AppShellNavigationBuilderTest extends TestCase
             urlGenerator: $urlGenerator,
             requestStack: new RequestStack(),
             clock: $clock,
+            terminologyProvider: $terminologyProvider,
         );
     }
 

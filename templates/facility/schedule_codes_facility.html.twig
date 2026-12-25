@@ -8,6 +8,7 @@
 {% endblock %}
 
 {% block body %}
+    {% set terms = org_terms(facility.idString) %}
     <section class="page-header">
         <div>
             <h1>Notiz- &amp; Code-Vorlagen: {{ facility.name }}</h1>
@@ -35,7 +36,7 @@
                     <p class="setting-effect">
                         <strong>Auswirkung:</strong> Eigene Einrichtungs-Codes erscheinen automatisch in den Vorschlaegen fuer "Notiz / Code", in den Tagesdetails sowie in der dynamischen Wochen-Legende.
                         {% if assignedCarrier is not null %}
-                            Kuerzel, die bereits durch den Traeger <strong>{{ assignedCarrier.name }}</strong> vorgegeben sind, koennen hier nicht ueberschrieben werden.
+                            Kuerzel, die bereits durch {{ terms.isDefault ? 'den Traeger' : terms.orgSingular }} <strong>{{ assignedCarrier.name }}</strong> vorgegeben sind, koennen hier nicht ueberschrieben werden.
                         {% endif %}
                     </p>
                 </div>
@@ -60,7 +61,7 @@
                 </p>
             </div>
             {% if facilityCodes is not empty %}
-                <span class="badge-override">Einrichtungs-Ueberschreibung</span>
+                <span class="badge-override">{{ terms.isDefault ? 'Einrichtungs-Ueberschreibung' : (terms.unitSingular ~ '-Ueberschreibung') }}</span>
             {% endif %}
         </div>
         {% if facilityCodes is empty %}
@@ -222,8 +223,8 @@
                                 <td>
                                     <div class="badge-group">
                                         <span class="badge-inherited">
-                                            {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                                            Vom Traeger vorgegeben - nicht loeschbar
+                                            {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                                            Vom {{ terms.orgSingular }} vorgegeben - nicht loeschbar
                                         </span>
                                         {% if def.isSensitive %}
                                             <span class="badge badge-warning">Sensibel (DSGVO)</span>

@@ -1,0 +1,68 @@
+{% extends 'base.html.twig' %}
+
+{% set terms = org_terms_for_carrier(carrier.idString) %}
+
+{% block title %}Bezeichnungen: {{ carrier.name }} - Dienstplan &amp; Zeiterfassung{% endblock %}
+
+{% block body %}
+  {{ include('facility/_terminology_datalists.html.twig', {
+    terminologyTermsByLevel: terminologyTermsByLevel,
+  }, with_context: false) }}
+
+  <div class="settings-container">
+    <section class="page-header">
+      <div>
+        <h1>Bezeichnungen: {{ carrier.name }}</h1>
+        <p class="page-subtitle">
+          Legen Sie branchenpassende Bezeichnungen fuer Ihre 3 Organisations-Ebenen fest (aktuell: {{ terms.summaryLabel }}).
+        </p>
+      </div>
+      <div class="card-actions">
+        {% if canManageCarriers %}
+          <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
+        {% endif %}
+        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">
+          {{ terms.isDefault ? 'Zu Einrichtungen' : ('Zu ' ~ terms.unitPlural) }}
+        </a>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h2>3-Ebenen-Terminologie anpassen</h2>
+          <p class="setting-effect">
+            <strong>Auswirkung:</strong> Alle Aenderungen wirken sofort fuer die Navigation, Ansichten und PDF-Ausdrucke dieses Mandanten und aller zugeordneten {{ terms.unitPlural }} - ohne dass URLs, Benutzerkonten oder Dienstplaene geaendert werden.
+          </p>
+        </div>
+        {% if terms.isDefault %}
+          <span class="badge badge-muted">System-Standard aktiv</span>
+        {% else %}
+          <span class="badge badge-info">Individuell: {{ terms.summaryLabel }}</span>
+        {% endif %}
+      </div>
+
+      <form method="post" action="{{ path('app_carrier_terminology_update', {id: carrier.idString}) }}" class="form-stack">
+        <input type="hidden" name="_token" value="{{ csrf_token('carrier_terminology_' ~ carrier.idString) }}">
+
+        {{ include('facility/_terminology_fields.html.twig', {
+          fieldPrefix: 'carrier-self-terminology',
+          terminologyPresets: terminologyPresets,
+          defaultTerminology: defaultTerminology,
+          currentValues: {
+            orgSingular: carrier.termOrgSingular,
+            orgPlural: carrier.termOrgPlural,
+            regionSingular: carrier.termRegionSingular,
+            regionPlural: carrier.termRegionPlural,
+            unitSingular: carrier.termUnitSingular,
+            unitPlural: carrier.termUnitPlural,
+          },
+        }, with_context: false) }}
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Bezeichnungen speichern</button>
+        </div>
+      </form>
+    </section>
+  </div>
+{% endblock %}

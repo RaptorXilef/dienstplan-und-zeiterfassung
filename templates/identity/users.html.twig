@@ -3,14 +3,15 @@
 {% block title %}Benutzerkonten - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set terms = org_terms(selectedFacilitySummary ? selectedFacilitySummary.id.toString : null) %}
     <section class="page-header">
         <div>
             <h1>Benutzerkonten{% if selectedFacilitySummary %}: {{ selectedFacilitySummary.name }}{% endif %}</h1>
-            <p class="text-muted">6-stufige Rollenverwaltung mit Mandanten-, Traeger- und Berechtigungssteuerung.</p>
+            <p class="text-muted">6-stufige Rollenverwaltung mit Mandanten-, {{ terms.orgSingular }}- und Berechtigungssteuerung.</p>
         </div>
         {% if is_granted('ROLE_ADMIN') or is_granted('ROLE_CARRIER') %}
             <div class="card-actions">
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
             </div>
         {% endif %}
     </section>
@@ -91,7 +92,7 @@
                     <div class="setting-row-meta">
                         <div class="setting-row-title">
                             <label for="user-facility" class="label-with-tip">
-                                <span>Einrichtung</span>
+                                <span>{{ terms.unitSingular }}</span>
                                 {{ include('_partials/_info_tip.html.twig', {
                                     id: 'account-create-facility',
                                     label: 'Einrichtung',

@@ -1,8 +1,16 @@
+{% set terms = org_terms(report.facilityId) %}
+{% set carrierName = org_carrier_name(report.facilityId) %}
 <table class="pdf-header-table">
     <tr>
         <td>
             <h1 class="pdf-title">Etagen- / Bereichsplan - KW {{ report.weekNumber }} / {{ report.year }}</h1>
-            <div class="pdf-subtitle">{{ report.facilityName }} ({{ report.weekRangeLabel }})</div>
+            <div class="pdf-subtitle">
+                {% if terms.isDefault %}
+                    {{ report.facilityName }} ({{ report.weekRangeLabel }})
+                {% else %}
+                    {{ terms.unitSingular }}: {{ report.facilityName }}{% if carrierName %} | {{ terms.orgSingular }}: {{ carrierName }}{% endif %} ({{ report.weekRangeLabel }})
+                {% endif %}
+            </div>
         </td>
         <td class="pdf-header-right">
             {% if report.isPublicMaskedView %}
@@ -15,7 +23,7 @@
 
 {% if report.facilityDayNotices is not empty %}
     <div class="pdf-notice-box">
-        <strong>Einrichtungs-Hinweise:</strong>
+        <strong>{{ terms.isDefault ? 'Einrichtungs-Hinweise:' : (terms.unitSingular ~ '-Hinweise:') }}</strong>
         {% for day in report.weekdays %}
             {% if report.facilityDayNotices[day.dayOfWeek] is defined %}
                 <span class="pdf-badge">{{ day.shortLabel }} {{ day.dateLabel }}: {{ report.facilityDayNotices[day.dayOfWeek] }}</span>

@@ -18,6 +18,9 @@ services:
         resource: '../src/'
         exclude:
             - '../src/Kernel.php'
+            - '../src/Contracts/Facility/OrganizationTerminology.php'
+            - '../src/Contracts/Facility/TerminologyPresetSummary.php'
+            - '../src/Contracts/Facility/TerminologyTermSummary.php'
             - '../src/Contracts/Identity/AccountOnboardingForbiddenException.php'
             - '../src/Contracts/Identity/StaffAccountOnboardingContext.php'
             - '../src/Contracts/Identity/StaffAccountOnboardingDraft.php'
@@ -54,6 +57,8 @@ services:
     App\Contracts\Workspace\MultiYearWorkspaceCatalogInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DatabaseWorkspaceAdapter'
     App\Contracts\Workspace\OvertimeCreditRepositoryInterface: '@App\WorkspaceStorage\Infrastructure\Persistence\DoctrineOvertimeCreditRepository'
     App\Contracts\Facility\FacilityExportPasswordProviderInterface: '@App\Facility\Infrastructure\Persistence\DoctrineFacilityExportPasswordProvider'
+    App\Contracts\Facility\TerminologyCatalogInterface: '@App\Facility\Infrastructure\Persistence\DoctrineTerminologyCatalog'
+    App\Contracts\Facility\TerminologyContextProviderInterface: '@App\Facility\Infrastructure\Terminology\RequestTerminologyContextProvider'
     App\Contracts\TimeTracking\TimeTrackingExportProviderInterface: '@App\TimeTracking\Infrastructure\Persistence\DoctrineTimeTrackingExportProvider'
     App\Contracts\AbsenceRequests\AbsenceRequestsExportProviderInterface: '@App\AbsenceRequests\Infrastructure\Persistence\DoctrineAbsenceRequestsExportProvider'
     App\Contracts\ShiftPlanning\ShiftChangeExportProviderInterface: '@App\ShiftPlanning\Infrastructure\Persistence\DoctrineShiftChangeExportProvider'

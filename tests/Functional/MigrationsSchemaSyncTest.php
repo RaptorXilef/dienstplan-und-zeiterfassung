@@ -104,6 +104,17 @@ final class MigrationsSchemaSyncTest extends WebTestCase
             self::assertArrayHasKey($colName, $carrierColumns);
             self::assertTrue($carrierColumns[$colName]->getNotnull());
         }
+        foreach ([
+            'term_org_singular',
+            'term_org_plural',
+            'term_region_singular',
+            'term_region_plural',
+            'term_unit_singular',
+            'term_unit_plural',
+        ] as $colName) {
+            self::assertArrayHasKey($colName, $carrierColumns);
+            self::assertFalse($carrierColumns[$colName]->getNotnull());
+        }
 
         $facilityColumns = $schemaManager->listTableColumns('facility');
         self::assertArrayNotHasKey('storage_mode', $facilityColumns);
@@ -322,6 +333,31 @@ final class MigrationsSchemaSyncTest extends WebTestCase
         self::assertSame(1, (int) $seededTypes[0]['is_default']);
         self::assertSame('hort', $seededTypes[1]['code']);
         self::assertSame('schule', $seededTypes[2]['code']);
+
+        self::assertTrue($schemaManager->tablesExist(['terminology_presets', 'terminology_terms']));
+        $presetIndexes = $schemaManager->listTableIndexes('terminology_presets');
+        self::assertArrayHasKey('uniq_terminology_presets_code', $presetIndexes);
+        self::assertTrue($presetIndexes['uniq_terminology_presets_code']->isUnique());
+        self::assertArrayHasKey('idx_terminology_presets_sort', $presetIndexes);
+
+        /** @var list<array{code: string, label: string, is_system_default: int|string}> $seededPresets */
+        $seededPresets = $connection->fetchAllAssociative('SELECT code, label, is_system_default FROM terminology_presets ORDER BY sort_order ASC');
+        self::assertCount(3, $seededPresets);
+        self::assertSame('kita_soziales', $seededPresets[0]['code']);
+        self::assertSame(1, (int) $seededPresets[0]['is_system_default']);
+        self::assertSame('unternehmen', $seededPresets[1]['code']);
+        self::assertSame('handel_handwerk', $seededPresets[2]['code']);
+
+        $termIndexes = $schemaManager->listTableIndexes('terminology_terms');
+        self::assertArrayHasKey('uniq_terminology_terms_level_singular', $termIndexes);
+        self::assertTrue($termIndexes['uniq_terminology_terms_level_singular']->isUnique());
+        self::assertArrayHasKey('idx_terminology_terms_level_sort', $termIndexes);
+
+        /** @var list<array{level: int|string, singular: string, is_protected: int|string}> $seededTerms */
+        $seededTerms = $connection->fetchAllAssociative('SELECT level, singular, is_protected FROM terminology_terms ORDER BY level ASC, sort_order ASC');
+        self::assertCount(19, $seededTerms);
+        $protectedCount = count(array_filter($seededTerms, static fn (array $row): bool => (int) $row['is_protected'] === 1));
+        self::assertSame(3, $protectedCount);
 
         // 4. Exercise real ORM + DatabaseWorkspaceAdapter persistence against migrated staff_members table
         $facilityId = FacilityId::fromString('019b1000-0000-7000-8000-000000000099');

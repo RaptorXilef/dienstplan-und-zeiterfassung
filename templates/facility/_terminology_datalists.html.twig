@@ -1,0 +1,30 @@
+<datalist id="terminology-datalist-l1-s">
+  {% for term in terminologyTermsByLevel[1] ?? [] %}
+    <option value="{{ term.singular }}"></option>
+  {% endfor %}
+</datalist>
+<datalist id="terminology-datalist-l1-p">
+  {% for term in terminologyTermsByLevel[1] ?? [] %}
+    <option value="{{ term.plural }}"></option>
+  {% endfor %}
+</datalist>
+<datalist id="terminology-datalist-l2-s">
+  {% for term in terminologyTermsByLevel[2] ?? [] %}
+    <option value="{{ term.singular }}"></option>
+  {% endfor %}
+</datalist>
+<datalist id="terminology-datalist-l2-p">
+  {% for term in terminologyTermsByLevel[2] ?? [] %}
+    <option value="{{ term.plural }}"></option>
+  {% endfor %}
+</datalist>
+<datalist id="terminology-datalist-l3-s">
+  {% for term in terminologyTermsByLevel[3] ?? [] %}
+    <option value="{{ term.singular }}"></option>
+  {% endfor %}
+</datalist>
+<datalist id="terminology-datalist-l3-p">
+  {% for term in terminologyTermsByLevel[3] ?? [] %}
+    <option value="{{ term.plural }}"></option>
+  {% endfor %}
+</datalist>

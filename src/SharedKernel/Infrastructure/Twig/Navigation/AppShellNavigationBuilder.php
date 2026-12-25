@@ -6,6 +6,8 @@ namespace App\SharedKernel\Infrastructure\Twig\Navigation;
 
 use App\Contracts\Facility\FacilityDirectoryInterface;
 use App\Contracts\Facility\FacilitySummary;
+use App\Contracts\Facility\OrganizationTerminology;
+use App\Contracts\Facility\TerminologyContextProviderInterface;
 use App\Contracts\Security\AuthenticatedActorInterface;
 use App\Contracts\Security\CurrentActorProviderInterface;
 use App\Contracts\Security\FacilityAccessSubject;
@@ -42,6 +44,7 @@ final readonly class AppShellNavigationBuilder
         private UrlGeneratorInterface $urlGenerator,
         private RequestStack $requestStack,
         private ClockInterface $clock,
+        private ?TerminologyContextProviderInterface $terminologyProvider = null,
     ) {
     }
 
@@ -63,11 +66,13 @@ final readonly class AppShellNavigationBuilder
         $role = $actor->highestRole();
         $activeFacility = $this->resolveActiveFacility($actor, $request, $route, $queryFacility);
         $activeCarrierId = $this->resolveActiveCarrierId($actor, $request, $route);
+        $terms = $this->resolveTerminology($activeFacility, $activeCarrierId);
 
         $isCarrierContextSubroute = $activeCarrierId !== null && (
             str_starts_with($route, 'app_carrier_mail_settings')
             || str_starts_with($route, 'app_carrier_schedule_codes')
             || str_starts_with($route, 'app_carrier_export_password')
+            || str_starts_with($route, 'app_carrier_terminology')
         );
 
         $groups = [];
@@ -89,7 +94,7 @@ final readonly class AppShellNavigationBuilder
             }
         }
 
-        $carrierGroup = $this->buildCarrierGroup($actor, $role, $activeCarrierId, $route, $queryFacility);
+        $carrierGroup = $this->buildCarrierGroup($actor, $role, $activeCarrierId, $route, $queryFacility, $terms);
         if ($carrierGroup !== null) {
             $groups[] = $carrierGroup;
             foreach ($carrierGroup->items as $item) {
@@ -110,6 +115,7 @@ final readonly class AppShellNavigationBuilder
                 queryTab: $queryTab,
                 routeStaffId: $routeStaffId,
                 hasTopLevelAccountsItem: $hasTopLevelAccountsItem,
+                terms: $terms,
             );
             foreach ($facilityGroups as $group) {
                 $groups[] = $group;
@@ -219,6 +225,14 @@ final readonly class AppShellNavigationBuilder
                 icon: 'scale',
                 isActive: str_starts_with($route, 'app_admin_legal_'),
             );
+
+            $items[] = new NavItem(
+                key: 'terminology',
+                label: 'Begriffs-Katalog',
+                href: $this->urlGenerator->generate('app_admin_terminology_index'),
+                icon: 'tag',
+                isActive: str_starts_with($route, 'app_admin_terminology_'),
+            );
         }
 
         if ($this->authorizationChecker->isGranted(Permission::SystemViewAuditLog->value)) {
@@ -310,6 +324,7 @@ final readonly class AppShellNavigationBuilder
         ?CarrierId $activeCarrierId,
         string $route,
         ?string $queryFacility,
+        OrganizationTerminology $terms,
     ): ?NavGroup {
         $isCarrierRole = $role === UserRole::Carrier;
         $canManageCarriers = $this->authorizationChecker->isGranted(Permission::CarrierManage->value);
@@ -323,7 +338,7 @@ final readonly class AppShellNavigationBuilder
         if ($isCarrierRole) {
             $items[] = new NavItem(
                 key: 'carrier_facilities',
-                label: 'Meine Einrichtungen',
+                label: 'Meine '.$terms->unitPlural,
                 href: $this->urlGenerator->generate('app_facility_index'),
                 icon: 'home',
                 isActive: in_array($route, ['app_facility_index', 'app_facility_create'], true),
@@ -335,7 +350,7 @@ final readonly class AppShellNavigationBuilder
             ) {
                 $items[] = new NavItem(
                     key: 'carrier_users',
-                    label: 'Traeger-Benutzerkonten',
+                    label: $terms->orgSingular.'-Benutzerkonten',
                     href: $this->urlGenerator->generate('app_identity_users_index'),
                     icon: 'users',
                     isActive: str_starts_with($route, 'app_identity_users_') && $queryFacility === null,
@@ -348,7 +363,7 @@ final readonly class AppShellNavigationBuilder
 
             $items[] = new NavItem(
                 key: 'carrier_mail',
-                label: 'Traeger-E-Mail',
+                label: $terms->orgSingular.'-E-Mail',
                 href: $this->urlGenerator->generate('app_carrier_mail_settings_index', [
                     'carrierId' => $carrierIdString,
                 ]),
@@ -368,18 +383,28 @@ final readonly class AppShellNavigationBuilder
 
             $items[] = new NavItem(
                 key: 'carrier_export_password',
-                label: 'Traeger-Export-Passwort',
+                label: $terms->orgSingular.'-Export-Passwort',
                 href: $this->urlGenerator->generate('app_carrier_export_password_index', [
                     'id' => $carrierIdString,
                 ]),
                 icon: 'key',
                 isActive: str_starts_with($route, 'app_carrier_export_password'),
             );
+
+            $items[] = new NavItem(
+                key: 'carrier_terminology',
+                label: 'Bezeichnungen',
+                href: $this->urlGenerator->generate('app_carrier_terminology_index', [
+                    'id' => $carrierIdString,
+                ]),
+                icon: 'sliders',
+                isActive: str_starts_with($route, 'app_carrier_terminology'),
+            );
         }
 
         return $this->finalizeGroup(
             key: 'carrier',
-            label: 'Traeger-Verwaltung',
+            label: $terms->isDefault() ? 'Traeger-Verwaltung' : $terms->orgSingular.'-Verwaltung',
             section: 'carrier',
             icon: 'building',
             items: $items,
@@ -399,6 +424,7 @@ final readonly class AppShellNavigationBuilder
         ?string $queryTab,
         ?string $routeStaffId,
         bool $hasTopLevelAccountsItem,
+        OrganizationTerminology $terms,
     ): array {
         $facilityId = $facility->id->toString();
         $subject = FacilityAccessSubject::fromSummary($facility);
@@ -486,6 +512,7 @@ final readonly class AppShellNavigationBuilder
             hasOwnCalendarItem: $hasOwnCalendarItem,
             isOwnCalendarActiveInSelfService: $isOwnCalendarActiveInSelfService,
             isOwnTimesheetActiveInSelfService: $isOwnTimesheetActiveInSelfService,
+            terms: $terms,
         );
         if ($managementGroup !== null) {
             $groups[] = $managementGroup;
@@ -544,6 +571,7 @@ final readonly class AppShellNavigationBuilder
         bool $hasOwnCalendarItem,
         bool $isOwnCalendarActiveInSelfService,
         bool $isOwnTimesheetActiveInSelfService,
+        OrganizationTerminology $terms,
     ): ?NavGroup {
         $items = [];
 
@@ -576,7 +604,7 @@ final readonly class AppShellNavigationBuilder
         ) {
             $items[] = new NavItem(
                 key: 'facility_accounts',
-                label: 'Einrichtungs-Konten',
+                label: $terms->isDefault() ? 'Einrichtungs-Konten' : $terms->unitSingular.'-Konten',
                 href: $this->urlGenerator->generate('app_identity_users_index', ['facility' => $facilityId]),
                 icon: 'user-cog',
                 isActive: str_starts_with($route, 'app_identity_users_')
@@ -804,7 +832,7 @@ final readonly class AppShellNavigationBuilder
 
         return $this->finalizeGroup(
             key: 'facility_management',
-            label: 'Einrichtung & Personal',
+            label: $terms->isDefault() ? 'Einrichtung & Personal' : $terms->unitSingular.' & Personal',
             section: 'facility',
             icon: 'briefcase',
             items: $items,
@@ -1311,6 +1339,23 @@ final readonly class AppShellNavigationBuilder
         } catch (\InvalidArgumentException) {
             return null;
         }
+    }
+
+    private function resolveTerminology(?FacilitySummary $activeFacility, ?CarrierId $activeCarrierId): OrganizationTerminology
+    {
+        if ($this->terminologyProvider === null) {
+            return OrganizationTerminology::default();
+        }
+
+        if ($activeFacility !== null) {
+            return $this->terminologyProvider->forFacilityId($activeFacility->id);
+        }
+
+        if ($activeCarrierId !== null) {
+            return $this->terminologyProvider->forCarrierId($activeCarrierId);
+        }
+
+        return $this->terminologyProvider->resolveCurrent();
     }
 
     private function tryParseFacilityId(string $raw): ?FacilityId

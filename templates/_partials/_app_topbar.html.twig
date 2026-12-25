@@ -1,3 +1,4 @@
+{% set terms = org_terms(shellNav.activeFacilityId) %}
 <header class="app-topbar no-print">
     <div class="app-topbar-left">
         <button
@@ -35,29 +36,29 @@
                 >
                     {{ include('_partials/_nav_icon.html.twig', {icon: 'home'}, false) }}
                     <span class="app-context-name">
-                        {{ shellNav.activeFacilityName ?? 'Einrichtung waehlen' }}
+                        {{ shellNav.activeFacilityName ?? (terms.isDefault ? 'Einrichtung waehlen' : (terms.unitSingular ~ ' waehlen')) }}
                     </span>
-                    {{ include('_partials/_nav_icon.html.twig', {icon: 'chevron-down'}, false) }}
+                    {{ include('_partials/_nav_icon.html.twig', {icon: 'chevron-down'}, with_context: false) }}
                 </button>
                 <div
                     id="facility-switcher-popover"
                     class="app-popover"
                     role="region"
-                    aria-label="Einrichtung wechseln"
+                    aria-label="{{ terms.isDefault ? 'Einrichtung wechseln' : (terms.unitSingular ~ ' wechseln') }}"
                     hidden
                 >
                     <div class="app-popover-header">
-                        <span class="app-popover-title">Einrichtung wechseln</span>
-                        <span class="app-popover-subtitle">{{ shellNav.switcherItems|length }} zugaengliche Einrichtungen</span>
+                        <span class="app-popover-title">{{ terms.isDefault ? 'Einrichtung wechseln' : (terms.unitSingular ~ ' wechseln') }}</span>
+                        <span class="app-popover-subtitle">{{ shellNav.switcherItems|length }} {{ terms.isDefault ? 'zugaengliche Einrichtungen' : terms.unitPlural }}</span>
                     </div>
                     {% if shellNav.switcherItems|length >= 6 %}
                         <div class="app-popover-search">
-                            <label class="sr-only" for="facility-switcher-filter">Einrichtung filtern</label>
+                            <label class="sr-only" for="facility-switcher-filter">{{ terms.unitSingular }} filtern</label>
                             <input
                                 id="facility-switcher-filter"
                                 type="search"
                                 class="app-popover-search-input"
-                                placeholder="Einrichtung suchen..."
+                                placeholder="{{ terms.unitSingular }} suchen..."
                                 autocomplete="off"
                                 data-facility-switcher-filter
                             >

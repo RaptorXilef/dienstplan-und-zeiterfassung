@@ -76,6 +76,13 @@ enum SecurityAuditAction: string
     case OvertimeCreditRevoked = 'overtime_credit.revoked';
     case FacilityDataExported = 'facility.data_exported';
     case ExportPasswordUpdated = 'facility.export_password_updated';
+    case TerminologyPresetCreated = 'terminology.preset_created';
+    case TerminologyPresetUpdated = 'terminology.preset_updated';
+    case TerminologyPresetDeleted = 'terminology.preset_deleted';
+    case TerminologyTermCreated = 'terminology.term_created';
+    case TerminologyTermUpdated = 'terminology.term_updated';
+    case TerminologyTermDeleted = 'terminology.term_deleted';
+    case CarrierTerminologyUpdated = 'carrier.terminology_updated';
 
     public function label(): string
     {
@@ -150,6 +157,13 @@ enum SecurityAuditAction: string
             self::OvertimeCreditRevoked => 'Manuelle Mehrzeit-Gutschrift durch Leitung storniert',
             self::FacilityDataExported => 'AES-256-Datenexport heruntergeladen',
             self::ExportPasswordUpdated => 'Export-ZIP-Passwort geaendert oder entfernt',
+            self::TerminologyPresetCreated => 'Terminologie-Vorlage angelegt',
+            self::TerminologyPresetUpdated => 'Terminologie-Vorlage aktualisiert',
+            self::TerminologyPresetDeleted => 'Terminologie-Vorlage geloescht',
+            self::TerminologyTermCreated => 'Terminologie-Begriff zum Katalog hinzugefuegt',
+            self::TerminologyTermUpdated => 'Terminologie-Begriff im Katalog aktualisiert',
+            self::TerminologyTermDeleted => 'Terminologie-Begriff aus Katalog geloescht',
+            self::CarrierTerminologyUpdated => 'Mandanten-Bezeichnungen (3-Ebenen-Terminologie) aktualisiert',
         };
     }
 }

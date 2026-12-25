@@ -38,6 +38,7 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
             defaultRtEnabled: $carrier->isDefaultRtEnabled(),
             defaultBuEnabled: $carrier->isDefaultBuEnabled(),
             allowSystemMailFallback: $carrier->isSystemMailFallbackAllowed(),
+            terminology: $carrier->getTerminology(),
         );
     }
 
@@ -58,6 +59,7 @@ final readonly class DoctrineCarrierDirectory implements CarrierDirectoryInterfa
                 defaultRtEnabled: $carrier->isDefaultRtEnabled(),
                 defaultBuEnabled: $carrier->isDefaultBuEnabled(),
                 allowSystemMailFallback: $carrier->isSystemMailFallbackAllowed(),
+                terminology: $carrier->getTerminology(),
             ),
             $this->carrierRepository->findAllOrdered(),
         );

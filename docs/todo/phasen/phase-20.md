@@ -7,7 +7,7 @@
 
 ## Checkliste
 
-- [ ] **20A - Erweiterbares Begriffs-System (SuperAdmin-Presets & freie Anpassung pro Organisation)**
+- [x] **20A - Erweiterbares Begriffs-System (SuperAdmin-Presets & freie Anpassung pro Organisation)**
 - [ ] **20B - Optionale Rolle `Regionalleitung` (`ROLE_REGIONAL_LEAD`), Anlage-Hierarchie & gesperrte Organisationswahl**
 - [ ] **20C - Aktivierbare Freigabekette fuer Einrichtungsleitungen (1-n zustaendige Freigeber)**
 - [ ] **20D - Personalmobilitaet: Dauerhafte Versetzung, befristete Abordnung & Rollen-Aufstieg**
@@ -67,3 +67,11 @@
 ## Umsetzungsprotokoll (append-only)
 
 _(Eintraege werden nach Abschluss der Teilphasen hier angehaengt.)_ .
+
+### Phase 20-1 (20A): Erweiterbares 3-Ebenen-Begriffs-System & Rollout
+
+- **Datenbank & Seeds (`migrations/Version20261226120000.php`):** Multi-Plattform-Migration (MariaDB/MySQL & SQLite) fuer `terminology_presets` (3 Seed-Vorlagen: `kita_soziales` geschuetzt, `unternehmen`, `handel_handwerk`), `terminology_terms` (19 Seed-Begriffe ueber Ebene 1-3; Standard-Begriffe `Traeger`, `Regionalbuero`, `Einrichtung` geschuetzt) sowie 6 nullable Override-Spalten `term_org_singular`, `term_org_plural`, `term_region_singular`, `term_region_plural`, `term_unit_singular`, `term_unit_plural` (`VARCHAR(60)`) auf `carriers`.
+- **Domain, Contracts & Context-Provider:** Neues Value Object `OrganizationTerminology` (`src/Contracts/Facility/`), Katalog-/Context-Interfaces (`TerminologyCatalogInterface`, `TerminologyContextProviderInterface`, `TerminologyPresetSummary`, `TerminologyTermSummary`), `DoctrineTerminologyCatalog` sowie `RequestTerminologyContextProvider` mit pro-Request-Cache und sicherem Fallback auf `Traeger / Regionalbuero / Einrichtung`.
+- **Verwaltung, RBAC & Audit-Log:** SuperAdmin-Katalog unter `/admin/terminology` (`TerminologyAdminController`, `ManageTerminologyCatalogHandler`, strikt `ROLE_SUPER_ADMIN`, 403 fuer alle anderen Rollen, inkl. Schutz von System-Standardvorlage und Standard-Begriffen), Integration bei Traeger-Anlage und -Bearbeitung auf `/carriers` sowie Mandanten-Self-Service unter `/carriers/{id}/terminology` (`CarrierController`, `UpdateCarrierTerminologyHandler`, `Permission::CarrierManage` oder eigener `ROLE_CARRIER`). Alle Aenderungen schreiben Audit-Events (`terminology.preset_*`, `terminology.term_*`, `carrier.terminology_updated`).
+- **Twig, CSP-sicheres Frontend & Rollout:** `TerminologyExtension` (`org_terms()`, `org_terms_for_carrier()`, `org_carrier_name()`), Partials `_terminology_fields.html.twig` / `_terminology_datalists.html.twig`, Vanilla-TS-Modul `assets/facility/terminology-controls.ts` (0 `innerHTML`, 0 Inline-JS/Styles) sowie Rollout in `AppShellNavigationBuilder`, `_app_sidebar`, `_app_topbar`, Einrichtungs-/Traeger-/Mail-/Code-/Konten-/Wochenplan-Templates und allen 5 Dompdf-Templates (`_timesheet_sheet`, `annual_summary`, `area_schedule`, `weekly_schedule_normal`, `weekly_schedule_simple`).
+- **Tests:** `OrganizationTerminologyTest` (Unit), `tests/Frontend/terminology-controls.test.ts` (Node Unit), `FlexibleTerminologyWorkflowTest` (RBAC, CRUD, Create/Rename, PDF-Rollout, Cross-Carrier-Isolation) sowie Erweiterungen in `MigrationsSchemaSyncTest`, `AppShellNavigationBuilderTest` und `AdminAndManagementSettingsUxTest`.

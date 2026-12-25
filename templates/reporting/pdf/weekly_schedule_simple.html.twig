@@ -1,9 +1,15 @@
+{% set terms = org_terms(report.facilityId) %}
+{% set carrierName = org_carrier_name(report.facilityId) %}
 <table class="pdf-header-table">
   <tr>
     <td>
       <h1 class="pdf-title">Dienstplan (Aushang) - KW {{ '%02d'|format(report.weekNumber) }} / {{ report.year }}</h1>
       <div class="pdf-subtitle">
-        {{ report.facilityName }} ({{ report.weekRangeLabel }})
+        {% if terms.isDefault %}
+          {{ report.facilityName }} ({{ report.weekRangeLabel }})
+        {% else %}
+          {{ terms.unitSingular }}: {{ report.facilityName }}{% if carrierName %} | {{ terms.orgSingular }}: {{ carrierName }}{% endif %} ({{ report.weekRangeLabel }})
+        {% endif %}
         {% if report.activeAreaName != 'Alle Bereiche' %}
           | Bereich: {{ report.activeAreaName }}
         {% endif %}

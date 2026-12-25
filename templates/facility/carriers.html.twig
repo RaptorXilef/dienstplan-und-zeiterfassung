@@ -3,6 +3,10 @@
 {% block title %}Traeger - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {{ include('facility/_terminology_datalists.html.twig', {
+        terminologyTermsByLevel: terminologyTermsByLevel,
+    }, with_context: false) }}
+
     <section class="page-header">
         <div>
             <h1>Traeger-Verwaltung</h1>
@@ -192,6 +196,18 @@
                 </fieldset>
 
                 <details class="settings-advanced">
+                    <summary>Bezeichnungen (3-Ebenen-Terminologie, optional)</summary>
+                    <div class="settings-advanced-body">
+                        {{ include('facility/_terminology_fields.html.twig', {
+                            fieldPrefix: 'carrier-create',
+                            terminologyPresets: terminologyPresets,
+                            defaultTerminology: defaultTerminology,
+                            currentValues: {},
+                        }, with_context: false) }}
+                    </div>
+                </details>
+
+                <details class="settings-advanced">
                     <summary>Erweiterte Login-Domain &amp; Kiosk-PIN-Richtlinie (optional)</summary>
                     <div class="settings-advanced-body">
                         <div class="settings-list">
@@ -378,6 +394,11 @@
                                                     {{ carrier.kioskPinRetentionDays }} Tage
                                                 {% endif %}
                                             </span>
+                                            {% if not carrier.terminology.isDefault %}
+                                                <span class="badge badge-info">
+                                                    Bezeichnungen: {{ carrier.terminology.summaryLabel }}
+                                                </span>
+                                            {% endif %}
                                         </div>
                                     </div>
                                 </td>
@@ -441,6 +462,10 @@
                                             class="btn btn-secondary"
                                             href="{{ path('app_carrier_export_password_index', {id: carrier.idString}) }}"
                                         >Export-Passwort</a>
+                                        <a
+                                            class="btn btn-secondary"
+                                            href="{{ path('app_carrier_terminology_index', {id: carrier.idString}) }}"
+                                        >Bezeichnungen</a>
                                     </div>
                                 </td>
                             </tr>
@@ -666,6 +691,28 @@
                         <span>BU (Bildungsurlaub) standardmaessig aktiv</span>
                     </label>
                 </fieldset>
+
+                <details
+                    class="settings-advanced"
+                    {% if not carrier.terminology.isDefault %} open{% endif %}
+                >
+                    <summary>Bezeichnungen (3-Ebenen-Terminologie)</summary>
+                    <div class="settings-advanced-body">
+                        {{ include('facility/_terminology_fields.html.twig', {
+                            fieldPrefix: 'carrier-edit-' ~ carrier.idString,
+                            terminologyPresets: terminologyPresets,
+                            defaultTerminology: defaultTerminology,
+                            currentValues: {
+                                orgSingular: carrier.termOrgSingular,
+                                orgPlural: carrier.termOrgPlural,
+                                regionSingular: carrier.termRegionSingular,
+                                regionPlural: carrier.termRegionPlural,
+                                unitSingular: carrier.termUnitSingular,
+                                unitPlural: carrier.termUnitPlural,
+                            },
+                        }, with_context: false) }}
+                    </div>
+                </details>
 
                 <details
                     class="settings-advanced"

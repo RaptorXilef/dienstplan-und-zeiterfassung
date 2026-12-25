@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facility\Infrastructure\Persistence\Entity;
 
+use App\Contracts\Facility\OrganizationTerminology;
 use App\SharedKernel\Domain\AnnualCutoffDate;
 use App\SharedKernel\Domain\CarrierId;
 use App\SharedKernel\Domain\SchedulePublishEmailScope;
@@ -68,6 +69,24 @@ class CarrierEntity
     #[ORM\Column(name: 'allow_system_mail_fallback', type: Types::BOOLEAN, options: ['default' => false])]
     private bool $allowSystemMailFallback = false;
 
+    #[ORM\Column(name: 'term_org_singular', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
+    private ?string $termOrgSingular = null;
+
+    #[ORM\Column(name: 'term_org_plural', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
+    private ?string $termOrgPlural = null;
+
+    #[ORM\Column(name: 'term_region_singular', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
+    private ?string $termRegionSingular = null;
+
+    #[ORM\Column(name: 'term_region_plural', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
+    private ?string $termRegionPlural = null;
+
+    #[ORM\Column(name: 'term_unit_singular', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
+    private ?string $termUnitSingular = null;
+
+    #[ORM\Column(name: 'term_unit_plural', type: Types::STRING, length: OrganizationTerminology::MAX_TERM_LENGTH, nullable: true)]
+    private ?string $termUnitPlural = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $createdAt;
 
@@ -89,6 +108,12 @@ class CarrierEntity
         bool $defaultRtEnabled = true,
         bool $defaultBuEnabled = true,
         bool $allowSystemMailFallback = false,
+        ?string $termOrgSingular = null,
+        ?string $termOrgPlural = null,
+        ?string $termRegionSingular = null,
+        ?string $termRegionPlural = null,
+        ?string $termUnitSingular = null,
+        ?string $termUnitPlural = null,
     ) {
         $this->id = $id->toString();
         $timestamp = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -113,6 +138,13 @@ class CarrierEntity
             defaultRtEnabled: $defaultRtEnabled,
             defaultBuEnabled: $defaultBuEnabled,
             updateDefaultOptionalAbsences: true,
+            termOrgSingular: $termOrgSingular,
+            termOrgPlural: $termOrgPlural,
+            termRegionSingular: $termRegionSingular,
+            termRegionPlural: $termRegionPlural,
+            termUnitSingular: $termUnitSingular,
+            termUnitPlural: $termUnitPlural,
+            updateTerminology: true,
         );
     }
 
@@ -246,6 +278,66 @@ class CarrierEntity
         $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
     }
 
+    public function getTermOrgSingular(): ?string
+    {
+        return $this->termOrgSingular;
+    }
+
+    public function getTermOrgPlural(): ?string
+    {
+        return $this->termOrgPlural;
+    }
+
+    public function getTermRegionSingular(): ?string
+    {
+        return $this->termRegionSingular;
+    }
+
+    public function getTermRegionPlural(): ?string
+    {
+        return $this->termRegionPlural;
+    }
+
+    public function getTermUnitSingular(): ?string
+    {
+        return $this->termUnitSingular;
+    }
+
+    public function getTermUnitPlural(): ?string
+    {
+        return $this->termUnitPlural;
+    }
+
+    public function getTerminology(): OrganizationTerminology
+    {
+        return OrganizationTerminology::fromNullableOverrides(
+            orgSingular: $this->termOrgSingular,
+            orgPlural: $this->termOrgPlural,
+            regionSingular: $this->termRegionSingular,
+            regionPlural: $this->termRegionPlural,
+            unitSingular: $this->termUnitSingular,
+            unitPlural: $this->termUnitPlural,
+        );
+    }
+
+    public function setTerminologyOverrides(
+        ?string $orgSingular,
+        ?string $orgPlural,
+        ?string $regionSingular,
+        ?string $regionPlural,
+        ?string $unitSingular,
+        ?string $unitPlural,
+        ?\DateTimeImmutable $now = null,
+    ): void {
+        $this->termOrgSingular = OrganizationTerminology::normalizeTerm($orgSingular, 'Ebene 1 (Singular)');
+        $this->termOrgPlural = OrganizationTerminology::normalizeTerm($orgPlural, 'Ebene 1 (Plural)');
+        $this->termRegionSingular = OrganizationTerminology::normalizeTerm($regionSingular, 'Ebene 2 (Singular)');
+        $this->termRegionPlural = OrganizationTerminology::normalizeTerm($regionPlural, 'Ebene 2 (Plural)');
+        $this->termUnitSingular = OrganizationTerminology::normalizeTerm($unitSingular, 'Ebene 3 (Singular)');
+        $this->termUnitPlural = OrganizationTerminology::normalizeTerm($unitPlural, 'Ebene 3 (Plural)');
+        $this->updatedAt = $now ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -304,6 +396,13 @@ class CarrierEntity
         bool $updateDefaultOptionalAbsences = false,
         bool $allowSystemMailFallback = false,
         bool $updateAllowSystemMailFallback = false,
+        ?string $termOrgSingular = null,
+        ?string $termOrgPlural = null,
+        ?string $termRegionSingular = null,
+        ?string $termRegionPlural = null,
+        ?string $termUnitSingular = null,
+        ?string $termUnitPlural = null,
+        bool $updateTerminology = false,
     ): void {
         $trimmed = trim($name);
         if ($trimmed === '' || mb_strlen($trimmed) > 160) {
@@ -334,6 +433,14 @@ class CarrierEntity
         }
         if ($updateAllowSystemMailFallback) {
             $this->allowSystemMailFallback = $allowSystemMailFallback;
+        }
+        if ($updateTerminology) {
+            $this->termOrgSingular = OrganizationTerminology::normalizeTerm($termOrgSingular, 'Ebene 1 (Singular)');
+            $this->termOrgPlural = OrganizationTerminology::normalizeTerm($termOrgPlural, 'Ebene 1 (Plural)');
+            $this->termRegionSingular = OrganizationTerminology::normalizeTerm($termRegionSingular, 'Ebene 2 (Singular)');
+            $this->termRegionPlural = OrganizationTerminology::normalizeTerm($termRegionPlural, 'Ebene 2 (Plural)');
+            $this->termUnitSingular = OrganizationTerminology::normalizeTerm($termUnitSingular, 'Ebene 3 (Singular)');
+            $this->termUnitPlural = OrganizationTerminology::normalizeTerm($termUnitPlural, 'Ebene 3 (Plural)');
         }
 
         $this->name = $trimmed;

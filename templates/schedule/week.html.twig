@@ -22,6 +22,7 @@
             todayWeek: todayWeek,
         }, with_context: false) }}
     {% else %}
+    {% set terms = org_terms(schedule.facilityId) %}
     {% set ownRow = schedule.ownRow %}
     {% set hasOwnRow = ownRow is not null %}
     {% set showBreakCol = schedule.detailLevel >= 2 or hasOwnRow %}
@@ -121,7 +122,7 @@
                         <button type="button" class="btn btn-secondary" data-print-trigger>Drucken</button>
                     {% endif %}
                     {% if showHeaderFacilityBack %}
-                        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                        <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
                     {% endif %}
                 </div>
             {% endif %}
@@ -730,7 +731,7 @@
                                 <tr class="schedule-facility-notice-row">
                                     <th class="schedule-sticky-col" scope="row">
                                         <div class="schedule-emp-header">
-                                            <span class="schedule-emp-name">Einrichtungs-Info</span>
+                                            <span class="schedule-emp-name">{{ terms.isDefault ? 'Einrichtungs-Info' : (terms.unitSingular ~ '-Info') }}</span>
                                             <span class="schedule-emp-contract">z. B. Feiertag oder Frei</span>
                                         </div>
                                     </th>
@@ -745,7 +746,7 @@
                                             data-notice-cell-day="{{ day.dayOfWeek }}"
                                         >
                                             {% if schedule.canEditFacilityNotices %}
-                                                <label class="sr-only" for="facility-notice-{{ day.dayOfWeek }}">Einrichtungs-Info {{ day.shortLabel }}</label>
+                                                <label class="sr-only" for="facility-notice-{{ day.dayOfWeek }}">{{ terms.isDefault ? 'Einrichtungs-Info' : (terms.unitSingular ~ '-Info') }} {{ day.shortLabel }}</label>
                                                 <input
                                                     id="facility-notice-{{ day.dayOfWeek }}"
                                                     class="schedule-facility-notice-input"

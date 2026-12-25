@@ -50,6 +50,13 @@ final readonly class RenameCarrierHandler
                 updateDefaultOptionalAbsences: $command->updateDefaultOptionalAbsences,
                 allowSystemMailFallback: $command->allowSystemMailFallback,
                 updateAllowSystemMailFallback: $command->updateAllowSystemMailFallback,
+                termOrgSingular: $command->termOrgSingular,
+                termOrgPlural: $command->termOrgPlural,
+                termRegionSingular: $command->termRegionSingular,
+                termRegionPlural: $command->termRegionPlural,
+                termUnitSingular: $command->termUnitSingular,
+                termUnitPlural: $command->termUnitPlural,
+                updateTerminology: $command->updateTerminology,
             );
         } else {
             $carrier->rename($command->name);
@@ -77,6 +84,16 @@ final readonly class RenameCarrierHandler
             }
             if ($command->updateAllowSystemMailFallback) {
                 $carrier->setSystemMailFallbackAllowed($command->allowSystemMailFallback);
+            }
+            if ($command->updateTerminology) {
+                $carrier->setTerminologyOverrides(
+                    orgSingular: $command->termOrgSingular,
+                    orgPlural: $command->termOrgPlural,
+                    regionSingular: $command->termRegionSingular,
+                    regionPlural: $command->termRegionPlural,
+                    unitSingular: $command->termUnitSingular,
+                    unitPlural: $command->termUnitPlural,
+                );
             }
         }
 

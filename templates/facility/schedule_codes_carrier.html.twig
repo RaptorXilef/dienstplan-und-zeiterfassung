@@ -8,18 +8,19 @@
 {% endblock %}
 
 {% block body %}
+    {% set terms = org_terms_for_carrier(carrier.idString) %}
     <section class="page-header">
         <div>
             <h1>Notiz- &amp; Code-Vorlagen: {{ carrier.name }}</h1>
             <p class="text-muted">
-                Traegerweite Kuerzel, Badges, Farben und Rechenwirkungen. Alle hier definierten Codes werden automatisch an alle Einrichtungen dieses Traegers vererbt und koennen dort nicht geloescht werden.
+                {{ terms.isDefault ? 'Traegerweite Kuerzel, Badges, Farben und Rechenwirkungen. Alle hier definierten Codes werden automatisch an alle Einrichtungen dieses Traegers vererbt und koennen dort nicht geloescht werden.' : ('Uebergeordnete Kuerzel, Badges, Farben und Rechenwirkungen (' ~ terms.orgSingular ~ '). Alle hier definierten Codes werden automatisch an alle ' ~ terms.unitPlural ~ ' vererbt und koennen dort nicht geloescht werden.') }}
             </p>
         </div>
         <div class="card-actions">
             {% if canManageCarriers %}
                 <a class="btn btn-secondary" href="{{ path('app_carrier_index') }}">Zurueck zur Traeger-Verwaltung</a>
             {% else %}
-                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">Zurueck zu Einrichtungen</a>
+                <a class="btn btn-secondary" href="{{ path('app_facility_index') }}">{{ terms.isDefault ? 'Zurueck zu Einrichtungen' : ('Zurueck zu ' ~ terms.unitPlural) }}</a>
             {% endif %}
         </div>
     </section>
@@ -61,8 +62,8 @@
                 </p>
             </div>
             <span class="badge-inherited">
-                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, false) }}
-                Vom Traeger vorgegeben
+                {{ include('_partials/_nav_icon.html.twig', {icon: 'lock'}, with_context: false) }}
+                Vom {{ terms.orgSingular }} vorgegeben
             </span>
         </div>
         {% if carrierCodes is empty %}

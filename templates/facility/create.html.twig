@@ -3,6 +3,7 @@
 {% block title %}Neue Einrichtung - Dienstplan &amp; Zeiterfassung{% endblock %}
 
 {% block body %}
+    {% set terms = org_terms() %}
     <div class="settings-container">
         <section class="page-header">
             <div>
@@ -37,7 +38,7 @@
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
                                 <label for="facility-carrier" class="label-with-tip">
-                                    <span>Traeger (optional)</span>
+                                    <span>{{ terms.orgSingular }} (optional)</span>
                                     {{ include('_partials/_info_tip.html.twig', {
                                         id: 'create-carrier-tip',
                                         label: 'Traeger-Zuordnung',
@@ -64,7 +65,7 @@
                     <div class="setting-row">
                         <div class="setting-row-meta">
                             <div class="setting-row-title">
-                                <label for="facility-name">Name der Einrichtung</label>
+                                <label for="facility-name">{{ terms.isDefault ? 'Name der Einrichtung' : ('Name (' ~ terms.unitSingular ~ ')') }}</label>
                             </div>
                             <p class="setting-effect">
                                 <strong>Auswirkung:</strong> Erscheint in der Kopfzeile, auf PDF-Dienstplaenen, im Kiosk-Modus und in E-Mail-Benachrichtigungen.
