@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.11.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.10.0...v0.11.0) (2026-12-25)
+
+### 🚀 Features
+
+* **branding:** add carrier and facility alpha-PNG logos with GDsecurity & web/print/PDF integration ([c89e0cb](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/c89e0cb4cc5a5fff729bd1ba2730a844c9d36a0d))
+* **reporting:** add 3-level function overview with PDF export and fix single-logo slot placement ([984a1f2](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/984a1f2eebeb109b8e0d727005eb44573f02e11f))
+* **support:** add admin notification silence, internal support ticket system, and ... ([4d97cd1](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/4d97cd1c4b7628b4c507d21de09b4205789927de))
+* **support:** add originating route prefill, two-way ticket chat, self-resolve & own-ticket filters ([4add6f4](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/commit/4add6f4c83439ee6f31e90c33a392fd785e1c68c))
+
 ## [0.10.0](https://github.com/RaptorXilef/dienstplan-und-zeiterfassung/compare/v0.9.0...v0.10.0) (2026-12-25)
 
 ### 🚀 Features

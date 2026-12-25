@@ -1,6 +1,6 @@
 {
   "name": "dienstplan-und-zeiterfassung",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Dienstplanung und Zeiterfassung mit Symfony 7.4 LTS, Vite 8, VSA und DDD (Datenbank-Modus & AES-256-Export)",
   "type": "module",
